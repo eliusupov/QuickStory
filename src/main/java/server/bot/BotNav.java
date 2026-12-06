@@ -1,0 +1,222 @@
+package server.bot;
+
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import server.maps.Foothold;
+import server.maps.FootholdTree;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Platform graph of one map: connected foothold chains, linked by fall/drop, jump and rope/ladder edges. */
+final class BotNav {
+    static final int WALK_SPEED = 125;
+    static final int JUMP_SPEED = 555;
+    static final int GRAVITY = 2000;
+    static final int FALL_SPEED = 670;
+    private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
+
+    enum Kind { DROP, JUMP, ROPE, LADDER }
+
+    /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. */
+    record Edge(int from, int to, Kind kind, int x, int landX, int toY) {
+    }
+
+    private static final Map<Integer, BotNav> CACHE = new ConcurrentHashMap<>();
+
+    private final FootholdTree tree;
+    private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
+    final Map<Integer, List<Edge>> graph = new HashMap<>();
+
+    static BotNav of(MapleMap map) {
+        return CACHE.computeIfAbsent(map.getId(), id -> new BotNav(map));
+    }
+
+    private BotNav(MapleMap map) {
+        tree = map.getFootholds();
+        Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(map.getId()));
+        String link = DataTool.getString(img.getChildByPath("info/link"), "");
+        if (!link.isEmpty()) {
+            img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(Integer.parseInt(link)));
+        }
+        List<Foothold> floors = new ArrayList<>();
+        List<Foothold> all = new ArrayList<>();
+        Map<Integer, Integer> parent = new HashMap<>();
+        for (Data root : img.getChildByPath("foothold")) {
+            for (Data cat : root) {
+                for (Data d : cat) {
+                    int id = Integer.parseInt(d.getName());
+                    Foothold f = new Foothold(new Point(DataTool.getInt(d.getChildByPath("x1")), DataTool.getInt(d.getChildByPath("y1"))),
+                            new Point(DataTool.getInt(d.getChildByPath("x2")), DataTool.getInt(d.getChildByPath("y2"))), id);
+                    parent.put(id, id);
+                    if (!f.isWall()) {
+                        floors.add(f);
+                    }
+                    f.setPrev(DataTool.getInt(d.getChildByPath("prev")));
+                    f.setNext(DataTool.getInt(d.getChildByPath("next")));
+                    all.add(f);
+                }
+            }
+        }
+        for (Foothold f : all) {
+            for (int o : new int[]{f.getPrev(), f.getNext()}) {
+                if (parent.containsKey(o)) {
+                    parent.put(root(parent, f.getId()), root(parent, o));
+                }
+            }
+        }
+        for (int id : parent.keySet()) {
+            platformOf.put(id, root(parent, id));
+        }
+        for (Foothold f : floors) {
+            addMoves(f);
+        }
+        Data ropes = img.getChildByPath("ladderRope");
+        if (ropes != null) {
+            for (Data r : ropes) {
+                addRope(DataTool.getInt(r.getChildByPath("x")), DataTool.getInt(r.getChildByPath("y1")),
+                        DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
+            }
+        }
+    }
+
+    private static int root(Map<Integer, Integer> parent, int id) {
+        while (parent.get(id) != id) {
+            parent.put(id, parent.get(parent.get(id)));
+            id = parent.get(id);
+        }
+        return id;
+    }
+
+    private static String name(int id) {
+        return "Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img";
+    }
+
+    private void add(Edge e) {
+        graph.computeIfAbsent(e.from(), k -> new ArrayList<>()).add(e);
+    }
+
+    // ponytail: samples every 20 px; jump arcs ignore ceilings and walls
+    private void addMoves(Foothold f) {
+        int from = platformOf.get(f.getId());
+        int lo = Math.min(f.getX1(), f.getX2());
+        int hi = Math.max(f.getX1(), f.getX2());
+        for (int x = lo; ; x = Math.min(x + 20, hi)) {
+            int y = footingY(f, x);
+            Foothold below = tree.findBelow(new Point(x, y + 5));
+            if (below != null && platformOf.get(below.getId()) != from) {
+                add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, x, x, footingY(below, x)));
+            }
+            for (int dx = -100; dx <= 100; dx += 20) {
+                Foothold up = tree.findBelow(new Point(x + dx, y - MAX_JUMP_UP));
+                if (up == null || up.isWall() || platformOf.get(up.getId()) == from) {
+                    continue;
+                }
+                int h = y - footingY(up, x + dx);
+                if (h >= 10 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10) {
+                    add(new Edge(from, platformOf.get(up.getId()), Kind.JUMP, x, x + dx, y - h));
+                }
+            }
+            if (x == hi) {
+                break;
+            }
+        }
+        for (int[] end : new int[][]{{lo, -12}, {hi, 12}}) { // walking off either end
+            int y = footingY(f, end[0]);
+            Foothold at = tree.findBelow(new Point(end[0] + end[1], y - 30));
+            Foothold below = tree.findBelow(new Point(end[0] + end[1], y + 5));
+            if ((at == null || platformOf.get(at.getId()) != from) && below != null && platformOf.get(below.getId()) != from) {
+                add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, end[0], end[0] + end[1], footingY(below, end[0] + end[1])));
+            }
+        }
+    }
+
+    /** Rope top sits on the upper floor (y1 is about 2 px under it); the bottom hangs 30-50 px above the lower one. */
+    private void addRope(int x, int y1, int y2, boolean ladder) {
+        Foothold top = tree.findBelow(new Point(x, y1 - 10));
+        Foothold bottom = tree.findBelow(new Point(x, y2));
+        if (top == null || bottom == null || footingY(top, x) > y1 + 8 || footingY(bottom, x) > y2 + 80
+                || platformOf.get(top.getId()).equals(platformOf.get(bottom.getId()))) {
+            return;
+        }
+        int t = platformOf.get(top.getId());
+        int b = platformOf.get(bottom.getId());
+        Kind k = ladder ? Kind.LADDER : Kind.ROPE;
+        add(new Edge(b, t, k, x, x, footingY(top, x)));
+        add(new Edge(t, b, k, x, x, footingY(bottom, x)));
+    }
+
+    /** Seconds to rise h px and come back down to that height. */
+    static double airtime(int h) {
+        return (JUMP_SPEED + Math.sqrt((double) JUMP_SPEED * JUMP_SPEED - 2.0 * GRAVITY * h)) / GRAVITY;
+    }
+
+    static int footingY(Foothold f, int x) {
+        return f.getX1() == f.getX2() ? f.getY1()
+                : f.getY1() + (f.getY2() - f.getY1()) * (x - f.getX1()) / (f.getX2() - f.getX1());
+    }
+
+    /** Platform id under p, or -1. */
+    int platformAt(Point p) {
+        Foothold f = tree.findBelow(new Point(p.x, p.y - 30));
+        return f == null ? -1 : platformOf.getOrDefault(f.getId(), -1);
+    }
+
+    Map<Integer, Edge> bfs(int from) {
+        return bfs(graph, from);
+    }
+
+    /** Edge used to first reach each platform (from itself is absent). */
+    static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from) {
+        Map<Integer, Edge> prev = new HashMap<>();
+        ArrayDeque<Integer> q = new ArrayDeque<>();
+        q.add(from);
+        while (!q.isEmpty()) {
+            int p = q.poll();
+            for (Edge e : g.getOrDefault(p, List.of())) {
+                if (e.to() != from && !prev.containsKey(e.to())) {
+                    prev.put(e.to(), e);
+                    q.add(e.to());
+                }
+            }
+        }
+        return prev;
+    }
+
+    /** Edges from `from` to `to`, empty when equal, null when unreachable. */
+    static List<Edge> path(Map<Integer, Edge> prev, int from, int to) {
+        ArrayDeque<Edge> out = new ArrayDeque<>();
+        for (int p = to; p != from; p = out.peekFirst().from()) {
+            Edge e = prev.get(p);
+            if (e == null) {
+                return null;
+            }
+            out.addFirst(e);
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Next move on the way from `from` to `to`: the takeoff of that hop nearest to x. */
+    Edge step(int from, int to, int x) {
+        List<Edge> route = path(bfs(from), from, to);
+        if (route == null || route.isEmpty()) {
+            return null;
+        }
+        int next = route.get(0).to();
+        Edge best = null;
+        for (Edge e : graph.get(from)) {
+            if (e.to() == next && (best == null || Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
+                best = e;
+            }
+        }
+        return best;
+    }
+}
