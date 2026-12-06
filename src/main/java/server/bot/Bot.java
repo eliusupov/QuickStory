@@ -2,6 +2,7 @@ package server.bot;
 
 import client.BuffStat;
 import client.Character;
+import client.Disease;
 import client.Skill;
 import client.inventory.Inventory;
 import client.inventory.WeaponType;
@@ -27,7 +28,6 @@ import server.ItemInformationProvider;
 import server.StatEffect;
 import server.TimerManager;
 import server.life.Monster;
-import server.maps.Foothold;
 import server.maps.MapItem;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
@@ -68,7 +68,6 @@ public final class Bot {
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final int HURT_MS = 2000;
-    private static final int STEP = 6; // px per tick = 120 px/s, about the base walk speed
     private static final int FARM_RADIUS = 400;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
@@ -113,16 +112,13 @@ public final class Bot {
     private static long drinkAt;
     private static String lastError;
     private static int farmPlatform = -1;
-    private static final int AIR = 1;
-    private static final int CLIMB = 2;
-    private static int motion; // 0 on the ground
-    private static double mx;
-    private static double my;
-    private static double mvx;
-    private static double mvy;
-    private static int dropY = Integer.MIN_VALUE; // a down-jump may not land again until this far below
-    private static int climbTo;
-    private static int climbStance;
+    private static final int REPLAY_QUIET_MS = 300; // after a replayed owner move the body stays out of the way
+    private static BotBody body; // null on maps the physics cannot simulate: he only replays the owner's moves
+    private static MapleMap bodyMap;
+    private static Point bodyAt;
+    private static BotNav.Edge plan; // hop being crossed
+    private static int keys; // held this tick
+    private static long replayAt;
 
     private Bot() {
     }
@@ -181,7 +177,9 @@ public final class Bot {
         farmSpot = null;
         followUntil = 0;
         ignored.clear();
-        motion = 0;
+        body = null;
+        bodyMap = null;
+        plan = null;
         farmPlatform = -1;
         jumpSwing = null;
         queue.clear();
@@ -265,6 +263,44 @@ public final class Bot {
         long now = System.currentTimeMillis();
         MapleMap map = bot.getMap();
         Point pos = bot.getPosition();
+        BotPhysics.Field field = BotPhysics.forMap(map);
+        if (field == null) {
+            body = null;
+        } else if (body == null || bodyMap != map || !pos.equals(bodyAt)) {
+            body = new BotBody(field, pos.x, pos.y, now);
+            bodyMap = map;
+            bodyAt = new Point(pos);
+            plan = null;
+        }
+        keys = 0;
+        think(map, pos, now);
+        drive(map, now);
+    }
+
+    /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
+    private static void drive(MapleMap map, long now) {
+        if (bot == null || body == null || now - replayAt < REPLAY_QUIET_MS) {
+            return;
+        }
+        Integer speed = bot.getBuffedValue(BuffStat.SPEED);
+        Integer jump = bot.getBuffedValue(BuffStat.JUMP);
+        body.phys.setStats(100 + (speed == null ? 0 : speed), 100 + (jump == null ? 0 : jump));
+        body.phys.setImmobile(bot.hasDisease(Disease.STUN));
+        byte[] move = body.advance(now, keys);
+        if (move != null) {
+            bodyAt = new Point(body.phys.xi(), body.phys.yi());
+            bot.setStance(body.stance());
+            map.movePlayer(bot, bodyAt);
+            map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
+        }
+        if (body.phys.fellOut()) { // like the client: back to the map's return point
+            bot.changeMap(map.getReturnMap());
+            bot.setMapTransitionComplete();
+            onMapChange(owner);
+        }
+    }
+
+    private static void think(MapleMap map, Point pos, long now) {
         drink(now);
         touch(map, pos, now);
         if (stay) {
@@ -274,21 +310,17 @@ public final class Bot {
         }
         Point shopSpot = BotShop.tick(bot, owner, now);
         if (shopSpot != null) {
-            if (motion != 0) {
-                moveStep(map);
-            } else if (!go(map, pos, shopSpot, 10)) {
+            if (inMotion()) {
+                return;
+            }
+            if (!go(map, pos, shopSpot, 10)) {
                 BotShop.arrived(now);
                 idle(map, pos, shopSpot);
             }
             return;
         }
         boolean sameMap = owner.getMap() == map;
-        if (motion != 0) {
-            if (jumpSwing != null && motion == AIR && mvy > -200) {
-                attack(jumpSwing);
-                jumpSwing = null;
-            }
-            moveStep(map);
+        if (inMotion()) {
             return;
         }
         buff(now);
@@ -330,11 +362,13 @@ public final class Bot {
         Move m;
         while ((m = pollDue(queue, now)) != null) {
             if (m.data() == null) {
+                replayAt = now;
                 MapleMap dest = owner.getMap().getId() == m.mapId() ? owner.getMap()
                         : bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
                 bot.changeMap(dest, m.pos());
                 bot.setMapTransitionComplete();
             } else if (m.mapId() == bot.getMapId()) {
+                replayAt = now;
                 bot.setStance(m.stance());
                 map.movePlayer(bot, m.pos());
                 map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(),
@@ -406,7 +440,7 @@ public final class Bot {
         if (sw != null) {
             id = sw.mobs().get(0).getObjectId();
             goal = sw.mobs().get(0).getPosition();
-            boolean facing = bot.getStance() == (sw.left() ? 5 : 4); // stood and turned on an earlier tick
+            boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left(); // stood and turned on an earlier tick
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
@@ -415,7 +449,7 @@ public final class Bot {
             if (facing && now >= attackAt && now >= engageAt) {
                 attackAt = now + BotFight.interval(attackSpeed(), Math.random());
                 if (Math.random() < JUMP_ATTACK) {
-                    jump(pos);
+                    jump();
                     jumpSwing = sw;
                 } else {
                     attack(sw);
@@ -435,7 +469,7 @@ public final class Bot {
             Item w = weapon();
             if (now < pauseUntil || !go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
                 idle(map, pos, goal);
-            } else if (motion == 0 && Math.random() < PAUSE_CHANCE) {
+            } else if (Math.random() < PAUSE_CHANCE) {
                 pauseUntil = now + 300 + (long) (Math.random() * 1200);
             }
         }
@@ -551,6 +585,9 @@ public final class Bot {
             if (m.isAlive() && pa > 0 && Math.abs(mp.x - pos.x) <= TOUCH && Math.abs(mp.y - pos.y) <= TOUCH) {
                 hurtUntil = now + HURT_MS;
                 HURT.handlePacket(in(hitPacket(m, Math.max(1, (int) (pa * (0.8 + 0.2 * Math.random()))), pos.x)), bot.getClient());
+                if (body != null) {
+                    body.phys.knockback(mp.x > pos.x);
+                }
                 return;
             }
         }
@@ -645,30 +682,33 @@ public final class Bot {
         return best;
     }
 
-    private static Foothold below(MapleMap map, int x, int y) {
-        return map.getFootholds().findBelow(new Point(x, y - 30));
-    }
-
-    /** One walking step toward `to`; false when already within `stop` px or off the ground. */
-    private static boolean walk(MapleMap map, Point pos, Point to, int stop) {
-        int dx = to.x - pos.x;
-        if (Math.abs(dx) <= stop) {
+    /** Holds the keys of the hop in progress while he is in the air or on a rope; true when that took this tick. */
+    private static boolean inMotion() {
+        if (body == null || !body.busy()) {
             return false;
         }
-        int nx = pos.x + Integer.signum(dx) * STEP;
-        Foothold f = below(map, nx, pos.y);
-        if (f == null || Math.abs(BotNav.footingY(f, nx) - pos.y) > 30) {
-            return false;
+        if (jumpSwing != null && !body.phys.climbing() && body.phys.vspeedPxPerSec() > -200) {
+            attack(jumpSwing);
+            jumpSwing = null;
         }
-        bot.setStance(dx < 0 ? 3 : 2);
-        send(map, new Point(nx, BotNav.footingY(f, nx)), Integer.signum(dx) * STEP * 1000 / TICK_MS, 0, f.getId(), TICK_MS);
+        keys |= plan != null ? body.keys(plan, BotNav.of(bot.getMap()).plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
         return true;
     }
 
-    /** One step toward `to`, across platforms when needed; false when within `stop` px or no way there. */
+    /** Holds a direction key toward `to`; false when already within `stop` px (or no body). */
+    private static boolean walk(MapleMap map, Point pos, Point to, int stop) {
+        int dx = to.x - pos.x;
+        if (body == null || Math.abs(dx) <= stop) {
+            return false;
+        }
+        keys |= dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        return true;
+    }
+
+    /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
     private static boolean go(MapleMap map, Point pos, Point to, int stop) {
         BotNav nav = BotNav.of(map);
-        if (nav == null) {
+        if (nav == null || body == null) {
             return false;
         }
         int from = nav.platformAt(pos);
@@ -683,116 +723,36 @@ public final class Bot {
         if (e == null) {
             return false;
         }
-        if (walk(map, pos, new Point(e.x(), pos.y), 5)) {
-            return true;
+        if (plan == null || plan.from() != e.from() || plan.to() != e.to()) {
+            plan = e;
         }
-        if (Math.abs(pos.x - e.x()) > 12) {
-            return false;
-        }
-        mx = pos.x;
-        my = pos.y;
-        int dir = Integer.signum(e.landX() - pos.x);
-        switch (e.kind()) {
-            case DROP -> { // walk off the edge, or down-jump when the platform continues
-                motion = AIR;
-                mvx = dir * BotNav.WALK_SPEED;
-                mvy = 0;
-                dropY = pos.y + 12;
-            }
-            case JUMP -> {
-                motion = AIR;
-                mvx = Math.max(-BotNav.WALK_SPEED, Math.min(BotNav.WALK_SPEED, (e.landX() - pos.x) / BotNav.airtime(pos.y - e.toY())));
-                mvy = -BotNav.JUMP_SPEED;
-                dropY = Integer.MIN_VALUE;
-            }
-            default -> { // rope or ladder
-                motion = CLIMB;
-                mx = e.x();
-                climbTo = e.toY();
-                climbStance = e.kind() == BotNav.Kind.LADDER ? 14 : 16;
-            }
+        int k = body.keys(plan, nav.plats.get(plan.from()));
+        if (plan.kind() == BotNav.Kind.PORTAL && (k & BotPhysics.UP) != 0) {
+            body.teleport(plan.landX(), plan.toY());
+            plan = null;
+        } else {
+            keys |= k;
         }
         return true;
     }
 
-    private static void jump(Point pos) {
-        motion = AIR;
-        mx = pos.x;
-        my = pos.y;
-        mvx = 0;
-        mvy = -BotNav.JUMP_SPEED;
-        dropY = Integer.MIN_VALUE;
+    private static void jump() {
+        keys |= BotPhysics.JUMP;
+        plan = null;
     }
 
-    /** One tick of a jump / fall / climb; lands on the first floor crossed on the way down. */
-    private static void moveStep(MapleMap map) {
-        double dt = TICK_MS / 1000.0;
-        int facing = bot.getStance() & 1;
-        if (motion == CLIMB) {
-            int dir = Integer.signum(climbTo - (int) my);
-            my += dir * 6;
-            bot.setStance(climbStance + facing);
-            if (dir == 0 || (climbTo - my) * dir <= 0) {
-                my = climbTo;
-                land(map, (int) mx, (int) my);
-            } else {
-                send(map, new Point((int) mx, (int) my), 0, dir * 6 * 1000 / TICK_MS, 0, TICK_MS);
-            }
-            return;
-        }
-        mvy = Math.min(BotNav.FALL_SPEED, mvy + BotNav.GRAVITY * dt);
-        double nx = mx + mvx * dt;
-        double ny = my + mvy * dt;
-        Foothold under = map.getFootholds().findBelow(new Point((int) nx, (int) my));
-        if (under == null) {
-            nx = mx; // no ground that way
-            mvx = 0;
-        } else if (mvy > 0 && ny > dropY && BotNav.footingY(under, (int) nx) <= ny) {
-            land(map, (int) nx, BotNav.footingY(under, (int) nx));
-            return;
-        }
-        mx = nx;
-        my = ny;
-        if (mvx != 0) {
-            facing = mvx < 0 ? 1 : 0;
-        }
-        bot.setStance(6 + facing);
-        send(map, new Point((int) mx, (int) my), (int) mvx, (int) mvy, 0, TICK_MS);
-    }
-
-    private static void land(MapleMap map, int x, int y) {
-        motion = 0;
-        Foothold f = below(map, x, y);
-        bot.setStance(4 + (bot.getStance() & 1));
-        send(map, new Point(x, y), 0, 0, f == null ? 0 : f.getId(), TICK_MS);
-    }
-
-    /** Stand still facing `toward`; sends a packet only when the stance changes. */
+    /** Stands still, turning toward `toward` with a direction key when he faces the other way. */
     private static void idle(MapleMap map, Point pos, Point toward) {
-        int stance = toward.x < pos.x ? 5 : 4;
-        if (bot.getStance() != stance) {
-            bot.setStance(stance);
-            Foothold f = below(map, pos.x, pos.y);
-            send(map, pos, 0, 0, f == null ? 0 : f.getId(), 0);
+        if (body != null && toward.x != pos.x && body.phys.facingRight() == toward.x < pos.x) {
+            keys |= toward.x < pos.x ? BotPhysics.LEFT : BotPhysics.RIGHT;
         }
     }
 
-    private static void send(MapleMap map, Point p, int vx, int vy, int fh, int duration) {
-        OutPacket o = new ByteBufOutPacket();
-        o.writeByte(1);
-        o.writeByte(0);
-        o.writeShort(p.x);
-        o.writeShort(p.y);
-        o.writeShort(vx);
-        o.writeShort(vy);
-        o.writeShort(fh);
-        o.writeByte(bot.getStance());
-        o.writeShort(duration);
-        map.movePlayer(bot, p);
-        map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(o), 15), false);
+    private static InPacket in(byte[] b) {
+        return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
     }
 
     private static InPacket in(OutPacket o) {
-        return new ByteBufInPacket(Unpooled.wrappedBuffer(o.getBytes()));
+        return in(o.getBytes());
     }
 }
