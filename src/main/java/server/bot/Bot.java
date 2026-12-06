@@ -698,15 +698,30 @@ public final class Bot {
         if (hit == null) {
             return;
         }
-        int damage = Math.max(1, hit.damage(defense(hit.magic()), ThreadLocalRandom.current()));
+        boolean miss = BotHit.dodged(by.getId(), avoid(), bot.getLevel() - by.getLevel(), ThreadLocalRandom.current());
+        int damage = miss ? 0 : Math.max(1, hit.damage(defense(hit.magic()), ThreadLocalRandom.current()));
         boolean mobOnLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
-        invincibleUntil = now + INVINCIBLE_MS;
         HURT.handlePacket(in(p), bot.getClient());
+        if (miss) {
+            return;
+        }
+        invincibleUntil = now + INVINCIBLE_MS;
         if (body != null) {
             body.phys.knockback(hit.direction() == 0);
         }
+    }
+
+    /** Warrior formula DEX*0.25 + LUK*0.5 + worn equipment avoid. */
+    private static double avoid() {
+        double sum = bot.getTotalDex() * 0.25 + bot.getTotalLuk() * 0.5;
+        for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
+            if (it instanceof Equip e) {
+                sum += e.getAvoid();
+            }
+        }
+        return sum;
     }
 
     /** Sum of the worn equipment's weapon / magic defense. */

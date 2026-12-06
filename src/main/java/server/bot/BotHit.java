@@ -38,7 +38,7 @@ final class BotHit {
     private record Atk(Rectangle range, int pad, boolean magic, int after) {
     }
 
-    private record Info(boolean noFlip, boolean body, Rectangle bounds, List<Atk> attacks) {
+    private record Info(boolean noFlip, boolean body, int acc, Rectangle bounds, List<Atk> attacks) {
     }
 
     private static final Map<Integer, Info> CACHE = new ConcurrentHashMap<>();
@@ -88,6 +88,24 @@ final class BotHit {
         return attack >= 0 && attack < a.size() ? a.get(attack).after : 0;
     }
 
+    /** Mob.wz info/acc. */
+    static int acc(int mobId) {
+        return info(mobId).acc;
+    }
+
+    /** Chance the mob's hit lands: the classic accuracy/avoid curve (same shape as BotFight.hitChance); levelGap = bot level - mob level. */
+    static double hitChance(int acc, double avoid, int levelGap) {
+        if (avoid <= 0) {
+            return 1;
+        }
+        return Math.max(0, Math.min(1, acc / ((1.84 + 0.07 * Math.max(0, levelGap)) * avoid) - 1));
+    }
+
+    /** The client's dodge roll: a miss lands as 0 damage. */
+    static boolean dodged(int mobId, double avoid, int levelGap, Random rnd) {
+        return rnd.nextDouble() >= hitChance(acc(mobId), avoid, levelGap);
+    }
+
     private static int dir(Point mob, int botX) {
         return mob.x > botX ? 0 : 1;
     }
@@ -108,7 +126,7 @@ final class BotHit {
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.MOB);
             Data d = wz.getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             if (d == null) {
-                return new Info(false, false, new Rectangle(), List.of());
+                return new Info(false, false, 0, new Rectangle(), List.of());
             }
             boolean body = DataTool.getIntConvert("info/bodyAttack", d, 0) == 1;
             boolean noFlip = DataTool.getIntConvert("info/noFlip", d, 0) == 1;
@@ -128,7 +146,7 @@ final class BotHit {
                 attacks.add(new Atk(range(a.getChildByPath("range")), DataTool.getIntConvert("PADamage", a, 0),
                         DataTool.getIntConvert("magic", a, 0) == 1, DataTool.getIntConvert("attackAfter", a, 0)));
             }
-            return new Info(noFlip, body, bounds == null ? new Rectangle() : bounds, attacks);
+            return new Info(noFlip, body, DataTool.getIntConvert("info/acc", d, 0), bounds == null ? new Rectangle() : bounds, attacks);
         });
     }
 
