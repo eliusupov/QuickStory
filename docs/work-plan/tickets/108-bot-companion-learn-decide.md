@@ -9,7 +9,12 @@ better over time. Routine play stays plain code. One bot only; multi-bot (107) c
 
 - Play log (code, no LLM): per map he farms, track kills, EXP/hour, deaths, potions used, time.
 - Events that call the LLM (never per tick): level up, map cleared/empty for a while, death,
-  potion run done, owner idle for a few minutes. At most one call per few minutes.
+  potion run done, owner idle for a few minutes, and "stale" play: no EXP for a few minutes, same
+  map far too long, the same failure repeating (stuck, dying, empty map). At most one call per few
+  minutes.
+- Against stuck/boring play: on a stale event the LLM must pick something different from his
+  recent choices (new map from the table, restock, suggest a PQ, or a short party-chat line to the
+  owner). Recent choices are in the prompt so he does not loop.
 - Each call gets: his status, the play-log summary, his notes file, and real game data for
   choices - e.g. a training-spot table built from the server's own data (maps with their mobs'
   levels and EXP), not the model's memory.
