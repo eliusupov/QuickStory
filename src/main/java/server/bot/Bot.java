@@ -52,6 +52,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.ToIntFunction;
 
 public final class Bot {
     private static final Logger log = LoggerFactory.getLogger(Bot.class);
@@ -73,6 +74,8 @@ public final class Bot {
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int FOLLOW_DIST = 60;
     private static final int TOUCH = 40;
+    private static final double JUMP_ATTACK = 0.12; // share of swings thrown from the top of a jump
+    private static final double PAUSE_CHANCE = 0.01; // per walking tick: a short stop on the way to a mob
     private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
     private static final UseItemHandler USE_ITEM = new UseItemHandler();
@@ -95,6 +98,8 @@ public final class Bot {
     private static boolean returning;
     private static long attackAt;
     private static long engageAt;
+    private static long pauseUntil;
+    private static Swing jumpSwing; // attack to throw at the top of the current jump
     private static int engaged;
     private static long buffAt;
     private static long followUntil;
@@ -178,6 +183,7 @@ public final class Bot {
         ignored.clear();
         motion = 0;
         farmPlatform = -1;
+        jumpSwing = null;
         queue.clear();
     }
 
@@ -271,6 +277,10 @@ public final class Bot {
         }
         boolean sameMap = owner.getMap() == map;
         if (motion != 0) {
+            if (jumpSwing != null && motion == AIR && mvy > -200) {
+                attack(jumpSwing);
+                jumpSwing = null;
+            }
             moveStep(map);
             return;
         }
@@ -388,14 +398,20 @@ public final class Bot {
         if (sw != null) {
             id = sw.mobs().get(0).getObjectId();
             goal = sw.mobs().get(0).getPosition();
+            boolean facing = bot.getStance() == (sw.left() ? 5 : 4); // stood and turned on an earlier tick
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
                 engageAt = now + 250 + (long) (Math.random() * 350);
             }
-            if (now >= attackAt && now >= engageAt) {
+            if (facing && now >= attackAt && now >= engageAt) {
                 attackAt = now + BotFight.interval(attackSpeed(), Math.random());
-                attack(sw);
+                if (Math.random() < JUMP_ATTACK) {
+                    jump(pos);
+                    jumpSwing = sw;
+                } else {
+                    attack(sw);
+                }
                 acted = true;
             }
         } else if (loot != null) {
@@ -409,8 +425,10 @@ public final class Bot {
             id = mob.getObjectId();
             goal = mob.getPosition();
             Item w = weapon();
-            if (!go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
+            if (now < pauseUntil || !go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
                 idle(map, pos, goal);
+            } else if (motion == 0 && Math.random() < PAUSE_CHANCE) {
+                pauseUntil = now + 300 + (long) (Math.random() * 1200);
             }
         }
         stuck(id, pos, goal, acted, now);
@@ -476,8 +494,16 @@ public final class Bot {
         Item w = weapon();
         WeaponType type = w == null ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(w.getItemId());
         int min = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex()) * pct / 100;
-        max = max * pct / 100;
+        int top = max * pct / 100;
         int acc = BotFight.accuracy(bot);
+        OutPacket o = attackPacket(sw, BotFight.weapon(w == null ? 0 : w.getItemId())[5], lines, mob ->
+                Math.random() < BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel())
+                        ? Math.max(1, min + (int) ((top - min) * Math.random())) : 0);
+        MELEE_ATTACK.handlePacket(in(o), bot.getClient());
+    }
+
+    /** The client's close-range attack packet (v84 layout, as CloseRangeDamageHandler.parseDamage reads it). `action` is the weapon's swing, bit 15 of the action short = facing left. */
+    static OutPacket attackPacket(Swing sw, int action, int lines, ToIntFunction<Monster> damage) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(0);
         o.writeLong(0);
@@ -487,7 +513,7 @@ public final class Bot {
         o.writeLong(0);
         o.writeLong(0);
         o.writeByte(0);
-        o.writeByte(5); // swingO1
+        o.writeByte(action);
         o.writeByte(sw.left() ? 0x80 : 0);
         o.writeByte(0);
         o.writeByte(4);
@@ -498,13 +524,12 @@ public final class Bot {
             o.writePos(mob.getPosition());
             o.writePos(mob.getPosition());
             o.writeShort(0);
-            double hit = BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
             for (int i = 0; i < lines; i++) {
-                o.writeInt(Math.random() < hit ? Math.max(1, min + (int) ((max - min) * Math.random())) : 0);
+                o.writeInt(damage.applyAsInt(mob));
             }
             o.writeInt(0);
         }
-        MELEE_ATTACK.handlePacket(in(o), bot.getClient());
+        return o;
     }
 
     /** Mob touching him: the damage a real hit would send, through the real take-damage handler. */
@@ -517,18 +542,23 @@ public final class Bot {
             Point mp = m.getPosition();
             if (m.isAlive() && pa > 0 && Math.abs(mp.x - pos.x) <= TOUCH && Math.abs(mp.y - pos.y) <= TOUCH) {
                 hurtUntil = now + HURT_MS;
-                OutPacket o = new ByteBufOutPacket();
-                o.writeInt(0);
-                o.writeByte(-1);
-                o.writeByte(0);
-                o.writeInt(Math.max(1, (int) (pa * (0.8 + 0.2 * Math.random()))));
-                o.writeInt(m.getId());
-                o.writeInt(m.getObjectId());
-                o.writeByte(mp.x < pos.x ? 1 : 0);
-                HURT.handlePacket(in(o), bot.getClient());
+                HURT.handlePacket(in(hitPacket(m, Math.max(1, (int) (pa * (0.8 + 0.2 * Math.random()))), pos.x)), bot.getClient());
                 return;
             }
         }
+    }
+
+    /** The client's bump-damage packet (damagefrom -1), the mob's side as the direction byte. */
+    static OutPacket hitPacket(Monster m, int damage, int botX) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(0);
+        o.writeByte(-1);
+        o.writeByte(0);
+        o.writeInt(damage);
+        o.writeInt(m.getId());
+        o.writeInt(m.getObjectId());
+        o.writeByte(m.getPosition().x < botX ? 1 : 0);
+        return o;
     }
 
     /** HP below 50% / MP below 30%: first plain HP / MP item in USE, through the real item-use handler. */
@@ -672,6 +702,15 @@ public final class Bot {
             }
         }
         return true;
+    }
+
+    private static void jump(Point pos) {
+        motion = AIR;
+        mx = pos.x;
+        my = pos.y;
+        mvx = 0;
+        mvy = -BotNav.JUMP_SPEED;
+        dropY = Integer.MIN_VALUE;
     }
 
     /** One tick of a jump / fall / climb; lands on the first floor crossed on the way down. */

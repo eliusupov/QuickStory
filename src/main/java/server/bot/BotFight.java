@@ -13,13 +13,18 @@ import tools.StringUtil;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Numbers behind believable fighting: accuracy vs avoid, swing speed, reach, skill value. Mostly pure and unit-tested. */
 final class BotFight {
     private static final Map<Integer, int[]> MOBS = new ConcurrentHashMap<>(); // {avoid, invincible}
-    private static final Map<Integer, int[]> WEAPONS = new ConcurrentHashMap<>(); // {attackSpeed, lt.x, lt.y, rb.x, rb.y}
+    private static final Map<Integer, int[]> WEAPONS = new ConcurrentHashMap<>(); // {attackSpeed, lt.x, lt.y, rb.x, rb.y, action}
+    /** The client's character-action table: an attack packet carries an index into it, and a weapon without that action's frames draws nothing. */
+    private static final List<String> ACTIONS = List.of("walk1", "walk2", "stand1", "stand2", "alert", "swingO1", "swingO2", "swingO3", "swingOF",
+            "swingT1", "swingT2", "swingT3", "swingTF", "swingP1", "swingP2", "swingPF", "stabO1", "stabO2", "stabOF", "stabT1", "stabT2", "stabTF",
+            "swingD1", "swingD2", "stabD1", "swingDF", "shoot1", "shoot2", "shootF");
 
     private BotFight() {
     }
@@ -71,10 +76,10 @@ final class BotFight {
         });
     }
 
-    /** Speed and the first afterimage swing box of a weapon (barehanded default when unknown). */
+    /** Speed, the first afterimage swing box and that swing's action index (barehanded default when unknown). */
     static int[] weapon(int itemId) {
         return WEAPONS.computeIfAbsent(itemId, id -> {
-            int[] out = {6, -60, -40, -10, 0};
+            int[] out = {6, -60, -40, -10, 0, 5};
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.CHARACTER);
             Data w = id == 0 ? null : wz.getData("Weapon/" + String.format("%08d.img", id));
             if (w == null) {
@@ -88,7 +93,7 @@ final class BotFight {
                     if (swing.getChildByPath("lt") != null) {
                         Point lt = (Point) swing.getChildByPath("lt").getData();
                         Point rb = (Point) swing.getChildByPath("rb").getData();
-                        return new int[]{out[0], lt.x, lt.y, rb.x, rb.y};
+                        return new int[]{out[0], lt.x, lt.y, rb.x, rb.y, Math.max(5, ACTIONS.indexOf(swing.getName()))};
                     }
                 }
             }
