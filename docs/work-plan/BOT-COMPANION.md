@@ -61,6 +61,19 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
   like a player's reaction time. Out of potions -> potion run (`BotShop`).
 - Status today: fixed HP < 50% / MP < 30%; the formula above is the next step.
 
+## Parity loop (how we stay faithful to the client)
+
+Memory is not evidence (we once claimed v83 has no fall damage; it does). The owner's real
+client is the reference:
+1. Owner plays; the server logs his client's packets (`logs/client-truth.log`, `logs/combat-truth.log`).
+2. `BotTruthCompareTest` prints truth vs bot (damage, misses, regen, opcodes the bot never sends).
+3. Every mismatch or owner report becomes one row below: what differs, evidence, fix commit.
+4. Fix from the data, add a test that pins it, playtest again.
+
+| # | mismatch | evidence | status / commit |
+|---|---|---|---|
+| 1 | fall damage missing | owner report | in progress |
+
 ## Status / next
 
 See ledger rows `101`-`111` (`bot-companion`). Parked: 107 multi-bot (last, after one class is
