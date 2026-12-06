@@ -28,6 +28,7 @@ import client.autoban.AutobanManager;
 import net.AbstractPacketHandler;
 import net.packet.InPacket;
 import net.server.Server;
+import server.bot.BotTruth;
 import server.maps.MapleMap;
 import tools.PacketCreator;
 
@@ -62,6 +63,10 @@ public final class HealOvertimeHandler extends AbstractPacketHandler {
             abm.spam(0, timestamp);
         }
         short healMP = p.readShort();
+        if (BotTruth.real(chr) && (healHP != 0 || healMP != 0)) {
+            BotTruth.log("HEAL", String.valueOf(healHP), String.valueOf(healMP), String.valueOf(BotTruth.sinceLastHeal(chr)),
+                    String.valueOf(chr.getStance()), chr.getHp() + "," + chr.getMp());
+        }
         if (healMP != 0 && healMP < 1000) {
             abm.setTimestamp(9, timestamp, 28);
             if ((abm.getLastSpam(1) + 1500) > timestamp) {
