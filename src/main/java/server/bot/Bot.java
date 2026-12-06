@@ -34,7 +34,10 @@ import java.awt.Point;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
@@ -63,6 +66,8 @@ public final class Bot {
     private static final Queue<Move> queue = new ConcurrentLinkedQueue<>();
     private static volatile Character bot;
     private static volatile Character owner;
+    /** Default true: he farms the map himself. Chat (follow / stay / ...) sets false to override until released. */
+    public static volatile boolean farm = true;
     private static ScheduledFuture<?> task;
     private static volatile long ownerHitAt;
     private static boolean fighting;
@@ -70,6 +75,17 @@ public final class Bot {
     private static long attackAt;
     private static long hurtUntil;
     private static long drinkAt;
+    private static int farmPlatform = -1;
+    private static final int AIR = 1;
+    private static final int CLIMB = 2;
+    private static int motion; // 0 on the ground
+    private static double mx;
+    private static double my;
+    private static double mvx;
+    private static double mvy;
+    private static int dropY = Integer.MIN_VALUE; // a down-jump may not land again until this far below
+    private static int climbTo;
+    private static int climbStance;
 
     private Bot() {
     }
@@ -121,6 +137,8 @@ public final class Bot {
         task = null;
         fighting = false;
         returning = false;
+        motion = 0;
+        farmPlatform = -1;
         queue.clear();
     }
 
@@ -131,7 +149,7 @@ public final class Bot {
     /** data is the movement bytes exactly as rebroadcast; the owner's position/stance are already updated. */
     public static void onOwnerMove(Character chr, byte[] data) {
         int action = Math.abs(chr.getStance()) >> 1;
-        if (action >= 5 && action <= 29) { // swing/stab/shoot actions: do not copy owner's combat stances
+        if (action >= 9 && action <= 29) { // swing/stab/shoot actions: do not copy owner's combat stances
             return;
         }
         queue.add(new Move(System.currentTimeMillis(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
@@ -187,11 +205,16 @@ public final class Bot {
         drink(now);
         touch(map, pos, now);
         boolean sameMap = owner.getMap() == map;
-        boolean recent = sameMap && now - ownerHitAt < IDLE_MS;
-        Monster mob = recent ? nearestMob(map, pos) : null;
+        if (motion != 0) {
+            moveStep(map);
+            return;
+        }
+        boolean recent = sameMap && (farm || now - ownerHitAt < IDLE_MS);
+        Monster mob = recent ? target(map, pos) : null;
         MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
-        if (fighting(now, ownerHitAt, sameMap, mob != null || loot != null)) {
+        if (fighting(now, farm ? now : ownerHitAt, sameMap, mob != null || loot != null)) {
             fighting = true;
+            queue.removeIf(m -> m.data() != null); // owner's walking is not replayed after a fight
             fight(map, pos, now, mob, loot);
             return;
         }
@@ -199,18 +222,17 @@ public final class Bot {
             fighting = false;
             returning = sameMap;
         }
-        if (returning) {
+        if (returning && sameMap) {
             queue.clear();
             Point op = owner.getPosition();
-            if (sameMap && onSamePlatform(map, pos, op)) {
-                if (walk(map, pos, op, FOLLOW_DIST)) {
-                    return;
-                }
-                idle(map, pos, op);
+            if (go(map, pos, op, FOLLOW_DIST)) {
+                return;
             }
+            idle(map, pos, op);
             returning = false;
             return;
         }
+        returning = false;
         Move m;
         while ((m = pollDue(queue, now)) != null) {
             if (m.data() == null) {
@@ -226,17 +248,18 @@ public final class Bot {
     }
 
     private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        if (mob != null && Math.abs(mob.getPosition().x - pos.x) <= MELEE && Math.abs(mob.getPosition().y - pos.y) <= TOUCH) {
-            idle(map, pos, mob.getPosition());
+        Monster near = adjacent(map, pos);
+        if (near != null) {
+            idle(map, pos, near.getPosition());
             if (now >= attackAt) {
                 attackAt = now + ATTACK_MS;
-                attack(mob);
+                attack(near);
             }
         } else if (loot != null) {
             if (!walk(map, pos, loot.getPosition(), 10)) {
                 bot.pickupItem(loot);
             }
-        } else if (mob != null && !walk(map, pos, mob.getPosition(), MELEE - 10)) {
+        } else if (mob != null && !go(map, pos, mob.getPosition(), MELEE - 10)) {
             idle(map, pos, mob.getPosition());
         }
     }
@@ -334,12 +357,44 @@ public final class Bot {
         }
     }
 
-    private static Monster nearestMob(MapleMap map, Point pos) {
+    private static Monster adjacent(MapleMap map, Point pos) {
         Monster best = null;
         for (Monster m : map.getAllMonsters()) {
-            if (m.isAlive() && !m.getStats().isFriendly()
-                    && (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
-                    && onSamePlatform(map, pos, m.getPosition())) {
+            Point mp = m.getPosition();
+            if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(mp.x - pos.x) <= MELEE && Math.abs(mp.y - pos.y) <= TOUCH
+                    && (best == null || Math.abs(mp.x - pos.x) < Math.abs(best.getPosition().x - pos.x))) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
+    private static Monster target(MapleMap map, Point pos) {
+        BotNav nav = BotNav.of(map);
+        int here = nav.platformAt(pos);
+        if (here < 0) {
+            return null;
+        }
+        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        Map<Integer, List<Monster>> byPlatform = new HashMap<>();
+        for (Monster m : map.getAllMonsters()) {
+            int p = m.isAlive() && !m.getStats().isFriendly() ? nav.platformAt(m.getPosition()) : -1;
+            if (p == here || reach.containsKey(p)) {
+                byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
+            }
+        }
+        if (!byPlatform.containsKey(farmPlatform)) {
+            farmPlatform = -1;
+            for (int p : byPlatform.keySet()) {
+                if (farmPlatform < 0 || byPlatform.get(p).size() > byPlatform.get(farmPlatform).size()) {
+                    farmPlatform = p;
+                }
+            }
+        }
+        Monster best = null;
+        for (Monster m : byPlatform.getOrDefault(farmPlatform, List.of())) {
+            if (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x)) {
                 best = m;
             }
         }
@@ -351,35 +406,15 @@ public final class Bot {
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot)
                     && (best == null || Math.abs(it.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
-                    && onSamePlatform(map, pos, it.getPosition())) {
+                    && BotNav.of(map).platformAt(pos) == BotNav.of(map).platformAt(it.getPosition())) {
                 best = it;
             }
         }
         return best;
     }
 
-    // ponytail: platform = walkable ground in 20px steps with <=30px height change per step; no foothold-id chain
-    static boolean onSamePlatform(MapleMap map, Point a, Point b) {
-        int x = a.x;
-        int y = a.y;
-        while (x != b.x) {
-            x = b.x > x ? Math.min(x + 20, b.x) : Math.max(x - 20, b.x);
-            Foothold f = below(map, x, y);
-            if (f == null || Math.abs(footingY(f, x) - y) > 30) {
-                return false;
-            }
-            y = footingY(f, x);
-        }
-        return Math.abs(y - b.y) <= 30;
-    }
-
     private static Foothold below(MapleMap map, int x, int y) {
         return map.getFootholds().findBelow(new Point(x, y - 30));
-    }
-
-    private static int footingY(Foothold f, int x) {
-        return f.getX1() == f.getX2() ? f.getY1()
-                : f.getY1() + (f.getY2() - f.getY1()) * (x - f.getX1()) / (f.getX2() - f.getX1());
     }
 
     /** One walking step toward `to`; false when already within `stop` px or off the ground. */
@@ -390,12 +425,102 @@ public final class Bot {
         }
         int nx = pos.x + Integer.signum(dx) * STEP;
         Foothold f = below(map, nx, pos.y);
-        if (f == null) {
+        if (f == null || Math.abs(BotNav.footingY(f, nx) - pos.y) > 30) {
             return false;
         }
         bot.setStance(dx < 0 ? 3 : 2);
-        send(map, new Point(nx, footingY(f, nx)), Integer.signum(dx) * STEP * 1000 / TICK_MS, f.getId(), TICK_MS);
+        send(map, new Point(nx, BotNav.footingY(f, nx)), Integer.signum(dx) * STEP * 1000 / TICK_MS, 0, f.getId(), TICK_MS);
         return true;
+    }
+
+    /** One step toward `to`, across platforms when needed; false when within `stop` px or no way there. */
+    private static boolean go(MapleMap map, Point pos, Point to, int stop) {
+        BotNav nav = BotNav.of(map);
+        int from = nav.platformAt(pos);
+        int dest = nav.platformAt(to);
+        if (from < 0 || dest < 0) {
+            return false;
+        }
+        if (from == dest) {
+            return walk(map, pos, to, stop);
+        }
+        BotNav.Edge e = nav.step(from, dest, pos.x);
+        if (e == null) {
+            return false;
+        }
+        if (walk(map, pos, new Point(e.x(), pos.y), 5)) {
+            return true;
+        }
+        if (Math.abs(pos.x - e.x()) > 12) {
+            return false;
+        }
+        mx = pos.x;
+        my = pos.y;
+        int dir = Integer.signum(e.landX() - pos.x);
+        switch (e.kind()) {
+            case DROP -> { // walk off the edge, or down-jump when the platform continues
+                motion = AIR;
+                mvx = dir * BotNav.WALK_SPEED;
+                mvy = 0;
+                dropY = pos.y + 12;
+            }
+            case JUMP -> {
+                motion = AIR;
+                mvx = Math.max(-BotNav.WALK_SPEED, Math.min(BotNav.WALK_SPEED, (e.landX() - pos.x) / BotNav.airtime(pos.y - e.toY())));
+                mvy = -BotNav.JUMP_SPEED;
+                dropY = Integer.MIN_VALUE;
+            }
+            default -> { // rope or ladder
+                motion = CLIMB;
+                mx = e.x();
+                climbTo = e.toY();
+                climbStance = e.kind() == BotNav.Kind.LADDER ? 14 : 16;
+            }
+        }
+        return true;
+    }
+
+    /** One tick of a jump / fall / climb; lands on the first floor crossed on the way down. */
+    private static void moveStep(MapleMap map) {
+        double dt = TICK_MS / 1000.0;
+        int facing = bot.getStance() & 1;
+        if (motion == CLIMB) {
+            int dir = Integer.signum(climbTo - (int) my);
+            my += dir * 6;
+            bot.setStance(climbStance + facing);
+            if (dir == 0 || (climbTo - my) * dir <= 0) {
+                my = climbTo;
+                land(map, (int) mx, (int) my);
+            } else {
+                send(map, new Point((int) mx, (int) my), 0, dir * 6 * 1000 / TICK_MS, 0, TICK_MS);
+            }
+            return;
+        }
+        mvy = Math.min(BotNav.FALL_SPEED, mvy + BotNav.GRAVITY * dt);
+        double nx = mx + mvx * dt;
+        double ny = my + mvy * dt;
+        Foothold under = map.getFootholds().findBelow(new Point((int) nx, (int) my));
+        if (under == null) {
+            nx = mx; // no ground that way
+            mvx = 0;
+        } else if (mvy > 0 && ny > dropY && BotNav.footingY(under, (int) nx) <= ny) {
+            land(map, (int) nx, BotNav.footingY(under, (int) nx));
+            return;
+        }
+        mx = nx;
+        my = ny;
+        if (mvx != 0) {
+            facing = mvx < 0 ? 1 : 0;
+        }
+        bot.setStance(6 + facing);
+        send(map, new Point((int) mx, (int) my), (int) mvx, (int) mvy, 0, TICK_MS);
+    }
+
+    private static void land(MapleMap map, int x, int y) {
+        motion = 0;
+        Foothold f = below(map, x, y);
+        bot.setStance(4 + (bot.getStance() & 1));
+        send(map, new Point(x, y), 0, 0, f == null ? 0 : f.getId(), TICK_MS);
     }
 
     /** Stand still facing `toward`; sends a packet only when the stance changes. */
@@ -404,18 +529,18 @@ public final class Bot {
         if (bot.getStance() != stance) {
             bot.setStance(stance);
             Foothold f = below(map, pos.x, pos.y);
-            send(map, pos, 0, f == null ? 0 : f.getId(), 0);
+            send(map, pos, 0, 0, f == null ? 0 : f.getId(), 0);
         }
     }
 
-    private static void send(MapleMap map, Point p, int vx, int fh, int duration) {
+    private static void send(MapleMap map, Point p, int vx, int vy, int fh, int duration) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(1);
         o.writeByte(0);
         o.writeShort(p.x);
         o.writeShort(p.y);
         o.writeShort(vx);
-        o.writeShort(0);
+        o.writeShort(vy);
         o.writeShort(fh);
         o.writeByte(bot.getStance());
         o.writeShort(duration);
