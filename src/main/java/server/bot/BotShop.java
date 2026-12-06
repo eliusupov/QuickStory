@@ -44,6 +44,7 @@ final class BotShop {
     private static long nextAt;
     private static long cooldownUntil;
     private static Point spot;
+    private static volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
     private static Shop shop;
     private static int hpDrunk;
     private static int mpDrunk;
@@ -79,18 +80,15 @@ final class BotShop {
             phase = 0;
         }
         if (phase == 0) {
-            if (now < cooldownUntil || !needed(uses(bot))) {
+            boolean ask = asked;
+            asked = false;
+            if (!ask && (now < cooldownUntil || !needed(uses(bot)))) {
                 return null;
             }
             cooldownUntil = now + COOLDOWN_MS;
-            shop = potionShop(bot.getMap().getReturnMap());
-            spot = safeSpot(bot);
-            if (shop == null || spot == null) {
+            if (!start(bot, owner, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
                 return null;
             }
-            say(bot, owner, "Low on potions, going somewhere quiet to buy some.");
-            phase = 1;
-            nextAt = now + WALK_MS; // gives up walking after this
         } else if (phase == 1 && now >= nextAt) {
             phase = 0;
             return null;
@@ -101,6 +99,52 @@ final class BotShop {
             return null;
         }
         return spot;
+    }
+
+    /** Begins a run to the spot; false when there is no shop or no safe spot. The owner's own question is answered in chat, so no announcement then. */
+    static boolean start(Character bot, Character owner, long now, Shop town, Point at, boolean announce) {
+        shop = town;
+        spot = at;
+        if (shop == null || spot == null) {
+            return false;
+        }
+        runner = bot;
+        if (announce) {
+            say(bot, owner, "Low on potions, going somewhere quiet to buy some.");
+        }
+        phase = 1;
+        nextAt = now + WALK_MS; // gives up walking after this
+        return true;
+    }
+
+    static boolean running() {
+        return phase != 0;
+    }
+
+    /** The owner asked about restocking: the normal run starts on the next tick when a full refill would buy something meaningful. True when he is on it (or already was). */
+    static boolean restock(Character bot) {
+        asked = phase == 0 && worth(bot);
+        return asked || phase != 0;
+    }
+
+    /** One stack-worth or more of either potion kind. */
+    static boolean worth(int hpQty, int hpStack, int mpQty, int mpStack) {
+        return hpQty >= hpStack || mpQty >= mpStack;
+    }
+
+    /** What the run's own buy computation would buy right now, judged against one stack per kind. */
+    static boolean worth(Character bot) {
+        Shop s = townShop(bot);
+        if (s == null) {
+            return false;
+        }
+        Option hp = best(bot, s, Kind.HP);
+        Option mp = best(bot, s, Kind.MP);
+        long mesos = bot.getMeso();
+        long hpMesos = (long) (mesos * hpShare(hpDrunk, mpDrunk, hp != null, mp != null));
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        return worth(hp == null ? 0 : quantity(hp, hpMesos, capacity(bot, hp.itemId())), hp == null ? 1 : ii.getSlotMax(bot.getClient(), hp.itemId()),
+                mp == null ? 0 : quantity(mp, mesos - hpMesos, capacity(bot, mp.itemId())), mp == null ? 1 : ii.getSlotMax(bot.getClient(), mp.itemId()));
     }
 
     /** The bot reached the spot: stand there a few seconds as if shopping. */
@@ -239,16 +283,20 @@ final class BotShop {
 
     private static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
 
-    /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */
-    static double mesoPerPoint(Character bot, Kind kind) {
-        MapleMap town = null;
+    private static Shop townShop(Character bot) {
+        MapleMap t = null;
         try {
-            town = bot.getMap().getReturnMap();
+            t = bot.getMap().getReturnMap();
         } catch (RuntimeException e) {
             // no channel (headless sim): no shop data
         }
-        MapleMap t = town;
-        Shop s = t == null ? null : SHOPS.computeIfAbsent(t.getId(), id -> Optional.ofNullable(potionShop(t))).orElse(null);
+        MapleMap town = t;
+        return town == null ? null : SHOPS.computeIfAbsent(town.getId(), id -> Optional.ofNullable(potionShop(town))).orElse(null);
+    }
+
+    /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */
+    static double mesoPerPoint(Character bot, Kind kind) {
+        Shop s = townShop(bot);
         Option o = s == null ? null : best(bot, s, kind);
         if (o == null) {
             int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();

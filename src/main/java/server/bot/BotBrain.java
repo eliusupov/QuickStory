@@ -38,7 +38,7 @@ public final class BotBrain {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map", "give_item", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -130,6 +130,7 @@ public final class BotBrain {
                 }
             }
             case "give_item" -> say = give(bot, a);
+            case "restock" -> BotShop.restock(bot);
             case "remember" -> {
                 Path f = notes(bot);
                 Files.createDirectories(f.getParent());
@@ -254,11 +255,11 @@ public final class BotBrain {
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
                 + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
                 + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
-                + "give_item (arg = item name or id, qty), remember (arg = lesson to save), say (just chat).\n"
-                + "Rules: stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if a refill would buy a stack or more), remember (arg = lesson to save), say (just chat).\n"
+                + "Rules: any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map only when the owner gives the map number, never guess one for a place name (say you need the number). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
-                + "buying potions (you auto-buy when HP or MP potions run low), looting (you pick up drops yourself while fighting), "
+                + "looting (you pick up drops yourself while fighting), "
                 + "casting a named skill (you choose your own skills), trading. Say that truthfully in your own words, never as if you are doing it now. The action name must be exactly one from the list.\n"
                 + "Examples show the action only; the <...> parts describe the say, write your own fresh words and never reuse example wording:\n"
                 + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"<ack, mention the move>\"}\n"
@@ -267,7 +268,7 @@ public final class BotBrain {
                 + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
-                + "owner: buy pots -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I buy potions on my own when low, mention my real potion count>\"}\n"
+                + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if the refill flag is yes, else say you are stocked>\"}\n"
                 + "owner: use <a skill name> -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I pick my own skills while fighting, I will not cast it on command; no skill numbers>\"}\n"
                 + "owner: brb -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<ok, keep going>\"}\n"
                 + "owner: where r u -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<the real map from FACTS>\"}\n"
@@ -300,7 +301,7 @@ public final class BotBrain {
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
-                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ". Doing: "
+                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", a refill run would buy a stack or more: " + (BotShop.worth(bot) ? "yes" : "no") + ". Doing: "
                 + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
         if (!together) {
             b.append("Owner is on another map.\n");

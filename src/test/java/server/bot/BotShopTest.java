@@ -5,6 +5,11 @@ import server.bot.BotShop.Kind;
 import server.bot.BotShop.Option;
 import server.bot.BotShop.Use;
 
+import client.Character;
+import org.mockito.Mockito;
+import server.Shop;
+
+import java.awt.Point;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,5 +62,21 @@ class BotShopTest {
         assertEquals(20, BotShop.quantity(o, 1000, 200));
         assertEquals(200, BotShop.quantity(o, 100_000, 200));
         assertEquals(0, BotShop.quantity(o, 49, 200));
+    }
+
+    @Test
+    void refillIsWorthItFromOneStackUp() {
+        assertFalse(BotShop.worth(0, 100, 99, 100));
+        assertTrue(BotShop.worth(100, 100, 0, 100));
+        assertTrue(BotShop.worth(0, 100, 250, 100));
+    }
+
+    @Test
+    void ownersQuestionStartsTheRunOnlyWhenWorthIt() {
+        Character bot = Mockito.mock(Character.class);
+        Character owner = Mockito.mock(Character.class);
+        assertTrue(BotShop.start(bot, owner, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
+        assertTrue(BotShop.running());
+        assertFalse(BotShop.start(bot, owner, 0, null, new Point(1, 2), false));
     }
 }

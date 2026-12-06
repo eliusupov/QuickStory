@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Live LM Studio check: natural owner phrasings -> the right action, no invented actions or facts. Skipped when LM Studio is down. */
 class BotBrainLlmTest {
     private static final int RUNS = 2;
-    private static final String WORLD = "FACTS (the only true things about you): level 35 FIGHTER. Map Ant Tunnel 2. HP 812/1100, MP 140/200, potions HP x62 MP x31."
+    private static final String WORLD = "FACTS (the only true things about you): level 35 FIGHTER. Map Ant Tunnel 2. HP 812/1100, MP 140/200, potions HP x62 MP x31, a refill run would buy a stack or more: yes."
             + " Doing: following the owner and fighting what is near.\n"
             + "Owner is 240px right, 0px below you.\n"
             + "Platforms:\nP1: you are here, 2 mobs\nP2: above-left, 120px up, 7 mobs, owner is here\nP3: below, 150px down, 1 mobs\nP4: right, 0 mobs\n";
@@ -49,14 +49,17 @@ class BotBrainLlmTest {
             new Case("dont move", null, "stay"),
             new Case("farm here", null, "farm_here"),
             new Case("kill those", null, "farm_here", "follow", "go_platform:P2"),
-            new Case("buy pots", "(?i)(auto|low|run|own|when)", "say"),
-            new Case("go get potions", "(?i)(auto|low|run|own|when|got|have|\\d)", "say"),
+            new Case("you got pots?", null, "restock"),
+            new Case("restocked before we go?", null, "restock"),
+            new Case("how many pots u have", null, "restock"),
+            new Case("ready for zakum?", null, "restock"),
+            new Case("how are you", null, "say"),
             new Case("use slash blast", "(?i)(own|auto|pick|decid|cant|can't|dont|don't|no)", "say"),
             new Case("loot", "(?i)(auto|pick|grab|drop|already|own|loot)", "say"),
             new Case("trade me", "(?i)(cant|can't|dont|don't|no|drop|give)", "say", "give_item"),
             new Case("what lvl r u", "35", "say"),
             new Case("hp?", "812", "say"),
-            new Case("hp pots left?", "62", "say"),
+            new Case("hp pots left?", "62", "say", "restock"),
             new Case("where r u", null, "say"),
             new Case("afk", null, "say", "stay"),
             new Case("brb", null, "say"),
