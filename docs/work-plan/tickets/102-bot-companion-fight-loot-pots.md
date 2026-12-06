@@ -21,6 +21,13 @@ drinks potions. Same tick loop, same files. Keep it minimal.
   existing item-use path (consume 1, apply effect). ~1 s cooldown.
 - Death: announce to the owner (party chat or notice) and despawn like `!bot off`.
 
+## Shape for more classes later
+
+Follow, walk, loot, potions (and later selling) are the same for every bot: keep them class-free.
+The attack is the only class-specific part: keep it in one place (one method) that picks the skill
+and sends the attack. Melee only now; ranged and magic attacks get added there later. No interface
+or class hierarchy yet.
+
 ## Out of scope
 
 Buffs, skill points, selling, trading, LLM. No anti-stuck or pathfinding.
