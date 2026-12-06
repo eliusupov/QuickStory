@@ -67,4 +67,27 @@ class BotHitTest {
         assertFalse(Bot.vulnerable(10_000 + 1999, until));
         assertTrue(Bot.vulnerable(until, until));
     }
+
+    @Test
+    void dodgeChance() {
+        assertEquals(1, BotHit.hitChance(100, 0, 0));
+        assertEquals(0, BotHit.hitChance(10, 50, 0));
+        assertEquals(1, BotHit.hitChance(1000, 10, 0));
+        double even = BotHit.hitChance(150, 50, 0);
+        assertTrue(even > 0 && even < 1);
+        assertTrue(BotHit.hitChance(150, 50, 10) < even);
+        assertEquals(even, BotHit.hitChance(150, 50, -10));
+    }
+
+    @Test
+    void missIsZeroDamage() {
+        Random always = new Random() {
+            @Override
+            public double nextDouble() {
+                return 0.999999;
+            }
+        };
+        assertTrue(BotHit.dodged(100100, 1000, 0, always));
+        assertFalse(BotHit.dodged(100100, 0, 0, always));
+    }
 }
