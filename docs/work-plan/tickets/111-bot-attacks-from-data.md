@@ -21,3 +21,13 @@ player's, for any class, with real timing. Builds on the attack-visibility fix.
 - Compiles; round-trip tests for all three attack families and hits pass.
 - Owner check in game: he sees the bot's swings, skill effects, buffs, damage numbers on mobs, and
   the bot getting hit with numbers over his head.
+
+## Edge cases (must handle)
+
+- No attacking while on a rope/ladder or stunned/sealed; prone-stab when lying down if that is
+  what the client allows.
+- MP shortage, skill cooldowns, buff expiry, booster changing attack speed mid-fight.
+- Final Attack and other passive procs fire like for a real player (through the real handlers).
+- Getting hit: mob touch and mob attacks/skills, knockback (109), invincibility window, damage
+  numbers, death animation and the real death flow.
+- Damage cap and miss display identical to a real player's.

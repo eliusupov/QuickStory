@@ -27,3 +27,20 @@ climbing look real. Port it; do not invent it. Cheap per bot (pure math, no clie
 - Unit tests against client facts: max jump height, walk speed on flat ground, fall onto a lower
   foothold lands exactly on it, walking off an edge falls, a wall stops him, ladder climb speed.
 - Compiles; `Bot*` tests pass.
+
+## What the owner really wants
+
+Bots nobody can tell from real players, many of them at once, cheap. So: the physics must match
+the client, and must be cheap (no allocations per tick, plain math) so 10+ bots cost nothing.
+
+## Edge cases (must handle)
+
+- His own speed/jump stats (shoes, Haste, mounts) scale walk and jump like the client.
+- Slippery footholds (El Nath ice) and map borders (VR bounds / footholds' edges): never leave the
+  map or fall forever; falling below the lowest foothold puts him on the map's return logic like
+  the client does.
+- Knockback when hit (client pushes the player back and up on a hit), hit stance.
+- Can't move while stunned/seized/frozen; slow debuffs reduce speed (mob skill statuses).
+- Ladder/rope: grab only within reach, exit at the top onto the platform, jump off sideways.
+- Swim and fly maps: port the client's swim/fly physics too if HeavenClient has it; else mark the
+  map unsupported (bot falls back to replay-follow) - say which.

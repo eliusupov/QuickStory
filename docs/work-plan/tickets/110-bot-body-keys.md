@@ -22,3 +22,13 @@ real client does. No more hand-built moves or position snapping.
 
 - Compiles; `Bot*` tests pass incl. the round-trip test.
 - Owner check in game: walking, jumping, dropping, climbing look like a real player.
+
+## Edge cases (must handle)
+
+- Moving between platforms only with keys the client allows: no air-steering beyond what physics
+  allows, no climbing without "up" at a rope, down-jump only on non-bottom platforms.
+- Portals inside a map (hidden/teleport portals) can be part of a route: press "up" on them.
+- Stuck detection uses physics truth (no progress), then re-plan; never snap position.
+- Packet cadence identical to the client so other clients interpolate smoothly; nothing sent while
+  standing still beyond what the client sends.
+- Several bots on one map: each has its own body; no shared mutable state.
