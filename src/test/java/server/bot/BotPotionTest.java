@@ -19,17 +19,16 @@ class BotPotionTest {
     }
 
     @Test
-    void hpLineRisesWithStrongHitButIsCapped() {
+    void hpLineIsTwoHardestHitsAndNeverAboveMax() {
         assertEquals(600, BotPotion.hpLine(WARRIOR, 1000, 300));
-        assertEquals(850, BotPotion.hpLine(MAGE, 1000, 900));
+        assertEquals(1000, BotPotion.hpLine(MAGE, 1000, 900));
     }
 
     @Test
-    void mpLineIsNextCastsAndWarriorsBarelyNeedIt() {
-        assertEquals(9, BotPotion.mpLine(3, 500));
-        assertEquals(60, BotPotion.mpLine(20, 500));
+    void mpLineIsTheNextCastCost() {
+        assertEquals(3, BotPotion.mpLine(3, 500));
         assertEquals(0, BotPotion.mpLine(0, 500));
-        assertEquals(40, BotPotion.mpLine(20, 40));
+        assertEquals(40, BotPotion.mpLine(60, 40));
     }
 
     @Test

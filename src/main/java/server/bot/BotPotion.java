@@ -3,7 +3,6 @@ package server.bot;
 import server.StatEffect;
 import server.life.Monster;
 
-import java.awt.Point;
 import java.util.List;
 import java.util.Random;
 
@@ -12,10 +11,6 @@ final class BotPotion {
     /** HP floor in percent per job branch (job / 100); smaller pools drink earlier. */
     private static final int WARRIOR_FLOOR = 40;
     private static final int OTHER_FLOOR = 55;
-    private static final int MAX_LINE_PCT = 85;
-    private static final int PLANNED_CASTS = 3;
-    private static final int NEAR_X = 300;
-    private static final int NEAR_Y = 150;
 
     /** A potion in a USE slot: what it restores at his current max HP / MP. */
     record Cand(short slot, int hp, int mp) {
@@ -28,21 +23,21 @@ final class BotPotion {
         return job / 100 == 1 ? WARRIOR_FLOOR : OTHER_FLOOR;
     }
 
-    /** Drink below this HP: the class floor or twice the hardest hit, never above 85% so a weak pool does not chug. */
+    /** Drink below this HP: the class floor, or two of the hardest hits (the one in flight plus the next), never above his max. */
     static int hpLine(int job, int maxHp, int strongestHit) {
-        return (int) Math.min(Math.max(maxHp * (long) floorPct(job) / 100, 2L * strongestHit), maxHp * (long) MAX_LINE_PCT / 100);
+        return (int) Math.min(Math.max(maxHp * (long) floorPct(job) / 100, 2L * strongestHit), maxHp);
     }
 
-    /** Drink below this MP: what his next few planned casts cost (0 when he plans none). */
+    /** Drink below this MP: the cost of the next cast he plans (0 when none), never above his max. */
     static int mpLine(int castCost, int maxMp) {
-        return Math.min(PLANNED_CASTS * castCost, maxMp);
+        return Math.min(castCost, maxMp);
     }
 
-    /** The hardest hit a mob near the bot can land on him after defense, from the mob's physical / magic attack. */
-    static int strongestHit(Iterable<Monster> mobs, Point pos, int wdef, int mdef) {
+    /** The hardest hit one of these mobs (the ones he is fighting) can land on him after defense, from the mob's physical / magic attack. */
+    static int strongestHit(Iterable<Monster> mobs, int wdef, int mdef) {
         int top = 0;
         for (Monster m : mobs) {
-            if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(m.getPosition().x - pos.x) <= NEAR_X && Math.abs(m.getPosition().y - pos.y) <= NEAR_Y) {
+            if (m.isAlive() && !m.getStats().isFriendly()) {
                 top = Math.max(top, Math.max(reduced(m.getPADamage(), wdef), reduced(m.getStats().getMADamage(), mdef)));
             }
         }

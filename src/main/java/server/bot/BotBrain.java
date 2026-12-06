@@ -93,13 +93,16 @@ public final class BotBrain {
             reply("Brain offline.");
             return;
         }
+        if (content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
+            return; // empty answer: say nothing
+        }
         remember("owner: " + text);
         Action a = parse(content);
         if (a == null) {
             reply("I did not get that.");
             return;
         }
-        String say = a.say().isBlank() ? "ok" : a.say();
+        String say = a.say().strip();
         switch (a.action()) {
             case "follow" -> {
                 Bot.farmSpot = null;
@@ -194,6 +197,9 @@ public final class BotBrain {
     }
 
     private static void reply(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
         remember("me: " + text);
         Character owner = Bot.owner();
         Character bot = Bot.bot();
@@ -237,7 +243,8 @@ public final class BotBrain {
     static String system(String who, String world, String inv, String notes) {
         return "You are " + who + ", a veteran of classic MapleStory, playing with your buddy the owner. Chat like a real player: one short casual line (3-12 words), "
                 + "lowercase, light slang (brb, gg, mobs, exp, lol, ty), no assistant phrasing, no emoji. Mention at most ONE concrete detail (HP, potions, mobs, map) unless asked, never recite stats, "
-                + "and answer what the owner actually asked; if you are standing still do not say you are farming. Vary your wording every time. Never mention being an AI or bot.\n"
+                + "and answer what the owner actually asked; if you are standing still do not say you are farming. Vary your wording every time. Never mention being an AI or bot. "
+                + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count or item; if asked something not there, say you do not know or dodge casually.\n"
                 + world + "Inventory: " + inv + "\n"
                 + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
@@ -276,7 +283,8 @@ public final class BotBrain {
                 }
             }
         }
-        StringBuilder b = new StringBuilder("Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
+        StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
+                + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
                 + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ". Doing: "
                 + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");

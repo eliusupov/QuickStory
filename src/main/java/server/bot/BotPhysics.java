@@ -39,6 +39,8 @@ final class BotPhysics {
 
     // Physics.img, in px per tick (speeds) and px per tick^2 (gravity)
     private static final double GRAV, FALL_MAX, JUMP_V, WALK_V, SLIP_V, SWIM_V;
+    /** The same values in px/s and px/s^2, for the route planner. */
+    static final double WALK_PX_S, JUMP_PX_S, GRAVITY_PX_S2;
 
     static {
         Data p = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Physics.img");
@@ -48,6 +50,9 @@ final class BotPhysics {
         WALK_V = DataTool.getDouble(p.getChildByPath("walkSpeed")) * DT;
         SLIP_V = DataTool.getDouble(p.getChildByPath("slipSpeed")) * DT;
         SWIM_V = DataTool.getDouble(p.getChildByPath("swimSpeed")) * DT;
+        WALK_PX_S = DataTool.getDouble(p.getChildByPath("walkSpeed"));
+        JUMP_PX_S = DataTool.getDouble(p.getChildByPath("jumpSpeed"));
+        GRAVITY_PX_S2 = DataTool.getDouble(p.getChildByPath("gravityAcc"));
     }
 
     /** Immutable foothold + ladder data of one map, shared by all bots on it. Arrays are indexed by foothold id; id 0 = none. */

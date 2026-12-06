@@ -4,6 +4,7 @@ import client.BuffStat;
 import client.Character;
 import client.Disease;
 import client.Skill;
+import client.SkillFactory;
 import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.WeaponType;
@@ -15,7 +16,9 @@ import net.packet.InPacket;
 import net.packet.OutPacket;
 import net.server.Server;
 import net.server.channel.Channel;
+import net.server.channel.handlers.ChangeMapHandler;
 import net.server.channel.handlers.CloseRangeDamageHandler;
+import net.server.channel.handlers.HealOvertimeHandler;
 import net.server.channel.handlers.SpecialMoveHandler;
 import net.server.channel.handlers.TakeDamageHandler;
 import net.server.channel.handlers.UseItemHandler;
@@ -25,6 +28,8 @@ import net.server.world.Party;
 import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
+import constants.skills.Magician;
+import constants.skills.Warrior;
 import server.ItemInformationProvider;
 import server.StatEffect;
 import server.TimerManager;
@@ -69,7 +74,7 @@ public final class Bot {
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
-    private static final int DEATH_MS = 2000; // the body stays this long for the death animation
+    private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
@@ -82,6 +87,8 @@ public final class Bot {
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
     private static final UseItemHandler USE_ITEM = new UseItemHandler();
     private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
+    private static final HealOvertimeHandler HEAL = new HealOvertimeHandler();
+    private static final ChangeMapHandler CHANGE_MAP = new ChangeMapHandler();
 
     /** One owner action; data is the raw movement packet body, null for a map change. */
     record Move(long at, int mapId, Point pos, int stance, byte[] data) {
@@ -114,6 +121,7 @@ public final class Bot {
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private static long invincibleUntil;
     private static long deadAt;
+    private static long regenAt;
     private record Swipe(long due, Monster mob, int attack) {
     }
 
@@ -282,10 +290,11 @@ public final class Bot {
                 deadAt = now;
                 owner.dropMessage(5, "Your bot died.");
             } else if (now - deadAt >= DEATH_MS) {
-                despawn();
+                respawn();
             }
             return;
         }
+        deadAt = 0;
         MapleMap map = bot.getMap();
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
@@ -300,6 +309,47 @@ public final class Bot {
         keys = 0;
         think(map, pos, now);
         drive(map, now);
+        regen(map, now);
+    }
+
+    private static boolean can(BotGate.Action a) {
+        return BotGate.can(a, bot::hasDisease);
+    }
+
+    /** The death dialog's OK: the client asks to change map to the return map and the server revives him there (EXP loss and buffs are the server's). */
+    private static void respawn() {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(1);
+        o.writeInt(bot.getMap().getReturnMapId());
+        o.writeString("");
+        o.writeByte(0);
+        o.writeByte(0);
+        o.writeByte(0);
+        CHANGE_MAP.handlePacket(in(o), bot.getClient());
+        bot.setMapTransitionComplete();
+        deadAt = 0;
+        invincibleUntil = 0;
+        swipes.clear();
+        onMapChange(owner);
+    }
+
+    /** The client's 10 s recovery packet through the real handler; HP only while he stands still. */
+    private static void regen(MapleMap map, long now) {
+        if (now < regenAt) {
+            return;
+        }
+        regenAt = now + BotRegen.INTERVAL_MS;
+        boolean still = keys == 0 && body != null && body.phys.state() == BotPhysics.STAND;
+        int skillHp = 0;
+        int hpRec = bot.getSkillLevel(Warrior.IMPROVED_HPREC);
+        if (hpRec > 0) {
+            skillHp = SkillFactory.getSkill(Warrior.IMPROVED_HPREC).getEffect(hpRec).getHp();
+        }
+        int hp = bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(still, skillHp, map.getRecovery()) : 0;
+        int mp = bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp(bot.getLevel(), bot.getSkillLevel(Magician.IMPROVED_MP_RECOVERY)) : 0;
+        if (hp > 0 || mp > 0) {
+            HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), hp, mp)), bot.getClient());
+        }
     }
 
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
@@ -309,8 +359,16 @@ public final class Bot {
         }
         Integer speed = bot.getBuffedValue(BuffStat.SPEED);
         Integer jump = bot.getBuffedValue(BuffStat.JUMP);
-        body.phys.setStats(100 + (speed == null ? 0 : speed), 100 + (jump == null ? 0 : jump));
-        body.phys.setImmobile(bot.hasDisease(Disease.STUN));
+        int pct = 100 + (speed == null ? 0 : speed);
+        if (bot.hasDisease(Disease.SLOW)) { // MobSkill.img slow: x is the speed percent he keeps
+            pct = Math.min(pct, bot.getAllDiseases().get(Disease.SLOW).getRight().getX());
+        }
+        body.phys.setStats(pct, 100 + (jump == null ? 0 : jump));
+        body.phys.setImmobile(!can(BotGate.Action.MOVE));
+        keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, bot.hasDisease(Disease.CONFUSE));
+        if (!can(BotGate.Action.JUMP)) {
+            keys &= ~BotPhysics.JUMP;
+        }
         byte[] move = body.advance(now, keys);
         if (move != null) {
             bodyAt = new Point(body.phys.xi(), body.phys.yi());
@@ -354,7 +412,7 @@ public final class Bot {
         buff(now);
         boolean here = sameMap || farmSpot != null;
         boolean ready = BotNav.of(map) != null && now >= followUntil
-                && !(low(bot.getHp(), bot.getCurrentMaxHp(), 30) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0);
+                && !(bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0);
         boolean recent = ready && here && (farm || farmSpot != null || now - ownerHitAt < IDLE_MS);
         Monster mob = recent ? target(map, pos) : null;
         MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
@@ -436,7 +494,7 @@ public final class Bot {
         int[] wp = BotFight.weapon(w == null ? 0 : w.getItemId());
         Swing best = null;
         double top = 0;
-        boolean sealed = bot.hasDisease(Disease.SEAL);
+        boolean skills = can(BotGate.Action.SKILL);
         for (boolean left : new boolean[]{true, false}) {
             List<Monster> hit = inBox(map, BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), pos, 1);
             if (BotFight.score(100, 1, hit.size(), 0) > top) {
@@ -445,7 +503,7 @@ public final class Bot {
             }
             for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
                 int lv = bot.getSkillLevel(sk);
-                StatEffect e = lv > 0 && !sealed ? sk.getEffect(lv) : null;
+                StatEffect e = lv > 0 && skills ? sk.getEffect(lv) : null;
                 if (e == null || e.getLt() == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty()
                         || e.getHpCon() > 0 || bot.getMp() < e.getMpCon() || bot.skillIsCooling(sk.getId())) {
                     continue;
@@ -471,14 +529,14 @@ public final class Bot {
             id = sw.mobs().get(0).getObjectId();
             goal = sw.mobs().get(0).getPosition();
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
-                    && !bot.hasDisease(Disease.STUN);
+                    && can(BotGate.Action.ATTACK);
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
                 engageAt = now + 250 + (long) (Math.random() * 350);
             }
             if (facing && now >= attackAt && now >= engageAt) {
-                if (Math.random() < JUMP_ATTACK) {
+                if (can(BotGate.Action.JUMP) && Math.random() < JUMP_ATTACK) {
                     attackAt = now + JUMP_HOLD_MS;
                     jump();
                     jumpSwing = sw;
@@ -531,14 +589,14 @@ public final class Bot {
 
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
     private static void buff(long now) {
-        if (now < buffAt || bot.hasDisease(Disease.STUN) || bot.hasDisease(Disease.SEAL)) {
+        if (now < buffAt || !can(BotGate.Action.SKILL)) {
             return;
         }
         for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
             int lv = bot.getSkillLevel(sk);
             StatEffect e = lv > 0 && !sk.isBeginnerSkill() ? sk.getEffect(lv) : null;
             if (e == null || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.getDamage() > 0 || bot.hasBuffFromSourceid(sk.getId())
-                    || bot.skillIsCooling(sk.getId()) || low(bot.getMp() - e.getMpCon(), bot.getCurrentMaxMp(), 30)) {
+                    || bot.skillIsCooling(sk.getId()) || bot.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, bot.getCurrentMaxMp())) {
                 continue;
             }
             OutPacket o = new ByteBufOutPacket();
@@ -560,7 +618,7 @@ public final class Bot {
 
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     private static void attack(Swing sw) {
-        if (bot.hasDisease(Disease.STUN)) {
+        if (!can(BotGate.Action.ATTACK)) {
             return;
         }
         StatEffect fx = sw.fx();
@@ -645,6 +703,19 @@ public final class Bot {
         return sum;
     }
 
+    /** The mobs he fights: the ones on his platform. */
+    private static List<Monster> fought(MapleMap map, Point pos) {
+        BotNav nav = BotNav.of(map);
+        int here = nav == null ? -1 : nav.platformAt(pos);
+        List<Monster> out = new ArrayList<>();
+        for (Monster m : map.getAllMonsters()) {
+            if (here >= 0 && nav.platformAt(m.getPosition()) == here) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
     /** Drinks by BotPotion's lines (hardest nearby hit, next casts), the potion that fits the gap, through the real item-use handler. */
     private static void drink(MapleMap map, Point pos, long now) {
         if (now < drinkAt) {
@@ -652,7 +723,7 @@ public final class Bot {
         }
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
-        int hit = BotPotion.strongestHit(map.getAllMonsters(), pos, defense(false), defense(true));
+        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true));
         boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, hit);
         boolean needMp = bot.getMp() < BotPotion.mpLine(castMp, maxMp);
         if (!needHp && !needMp) {
