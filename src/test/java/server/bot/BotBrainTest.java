@@ -1,0 +1,20 @@
+package server.bot;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+class BotBrainTest {
+    @Test
+    void parsesAndValidatesReply() {
+        BotBrain.Action a = BotBrain.parse("<think>hm</think>```json\n{\"action\": \"give_item\", \"arg\": \"Red Potion\", \"qty\": 5, \"say\": \"here\"}\n```");
+        assertEquals(new BotBrain.Action("give_item", "Red Potion", 5, "here"), a);
+        assertEquals("stay", BotBrain.parse("{\"action\":\"stay\"}").action());
+        assertEquals(100000000, Integer.parseInt(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": 100000000}").arg()));
+        assertNull(BotBrain.parse("{\"action\": \"dance\"}"));
+        assertNull(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": \"henesys\"}"));
+        assertNull(BotBrain.parse("{\"action\": \"remember\"}"));
+        assertNull(BotBrain.parse("no json here"));
+    }
+}

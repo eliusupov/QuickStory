@@ -1,0 +1,207 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import client.inventory.manipulator.InventoryManipulator;
+import com.esotericsoftware.yamlbeans.YamlReader;
+import server.ItemInformationProvider;
+
+import java.io.StringReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Owner's party chat -> local LLM (LM Studio) -> one action from a fixed list -> reply in party chat. */
+public final class BotBrain {
+    static final String URL = "http://localhost:1234/v1/chat/completions";
+    static final String MODEL = "qwen3-8b";
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go_to_map", "give_item", "remember", "say");
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "bot-brain");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** arg: map id / item name or id / note / spoken text; say: what the bot answers in party chat. */
+    record Action(String action, String arg, int qty, String say) {
+    }
+
+    private BotBrain() {
+    }
+
+    public static void onOwnerChat(String text) {
+        POOL.execute(() -> {
+            try {
+                handle(text);
+            } catch (Exception e) {
+                reply("Something broke: " + e);
+            }
+        });
+    }
+
+    private static void handle(String text) throws Exception {
+        Character bot = Bot.bot();
+        if (bot == null) {
+            return;
+        }
+        String content;
+        try {
+            content = ask(prompt(bot), text);
+        } catch (Exception e) {
+            reply("Brain offline.");
+            return;
+        }
+        Action a = parse(content);
+        if (a == null) {
+            reply("I did not get that.");
+            return;
+        }
+        String say = a.say().isBlank() ? "ok" : a.say();
+        switch (a.action()) {
+            case "follow" -> {
+                Bot.farmHere = false;
+                Bot.stay = false;
+                Bot.onMapChange(Bot.owner()); // warps him to the owner, then he copies moves again
+            }
+            case "stay" -> Bot.stay = true;
+            case "farm_here" -> { // ponytail: only sets the flag; the fight code reads Bot.farmHere
+                Bot.farmHere = true;
+                Bot.stay = true;
+            }
+            case "go_to_map" -> {
+                Bot.stay = true;
+                synchronized (Bot.class) {
+                    bot.changeMap(Integer.parseInt(a.arg().trim()));
+                }
+            }
+            case "give_item" -> say = give(bot, a);
+            case "remember" -> {
+                Path f = notes(bot);
+                Files.createDirectories(f.getParent());
+                Files.writeString(f, "- " + a.arg().replace('\n', ' ') + "\n", StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            }
+            default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
+        }
+        reply(say);
+    }
+
+    private static String give(Character bot, Action a) {
+        Character owner = Bot.owner();
+        if (owner == null || owner.getMap() != bot.getMap()) {
+            return "I am not on your map.";
+        }
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.SETUP, InventoryType.EQUIP)) {
+            Inventory inv = bot.getInventory(type);
+            for (short s = 1; s <= inv.getSlotLimit(); s++) {
+                Item it = inv.getItem(s);
+                if (it != null && (a.arg().equals(String.valueOf(it.getItemId()))
+                        || ii.getName(it.getItemId()).equalsIgnoreCase(a.arg()))) {
+                    InventoryManipulator.drop(bot.getClient(), type, s, (short) Math.max(1, Math.min(a.qty(), it.getQuantity())));
+                    return a.say().isBlank() ? "dropped " + ii.getName(it.getItemId()) : a.say();
+                }
+            }
+        }
+        return "I do not have " + a.arg() + ".";
+    }
+
+    private static void reply(String text) {
+        Character owner = Bot.owner();
+        Character bot = Bot.bot();
+        if (owner != null && bot != null && owner.getParty() != null) {
+            owner.getWorldServer().partyChat(owner.getParty(), text, bot.getName());
+        }
+    }
+
+    private static Path notes(Character bot) {
+        return Path.of("bots", bot.getName() + ".md");
+    }
+
+    private static String prompt(Character bot) throws Exception {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        StringBuilder inv = new StringBuilder();
+        for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.EQUIP)) {
+            Inventory i = bot.getInventory(type);
+            for (short s = 1; s <= i.getSlotLimit() && inv.length() < 600; s++) {
+                Item it = i.getItem(s);
+                if (it != null) {
+                    inv.append(ii.getName(it.getItemId())).append(" x").append(it.getQuantity()).append(", ");
+                }
+            }
+        }
+        Path f = notes(bot);
+        return "You are " + bot.getName() + ", a " + bot.getJob().name() + " level " + bot.getLevel()
+                + " in a MapleStory party with your owner. Map " + bot.getMapId() + " (" + bot.getMap().getMapName()
+                + "), HP " + bot.getHp() + "/" + bot.getCurrentMaxHp() + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp()
+                + ". Inventory: " + inv + "\n"
+                + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"short party chat reply\"}.\n"
+                + "Actions: follow (come to the owner and follow), stay, farm_here (fight around the current spot), "
+                + "go_to_map (arg = map id number), give_item (arg = item name or id, qty = amount), "
+                + "remember (arg = a lesson to save), say (arg = text to say, for questions or chat).\n"
+                + "Notes the owner taught you:\n" + (Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)");
+    }
+
+    private static String ask(String system, String user) throws Exception {
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0,\"max_tokens\":300,\"messages\":["
+                + "{\"role\":\"system\",\"content\":" + q(system) + "},"
+                + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
+        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() != 200) {
+            throw new IllegalStateException("HTTP " + r.statusCode());
+        }
+        // JSON is valid YAML flow syntax, and yamlbeans is already a dependency
+        Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(r.body())).read();
+        Map<?, ?> msg = (Map<?, ?>) ((Map<?, ?>) ((List<?>) m.get("choices")).get(0)).get("message");
+        return String.valueOf(msg.get("content"));
+    }
+
+    private static String q(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                default -> b.append(c < 0x20 ? " " : String.valueOf(c));
+            }
+        }
+        return b.append('"').toString();
+    }
+
+    /** The LLM's reply -> a validated Action, or null when unusable. */
+    static Action parse(String content) {
+        try {
+            String s = content.replaceAll("(?s)<think>.*?</think>", "");
+            Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(s.substring(s.indexOf('{'), s.lastIndexOf('}') + 1))).read();
+            String action = String.valueOf(m.get("action"));
+            String arg = m.get("arg") == null ? "" : String.valueOf(m.get("arg"));
+            String say = m.get("say") == null ? "" : String.valueOf(m.get("say"));
+            int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
+            if (!ACTIONS.contains(action)
+                    || (action.equals("go_to_map") && !arg.trim().matches("\\d{1,9}"))
+                    || ((action.equals("give_item") || action.equals("remember")) && arg.isBlank())) {
+                return null;
+            }
+            return new Action(action, arg, qty, say);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}
