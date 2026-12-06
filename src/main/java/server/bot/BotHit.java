@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * When the client reports a mob hit on the bot, ported from HeavenClient (github.com/ryantpayton/HeavenClient, AGPL-3.0):
  * Gameplay/Stage.cpp (touch check), MapMobs.cpp find_colliding (player box), Mob.cpp is_in_range / create_touch_attack,
- * Player.cpp damage (knockback side), CharStats.cpp calculate_damage. Mob boxes come from Mob.wz stand/move frame
+ * Player.cpp damage (knockback side). Damage taken uses BotFight.afterDefense. Mob boxes come from Mob.wz stand/move frame
  * lt/rb (mirrored by facing), attack ranges from Mob.wz attackN/info/range (lt/rb, or sp + r).
  */
 final class BotHit {
@@ -28,10 +28,11 @@ final class BotHit {
 
     /** attack is the 0-based damagefrom index (-1 = body touch); direction is the packet byte (0 = mob on the right of the bot). */
     record Hit(int attack, int min, int max, boolean magic, int direction) {
-        /** The client rolls 80%..100% of the mob's attack, then its weapon-defense reduction. */
-        int damage(int wdef, Random rnd) {
-            int atk = min + (max > min ? rnd.nextInt(max - min + 1) : 0);
-            return wdef <= 0 ? atk : Math.max(1, atk / 2 + atk / wdef);
+        /** Defense lowers the top hit by def*0.5 and the lowest by def*0.6 (physical and magic alike), never below 1. */
+        int damage(int def, Random rnd) {
+            double lo = BotFight.afterDefense(min, 0, def, 0.6);
+            double hi = Math.max(lo, BotFight.afterDefense(max, 0, def, 0.5));
+            return (int) (lo + (hi - lo) * rnd.nextDouble());
         }
     }
 
@@ -56,7 +57,7 @@ final class BotHit {
         if (!i.body || pa <= 0 || !overlaps(box(i, mob, left, i.bounds), botX, botY)) {
             return null;
         }
-        return new Hit(-1, (int) (pa * 0.8f), pa, false, dir(mob, botX));
+        return new Hit(-1, minAtk(pa), pa, false, dir(mob, botX));
     }
 
     /** The mob's attack (0-based index) is going off: the hit if the bot is inside its range, or null. */
@@ -79,7 +80,12 @@ final class BotHit {
         if (dmg <= 0 || !overlaps(box(i, mob, left, a.range), botX, botY)) {
             return null;
         }
-        return new Hit(attack, (int) (dmg * 0.8f), dmg, a.magic, dir(mob, botX));
+        return new Hit(attack, minAtk(dmg), dmg, a.magic, dir(mob, botX));
+    }
+
+    /** Mob hit range is 85%..100% of its PAD/MAD (ayumilove.net/maplestory-formula, "Monster damage"; Big Bang page, ponytail: pre-BB range unsourced). */
+    private static int minAtk(int atk) {
+        return (int) (atk * 0.85);
     }
 
     /** ms from the controller's attack report until the hit frame (Mob.wz attackN/info/attackAfter). */
@@ -93,12 +99,9 @@ final class BotHit {
         return info(mobId).acc;
     }
 
-    /** Chance the mob's hit lands: the classic accuracy/avoid curve (same shape as BotFight.hitChance); levelGap = bot level - mob level. */
+    /** Chance the mob's hit lands: BotFight's curve mirrored, mob acc vs bot avoid, levelGap = bot level - mob level. ponytail: mirror unsourced. */
     static double hitChance(int acc, double avoid, int levelGap) {
-        if (avoid <= 0) {
-            return 1;
-        }
-        return Math.max(0, Math.min(1, acc / ((1.84 + 0.07 * Math.max(0, levelGap)) * avoid) - 1));
+        return BotFight.hitChance(acc, avoid, levelGap);
     }
 
     /** The client's dodge roll: a miss lands as 0 damage. */

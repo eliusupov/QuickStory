@@ -1,9 +1,13 @@
 package server.bot;
 
+import client.BuffStat;
 import client.Character;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import constants.skills.Fighter;
+import constants.skills.Page;
+import constants.skills.Spearman;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -34,8 +38,8 @@ final class BotFight {
     }
 
 
-    /** The classic accuracy curve: a hit connects with this probability. */
-    static double hitChance(int acc, int avoid, int levelGap) {
+    /** Hit chance = acc / ((1.84 + 0.07 D) avoid) - 1, D = mob level - level (>= 0); ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation */
+    static double hitChance(int acc, double avoid, int levelGap) {
         if (avoid <= 0) {
             return 1;
         }
@@ -47,9 +51,44 @@ final class BotFight {
         return damagePct * lines * mobs / (1.0 + mpCon / 20.0);
     }
 
-    /** Lowest hit for a given top hit, with the 10% base mastery. ponytail: the server does not read mastery skills. */
-    static int minDamage(int max, double mult, int main, int sec) {
-        return (int) (max * (0.09 * mult * main + sec) / (mult * main + sec));
+    /** Mastery as a fraction: 10% base + 5% per Skill.wz "mastery" step (String.wz Sword Mastery: 15% at lv1 .. 60% at lv20). */
+    static double mastery(int step) {
+        return 0.1 + 0.05 * step;
+    }
+
+    /** Lowest hit for a given top hit: (main*mult*0.9*mastery + sec) / (main*mult + sec); same source as hitChance. */
+    static int minDamage(int max, double mult, int main, int sec, double mastery) {
+        return (int) (max * (0.9 * mastery * mult * main + sec) / (mult * main + sec));
+    }
+
+    /** Defense step, same source: top hit k = 0.5, lowest hit k = 0.6; D = attacker's level disadvantage (>= 0); never below 1. */
+    static double afterDefense(double dmg, int levelGap, int def, double k) {
+        return Math.max(1, dmg * (1 - 0.01 * Math.max(0, levelGap)) - def * k);
+    }
+
+    /** Weapon-mastery skills (warrior line) by weapon item class; other classes join when they are built. */
+    private static int[] masterySkills(int weaponId) {
+        return switch (weaponId / 10000) {
+            case 130, 140 -> new int[]{Fighter.SWORD_MASTERY, Page.SWORD_MASTERY};
+            case 131, 141 -> new int[]{Fighter.AXE_MASTERY};
+            case 132, 142 -> new int[]{Page.BW_MASTERY};
+            case 143 -> new int[]{Spearman.SPEAR_MASTERY};
+            case 144 -> new int[]{Spearman.POLEARM_MASTERY};
+            default -> new int[0];
+        };
+    }
+
+    /** {mastery step, accuracy} of the learned mastery skill for this weapon (Skill.wz level mastery / x), {0, 0} when none. */
+    static int[] masterySkill(Character c, int weaponId) {
+        for (int id : masterySkills(weaponId)) {
+            int lv = c.getSkillLevel(id);
+            Data job = lv <= 0 ? null : DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
+            if (node != null) {
+                return new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
+            }
+        }
+        return new int[2];
     }
 
     /** Reach box in front of `pos` from a left-facing lt/rb, widened to include the body so adjacent mobs count. */
@@ -61,12 +100,14 @@ final class BotFight {
         return r;
     }
 
-    static int accuracy(Character c) {
-        int acc = (int) (c.getTotalDex() * 0.8 + c.getTotalLuk() * 0.5);
+    /** Warrior accuracy = DEX*0.8 + LUK*0.5 + worn acc + ACC buff + mastery skill acc; same source as hitChance. */
+    static int accuracy(Character c, int masteryAcc) {
+        int acc = (int) (c.getTotalDex() * 0.8 + c.getTotalLuk() * 0.5) + masteryAcc;
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
             acc += ((Equip) it).getAcc();
         }
-        return acc;
+        Integer buff = c.getBuffedValue(BuffStat.ACC);
+        return buff == null ? acc : acc + buff;
     }
 
     static int[] mob(int mobId) {

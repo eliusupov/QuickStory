@@ -644,9 +644,9 @@ public final class Bot {
         Item w = weapon();
         int wid = w == null ? 0 : w.getItemId();
         WeaponType type = w == null ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(wid);
-        int min = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex()) * pct / 100;
-        int top = max * pct / 100;
-        int acc = BotFight.accuracy(bot);
+        int[] mastery = BotFight.masterySkill(bot, wid);
+        int low = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex(), BotFight.mastery(mastery[0]));
+        int acc = BotFight.accuracy(bot, mastery[1]);
         int speed = attackSpeed(w);
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Math.random());
         if (mv.code() < 0) {
@@ -655,10 +655,14 @@ public final class Bot {
         }
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
-            double chance = BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
+            int gap = mob.getLevel() - bot.getLevel();
+            double chance = BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], gap);
+            int pdd = mob.getStats().getPDDamage();
+            double lo = BotFight.afterDefense(low * pct / 100.0, gap, pdd, 0.6);
+            double hi = Math.max(lo, BotFight.afterDefense(max * pct / 100.0, gap, pdd, 0.5));
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = Math.random() < chance ? Math.min(DAMAGE_CAP, Math.max(1, min + (int) ((top - min) * Math.random()))) : 0;
+                damage[i] = Math.random() < chance ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * Math.random())) : 0;
             }
             hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage));
         }
@@ -713,9 +717,9 @@ public final class Bot {
         }
     }
 
-    /** Warrior formula DEX*0.25 + LUK*0.5 + worn equipment avoid. */
+    /** Warrior avoid = DEX*0.25 + LUK*0.5 + worn avoid + AVOID buff (ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation). */
     private static double avoid() {
-        double sum = bot.getTotalDex() * 0.25 + bot.getTotalLuk() * 0.5;
+        double sum = bot.getTotalDex() * 0.25 + bot.getTotalLuk() * 0.5 + buff(BuffStat.AVOID);
         for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
             if (it instanceof Equip e) {
                 sum += e.getAvoid();
@@ -724,15 +728,20 @@ public final class Bot {
         return sum;
     }
 
-    /** Sum of the worn equipment's weapon / magic defense. */
+    /** Worn weapon / magic defense plus the WDEF / MDEF buff (Iron Body etc.). Power Guard, Magic Guard etc. are applied by TakeDamageHandler. */
     private static int defense(boolean magic) {
-        int sum = 0;
+        int sum = buff(magic ? BuffStat.MDEF : BuffStat.WDEF);
         for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
             if (it instanceof Equip e) {
                 sum += magic ? e.getMdef() : e.getWdef();
             }
         }
         return sum;
+    }
+
+    private static int buff(BuffStat stat) {
+        Integer v = bot.getBuffedValue(stat);
+        return v == null ? 0 : v;
     }
 
     /** HP below 50% / MP below 30%: first plain HP / MP item in USE, through the real item-use handler. */

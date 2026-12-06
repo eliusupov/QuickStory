@@ -61,6 +61,18 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
   like a player's reaction time. Out of potions -> potion run (`BotShop`).
 - Status today: fixed HP < 50% / MP < 30%; the formula above is the next step.
 
+## Formulas (pre-Big Bang; F = ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation, SouthPerry)
+
+- Hit chance (bot to mob) = acc / ((1.84 + 0.07 D) x avoid) - 1, D = mob level - level (>= 0). F. HeavenClient `Mob.cpp` uses `+1` in the divisor instead; F kept.
+- Accuracy (warrior) = DEX x 0.8 + LUK x 0.5 + worn acc + ACC buff + mastery skill `x`. F + Skill.wz.
+- Top hit = (STR x weapon mult + DEX) x WATK / 100 (`Character.calculateMaxBaseDamage`). F.
+- Lowest hit = (STR x mult x 0.9 x mastery + DEX) x WATK / 100. F.
+- Mastery = 10% + 5% x Skill.wz `mastery` of the learned weapon-mastery skill (String.wz: Sword Mastery 15% lv1 .. 60% lv20).
+- Skill % multiplies both ends, then defense: top x (1 - 0.01 D) - mob PDD x 0.5, lowest x (1 - 0.01 D) - PDD x 0.6, floor 1, uniform roll, cap 199999. F. No crit (Fighter has none).
+- Damage taken: mob PAD (MAD for `magic` attacks) x 0.85..1.0, minus WDEF (MDEF) x 0.6 / x 0.5, floor 1. Defense = worn + WDEF/MDEF buff. Power Guard, Magic Guard, Achilles etc. stay in `TakeDamageHandler` (the bot sends the pre-skill damage). Range 0.85: ayumilove.net/maplestory-formula (Big Bang page); WDEF terms: F. Level term not applied (unsourced for mobs).
+- Bot avoid = DEX x 0.25 + LUK x 0.5 + worn avoid + AVOID buff. F. Mob hit chance = same curve with mob `acc` vs bot avoid, D = bot level - mob level: mirror, unsourced.
+- Swing speed = weapon attackSpeed - |Booster x|, min 2 (`BotTiming.speed`, fed the live BOOSTER buff).
+
 ## Parity loop (how we stay faithful to the client)
 
 Memory is not evidence (we once claimed v83 has no fall damage; it does). The owner's real
@@ -73,6 +85,8 @@ client is the reference:
 | # | mismatch | evidence | status / commit |
 |---|---|---|---|
 | 1 | fall damage missing | owner report | in progress |
+| 2 | mob->bot damage range 0.85, no level term | unsourced (pre-BB) | calibrate from combat-truth.log |
+| 3 | mob->bot dodge curve (mirrored) | unsourced | calibrate from combat-truth.log |
 
 ## Status / next
 
