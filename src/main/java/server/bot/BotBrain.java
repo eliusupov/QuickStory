@@ -7,9 +7,11 @@ import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import com.esotericsoftware.yamlbeans.YamlReader;
 import net.server.Server;
+import server.life.Monster;
 import server.ItemInformationProvider;
 import tools.PacketCreator;
 
+import java.awt.Point;
 import java.io.StringReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +37,7 @@ import java.util.concurrent.Executors;
 public final class BotBrain {
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go_to_map", "give_item", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map", "give_item", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -44,6 +48,7 @@ public final class BotBrain {
     private static final int CHAT_LINES = 10;
     private static final int NOTES_MAX_CHARS = 8000; // about 2k tokens
     private static final AtomicReference<Message> pending = new AtomicReference<>();
+    private static List<Integer> labels = List.of(); // platform ids behind P1, P2, ... of the last prompt
     private static Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
 
     /** The kind of chat the owner spoke in; the bot answers in the same one. */
@@ -109,6 +114,7 @@ public final class BotBrain {
                 Bot.stay = false;
                 Bot.farmSpot = new java.awt.Point(bot.getPosition());
             }
+            case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
                 synchronized (Bot.class) {
                     bot.changeMap(Integer.parseInt(a.arg().trim()));
@@ -132,6 +138,32 @@ public final class BotBrain {
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
         reply(say);
+    }
+
+    /** Walks to a platform (a Pn label or a direction) and farms it. */
+    private static String goTo(Character bot, Action a, String say) {
+        BotNav nav = BotNav.of(bot.getMap());
+        Point pos = bot.getPosition();
+        int here = nav == null ? -1 : nav.platformAt(pos);
+        if (here < 0) {
+            return "cant path around here";
+        }
+        List<BotNav.Plat> ps = nav.near(here, pos, 30);
+        ps = ps.subList(1, ps.size());
+        BotNav.Plat to;
+        if (a.action().equals("go")) {
+            to = BotNav.toward(ps, pos, a.arg().trim().toLowerCase());
+        } else {
+            int i = Integer.parseInt(a.arg().replaceAll("\\D", "")) - 1;
+            to = i >= 0 && i < labels.size() ? nav.plats.get(labels.get(i)) : null;
+            to = to != null && ps.contains(to) ? to : null;
+        }
+        if (to == null) {
+            return "cant get there from here";
+        }
+        Bot.stay = false;
+        Bot.farmSpot = to.centre();
+        return say;
     }
 
     private static String give(Character bot, Action a) {
@@ -190,7 +222,7 @@ public final class BotBrain {
         StringBuilder inv = new StringBuilder();
         for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.EQUIP)) {
             Inventory i = bot.getInventory(type);
-            for (short s = 1; s <= i.getSlotLimit() && inv.length() < 600; s++) {
+            for (short s = 1; s <= i.getSlotLimit() && inv.length() < 400; s++) {
                 Item it = i.getItem(s);
                 if (it != null) {
                     inv.append(ii.getName(it.getItemId())).append(" x").append(it.getQuantity()).append(", ");
@@ -198,20 +230,75 @@ public final class BotBrain {
             }
         }
         Path f = notes(bot);
-        return "You are " + bot.getName() + ", a " + bot.getJob().name() + " level " + bot.getLevel()
-                + " in a MapleStory party with your owner. Map " + bot.getMapId() + " (" + bot.getMap().getMapName()
-                + "), HP " + bot.getHp() + "/" + bot.getCurrentMaxHp() + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp()
-                + ". Inventory: " + inv + "\n"
-                + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"short party chat reply\"}.\n"
-                + "Actions: follow (come to the owner and follow), stay, farm_here (fight around the current spot), "
-                + "go_to_map (arg = map id number), give_item (arg = item name or id, qty = amount), "
-                + "remember (arg = a lesson to save), say (arg = text to say, for questions or chat).\n"
-                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
-                + "Notes the owner taught you:\n" + (Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)");
+        return system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world(bot), inv.toString(),
+                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)");
     }
 
-    private static String ask(String system, String user) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0,\"max_tokens\":1000,\"messages\":["
+    static String system(String who, String world, String inv, String notes) {
+        return "You are " + who + ", playing classic MapleStory with your buddy the owner. Chat like a real player: one short casual line, gamer slang, "
+                + "no assistant phrasing, no emoji spam, stay in character, say what you are doing. Never mention being an AI or bot.\n"
+                + world + "Inventory: " + inv + "\n"
+                + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
+                + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
+                + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
+                + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
+                + "give_item (arg = item name or id, qty), remember (arg = lesson to save), say (just chat).\n"
+                + "Examples (wording is yours, facts come from the state above):\n"
+                + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"heading up, that ledge is mine\"}\n"
+                + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<short, mention the mobs>\"}\n"
+                + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"omw\"}\n"
+                + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"camping here then\"}\n"
+                + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<casual line from your real HP, potions and what you are doing>\"}\n"
+                + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back, mention what you are doing>\"}\n"
+                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
+                + "Notes the owner taught you:\n" + notes;
+    }
+
+    /** Position, owner, mode, potions and the platforms around him, compact; sets `labels`. */
+    private static String world(Character bot) {
+        Point pos = bot.getPosition();
+        Character owner = Bot.owner();
+        BotNav nav = BotNav.of(bot.getMap());
+        int here = nav == null ? -1 : nav.platformAt(pos);
+        boolean together = owner != null && owner.getMap() == bot.getMap();
+        int ownerAt = together && here >= 0 ? nav.platformAt(owner.getPosition()) : -1;
+        List<BotNav.Plat> ps = here < 0 ? new ArrayList<>() : new ArrayList<>(nav.near(here, pos, 5));
+        if (ownerAt >= 0 && ps.stream().noneMatch(p -> p.id() == ownerAt) && nav.plats.containsKey(ownerAt)) {
+            ps.add(nav.plats.get(ownerAt));
+        }
+        labels = ps.stream().map(BotNav.Plat::id).toList();
+        Map<Integer, Integer> mobs = new HashMap<>();
+        if (here >= 0) {
+            for (Monster m : bot.getMap().getAllMonsters()) {
+                if (m.isAlive()) {
+                    mobs.merge(nav.platformAt(m.getPosition()), 1, Integer::sum);
+                }
+            }
+        }
+        StringBuilder b = new StringBuilder("Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
+                + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
+                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ". Doing: "
+                + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
+        if (!together) {
+            b.append("Owner is on another map.\n");
+        } else {
+            Point o = owner.getPosition();
+            b.append("Owner is ").append(Math.abs(o.x - pos.x)).append("px ").append(o.x < pos.x ? "left" : "right").append(", ")
+                    .append(Math.abs(o.y - pos.y)).append("px ").append(o.y < pos.y ? "above" : "below").append(" you.\n");
+        }
+        if (!ps.isEmpty()) {
+            b.append("Platforms:\n");
+            for (int i = 0; i < ps.size(); i++) {
+                BotNav.Plat p = ps.get(i);
+                b.append("P").append(i + 1).append(": ").append(p.id() == here ? "you are here" : BotNav.relative(p, pos))
+                        .append(", ").append(mobs.getOrDefault(p.id(), 0)).append(" mobs").append(p.id() == ownerAt ? ", owner is here" : "").append("\n");
+            }
+        }
+        return b.toString();
+    }
+
+    static String ask(String system, String user) throws Exception {
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.4,\"max_tokens\":1000,\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},"
                 + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
         HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))
@@ -250,6 +337,8 @@ public final class BotBrain {
             int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
             if (!ACTIONS.contains(action)
                     || (action.equals("go_to_map") && !arg.trim().matches("\\d{1,9}"))
+                    || (action.equals("go") && !arg.trim().toLowerCase().matches("up|down|left|right"))
+                    || (action.equals("go_platform") && !arg.trim().matches("(?i)p?\\d{1,2}"))
                     || ((action.equals("give_item") || action.equals("remember")) && arg.isBlank())) {
                 return null;
             }

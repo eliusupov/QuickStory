@@ -2,6 +2,7 @@ package server.bot;
 
 import org.junit.jupiter.api.Test;
 
+import java.awt.Point;
 import java.util.List;
 import java.util.Map;
 
@@ -21,5 +22,20 @@ class BotNavTest {
         assertEquals(List.of(), BotNav.path(BotNav.bfs(g, 1), 1, 1));
         assertNull(BotNav.path(BotNav.bfs(g, 4), 4, 1));
         assertTrue(BotNav.airtime(70) < BotNav.airtime(10));
+    }
+
+    @Test
+    void describesAndPicksPlatformsRelativeToTheBot() {
+        BotNav.Plat up = new BotNav.Plat(2, 0, 300, 150, 100);
+        BotNav.Plat downLeft = new BotNav.Plat(3, -500, -200, -350, 400);
+        BotNav.Plat right = new BotNav.Plat(4, 600, 900, 750, 270);
+        Point me = new Point(100, 220);
+        assertEquals("above, 120px up", BotNav.relative(up, me));
+        assertEquals("below-left, 180px down", BotNav.relative(downLeft, me));
+        assertEquals("nearby", BotNav.relative(new BotNav.Plat(5, 0, 300, 150, 250), me));
+        assertEquals(up, BotNav.toward(List.of(up, downLeft, right), me, "up"));
+        assertEquals(downLeft, BotNav.toward(List.of(up, downLeft, right), me, "down"));
+        assertEquals(right, BotNav.toward(List.of(up, downLeft, right), me, "right"));
+        assertNull(BotNav.toward(List.of(up, right), me, "left"));
     }
 }

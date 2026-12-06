@@ -16,5 +16,9 @@ class BotBrainTest {
         assertNull(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": \"henesys\"}"));
         assertNull(BotBrain.parse("{\"action\": \"remember\"}"));
         assertNull(BotBrain.parse("no json here"));
+        assertEquals("Up", BotBrain.parse("{\"action\": \"go\", \"arg\": \"Up\", \"say\": \"on it\"}").arg());
+        assertEquals("P2", BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"P2\"}").arg());
+        assertNull(BotBrain.parse("{\"action\": \"go\", \"arg\": \"sideways\"}"));
+        assertNull(BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"the top one\"}"));
     }
 }
