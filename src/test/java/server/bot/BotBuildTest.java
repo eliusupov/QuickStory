@@ -16,6 +16,8 @@ class BotBuildTest {
     @Test
     void skillOrderRespectsJobAndTargets() {
         Map<Integer, Integer> lv = new java.util.HashMap<>();
+        assertEquals(1000001, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, false));
+        lv.put(1000001, 10);
         assertEquals(1001004, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, false));
         lv.put(1001004, 20);
         lv.put(1001005, 20);

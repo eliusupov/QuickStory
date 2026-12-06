@@ -28,7 +28,7 @@ final class BotShop {
     private static final int COOLDOWN_MS = 300_000;
     private static final int STEP_MS = 2000;
 
-    enum Kind {HP, MP, SCROLL, OTHER}
+    enum Kind {HP, MP, MIXED, SCROLL, OTHER}
 
     record Use(short slot, int qty, Kind kind) {
     }
@@ -52,7 +52,7 @@ final class BotShop {
         return count(uses, Kind.HP) < LOW || count(uses, Kind.MP) < LOW;
     }
 
-    /** Slots to sell for room, in order: other use items, then scrolls. Potions are never sold. */
+    /** Slots to sell for room, in order: other use items, then scrolls. Anything that restores HP or MP is never sold. */
     static List<Short> sellOrder(List<Use> uses) {
         List<Short> out = new ArrayList<>();
         for (Kind k : new Kind[]{Kind.OTHER, Kind.SCROLL}) {
@@ -138,14 +138,14 @@ final class BotShop {
         if (e != null) {
             boolean hp = e.getHp() > 0 || e.getHpRate() > 0;
             boolean mp = e.getMp() > 0 || e.getMpRate() > 0;
-            if (hp != mp) {
-                return hp ? Kind.HP : Kind.MP;
+            if (hp || mp) {
+                return hp != mp ? (hp ? Kind.HP : Kind.MP) : Kind.MIXED; // never sold
             }
         }
         return Kind.OTHER;
     }
 
-    private static List<Use> uses(Character bot) {
+    static List<Use> uses(Character bot) {
         List<Use> out = new ArrayList<>();
         Inventory inv = bot.getInventory(InventoryType.USE);
         for (short s = 1; s <= inv.getSlotLimit(); s++) {

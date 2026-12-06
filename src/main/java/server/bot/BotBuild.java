@@ -22,11 +22,11 @@ public final class BotBuild {
     // ayumilove.net has no classic Fighter page (its guides are post-Big Bang); this is the well-known classic order:
     // STR with DEX at 1/4 of STR, then mastery -> booster -> final attack -> rage -> power guard.
     private static final int[][] SWORD = {
-            {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {Warrior.IMPROVED_MAXHP, 10}, {IRON_BODY, 20},
+            {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {IRON_BODY, 20},
             {Fighter.SWORD_MASTERY, 20}, {Fighter.SWORD_BOOSTER, 20}, {Fighter.FINAL_ATTACK_SWORD, 30},
             {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30}};
     private static final int[][] AXE = {
-            {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {Warrior.IMPROVED_MAXHP, 10}, {IRON_BODY, 20},
+            {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {IRON_BODY, 20},
             {Fighter.AXE_MASTERY, 20}, {Fighter.AXE_BOOSTER, 20}, {Fighter.FINAL_ATTACK_AXE, 30},
             {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30}};
 
@@ -57,7 +57,7 @@ public final class BotBuild {
             AssignAPProcessor.APAssignAction(c, nextAp(chr.getStr(), chr.getDex()));
         }
         Item weapon = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
-        boolean axe = weapon != null && weapon.getItemId() / 10000 == 131;
+        boolean axe = weapon != null && (weapon.getItemId() / 10000 == 131 || weapon.getItemId() / 10000 == 141);
         for (int sp = chr.getRemainingSp(); sp > 0; sp--) {
             int skill = nextSkill(chr::getSkillLevel, job, axe);
             if (skill == 0) {
