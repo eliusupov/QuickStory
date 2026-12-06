@@ -27,3 +27,8 @@ Selling loot from the equip/etc tabs, walking to town, Free Market, storage, tra
 
 - Compiles; one small pure test (trigger + which use items to sell/keep).
 - Owner check in game: drain his potions -> he leaves, buys, comes back.
+
+## Follow-up (final pass)
+
+- Never sell any HP/MP restoring item: mixed potions (Elixir, Power Elixir) are counted as "other"
+  and can be sold today.
