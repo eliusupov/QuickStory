@@ -2,6 +2,7 @@ package server.bot;
 
 import org.junit.jupiter.api.Test;
 import server.bot.BotShop.Kind;
+import server.bot.BotShop.Option;
 import server.bot.BotShop.Use;
 
 import java.util.List;
@@ -24,5 +25,37 @@ class BotShopTest {
                 new Use((short) 3, 1, Kind.OTHER), new Use((short) 4, 9, Kind.MP), new Use((short) 5, 1, Kind.OTHER));
         assertEquals(List.of((short) 3, (short) 5, (short) 1), BotShop.sellOrder(uses));
         assertEquals(List.of(), BotShop.sellOrder(List.of(new Use((short) 1, 5, Kind.MIXED))));
+    }
+
+    @Test
+    void picksBestRestorePerMeso() {
+        Option small = new Option(0, 1, 50, 50);
+        Option big = new Option(1, 2, 300, 600);
+        assertEquals(big, BotShop.best(List.of(small, big)));
+        assertEquals(null, BotShop.best(List.of(new Option(0, 1, 0, 50), new Option(1, 2, 10, 0))));
+    }
+
+    @Test
+    void overhealIsNotOvervalued() {
+        // restore already capped at max 500: the 1000-restore potion counts 500, so the cheaper 400-restore one wins
+        Option cheap = new Option(0, 1, 100, 400);
+        Option huge = new Option(1, 2, 400, 500);
+        assertEquals(cheap, BotShop.best(List.of(cheap, huge)));
+    }
+
+    @Test
+    void splitsMoneyByWhatHeDrank() {
+        assertEquals(0.75, BotShop.hpShare(30, 10, true, true), 1e-9);
+        assertEquals(0.5, BotShop.hpShare(0, 0, true, true), 1e-9);
+        assertEquals(1, BotShop.hpShare(0, 10, true, false), 1e-9);
+        assertEquals(0, BotShop.hpShare(10, 0, false, true), 1e-9);
+    }
+
+    @Test
+    void quantityIsLimitedByMesosAndSlots() {
+        Option o = new Option(0, 1, 50, 100);
+        assertEquals(20, BotShop.quantity(o, 1000, 200));
+        assertEquals(200, BotShop.quantity(o, 100_000, 200));
+        assertEquals(0, BotShop.quantity(o, 49, 200));
     }
 }

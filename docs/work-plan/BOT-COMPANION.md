@@ -60,7 +60,7 @@ effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
 - MP line = MP cost of the next attack/cast he plans (from Skill.wz); 0 when basic attack.
 - Fighting stops (potion run) when HP is under the class floor and no HP potion is left; buffs keep MP at the MP line.
 - Prefer the potion that fits the missing amount; reaction cooldown 0.5-1 s between drinks.
-- Out of potions -> potion run (`BotShop`).
+- Out of potions -> potion run (`BotShop`): per kind buy the shop potion with the most restore per meso (restore capped at his max, from item data, price from shop data); mesos split by HP vs MP potions drunk since the last run (even if none); quantity = mesos and free USE slots, no reserve.
 
 ## Formulas (sources; one-line each)
 

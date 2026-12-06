@@ -848,6 +848,7 @@ public final class Bot {
             o.writeShort(c.slot());
             o.writeInt(inv.getItem(c.slot()).getItemId());
             USE_ITEM.handlePacket(in(o), bot.getClient());
+            BotShop.drank(c.hp(), c.mp());
             drinkAt = now + BotPotion.cooldownMs(ThreadLocalRandom.current());
         }
     }
