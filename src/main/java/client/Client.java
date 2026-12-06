@@ -217,6 +217,10 @@ public class Client extends ChannelInboundHandlerAdapter {
             log.debug("Received packet id {}", opcode);
         }
 
+        if (player != null) {
+            server.bot.BotTruth.packet(player, Short.toUnsignedInt(opcode), packet.getBytes());
+        }
+
         if (handler != null && handler.validateState(this)) {
             try {
                 MonitoredChrLogger.logPacketIfMonitored(this, opcode, packet.getBytes());

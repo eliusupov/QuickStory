@@ -91,6 +91,7 @@ import server.life.MobSkill;
 import server.life.MobSkillFactory;
 import server.life.MobSkillId;
 import server.life.MobSkillType;
+import server.bot.BotTruth;
 import server.life.Monster;
 import server.life.MonsterDropEntry;
 import server.life.MonsterInformationProvider;
@@ -959,7 +960,26 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
             p.skip(4);
             ret.position.setLocation(p.readShort(), p.readShort());
         }
+        logTruth(ret, chr);
         return ret;
+    }
+
+    private static void logTruth(AttackInfo a, Character chr) {
+        if (!BotTruth.real(chr)) {
+            return;
+        }
+        String kind = a.magic ? "MAGIC" : a.ranged ? "RANGED" : "CLOSE";
+        for (var e : a.targets.entrySet()) {
+            Monster m = chr.getMap().getMonsterByOid(e.getKey());
+            StringBuilder dmg = new StringBuilder();
+            for (int d : e.getValue().damageLines()) {
+                boolean crit = d < 0;
+                dmg.append(dmg.length() > 0 ? "," : "").append(crit ? d + Integer.MAX_VALUE + 1 : d).append(crit ? "c" : "");
+            }
+            BotTruth.log("ATK", kind, chr.getLevel() + "," + chr.getJob().getId(), a.skill + "," + a.skilllevel, BotTruth.weapon(chr),
+                    a.stance + "," + a.direction, String.valueOf(a.speed), a.display + "," + e.getValue().delay(),
+                    m == null ? "0,0" : m.getId() + "," + m.getLevel(), dmg.toString(), BotTruth.stats(chr), BotTruth.buffs(chr));
+        }
     }
 
     /**
