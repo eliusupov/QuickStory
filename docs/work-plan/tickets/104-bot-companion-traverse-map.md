@@ -29,3 +29,10 @@ Portals inside a map, swimming, flying maps, other maps.
 
 - Compiles; one small pure test for the route search on a tiny made-up platform graph.
 - Owner check in game: bot walks, jumps, drops and climbs to a mob or to the owner, nothing floats.
+
+## Follow-up (final pass)
+
+- Wire the chat flags from 103 (`stay`, `farmHere`): `farm_here` = farm his own route around the
+  spot where he was told, `stay` = no autonomy, `follow` = release back to default.
+- Block a real login on the bot's account (id 18) while the bot is online (one guard in the login
+  path), so the character can never be in the game twice.
