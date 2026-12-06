@@ -103,6 +103,7 @@ public final class Bot {
             bot.setEnteredChannelWorld();
             bot.changeMap(chr.getMap(), chr.getPosition());
             bot.setMapTransitionComplete();
+            BotBuild.spend(bot);
             task = TimerManager.getInstance().register(Bot::tick, TICK_MS);
             return null;
         } catch (Exception e) {

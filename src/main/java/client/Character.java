@@ -6652,6 +6652,10 @@ public class Character extends AbstractCharacterObject {
                 }
             }
         }
+
+        if (client instanceof server.bot.BotClient) {
+            server.bot.BotBuild.spend(this);
+        }
     }
 
     public boolean leaveParty() {
