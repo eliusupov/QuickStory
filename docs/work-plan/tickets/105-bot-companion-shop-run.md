@@ -39,3 +39,5 @@ Selling loot from the equip/etc tabs, walking to town, Free Market, storage, tra
 - In town it must look like a real player: arrive at the town's normal spawn point (like a return
   scroll), walk to the potion NPC with his own body/nav (109/110), stand at the NPC a few seconds
   as if shopping, buy, then announce and teleport back to where he was.
+- Town choice (owner): fixed for now - Henesys potion shop (Ludibrium's is equally fine). No
+  nearest-town logic needed yet.
