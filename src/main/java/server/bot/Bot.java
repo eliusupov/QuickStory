@@ -307,6 +307,7 @@ public final class Bot {
         returning = false;
         if (farmSpot != null) {
             queue.clear();
+            returning = BotNav.of(map) != null && BotNav.of(map).platformAt(pos) != BotNav.of(map).platformAt(farmSpot);
             return;
         }
         Move m;
@@ -572,6 +573,9 @@ public final class Bot {
             if (p == here || reach.containsKey(p)) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
+        }
+        if (farmSpot != null) {
+            farmPlatform = nav.platformAt(farmSpot);
         }
         if (!byPlatform.containsKey(farmPlatform)) {
             farmPlatform = -1;

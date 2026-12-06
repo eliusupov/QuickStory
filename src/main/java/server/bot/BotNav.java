@@ -34,12 +34,20 @@ final class BotNav {
     record Edge(int from, int to, Kind kind, int x, int landX, int toY) {
     }
 
+    /** A platform's span, plus its centre standing point. */
+    record Plat(int id, int x1, int x2, int cx, int y) {
+        Point centre() {
+            return new Point(cx, y);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(BotNav.class);
     private static final Map<Integer, Optional<BotNav>> CACHE = new ConcurrentHashMap<>();
 
     private final FootholdTree tree;
     private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     final Map<Integer, List<Edge>> graph = new HashMap<>();
+    final Map<Integer, Plat> plats = new HashMap<>();
 
     /** Null when the map cannot be walked (swim / fly / unreadable): the bot then only replays the owner's moves. */
     static BotNav of(MapleMap map) {
@@ -95,6 +103,23 @@ final class BotNav {
         for (Foothold f : floors) {
             addMoves(f);
         }
+        Map<Integer, int[]> span = new HashMap<>();
+        for (Foothold f : floors) {
+            int[] s = span.computeIfAbsent(platformOf.get(f.getId()), k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
+            s[0] = Math.min(s[0], Math.min(f.getX1(), f.getX2()));
+            s[1] = Math.max(s[1], Math.max(f.getX1(), f.getX2()));
+        }
+        span.forEach((id, s) -> {
+            int cx = (s[0] + s[1]) / 2;
+            Foothold at = null;
+            for (Foothold f : floors) {
+                if (platformOf.get(f.getId()).equals(id) && (at == null || gap(f, cx) < gap(at, cx))) {
+                    at = f;
+                }
+            }
+            int x = Math.max(Math.min(at.getX1(), at.getX2()), Math.min(cx, Math.max(at.getX1(), at.getX2())));
+            plats.put(id, new Plat(id, s[0], s[1], x, footingY(at, x)));
+        });
         Data ropes = img.getChildByPath("ladderRope");
         if (ropes != null) {
             for (Data r : ropes) {
@@ -178,6 +203,59 @@ final class BotNav {
     static int footingY(Foothold f, int x) {
         return f.getX1() == f.getX2() ? f.getY1()
                 : f.getY1() + (f.getY2() - f.getY1()) * (x - f.getX1()) / (f.getX2() - f.getX1());
+    }
+
+    private static int gap(Foothold f, int x) {
+        return Math.max(0, Math.max(Math.min(f.getX1(), f.getX2()) - x, x - Math.max(f.getX1(), f.getX2())));
+    }
+
+    /** Horizontal gap to the platform's span plus the height difference. */
+    static int distance(Plat p, Point from) {
+        return Math.max(0, Math.max(p.x1() - from.x, from.x - p.x2())) + Math.abs(p.y() - from.y);
+    }
+
+    /** Platforms reachable from `here` (itself first), nearest first, at most `max`; narrow ledges are left out. */
+    List<Plat> near(int here, Point from, int max) {
+        Map<Integer, Edge> reach = bfs(here);
+        List<Plat> out = new ArrayList<>();
+        for (Plat p : plats.values()) {
+            if (p.id() != here && reach.containsKey(p.id()) && p.x2() - p.x1() >= 60) {
+                out.add(p);
+            }
+        }
+        out.sort(java.util.Comparator.comparingInt(p -> distance(p, from)));
+        out = new ArrayList<>(out.subList(0, Math.min(max, out.size())));
+        if (plats.containsKey(here)) {
+            out.add(0, plats.get(here));
+        }
+        return out;
+    }
+
+    /** Where `p` lies from `from`, in words: "above-left, 120px up". */
+    static String relative(Plat p, Point from) {
+        int dy = from.y - p.y();
+        String v = dy > 50 ? "above" : dy < -50 ? "below" : "";
+        String h = from.x < p.x1() ? "right" : from.x > p.x2() ? "left" : "";
+        String dir = v.isEmpty() || h.isEmpty() ? v + h : v + "-" + h;
+        return (dir.isEmpty() ? "nearby" : dir) + (v.isEmpty() ? "" : ", " + Math.abs(dy) + "px " + (dy > 0 ? "up" : "down"));
+    }
+
+    /** The nearest of `ps` lying up / down / left / right of `from`, or null. */
+    static Plat toward(List<Plat> ps, Point from, String dir) {
+        Plat best = null;
+        for (Plat p : ps) {
+            boolean ok = switch (dir) {
+                case "up" -> from.y - p.y() > 50;
+                case "down" -> p.y() - from.y > 50;
+                case "left" -> p.x2() < from.x;
+                case "right" -> p.x1() > from.x;
+                default -> false;
+            };
+            if (ok && (best == null || distance(p, from) < distance(best, from))) {
+                best = p;
+            }
+        }
+        return best;
     }
 
     /** Platform id under p, or -1. */
