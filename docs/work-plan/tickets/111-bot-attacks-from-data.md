@@ -31,3 +31,8 @@ player's, for any class, with real timing. Builds on the attack-visibility fix.
 - Getting hit: mob touch and mob attacks/skills, knockback (109), invincibility window, damage
   numbers, death animation and the real death flow.
 - Damage cap and miss display identical to a real player's.
+- Hit detection like the client: the bot is hit when the mob's body box (Mob.wz `lt`/`rb` of its
+  current frame, or its default) overlaps his body box - not a fixed 40 px (he stood at ~66 px and
+  never got hit). Mobs' own attacks/skills that the client would take damage from, too.
+- Skill animations: the display action per skill comes from Skill.wz `action` (and the weapon's
+  afterimage for basic attacks, as fixed in 0ff4a594a).
