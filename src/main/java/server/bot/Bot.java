@@ -199,6 +199,9 @@ public final class Bot {
         Point pos = bot.getPosition();
         drink(now);
         touch(map, pos, now);
+        if (BotShop.tick(bot, owner, now)) {
+            return;
+        }
         boolean sameMap = owner.getMap() == map;
         boolean recent = sameMap && now - ownerHitAt < IDLE_MS;
         Monster mob = recent ? nearestMob(map, pos) : null;
