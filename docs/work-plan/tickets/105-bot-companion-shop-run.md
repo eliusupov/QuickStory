@@ -33,11 +33,11 @@ Selling loot from the equip/etc tabs, walking to town, Free Market, storage, tra
 - Never sell any HP/MP restoring item: mixed potions (Elixir, Power Elixir) are counted as "other"
   and can be sold today.
 
-## Realism (owner, after first playtest)
+## Realism (owner, after first playtest) - simple version
 
-- Teleporting to town and back is fine (the owner is a GM and does it too), announced in chat.
-- In town it must look like a real player: arrive at the town's normal spawn point (like a return
-  scroll), walk to the potion NPC with his own body/nav (109/110), stand at the NPC a few seconds
-  as if shopping, buy, then announce and teleport back to where he was.
-- Town choice (owner): fixed for now - Henesys potion shop (Ludibrium's is equally fine). No
-  nearest-town logic needed yet.
+- No town trip. When he needs potions he announces it, moves (with his own body/nav) to a safe
+  spot on the current map - a rope/ladder or a platform with no mobs - stays there a few seconds
+  as if shopping, and buys through a GM-style remote shop the way the owner would with a shop
+  command (reuse `!gmshop`'s shop or the potion shop's data and the real buy path). Then announces
+  he's back and returns to fighting.
+- Replaces the warp-to-town flow; remove that code.
