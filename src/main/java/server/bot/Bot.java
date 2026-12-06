@@ -114,7 +114,6 @@ public final class Bot {
     private static long pauseUntil;
     private static Swing jumpSwing; // attack to throw at the top of the current jump
     private static int engaged;
-    private static long buffAt;
     private static long followUntil;
     private static long progressAt;
     private static long stuckSince;
@@ -637,7 +636,7 @@ public final class Bot {
 
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
     private static void buff(long now) {
-        if (now < buffAt || !can(BotGate.Action.SKILL)) {
+        if (!can(BotGate.Action.SKILL)) {
             return;
         }
         Skill sk = nextBuff(bot, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> note("buff", why));
@@ -658,7 +657,6 @@ public final class Bot {
         Item w = weapon();
         BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), bot.getLevel(), attackSpeed(w));
         swingUntil = mv == null ? 0 : now + mv.totalMs();
-        buffAt = now + 1500;
     }
 
     /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */

@@ -118,7 +118,8 @@ final class BotBody {
     int keys(BotNav.Edge e, BotNav.Plat from) {
         int x = phys.xi(), y = phys.yi();
         if (phys.climbing()) {
-            return e.toY() < y ? UP : DOWN;
+            // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off
+            return e.toY() < (from != null ? from.y() : y) ? UP : DOWN;
         }
         if (!phys.onGround()) {
             boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y; // the client grabs a rope in mid-air when UP is held beside it
