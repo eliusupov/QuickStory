@@ -11,6 +11,7 @@ import client.inventory.Item;
 import net.packet.ByteBufOutPacket;
 import net.packet.InPacket;
 import net.packet.OutPacket;
+import net.server.Server;
 import net.server.channel.Channel;
 import net.server.channel.handlers.CloseRangeDamageHandler;
 import net.server.channel.handlers.SpecialMoveHandler;
@@ -34,6 +35,9 @@ import server.maps.MapleMap;
 import tools.DatabaseConnection;
 import tools.PacketCreator;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.sql.Connection;
@@ -50,6 +54,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
 
 public final class Bot {
+    private static final Logger log = LoggerFactory.getLogger(Bot.class);
     public static final int BOT_CHAR_ID = 53;
     private static final int BOT_ACCOUNT_ID = 18;
 
@@ -101,6 +106,7 @@ public final class Bot {
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private static long hurtUntil;
     private static long drinkAt;
+    private static String lastError;
     private static int farmPlatform = -1;
     private static final int AIR = 1;
     private static final int CLIMB = 2;
@@ -131,6 +137,8 @@ public final class Bot {
             }
 
             BotClient bc = new BotClient(chr.getClient().getWorld(), chr.getClient().getChannel());
+            bc.setAccID(BOT_ACCOUNT_ID);
+            Server.getInstance().loadAccountCharacters(bc);
             bot = Character.loadCharFromDB(BOT_CHAR_ID, bc, true);
             queue.clear();
             ownerHitAt = 0;
@@ -173,7 +181,7 @@ public final class Bot {
         queue.clear();
     }
 
-    static Character bot() {
+    public static Character bot() {
         return bot;
     }
 
@@ -225,6 +233,17 @@ public final class Bot {
     }
 
     private static synchronized void tick() {
+        try {
+            step();
+        } catch (Exception e) {
+            if (!String.valueOf(e).equals(lastError)) {
+                lastError = String.valueOf(e);
+                log.error("Bot tick failed", e);
+            }
+        }
+    }
+
+    private static void step() {
         if (bot == null) {
             return;
         }
@@ -524,7 +543,7 @@ public final class Bot {
             }
             for (short s = 1; s <= inv.getSlotLimit(); s++) {
                 Item it = inv.getItem(s);
-                StatEffect e = it == null ? null : ItemInformationProvider.getInstance().getItemEffect(it.getItemId());
+                StatEffect e = it == null ? null : BotShop.effect(it.getItemId());
                 if (e != null && (hp ? e.getHp() > 0 || e.getHpRate() > 0 : e.getMp() > 0 || e.getMpRate() > 0)
                         && (hp ? e.getMp() == 0 && e.getMpRate() == 0 : e.getHp() == 0 && e.getHpRate() == 0)) {
                     OutPacket o = new ByteBufOutPacket();

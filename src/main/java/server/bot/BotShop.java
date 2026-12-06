@@ -127,6 +127,15 @@ final class BotShop {
         return null;
     }
 
+    /** Item effect, or null for an item without effect data (getItemEffect throws on those). */
+    static StatEffect effect(int itemId) {
+        try {
+            return ItemInformationProvider.getInstance().getItemEffect(itemId);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private static Kind kind(int itemId) {
         if (ItemConstants.getInventoryType(itemId) != InventoryType.USE) {
             return Kind.OTHER;
@@ -134,7 +143,7 @@ final class BotShop {
         if (itemId / 10000 == 204) {
             return Kind.SCROLL;
         }
-        StatEffect e = ItemInformationProvider.getInstance().getItemEffect(itemId);
+        StatEffect e = effect(itemId);
         if (e != null) {
             boolean hp = e.getHp() > 0 || e.getHpRate() > 0;
             boolean mp = e.getMp() > 0 || e.getMpRate() > 0;
@@ -174,7 +183,7 @@ final class BotShop {
                 continue;
             }
             int qty = Math.min(want, budget / it.getPrice());
-            long score = qty * restore(ItemInformationProvider.getInstance().getItemEffect(it.getItemId()), kind, max);
+            long score = qty * restore(effect(it.getItemId()), kind, max);
             if (score > bestScore) {
                 best = it;
                 bestQty = qty;

@@ -6,7 +6,9 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import com.esotericsoftware.yamlbeans.YamlReader;
+import net.server.Server;
 import server.ItemInformationProvider;
+import tools.PacketCreator;
 
 import java.io.StringReader;
 import java.net.URI;
@@ -27,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Owner's party chat -> local LLM (LM Studio) -> one action from a fixed list -> reply in party chat. */
+/** Owner's chat (map, party, buddy, guild, whisper) -> local LLM (LM Studio) -> one action from a fixed list -> reply in the same chat. */
 public final class BotBrain {
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
@@ -41,25 +43,33 @@ public final class BotBrain {
 
     private static final int CHAT_LINES = 10;
     private static final int NOTES_MAX_CHARS = 8000; // about 2k tokens
-    private static final AtomicReference<String> pending = new AtomicReference<>();
+    private static final AtomicReference<Message> pending = new AtomicReference<>();
+    private static Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
+
+    /** The kind of chat the owner spoke in; the bot answers in the same one. */
+    public enum Chat { MAP, PARTY, BUDDY, GUILD, WHISPER }
+
+    private record Message(String text, Chat via) {
+    }
     private static final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
 
-    /** arg: map id / item name or id / note / spoken text; say: what the bot answers in party chat. */
+    /** arg: map id / item name or id / note / spoken text; say: what the bot answers. */
     record Action(String action, String arg, int qty, String say) {
     }
 
     private BotBrain() {
     }
 
-    public static void onOwnerChat(String text) {
-        pending.set(text); // a message still waiting while the LLM is busy is replaced by the newer one
+    public static void onOwnerChat(String text, Chat chat) {
+        pending.set(new Message(text, chat)); // a message still waiting while the LLM is busy is replaced by the newer one
         POOL.execute(() -> {
-            String latest = pending.getAndSet(null);
+            Message latest = pending.getAndSet(null);
             if (latest == null) {
                 return;
             }
+            via = latest.via();
             try {
-                handle(latest);
+                handle(latest.text());
             } catch (Exception e) {
                 reply("Something broke: " + e);
             }
@@ -155,8 +165,19 @@ public final class BotBrain {
         remember("me: " + text);
         Character owner = Bot.owner();
         Character bot = Bot.bot();
-        if (owner != null && bot != null && owner.getParty() != null) {
-            owner.getWorldServer().partyChat(owner.getParty(), text, bot.getName());
+        if (owner == null || bot == null) {
+            return;
+        }
+        switch (via) {
+            case MAP -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), text, false, 0));
+            case PARTY -> {
+                if (owner.getParty() != null) {
+                    owner.getWorldServer().partyChat(owner.getParty(), text, bot.getName());
+                }
+            }
+            case BUDDY -> owner.getWorldServer().buddyChat(new int[]{owner.getId()}, bot.getId(), bot.getName(), text);
+            case GUILD -> Server.getInstance().guildChat(owner.getGuildId(), bot.getName(), bot.getId(), text);
+            case WHISPER -> owner.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
         }
     }
 
