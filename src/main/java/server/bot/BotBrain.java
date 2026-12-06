@@ -89,7 +89,7 @@ public final class BotBrain {
         }
         String content;
         try {
-            content = ask(prompt(bot), text);
+            content = askValid(prompt(bot), text);
         } catch (Exception e) {
             log.info("[bot] chat: brain offline: {}", e.toString());
             reply("Brain offline.");
@@ -255,6 +255,11 @@ public final class BotBrain {
                 + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
                 + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
                 + "give_item (arg = item name or id, qty), remember (arg = lesson to save), say (just chat).\n"
+                + "Rules: stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "go_to_map only when the owner gives the map number, never guess one for a place name (say you need the number). "
+                + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
+                + "buying potions (you auto-buy when HP or MP potions run low), looting (you pick up drops yourself while fighting), "
+                + "casting a named skill (you choose your own skills), trading. Say that truthfully in your own words, never as if you are doing it now. The action name must be exactly one from the list.\n"
                 + "Examples show the action only; the <...> parts describe the say, write your own fresh words and never reuse example wording:\n"
                 + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"<ack, mention the move>\"}\n"
                 + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<ack, mention the mobs there>\"}\n"
@@ -262,6 +267,11 @@ public final class BotBrain {
                 + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
+                + "owner: buy pots -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I buy potions on my own when low, mention my real potion count>\"}\n"
+                + "owner: use <a skill name> -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I pick my own skills while fighting, I will not cast it on command; no skill numbers>\"}\n"
+                + "owner: brb -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<ok, keep going>\"}\n"
+                + "owner: where r u -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<the real map from FACTS>\"}\n"
+                + "owner: go to some town by name -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I need the map number for that>\"}\n"
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
                 + "Notes the owner taught you:\n" + notes;
     }
@@ -310,8 +320,24 @@ public final class BotBrain {
         return b.toString();
     }
 
+    /** The 8B model sometimes answers blank or off-list: one retry before giving up. */
+    static String askValid(String system, String user) throws Exception {
+        String content = ask(system, user);
+        if (parse(content) == null) {
+            String again = ask(system, user);
+            if (parse(again) != null || content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
+                content = again;
+            }
+        }
+        Action a = parse(content);
+        if (a != null && a.action().equals("go_to_map") && !user.contains(a.arg().trim())) { // a map id the owner never gave is a guess
+            return "{\"action\":\"say\",\"arg\":\"\",\"say\":\"which map? give me the map number\"}";
+        }
+        return content;
+    }
+
     static String ask(String system, String user) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.8,\"max_tokens\":1000,\"messages\":["
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.6,\"max_tokens\":1000,\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},"
                 + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
         HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))
@@ -346,6 +372,10 @@ public final class BotBrain {
             Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(s.substring(s.indexOf('{'), s.lastIndexOf('}') + 1))).read();
             String action = String.valueOf(m.get("action"));
             String arg = m.get("arg") == null ? "" : String.valueOf(m.get("arg"));
+            if (action.matches("go_(up|down|left|right)")) { // the model's usual slip: direction glued to the action
+                arg = action.substring(3);
+                action = "go";
+            }
             String say = m.get("say") == null ? "" : String.valueOf(m.get("say"));
             int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
             if (!ACTIONS.contains(action)
