@@ -65,7 +65,10 @@ effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
 ## Formulas (sources; one-line each)
 
 ### Recovery / potions / chat
-- Natural recovery (`BotRegen`): client sends HEAL_OVER_TIME every 10 s through `HealOvertimeHandler`. HP 10 base + Improved HP Recovery (`hp` in Skill.wz 1000000), only while standing still, x map recovery rate (the handler's own check scales by it). MP 3 base + magician Improved MP Recovery (level x skill level / 10). Base values: ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation (HP 10 / MP 3 per 10 s). UNVERIFIED against the real v83 client: calibrate from the recorder.
+- Natural recovery (`BotRegen`): client sends HEAL_OVER_TIME every 10 s through `HealOvertimeHandler`, mask 0x1400, HP 10 x map recovery rate, MP 3, no skill bonus (the client adds none; Cosmic has no server-side Improved HP/MP Recovery either). Source: bot-client-formulas.md item 3 (v95 `CWvsContext::TryRecovery`). Not gated on standing still. UNVERIFIED against the real v83 client: calibrate from the recorder.
+- Fall damage (`BotHazard.fall`): terminal-speed fall ms / 30 = client ticks; over `ftol(600000 / fallSpeed / 30)` (29) ticks, damage `max(1, 36 - 336/(ticks-18))`, knockback vx +-270 (facing), vy -270, TAKE_DAMAGE -3 obstacle data 0, 1500 ms invincibility; skipped on maps with `info/damageCheckFree = 1`. Source: bot-client-formulas.md item 1.
+- Obstacle damage (`BotHazard.trap`): Map.wz Obj `obstacle` frames with `lt/rb` (alpha >= 126, box >= 5 px) overlapping the player; damage +-10% of `damage` (if > 10), `forceHP` drops HP to it, `disease`/`level` -> obstacle data `(skill << 8) | level`, knockback from `dir` (clock hour: 90 - 30 x dir degrees, x 400 px/s) else +-270, TAKE_DAMAGE -3, 1500 ms invincibility. Source: bot-client-formulas.md item 2.
+- Darkness (`Bot.lineChance`): with the DARKNESS disease each attack line hits with 20% chance, else 0, independent of ACC. Source: bot-client-formulas.md item 5.
 - Death: after 2 s (no source for the timing) he "presses OK": CHANGE_MAP with the dying flag to the return map through `ChangeMapHandler`; the server does EXP loss (`Character.playerDead`: 10% / 5% at LUK>=50 of the level's EXP, 1% in towns), buff cancel, HP 50 at respawn.
 - Debuffs (`BotGate`, one gate): STUN = no move/attack/skill/jump; SEAL = no skills; WEAKEN = no jump; CONFUSE = left/right swapped; SLOW = speed capped at MobSkill.img `x` percent (80 for mob skill 126). Poison/curse are server-side.
 - Chat: the prompt carries a FACTS block (real level, job, map, HP/MP, mode, potions) and tells the model to state nothing outside it; empty model output sends no message.
@@ -80,7 +83,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | CLOSE_RANGE_ATTACK | each melee swing | real handler, WZ timing | done |
 | RANGED_ATTACK / MAGIC_ATTACK | bow/gun/claw, mage skills | `BotPackets` builders round-trip tested; not wired in `Bot.attack` | missing (per-class recipe step 3) |
 | TAKE_DAMAGE | mob touch / mob attack | real handler (-1 touch, attack index) | done |
-| TAKE_DAMAGE damagefrom -3/-4 | fall damage, map obstacles | none | missing: no numbers in any source on disk (Map.wz has obstacle `damage`/`lt`/`rb` on some Obj, no fall rule); wait for the packet recorder |
+| TAKE_DAMAGE damagefrom -3 | fall damage, map obstacles | `BotHazard` through the real handler | done (v95 formulas, bot-client-formulas.md) |
 | HEAL_OVER_TIME | every 10 s | real handler | done |
 | USE_ITEM | drinking a potion | real handler | done |
 | SPECIAL_MOVE | buff skills | real handler | done |
@@ -98,7 +101,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | MOVE_LIFE / AUTO_AGGRO | client runs mob AI | none; `Monster` never picks a bot as controller | by design |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
 | alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
-| debuffs | server applies | `BotGate` | done (darkness accuracy: left to the combat-formula work) |
+| debuffs | server applies | `BotGate`, darkness in `Bot.lineChance` | done |
 | mob skill hits | `MoveLifeHandler` -> `Monster` skill use applies debuffs and damage server-side to everyone in range, bot included | reaches him; attack hits via `onMobAttack` | done |
 
 ## Formulas (pre-Big Bang; F = ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation, SouthPerry)
@@ -125,7 +128,7 @@ client is the reference:
 
 | # | mismatch | evidence | status / commit |
 |---|---|---|---|
-| 1 | fall damage missing | owner report | in progress |
+| 1 | fall damage missing | owner report | done (`BotHazard`, bot-client-formulas.md item 1) |
 | 2 | mob->bot damage range 0.85, no level term | unsourced (pre-BB) | calibrate from combat-truth.log |
 | 3 | mob->bot dodge curve (mirrored) | unsourced | calibrate from combat-truth.log |
 

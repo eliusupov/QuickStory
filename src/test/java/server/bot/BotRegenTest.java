@@ -7,23 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BotRegenTest {
     @Test
-    void hpOnlyWhileStillWithSkillAndMapRate() {
-        assertEquals(0, BotRegen.hp(false, 50, 1f));
-        assertEquals(10, BotRegen.hp(true, 0, 1f));
-        assertEquals(60, BotRegen.hp(true, 50, 1f));
-        assertEquals(30, BotRegen.hp(true, 0, 3f));
-    }
-
-    @Test
-    void mpIsBasePlusMageSkill() {
-        assertEquals(3, BotRegen.mp(33, 0));
-        assertEquals(3 + 33 * 16 / 10, BotRegen.mp(33, 16));
+    void amountsAreTenTimesMapRateAndThreeMp() {
+        assertEquals(10, BotRegen.hp(1f));
+        assertEquals(30, BotRegen.hp(3f));
+        assertEquals(3, BotRegen.mp());
     }
 
     @Test
     void packetIsWhatTheHandlerReads() {
         InPacket p = BotPackets.in(BotRegen.packet(1234, 60, 5));
-        p.skip(8);
+        assertEquals(1234, p.readInt());
+        assertEquals(0x1400, p.readInt());
         assertEquals(60, p.readShort());
         assertEquals(5, p.readShort());
         assertEquals(0, p.available());

@@ -40,7 +40,7 @@ final class BotPhysics {
     // Physics.img, in px per tick (speeds) and px per tick^2 (gravity)
     private static final double GRAV, FALL_MAX, JUMP_V, WALK_V, SLIP_V, SWIM_V;
     /** The same values in px/s and px/s^2, for the route planner. */
-    static final double WALK_PX_S, JUMP_PX_S, GRAVITY_PX_S2;
+    static final double WALK_PX_S, JUMP_PX_S, GRAVITY_PX_S2, FALL_PX_S;
 
     static {
         Data p = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Physics.img");
@@ -53,6 +53,7 @@ final class BotPhysics {
         WALK_PX_S = DataTool.getDouble(p.getChildByPath("walkSpeed"));
         JUMP_PX_S = DataTool.getDouble(p.getChildByPath("jumpSpeed"));
         GRAVITY_PX_S2 = DataTool.getDouble(p.getChildByPath("gravityAcc"));
+        FALL_PX_S = DataTool.getDouble(p.getChildByPath("fallSpeed"));
     }
 
     /** Immutable foothold + ladder data of one map, shared by all bots on it. Arrays are indexed by foothold id; id 0 = none. */
@@ -242,7 +243,7 @@ final class BotPhysics {
 
     private final Field f;
     private double x, y, hspeed, vspeed, hforce, vforce, fhslope, groundBelowY;
-    private int fh, state = STAND, ladder = -1, climbCooldownMs, prevInput, input, speedStat = 100, jumpStat = 100, acc;
+    private int fallTicks, landedFallMs, fh, state = STAND, ladder = -1, climbCooldownMs, prevInput, input, speedStat = 100, jumpStat = 100, acc;
     private boolean onGround = true, enableJd, checkBelow, facingRight = true, immobile, hurt, fixated, swimming;
 
     BotPhysics(Field field) {
@@ -254,6 +255,7 @@ final class BotPhysics {
         x = px;
         y = py;
         hspeed = vspeed = hforce = vforce = 0;
+        fallTicks = landedFallMs = 0;
         fh = f.fhBelow(x, y);
         onGround = true;
         ladder = -1;
@@ -281,6 +283,22 @@ final class BotPhysics {
             vforce -= 3.5;
             hurt = true;
         }
+    }
+
+    /** Knockback at a velocity in px/s (hazards); same mechanism as above. */
+    void knockback(double vxPxS, double vyPxS) {
+        if (ladder < 0) {
+            hspeed = vxPxS * DT;
+            vforce += vyPxS * DT;
+            hurt = true;
+        }
+    }
+
+    /** Ms spent at terminal fall speed before the last landing on a foothold (0 if none); cleared by the call. */
+    int takeFallMs() {
+        int ms = landedFallMs;
+        landedFallMs = 0;
+        return ms;
     }
 
     /** Advances the simulation by dtMs (whole 8 ms ticks are simulated, the rest carries over). */
@@ -326,6 +344,9 @@ final class BotPhysics {
         state = s;
         fixated = s == LADDER || s == ROPE;
         swimming = s == SWIM;
+        if (fixated || swimming) {
+            fallTicks = 0;
+        }
     }
 
     private void jumpPressed() {
@@ -495,6 +516,8 @@ final class BotPhysics {
             case FALL -> {
                 if (onGround) {
                     hurt = false;
+                    landedFallMs = fallTicks * TICK_MS;
+                    fallTicks = 0;
                     setState(key(DOWN) && !walkInput() ? PRONE : STAND);
                 } else if (f.swim) {
                     setState(SWIM);
@@ -565,6 +588,11 @@ final class BotPhysics {
         vforce = 0.0;
         hspeed += hacc;
         vspeed = Math.min(vspeed + vacc, FALL_MAX);
+        if (vspeed >= FALL_MAX) {
+            fallTicks++;
+        } else if (!onGround || state != FALL) {
+            fallTicks = 0;
+        }
     }
 
     private void moveSwimming() {
