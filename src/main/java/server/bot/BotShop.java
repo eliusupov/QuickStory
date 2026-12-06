@@ -21,6 +21,9 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 
 /** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then buy from the return town's potion shop data. */
@@ -234,7 +237,38 @@ final class BotShop {
         return (int) Math.max(0, Math.min(Math.min(mesos / o.price(), capacity), Short.MAX_VALUE));
     }
 
+    private static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
+
+    /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */
+    static double mesoPerPoint(Character bot, Kind kind) {
+        MapleMap town = null;
+        try {
+            town = bot.getMap().getReturnMap();
+        } catch (RuntimeException e) {
+            // no channel (headless sim): no shop data
+        }
+        MapleMap t = town;
+        Shop s = t == null ? null : SHOPS.computeIfAbsent(t.getId(), id -> Optional.ofNullable(potionShop(t))).orElse(null);
+        Option o = s == null ? null : best(bot, s, kind);
+        if (o == null) {
+            int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+            for (Use u : uses(bot)) {
+                int id = bot.getInventory(InventoryType.USE).getItem(u.slot()).getItemId();
+                StatEffect e = u.kind() == kind ? effect(id) : null;
+                int price = e == null ? -1 : ItemInformationProvider.getInstance().getPrice(id, 1);
+                if (price > 0 && restore(e, kind, max) > 0 && (o == null || price < o.price())) {
+                    o = new Option(0, id, price, restore(e, kind, max));
+                }
+            }
+        }
+        return o == null ? 0 : (double) o.price() / o.restore();
+    }
+
     private static Option best(Character bot, Kind kind) {
+        return best(bot, shop, kind);
+    }
+
+    private static Option best(Character bot, Shop shop, Kind kind) {
         int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
         List<Option> options = new ArrayList<>();
         for (int i = 0; i < shop.getItems().size(); i++) {

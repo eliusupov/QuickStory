@@ -502,10 +502,12 @@ public final class Bot {
         return out.subList(0, Math.min(cap, out.size()));
     }
 
-    /** Best attack from here by expected value (damage% x lines x mobs in its box, weighed by MP cost), or null when nothing is in reach. */
+    /** Best attack from here by expected value (damage per second, MP/HP priced in mesos; see BotFight.pick), or null when nothing is in reach. */
     private static Swing swing(MapleMap map, Point pos) {
         Item w = weapon();
-        return swing(bot, pos, BotFight.weapon(w == null ? 0 : w.getItemId()), (box, cap) -> inBox(map, box, pos, cap));
+        int wid = w == null ? 0 : w.getItemId();
+        BotFight.Attacker a = BotFight.attacker(bot, wid, attackSpeed(w), BotShop.mesoPerPoint(bot, BotShop.Kind.MP), BotShop.mesoPerPoint(bot, BotShop.Kind.HP));
+        return swing(bot, pos, BotFight.weapon(wid), a, (box, cap) -> inBox(map, box, pos, cap), BotFight.HUMAN_CHANCE, java.util.concurrent.ThreadLocalRandom.current());
     }
 
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
@@ -526,9 +528,9 @@ public final class Bot {
     }
 
     /** Melee skills reach as far as the weapon swing unless Skill.wz gives a box. */
-    static Swing swing(Character chr, Point pos, int[] wp, BiFunction<Rectangle, Integer, List<Monster>> inBox) {
-        Swing best = null;
-        double top = 0;
+    static Swing swing(Character chr, Point pos, int[] wp, BotFight.Attacker a, BiFunction<Rectangle, Integer, List<Monster>> inBox, double human, java.util.Random rnd) {
+        List<Swing> swings = new ArrayList<>();
+        List<BotFight.Cand> cands = new ArrayList<>();
         List<StatEffect> fx = new ArrayList<>();
         List<Integer> ids = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
@@ -545,23 +547,19 @@ public final class Bot {
         }
         for (boolean left : new boolean[]{true, false}) {
             List<Monster> hit = inBox.apply(BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), 1);
-            if (BotFight.score(100, 1, hit.size(), 0) > top) {
-                top = BotFight.score(100, 1, hit.size(), 0);
-                best = new Swing(0, null, hit, left);
-            }
+            swings.add(new Swing(0, null, hit, left));
+            cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
             for (int i = 0; i < fx.size(); i++) {
                 StatEffect e = fx.get(i);
                 Point lt = e.getLt() != null ? e.getLt() : new Point(wp[1], wp[2]);
                 Point rb = e.getLt() != null ? e.getRb() : new Point(wp[3], wp[4]);
                 hit = inBox.apply(BotFight.box(pos, left, lt, rb), Math.max(1, e.getMobCount()));
-                double s = BotFight.score(e.getDamage(), e.getAttackCount(), hit.size(), e.getMpCon());
-                if (s > top) {
-                    top = s;
-                    best = new Swing(ids.get(i), e, hit, left);
-                }
+                swings.add(new Swing(ids.get(i), e, hit, left));
+                cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), e.getAttackCount(), e.getMpCon(), e.getHpCon()));
             }
         }
-        return best;
+        int pick = BotFight.pick(cands, human, rnd);
+        return pick < 0 ? null : swings.get(pick);
     }
 
     private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {

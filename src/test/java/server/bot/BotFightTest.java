@@ -34,10 +34,14 @@ class BotFightTest {
     }
 
     @Test
-    void areaSkillBeatsSingleOnlyWithEnoughMobsAndMpCostWeighsIn() {
-        assertTrue(BotFight.score(130, 1, 5, 12) > BotFight.score(260, 1, 1, 12));
-        assertTrue(BotFight.score(130, 1, 1, 12) < BotFight.score(260, 1, 1, 12));
-        assertTrue(BotFight.score(260, 1, 1, 60) < BotFight.score(100, 1, 1, 0) * 2);
+    void pickTakesDamagePerSecondThenCheapestWithinTheRollNoise() {
+        var fast = new BotFight.Cand(100, 1000, 5, 0.1);
+        var slow = new BotFight.Cand(150, 2000, 0, 0.1);
+        var close = new BotFight.Cand(95, 1000, 0, 0.1);
+        var none = new BotFight.Cand(0, 1000, 0, 0.1);
+        assertEquals(1, BotFight.pick(java.util.List.of(none, fast, slow), 0, new java.util.Random(1)));
+        assertEquals(2, BotFight.pick(java.util.List.of(none, fast, close), 0, new java.util.Random(1)), "5% apart is inside the 10% noise: the free one wins");
+        assertEquals(-1, BotFight.pick(java.util.List.of(none), 0, new java.util.Random(1)));
     }
 
     @Test
