@@ -65,4 +65,10 @@ class BotTimingTest {
         assertEquals(4, BotTiming.weaponSpeed(1302000));
         assertEquals(6, BotTiming.weaponSpeed(0));
     }
+
+    @Test
+    void castHoldsOnlyForSkillsWithAnAction() {
+        assertEquals("alert2", BotTiming.cast(1101006, 1302000, 100, 4).action()); // Rage
+        assertEquals(null, BotTiming.cast(1000000, 1302000, 100, 4)); // passive: no action
+    }
 }

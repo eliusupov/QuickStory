@@ -25,8 +25,7 @@ class BotFightTest {
     }
 
     @Test
-    void speedMinDamageAndReachBox() {
-        assertTrue(BotFight.interval(4, 0.5) < BotFight.interval(7, 0.5));
+    void minDamageAndReachBox() {
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10) < 1000);
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10) > 0);
         Point lt = new Point(-88, -62);
