@@ -7,6 +7,8 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -23,5 +25,17 @@ class BotFollowTest {
         assertNull(Bot.pollDue(q, 1000 + Bot.DELAY_MS));
         assertSame(b, Bot.pollDue(q, 1100 + Bot.DELAY_MS));
         assertEquals(0, q.size());
+    }
+
+    @Test
+    void modeSwitchAndPotionThresholds() {
+        assertTrue(Bot.fighting(60_000 + 59_999, 60_000, true, true));
+        assertFalse(Bot.fighting(60_000 + Bot.IDLE_MS, 60_000, true, true));
+        assertFalse(Bot.fighting(61_000, 60_000, false, true));
+        assertFalse(Bot.fighting(61_000, 60_000, true, false));
+        assertFalse(Bot.low(1000, 2000, 50));
+        assertTrue(Bot.low(999, 2000, 50));
+        assertTrue(Bot.low(29, 100, 30));
+        assertFalse(Bot.low(30, 100, 30));
     }
 }

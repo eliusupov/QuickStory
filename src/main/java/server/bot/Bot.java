@@ -1,14 +1,31 @@
 package server.bot;
 
 import client.Character;
+import client.SkillFactory;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import net.packet.ByteBufOutPacket;
+import net.packet.InPacket;
+import net.packet.OutPacket;
 import net.server.channel.Channel;
+import net.server.channel.handlers.CloseRangeDamageHandler;
+import net.server.channel.handlers.TakeDamageHandler;
+import net.server.channel.handlers.UseItemHandler;
 import net.server.coordinator.world.InviteCoordinator;
 import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
+import server.ItemInformationProvider;
+import server.StatEffect;
 import server.TimerManager;
+import server.life.Monster;
+import server.maps.Foothold;
+import server.maps.MapItem;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
 import server.maps.MapleMap;
 import tools.DatabaseConnection;
 import tools.PacketCreator;
@@ -17,6 +34,7 @@ import java.awt.Point;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
@@ -26,6 +44,17 @@ public final class Bot {
     private static final int BOT_ACCOUNT_ID = 18;
     private static final int TICK_MS = 50;
     static final int DELAY_MS = 1000;
+    static final int IDLE_MS = 60_000;
+    private static final int ATTACK_MS = 600;
+    private static final int HURT_MS = 2000;
+    private static final int STEP = 6; // px per tick = 120 px/s, about the base walk speed
+    private static final int MELEE = 60;
+    private static final int FOLLOW_DIST = 60;
+    private static final int TOUCH = 40;
+    private static final int[] ATTACKS = {1001004, 1001005}; // Power Strike, Slash Blast: the class-specific part
+    private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
+    private static final TakeDamageHandler HURT = new TakeDamageHandler();
+    private static final UseItemHandler USE_ITEM = new UseItemHandler();
 
     /** One owner action; data is the raw movement packet body, null for a map change. */
     record Move(long at, int mapId, Point pos, int stance, byte[] data) {
@@ -35,6 +64,12 @@ public final class Bot {
     private static volatile Character bot;
     private static volatile Character owner;
     private static ScheduledFuture<?> task;
+    private static volatile long ownerHitAt;
+    private static boolean fighting;
+    private static boolean returning;
+    private static long attackAt;
+    private static long hurtUntil;
+    private static long drinkAt;
 
     private Bot() {
     }
@@ -56,6 +91,7 @@ public final class Bot {
             BotClient bc = new BotClient(chr.getClient().getWorld(), chr.getClient().getChannel());
             bot = Character.loadCharFromDB(BOT_CHAR_ID, bc, true);
             queue.clear();
+            ownerHitAt = 0;
             owner = chr;
             bc.setPlayer(bot);
             Channel cserv = bc.getChannelServer();
@@ -83,6 +119,8 @@ public final class Bot {
         bot = null;
         owner = null;
         task = null;
+        fighting = false;
+        returning = false;
         queue.clear();
     }
 
@@ -92,12 +130,22 @@ public final class Bot {
 
     /** data is the movement bytes exactly as rebroadcast; the owner's position/stance are already updated. */
     public static void onOwnerMove(Character chr, byte[] data) {
+        int action = Math.abs(chr.getStance()) >> 1;
+        if (action >= 5 && action <= 29) { // swing/stab/shoot actions: do not copy owner's combat stances
+            return;
+        }
         queue.add(new Move(System.currentTimeMillis(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
     }
 
     public static void onMapChange(Character chr) {
         if (isOwner(chr)) {
             queue.add(new Move(System.currentTimeMillis(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), null));
+        }
+    }
+
+    public static void onOwnerHit(Character chr) {
+        if (isOwner(chr)) {
+            ownerHitAt = System.currentTimeMillis();
         }
     }
 
@@ -112,6 +160,14 @@ public final class Bot {
         return m != null && now - m.at() >= DELAY_MS ? q.poll() : null;
     }
 
+    static boolean fighting(long now, long ownerHitAt, boolean sameMap, boolean hasTarget) {
+        return sameMap && hasTarget && now - ownerHitAt < IDLE_MS;
+    }
+
+    static boolean low(int cur, int max, int pct) {
+        return cur * 100L < (long) max * pct;
+    }
+
     private static synchronized void tick() {
         if (bot == null) {
             return;
@@ -120,18 +176,254 @@ public final class Bot {
             despawn();
             return;
         }
+        if (!bot.isAlive()) {
+            owner.dropMessage(5, "Your bot died.");
+            despawn();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        MapleMap map = bot.getMap();
+        Point pos = bot.getPosition();
+        drink(now);
+        touch(map, pos, now);
+        boolean sameMap = owner.getMap() == map;
+        boolean recent = sameMap && now - ownerHitAt < IDLE_MS;
+        Monster mob = recent ? nearestMob(map, pos) : null;
+        MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
+        if (fighting(now, ownerHitAt, sameMap, mob != null || loot != null)) {
+            fighting = true;
+            fight(map, pos, now, mob, loot);
+            return;
+        }
+        if (fighting) {
+            fighting = false;
+            returning = sameMap;
+        }
+        if (returning) {
+            queue.clear();
+            Point op = owner.getPosition();
+            if (sameMap && onSamePlatform(map, pos, op)) {
+                if (walk(map, pos, op, FOLLOW_DIST)) {
+                    return;
+                }
+                idle(map, pos, op);
+            }
+            returning = false;
+            return;
+        }
         Move m;
-        while ((m = pollDue(queue, System.currentTimeMillis())) != null) {
+        while ((m = pollDue(queue, now)) != null) {
             if (m.data() == null) {
                 bot.changeMap(bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId()), m.pos());
                 bot.setMapTransitionComplete();
             } else if (m.mapId() == bot.getMapId()) {
                 bot.setStance(m.stance());
-                MapleMap map = bot.getMap();
                 map.movePlayer(bot, m.pos());
                 map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(),
                         new ByteBufInPacket(Unpooled.wrappedBuffer(m.data())), m.data().length), false);
             }
         }
+    }
+
+    private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
+        if (mob != null && Math.abs(mob.getPosition().x - pos.x) <= MELEE && Math.abs(mob.getPosition().y - pos.y) <= TOUCH) {
+            idle(map, pos, mob.getPosition());
+            if (now >= attackAt) {
+                attackAt = now + ATTACK_MS;
+                attack(mob);
+            }
+        } else if (loot != null) {
+            if (!walk(map, pos, loot.getPosition(), 10)) {
+                bot.pickupItem(loot);
+            }
+        } else if (mob != null && !walk(map, pos, mob.getPosition(), MELEE - 10)) {
+            idle(map, pos, mob.getPosition());
+        }
+    }
+
+    /** Best learned attack he can pay MP for, else basic attack; fed through the real close-range handler. */
+    private static void attack(Monster mob) {
+        int skill = 0;
+        StatEffect fx = null;
+        for (int id : ATTACKS) {
+            int lv = bot.getSkillLevel(id);
+            if (lv > 0) {
+                StatEffect e = SkillFactory.getSkill(id).getEffect(lv);
+                if (bot.getMp() >= e.getMpCon() && (fx == null || e.getDamage() * e.getAttackCount() > fx.getDamage() * fx.getAttackCount())) {
+                    skill = id;
+                    fx = e;
+                }
+            }
+        }
+        int lines = fx == null ? 1 : Math.max(1, fx.getAttackCount());
+        int max = bot.calculateMaxBaseDamage(bot.getTotalWatk()) * (fx == null ? 100 : fx.getDamage()) / 100;
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(0);
+        o.writeLong(0);
+        o.writeByte(0x10 | lines);
+        o.writeLong(0);
+        o.writeInt(skill);
+        o.writeLong(0);
+        o.writeLong(0);
+        o.writeByte(0);
+        o.writeByte(5); // swingO1
+        o.writeByte(bot.isFacingLeft() ? 0x80 : 0);
+        o.writeByte(0);
+        o.writeByte(4);
+        o.writeInt(0);
+        o.writeInt(mob.getObjectId());
+        o.writeInt(0);
+        o.writePos(mob.getPosition());
+        o.writePos(mob.getPosition());
+        o.writeShort(0);
+        for (int i = 0; i < lines; i++) {
+            o.writeInt(Math.max(1, (int) (max * (0.7 + 0.3 * Math.random()))));
+        }
+        o.writeInt(0);
+        MELEE_ATTACK.handlePacket(in(o), bot.getClient());
+    }
+
+    /** Mob touching him: the damage a real hit would send, through the real take-damage handler. */
+    private static void touch(MapleMap map, Point pos, long now) {
+        if (now < hurtUntil) {
+            return;
+        }
+        for (Monster m : map.getAllMonsters()) {
+            int pa = m.getStats().getPADamage();
+            Point mp = m.getPosition();
+            if (m.isAlive() && pa > 0 && Math.abs(mp.x - pos.x) <= TOUCH && Math.abs(mp.y - pos.y) <= TOUCH) {
+                hurtUntil = now + HURT_MS;
+                OutPacket o = new ByteBufOutPacket();
+                o.writeInt(0);
+                o.writeByte(-1);
+                o.writeByte(0);
+                o.writeInt(Math.max(1, (int) (pa * (0.8 + 0.2 * Math.random()))));
+                o.writeInt(m.getId());
+                o.writeInt(m.getObjectId());
+                o.writeByte(mp.x < pos.x ? 1 : 0);
+                HURT.handlePacket(in(o), bot.getClient());
+                return;
+            }
+        }
+    }
+
+    /** HP below 50% / MP below 30%: first plain HP / MP item in USE, through the real item-use handler. */
+    private static void drink(long now) {
+        if (now < drinkAt) {
+            return;
+        }
+        Inventory inv = bot.getInventory(InventoryType.USE);
+        for (boolean hp : new boolean[]{true, false}) {
+            if (!(hp ? low(bot.getHp(), bot.getCurrentMaxHp(), 50) : low(bot.getMp(), bot.getCurrentMaxMp(), 30))) {
+                continue;
+            }
+            for (short s = 1; s <= inv.getSlotLimit(); s++) {
+                Item it = inv.getItem(s);
+                StatEffect e = it == null ? null : ItemInformationProvider.getInstance().getItemEffect(it.getItemId());
+                if (e != null && (hp ? e.getHp() > 0 || e.getHpRate() > 0 : e.getMp() > 0 || e.getMpRate() > 0)
+                        && (hp ? e.getMp() == 0 && e.getMpRate() == 0 : e.getHp() == 0 && e.getHpRate() == 0)) {
+                    OutPacket o = new ByteBufOutPacket();
+                    o.writeInt(0);
+                    o.writeShort(s);
+                    o.writeInt(it.getItemId());
+                    USE_ITEM.handlePacket(in(o), bot.getClient());
+                    drinkAt = now + 1000;
+                    return;
+                }
+            }
+        }
+    }
+
+    private static Monster nearestMob(MapleMap map, Point pos) {
+        Monster best = null;
+        for (Monster m : map.getAllMonsters()) {
+            if (m.isAlive() && !m.getStats().isFriendly()
+                    && (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
+                    && onSamePlatform(map, pos, m.getPosition())) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    private static MapItem nearestLoot(MapleMap map, Point pos) {
+        MapItem best = null;
+        for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot)
+                    && (best == null || Math.abs(it.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
+                    && onSamePlatform(map, pos, it.getPosition())) {
+                best = it;
+            }
+        }
+        return best;
+    }
+
+    // ponytail: platform = walkable ground in 20px steps with <=30px height change per step; no foothold-id chain
+    static boolean onSamePlatform(MapleMap map, Point a, Point b) {
+        int x = a.x;
+        int y = a.y;
+        while (x != b.x) {
+            x = b.x > x ? Math.min(x + 20, b.x) : Math.max(x - 20, b.x);
+            Foothold f = below(map, x, y);
+            if (f == null || Math.abs(footingY(f, x) - y) > 30) {
+                return false;
+            }
+            y = footingY(f, x);
+        }
+        return Math.abs(y - b.y) <= 30;
+    }
+
+    private static Foothold below(MapleMap map, int x, int y) {
+        return map.getFootholds().findBelow(new Point(x, y - 30));
+    }
+
+    private static int footingY(Foothold f, int x) {
+        return f.getX1() == f.getX2() ? f.getY1()
+                : f.getY1() + (f.getY2() - f.getY1()) * (x - f.getX1()) / (f.getX2() - f.getX1());
+    }
+
+    /** One walking step toward `to`; false when already within `stop` px or off the ground. */
+    private static boolean walk(MapleMap map, Point pos, Point to, int stop) {
+        int dx = to.x - pos.x;
+        if (Math.abs(dx) <= stop) {
+            return false;
+        }
+        int nx = pos.x + Integer.signum(dx) * STEP;
+        Foothold f = below(map, nx, pos.y);
+        if (f == null) {
+            return false;
+        }
+        bot.setStance(dx < 0 ? 3 : 2);
+        send(map, new Point(nx, footingY(f, nx)), Integer.signum(dx) * STEP * 1000 / TICK_MS, f.getId(), TICK_MS);
+        return true;
+    }
+
+    /** Stand still facing `toward`; sends a packet only when the stance changes. */
+    private static void idle(MapleMap map, Point pos, Point toward) {
+        int stance = toward.x < pos.x ? 5 : 4;
+        if (bot.getStance() != stance) {
+            bot.setStance(stance);
+            Foothold f = below(map, pos.x, pos.y);
+            send(map, pos, 0, f == null ? 0 : f.getId(), 0);
+        }
+    }
+
+    private static void send(MapleMap map, Point p, int vx, int fh, int duration) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(1);
+        o.writeByte(0);
+        o.writeShort(p.x);
+        o.writeShort(p.y);
+        o.writeShort(vx);
+        o.writeShort(0);
+        o.writeShort(fh);
+        o.writeByte(bot.getStance());
+        o.writeShort(duration);
+        map.movePlayer(bot, p);
+        map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(o), 15), false);
+    }
+
+    private static InPacket in(OutPacket o) {
+        return new ByteBufInPacket(Unpooled.wrappedBuffer(o.getBytes()));
     }
 }

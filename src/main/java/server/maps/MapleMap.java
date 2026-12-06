@@ -51,6 +51,7 @@ import scripting.event.EventInstanceManager;
 import scripting.map.MapScriptManager;
 import server.ItemInformationProvider;
 import server.StatEffect;
+import server.bot.Bot;
 import server.TimerManager;
 import server.events.gm.Coconut;
 import server.events.gm.Fitness;
@@ -1410,6 +1411,7 @@ public class MapleMap {
      }
 
     public boolean damageMonster(final Character chr, final Monster monster, final int damage, short delay) {
+        Bot.onOwnerHit(chr);
         if (monster.getId() == MobId.ZAKUM_1) {
             for (MapObject object : chr.getMap().getMapObjects()) {
                 Monster mons = chr.getMap().getMonsterByOid(object.getObjectId());

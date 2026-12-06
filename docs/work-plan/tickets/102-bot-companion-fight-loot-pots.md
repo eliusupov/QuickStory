@@ -1,39 +1,42 @@
-# 102 - Bot companion: fight, loot, potions
+# 102 - Bot companion: fight when the owner fights, get hit, potions, loot
 
 ## Goal
 
-The bot from ticket 101 (Basher, lvl 33 Fighter) fights mobs near the owner, picks up drops and
-drinks potions. Same tick loop, same files. Keep it minimal.
+The bot (Basher, lvl 33 Fighter, server-side, no client) follows the owner by replaying his
+movement (done). Add a little autonomy: when the owner is fighting on the same map, the bot fights
+too; when the owner has not attacked for 60 s, the bot goes back to following. Minimal.
 
 ## Scope
 
-- Priority each tick: owner far away (> ~600 px) or on another map -> follow (101 logic). Else
-  fight. Else loot. Potions checked every tick before all of that.
-- Fight: nearest alive mob within ~400 px of the bot. Out of melee range -> walk toward it (same
-  movement broadcast as 101). In range -> attack every ~600 ms: best learned Fighter attack it can
-  pay MP for (Power Strike / Slash Blast), else basic attack. Damage from the character's real stat
-  range using the server's existing damage-range helpers, applied through `MapleMap.damageMonster`
-  so EXP, drops and quests work as for a player. Broadcast the matching close-range attack packet so
-  the owner sees the swing. Face the mob.
-- Loot: nearest drop within ~300 px the bot is allowed to take, through the same server path a real
-  pickup uses (see `ItemPickupHandler`). Meso included.
-- Potions: HP < 50% -> first HP-restoring USE item in inventory; MP < 30% -> first MP one. Use the
-  existing item-use path (consume 1, apply effect). ~1 s cooldown.
-- Death: announce to the owner (party chat or notice) and despawn like `!bot off`.
-
-## Shape for more classes later
-
-Follow, walk, loot, potions (and later selling) are the same for every bot: keep them class-free.
-The attack is the only class-specific part: keep it in one place (one method) that picks the skill
-and sends the attack. Melee only now; ranged and magic attacks get added there later. No interface
-or class hierarchy yet.
+- Modes: `FOLLOW` (current replay) and `FIGHT`. Enter `FIGHT` when the owner damaged a mob in the
+  last 60 s, both are on the same map, and there is a reachable mob. Owner idle 60 s, owner leaves
+  the map, or no reachable mob -> back to `FOLLOW`.
+- Reachable = mob on the same platform as the bot (same connected foothold chain). No jumping,
+  ropes or pathfinding.
+- Own walking (FIGHT only): walk along the platform toward the target at a real walk speed, feet on
+  the foothold, movement packet with real velocity, foothold id and duration so the client animates
+  it. Never teleport. Stop at melee range, face the mob.
+- Attack: every ~600 ms, best learned attack skill he can pay MP for, else basic attack. Damage
+  from his real stats via existing server helpers, applied through `MapleMap.damageMonster` (EXP,
+  drops, quests as for a player). Broadcast the close-range attack packet. Keep the attack in one
+  method: it is the only class-specific part; melee only for now.
+- Getting hit: server-side check each tick: mob touching the bot -> apply that mob's touch damage
+  through the same path a real hit uses, broadcast it, then the normal invincibility window.
+- Potions: HP < 50% -> first HP USE item; MP < 30% -> first MP one; existing item-use path; ~1 s
+  cooldown. Any mode.
+- Loot: in FIGHT, between kills, pick up drops on his platform that he may take, through the normal
+  pickup path. Meso included.
+- Back to FOLLOW: clear the replay queue and walk to the owner if he is on the same platform; else
+  resume replay (one jump to the owner's path is accepted).
+- In FOLLOW the bot must not copy the owner's combat/attack stances, only movement.
+- Death: party/notice message to the owner and despawn like `!bot off`.
 
 ## Out of scope
 
-Buffs, skill points, selling, trading, LLM. No anti-stuck or pathfinding.
+Buffs, skill points, selling, trading, LLM, jumping/ropes, other classes' attacks.
 
 ## Acceptance
 
-- `./mvnw -o package` passes.
-- One small test for the pure decisions (target pick, potion thresholds).
-- Owner check in game: bot kills mobs near him, gains EXP, loots, drinks a potion when low.
+- Compiles; one small pure test (mode switch / target pick / potion thresholds).
+- Owner check in game: he joins when the owner fights, kills, takes hits, drinks potions, loots,
+  stops after 60 s of owner idle and follows again.
