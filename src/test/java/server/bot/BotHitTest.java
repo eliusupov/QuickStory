@@ -36,14 +36,17 @@ class BotHitTest {
         assertEquals(0, h.direction());
         assertEquals(1, touch(100100, true, 12, 510, 100).direction());
         assertEquals(-1, h.attack());
-        assertEquals(9, h.min());
+        assertEquals(10, h.min());
         assertEquals(12, h.max());
         Random r = new Random(1);
         for (int i = 0; i < 100; i++) {
             int d = h.damage(0, r);
-            assertTrue(d >= 9 && d <= 12);
-            assertTrue(h.damage(20, r) <= 12);
+            assertTrue(d >= 10 && d <= 12);
+            assertEquals(1, h.damage(20, r));
         }
+        BotHit.Hit big = new BotHit.Hit(0, 85, 100, false, 0);
+        assertEquals(85 - 6, big.damage(10, new Random() { @Override public double nextDouble() { return 0; } }));
+        assertEquals(94, big.damage(10, new Random() { @Override public double nextDouble() { return 0.999999; } }));
     }
 
     @Test
