@@ -48,3 +48,6 @@ Buffs, skill points, selling, trading, LLM, jumping/ropes, other classes' attack
 - Believable fighting: misses from the real accuracy-vs-mob-avoid formula (shown as MISS / 0),
   attack interval from his weapon's real attack speed with small random jitter, a short reaction
   delay before engaging a new mob, damage spread as the real min/max range.
+- Real ranges: attack reach and area from the skill/weapon data (skill `lt`/`rb` box, basic attack
+  reach by weapon type), and real mob count per skill (Slash Blast hits every mob in its box up to
+  its max, Power Strike one). Engage from that range, not a fixed 50 px.
