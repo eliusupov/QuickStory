@@ -1,0 +1,154 @@
+package server.bot;
+
+import provider.Data;
+import provider.DataProvider;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import server.life.Monster;
+import tools.StringUtil;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * When the client reports a mob hit on the bot, ported from HeavenClient (github.com/ryantpayton/HeavenClient, AGPL-3.0):
+ * Gameplay/Stage.cpp (touch check), MapMobs.cpp find_colliding (player box), Mob.cpp is_in_range / create_touch_attack,
+ * Player.cpp damage (knockback side), CharStats.cpp calculate_damage. Mob boxes come from Mob.wz stand/move frame
+ * lt/rb (mirrored by facing), attack ranges from Mob.wz attackN/info/range (lt/rb, or sp + r).
+ */
+final class BotHit {
+    /** The client's player box: x is the point itself, 50 px tall above the feet. */
+    static final int BODY_HEIGHT = 50;
+
+    /** attack is the 0-based damagefrom index (-1 = body touch); direction is the packet byte (0 = mob on the right of the bot). */
+    record Hit(int attack, int min, int max, boolean magic, int direction) {
+        /** The client rolls 80%..100% of the mob's attack, then its weapon-defense reduction. */
+        int damage(int wdef, Random rnd) {
+            int atk = min + (max > min ? rnd.nextInt(max - min + 1) : 0);
+            return wdef <= 0 ? atk : Math.max(1, atk / 2 + atk / wdef);
+        }
+    }
+
+    private record Atk(Rectangle range, int pad, boolean magic) {
+    }
+
+    private record Info(boolean noFlip, boolean body, Rectangle bounds, List<Atk> attacks) {
+    }
+
+    private static final Map<Integer, Info> CACHE = new ConcurrentHashMap<>();
+
+    private BotHit() {
+    }
+
+    /** Body touch: the hit the client would send, or null. */
+    static Hit touching(Monster m, int botX, int botY) {
+        return m.isAlive() ? touching(m.getId(), m.getPosition(), m.isFacingLeft(), m.getPADamage(), botX, botY) : null;
+    }
+
+    static Hit touching(int mobId, Point mob, boolean left, int pa, int botX, int botY) {
+        Info i = info(mobId);
+        if (!i.body || pa <= 0 || !overlaps(box(i, mob, left, i.bounds), botX, botY)) {
+            return null;
+        }
+        return new Hit(-1, (int) (pa * 0.8f), pa, false, dir(mob, botX));
+    }
+
+    /** The mob's attack (0-based index) is going off: the hit if the bot is inside its range, or null. */
+    static Hit attacking(Monster m, int attack, int botX, int botY) {
+        if (!m.isAlive()) {
+            return null;
+        }
+        boolean magic = attack >= 0 && attack < info(m.getId()).attacks.size() && info(m.getId()).attacks.get(attack).magic;
+        return attacking(m.getId(), m.getPosition(), m.isFacingLeft(), magic ? m.getStats().getMADamage() : m.getPADamage(), attack, botX, botY);
+    }
+
+    /** pa is the mob's own attack value, used when the attack node carries no PADamage. */
+    static Hit attacking(int mobId, Point mob, boolean left, int pa, int attack, int botX, int botY) {
+        Info i = info(mobId);
+        if (attack < 0 || attack >= i.attacks.size()) {
+            return null;
+        }
+        Atk a = i.attacks.get(attack);
+        int dmg = a.pad > 0 ? a.pad : pa;
+        if (dmg <= 0 || !overlaps(box(i, mob, left, a.range), botX, botY)) {
+            return null;
+        }
+        return new Hit(attack, (int) (dmg * 0.8f), dmg, a.magic, dir(mob, botX));
+    }
+
+    private static int dir(Point mob, int botX) {
+        return mob.x > botX ? 0 : 1;
+    }
+
+    /** Mob.wz art faces left; facing right mirrors x around the mob. */
+    private static Rectangle box(Info i, Point p, boolean left, Rectangle r) {
+        boolean mirror = !left && !i.noFlip;
+        return new Rectangle(mirror ? p.x - (r.x + r.width) : p.x + r.x, p.y + r.y, r.width, r.height);
+    }
+
+    /** Inclusive on both edges, like the client's Range.overlaps. */
+    private static boolean overlaps(Rectangle r, int x, int y) {
+        return x >= r.x && x <= r.x + r.width && y >= r.y && y - BODY_HEIGHT <= r.y + r.height;
+    }
+
+    private static Info info(int mobId) {
+        return CACHE.computeIfAbsent(mobId, id -> {
+            DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.MOB);
+            Data d = wz.getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
+            if (d == null) {
+                return new Info(false, false, new Rectangle(), List.of());
+            }
+            boolean body = DataTool.getIntConvert("info/bodyAttack", d, 0) == 1;
+            boolean noFlip = DataTool.getIntConvert("info/noFlip", d, 0) == 1;
+            String link = DataTool.getString("info/link", d, "");
+            Data src = link.isEmpty() ? null : wz.getData(StringUtil.getLeftPaddedStr(link + ".img", '0', 11));
+            src = src == null ? d : src;
+            Rectangle bounds = null;
+            for (String stance : new String[]{"stand", "move", "fly"}) {
+                Rectangle f = frame(src.getChildByPath(stance + "/0"));
+                if (f != null) {
+                    bounds = bounds == null ? f : bounds.union(f);
+                }
+            }
+            List<Atk> attacks = new ArrayList<>();
+            for (int n = 1; src.getChildByPath("attack" + n + "/info") != null; n++) {
+                Data a = src.getChildByPath("attack" + n + "/info");
+                attacks.add(new Atk(range(a.getChildByPath("range")), DataTool.getIntConvert("PADamage", a, 0),
+                        DataTool.getIntConvert("magic", a, 0) == 1));
+            }
+            return new Info(noFlip, body, bounds == null ? new Rectangle() : bounds, attacks);
+        });
+    }
+
+    private static Rectangle frame(Data f) {
+        if (f == null || f.getChildByPath("lt") == null) {
+            return null;
+        }
+        Point lt = (Point) f.getChildByPath("lt").getData();
+        Point rb = (Point) f.getChildByPath("rb").getData();
+        return new Rectangle(lt.x, lt.y, rb.x - lt.x, rb.y - lt.y);
+    }
+
+    private static Rectangle range(Data r) {
+        if (r == null) {
+            return new Rectangle();
+        }
+        Rectangle box = frame(r);
+        if (box != null) {
+            return box;
+        }
+        Data sp = r.getChildByPath("sp");
+        if (sp == null) {
+            return new Rectangle();
+        }
+        int rad = DataTool.getIntConvert("r", r, 0);
+        Point p = (Point) sp.getData();
+        return new Rectangle(p.x - rad, p.y - rad, 2 * rad, 2 * rad); // ponytail: circle as its bounding square
+    }
+}
