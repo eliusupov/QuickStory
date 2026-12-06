@@ -6179,7 +6179,7 @@ public class Character extends AbstractCharacterObject {
                     List<Pair<BuffStat, Integer>> stat = Collections.singletonList(new Pair<>(BuffStat.ENERGY_CHARGE, energybar));
                     setBuffedValue(BuffStat.ENERGY_CHARGE, energybar);
                     sendPacket(PacketCreator.giveBuff(energybar, 0, stat));
-                    getMap().broadcastPacket(chr, PacketCreator.cancelForeignFirstDebuff(id, ((long) 1) << 50));
+                    getMap().broadcastPacket(chr, PacketCreator.cancelForeignFirstDebuff(id, BuffStat.ENERGY_CHARGE.getValue()));
                 }
             }, ceffect.getDuration());
         }

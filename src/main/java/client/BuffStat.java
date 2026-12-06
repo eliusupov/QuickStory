@@ -113,12 +113,13 @@ public enum BuffStat {
     BODY_PRESSURE(0x8000000000L, true),
     SMART_KNOCKBACK(0x10000000000L, true),
     BERSERK(0x20000000000L, true),
-    ENERGY_CHARGE(0x4000000000000L, true),
-    DASH2(0x8000000000000L, true), // correct (speed)
-    DASH(0x10000000000000L, true), // correct (jump)
-    MONSTER_RIDING(0x20000000000000L, true),
-    SPEED_INFUSION(0x40000000000000L, true),
-    HOMING_BEACON(0x80000000000000L, true);
+    // v84 two-state stats start at bit 84 (v83: 82); the v84 client reads 82/83 as normal stats
+    ENERGY_CHARGE(0x10000000000000L, true),
+    DASH2(0x20000000000000L, true), // speed
+    DASH(0x40000000000000L, true), // jump
+    MONSTER_RIDING(0x80000000000000L, true),
+    SPEED_INFUSION(0x100000000000000L, true),
+    HOMING_BEACON(0x200000000000000L, true);
 
     private final long i;
     private final boolean isFirst;
