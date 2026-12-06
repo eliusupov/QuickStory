@@ -63,7 +63,7 @@ public final class BotTruth {
 
     public static String stats(Character c) {
         return c.getTotalStr() + "," + c.getTotalDex() + "," + c.getTotalInt() + "," + c.getTotalLuk()
-                + "," + c.getTotalWatk() + "," + c.getTotalMagic() + "," + BotFight.accuracy(c);
+                + "," + c.getTotalWatk() + "," + c.getTotalMagic() + "," + BotFight.accuracy(c, BotFight.masterySkill(c, weaponId(c))[1]);
     }
 
     /** wdef,mdef,avoid summed over worn equipment. */
@@ -102,5 +102,11 @@ public final class BotTruth {
         long now = System.currentTimeMillis();
         Long prev = LAST_HEAL.put(c.getId(), now);
         return prev == null ? 0 : now - prev;
+    }
+
+
+    private static int weaponId(Character c) {
+        client.inventory.Item w = c.getInventory(client.inventory.InventoryType.EQUIPPED).getItem((short) -11);
+        return w == null ? 0 : w.getItemId();
     }
 }
