@@ -45,6 +45,7 @@ request. They are marked `v83 legacy` and must never be relabelled as parity gap
 | `docs/work-plan/V84-COVERAGE.md` | what v84 added vs what we carry, computed from `add-list/` |
 | `docs/work-plan/ORCHESTRATOR-PROMPT.md` | how to run this project as an orchestrator |
 | `docs/work-plan/AUTONOMY.md` | how to run the ticket queue unattended |
+| `docs/work-plan/BOT-COMPANION.md` | **AI companion bots** (branch `bot-companion`): goal, owner rules, architecture, recipe for adding a class |
 
 Everything above is regenerable or hand-maintained on purpose. **Do not create a new tracker.** Four
 disagreeing status files were consolidated once already.
