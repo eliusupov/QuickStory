@@ -6,6 +6,7 @@ import java.awt.Point;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,5 +58,13 @@ class BotHitTest {
         assertNull(atk(2230108, true, 0, 395));
         assertNull(atk(2230108, false, 0, 605));
         assertNotNull(atk(2230108, false, 0, 395));
+    }
+
+    @Test
+    void oneHitPerInvincibilityWindow() {
+        long until = 10_000 + 2000;
+        assertTrue(Bot.vulnerable(10_000, 0));
+        assertFalse(Bot.vulnerable(10_000 + 1999, until));
+        assertTrue(Bot.vulnerable(until, until));
     }
 }

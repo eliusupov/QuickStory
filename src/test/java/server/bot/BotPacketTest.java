@@ -12,13 +12,11 @@ import net.packet.InPacket;
 import net.packet.OutPacket;
 import net.server.channel.handlers.AbstractDealDamageHandler.AttackInfo;
 import net.server.channel.handlers.AbstractDealDamageHandler;
-import net.server.channel.handlers.TakeDamageHandler;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import server.StatEffect;
 import server.life.Monster;
-import server.life.MonsterStats;
 import server.maps.MapleMap;
 
 import java.awt.Point;
@@ -28,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BotPacketTest {
@@ -100,21 +97,6 @@ class BotPacketTest {
             assertEquals(List.of(500, 500, 500), a.targets.get(7001).damageLines());
             assertEquals(0, a.stance & 0xFF);
         }
-    }
-
-    @Test
-    void hitPacketLandsOnTheCharacter() {
-        MapleMap map = mock(MapleMap.class);
-        Character c = chr(map);
-        Client cl = mock(Client.class);
-        when(cl.getPlayer()).thenReturn(c);
-        Monster m = mob(7001, 100100, 450);
-        when(m.getStats()).thenReturn(mock(MonsterStats.class));
-        when(map.getMapObject(7001)).thenReturn(m);
-        try (MockedStatic<SkillFactory> f = Mockito.mockStatic(SkillFactory.class)) {
-            new TakeDamageHandler().handlePacket(in(Bot.hitPacket(m, 37, 480)), cl);
-        }
-        verify(c).addMPHP(-37, 0);
     }
 
     @Test

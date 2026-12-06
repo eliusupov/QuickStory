@@ -31,6 +31,7 @@ import server.life.MobSkill;
 import server.life.MobSkillFactory;
 import server.life.MobSkillId;
 import server.life.MobSkillType;
+import server.bot.Bot;
 import server.life.Monster;
 import server.life.MonsterInformationProvider;
 import server.maps.MapObject;
@@ -112,6 +113,8 @@ public final class MoveLifeHandler extends AbstractMovementPacketHandler {
             if (atkStatus < 1) {
                 rawActivity = -1;
                 pOption = 0;
+            } else if (isAttack) {
+                Bot.onMobAttack(monster, castPos);
             }
         }
 
