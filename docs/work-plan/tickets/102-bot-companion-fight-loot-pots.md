@@ -40,3 +40,11 @@ Buffs, skill points, selling, trading, LLM, jumping/ropes, other classes' attack
 - Compiles; one small pure test (mode switch / target pick / potion thresholds).
 - Owner check in game: he joins when the owner fights, kills, takes hits, drinks potions, loots,
   stops after 60 s of owner idle and follows again.
+
+## Follow-up (final pass, after 103-106 merge)
+
+- Stance filter bug: `action 5-29` also drops prone, ladder and rope moves. Drop only the alert
+  (combat) stance 8/9.
+- Believable fighting: misses from the real accuracy-vs-mob-avoid formula (shown as MISS / 0),
+  attack interval from his weapon's real attack speed with small random jitter, a short reaction
+  delay before engaging a new mob, damage spread as the real min/max range.
