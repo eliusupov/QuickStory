@@ -11,6 +11,7 @@ import server.Shop;
 import server.ShopFactory;
 import server.ShopItem;
 import server.StatEffect;
+import server.life.Monster;
 import server.life.NPC;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
@@ -18,15 +19,19 @@ import server.maps.MapleMap;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-/** Potion run: when HP or MP potions run low, warp to the return town's potion shop, buy, warp back. */
+/** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then buy from the return town's potion shop data. */
 final class BotShop {
     static final int LOW = 20;
     private static final int AMOUNT = 100;
     private static final int RESERVE = 1000;
     private static final int COOLDOWN_MS = 300_000;
-    private static final int STEP_MS = 2000;
+    private static final int WALK_MS = 60_000;
+    private static final int SHOP_MIN_MS = 3000;
+    private static final int SHOP_MAX_MS = 5000;
 
     enum Kind {HP, MP, MIXED, SCROLL, OTHER}
 
@@ -34,11 +39,10 @@ final class BotShop {
     }
 
     private static Character runner;
-    private static int phase; // 0 home, 1 warped to town, 2 shopped
+    private static int phase; // 0 idle, 1 walking to the spot, 2 shopping there
     private static long nextAt;
     private static long cooldownUntil;
-    private static MapleMap home;
-    private static Point homePos;
+    private static Point spot;
     private static Shop shop;
 
     private BotShop() {
@@ -61,49 +65,63 @@ final class BotShop {
         return out;
     }
 
-    /** True while the bot is away on a run. */
-    static boolean tick(Character bot, Character owner, long now) {
+    /** The spot the bot should be at while on a run, or null when not on one. */
+    static Point tick(Character bot, Character owner, long now) {
         if (runner != bot) {
             runner = bot;
             phase = 0;
         }
         if (phase == 0) {
             if (now < cooldownUntil || !needed(uses(bot))) {
-                return false;
+                return null;
             }
             cooldownUntil = now + COOLDOWN_MS;
-            MapleMap town = bot.getMap().getReturnMap();
-            NPC npc = potionNpc(town);
-            if (npc == null) {
-                return false;
+            shop = potionShop(bot.getMap().getReturnMap());
+            spot = safeSpot(bot);
+            if (shop == null || spot == null) {
+                return null;
             }
-            shop = ShopFactory.getInstance().getShopForNPC(npc.getId());
-            home = bot.getMap();
-            homePos = new Point(bot.getPosition());
-            say(bot, owner, "Low on potions, going to town to buy some.");
-            warp(bot, town, npc.getPosition());
+            say(bot, owner, "Low on potions, going somewhere quiet to buy some.");
             phase = 1;
-        } else if (now >= nextAt) {
-            if (phase == 1) {
-                buy(bot, Kind.HP, 2);
-                buy(bot, Kind.MP, 1);
-            } else {
-                warp(bot, home, homePos);
-                say(bot, owner, "Back with potions.");
-                phase = 0;
-                return false;
-            }
-            phase++;
-        } else {
-            return true;
+            nextAt = now + WALK_MS; // gives up walking after this
+        } else if (phase == 1 && now >= nextAt) {
+            phase = 0;
+            return null;
+        } else if (phase == 2 && now >= nextAt) {
+            buy(bot, Kind.HP, 2);
+            buy(bot, Kind.MP, 1);
+            say(bot, owner, "Back with potions.");
+            phase = 0;
+            return null;
         }
-        nextAt = now + STEP_MS;
-        return true;
+        return spot;
     }
 
-    private static void warp(Character bot, MapleMap map, Point pos) {
-        bot.changeMap(map, pos);
-        bot.setMapTransitionComplete();
+    /** The bot reached the spot: stand there a few seconds as if shopping. */
+    static void arrived(long now) {
+        if (phase == 1) {
+            phase = 2;
+            nextAt = now + SHOP_MIN_MS + (long) (Math.random() * (SHOP_MAX_MS - SHOP_MIN_MS));
+        }
+    }
+
+    /** Centre of the nearest reachable platform with no monsters on it (the bot's own first), or null. */
+    private static Point safeSpot(Character bot) {
+        BotNav nav = BotNav.of(bot.getMap());
+        int here = nav == null ? -1 : nav.platformAt(bot.getPosition());
+        if (here < 0) {
+            return null;
+        }
+        Set<Integer> busy = new HashSet<>();
+        for (Monster m : bot.getMap().getAllMonsters()) {
+            busy.add(nav.platformAt(m.getPosition()));
+        }
+        for (BotNav.Plat p : nav.near(here, bot.getPosition(), Integer.MAX_VALUE)) {
+            if (!busy.contains(p.id())) {
+                return p.centre();
+            }
+        }
+        return null;
     }
 
     private static void say(Character bot, Character owner, String text) {
@@ -114,13 +132,13 @@ final class BotShop {
         }
     }
 
-    private static NPC potionNpc(MapleMap town) {
+    private static Shop potionShop(MapleMap town) {
         for (MapObject o : town.getMapObjects()) {
             if (o.getType() == MapObjectType.NPC && o instanceof NPC npc) {
                 Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
                 if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0
                         && (kind(i.getItemId()) == Kind.HP || kind(i.getItemId()) == Kind.MP))) {
-                    return npc;
+                    return s;
                 }
             }
         }
