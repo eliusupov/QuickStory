@@ -35,7 +35,7 @@ final class BotHit {
         }
     }
 
-    private record Atk(Rectangle range, int pad, boolean magic) {
+    private record Atk(Rectangle range, int pad, boolean magic, int after) {
     }
 
     private record Info(boolean noFlip, boolean body, Rectangle bounds, List<Atk> attacks) {
@@ -82,6 +82,12 @@ final class BotHit {
         return new Hit(attack, (int) (dmg * 0.8f), dmg, a.magic, dir(mob, botX));
     }
 
+    /** ms from the controller's attack report until the hit frame (Mob.wz attackN/info/attackAfter). */
+    static int delay(Monster m, int attack) {
+        List<Atk> a = info(m.getId()).attacks;
+        return attack >= 0 && attack < a.size() ? a.get(attack).after : 0;
+    }
+
     private static int dir(Point mob, int botX) {
         return mob.x > botX ? 0 : 1;
     }
@@ -120,7 +126,7 @@ final class BotHit {
             for (int n = 1; src.getChildByPath("attack" + n + "/info") != null; n++) {
                 Data a = src.getChildByPath("attack" + n + "/info");
                 attacks.add(new Atk(range(a.getChildByPath("range")), DataTool.getIntConvert("PADamage", a, 0),
-                        DataTool.getIntConvert("magic", a, 0) == 1));
+                        DataTool.getIntConvert("magic", a, 0) == 1, DataTool.getIntConvert("attackAfter", a, 0)));
             }
             return new Info(noFlip, body, bounds == null ? new Rectangle() : bounds, attacks);
         });

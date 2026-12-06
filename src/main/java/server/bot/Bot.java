@@ -4,6 +4,7 @@ import client.BuffStat;
 import client.Character;
 import client.Disease;
 import client.Skill;
+import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.WeaponType;
 import client.inventory.manipulator.InventoryManipulator;
@@ -51,6 +52,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.ToIntFunction;
 
@@ -67,12 +69,12 @@ public final class Bot {
     private static final int TICK_MS = 50;
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
-    private static final int HURT_MS = 2000;
+    private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
+    private static final int DEATH_MS = 2000; // the body stays this long for the death animation
     private static final int FARM_RADIUS = 400;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int FOLLOW_DIST = 60;
-    private static final int TOUCH = 40;
     private static final double JUMP_ATTACK = 0.12; // share of swings thrown from the top of a jump
     private static final double PAUSE_CHANCE = 0.01; // per walking tick: a short stop on the way to a mob
     private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
@@ -108,7 +110,12 @@ public final class Bot {
     private static int bestDist;
     private static int lastPlatform;
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
-    private static long hurtUntil;
+    private static long invincibleUntil;
+    private static long deadAt;
+    private record Swipe(long due, Monster mob, int attack) {
+    }
+
+    private static final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
     private static long drinkAt;
     private static String lastError;
     private static int farmPlatform = -1;
@@ -183,6 +190,9 @@ public final class Bot {
         farmPlatform = -1;
         jumpSwing = null;
         queue.clear();
+        swipes.clear();
+        deadAt = 0;
+        invincibleUntil = 0;
     }
 
     public static Character bot() {
@@ -214,6 +224,13 @@ public final class Bot {
     public static void onOwnerHit(Character chr) {
         if (isOwner(chr)) {
             ownerHitAt = System.currentTimeMillis();
+        }
+    }
+
+    /** The mob's controlling client reported attackN (0-based): the hit is checked when its hit frame lands. */
+    public static void onMobAttack(Monster m, int attack) {
+        if (bot != null && m.getMap() == bot.getMap()) {
+            swipes.add(new Swipe(System.currentTimeMillis() + BotHit.delay(m, attack), m, attack));
         }
     }
 
@@ -255,12 +272,16 @@ public final class Bot {
             despawn();
             return;
         }
+        long now = System.currentTimeMillis();
         if (!bot.isAlive()) {
-            owner.dropMessage(5, "Your bot died.");
-            despawn();
+            if (deadAt == 0) {
+                deadAt = now;
+                owner.dropMessage(5, "Your bot died.");
+            } else if (now - deadAt >= DEATH_MS) {
+                despawn();
+            }
             return;
         }
-        long now = System.currentTimeMillis();
         MapleMap map = bot.getMap();
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
@@ -574,36 +595,54 @@ public final class Bot {
         return o;
     }
 
-    /** Mob touching him: the damage a real hit would send, through the real take-damage handler. */
+    static boolean vulnerable(long now, long invincibleUntil) {
+        return now >= invincibleUntil;
+    }
+
+    /** Mob body or mob attack overlapping him, like the client's check; at most one hit per invincibility window. */
     private static void touch(MapleMap map, Point pos, long now) {
-        if (now < hurtUntil) {
+        BotHit.Hit hit = null;
+        Monster by = null;
+        for (java.util.Iterator<Swipe> it = swipes.iterator(); it.hasNext(); ) {
+            Swipe s = it.next();
+            if (s.due() <= now) {
+                it.remove();
+                if (hit == null && vulnerable(now, invincibleUntil) && (hit = BotHit.attacking(s.mob(), s.attack(), pos.x, pos.y)) != null) {
+                    by = s.mob();
+                }
+            }
+        }
+        if (hit == null && vulnerable(now, invincibleUntil)) {
+            for (Monster m : map.getAllMonsters()) {
+                if ((hit = BotHit.touching(m, pos.x, pos.y)) != null) {
+                    by = m;
+                    break;
+                }
+            }
+        }
+        if (hit == null) {
             return;
         }
-        for (Monster m : map.getAllMonsters()) {
-            int pa = m.getStats().getPADamage();
-            Point mp = m.getPosition();
-            if (m.isAlive() && pa > 0 && Math.abs(mp.x - pos.x) <= TOUCH && Math.abs(mp.y - pos.y) <= TOUCH) {
-                hurtUntil = now + HURT_MS;
-                HURT.handlePacket(in(hitPacket(m, Math.max(1, (int) (pa * (0.8 + 0.2 * Math.random()))), pos.x)), bot.getClient());
-                if (body != null) {
-                    body.phys.knockback(mp.x > pos.x);
-                }
-                return;
-            }
+        int damage = Math.max(1, hit.damage(defense(hit.magic()), ThreadLocalRandom.current()));
+        boolean mobOnLeft = hit.direction() == 1;
+        OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
+                : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
+        invincibleUntil = now + INVINCIBLE_MS;
+        HURT.handlePacket(in(p), bot.getClient());
+        if (body != null) {
+            body.phys.knockback(hit.direction() == 0);
         }
     }
 
-    /** The client's bump-damage packet (damagefrom -1), the mob's side as the direction byte. */
-    static OutPacket hitPacket(Monster m, int damage, int botX) {
-        OutPacket o = new ByteBufOutPacket();
-        o.writeInt(0);
-        o.writeByte(-1);
-        o.writeByte(0);
-        o.writeInt(damage);
-        o.writeInt(m.getId());
-        o.writeInt(m.getObjectId());
-        o.writeByte(m.getPosition().x < botX ? 1 : 0);
-        return o;
+    /** Sum of the worn equipment's weapon / magic defense. */
+    private static int defense(boolean magic) {
+        int sum = 0;
+        for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
+            if (it instanceof Equip e) {
+                sum += magic ? e.getMdef() : e.getWdef();
+            }
+        }
+        return sum;
     }
 
     /** HP below 50% / MP below 30%: first plain HP / MP item in USE, through the real item-use handler. */
