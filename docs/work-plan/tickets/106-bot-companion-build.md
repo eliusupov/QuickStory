@@ -26,3 +26,12 @@ Other classes, buffs, job advancement, equipment.
 
 - Compiles; one small pure test (next AP stat / next skill choice).
 - Owner check in game: level him up (GM command) -> AP and SP are spent sensibly.
+
+## Follow-up (final pass)
+
+- Axe detection: 1H axe is 131xxxx and 2H axe 141xxxx; only 131 is checked, so a 2H axe trains
+  Sword Mastery/Booster. Check both.
+- Classic order: Improved MaxHP Increase first (its HP bonus only applies to future level ups),
+  then Power Strike, Slash Blast, Iron Body.
+- Bot memory (103): keep the last ~10 chat lines in the prompt; when the notes file grows past
+  ~2k tokens, ask the LLM to summarize it in place. LM Studio context 8k.
