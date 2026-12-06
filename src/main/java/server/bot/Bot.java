@@ -272,7 +272,14 @@ public final class Bot {
             returning = false;
             return;
         }
-        if (BotShop.tick(bot, owner, now)) {
+        Point shopSpot = BotShop.tick(bot, owner, now);
+        if (shopSpot != null) {
+            if (motion != 0) {
+                moveStep(map);
+            } else if (!go(map, pos, shopSpot, 10)) {
+                BotShop.arrived(now);
+                idle(map, pos, shopSpot);
+            }
             return;
         }
         boolean sameMap = owner.getMap() == map;
