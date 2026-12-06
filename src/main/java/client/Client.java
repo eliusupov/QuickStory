@@ -688,7 +688,7 @@ public class Client extends ChannelInboundHandlerAdapter {
                         return 3;
                     }
 
-                    if (getLoginState() > LOGIN_NOTLOGGEDIN) { // already loggedin
+                    if (getLoginState() > LOGIN_NOTLOGGEDIN || server.bot.Bot.blocksLogin(accId)) { // already loggedin
                         loggedIn = false;
                         loginok = 7;
                     } else if (passhash.charAt(0) == '$' && passhash.charAt(1) == '2' && BCrypt.checkpw(pwd, passhash)) {

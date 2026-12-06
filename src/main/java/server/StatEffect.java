@@ -1301,6 +1301,14 @@ public class StatEffect {
         return bounds;
     }
 
+    public Point getLt() {
+        return lt;
+    }
+
+    public Point getRb() {
+        return rb;
+    }
+
     public int getBuffLocalDuration() {
         return !YamlConfig.config.server.USE_BUFF_EVERLASTING ? duration : Integer.MAX_VALUE;
     }

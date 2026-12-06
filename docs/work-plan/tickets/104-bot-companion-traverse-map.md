@@ -36,3 +36,19 @@ Portals inside a map, swimming, flying maps, other maps.
   spot where he was told, `stay` = no autonomy, `follow` = release back to default.
 - Block a real login on the bot's account (id 18) while the bot is online (one guard in the login
   path), so the character can never be in the game twice.
+
+## Edge cases (final pass, owner-requested)
+
+- Instance maps (PQs, events): on the owner's map change, move the bot into the owner's actual map
+  instance (`owner.getMap()`), not `getMap(id)` from the map factory, so KPQ etc. work.
+- Too strong: skip mobs far above his level (e.g. > level + 10) and bosses.
+- Friendly/untargetable mobs: skip mobs that are friendly, invincible or give no EXP.
+- Anti-stuck: no progress toward his target for ~5 s -> pick another target; ~20 s -> go back to
+  follow (replay) for a while.
+- Low and dry: HP < 30% and no HP potions -> stop fighting, follow the owner until restocked.
+- Full inventory: skip drops he cannot take instead of standing on them.
+- Swim/fly maps or maps BotNav cannot read: no own walking, follow by replay only.
+- Party invites: accept only the owner's.
+- Chat: if the LLM is still busy, drop older pending owner messages and answer the latest.
+- Server shutdown while the bot is out: make sure he is saved like a normal player (check the
+  shutdown save path covers him).

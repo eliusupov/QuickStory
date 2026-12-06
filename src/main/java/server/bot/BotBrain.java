@@ -18,9 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -36,6 +39,11 @@ public final class BotBrain {
         return t;
     });
 
+    private static final int CHAT_LINES = 10;
+    private static final int NOTES_MAX_CHARS = 8000; // about 2k tokens
+    private static final AtomicReference<String> pending = new AtomicReference<>();
+    private static final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
+
     /** arg: map id / item name or id / note / spoken text; say: what the bot answers in party chat. */
     record Action(String action, String arg, int qty, String say) {
     }
@@ -44,9 +52,14 @@ public final class BotBrain {
     }
 
     public static void onOwnerChat(String text) {
+        pending.set(text); // a message still waiting while the LLM is busy is replaced by the newer one
         POOL.execute(() -> {
+            String latest = pending.getAndSet(null);
+            if (latest == null) {
+                return;
+            }
             try {
-                handle(text);
+                handle(latest);
             } catch (Exception e) {
                 reply("Something broke: " + e);
             }
@@ -65,6 +78,7 @@ public final class BotBrain {
             reply("Brain offline.");
             return;
         }
+        remember("owner: " + text);
         Action a = parse(content);
         if (a == null) {
             reply("I did not get that.");
@@ -73,19 +87,24 @@ public final class BotBrain {
         String say = a.say().isBlank() ? "ok" : a.say();
         switch (a.action()) {
             case "follow" -> {
-                Bot.farmHere = false;
+                Bot.farmSpot = null;
                 Bot.stay = false;
                 Bot.onMapChange(Bot.owner()); // warps him to the owner, then he copies moves again
             }
-            case "stay" -> Bot.stay = true;
-            case "farm_here" -> { // ponytail: only sets the flag; the fight code reads Bot.farmHere
-                Bot.farmHere = true;
+            case "stay" -> {
+                Bot.farmSpot = null;
                 Bot.stay = true;
             }
+            case "farm_here" -> {
+                Bot.stay = false;
+                Bot.farmSpot = new java.awt.Point(bot.getPosition());
+            }
             case "go_to_map" -> {
-                Bot.stay = true;
                 synchronized (Bot.class) {
                     bot.changeMap(Integer.parseInt(a.arg().trim()));
+                    if (Bot.farmSpot != null) {
+                        Bot.farmSpot = new java.awt.Point(bot.getPosition());
+                    }
                 }
             }
             case "give_item" -> say = give(bot, a);
@@ -94,6 +113,11 @@ public final class BotBrain {
                 Files.createDirectories(f.getParent());
                 Files.writeString(f, "- " + a.arg().replace('\n', ' ') + "\n", StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                String all = Files.readString(f, StandardCharsets.UTF_8);
+                if (all.length() > NOTES_MAX_CHARS) {
+                    Files.writeString(f, ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
+                            all).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n", StandardCharsets.UTF_8);
+                }
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
@@ -120,7 +144,15 @@ public final class BotBrain {
         return "I do not have " + a.arg() + ".";
     }
 
+    private static void remember(String line) {
+        chat.add(line);
+        while (chat.size() > CHAT_LINES) {
+            chat.poll();
+        }
+    }
+
     private static void reply(String text) {
+        remember("me: " + text);
         Character owner = Bot.owner();
         Character bot = Bot.bot();
         if (owner != null && bot != null && owner.getParty() != null) {
@@ -153,11 +185,12 @@ public final class BotBrain {
                 + "Actions: follow (come to the owner and follow), stay, farm_here (fight around the current spot), "
                 + "go_to_map (arg = map id number), give_item (arg = item name or id, qty = amount), "
                 + "remember (arg = a lesson to save), say (arg = text to say, for questions or chat).\n"
+                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
                 + "Notes the owner taught you:\n" + (Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)");
     }
 
     private static String ask(String system, String user) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0,\"max_tokens\":300,\"messages\":["
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0,\"max_tokens\":1000,\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},"
                 + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
         HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))

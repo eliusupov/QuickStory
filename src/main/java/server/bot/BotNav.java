@@ -8,12 +8,16 @@ import server.maps.Foothold;
 import server.maps.FootholdTree;
 import server.maps.MapleMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.Point;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Platform graph of one map: connected foothold chains, linked by fall/drop, jump and rope/ladder edges. */
@@ -30,19 +34,31 @@ final class BotNav {
     record Edge(int from, int to, Kind kind, int x, int landX, int toY) {
     }
 
-    private static final Map<Integer, BotNav> CACHE = new ConcurrentHashMap<>();
+    private static final Logger log = LoggerFactory.getLogger(BotNav.class);
+    private static final Map<Integer, Optional<BotNav>> CACHE = new ConcurrentHashMap<>();
 
     private final FootholdTree tree;
     private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     final Map<Integer, List<Edge>> graph = new HashMap<>();
 
+    /** Null when the map cannot be walked (swim / fly / unreadable): the bot then only replays the owner's moves. */
     static BotNav of(MapleMap map) {
-        return CACHE.computeIfAbsent(map.getId(), id -> new BotNav(map));
+        return CACHE.computeIfAbsent(map.getId(), id -> {
+            try {
+                return Optional.of(new BotNav(map));
+            } catch (Exception e) {
+                log.warn("Bot does not walk map {}: {}", id, e.toString());
+                return Optional.empty();
+            }
+        }).orElse(null);
     }
 
     private BotNav(MapleMap map) {
         tree = map.getFootholds();
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(map.getId()));
+        if (DataTool.getIntConvert("info/swim", img, 0) == 1 || DataTool.getIntConvert("info/fly", img, 0) == 1) {
+            throw new IllegalStateException("swim or fly map");
+        }
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
         if (!link.isEmpty()) {
             img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(Integer.parseInt(link)));
