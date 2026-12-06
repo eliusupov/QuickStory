@@ -31,6 +31,8 @@ import net.server.world.World;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.ChatLogger;
+import server.bot.Bot;
+import server.bot.BotBrain;
 import tools.PacketCreator;
 
 public final class MultiChatHandler extends AbstractPacketHandler {
@@ -63,6 +65,9 @@ public final class MultiChatHandler extends AbstractPacketHandler {
         } else if (type == 1 && player.getParty() != null) {
             world.partyChat(player.getParty(), chattext, player.getName());
             ChatLogger.log(c, "Party", chattext);
+            if (Bot.isOwner(player)) {
+                BotBrain.onOwnerChat(chattext);
+            }
         } else if (type == 2 && player.getGuildId() > 0) {
             Server.getInstance().guildChat(player.getGuildId(), player.getName(), player.getId(), chattext);
             ChatLogger.log(c, "Guild", chattext);

@@ -65,6 +65,8 @@ public final class Bot {
     private static volatile Character owner;
     private static ScheduledFuture<?> task;
     private static volatile long ownerHitAt;
+    static volatile boolean stay; // set by BotBrain: do not copy the owner's moves
+    static volatile boolean farmHere; // set by BotBrain: fight around the current spot (for the fight code to read)
     private static boolean fighting;
     private static boolean returning;
     private static long attackAt;
@@ -121,7 +123,17 @@ public final class Bot {
         task = null;
         fighting = false;
         returning = false;
+        stay = false;
+        farmHere = false;
         queue.clear();
+    }
+
+    static Character bot() {
+        return bot;
+    }
+
+    static Character owner() {
+        return owner;
     }
 
     public static boolean isOwner(Character chr) {
@@ -198,6 +210,11 @@ public final class Bot {
         if (fighting) {
             fighting = false;
             returning = sameMap;
+        }
+        if (stay) {
+            queue.clear();
+            returning = false;
+            return;
         }
         if (returning) {
             queue.clear();
