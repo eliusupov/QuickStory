@@ -6,6 +6,7 @@ import provider.DataTool;
 import provider.wz.WZFiles;
 import server.maps.Foothold;
 import server.maps.FootholdTree;
+import server.maps.Portal;
 import server.maps.MapleMap;
 
 import org.slf4j.Logger;
@@ -25,10 +26,9 @@ final class BotNav {
     static final int WALK_SPEED = 125;
     static final int JUMP_SPEED = 555;
     static final int GRAVITY = 2000;
-    static final int FALL_SPEED = 670;
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
-    enum Kind { DROP, JUMP, ROPE, LADDER }
+    enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }
 
     /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. */
     record Edge(int from, int to, Kind kind, int x, int landX, int toY) {
@@ -120,6 +120,14 @@ final class BotNav {
             int x = Math.max(Math.min(at.getX1(), at.getX2()), Math.min(cx, Math.max(at.getX1(), at.getX2())));
             plats.put(id, new Plat(id, s[0], s[1], x, footingY(at, x)));
         });
+        for (Portal p : map.getPortals()) { // intra-map portals: the client puts the player at the target portal
+            Portal t = p.getScriptName() == null && p.getTargetMapId() == map.getId() ? map.getPortal(p.getTarget()) : null;
+            Foothold at = t == null ? null : tree.findBelow(new Point(t.getPosition().x, t.getPosition().y - 30));
+            int a = platformAt(p.getPosition());
+            if (at != null && a >= 0 && platformOf.containsKey(at.getId()) && platformOf.get(at.getId()) != a) {
+                add(new Edge(a, platformOf.get(at.getId()), Kind.PORTAL, p.getPosition().x, t.getPosition().x, footingY(at, t.getPosition().x)));
+            }
+        }
         Data ropes = img.getChildByPath("ladderRope");
         if (ropes != null) {
             for (Data r : ropes) {
