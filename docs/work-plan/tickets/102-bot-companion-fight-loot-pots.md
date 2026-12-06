@@ -51,3 +51,9 @@ Buffs, skill points, selling, trading, LLM, jumping/ropes, other classes' attack
 - Real ranges: attack reach and area from the skill/weapon data (skill `lt`/`rb` box, basic attack
   reach by weapon type), and real mob count per skill (Slash Blast hits every mob in its box up to
   its max, Power Strike one). Engage from that range, not a fixed 50 px.
+- Skill choice by expected value, class-free: for each learned attack skill, damage% x hits x mobs
+  inside its box (capped by mobCount), weighed by MP cost. AOE wins when enough mobs are grouped,
+  single target otherwise; all numbers from Skill.wz data the server loads, not hardcoded.
+- Self-buffs: keep his learned buff skills up (Fighter: Iron Body, weapon Booster, Rage, Power
+  Guard), recast on expiry using the duration from skill data, through the real skill-use path, MP
+  permitting, out of the potion reserve.
