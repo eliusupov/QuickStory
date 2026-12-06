@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import server.life.Monster;
+import server.life.MonsterStats;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MapleMap;
@@ -27,6 +28,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -62,28 +66,66 @@ class BotSkillsTest {
         return chr;
     }
 
-    private static Bot.Swing swing(Character chr, int mobsInBox) {
-        List<Monster> mobs = new ArrayList<>();
-        for (int i = 0; i < mobsInBox; i++) {
-            mobs.add(Mockito.mock(Monster.class));
-        }
-        return Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), (box, cap) -> mobs.subList(0, Math.min(cap, mobs.size())));
+    private static final BotFight.Attacker ATTACKER = new BotFight.Attacker(700, 400, 100, 33, 1302000, 4, 0.5, 0.2);
+
+    private static Monster mob(long hp) {
+        Monster m = Mockito.mock(Monster.class);
+        MonsterStats stats = Mockito.mock(MonsterStats.class);
+        Mockito.when(stats.getPDDamage()).thenReturn(30);
+        Mockito.when(m.getStats()).thenReturn(stats);
+        Mockito.when(m.getId()).thenReturn(100100);
+        Mockito.when(m.getLevel()).thenReturn(30);
+        Mockito.when(m.getHp()).thenReturn((int) hp);
+        return m;
+    }
+
+    private static Bot.Swing swing(Character chr, double human, Random rnd, Monster... mobs) {
+        List<Monster> in = List.of(mobs);
+        return Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in.subList(0, Math.min(cap, in.size())), human, rnd);
+    }
+
+    private static Bot.Swing swing(Character chr, int mobsInBox, long hp) {
+        Monster[] mobs = new Monster[mobsInBox];
+        Arrays.setAll(mobs, i -> mob(hp));
+        return swing(chr, 0, new Random(1), mobs);
     }
 
     @Test
-    void powerStrikeForOneMobSlashBlastForSeveral() {
+    void powerStrikeForOneMobSlashBlastForSeveralBasicForAWeakOne() {
         Character chr = basher(1000, 164);
-        assertEquals(0, swing(chr, 1).skill() == POWER_STRIKE ? 0 : swing(chr, 1).skill(), "one mob: Power Strike");
-        assertEquals(SLASH_BLAST, swing(chr, 4).skill(), "four mobs in the box: Slash Blast");
-        assertEquals(4, swing(chr, 4).mobs().size());
-        assertNull(swing(chr, 0));
+        assertEquals(POWER_STRIKE, swing(chr, 1, 5000).skill(), "one mob: Power Strike");
+        assertEquals(SLASH_BLAST, swing(chr, 4, 5000).skill(), "four mobs in the box: Slash Blast");
+        assertEquals(4, swing(chr, 4, 5000).mobs().size());
+        assertEquals(0, swing(chr, 1, 20).skill(), "a mob a basic hit kills: nothing to gain from a skill");
+        assertNull(swing(chr, 0, 5000));
+    }
+
+    @Test
+    void sometimesHeTakesAnotherAffordableOption() {
+        Character chr = basher(1000, 164);
+        Set<Integer> picked = new HashSet<>();
+        Random rnd = new Random(7);
+        for (int i = 0; i < 200; i++) {
+            picked.add(swing(chr, 0.1, rnd, mob(5000)).skill());
+        }
+        assertTrue(picked.size() > 1 && picked.contains(POWER_STRIKE), picked.toString());
+        picked.clear();
+        for (int i = 0; i < 200; i++) {
+            picked.add(swing(chr, 0, rnd, mob(5000)).skill());
+        }
+        assertEquals(Set.of(POWER_STRIKE), picked);
+        Set<Integer> broke = new HashSet<>();
+        for (int i = 0; i < 200; i++) {
+            broke.add(swing(basher(1000, 5), 1, rnd, mob(5000)).skill());
+        }
+        assertEquals(Set.of(0), broke, "never an option he cannot pay");
     }
 
     @Test
     void withoutMpOrHpHeFallsBackToTheBasicAttackAndSaysWhy() {
         List<String> why = new ArrayList<>();
         Character broke = basher(1000, 5);
-        assertEquals(0, swing(broke, 1).skill());
+        assertEquals(0, swing(broke, 1, 5000).skill());
         assertNull(Bot.attackEffect(broke, SkillFactory.getSkill(POWER_STRIKE), why::add));
         assertTrue(why.get(0).contains("no MP"), why.toString());
         Character weak = basher(100, 164); // Slash Blast costs 16 HP and would drop him under 30%

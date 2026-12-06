@@ -21,13 +21,14 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 
 /** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then buy from the return town's potion shop data. */
 final class BotShop {
     static final int LOW = 20;
-    private static final int AMOUNT = 100;
-    private static final int RESERVE = 1000;
     private static final int COOLDOWN_MS = 300_000;
     private static final int WALK_MS = 60_000;
     private static final int SHOP_MIN_MS = 3000;
@@ -44,6 +45,12 @@ final class BotShop {
     private static long cooldownUntil;
     private static Point spot;
     private static Shop shop;
+    private static int hpDrunk;
+    private static int mpDrunk;
+
+    /** A shop potion: its slot in the shop, price, and what it restores (capped at his max). */
+    record Option(int index, int itemId, int price, long restore) {
+    }
 
     private BotShop() {
     }
@@ -88,8 +95,7 @@ final class BotShop {
             phase = 0;
             return null;
         } else if (phase == 2 && now >= nextAt) {
-            buy(bot, Kind.HP, 2);
-            buy(bot, Kind.MP, 1);
+            shopRun(bot);
             say(bot, owner, "Back with potions.");
             phase = 0;
             return null;
@@ -184,38 +190,138 @@ final class BotShop {
         return out;
     }
 
-    private static long restore(StatEffect e, Kind kind, int max) {
-        return kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max / 100)) : Math.max(e.getMp(), (long) (e.getMpRate() * max / 100));
+    /** Counts a potion he drank, to split the next purchase by what he really uses. */
+    static void drank(int hp, int mp) {
+        hpDrunk += hp > 0 ? 1 : 0;
+        mpDrunk += mp > 0 ? 1 : 0;
     }
 
-    /** Buys the stock item with the most total healing that `1/share` of the spare mesos pays for, selling use items for room. */
-    private static void buy(Character bot, Kind kind, int share) {
-        int want = AMOUNT - count(uses(bot), kind);
-        int budget = (bot.getMeso() - RESERVE) / share;
-        int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
-        ShopItem best = null;
-        int bestQty = 0;
-        long bestScore = 0;
-        for (ShopItem it : shop.getItems()) {
-            if (it.getPrice() <= 0 || kind(it.getItemId()) != kind) {
+    private static long restore(StatEffect e, Kind kind, int max) {
+        long r = kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max / 100)) : Math.max(e.getMp(), (long) (e.getMpRate() * max / 100));
+        return Math.min(r, max); // overheal is waste
+    }
+
+    /** Most restored per meso; on a tie the bigger restore (fewer potions to drink). Null when none. */
+    static Option best(List<Option> options) {
+        Option best = null;
+        for (Option o : options) {
+            if (o.price() <= 0 || o.restore() <= 0) {
                 continue;
             }
-            int qty = Math.min(want, budget / it.getPrice());
-            long score = qty * restore(effect(it.getItemId()), kind, max);
-            if (score > bestScore) {
-                best = it;
-                bestQty = qty;
-                bestScore = score;
+            if (best == null) {
+                best = o;
+                continue;
+            }
+            long a = o.restore() * best.price();
+            long b = best.restore() * o.price();
+            if (a > b || a == b && o.restore() > best.restore()) {
+                best = o;
             }
         }
+        return best;
+    }
+
+    /** Share of the mesos for HP, 0..1: by potions drunk since the last run; even when he drank none. A kind the shop lacks gets nothing. */
+    static double hpShare(int hpDrunk, int mpDrunk, boolean hasHp, boolean hasMp) {
+        if (!hasMp) {
+            return 1;
+        }
+        if (!hasHp) {
+            return 0;
+        }
+        return hpDrunk + mpDrunk == 0 ? 0.5 : hpDrunk / (double) (hpDrunk + mpDrunk);
+    }
+
+    /** How many to buy: what the mesos pay for, up to what the free slots hold. */
+    static int quantity(Option o, long mesos, int capacity) {
+        return (int) Math.max(0, Math.min(Math.min(mesos / o.price(), capacity), Short.MAX_VALUE));
+    }
+
+    private static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
+
+    /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */
+    static double mesoPerPoint(Character bot, Kind kind) {
+        MapleMap town = null;
+        try {
+            town = bot.getMap().getReturnMap();
+        } catch (RuntimeException e) {
+            // no channel (headless sim): no shop data
+        }
+        MapleMap t = town;
+        Shop s = t == null ? null : SHOPS.computeIfAbsent(t.getId(), id -> Optional.ofNullable(potionShop(t))).orElse(null);
+        Option o = s == null ? null : best(bot, s, kind);
+        if (o == null) {
+            int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+            for (Use u : uses(bot)) {
+                int id = bot.getInventory(InventoryType.USE).getItem(u.slot()).getItemId();
+                StatEffect e = u.kind() == kind ? effect(id) : null;
+                int price = e == null ? -1 : ItemInformationProvider.getInstance().getPrice(id, 1);
+                if (price > 0 && restore(e, kind, max) > 0 && (o == null || price < o.price())) {
+                    o = new Option(0, id, price, restore(e, kind, max));
+                }
+            }
+        }
+        return o == null ? 0 : (double) o.price() / o.restore();
+    }
+
+    private static Option best(Character bot, Kind kind) {
+        return best(bot, shop, kind);
+    }
+
+    private static Option best(Character bot, Shop shop, Kind kind) {
+        int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+        List<Option> options = new ArrayList<>();
+        for (int i = 0; i < shop.getItems().size(); i++) {
+            ShopItem it = shop.getItems().get(i);
+            StatEffect e = it.getPrice() > 0 && kind(it.getItemId()) == kind ? effect(it.getItemId()) : null;
+            if (e != null) {
+                options.add(new Option(i, it.getItemId(), it.getPrice(), restore(e, kind, max)));
+            }
+        }
+        return best(options);
+    }
+
+    private static void shopRun(Character bot) {
+        Option hp = best(bot, Kind.HP);
+        Option mp = best(bot, Kind.MP);
+        long mesos = bot.getMeso();
+        buy(bot, hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, hp != null, mp != null)));
+        buy(bot, mp, bot.getMeso()); // what HP left unspent goes to MP
+        hpDrunk = 0;
+        mpDrunk = 0;
+    }
+
+    /** Slots the item can still fill: room in its stacks, empty slots, and use items that would be sold for room. */
+    private static int capacity(Character bot, int itemId) {
+        int slotMax = ItemInformationProvider.getInstance().getSlotMax(bot.getClient(), itemId);
+        Inventory inv = bot.getInventory(InventoryType.USE);
+        Set<Short> junk = new HashSet<>(sellOrder(uses(bot)));
+        long room = 0;
+        for (short s = 1; s <= inv.getSlotLimit(); s++) {
+            Item it = inv.getItem(s);
+            if (it == null || junk.contains(s)) {
+                room += slotMax;
+            } else if (it.getItemId() == itemId) {
+                room += Math.max(0, slotMax - it.getQuantity());
+            }
+        }
+        return (int) Math.min(room, Integer.MAX_VALUE);
+    }
+
+    /** Buys the option with the mesos given, selling use items for room. */
+    private static void buy(Character bot, Option best, long mesos) {
         if (best == null) {
             return;
         }
+        int qty = quantity(best, mesos, capacity(bot, best.itemId()));
+        if (qty <= 0) {
+            return;
+        }
         List<Short> sell = sellOrder(uses(bot));
-        while (!InventoryManipulator.checkSpace(bot.getClient(), best.getItemId(), bestQty, "") && !sell.isEmpty()) {
+        while (!InventoryManipulator.checkSpace(bot.getClient(), best.itemId(), qty, "") && !sell.isEmpty()) {
             short slot = sell.remove(0);
             shop.sell(bot.getClient(), InventoryType.USE, slot, bot.getInventory(InventoryType.USE).getItem(slot).getQuantity());
         }
-        shop.buy(bot.getClient(), (short) shop.getItems().indexOf(best), best.getItemId(), (short) bestQty);
+        shop.buy(bot.getClient(), (short) best.index(), best.itemId(), (short) qty);
     }
 }

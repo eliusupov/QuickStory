@@ -5,6 +5,7 @@ import client.Character;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import client.inventory.WeaponType;
 import constants.skills.Fighter;
 import constants.skills.Page;
 import constants.skills.Spearman;
@@ -13,11 +14,16 @@ import provider.DataProvider;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
+import server.ItemInformationProvider;
+import server.life.Monster;
 import tools.StringUtil;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Numbers behind believable fighting: accuracy vs avoid, swing speed, reach, skill value. Mostly pure and unit-tested. */
@@ -46,9 +52,73 @@ final class BotFight {
         return Math.max(0, Math.min(1, acc / ((1.84 + 0.07 * Math.max(0, levelGap)) * avoid) - 1));
     }
 
-    /** Value of one use: damage% x lines x mobs hit, weighed down by MP cost. */
-    static double score(int damagePct, int lines, int mobs, int mpCon) {
-        return damagePct * lines * mobs / (1.0 + mpCon / 20.0);
+    /** Behavior, not a game formula: chance per decision that he picks another affordable attack instead of the best. */
+    static final double HUMAN_CHANCE = 0.10;
+
+    /** What he swings with: top / lowest hit, accuracy, level, weapon, swing speed, mesos per MP / HP point of his potions. */
+    record Attacker(int max, int low, int acc, int level, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
+    }
+
+    static Attacker attacker(Character c, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
+        WeaponType type = weaponId == 0 ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(weaponId);
+        int max = c.calculateMaxBaseDamage(c.getTotalWatk());
+        int[] m = masterySkill(c, weaponId);
+        return new Attacker(max, minDamage(max, type.getMaxDamageMultiplier(), c.getTotalStr(), c.getTotalDex(), mastery(m[0])),
+                accuracy(c, m[1]), c.getLevel(), weaponId, speed, mesoPerMp, mesoPerHp);
+    }
+
+    /** One way to swing: expected damage, its time, its cost in mesos, and the relative std dev of its damage roll. */
+    record Cand(double damage, double ms, double mesos, double noise) {
+        double dps() {
+            return damage / ms;
+        }
+    }
+
+    /** Expected damage on each mob = min(hit chance x average line x lines, the mob's remaining HP): overkill earns nothing. */
+    static Cand cand(Attacker a, List<Monster> mobs, int skill, int pct, int lines, int mpCon, int hpCon) {
+        double dmg = 0;
+        double noise = 0;
+        for (Monster m : mobs) {
+            int gap = m.getLevel() - a.level();
+            int pdd = m.getStats().getPDDamage();
+            double lo = afterDefense(a.low() * pct / 100.0, gap, pdd, 0.6);
+            double hi = Math.max(lo, afterDefense(a.max() * pct / 100.0, gap, pdd, 0.5));
+            dmg += Math.min(hitChance(a.acc(), mob(m.getId())[0], gap) * (lo + hi) / 2 * lines, m.getHp());
+            noise += (hi - lo) / (hi + lo) / Math.sqrt(3) / mobs.size(); // std dev of a uniform roll over its mean
+        }
+        int ms = BotTiming.move(skill, a.weaponId(), a.level(), a.speed(), false, 0).totalMs();
+        return new Cand(dmg, Math.max(1, ms), mpCon * a.mesoPerMp() + hpCon * a.mesoPerHp(), noise);
+    }
+
+    /**
+     * Index of the pick: the highest damage per second; options within the damage roll's relative std dev of it tie, and the cheapest
+     * in mesos wins. With chance `human` he takes another option instead. -1 when no option does damage.
+     */
+    static int pick(List<Cand> c, double human, Random rnd) {
+        int best = -1;
+        for (int i = 0; i < c.size(); i++) {
+            if (c.get(i).damage() > 0 && (best < 0 || c.get(i).dps() > c.get(best).dps())) {
+                best = i;
+            }
+        }
+        if (best < 0) {
+            return -1;
+        }
+        double floor = c.get(best).dps() * (1 - c.get(best).noise());
+        int pick = best;
+        for (int i = 0; i < c.size(); i++) {
+            Cand o = c.get(i);
+            if (o.damage() > 0 && o.dps() >= floor && (o.mesos() < c.get(pick).mesos() || o.mesos() == c.get(pick).mesos() && o.dps() > c.get(pick).dps())) {
+                pick = i;
+            }
+        }
+        List<Integer> others = new ArrayList<>();
+        for (int i = 0; i < c.size(); i++) {
+            if (i != pick && c.get(i).damage() > 0) {
+                others.add(i);
+            }
+        }
+        return !others.isEmpty() && rnd.nextDouble() < human ? others.get(rnd.nextInt(others.size())) : pick;
     }
 
     /** Mastery as a fraction: 10% base + 5% per Skill.wz "mastery" step (String.wz Sword Mastery: 15% at lv1 .. 60% at lv20). */

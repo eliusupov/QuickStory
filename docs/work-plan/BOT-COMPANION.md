@@ -60,7 +60,7 @@ effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
 - MP line = MP cost of the next attack/cast he plans (from Skill.wz); 0 when basic attack.
 - Fighting stops (potion run) when HP is under the class floor and no HP potion is left; buffs keep MP at the MP line.
 - Prefer the potion that fits the missing amount; reaction cooldown 0.5-1 s between drinks.
-- Out of potions -> potion run (`BotShop`).
+- Out of potions -> potion run (`BotShop`): per kind buy the shop potion with the most restore per meso (restore capped at his max, from item data, price from shop data); mesos split by HP vs MP potions drunk since the last run (even if none); quantity = mesos and free USE slots, no reserve.
 
 ## Formulas (sources; one-line each)
 
@@ -111,6 +111,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 - Skill % multiplies both ends, then defense: top x (1 - 0.01 D) - mob PDD x 0.5, lowest x (1 - 0.01 D) - PDD x 0.6, floor 1, uniform roll, cap 199999. F. No crit (Fighter has none).
 - Damage taken: mob PAD (MAD for `magic` attacks) x 0.85..1.0, minus WDEF (MDEF) x 0.6 / x 0.5, floor 1. Defense = worn + WDEF/MDEF buff. Power Guard, Magic Guard, Achilles etc. stay in `TakeDamageHandler` (the bot sends the pre-skill damage). Range 0.85: ayumilove.net/maplestory-formula (Big Bang page); WDEF terms: F. Level term not applied (unsourced for mobs).
 - Bot avoid = DEX x 0.25 + LUK x 0.5 + worn avoid + AVOID buff. F. Mob hit chance = same curve with mob `acc` vs bot avoid, D = bot level - mob level: mirror, unsourced.
+- Attack choice (`BotFight.pick`): per option expected damage = sum over mobs in its box of min(hit chance x average line x lines, mob's remaining HP) (no overkill credit), / its `BotTiming` time; MP / HP cost priced in mesos from the best shop potion (`BotShop.mesoPerPoint`; no shop: cheapest potion he carries). Highest damage/s wins; options within the damage roll's relative std dev ((hi-lo)/(hi+lo)/sqrt 3, uniform roll) of it tie and the cheapest in mesos wins. Unaffordable options (MP, HP line) are never candidates. Behavior, not a formula: `BotFight.HUMAN_CHANCE` = 10% per decision he takes another affordable option instead.
 - Swing speed = weapon attackSpeed - |Booster x|, min 2 (`BotTiming.speed`, fed the live BOOSTER buff).
 
 ## Parity loop (how we stay faithful to the client)
