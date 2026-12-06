@@ -52,7 +52,6 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
-import java.util.function.ToIntFunction;
 
 public final class Bot {
     private static final Logger log = LoggerFactory.getLogger(Bot.class);
@@ -74,6 +73,8 @@ public final class Bot {
     private static final int FOLLOW_DIST = 60;
     private static final int TOUCH = 40;
     private static final double JUMP_ATTACK = 0.12; // share of swings thrown from the top of a jump
+    private static final int JUMP_HOLD_MS = 1000; // no new swing decision while a jump attack is on its way up
+    private static final int DAMAGE_CAP = 199_999; // the client's display cap
     private static final double PAUSE_CHANCE = 0.01; // per walking tick: a short stop on the way to a mob
     private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
@@ -96,6 +97,7 @@ public final class Bot {
     private static boolean fighting;
     private static boolean returning;
     private static long attackAt;
+    private static long swingUntil; // body held still (no keys) until a swing or cast animation ends
     private static long engageAt;
     private static long pauseUntil;
     private static Swing jumpSwing; // attack to throw at the top of the current jump
@@ -182,6 +184,7 @@ public final class Bot {
         plan = null;
         farmPlatform = -1;
         jumpSwing = null;
+        swingUntil = 0;
         queue.clear();
     }
 
@@ -303,6 +306,9 @@ public final class Bot {
     private static void think(MapleMap map, Point pos, long now) {
         drink(now);
         touch(map, pos, now);
+        if (now < swingUntil) {
+            return;
+        }
         if (stay) {
             queue.clear();
             returning = false;
@@ -408,6 +414,7 @@ public final class Bot {
         int[] wp = BotFight.weapon(w == null ? 0 : w.getItemId());
         Swing best = null;
         double top = 0;
+        boolean sealed = bot.hasDisease(Disease.SEAL);
         for (boolean left : new boolean[]{true, false}) {
             List<Monster> hit = inBox(map, BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), pos, 1);
             if (BotFight.score(100, 1, hit.size(), 0) > top) {
@@ -416,7 +423,7 @@ public final class Bot {
             }
             for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
                 int lv = bot.getSkillLevel(sk);
-                StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
+                StatEffect e = lv > 0 && !sealed ? sk.getEffect(lv) : null;
                 if (e == null || e.getLt() == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty()
                         || e.getHpCon() > 0 || bot.getMp() < e.getMpCon() || bot.skillIsCooling(sk.getId())) {
                     continue;
@@ -440,15 +447,16 @@ public final class Bot {
         if (sw != null) {
             id = sw.mobs().get(0).getObjectId();
             goal = sw.mobs().get(0).getPosition();
-            boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left(); // stood and turned on an earlier tick
+            boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
+                    && !bot.hasDisease(Disease.STUN);
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
                 engageAt = now + 250 + (long) (Math.random() * 350);
             }
             if (facing && now >= attackAt && now >= engageAt) {
-                attackAt = now + BotFight.interval(attackSpeed(), Math.random());
                 if (Math.random() < JUMP_ATTACK) {
+                    attackAt = now + JUMP_HOLD_MS;
                     jump();
                     jumpSwing = sw;
                 } else {
@@ -498,16 +506,9 @@ public final class Bot {
         }
     }
 
-    private static int attackSpeed() {
-        Item w = weapon();
-        int speed = BotFight.weapon(w == null ? 0 : w.getItemId())[0];
-        Integer booster = bot.getBuffedValue(BuffStat.BOOSTER);
-        return Math.max(2, booster == null ? speed : speed - Math.abs(booster));
-    }
-
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
     private static void buff(long now) {
-        if (now < buffAt) {
+        if (now < buffAt || bot.hasDisease(Disease.STUN) || bot.hasDisease(Disease.SEAL)) {
             return;
         }
         for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
@@ -522,56 +523,53 @@ public final class Bot {
             o.writeInt(sk.getId());
             o.writeByte(lv);
             CAST.handlePacket(in(o), bot.getClient());
+            Item w = weapon();
+            BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), bot.getLevel(), attackSpeed(w));
+            swingUntil = mv == null ? 0 : now + mv.totalMs();
             buffAt = now + 1500;
             return;
         }
     }
 
-    /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). */
+    private static int attackSpeed(Item w) {
+        return BotTiming.speed(BotTiming.weaponSpeed(w == null ? 0 : w.getItemId()), bot.getBuffedValue(BuffStat.BOOSTER));
+    }
+
+    /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     private static void attack(Swing sw) {
+        if (bot.hasDisease(Disease.STUN)) {
+            return;
+        }
         StatEffect fx = sw.fx();
         int lines = fx == null ? 1 : Math.max(1, fx.getAttackCount());
         int pct = fx == null ? 100 : fx.getDamage();
         int max = bot.calculateMaxBaseDamage(bot.getTotalWatk());
         Item w = weapon();
-        WeaponType type = w == null ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(w.getItemId());
+        int wid = w == null ? 0 : w.getItemId();
+        WeaponType type = w == null ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(wid);
         int min = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex()) * pct / 100;
         int top = max * pct / 100;
         int acc = BotFight.accuracy(bot);
-        OutPacket o = attackPacket(sw, BotFight.weapon(w == null ? 0 : w.getItemId())[5], lines, mob ->
-                Math.random() < BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel())
-                        ? Math.max(1, min + (int) ((top - min) * Math.random())) : 0);
-        MELEE_ATTACK.handlePacket(in(o), bot.getClient());
-    }
-
-    /** The client's close-range attack packet (v84 layout, as CloseRangeDamageHandler.parseDamage reads it). `action` is the weapon's swing, bit 15 of the action short = facing left. */
-    static OutPacket attackPacket(Swing sw, int action, int lines, ToIntFunction<Monster> damage) {
-        OutPacket o = new ByteBufOutPacket();
-        o.writeByte(0);
-        o.writeLong(0);
-        o.writeByte(sw.mobs().size() << 4 | lines);
-        o.writeLong(0);
-        o.writeInt(sw.skill());
-        o.writeLong(0);
-        o.writeLong(0);
-        o.writeByte(0);
-        o.writeByte(action);
-        o.writeByte(sw.left() ? 0x80 : 0);
-        o.writeByte(0);
-        o.writeByte(4);
-        o.writeInt(0);
-        for (Monster mob : sw.mobs()) {
-            o.writeInt(mob.getObjectId());
-            o.writeInt(0);
-            o.writePos(mob.getPosition());
-            o.writePos(mob.getPosition());
-            o.writeShort(0);
-            for (int i = 0; i < lines; i++) {
-                o.writeInt(damage.applyAsInt(mob));
-            }
-            o.writeInt(0);
+        int speed = attackSpeed(w);
+        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Math.random());
+        if (mv.code() < 0) {
+            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Math.random());
         }
-        return o;
+        List<BotPackets.Hit> hits = new ArrayList<>();
+        for (Monster mob : sw.mobs()) {
+            double chance = BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
+            int[] damage = new int[lines];
+            for (int i = 0; i < lines; i++) {
+                damage[i] = Math.random() < chance ? Math.min(DAMAGE_CAP, Math.max(1, min + (int) ((top - min) * Math.random()))) : 0;
+            }
+            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage));
+        }
+        int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
+        MELEE_ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
+                new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
+        long now = System.currentTimeMillis();
+        swingUntil = now + mv.totalMs();
+        attackAt = swingUntil;
     }
 
     /** Mob touching him: the damage a real hit would send, through the real take-damage handler. */

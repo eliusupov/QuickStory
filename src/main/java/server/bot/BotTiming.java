@@ -93,6 +93,11 @@ final class BotTiming {
         return new Move(action, code(action), scale(t[0], speed), scale(t[1], speed));
     }
 
+    /** A buff cast plays its Skill.wz action when it has one; null when the skill has none (he keeps his stance). */
+    static Move cast(int skillId, int weaponId, int charLevel, int speed) {
+        return skillAction(skillId, 0) == null ? null : move(skillId, weaponId, charLevel, speed, false, 0);
+    }
+
     private static String regular(int weaponId, double rnd) {
         int family = (int) weapon(weaponId)[1];
         String[] list = family > 0 && family < FAMILY.length ? FAMILY[family] : null;
