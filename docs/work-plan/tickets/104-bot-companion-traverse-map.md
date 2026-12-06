@@ -15,6 +15,11 @@ chase mobs on other platforms and come back to the owner without replaying him. 
 - Movement packets with real velocity, foothold id, stance and duration, so the owner sees normal
   walking, jumping, falling, climbing. Never teleport (except map change).
 - Used by FIGHT (reach mobs on other platforms) and by returning to the owner.
+- Map analysis on entering a map: the platform graph plus where the mobs are (mob count per
+  platform, refreshed as they spawn/die).
+- Own farming route: a loop over the platforms with the most mobs, kill on the way. This becomes
+  his default on a map with mobs. An owner instruction (103: follow, stay, farm here, ...) overrides
+  it until the owner releases him.
 
 ## Out of scope
 
