@@ -200,7 +200,9 @@ final class BotPhysics {
         }
         boolean swim = DataTool.getIntConvert("info/swim", img, 0) == 1;
         Data fsData = img.getChildByPath("info/fs");
-        double slip = fsData == null ? 1.0 : ((Number) fsData.getData()).doubleValue();
+        // every fs in Map.wz is 0.2, but the server's number parser reads "0.2" as 0 with USE_UNITPRICE_WITH_COMMA
+        double fs = fsData == null ? 1.0 : ((Number) fsData.getData()).doubleValue();
+        double slip = fsData == null ? 1.0 : fs > 0 && fs < 1 ? fs : 0.2;
         int[] vr = img.getChildByPath("info/VRLeft") == null || img.getChildByPath("info/VRRight") == null ? null
                 : new int[]{DataTool.getInt("info/VRLeft", img), DataTool.getInt("info/VRRight", img)};
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
