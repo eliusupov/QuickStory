@@ -22,6 +22,17 @@ final class BotFight {
     private static final Map<Integer, int[]> WEAPONS = new ConcurrentHashMap<>(); // {attackSpeed, lt.x, lt.y, rb.x, rb.y}
     private BotFight() {
     }
+    private static final Map<Integer, Boolean> MELEE = new ConcurrentHashMap<>();
+
+    /** Skill.wz lists the skill with a mob-hit animation and no projectile: a melee attack (passives, buffs, heals and ranged skills have none). */
+    static boolean melee(int skillId) {
+        return MELEE.computeIfAbsent(skillId, id -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            Data sk = job == null ? null : job.getChildByPath("skill/" + id);
+            return sk != null && sk.getChildByPath("hit") != null && sk.getChildByPath("ball") == null;
+        });
+    }
+
 
     /** The classic accuracy curve: a hit connects with this probability. */
     static double hitChance(int acc, int avoid, int levelGap) {

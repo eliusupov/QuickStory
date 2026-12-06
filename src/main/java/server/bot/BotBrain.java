@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 
 /** Owner's chat (map, party, buddy, guild, whisper) -> local LLM (LM Studio) -> one action from a fixed list -> reply in the same chat. */
 public final class BotBrain {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
     static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map", "give_item", "remember", "say");
@@ -90,12 +91,14 @@ public final class BotBrain {
         try {
             content = ask(prompt(bot), text);
         } catch (Exception e) {
+            log.info("[bot] chat: brain offline: {}", e.toString());
             reply("Brain offline.");
             return;
         }
         remember("owner: " + text);
         Action a = parse(content);
         if (a == null) {
+            log.info("[bot] chat: unusable LLM answer: {}", content.replaceAll("\\s+", " "));
             reply("I did not get that.");
             return;
         }
@@ -137,6 +140,7 @@ public final class BotBrain {
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
+        log.info("[bot] chat: {} {} -> {}", a.action(), a.arg(), say);
         reply(say);
     }
 
@@ -146,7 +150,7 @@ public final class BotBrain {
         Point pos = bot.getPosition();
         int here = nav == null ? -1 : nav.platformAt(pos);
         if (here < 0) {
-            return "cant path around here";
+            return "cant path around here (no platform under me)";
         }
         List<BotNav.Plat> ps = nav.near(here, pos, 30);
         ps = ps.subList(1, ps.size());
@@ -156,10 +160,10 @@ public final class BotBrain {
         } else {
             int i = Integer.parseInt(a.arg().replaceAll("\\D", "")) - 1;
             to = i >= 0 && i < labels.size() ? nav.plats.get(labels.get(i)) : null;
-            to = to != null && ps.contains(to) ? to : null;
+            to = to != null && to.id() != here && nav.bfs(here).containsKey(to.id()) ? to : null;
         }
         if (to == null) {
-            return "cant get there from here";
+            return "cant get there from here (no route to " + a.arg().trim() + ")";
         }
         Bot.stay = false;
         Bot.farmSpot = to.centre();

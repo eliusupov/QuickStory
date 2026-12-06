@@ -121,7 +121,8 @@ final class BotBody {
             return e.toY() < y ? UP : DOWN;
         }
         if (!phys.onGround()) {
-            return Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0;
+            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y; // the client grabs a rope in mid-air when UP is held beside it
+            return (grab ? UP : 0) | (Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0);
         }
         int d = e.x() - x;
         boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;

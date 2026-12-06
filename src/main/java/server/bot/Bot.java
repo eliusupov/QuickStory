@@ -54,6 +54,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
 public final class Bot {
     private static final Logger log = LoggerFactory.getLogger(Bot.class);
@@ -125,7 +128,7 @@ public final class Bot {
     private static BotBody body; // null on maps the physics cannot simulate: he only replays the owner's moves
     private static MapleMap bodyMap;
     private static Point bodyAt;
-    private static BotNav.Edge plan; // hop being crossed
+    private static final BotRoute route = new BotRoute(); // hop being crossed
     private static int keys; // held this tick
     private static long replayAt;
 
@@ -188,7 +191,7 @@ public final class Bot {
         ignored.clear();
         body = null;
         bodyMap = null;
-        plan = null;
+        route.plan = null;
         farmPlatform = -1;
         jumpSwing = null;
         swingUntil = 0;
@@ -294,7 +297,7 @@ public final class Bot {
             body = new BotBody(field, pos.x, pos.y, now);
             bodyMap = map;
             bodyAt = new Point(pos);
-            plan = null;
+            route.plan = null;
         }
         keys = 0;
         think(map, pos, now);
@@ -333,10 +336,12 @@ public final class Bot {
         if (stay) {
             queue.clear();
             returning = false;
+            note("mode", "stay");
             return;
         }
         Point shopSpot = BotShop.tick(bot, owner, now);
         if (shopSpot != null) {
+            note("mode", "shop run");
             if (inMotion()) {
                 return;
             }
@@ -355,6 +360,12 @@ public final class Bot {
         boolean ready = BotNav.of(map) != null && now >= followUntil
                 && !(low(bot.getHp(), bot.getCurrentMaxHp(), 30) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0);
         boolean recent = ready && here && (farm || farmSpot != null || now - ownerHitAt < IDLE_MS);
+        if (recent && awayFromSpot(BotNav.of(map), pos, farmSpot)) {
+            note("mode", "travel to farm spot");
+            if (go(map, pos, farmSpot, FOLLOW_DIST)) {
+                return;
+            }
+        }
         Monster mob = recent ? target(map, pos) : null;
         MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
         if (fighting(now, farm || farmSpot != null ? now : ownerHitAt, here, mob != null || loot != null)) {
@@ -362,6 +373,7 @@ public final class Bot {
                 progressAt = stuckSince = now;
             }
             fighting = true;
+            note("mode", "fight");
             queue.removeIf(m -> m.data() != null); // owner's walking is not replayed after a fight
             fight(map, pos, now, mob, loot);
             return;
@@ -371,6 +383,7 @@ public final class Bot {
             returning = here;
         }
         if (returning && here) {
+            note("mode", "return to " + (farmSpot != null ? "farm spot" : "owner"));
             queue.clear();
             Point op = farmSpot != null ? farmSpot : owner.getPosition();
             if (go(map, pos, op, FOLLOW_DIST)) {
@@ -381,6 +394,7 @@ public final class Bot {
             return;
         }
         returning = false;
+        note("mode", farmSpot != null ? "hold farm spot" : "follow owner");
         if (farmSpot != null) {
             queue.clear();
             returning = BotNav.of(map) != null && BotNav.of(map).platformAt(pos) != BotNav.of(map).platformAt(farmSpot);
@@ -432,28 +446,58 @@ public final class Bot {
     /** Best attack from here by expected value (damage% x lines x mobs in its box, weighed by MP cost), or null when nothing is in reach. */
     private static Swing swing(MapleMap map, Point pos) {
         Item w = weapon();
-        int[] wp = BotFight.weapon(w == null ? 0 : w.getItemId());
+        return swing(bot, pos, BotFight.weapon(w == null ? 0 : w.getItemId()), (box, cap) -> inBox(map, box, pos, cap));
+    }
+
+    /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
+    static StatEffect attackEffect(Character chr, Skill sk, Consumer<String> why) {
+        int lv = chr.getSkillLevel(sk);
+        StatEffect e = lv > 0 && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
+        if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
+            return null;
+        }
+        String no = chr.hasDisease(Disease.SEAL) ? "sealed" : chr.skillIsCooling(sk.getId()) ? "cooling down"
+                : chr.getMp() < e.getMpCon() ? "no MP (need " + e.getMpCon() + ", have " + chr.getMp() + ")"
+                : e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 30) ? "no HP (cost " + e.getHpCon() + ")" : null;
+        if (no != null) {
+            why.accept("skill " + sk.getId() + " skipped: " + no);
+            return null;
+        }
+        return e;
+    }
+
+    /** Melee skills reach as far as the weapon swing unless Skill.wz gives a box. */
+    static Swing swing(Character chr, Point pos, int[] wp, BiFunction<Rectangle, Integer, List<Monster>> inBox) {
         Swing best = null;
         double top = 0;
-        boolean sealed = bot.hasDisease(Disease.SEAL);
+        List<StatEffect> fx = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
+            StatEffect e = attackEffect(chr, sk, skipped::add);
+            if (e != null) {
+                fx.add(e);
+                ids.add(sk.getId());
+            }
+        }
+        if (!skipped.isEmpty()) {
+            note("skill-skip", String.join("; ", skipped));
+        }
         for (boolean left : new boolean[]{true, false}) {
-            List<Monster> hit = inBox(map, BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), pos, 1);
+            List<Monster> hit = inBox.apply(BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), 1);
             if (BotFight.score(100, 1, hit.size(), 0) > top) {
                 top = BotFight.score(100, 1, hit.size(), 0);
                 best = new Swing(0, null, hit, left);
             }
-            for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
-                int lv = bot.getSkillLevel(sk);
-                StatEffect e = lv > 0 && !sealed ? sk.getEffect(lv) : null;
-                if (e == null || e.getLt() == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty()
-                        || e.getHpCon() > 0 || bot.getMp() < e.getMpCon() || bot.skillIsCooling(sk.getId())) {
-                    continue;
-                }
-                hit = inBox(map, BotFight.box(pos, left, e.getLt(), e.getRb()), pos, Math.max(1, e.getMobCount()));
+            for (int i = 0; i < fx.size(); i++) {
+                StatEffect e = fx.get(i);
+                Point lt = e.getLt() != null ? e.getLt() : new Point(wp[1], wp[2]);
+                Point rb = e.getLt() != null ? e.getRb() : new Point(wp[3], wp[4]);
+                hit = inBox.apply(BotFight.box(pos, left, lt, rb), Math.max(1, e.getMobCount()));
                 double s = BotFight.score(e.getDamage(), e.getAttackCount(), hit.size(), e.getMpCon());
                 if (s > top) {
                     top = s;
-                    best = new Swing(sk.getId(), e, hit, left);
+                    best = new Swing(ids.get(i), e, hit, left);
                 }
             }
         }
@@ -467,6 +511,7 @@ public final class Bot {
         Point goal;
         if (sw != null) {
             id = sw.mobs().get(0).getObjectId();
+            note("skill", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
                     && !bot.hasDisease(Disease.STUN);
@@ -487,6 +532,7 @@ public final class Bot {
             }
         } else if (loot != null) {
             id = loot.getObjectId();
+            note("target", "loot " + id);
             goal = loot.getPosition();
             if (!walk(map, pos, goal, 10)) {
                 bot.pickupItem(loot);
@@ -494,6 +540,7 @@ public final class Bot {
             }
         } else {
             id = mob.getObjectId();
+            note("target", "mob " + mob.getId() + " oid " + id + " at " + mob.getPosition().x + "," + mob.getPosition().y);
             goal = mob.getPosition();
             Item w = weapon();
             if (now < pauseUntil || !go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
@@ -532,23 +579,52 @@ public final class Bot {
         if (now < buffAt || bot.hasDisease(Disease.STUN) || bot.hasDisease(Disease.SEAL)) {
             return;
         }
-        for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
-            int lv = bot.getSkillLevel(sk);
-            StatEffect e = lv > 0 && !sk.isBeginnerSkill() ? sk.getEffect(lv) : null;
-            if (e == null || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.getDamage() > 0 || bot.hasBuffFromSourceid(sk.getId())
-                    || bot.skillIsCooling(sk.getId()) || low(bot.getMp() - e.getMpCon(), bot.getCurrentMaxMp(), 30)) {
+        Skill sk = nextBuff(bot, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> note("buff", why));
+        if (sk == null) {
+            return;
+        }
+        int lv = bot.getSkillLevel(sk);
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(0);
+        o.writeInt(sk.getId());
+        o.writeByte(lv);
+        CAST.handlePacket(in(o), bot.getClient());
+        boolean up = bot.hasBuffFromSourceid(sk.getId());
+        note("buff", "cast skill " + sk.getId() + " lv" + lv + (up ? " ok" : " had no effect, retry in 30s"));
+        if (!up) {
+            buffRetryAt.put(sk.getId(), now + 30_000);
+        }
+        Item w = weapon();
+        BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), bot.getLevel(), attackSpeed(w));
+        swingUntil = mv == null ? 0 : now + mv.totalMs();
+        buffAt = now + 1500;
+    }
+
+    /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */
+    static Skill nextBuff(Character chr, IntPredicate skipped, Consumer<String> why) {
+        for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
+            int lv = chr.getSkillLevel(sk);
+            StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
+            if (e == null || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
+                    || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId())) {
                 continue;
             }
-            OutPacket o = new ByteBufOutPacket();
-            o.writeInt(0);
-            o.writeInt(sk.getId());
-            o.writeByte(lv);
-            CAST.handlePacket(in(o), bot.getClient());
-            Item w = weapon();
-            BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), bot.getLevel(), attackSpeed(w));
-            swingUntil = mv == null ? 0 : now + mv.totalMs();
-            buffAt = now + 1500;
-            return;
+            if (low(chr.getMp() - e.getMpCon(), chr.getCurrentMaxMp(), 30) || e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 50)) {
+                why.accept("buff " + sk.getId() + " waits: no MP/HP above the potion line");
+                continue;
+            }
+            return sk;
+        }
+        return null;
+    }
+
+    private static final Map<String, String> notes = new ConcurrentHashMap<>();
+    private static final Map<Integer, Long> buffRetryAt = new ConcurrentHashMap<>();
+
+    /** One INFO line per change of a decision topic (mode, target, skill, buff, route), prefix [bot], for reading the owner's report from the log. */
+    static void note(String topic, String msg) {
+        if (!msg.equals(notes.put(topic, msg))) {
+            log.info("[bot] {}: {}", topic, msg);
         }
     }
 
@@ -574,6 +650,7 @@ public final class Bot {
         int speed = attackSpeed(w);
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Math.random());
         if (mv.code() < 0) {
+            note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
             mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Math.random());
         }
         List<BotPackets.Hit> hits = new ArrayList<>();
@@ -685,8 +762,8 @@ public final class Bot {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
         }
-        if (farmSpot != null) {
-            farmPlatform = nav.platformAt(farmSpot);
+        if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
+            return nearest(byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos);
         }
         if (!byPlatform.containsKey(farmPlatform)) {
             farmPlatform = -1;
@@ -696,13 +773,24 @@ public final class Bot {
                 }
             }
         }
+        return nearest(byPlatform.getOrDefault(farmPlatform, List.of()), pos);
+    }
+
+    static Monster nearest(List<Monster> ms, Point pos) {
         Monster best = null;
-        for (Monster m : byPlatform.getOrDefault(farmPlatform, List.of())) {
+        for (Monster m : ms) {
             if (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x)) {
                 best = m;
             }
         }
         return best;
+    }
+
+    /** A farm spot on another platform that he can reach: he goes there before fighting anything. */
+    static boolean awayFromSpot(BotNav nav, Point pos, Point spot) {
+        int here = nav == null || spot == null ? -1 : nav.platformAt(pos);
+        int dest = here < 0 ? -1 : nav.platformAt(spot);
+        return dest >= 0 && dest != here && nav.bfs(here).containsKey(dest);
     }
 
     private static MapItem nearestLoot(MapleMap map, Point pos) {
@@ -728,7 +816,7 @@ public final class Bot {
             attack(jumpSwing);
             jumpSwing = null;
         }
-        keys |= plan != null ? body.keys(plan, BotNav.of(bot.getMap()).plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+        keys |= route.busy(BotNav.of(bot.getMap()), body);
         return true;
     }
 
@@ -754,28 +842,21 @@ public final class Bot {
             return false;
         }
         if (from == dest) {
+            route.plan = null;
             return walk(map, pos, to, stop);
         }
-        BotNav.Edge e = nav.step(from, dest, pos.x);
-        if (e == null) {
+        int k = route.toward(nav, body, from, dest, pos.x);
+        if (k < 0) {
+            note("route", "no route from platform " + from + " to " + dest);
             return false;
         }
-        if (plan == null || plan.from() != e.from() || plan.to() != e.to()) {
-            plan = e;
-        }
-        int k = body.keys(plan, nav.plats.get(plan.from()));
-        if (plan.kind() == BotNav.Kind.PORTAL && (k & BotPhysics.UP) != 0) {
-            body.teleport(plan.landX(), plan.toY());
-            plan = null;
-        } else {
-            keys |= k;
-        }
+        keys |= k;
         return true;
     }
 
     private static void jump() {
         keys |= BotPhysics.JUMP;
-        plan = null;
+        route.plan = null;
     }
 
     /** Stands still, turning toward `toward` with a direction key when he faces the other way. */
