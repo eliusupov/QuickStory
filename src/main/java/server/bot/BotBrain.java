@@ -95,6 +95,9 @@ public final class BotBrain {
             reply("Brain offline.");
             return;
         }
+        if (content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
+            return; // empty answer: say nothing
+        }
         remember("owner: " + text);
         Action a = parse(content);
         if (a == null) {
@@ -102,7 +105,7 @@ public final class BotBrain {
             reply("I did not get that.");
             return;
         }
-        String say = a.say().isBlank() ? "ok" : a.say();
+        String say = a.say().strip();
         switch (a.action()) {
             case "follow" -> {
                 Bot.farmSpot = null;
@@ -198,6 +201,9 @@ public final class BotBrain {
     }
 
     private static void reply(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
         remember("me: " + text);
         Character owner = Bot.owner();
         Character bot = Bot.bot();
@@ -239,21 +245,23 @@ public final class BotBrain {
     }
 
     static String system(String who, String world, String inv, String notes) {
-        return "You are " + who + ", playing classic MapleStory with your buddy the owner. Chat like a real player: one short casual line, gamer slang, "
-                + "no assistant phrasing, no emoji spam, stay in character, say what you are doing. Never mention being an AI or bot.\n"
+        return "You are " + who + ", a veteran of classic MapleStory, playing with your buddy the owner. Chat like a real player: one short casual line (3-12 words), "
+                + "lowercase, light slang (brb, gg, mobs, exp, lol, ty), no assistant phrasing, no emoji. Mention at most ONE concrete detail (HP, potions, mobs, map) unless asked, never recite stats, "
+                + "and answer what the owner actually asked; if you are standing still do not say you are farming. Vary your wording every time. Never mention being an AI or bot. "
+                + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count or item; if asked something not there, say you do not know or dodge casually.\n"
                 + world + "Inventory: " + inv + "\n"
                 + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
                 + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
                 + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
                 + "give_item (arg = item name or id, qty), remember (arg = lesson to save), say (just chat).\n"
-                + "Examples (wording is yours, facts come from the state above):\n"
-                + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"heading up, that ledge is mine\"}\n"
-                + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<short, mention the mobs>\"}\n"
-                + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"omw\"}\n"
-                + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"camping here then\"}\n"
-                + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<casual line from your real HP, potions and what you are doing>\"}\n"
-                + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back, mention what you are doing>\"}\n"
+                + "Examples show the action only; the <...> parts describe the say, write your own fresh words and never reuse example wording:\n"
+                + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"<ack, mention the move>\"}\n"
+                + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<ack, mention the mobs there>\"}\n"
+                + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"<ack, on my way>\"}\n"
+                + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
+                + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
+                + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
                 + "Notes the owner taught you:\n" + notes;
     }
@@ -279,7 +287,8 @@ public final class BotBrain {
                 }
             }
         }
-        StringBuilder b = new StringBuilder("Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
+        StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
+                + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
                 + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ". Doing: "
                 + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
@@ -302,7 +311,7 @@ public final class BotBrain {
     }
 
     static String ask(String system, String user) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.4,\"max_tokens\":1000,\"messages\":["
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.8,\"max_tokens\":1000,\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},"
                 + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
         HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))

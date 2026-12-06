@@ -23,9 +23,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Platform graph of one map: connected foothold chains, linked by fall/drop, jump and rope/ladder edges. */
 final class BotNav {
-    static final int WALK_SPEED = 125;
-    static final int JUMP_SPEED = 555;
-    static final int GRAVITY = 2000;
+    static final double WALK_SPEED = BotPhysics.WALK_PX_S;
+    static final double JUMP_SPEED = BotPhysics.JUMP_PX_S;
+    static final double GRAVITY = BotPhysics.GRAVITY_PX_S2;
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }

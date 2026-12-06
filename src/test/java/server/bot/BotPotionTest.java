@@ -1,0 +1,61 @@
+package server.bot;
+
+import org.junit.jupiter.api.Test;
+import server.bot.BotPotion.Cand;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+class BotPotionTest {
+    private static final int WARRIOR = 110;
+    private static final int MAGE = 210;
+
+    @Test
+    void hpLineIsClassFloorAgainstWeakMobs() {
+        assertEquals(400, BotPotion.hpLine(WARRIOR, 1000, 20));
+        assertEquals(550, BotPotion.hpLine(MAGE, 1000, 20));
+    }
+
+    @Test
+    void hpLineIsTwoHardestHitsAndNeverAboveMax() {
+        assertEquals(600, BotPotion.hpLine(WARRIOR, 1000, 300));
+        assertEquals(1000, BotPotion.hpLine(MAGE, 1000, 900));
+    }
+
+    @Test
+    void mpLineIsTheNextCastCost() {
+        assertEquals(3, BotPotion.mpLine(3, 500));
+        assertEquals(0, BotPotion.mpLine(0, 500));
+        assertEquals(40, BotPotion.mpLine(60, 40));
+    }
+
+    @Test
+    void defenseReducesTheHit() {
+        assertEquals(100, BotPotion.reduced(100, 0));
+        assertEquals(90, BotPotion.reduced(100, 20));
+        assertEquals(0, BotPotion.reduced(0, 20));
+    }
+
+    @Test
+    void picksBiggestPotionThatFitsElseSmallest() {
+        Cand small = new Cand((short) 1, 50, 0);
+        Cand mid = new Cand((short) 2, 300, 0);
+        Cand big = new Cand((short) 3, 1000, 0);
+        List<Cand> have = List.of(big, small, mid);
+        assertEquals(mid, BotPotion.pick(have, true, false, 400, 0));
+        assertEquals(small, BotPotion.pick(have, true, false, 30, 0));
+        assertEquals(big, BotPotion.pick(have, true, false, 5000, 0));
+        assertNull(BotPotion.pick(List.of(new Cand((short) 4, 0, 100)), true, false, 500, 500));
+    }
+
+    @Test
+    void elixirOnlyWhenBothAreNeeded() {
+        Cand hp = new Cand((short) 1, 300, 0);
+        Cand elixir = new Cand((short) 2, 500, 500);
+        assertEquals(hp, BotPotion.pick(List.of(elixir, hp), true, false, 900, 900));
+        assertEquals(elixir, BotPotion.pick(List.of(elixir, hp), true, true, 900, 900));
+        assertEquals(hp, BotPotion.pick(List.of(elixir, hp), true, true, 900, 100));
+    }
+}

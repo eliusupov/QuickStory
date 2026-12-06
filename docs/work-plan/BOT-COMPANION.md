@@ -53,13 +53,53 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
 
 ## Potions (smart, class-free formula + class profile)
 
-- HP: drink when HP < max(class floor, 2 x strongest hit he can take from mobs near him — from
-  Mob.wz damage via `BotHit`). Warriors floor ~40%, mages/thieves/archers ~55% (smaller pools).
-- MP: drink when MP < cost of his next few planned casts (skill MP from data); warriors barely
-  need MP, mages live on it.
-- Prefer the potion that fits the missing amount (don't waste Elixirs on small gaps); cooldown
-  like a player's reaction time. Out of potions -> potion run (`BotShop`).
-- Status today: fixed HP < 50% / MP < 30%; the formula above is the next step.
+Thresholds are player behavior, not game formulas; each is derived from data or stated here. Potion
+effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
+
+- HP line = max(class floor, 2 x hardest hit) of the mobs on his platform (the ones he fights), never above his max. Floor: warriors 40%, other classes 55% (smaller pools). 2 x = the hit in flight plus the next one before a drink lands. Hit = mob PAD/MAD from Mob.wz after his worn WDEF/MDEF (`BotHit`).
+- MP line = MP cost of the next attack/cast he plans (from Skill.wz); 0 when basic attack.
+- Fighting stops (potion run) when HP is under the class floor and no HP potion is left; buffs keep MP at the MP line.
+- Prefer the potion that fits the missing amount; reaction cooldown 0.5-1 s between drinks.
+- Out of potions -> potion run (`BotShop`).
+
+## Formulas (sources; one-line each)
+
+### Recovery / potions / chat
+- Natural recovery (`BotRegen`): client sends HEAL_OVER_TIME every 10 s through `HealOvertimeHandler`. HP 10 base + Improved HP Recovery (`hp` in Skill.wz 1000000), only while standing still, x map recovery rate (the handler's own check scales by it). MP 3 base + magician Improved MP Recovery (level x skill level / 10). Base values: ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation (HP 10 / MP 3 per 10 s). UNVERIFIED against the real v83 client: calibrate from the recorder.
+- Death: after 2 s (no source for the timing) he "presses OK": CHANGE_MAP with the dying flag to the return map through `ChangeMapHandler`; the server does EXP loss (`Character.playerDead`: 10% / 5% at LUK>=50 of the level's EXP, 1% in towns), buff cancel, HP 50 at respawn.
+- Debuffs (`BotGate`, one gate): STUN = no move/attack/skill/jump; SEAL = no skills; WEAKEN = no jump; CONFUSE = left/right swapped; SLOW = speed capped at MobSkill.img `x` percent (80 for mob skill 126). Poison/curse are server-side.
+- Chat: the prompt carries a FACTS block (real level, job, map, HP/MP, mode, potions) and tells the model to state nothing outside it; empty model output sends no message.
+
+## Client parity checklist (client -> server packets a player sends in normal play)
+
+Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messenger/duey/hired merchant/pets/maker/quests/NPC scripts (not part of the farming loop).
+
+| opcode | a player sends when | bot | status |
+|---|---|---|---|
+| MOVE_PLAYER | walking, jumping, climbing | `BotBody` builds the same movement bytes, sets position and broadcasts directly (not via the handler) | equivalent |
+| CLOSE_RANGE_ATTACK | each melee swing | real handler, WZ timing | done |
+| RANGED_ATTACK / MAGIC_ATTACK | bow/gun/claw, mage skills | `BotPackets` builders round-trip tested; not wired in `Bot.attack` | missing (per-class recipe step 3) |
+| TAKE_DAMAGE | mob touch / mob attack | real handler (-1 touch, attack index) | done |
+| TAKE_DAMAGE damagefrom -3/-4 | fall damage, map obstacles | none | missing: no numbers in any source on disk (Map.wz has obstacle `damage`/`lt`/`rb` on some Obj, no fall rule); wait for the packet recorder |
+| HEAL_OVER_TIME | every 10 s | real handler | done |
+| USE_ITEM | drinking a potion | real handler | done |
+| SPECIAL_MOVE | buff skills | real handler | done |
+| DISTRIBUTE_AP / DISTRIBUTE_SP | level up | `BotBuild` calls the same processors the handlers call | done |
+| CHANGE_MAP (dying flag) | OK on the death dialog | real handler | done |
+| CHANGE_MAP / USE_INNER_PORTAL / CHANGE_MAP_SPECIAL | portals | in-map hops teleport the body; map changes call `changeMap` | equivalent, no packet |
+| ITEM_PICKUP | loot | `pickupItem` directly (same call the handler makes) | equivalent |
+| NPC_TALK / NPC_SHOP | buying potions | `Shop.buy` (same call the handler makes) | equivalent |
+| GENERAL_CHAT / MULTI_CHAT / WHISPER | talking | reply broadcast directly | equivalent, bypasses chat log |
+| PARTY_OPERATION | accept invite | coordinator calls directly | equivalent |
+| USE_CHAIR / CANCEL_CHAIR | resting on a chair | none | missing (optional believability; server chair heal exists) |
+| ITEM_MOVE / equip | wearing better gear, selling junk | none | missing: needs a gear-compare rule from item requirements |
+| CANCEL_BUFF | cancelling a buff | none | n/a for Fighter |
+| FACE_EXPRESSION | emotes | none | missing, cosmetic |
+| MOVE_LIFE / AUTO_AGGRO | client runs mob AI | none; `Monster` never picks a bot as controller | by design |
+| level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
+| alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
+| debuffs | server applies | `BotGate` | done (darkness accuracy: left to the combat-formula work) |
+| mob skill hits | `MoveLifeHandler` -> `Monster` skill use applies debuffs and damage server-side to everyone in range, bot included | reaches him; attack hits via `onMobAttack` | done |
 
 ## Formulas (pre-Big Bang; F = ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation, SouthPerry)
 
