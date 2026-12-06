@@ -59,7 +59,7 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
   need MP, mages live on it.
 - Prefer the potion that fits the missing amount (don't waste Elixirs on small gaps); cooldown
   like a player's reaction time. Out of potions -> potion run (`BotShop`).
-- Status today: fixed HP < 50% / MP < 30%; the formula above is the next step.
+- Status: implemented in `BotPotion` (lines: class floor vs 2 x hardest nearby hit, capped 85%; MP = 3 x last attack cost).
 
 ## Status / next
 

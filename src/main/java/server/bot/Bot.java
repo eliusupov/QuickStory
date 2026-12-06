@@ -119,6 +119,7 @@ public final class Bot {
 
     private static final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
     private static long drinkAt;
+    private static int castMp; // MP cost of the last attack he chose
     private static String lastError;
     private static int farmPlatform = -1;
     private static final int REPLAY_QUIET_MS = 300; // after a replayed owner move the body stays out of the way
@@ -325,7 +326,7 @@ public final class Bot {
     }
 
     private static void think(MapleMap map, Point pos, long now) {
-        drink(now);
+        drink(map, pos, now);
         touch(map, pos, now);
         if (now < swingUntil) {
             return;
@@ -466,6 +467,7 @@ public final class Bot {
         int id;
         Point goal;
         if (sw != null) {
+            castMp = sw.fx() == null ? 0 : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
             goal = sw.mobs().get(0).getPosition();
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
@@ -643,30 +645,36 @@ public final class Bot {
         return sum;
     }
 
-    /** HP below 50% / MP below 30%: first plain HP / MP item in USE, through the real item-use handler. */
-    private static void drink(long now) {
+    /** Drinks by BotPotion's lines (hardest nearby hit, next casts), the potion that fits the gap, through the real item-use handler. */
+    private static void drink(MapleMap map, Point pos, long now) {
         if (now < drinkAt) {
             return;
         }
+        int maxHp = bot.getCurrentMaxHp();
+        int maxMp = bot.getCurrentMaxMp();
+        int hit = BotPotion.strongestHit(map.getAllMonsters(), pos, defense(false), defense(true));
+        boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, hit);
+        boolean needMp = bot.getMp() < BotPotion.mpLine(castMp, maxMp);
+        if (!needHp && !needMp) {
+            return;
+        }
         Inventory inv = bot.getInventory(InventoryType.USE);
-        for (boolean hp : new boolean[]{true, false}) {
-            if (!(hp ? low(bot.getHp(), bot.getCurrentMaxHp(), 50) : low(bot.getMp(), bot.getCurrentMaxMp(), 30))) {
-                continue;
+        List<BotPotion.Cand> have = new ArrayList<>();
+        for (short s = 1; s <= inv.getSlotLimit(); s++) {
+            Item it = inv.getItem(s);
+            StatEffect e = it == null ? null : BotShop.effect(it.getItemId());
+            if (e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0)) {
+                have.add(BotPotion.cand(s, e, maxHp, maxMp));
             }
-            for (short s = 1; s <= inv.getSlotLimit(); s++) {
-                Item it = inv.getItem(s);
-                StatEffect e = it == null ? null : BotShop.effect(it.getItemId());
-                if (e != null && (hp ? e.getHp() > 0 || e.getHpRate() > 0 : e.getMp() > 0 || e.getMpRate() > 0)
-                        && (hp ? e.getMp() == 0 && e.getMpRate() == 0 : e.getHp() == 0 && e.getHpRate() == 0)) {
-                    OutPacket o = new ByteBufOutPacket();
-                    o.writeInt(0);
-                    o.writeShort(s);
-                    o.writeInt(it.getItemId());
-                    USE_ITEM.handlePacket(in(o), bot.getClient());
-                    drinkAt = now + 1000;
-                    return;
-                }
-            }
+        }
+        BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - bot.getHp(), maxMp - bot.getMp());
+        if (c != null) {
+            OutPacket o = new ByteBufOutPacket();
+            o.writeInt(0);
+            o.writeShort(c.slot());
+            o.writeInt(inv.getItem(c.slot()).getItemId());
+            USE_ITEM.handlePacket(in(o), bot.getClient());
+            drinkAt = now + BotPotion.cooldownMs(ThreadLocalRandom.current());
         }
     }
 
