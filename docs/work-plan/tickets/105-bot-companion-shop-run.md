@@ -32,3 +32,10 @@ Selling loot from the equip/etc tabs, walking to town, Free Market, storage, tra
 
 - Never sell any HP/MP restoring item: mixed potions (Elixir, Power Elixir) are counted as "other"
   and can be sold today.
+
+## Realism (owner, after first playtest)
+
+- Teleporting to town and back is fine (the owner is a GM and does it too), announced in chat.
+- In town it must look like a real player: arrive at the town's normal spawn point (like a return
+  scroll), walk to the potion NPC with his own body/nav (109/110), stand at the NPC a few seconds
+  as if shopping, buy, then announce and teleport back to where he was.
