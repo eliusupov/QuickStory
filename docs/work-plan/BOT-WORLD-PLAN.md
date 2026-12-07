@@ -16,6 +16,9 @@ minimum work and tests; no scale hardening).
 - Playstyle comes from real play: the recorder (`BotTruth`) already logs every real player's
   packets; habits per class (jump attacks, rope attacks, ledge sniping, spacing) are read from them.
 - Start small: a 5-bot party. World population comes last and reuses the same bots.
+- Parallel first. Every piece is designed so many agents build and test at once: class-specific things are data read per character (build table, playstyle profile, exclusion set) and one small file per attack family, never edits to `Bot.java`; one owner per file per task; work in worktrees, merged by the orchestrator.
+- Tests are independent cases, `scenario x class x level`, seeded, each runnable alone and all runnable in parallel forks. `BotSim` builds a bot of any job and level without the database (tests only; live bots start at level 1).
+- Nothing blocks: an item that can't be solved in reasonable time is recorded as open and the rest goes on.
 
 ## Owner decisions
 
