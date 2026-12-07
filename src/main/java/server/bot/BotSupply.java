@@ -8,7 +8,6 @@ import client.inventory.Item;
 import constants.inventory.ItemConstants;
 import server.StatEffect;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -54,15 +53,8 @@ final class BotSupply {
         if (e == null) {
             return Set.of();
         }
-        try {
-            Field f = StatEffect.class.getDeclaredField("cureDebuffs"); // StatEffect has no getter for it
-            f.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            List<Disease> l = (List<Disease>) f.get(e);
-            return l.isEmpty() ? Set.of() : EnumSet.copyOf(l);
-        } catch (ReflectiveOperationException ex) {
-            return Set.of();
-        }
+        List<Disease> l = e.getCureDebuffs();
+        return l == null || l.isEmpty() ? Set.of() : EnumSet.copyOf(l);
     }
 
     /** The cures in his USE inventory, with the price a shop asks for them. */
