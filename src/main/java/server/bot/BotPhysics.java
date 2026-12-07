@@ -32,6 +32,7 @@ final class BotPhysics {
     private static final double FRICTION = 0.5, SLOPEFACTOR = 0.1, GROUNDSLIP = 3.0;
     private static final double SWIMFRICTION = 0.08;
     private static final int CLIMB_COOLDOWN_MS = 1000;
+    private static final int SPAWN_SNAP = 30;
     private static final double WALK_FORCE_RATIO = (FRICTION + SLOPEFACTOR) / GROUNDSLIP;
 
     private static final Logger log = LoggerFactory.getLogger(BotPhysics.class);
@@ -250,13 +251,19 @@ final class BotPhysics {
         f = field;
     }
 
-    /** Puts the bot at (px, py); he falls if that is not exactly on a foothold. */
+    /** Puts the bot at (px, py); he falls if that is above a foothold, and is set on the foothold if it is up to SPAWN_SNAP px under one. */
     void place(double px, double py) {
         x = px;
         y = py;
         hspeed = vspeed = hforce = vforce = 0;
         fallTicks = landedFallMs = 0;
         fh = f.fhBelow(x, y);
+        for (int up = 1; fh == 0 && up <= SPAWN_SNAP; up++) { // a portal a few px under the floor still stands on it
+            fh = f.fhBelow(x, y - up);
+            if (fh != 0) {
+                y = f.groundBelow(fh, x);
+            }
+        }
         onGround = true;
         ladder = -1;
         hurt = false;
@@ -617,8 +624,10 @@ final class BotPhysics {
             double cx = x, nx = x + hspeed;
             boolean left = hspeed < 0.0;
             double wall = f.wallAt(fh, left, y + vspeed);
-            if (left ? cx >= wall && nx <= wall : cx <= wall && nx >= wall) {
-                x = wall;
+            if (left ? nx <= wall : nx >= wall) { // already past it (placed there): no further out
+                if (left ? cx >= wall : cx <= wall) {
+                    x = wall;
+                }
                 hspeed = 0.0;
             }
         }
@@ -656,6 +665,12 @@ final class BotPhysics {
             }
         } else {
             fh = f.fhBelow(x, y);
+            if (fh == 0 && vspeed > 0.0) { // just went under a foothold (steep slope joint, landing on a line extension): land on it
+                fh = f.fhBelow(x, y - vspeed - 4.0);
+                if (fh != 0) {
+                    y = f.groundBelow(fh, x);
+                }
+            }
             if (fh == 0) {
                 return;
             }
@@ -685,6 +700,8 @@ final class BotPhysics {
                 if (hspeed > 0.0 && vdelta <= hspeed) {
                     y = ground;
                 } else if (hspeed < 0.0 && vdelta >= hspeed) {
+                    y = ground;
+                } else if (false && Math.abs(y - ground) <= Math.abs(fhslope) * 4.0 + 0.5) { // stopped mid-slope: y still trails the line by one step
                     y = ground;
                 }
             }
