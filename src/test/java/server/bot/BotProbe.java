@@ -188,6 +188,8 @@ final class BotProbe {
                 activeMs += dt;
                 idleRun = 0;
                 idleCounted = false;
+            } else if (BotFarm.idling(now)) {
+                idleRun = 0; // the circuit's deliberate pause, not a stall
             } else {
                 idleMs += dt;
                 idleRun += dt;

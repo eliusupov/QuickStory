@@ -148,6 +148,11 @@ final class BotFarm {
         return active;
     }
 
+    /** True during the deliberate glance-away pause after a platform is cleared. */
+    static boolean idling(long now) {
+        return active && idleUntil > now;
+    }
+
     /** Where to walk when the platform he is heading for is not the one he stands on, else null. */
     static Point travel() {
         return active ? trip : null;
