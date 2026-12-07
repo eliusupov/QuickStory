@@ -16,6 +16,9 @@ minimum work and tests; no scale hardening).
 - Playstyle comes from real play: the recorder (`BotTruth`) already logs every real player's
   packets; habits per class (jump attacks, rope attacks, ledge sniping, spacing) are read from them.
 - Start small: a 5-bot party. World population comes last and reuses the same bots.
+- Parallel first. Every piece is designed so many agents build and test at once: class-specific things are data read per character (build table, playstyle profile, exclusion set) and one small file per attack family, never edits to `Bot.java`; one owner per file per task; work in worktrees, merged by the orchestrator.
+- Tests are independent cases, `scenario x class x level`, seeded, each runnable alone and all runnable in parallel forks. `BotSim` builds a bot of any job and level without the database (tests only; live bots start at level 1).
+- Nothing blocks: an item that can't be solved in reasonable time is recorded as open and the rest goes on.
 
 ## Owner decisions
 
@@ -23,6 +26,16 @@ minimum work and tests; no scale hardening).
 - Every bot starts at level 1 as a beginner and really levels up (Maple Island, first job, onward). No created-at-level characters.
 - Bots are normal players (gm 0): shown in `@online` and rankings; trading with the gm 2 humans is allowed for them.
 - Anyone who asks can instruct a bot (follow, farm here, go to a map).
+- Bots are part of the server, not a security risk: they stay gm 0 characters (no GM perks), but may use any command they need the way the gm 2 human players do (town teleport `@goto`, `!scrollshop`, `!masteryshop`, `@jobadvance`, ...), by calling the function behind the command.
+- Bots start like players: 96 inventory slots per tab and 96 storage slots (the server's defaults).
+- Training maps: chosen from the bot's damage range (mobs it kills in few hits and survives), by level range; not a fixed list. Map bosses are just strong monsters and are allowed.
+- After dying a bot decides for itself: train again, chill in town, sell things, open a shop.
+- Bots do not talk to each other. Names look like real player names.
+- Pace: no rush leveling. Reference = the owner's own progress with his archer Xpower (a knowledgeable player); bots average about 25% of that rate, spread by type (lazy lower, aggressive higher, never above the owner). They fight as well as a real player while they fight; the pace comes from how much of their time goes to training versus town, shop, idling and being offline.
+- Online: the same persistent bots, not fresh ones each time. A player can add bots to the buddy list, whisper them, ask them to come to his map or to a town, and party them. A player's favourite bots are usually online, sometimes not; other bots rotate.
+- Buddy requests: accepted. Guilds: undecided.
+- No quests. Party quests and instanced bosses later.
+- A bot answers about itself in chat when asked (level, mesos, what it is doing).
 - First target: 5 bots (a full party), all classes feeling right; world population later.
 - Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
 - Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
@@ -73,6 +86,14 @@ the v84 client, one eval scenario.
   started in `BotShop`.
 - Mastery books from the bookshop. Sell junk to NPCs. Inventory never fills up.
 - Spending order: potions, ammo, gear, scrolls, books. NX cards picked up; cash shop later.
+
+### Item value (used by phases 4 and 5)
+One shared valuation, computed from the server's own data, never a hand-made list:
+- Sold in a shop (scroll shop, Inkwell, bookshop, town shops): the shop price is the value; a bot sells under it. Every scroll in the scroll shop counts as valuable.
+- Not sold anywhere: value from how rare it really is on this server = `drop_data` chance x the owner's multipliers in `MapleMap.dropItemsFromMonsterOnMap` (equips x6, scrolls x12, stars/bullets x10, mastery books x5, cards x6, etc x2 or off, arrows off, filtered items off; bosses lower) x drop rate, and how hard the dropping mobs are. The multipliers are read from one function shared with the drop code, not copied.
+- Throwing stars and bullets are always valuable.
+- Equips: on top of rarity, how far above average the roll is in the stats that matter for its class (claw: attack, then LUK; the rest ignored), and scrolled upgrades.
+- Keep or sell: a bot keeps valuable items and sells the rest to an NPC (or leaves it). Scrolls first: one he can use on his own gear he uses; one he can't use but that is valuable he keeps to sell to players (asked, or in his Free Market shop).
 
 ### 5. Trade and haggling
 - Trade through the real trade handler. Price floor and ceiling from shop prices, in code.
