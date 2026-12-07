@@ -44,7 +44,24 @@ NPC sell side (`Shop.sell` -> `ii.getPrice`): WZ `info/price`; stars/bullets pri
 - Trader type per bot (`BotTrade.Trader`, separate from the play type): GENEROUS / FAIR / GREEDY, constants in one block; every type prices shop-sold items under the shop price and never below its floor.
 
 ## Packets never recorded from the real client
-Built to the handlers' read order, marked unconfirmed in `BotActs`. Owner checklist (2 minutes, after a server restart so `BotTruth` logs these opcodes in full): see the list at the end of this file.
+Built to the handlers' read order, marked `// unconfirmed` in `BotActs`. Matched to real bytes: NPC shop buy (13 bytes, trailing int 2 unread), PET_LOOT (28), PET_AUTO_POT (19), MOVE_PET header + first fragment (its 9-byte trailer is unknown). Emotes: 1-7 in Face.wz order (hit, smile, troubled, cry, angry, bewildered, stunned), 8+ = cash 5160000+; the owner's 47 recorded emotes are all 0, so the key-to-id mapping is unconfirmed.
+
+Owner checklist (2 minutes, after a server restart so `BotTruth` logs these opcodes in full):
+- equip and unequip one item (double-click); equip one cash item; drag an item to another slot; drop an item
+- use a scroll on an equip, then one with a white scroll
+- sell one item and buy one at an NPC shop; recharge stars or arrows
+- sit on a chair item and stand up; sit on a map bench
+- press F1-F7 emotes, then one cash emote
+- summon a pet, walk, let it loot, feed it, unsummon it
+- trade with another character: put an item, mesos, chat, confirm; then open one and cancel it
+- player shop in an FM room: add an item, open, buy from it with another character, close
+
+## Behaviour constants (owner-tunable; each in one block at the top of its file)
+- `BotValue`: OUTLIER 5x median, CAP 100M (top reachable shop price), quality weights attack 3 / main 2 / secondary 1, QUALITY_WEIGHT 0.5, VALUABLE_MIN 50k.
+- `BotGear`: MESOS_PER_FULL_DAMAGE 20M (what +100% damage is worth when pricing a scroll or item), SURVIVAL_WEIGHT 0.25, WHITE_MIN_LEVEL 3; play types CAREFUL (no cursed scrolls, wary chaos), AGGRESSIVE (dark scrolls when EV > 0, dumps chaos), LAZY (60%+ only, no white).
+- `BotSupply`: POTION_KILLS 200, AMMO_BELOW_PCT 50.
+- `BotTrade`: GENEROUS / FAIR / GREEDY (20/60/20% of bots by seed): floor 60/70/85% of value, FM band 70-90 / 80-95 / 90-98% of shop price, regulars up to 20/15/5% off, gift caps 20k-50k / 10k (30k buddies, party) / buddies 10k only; shop-sold always under shop price.
+- `BotPet`: FEED_AT 50 fullness; follow lag/idle radius (pet step 140 px from MOVE_PET samples).
 
 ## Wiring plan (after the many-bots merge; each piece independent)
 

@@ -40,8 +40,8 @@ final class BotValue {
     // Behaviour constants, not game data.
     /** A shop price above this many times the item's median shop price is a data outlier (Bronze Arrow 2800 vs 10). */
     static final double OUTLIER = 5;
-    /** Rarity value never exceeds this many mesos. */
-    static final long CAP = 1_000_000_000L;
+    /** Rarity value never exceeds this: the dearest item a player-reachable shop sells (Inkwell Pendant of the Spirit 1122017). */
+    static final long CAP = 100_000_000L;
     /** Equip quality weights: attack first, then the class main stat, then the secondary. */
     static final double W_ATT = 3;
     static final double W_MAIN = 2;
