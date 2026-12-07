@@ -182,14 +182,12 @@ final class BotProbe {
         boolean moving = Math.abs(old[1] - p.x) + Math.abs(old[2] - p.y) >= 3 || body != null && body.busy();
         boolean swinging = now < swingUntil();
         trackSwingGap(now, p, plat, nav);
-        if (mobReachable(plat)) {
+        if (mobReachable(plat) && !BotFarm.idling(now)) { // the circuit's deliberate pause is neither active nor a stall
             mobMs += dt;
             if (swinging || moving) {
                 activeMs += dt;
                 idleRun = 0;
                 idleCounted = false;
-            } else if (BotFarm.idling(now)) {
-                idleRun = 0; // the circuit's deliberate pause, not a stall
             } else {
                 idleMs += dt;
                 idleRun += dt;
