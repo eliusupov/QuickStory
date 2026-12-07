@@ -58,9 +58,13 @@ public final class BotMobs {
     private BotMobs() {
     }
 
-    /** The bot leads this mob: the server drives it from now on. */
-    public static void take(Monster m) {
-        driven.computeIfAbsent(m, k -> new Drive(k, true));
+    /** `by` (a bot) leads this mob: the server drives it from now on, ticked with that bot only. */
+    public static void take(Monster m, Character by) {
+        driven.computeIfAbsent(m, k -> {
+            Drive d = new Drive(k, true);
+            d.by = by;
+            return d;
+        });
     }
 
     /** The mob has another controller (or none) now. */
@@ -68,17 +72,27 @@ public final class BotMobs {
         driven.remove(m);
     }
 
-    /** Bot gone, dead or off: every mob he drives goes back to a real controller. */
+    /** Every bot gone: all driven mobs go back to a real controller. */
     static void releaseAll() {
-        for (Monster m : new ArrayList<>(driven.keySet())) {
-            m.aggroRedirectController();
+        releaseAll(null);
+    }
+
+    /** Bot gone, dead or off: every mob he drives goes back to a real controller. */
+    static void releaseAll(Character bot) {
+        for (Map.Entry<Monster, Drive> e : new ArrayList<>(driven.entrySet())) {
+            if (bot == null || e.getValue().by == bot) {
+                e.getKey().aggroRedirectController();
+                driven.remove(e.getKey());
+            }
         }
-        driven.clear();
     }
 
     static void tick(Character bot, long now) {
         for (Map.Entry<Monster, Drive> e : driven.entrySet()) {
             Monster m = e.getKey();
+            if (e.getValue().by != bot) {
+                continue;
+            }
             if (!m.isAlive() || m.getMap() == null) {
                 driven.remove(m);
             } else if (m.getMap() != bot.getMap()) {
@@ -154,6 +168,7 @@ public final class BotMobs {
     static final class Drive {
         final Monster mob;
         final boolean server;
+        Character by; // the bot that leads it
         double fx;
         double fy;
         long clock;

@@ -28,12 +28,9 @@ import tools.DatabaseConnection;
 
 import java.awt.Point;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Queue;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
@@ -70,7 +67,8 @@ final class BotSim implements AutoCloseable {
     private final MockedStatic<DatabaseConnection> db;
     private MockedStatic<Server> server;
     private MockedStatic<ShopFactory> shops;
-    private final Method step;
+    final Bot self;
+    final List<Bot> extra = new ArrayList<>();
     private final List<Monster> mobs = new ArrayList<>();
     BotSimMobs live;
     final List<Throwable> tickErrors = new ArrayList<>();
@@ -148,11 +146,12 @@ final class BotSim implements AutoCloseable {
         join(bot, botAt);
         botClient.setPlayer(bot);
         ownerClient.setPlayer(owner);
-        resetBot();
-        setStatic("bot", bot);
-        setStatic("owner", owner);
-        step = Bot.class.getDeclaredMethod("step");
-        step.setAccessible(true);
+        Bot.rng = null;
+        self = new Bot();
+        self.bot = bot;
+        self.leader = owner;
+        self.planSeed = 0; // the sims' fixed first roll
+        Bot.register(self);
     }
 
     private MapleMap mapOfUnchecked(int id) {
@@ -213,7 +212,7 @@ final class BotSim implements AutoCloseable {
         d[5] = (byte) (to.y >> 8);
         d[12] = (byte) stance;
         d[13] = 100;
-        Bot.onOwnerMove(owner, d);
+        Bot.onPlayerMove(owner, d);
     }
 
     private Character fighter(CapClient c, int id, String name, int... skillsAndLevels) throws Exception {
@@ -261,6 +260,10 @@ final class BotSim implements AutoCloseable {
 
     /** Equips a sword, gives max HP/MP and potions; call after construction. */
     void kit(int hp, int mp, int hpPotions, int mpPotions) {
+        kit(bot, hp, mp, hpPotions, mpPotions);
+    }
+
+    void kit(Character bot, int hp, int mp, int hpPotions, int mpPotions) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         Equip sword = (Equip) ii.getEquipById(1302000);
         sword.setPosition((short) -11);
@@ -313,10 +316,12 @@ final class BotSim implements AutoCloseable {
             } else {
                 BotMobs.releaseAll(); // mobs stand still unless the scenario asks for live ones
             }
-            try {
-                step.invoke(null);
-            } catch (java.lang.reflect.InvocationTargetException e) {
-                tickErrors.add(e.getCause()); // Bot.tick would swallow and log this
+            for (Bot b : tickOrder()) {
+                try {
+                    b.step();
+                } catch (Throwable e) {
+                    tickErrors.add(e); // Bot.tick would swallow and log this
+                }
             }
             if (until.getAsBoolean()) {
                 return true;
@@ -324,6 +329,41 @@ final class BotSim implements AutoCloseable {
             BotClock.advance(STEP_MS);
         } while (BotClock.now() < end);
         return until.getAsBoolean();
+    }
+
+    private List<Bot> tickOrder() {
+        List<Bot> all = new ArrayList<>(List.of(self));
+        all.addAll(extra);
+        return all;
+    }
+
+    /** A second bot on the same map, led by the owner; run() ticks it after the first. */
+    Bot addBot(int id, String name, Point at) throws Exception {
+        CapClient c = new CapClient();
+        Character ch = fighter(c, id, name);
+        join(ch, at);
+        c.setPlayer(ch);
+        kit(ch, 4000, 1500, 100, 100);
+        Bot b = new Bot();
+        b.bot = ch;
+        b.leader = owner;
+        b.planSeed = 0;
+        Bot.register(b);
+        extra.add(b);
+        return b;
+    }
+
+    /** Attacks the given character broadcast (skill ids, 0 = basic attack). */
+    List<Integer> attacksOf(Character who) {
+        List<Integer> out = new ArrayList<>();
+        synchronized (ownerClient) {
+            for (byte[] p : ownerClient.got) {
+                if (opcode(p) == SendOpcode.CLOSE_RANGE_ATTACK.getValue() && i32(p, 2) == who.getId()) {
+                    out.add(0);
+                }
+            }
+        }
+        return out;
     }
 
     // ---- packet decoding -------------------------------------------------------------------------------------
@@ -373,45 +413,6 @@ final class BotSim implements AutoCloseable {
         return out;
     }
 
-    // ---- Bot static state ------------------------------------------------------------------------------------
-
-    /** Back to a freshly started Bot class: the loop's own fields are all static. */
-    static void resetBot() throws Exception {
-        reset(Bot.class);
-        reset(BotShop.class);
-        BotFarm.reset();
-        Bot.farm = true;
-        Field fp = Bot.class.getDeclaredField("farmPlatform");
-        fp.setAccessible(true);
-        fp.setInt(null, -1);
-    }
-
-    private static void reset(Class<?> c) throws Exception {
-        for (Field f : c.getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers()) || f.getName().equals("log")) {
-                continue;
-            }
-            f.setAccessible(true);
-            if (Modifier.isFinal(f.getModifiers())) {
-                Object v = f.get(null);
-                if (v instanceof Queue<?> q) {
-                    q.clear();
-                } else if (v instanceof Map<?, ?> m) {
-                    m.clear();
-                }
-                continue;
-            }
-            Class<?> t = f.getType();
-            f.set(null, t == boolean.class ? Boolean.FALSE : t == int.class ? (Object) 0 : t == long.class ? (Object) 0L : null);
-        }
-    }
-
-    private static void setStatic(String name, Object v) throws Exception {
-        Field f = Bot.class.getDeclaredField(name);
-        f.setAccessible(true);
-        f.set(null, v);
-    }
-
     private static Object getField(Object o, String name) throws Exception {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {
@@ -442,7 +443,9 @@ final class BotSim implements AutoCloseable {
     @Override
     public void close() throws Exception {
         try {
-            resetBot();
+            Bot.unregister(self);
+            extra.forEach(Bot::unregister);
+            Bot.rng = null;
         } finally {
             BotClock.useSystem();
             if (shops != null) {

@@ -39,22 +39,19 @@ final class BotShop {
     record Use(short slot, int qty, Kind kind) {
     }
 
-    private static Character runner;
-    private static int phase; // 0 idle, 1 walking to the spot, 2 shopping there
-    private static long nextAt;
-    private static long cooldownUntil;
-    private static long brokeUntil;
-    private static Point spot;
-    private static volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
-    private static Shop shop;
-    private static int hpDrunk;
-    private static int mpDrunk;
+    private Character runner;
+    private int phase; // 0 idle, 1 walking to the spot, 2 shopping there
+    private long nextAt;
+    private long cooldownUntil;
+    private long brokeUntil;
+    private Point spot;
+    private volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
+    private Shop shop;
+    private int hpDrunk;
+    private int mpDrunk;
 
     /** A shop potion: its slot in the shop, price, and what it restores (capped at his max). */
     record Option(int index, int itemId, int price, long restore) {
-    }
-
-    private BotShop() {
     }
 
     static int count(List<Use> uses, Kind kind) {
@@ -86,7 +83,7 @@ final class BotShop {
     }
 
     /** The spot the bot should be at while on a run, or null when not on one. */
-    static Point tick(Character bot, Character owner, long now) {
+    Point tick(Character bot, Character leader, long now) {
         if (runner != bot) {
             runner = bot;
             phase = 0;
@@ -102,7 +99,7 @@ final class BotShop {
                 return null;
             }
             cooldownUntil = now + COOLDOWN_MS;
-            if (!start(bot, owner, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
+            if (!start(bot, leader, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
                 return null;
             }
         } else if (phase == 1 && now >= nextAt) {
@@ -110,7 +107,7 @@ final class BotShop {
             return null;
         } else if (phase == 2 && now >= nextAt) {
             shopRun(bot);
-            say(bot, owner, "Back with potions.");
+            say(bot, leader, "Back with potions.");
             phase = 0;
             return null;
         }
@@ -118,7 +115,7 @@ final class BotShop {
     }
 
     /** Begins a run to the spot; false when there is no shop or no safe spot. The owner's own question is answered in chat, so no announcement then. */
-    static boolean start(Character bot, Character owner, long now, Shop town, Point at, boolean announce) {
+    boolean start(Character bot, Character leader, long now, Shop town, Point at, boolean announce) {
         shop = town;
         spot = at;
         if (shop == null || spot == null) {
@@ -126,19 +123,19 @@ final class BotShop {
         }
         runner = bot;
         if (announce) {
-            say(bot, owner, "Low on potions, going somewhere quiet to buy some.");
+            say(bot, leader, "Low on potions, going somewhere quiet to buy some.");
         }
         phase = 1;
         nextAt = now + WALK_MS; // gives up walking after this
         return true;
     }
 
-    static boolean running() {
+    boolean running() {
         return phase != 0;
     }
 
-    /** The owner asked about restocking: the normal run starts on the next tick when he holds less than a full stack of a potion kind. True when he is on it (or already was). */
-    static boolean restock(Character bot) {
+    /** The leader asked about restocking: the normal run starts on the next tick when he holds less than a full stack of a potion kind. True when he is on it (or already was). */
+    boolean restock(Character bot) {
         asked = phase == 0 && worth(bot);
         return asked || phase != 0;
     }
@@ -163,7 +160,7 @@ final class BotShop {
     }
 
     /** The bot reached the spot: stand there a few seconds as if shopping. */
-    static void arrived(long now) {
+    void arrived(long now) {
         if (phase == 1) {
             phase = 2;
             nextAt = now + SHOP_MIN_MS + (long) (Bot.rng().nextDouble() * (SHOP_MAX_MS - SHOP_MIN_MS));
@@ -189,11 +186,11 @@ final class BotShop {
         return null;
     }
 
-    private static void say(Character bot, Character owner, String text) {
+    private static void say(Character bot, Character leader, String text) {
         if (bot.getParty() != null) {
             bot.getWorldServer().partyChat(bot.getParty(), text, bot.getName());
-        } else {
-            owner.dropMessage(5, text);
+        } else if (leader != null) {
+            leader.dropMessage(5, text);
         }
     }
 
@@ -250,7 +247,7 @@ final class BotShop {
     }
 
     /** Counts a potion he drank, to split the next purchase by what he really uses. */
-    static void drank(int hp, int mp) {
+    void drank(int hp, int mp) {
         hpDrunk += hp > 0 ? 1 : 0;
         mpDrunk += mp > 0 ? 1 : 0;
     }
@@ -327,7 +324,7 @@ final class BotShop {
         return o == null ? 0 : (double) o.price() / o.restore();
     }
 
-    private static Option best(Character bot, Kind kind) {
+    private Option best(Character bot, Kind kind) {
         return best(bot, shop, kind);
     }
 
@@ -344,7 +341,7 @@ final class BotShop {
         return best(options);
     }
 
-    private static void shopRun(Character bot) {
+    private void shopRun(Character bot) {
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = bot.getMeso();
@@ -372,7 +369,7 @@ final class BotShop {
     }
 
     /** Buys the option with the mesos given, selling use items for room. */
-    private static void buy(Character bot, Option best, long mesos) {
+    private void buy(Character bot, Option best, long mesos) {
         if (best == null) {
             return;
         }

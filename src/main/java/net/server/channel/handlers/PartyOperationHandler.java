@@ -99,9 +99,7 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                         if (party.getMembers().size() < 6) {
                             if (InviteCoordinator.createInvite(InviteType.PARTY, player, party.getId(), invited.getId())) {
                                 if (invited.getClient() instanceof BotClient) {
-                                    if (Bot.isOwner(player)) {
-                                        Bot.acceptPartyInvite(invited, party.getId());
-                                    }
+                                    Bot.acceptPartyInvite(invited, party.getId());
                                 } else {
                                     invited.sendPacket(PacketCreator.partyInvite(player));
                                 }

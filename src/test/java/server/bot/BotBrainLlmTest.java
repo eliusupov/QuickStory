@@ -102,13 +102,13 @@ class BotBrainLlmTest {
     @Test
     void naturalPhrasingsMapToRealActions() throws Exception {
         assumeTrue(lmStudioUp(), "LM Studio not reachable");
-        String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)");
+        String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)", new java.util.ArrayDeque<>());
         List<String> failed = new ArrayList<>();
         List<String> samples = new ArrayList<>();
         int ok = 0;
         for (Case c : CASES) {
             for (int run = 0; run < RUNS; run++) {
-                String raw = BotBrain.askValid(system, c.phrase());
+                String raw = BotBrain.askValid(system, c.phrase(), null, List.of());
                 BotBrain.Action a = BotBrain.parse(raw);
                 String got = a == null ? "UNPARSED" : a.arg().isBlank() || a.action().equals("say") ? a.action() : a.action() + ":" + a.arg().trim();
                 String spoken = a == null ? "" : a.action().equals("say") && !a.arg().isBlank() ? a.arg() : a.say();

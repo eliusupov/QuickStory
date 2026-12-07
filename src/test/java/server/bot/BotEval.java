@@ -115,7 +115,7 @@ class BotEval {
                     .map(m -> m.getId() + "/" + m.getLevel() + "/" + m.getExp() + "/" + m.isBoss() + "/" + BotNav.of(s.map).platformAt(m.getPosition())).toList() + ")");
         }
         if (p.attacks.isEmpty()) {
-            fails.add("never attacked; last decisions " + BotProbe.decisions());
+            fails.add("never attacked; last decisions " + p.decisions());
         }
         if (p.activePct() < ACTIVE_MIN_PCT) {
             fails.add("active " + pct(p.activePct()) + " < " + pct(ACTIVE_MIN_PCT));
@@ -280,7 +280,7 @@ class BotEval {
     void ownerWalksAround() throws Exception {
         try (BotSim s = new BotSim(100020000, new Point(-60, 215), new Point(-60, 215), SKILLS)) {
             s.kit(4000, 1500, 100, 100);
-            BotFarm.follow = true; // he farms by default; copying the owner's walk is what "follow me" asks for
+            s.self.circuit.follow = true; // he farms by default; copying the owner's walk is what "follow me" asks for
             BotNav nav = BotNav.of(s.map);
             List<BotNav.Plat> legs = new ArrayList<>(nav.near(nav.platformAt(s.owner.getPosition()), s.owner.getPosition(), 4));
             BotProbe p = lastProbe = new BotProbe(s);
@@ -380,7 +380,7 @@ class BotEval {
             boolean[] bought = {false};
             s.run(RESTOCK_DONE_S_MAX * 1000L, () -> {
                 p.tick();
-                if (began[0] < 0 && BotShop.running()) {
+                if (began[0] < 0 && s.self.shopper.running()) {
                     began[0] = p.seconds();
                 }
                 bought[0] = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP) > hp0;

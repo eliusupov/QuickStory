@@ -52,32 +52,36 @@ public final class BotBrain {
 
     private static final int CHAT_LINES = 10;
     private static final int NOTES_MAX_CHARS = 8000; // about 2k tokens
-    private static final AtomicReference<Message> pending = new AtomicReference<>();
-    private static List<Integer> labels = List.of(); // platform ids behind P1, P2, ... of the last prompt
-    private static Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
+    private final AtomicReference<Message> pending = new AtomicReference<>();
+    private final Bot self;
+    List<Integer> labels = List.of(); // platform ids behind P1, P2, ... of the last prompt
+    Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
+    Character speaker; // who he answers; only touched on the bot-brain thread
+    final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
 
-    /** The kind of chat the owner spoke in; the bot answers in the same one. */
+    /** The kind of chat spoken in; the bot answers in the same one. */
     public enum Chat { MAP, PARTY, BUDDY, GUILD, WHISPER }
 
-    private record Message(String text, Chat via) {
+    private record Message(String text, Chat via, Character speaker) {
     }
-    private static final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
 
     /** arg: map id / item name or id / note / spoken text; say: what the bot answers. */
     record Action(String action, String arg, int qty, String say) {
     }
 
-    private BotBrain() {
+    BotBrain(Bot self) {
+        this.self = self;
     }
 
-    public static void onOwnerChat(String text, Chat chat) {
-        pending.set(new Message(text, chat)); // a message still waiting while the LLM is busy is replaced by the newer one
+    void onChat(Character from, String text, Chat chat) {
+        pending.set(new Message(text, chat, from)); // a message still waiting while the LLM is busy is replaced by the newer one
         POOL.execute(() -> {
             Message latest = pending.getAndSet(null);
             if (latest == null) {
                 return;
             }
             via = latest.via();
+            speaker = latest.speaker();
             try {
                 handle(latest.text());
             } catch (Exception e) {
@@ -86,14 +90,14 @@ public final class BotBrain {
         });
     }
 
-    private static void handle(String text) throws Exception {
-        Character bot = Bot.bot();
+    void handle(String text) throws Exception {
+        Character bot = self.bot();
         if (bot == null) {
             return;
         }
         String content;
         try {
-            content = askValid(prompt(bot), text);
+            content = askValid(prompt(bot), text, bot, labels);
         } catch (Exception e) {
             log.info("[bot] chat: brain offline: {}", e.toString());
             reply("Brain offline.");
@@ -116,36 +120,39 @@ public final class BotBrain {
         }
         switch (a.action()) {
             case "follow" -> {
-                Bot.farmSpot = null;
-                Bot.stay = false;
-                BotFarm.follow = true;
-                Bot.onMapChange(Bot.owner()); // warps him to the owner, then he copies moves again
+                self.farmSpot = null;
+                self.stay = false;
+                self.circuit.follow = true;
+                if (speaker != null) {
+                    self.leader = speaker;
+                    self.followMapChange(speaker); // warps him to the leader, then he copies moves again
+                }
             }
             case "stay" -> {
-                Bot.farmSpot = null;
-                Bot.stay = true;
+                self.farmSpot = null;
+                self.stay = true;
             }
             case "farm_here" -> {
-                Bot.stay = false;
-                BotFarm.follow = false;
-                Bot.farmSpot = new java.awt.Point(bot.getPosition());
+                self.stay = false;
+                self.circuit.follow = false;
+                self.farmSpot = new java.awt.Point(bot.getPosition());
             }
             case "farm_map" -> {
-                Bot.stay = false;
-                Bot.farmSpot = null;
-                BotFarm.follow = false;
+                self.stay = false;
+                self.farmSpot = null;
+                self.circuit.follow = false;
             }
             case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
                 synchronized (Bot.class) {
                     bot.changeMap(Integer.parseInt(a.arg().trim())); // askValid made it an id
-                    if (Bot.farmSpot != null) {
-                        Bot.farmSpot = new java.awt.Point(bot.getPosition());
+                    if (self.farmSpot != null) {
+                        self.farmSpot = new java.awt.Point(bot.getPosition());
                     }
                 }
             }
             case "give_item" -> say = give(bot, a);
-            case "restock" -> BotShop.restock(bot);
+            case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
                 Path f = notes(bot);
                 Files.createDirectories(f.getParent());
@@ -164,7 +171,7 @@ public final class BotBrain {
     }
 
     /** Walks to a platform (a Pn label or a direction) and farms it. */
-    private static String goTo(Character bot, Action a, String say) {
+    String goTo(Character bot, Action a, String say) {
         BotNav nav = BotNav.of(bot.getMap());
         Point pos = bot.getPosition();
         int here = nav == null ? -1 : nav.platformAt(pos);
@@ -187,9 +194,9 @@ public final class BotBrain {
         if (to == null) {
             return "cant get there from here (no route to " + a.arg().trim() + ")";
         }
-        Bot.stay = false;
-        Bot.farmSpot = null; // a one-off move: after it he goes on round the map
-        BotFarm.goTo(bot.getMapId(), to.id());
+        self.stay = false;
+        self.farmSpot = null; // a one-off move: after it he goes on round the map
+        self.circuit.goTo(bot.getMapId(), to.id());
         return say;
     }
 
@@ -205,9 +212,8 @@ public final class BotBrain {
         return best.id() == here ? null : best;
     }
 
-    private static String give(Character bot, Action a) {
-        Character owner = Bot.owner();
-        if (owner == null || owner.getMap() != bot.getMap()) {
+    private String give(Character bot, Action a) {
+        if (speaker == null || speaker.getMap() != bot.getMap()) {
             return "I am not on your map.";
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
@@ -225,33 +231,33 @@ public final class BotBrain {
         return "I do not have " + a.arg() + ".";
     }
 
-    private static void remember(String line) {
+    private void remember(String line) {
         chat.add(line);
         while (chat.size() > CHAT_LINES) {
             chat.poll();
         }
     }
 
-    private static void reply(String text) {
+    private void reply(String text) {
         if (text == null || text.isBlank()) {
             return;
         }
         remember("me: " + text);
-        Character owner = Bot.owner();
-        Character bot = Bot.bot();
-        if (owner == null || bot == null) {
+        Character to = speaker;
+        Character bot = self.bot();
+        if (to == null || bot == null) {
             return;
         }
         switch (via) {
             case MAP -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), text, false, 0));
             case PARTY -> {
-                if (owner.getParty() != null) {
-                    owner.getWorldServer().partyChat(owner.getParty(), text, bot.getName());
+                if (to.getParty() != null) {
+                    to.getWorldServer().partyChat(to.getParty(), text, bot.getName());
                 }
             }
-            case BUDDY -> owner.getWorldServer().buddyChat(new int[]{owner.getId()}, bot.getId(), bot.getName(), text);
-            case GUILD -> Server.getInstance().guildChat(owner.getGuildId(), bot.getName(), bot.getId(), text);
-            case WHISPER -> owner.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
+            case BUDDY -> to.getWorldServer().buddyChat(new int[]{to.getId()}, bot.getId(), bot.getName(), text);
+            case GUILD -> Server.getInstance().guildChat(to.getGuildId(), bot.getName(), bot.getId(), text);
+            case WHISPER -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
         }
     }
 
@@ -259,7 +265,7 @@ public final class BotBrain {
         return Path.of("bots", bot.getName() + ".md");
     }
 
-    private static String prompt(Character bot) throws Exception {
+    private String prompt(Character bot) throws Exception {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
         for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.EQUIP)) {
@@ -273,10 +279,10 @@ public final class BotBrain {
         }
         Path f = notes(bot);
         return system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world(bot), inv.toString(),
-                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)");
+                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)", chat);
     }
 
-    static String system(String who, String world, String inv, String notes) {
+    static String system(String who, String world, String inv, String notes, Deque<String> chat) {
         return "You are " + who + ", a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
                 + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. Never say boss, sir, master, chief, ack, understood, on it or roger, never narrate what you are doing, "
                 + "no assistant or servant phrasing, no emoji. Mention a concrete detail (HP, potions, mobs, map) only when asked, never recite stats, answer what he actually asked, and if you stand still do not say you are farming. Vary your wording. Never mention being an AI or bot. "
@@ -313,10 +319,10 @@ public final class BotBrain {
                 + "Notes the owner taught you:\n" + notes;
     }
 
-    /** Position, owner, mode, potions and the platforms around him, compact; sets `labels`. */
-    private static String world(Character bot) {
+    /** Position, leader, mode, potions and the platforms around him, compact; sets `labels`. */
+    String world(Character bot) {
         Point pos = bot.getPosition();
-        Character owner = Bot.owner();
+        Character owner = self.leader();
         BotNav nav = BotNav.of(bot.getMap());
         int here = nav == null ? -1 : nav.platformAt(pos);
         boolean together = owner != null && owner.getMap() == bot.getMap();
@@ -338,8 +344,10 @@ public final class BotBrain {
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
                 + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
-                + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "camping one spot" : BotFarm.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
-        if (!together) {
+                + (self.stay ? "standing still" : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
+        if (owner == null) {
+            b.append("Nobody is leading you.\n");
+        } else if (!together) {
             b.append("Owner is on another map.\n");
         } else {
             Point o = owner.getPosition();
@@ -358,7 +366,7 @@ public final class BotBrain {
     }
 
     /** The 8B model sometimes answers blank or off-list: one retry before giving up. */
-    static String askValid(String system, String user) throws Exception {
+    static String askValid(String system, String user, Character bot, List<Integer> labels) throws Exception {
         String content = ask(system, user);
         if (parse(content) == null) {
             String again = ask(system, user);
@@ -368,7 +376,6 @@ public final class BotBrain {
         }
         Action a = parse(content);
         if (a != null && a.action().equals("go_to_map")) {
-            Character bot = Bot.bot();
             String named = a.arg().trim();
             int id = named.matches("\\d{1,9}") && user.contains(named) ? Integer.parseInt(named) : mapNamed(user, bot == null ? 0 : bot.getMapId());
             if (id < 0 && user.matches("(?is).*\\b(all|whole|entire|every)\\b.*")) { // "use all the map" is not a map
@@ -388,7 +395,7 @@ public final class BotBrain {
             return forced("say", "", a.say()); // an acknowledgement changes nothing
         }
         if (a != null && !a.action().equals("say") && user.matches("(?is).*\\b(busiest|most (mobs|monsters)|most crowded)\\b.*")) {
-            int best = busiest();
+            int best = busiest(bot, labels);
             if (best > 0) {
                 return forced("go_platform", "P" + best, a.say());
             }
@@ -401,8 +408,7 @@ public final class BotBrain {
     }
 
     /** Number (P1 = 1) of the listed platform other than his own with the most live mobs, 0 when none has any. */
-    private static int busiest() {
-        Character bot = Bot.bot();
+    private static int busiest(Character bot, List<Integer> labels) {
         BotNav nav = bot == null ? null : BotNav.of(bot.getMap());
         int best = 0;
         long most = 0;

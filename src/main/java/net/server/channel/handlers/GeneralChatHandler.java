@@ -64,9 +64,7 @@ public final class GeneralChatHandler extends AbstractPacketHandler {
             if (!chr.isHidden()) {
                 chr.getMap().broadcastMessage(PacketCreator.getChatText(chr.getId(), s, chr.getWhiteChat(), show));
                 ChatLogger.log(c, "General", s);
-                if (Bot.isOwner(chr) && Bot.bot() != null && Bot.bot().getMap() == chr.getMap()) {
-                    BotBrain.onOwnerChat(s, BotBrain.Chat.MAP);
-                }
+                Bot.onChat(chr, s, BotBrain.Chat.MAP, null);
             } else {
                 chr.getMap().broadcastGMMessage(PacketCreator.getChatText(chr.getId(), s, chr.getWhiteChat(), show));
                 ChatLogger.log(c, "GM General", s);

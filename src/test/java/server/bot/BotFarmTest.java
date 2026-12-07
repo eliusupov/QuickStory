@@ -1,6 +1,5 @@
 package server.bot;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import provider.Data;
@@ -24,10 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotFarmTest {
     private static final int[] MAPS = {100020000, 101010100, 102010000};
 
-    @AfterEach
-    void clean() {
-        BotFarm.reset();
-    }
+    private BotFarm farm = new BotFarm();
 
     /** Spawn points of a map's Map.wz `life` entries (type m), as MapleMap.getMonsterSpawnPoints reports them. */
     static List<Point> spawns(int id) {
@@ -88,30 +84,30 @@ class BotFarmTest {
         List<Integer> c = BotFarm.circuits(nav, m).get(0);
         int a = c.get(0);
         int b = c.get(1);
-        assertEquals(a, BotFarm.dest(nav, m, a, Set.of(a), 0), "starts on the platform with mobs");
-        assertNull(BotFarm.travel());
-        assertEquals(a, BotFarm.dest(nav, m, a, Set.of(a), 5000), "mobs there: stays");
-        int next = BotFarm.dest(nav, m, a, Set.of(a, c.get(2)), 5000 + BotFarm.IDLE_MS + 1);
+        assertEquals(a, farm.dest(nav, m, a, Set.of(a), 0), "starts on the platform with mobs");
+        assertNull(farm.travel());
+        assertEquals(a, farm.dest(nav, m, a, Set.of(a), 5000), "mobs there: stays");
+        int next = farm.dest(nav, m, a, Set.of(a, c.get(2)), 5000 + BotFarm.IDLE_MS + 1);
         assertEquals(a, next, "still mobs here: stays");
-        BotFarm.reset();
-        BotFarm.dest(nav, m, a, Set.of(a), 0);
+        farm = new BotFarm();
+        farm.dest(nav, m, a, Set.of(a), 0);
         long t = 1;
         int d = a;
         for (; t < 10_000 && d == a; t += 100) { // cleared: leaves within the rare idle (IDLE_MS), toward a platform with mobs
-            d = BotFarm.dest(nav, m, a, Set.of(b), t);
+            d = farm.dest(nav, m, a, Set.of(b), t);
         }
         assertEquals(b, d, "heads for the platform that has mobs");
         assertTrue(t <= BotFarm.IDLE_MS + 300, "left after " + t + " ms");
-        assertNotNull(BotFarm.travel());
-        BotFarm.reset();
-        BotFarm.dwellMs = 10_000;
-        BotFarm.dest(nav, m, a, Set.of(a, b), 0);
-        assertTrue(BotFarm.dest(nav, m, a, Set.of(a, b), 10_001) != a, "dwell cap with mobs still respawning");
-        BotFarm.reset(); // no mobs anywhere: keeps walking the whole circuit
+        assertNotNull(farm.travel());
+        farm = new BotFarm();
+        farm.dwellMs = 10_000;
+        farm.dest(nav, m, a, Set.of(a, b), 0);
+        assertTrue(farm.dest(nav, m, a, Set.of(a, b), 10_001) != a, "dwell cap with mobs still respawning");
+        farm = new BotFarm(); // no mobs anywhere: keeps walking the whole circuit
         Set<Integer> seen = new HashSet<>();
         int here = a;
         for (int i = 0; i < 20 * c.size(); i++) {
-            here = BotFarm.dest(nav, m, here, Set.of(), 1000L * (i + 1));
+            here = farm.dest(nav, m, here, Set.of(), 1000L * (i + 1));
             seen.add(here);
         }
         assertTrue(seen.containsAll(c), "visited " + seen + " of " + c);
