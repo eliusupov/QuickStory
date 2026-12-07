@@ -151,7 +151,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
     }
 
     // TODO: add position
-    public record AttackTarget(short delay, List<Integer> damageLines) {}
+    public record AttackTarget(short delay, List<Integer> damageLines, int hitAction) {}
 
     protected void applyAttack(AttackInfo attack, final Character player, int attackCount) {
         final MapleMap map = player.getMap();
@@ -817,7 +817,8 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
         }
         for (int i = 0; i < ret.numAttacked; i++) {
             int oid = p.readInt();
-            p.skip(4);
+            int hitAction = p.readByte();
+            p.skip(3);
             Point curPos = p.readPos();
             Point nextPos = p.readPos();
             short delay = p.readShort();
@@ -954,7 +955,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
             if (ret.skill != Corsair.RAPID_FIRE || ret.skill != Aran.HIDDEN_FULL_DOUBLE || ret.skill != Aran.HIDDEN_FULL_TRIPLE || ret.skill != Aran.HIDDEN_OVER_DOUBLE || ret.skill != Aran.HIDDEN_OVER_TRIPLE) {
                 p.skip(4);
             }
-            ret.targets.put(oid, new AttackTarget(delay, damageLines));
+            ret.targets.put(oid, new AttackTarget(delay, damageLines, hitAction));
         }
         if (ret.skill == NightWalker.POISON_BOMB) { // Poison Bomb
             p.skip(4);
@@ -1020,9 +1021,11 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
         p.skip(6);
 
         Map<Integer, List<Integer>> targetDamage = new HashMap<>();
+        Map<Integer, Integer> hitActions = new HashMap<>();
         for (int i = 0; i < attackInfo.numAttacked; i++) {
             int mobOid = p.readInt();
-            p.skip(4);
+            hitActions.put(mobOid, (int) p.readByte());
+            p.skip(3);
             Point curPos = p.readPos();
             Point nextPos = p.readPos();
             int damageLines = p.readByte();
@@ -1050,7 +1053,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
         attackInfo.attackDelay = attackDelay;
 
         Map<Integer, AttackTarget> targets = new HashMap<>();
-        targetDamage.forEach((id, damage) -> targets.put(id, new AttackTarget(attackDelay, damage)));
+        targetDamage.forEach((id, damage) -> targets.put(id, new AttackTarget(attackDelay, damage, hitActions.get(id))));
         attackInfo.targets = targets;
         return attackInfo;
     }

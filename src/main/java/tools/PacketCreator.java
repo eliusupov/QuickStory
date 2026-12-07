@@ -2518,7 +2518,7 @@ public class PacketCreator {
             AttackTarget value = target.getValue();
             if (value != null) {
                 p.writeInt(target.getKey());
-                p.writeByte(0x0);
+                p.writeByte(value.hitAction());
                 if (skill == ChiefBandit.MESO_EXPLOSION) {
                     p.writeByte(value.damageLines().size());
                 }

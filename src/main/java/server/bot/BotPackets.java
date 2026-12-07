@@ -24,7 +24,7 @@ import java.util.List;
 /** The bodies (no opcode) a real v84 client sends for attacks and damage taken, laid out as the server's own parsers read them. */
 final class BotPackets {
     /** One mob in an attack: oid, where it stands, ms until its damage shows, one damage value per line (0 = miss). */
-    record Hit(int oid, Point pos, int delayMs, int[] damage) {
+    record Hit(int oid, Point pos, int delayMs, int[] damage, int hitAction, int foreAction) {
     }
 
     /** `option` is the client's flag byte (8 = Shadow Partner), `action` a BotTiming code. */
@@ -93,7 +93,9 @@ final class BotPackets {
         }
         for (Hit h : a.hits()) {
             o.writeInt(h.oid());
-            o.writeInt(0); // hitAction, foreAction, frame, stat index
+            o.writeByte(h.hitAction());
+            o.writeByte(h.foreAction());
+            o.writeShort(0); // animation frame, stat index: the server ignores both
             o.writePos(h.pos());
             o.writePos(h.pos());
             o.writeShort(h.delayMs());

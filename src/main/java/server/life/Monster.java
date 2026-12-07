@@ -1991,6 +1991,14 @@ public class Monster extends AbstractLoadedLife {
      * player controller.
      */
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
+        if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
+            // a bot has no client to run mob AI or take knockback; its damage still keeps the owner's aggro
+            if (getController() != null) {
+                setControllerHasAggro(true);
+                aggroUpdatePuppetVisibility();
+            }
+            return;
+        }
         if (aggroUpdateLock.tryLock()) {
             try {
                 Character prevController = getController();

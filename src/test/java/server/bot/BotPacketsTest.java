@@ -95,6 +95,7 @@ class BotPacketsTest {
             AbstractDealDamageHandler.AttackTarget t = r.targets.get(h.oid());
             assertEquals((short) h.delayMs(), t.delay());
             assertEquals(java.util.Arrays.stream(h.damage()).boxed().toList(), t.damageLines());
+            assertEquals((byte) h.hitAction(), (byte) t.hitAction());
         }
         if (kind == 1) {
             assertEquals(a.left() ? (byte) 0x80 : 0, (byte) r.rangedirection);
@@ -102,8 +103,8 @@ class BotPacketsTest {
     }
 
     private static List<BotPackets.Hit> hits() {
-        return List.of(new BotPackets.Hit(1001, new Point(100, 50), 540, new int[]{1200, 0, 1534}),
-                new BotPackets.Hit(1002, new Point(-300, 50), 600, new int[]{99, 100, 101}));
+        return List.of(new BotPackets.Hit(1001, new Point(100, 50), 540, new int[]{1200, 0, 1534}, 6, 0x85),
+                new BotPackets.Hit(1002, new Point(-300, 50), 600, new int[]{99, 100, 101}, 0xFF, 0x02));
     }
 
     @Test

@@ -119,6 +119,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | CANCEL_BUFF | cancelling a buff | none | n/a for Fighter |
 | FACE_EXPRESSION | emotes | none | missing, cosmetic |
 | MOVE_LIFE / AUTO_AGGRO | client runs mob AI | none; `Monster` never picks a bot as controller | by design |
+| per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction, the server forwards the real hitAction in the broadcast; `Monster.aggroSwitchController` never gives a mob to a bot (the old frozen-mob bug) | bytes done; knockback of bot-hit mobs missing: only a controller client can do it and a bot has none (needs server-side mob physics) |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
 | alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
 | debuffs | server applies | `BotGate`, darkness in `Bot.lineChance` | done |

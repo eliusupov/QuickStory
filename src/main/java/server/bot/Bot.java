@@ -866,7 +866,10 @@ public final class Bot {
             for (int i = 0; i < lines; i++) {
                 damage[i] = rng().nextDouble() < lineChance(bot.hasDisease(Disease.DARKNESS), chance) ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * rng().nextDouble())) : 0;
             }
-            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage));
+            int n = mob.getStats().hitAnimations();
+            int st = mob.getStance();
+            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage,
+                    n <= 0 ? 0xFF : 6 + rng().nextInt(n), (st & 1) << 7 | st >> 1 & 0x7f));
         }
         int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
         MELEE_ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
