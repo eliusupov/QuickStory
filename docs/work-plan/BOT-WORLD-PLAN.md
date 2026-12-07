@@ -24,6 +24,14 @@ minimum work and tests; no scale hardening).
 - Bots are normal players (gm 0): shown in `@online` and rankings; trading with the gm 2 humans is allowed for them.
 - Anyone who asks can instruct a bot (follow, farm here, go to a map).
 - First target: 5 bots (a full party), all classes feeling right; world population later.
+- Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
+- Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
+- Goal of every bot: number go up (more damage, better gear). Mesos go into the character by a fixed priority: potions, ammo, gear, scrolls, mastery books.
+- Gear: scroll like players, including white scrolls and chaos scrolls, gambling by type and wealth. Endgame gear comes from the Inkwell shop and has to be scrolled up.
+- Prices: haggle inside a range fixed in code. Anything a shop sells (scroll shop / Inkwell) is priced under the shop price, also in a bot's Free Market shop, where prices vary. Items no shop sells can cost more, never absurd: by rarity and by how far above average the item is in the stats that matter for its class (e.g. claw: attack first, LUK second, the rest ignored).
+- Selling: when asked (offers what fits the asker's class and level) and through player shops bots open in the Free Market with spare scrolls, equips and useful items.
+- Social: occasionally friendly; never imposing. A bot that comes to a real player's map does not attack there unless the player wants it, and never kill-steals. The player can tell it to go away or party with it.
+- World: bots near the real players' area plus a steady crowd in the main towns and the Free Market, with logins and logouts.
 
 ## Phases
 
