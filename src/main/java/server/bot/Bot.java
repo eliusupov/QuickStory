@@ -6,7 +6,6 @@ import client.Disease;
 import client.Skill;
 import client.inventory.Equip;
 import client.inventory.Inventory;
-import client.inventory.WeaponType;
 import client.inventory.manipulator.InventoryManipulator;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -27,7 +26,6 @@ import net.server.world.Party;
 import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
-import server.ItemInformationProvider;
 import server.StatEffect;
 import server.TimerManager;
 import server.life.Monster;
@@ -89,7 +87,6 @@ public final class Bot {
     private static final int FOLLOW_DIST = 60;
     private static final double HOP_CHANCE = 0.12; // share of approaches closed with a jump and an air swing
     private static final int HOP_MIN_PX = 160; // only worth a jump when the mob is this far away
-    private static final int DAMAGE_CAP = 199_999; // the client's display cap
     private static final int REACT_MIN_MS = 150; // human reaction time before the first swing at a new target
     private static final int REACT_SPREAD_MS = 150;
     private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
@@ -138,6 +135,8 @@ public final class Bot {
     private static int lastPlatform;
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private static long invincibleUntil;
+    private static int hazardX, hazardY;
+    private static int keyMap;
     private static long deadAt;
     private static long regenAt;
     private static long hpRegenMs;
@@ -189,6 +188,7 @@ public final class Bot {
             wserv.addPlayer(bot);
             bot.setEnteredChannelWorld();
             bot.changeMap(chr.getMap(), chr.getPosition());
+            keyMap = bot.getMapId();
             bot.setMapTransitionComplete();
             bot.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
             bot.diseaseExpireTask();
@@ -411,13 +411,15 @@ public final class Bot {
         if (body == null) {
             return;
         }
-        int fallMs = body.phys.takeFallMs();
+        int fallMs = body.phys.takeFallMs(), prevX = hazardX, prevY = hazardY;
+        hazardX = body.phys.xi();
+        hazardY = body.phys.yi();
         if (!vulnerable(now, invincibleUntil)) {
             return;
         }
         BotHazard.Hit h = BotHazard.fallFree(map.getId()) ? null : BotHazard.fall(fallMs, body.phys.facingRight());
         if (h == null) {
-            h = BotHazard.trap(BotHazard.obstacles(map.getId()), body.phys.xi(), body.phys.yi(), bot.getHp(), now, rng());
+            h = BotHazard.trap(BotHazard.obstacles(map.getId()), hazardX, hazardY, prevX, prevY, bot.getHp(), now, rng());
         }
         if (h == null) {
             return;
@@ -845,14 +847,10 @@ public final class Bot {
         StatEffect fx = sw.fx();
         int lines = fx == null ? 1 : Math.max(1, fx.getAttackCount());
         int pct = fx == null ? 100 : fx.getDamage();
-        int max = bot.calculateMaxBaseDamage(bot.getTotalWatk());
         Item w = weapon();
         int wid = w == null ? 0 : w.getItemId();
-        WeaponType type = w == null ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(wid);
-        int[] mastery = BotFight.masterySkill(bot, wid);
-        int low = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex(), BotFight.mastery(mastery[0]));
-        int acc = BotFight.accuracy(bot, mastery[1]);
         int speed = attackSpeed(w);
+        BotFight.Attacker att = BotFight.attacker(bot, wid, speed, 0, 0);
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, rng().nextDouble());
         if (mv.code() < 0) {
             note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
@@ -861,23 +859,22 @@ public final class Bot {
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
             int gap = mob.getLevel() - bot.getLevel();
-            double chance = BotFight.hitChance(acc, BotFight.mob(mob.getId())[0], gap);
+            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], gap);
             int pdd = mob.getStats().getPDDamage();
-            double lo = BotFight.afterDefense(low * pct / 100.0, gap, pdd, 0.6);
-            double hi = Math.max(lo, BotFight.afterDefense(max * pct / 100.0, gap, pdd, 0.5));
+            double mult = BotFight.mult(wid, mv.code(), att.mult());
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = rng().nextDouble() < lineChance(bot.hasDisease(Disease.DARKNESS), chance) ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * rng().nextDouble())) : 0;
+                damage[i] = rng().nextDouble() < lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+                        ? BotFight.damage(att, mult, gap, pdd, pct, rng().nextInt(BotFight.ROLL), rng().nextInt(BotFight.ROLL)) : 0;
             }
             int n = mob.getStats().hitAnimations();
-            int st = mob.getStance();
-            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage,
-                    n <= 0 ? 0xFF : 6 + rng().nextInt(n), (st & 1) << 7 | st >> 1 & 0x7f));
+            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage, n <= 0 ? 0xFF : 6 + rng().nextInt(n),
+                    BotPackets.foreAction(mob.getStance(), mob.getStats().getFixedStance() != 0), 0, 0));
         }
         int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
         List<Monster> led = sw.mobs().stream().filter(BotMobs::drives).toList(); // a hit that hands him the lead moves nothing yet: his client is not the controller
         MELEE_ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
-                new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
+                new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, fieldKey(), hits))), bot.getClient());
         long now = BotClock.now();
         for (BotPackets.Hit h : hits) {
             Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
@@ -888,6 +885,14 @@ public final class Bot {
         swingUntil = now + mv.totalMs();
         planSeed = rng().nextLong();
         log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
+    }
+
+    /** First byte of every attack: 1 until his first map change after login, 0 after (v84 client truth log: 150 of 429 attacks 1, the rest 0, flipping at CHANGE_MAP). */
+    private static int fieldKey() {
+        if (bot.getMapId() != keyMap) {
+            keyMap = -1;
+        }
+        return keyMap < 0 ? 0 : 1;
     }
 
     /** A new attack waits for the previous swing's animation, whatever code path asks for it. */

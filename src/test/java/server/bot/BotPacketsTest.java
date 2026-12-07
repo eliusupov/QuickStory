@@ -103,35 +103,58 @@ class BotPacketsTest {
     }
 
     private static List<BotPackets.Hit> hits() {
-        return List.of(new BotPackets.Hit(1001, new Point(100, 50), 540, new int[]{1200, 0, 1534}, 6, 0x85),
-                new BotPackets.Hit(1002, new Point(-300, 50), 600, new int[]{99, 100, 101}, 0xFF, 0x02));
+        return List.of(new BotPackets.Hit(1001, new Point(100, 50), 540, new int[]{1200, 0, 1534}, 6, 0x85, 0, 0),
+                new BotPackets.Hit(1002, new Point(-300, 50), 600, new int[]{99, 100, 101}, 0xFF, 0x02, 0, 0));
     }
 
     @Test
     void closeRangeBasicAndSkillLeftAndRight() {
-        check(new BotPackets.Attack(0, 0, 0, 5, false, 4, hits()), 0, 0);
-        check(new BotPackets.Attack(0, 0, 0, 16, true, 2, hits()), 0, 0);
-        check(new BotPackets.Attack(1001005, 0, 8, 73, true, 9, hits()), 0, 20);
-        check(new BotPackets.Attack(0, 0, 0, 5, true, 4, List.of()), 0, 0);
+        check(new BotPackets.Attack(0, 0, 0, 5, false, 4, 1, hits()), 0, 0);
+        check(new BotPackets.Attack(0, 0, 0, 16, true, 2, 1, hits()), 0, 0);
+        check(new BotPackets.Attack(1001005, 0, 8, 73, true, 9, 1, hits()), 0, 20);
+        check(new BotPackets.Attack(0, 0, 0, 5, true, 4, 1, List.of()), 0, 0);
+    }
+
+    /** The real client's ranged head (client-truth.log, 429 packets): key, four 0xFFFFFFFF, count|lines, skill, two random ints, 1C 18. */
+    @Test
+    void headMatchesTheRealClient() {
+        byte[] b = BotPackets.ranged(new BotPackets.Attack(0, 0, 0, 22, false, 5, 0, List.of(new BotPackets.Hit(1, new Point(), 0, new int[]{5}, 6, 1, 0, 0)))).getBytes();
+        assertEquals(0, b[0]);
+        for (int i : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17}) {
+            assertEquals(-1, b[i], "dr byte " + i);
+        }
+        assertEquals(0x11, b[9]);
+        assertEquals(0x1C, b[30]);
+        assertEquals(0x18, b[31]);
+        assertEquals(1, BotPackets.ranged(new BotPackets.Attack(0, 0, 0, 22, false, 5, 1, List.of())).getBytes()[0]);
+    }
+
+    @Test
+    void foreActionMapsTheMoveActionTheWayTheClientDoes() {
+        assertEquals(1, BotPackets.foreAction(4, false)); // stand (raw 2 << 1), facing right
+        assertEquals(0x80 | 2, BotPackets.foreAction(7, false)); // move, facing left
+        assertEquals(3, BotPackets.foreAction(12, false));
+        assertEquals(1, BotPackets.foreAction(24, false)); // an attack action falls to 1
+        assertEquals(0x80 | 38, BotPackets.foreAction(32, true)); // noFlip forces the facing bit
     }
 
     @Test
     void closeRangeChargeSkillCarriesCharge() {
-        BotPackets.Attack a = new BotPackets.Attack(Brawler.CORKSCREW_BLOW, 777, 0, 5, false, 4, hits());
+        BotPackets.Attack a = new BotPackets.Attack(Brawler.CORKSCREW_BLOW, 777, 0, 5, false, 4, 1, hits());
         assertEquals(777, roundTrip(a, 0, 10).charge);
     }
 
     @Test
     void rangedBasicSkillAndKeyDownFamily() {
-        check(new BotPackets.Attack(0, 0, 0, 22, false, 5, hits()), 1, 0);
-        check(new BotPackets.Attack(3001004, 0, 8, 22, true, 5, hits()), 1, 5);
-        check(new BotPackets.Attack(Bowmaster.HURRICANE, 600, 0, 22, true, 5, hits()), 1, 10);
+        check(new BotPackets.Attack(0, 0, 0, 22, false, 5, 1, hits()), 1, 0);
+        check(new BotPackets.Attack(3001004, 0, 8, 22, true, 5, 1, hits()), 1, 5);
+        check(new BotPackets.Attack(Bowmaster.HURRICANE, 600, 0, 22, true, 5, 1, hits()), 1, 10);
     }
 
     @Test
     void magicBasicSkillAndCharge() {
-        check(new BotPackets.Attack(2001004, 0, 0, 48, false, 4, hits()), 2, 10);
-        BotPackets.Attack a = new BotPackets.Attack(Evan.FIRE_BREATH, 1500, 0, 48, true, 4, hits());
+        check(new BotPackets.Attack(2001004, 0, 0, 48, false, 4, 1, hits()), 2, 10);
+        BotPackets.Attack a = new BotPackets.Attack(Evan.FIRE_BREATH, 1500, 0, 48, true, 4, 1, hits());
         check(a, 2, 10);
         assertEquals(1500, roundTrip(a, 2, 10).charge);
     }

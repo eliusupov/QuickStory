@@ -75,16 +75,61 @@ final class BotFight {
     /** Behavior, not a game formula: chance per decision that he picks another affordable attack instead of the best. */
     static final double HUMAN_CHANCE = 0.10;
 
-    /** What he swings with: top / lowest hit, accuracy, level, weapon, swing speed, mesos per MP / HP point of his potions. */
-    record Attacker(int max, int low, int acc, int level, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
+    /** What he swings with: main / secondary stat, weapon multiplier, attack, mastery step, accuracy, level, weapon, swing speed, mesos per MP / HP point of his potions. */
+    record Attacker(int main, int sec, double mult, int watk, int step, int acc, int level, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
     }
 
     static Attacker attacker(Character c, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
         WeaponType type = weaponId == 0 ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(weaponId);
-        int max = c.calculateMaxBaseDamage(c.getTotalWatk());
+        boolean dex = type == WeaponType.BOW || type == WeaponType.CROSSBOW || type == WeaponType.GUN;
         int[] m = masterySkill(c, weaponId);
-        return new Attacker(max, minDamage(max, type.getMaxDamageMultiplier(), c.getTotalStr(), c.getTotalDex(), mastery(m[0])),
-                accuracy(c, m[1]), c.getLevel(), weaponId, speed, mesoPerMp, mesoPerHp);
+        return new Attacker(dex ? c.getTotalDex() : c.getTotalStr(), dex ? c.getTotalStr() : c.getTotalDex(), type.getMaxDamageMultiplier(),
+                c.getTotalWatk(), m[0], accuracy(c, m[1]), c.getLevel(), weaponId, speed, mesoPerMp, mesoPerHp);
+    }
+
+    /**
+     * Weapon multiplier per swing, v84 client (PDamage 0x7b2a06, jump table 0x7b52a6, run in Unicorn per weapon type and action): 1H axe / BW / wand / staff
+     * 4.4 swing, 3.2 stab; 2H axe / BW 4.8 / 3.4; spear 3.0 / 5.0; polearm 5.0 / 3.0; swords 4.0 and 4.6 either way. Action codes 5..15 swing, 16.. stab.
+     */
+    static double mult(int weaponId, int action, double dflt) {
+        boolean swing = action >= 5 && action <= 15;
+        return switch (weaponId / 10000) {
+            case 131, 132, 137, 138 -> swing ? 4.4 : 3.2;
+            case 141, 142 -> swing ? 4.8 : 3.4;
+            case 143 -> swing ? 3.0 : 5.0;
+            case 144 -> swing ? 5.0 : 3.0;
+            default -> dflt;
+        };
+    }
+
+    static final int ROLL = 10_000_000;
+
+    /**
+     * One line that hit, v84 client PDamage 0x7b2a06 (closed form equal to the real function on 400 random inputs, 0 mismatches): stat roll
+     * U(main x f, main) x mult + sec, f = (step x 5 + 10) x 0.009, x attack / 100; x (100 - gap) / 100 for a mob above his level; minus a separate
+     * roll U(0.5, 0.6) x PDD (PDD capped 1999); then x skill % (when above 0); clamped 1..199999. rs and rp are the client's rnd % 10^7.
+     */
+    static int damage(Attacker a, double mult, int gap, int pdd, int pct, int rs, int rp) {
+        double lo = a.main() * ((a.step() * 5 + 10) * 0.009);
+        double hi = a.main();
+        if (lo > hi) {
+            double t = lo;
+            lo = hi;
+            hi = t;
+        }
+        double u = lo == hi ? lo : lo + (hi - lo) * rs * 1e-7;
+        double d = (u * mult + a.sec()) * a.watk() * 0.01;
+        if (gap > 0) {
+            d = (100.0 - gap) * d * 0.01;
+        }
+        double p = Math.min(1999, Math.max(0, pdd));
+        double r0 = p * 0.5;
+        double r1 = p * 0.6;
+        d -= r0 == r1 ? r0 : r0 + (r1 - r0) * rp * 1e-7;
+        if (pct > 0) {
+            d = pct * 0.01 * d;
+        }
+        return (int) Math.min(199999, Math.max(1, d));
     }
 
     /** One way to swing: expected damage, its time, its cost in mesos, and the relative std dev of its damage roll. */
@@ -98,16 +143,17 @@ final class BotFight {
     static Cand cand(Attacker a, List<Monster> mobs, int skill, int pct, int lines, int mpCon, int hpCon) {
         double dmg = 0;
         double noise = 0;
+        BotTiming.Move mv = BotTiming.move(skill, a.weaponId(), a.level(), a.speed(), false, 0);
+        double mult = mult(a.weaponId(), mv.code(), a.mult());
         for (Monster m : mobs) {
             int gap = m.getLevel() - a.level();
             int pdd = m.getStats().getPDDamage();
-            double lo = afterDefense(a.low() * pct / 100.0, gap, pdd, 0.6);
-            double hi = Math.max(lo, afterDefense(a.max() * pct / 100.0, gap, pdd, 0.5));
+            double lo = damage(a, mult, gap, pdd, pct, 0, ROLL - 1);
+            double hi = damage(a, mult, gap, pdd, pct, ROLL - 1, 0);
             dmg += Math.min(hitChance(a.acc(), mob(m.getId())[0], gap) * (lo + hi) / 2 * lines, m.getHp());
             noise += (hi - lo) / (hi + lo) / Math.sqrt(3) / mobs.size(); // std dev of a uniform roll over its mean
         }
-        int ms = BotTiming.move(skill, a.weaponId(), a.level(), a.speed(), false, 0).totalMs();
-        return new Cand(dmg, Math.max(1, ms), mpCon * a.mesoPerMp() + hpCon * a.mesoPerHp(), noise);
+        return new Cand(dmg, Math.max(1, mv.totalMs()), mpCon * a.mesoPerMp() + hpCon * a.mesoPerHp(), noise);
     }
 
     /**
@@ -141,19 +187,14 @@ final class BotFight {
         return !others.isEmpty() && rnd.nextDouble() < human ? others.get(rnd.nextInt(others.size())) : pick;
     }
 
-    /** Mastery as a fraction: 10% base + 5% per Skill.wz "mastery" step (String.wz Sword Mastery: 15% at lv1 .. 60% at lv20). */
+    /** Lowest stat roll as a share of the top one: f = (Skill.wz "mastery" step x 5 + 10) x 0.009, v84 client PDamage 0x7b2a2b..0x7b2b72 (10% base, 5% per step, x 0.9). */
     static double mastery(int step) {
-        return 0.1 + 0.05 * step;
+        return (step * 5 + 10) * 0.009;
     }
 
-    /** Lowest hit for a given top hit: (main*mult*0.9*mastery + sec) / (main*mult + sec); same source as hitChance. */
+    /** Lowest hit for a given top hit before defense: (main x f x mult + sec) / (main x mult + sec). */
     static int minDamage(int max, double mult, int main, int sec, double mastery) {
-        return (int) (max * (0.9 * mastery * mult * main + sec) / (mult * main + sec));
-    }
-
-    /** Defense step, same source: top hit k = 0.5, lowest hit k = 0.6; D = attacker's level disadvantage (>= 0); never below 1. */
-    static double afterDefense(double dmg, int levelGap, int def, double k) {
-        return Math.max(1, dmg * (1 - 0.01 * Math.max(0, levelGap)) - def * k);
+        return (int) (max * (mastery * mult * main + sec) / (mult * main + sec));
     }
 
     /** Weapon-mastery skills (warrior line) by weapon item class; other classes join when they are built. */

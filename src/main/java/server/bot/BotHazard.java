@@ -15,12 +15,14 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What the client damages a player with besides mobs: falling and Map.wz obstacles. Both are sent as TAKE_DAMAGE with
- * damagefrom -3. Formulas: docs/work-plan/bot-client-formulas.md items 1 and 2 (v95 decompile, `CVecCtrlUser::OnAttachedObjectChanged`,
- * `CMapLoadable::GetCollideObstacleRect`, `CUserLocal::SetDamaged`).
+ * damagefrom -3. Fall: docs/work-plan/bot-client-formulas.md item 1; obstacles: v84 GetCollideObstacleRect 0x657f85, UpdateObstacleInfo 0x657ad9,
+ * MakeObstacle 0x651fa7, CUserLocal::Update 0x98314f, SetDamaged 0x99634d.
  */
 final class BotHazard {
     static final int INVINCIBLE_MS = 1500;
     private static final int KNOCK = 270, TRAP_KNOCK = 400;
+    // CVecCtrl body rect 0xb424f8 = (-22, -65, 22, 0) around the feet
+    private static final int BODY_HALF_WIDTH = 22, BODY_HEIGHT = 65;
     private static final int CLIENT_TICK_MS = 30;
     // client: S_NFREEFALLTICK = ftol(600000 / fallSpeed / 30), the same 600 px of terminal-speed fall; its tick is 30 ms, ours 8 ms (BotPhysics.TICK_MS)
     static final int FREE_FALL_TICKS = (int) (600000.0 / BotPhysics.FALL_PX_S / CLIENT_TICK_MS);
@@ -38,7 +40,7 @@ final class BotHazard {
     record Frame(int from, int to, int[] box) {
     }
 
-    record Obstacle(List<Frame> frames, int cycle, int damage, int forceHp, int skill, int level, int dir) {
+    record Obstacle(List<Frame> frames, int cycle, int damage, int forceHp, int skill, int level, int fx, int fy) {
         int[] box(long now) {
             long t = cycle <= 0 ? 0 : now % cycle;
             for (Frame f : frames) {
@@ -59,38 +61,44 @@ final class BotHazard {
         return new Hit(Math.max(1, 36 - 336 / (ticks - 18)), 0, facingRight ? KNOCK : -KNOCK, -KNOCK);
     }
 
-    /** The map's obstacles the player box (x, y = feet, 50 px tall) overlaps right now; the last one in the list wins, like the client. */
-    static Hit trap(List<Obstacle> obstacles, int x, int y, int hp, long now, Random rnd) {
+    /**
+     * v84 GetCollideObstacleRect 0x657f85 + CUserLocal::Update 0x98314f: the last obstacle in the list whose box overlaps the player rect
+     * (IntersectRect, strict) decides; it hurts only when its damage is above 0. px, py = the previous position (0x4b7be2), x, y = feet.
+     */
+    static Hit trap(List<Obstacle> obstacles, int x, int y, int px, int py, int hp, long now, Random rnd) {
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obstacle o = obstacles.get(i);
             int[] b = o.box(now);
-            if (b == null || x < b[0] || x > b[2] || y < b[1] || y - BotHit.BODY_HEIGHT > b[3]) {
+            if (b == null || x - BODY_HALF_WIDTH >= b[2] || x + BODY_HALF_WIDTH <= b[0] || y - BODY_HEIGHT >= b[3] || y <= b[1]) {
                 continue;
             }
             int dmg = o.damage();
             if (dmg > 10) {
                 dmg = dmg - dmg / 10 + rnd.nextInt(2 * (dmg / 10) + 1);
             }
+            if (dmg <= 0) {
+                return null;
+            }
+            int data = o.skill() != 0 && o.level() != 0 ? ((o.skill() & 0xff) << 8) | (o.level() & 0xff) : 0;
             if (o.forceHp() >= 0) {
                 dmg = hp > o.forceHp() ? hp - o.forceHp() : hp;
             }
-            if (dmg <= 0) {
-                continue;
+            if (o.fx() == 0 && o.fy() == 0) { // 0x983165: pushed along the last move, up unless falling
+                return new Hit(dmg, data, Integer.signum(x - px) * KNOCK, y - py > 0 ? 0 : -KNOCK);
             }
-            int data = o.skill() != 0 && o.level() != 0 ? (o.skill() << 8) | o.level() : 0;
-            // dir is a clock hour (Map.wz has 3, 6, 9, 12): angle = 90 - 30 * dir degrees; no dir: pushed away from the box centre
-            double vx, vy;
-            if (o.dir() >= 0) {
-                double a = Math.toRadians(90 - 30 * o.dir());
-                vx = Math.cos(a) * TRAP_KNOCK;
-                vy = -Math.sin(a) * TRAP_KNOCK;
-            } else {
-                vx = x < (b[0] + b[2]) / 2 ? -KNOCK : x > (b[0] + b[2]) / 2 ? KNOCK : 0;
-                vy = -KNOCK;
-            }
-            return new Hit(dmg, data, vx, vy);
+            return new Hit(dmg, data, o.fx(), o.fy());
         }
         return null;
+    }
+
+    /** UpdateObstacleInfo 0x657dd2: dir 0 = none; else the angle 90 - 30 * dir goes to cos / sin as RADIANS (no degree conversion in the client), x400, truncated; a flipped Obj negates x. */
+    static int[] force(int dir, boolean flip) {
+        if (dir == 0) {
+            return new int[]{0, 0};
+        }
+        double a = 90 - 30 * dir;
+        int fx = (int) (Math.cos(a) * TRAP_KNOCK);
+        return new int[]{flip ? -fx : fx, (int) (Math.sin(a) * -TRAP_KNOCK)};
     }
 
     /** Map.wz info/damageCheckFree = 1: no fall damage on this map. */
@@ -160,8 +168,9 @@ final class BotHazard {
             t = end;
         }
         if (!frames.isEmpty()) {
-            out.add(new Obstacle(frames, t, DataTool.getIntConvert("damage", node, 0), DataTool.getIntConvert("forceHP", node, -1),
-                    DataTool.getIntConvert("disease", node, 0), DataTool.getIntConvert("level", node, 0), DataTool.getIntConvert("dir", node, -1)));
+            int[] f = force(DataTool.getIntConvert("dir", node, 0), flip);
+            out.add(new Obstacle(frames, t, DataTool.getIntConvert("damage", node, 10), DataTool.getIntConvert("forceHP", node, -1),
+                    DataTool.getIntConvert("disease", node, 0), DataTool.getIntConvert("level", node, 0), f[0], f[1]));
         }
     }
 

@@ -128,7 +128,19 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
   - Hit probability (uniform x): `P = clamp((1.3p - EVA) / (0.6p), 0, 1)`. 0% at `ACC = EVA*(255+10gap)/130 = EVA*(1.96 + 0.0769*gap)`; 100% at `ACC = EVA*(255+10gap)/70 = EVA*(3.64 + 0.1429*gap)`. The community "1.84 + 0.07*gap" form is an approximation of this; use the exact form above.
 - Magic hit (0x7b6ee5, 0x7b5da8): `acc = 5*(INT/10 + LUK/10)`, `p = 100*acc/(255+10*gap)`, `x = get_rand(0.5p, 1.2p)`, miss iff `x < EVA`. (DIS)
 - Mob defense (DIS, 0x7b4a37..0x7b4acc): `D = clamp(mobPDD + buff, 0, 1999)`; `damage -= get_rand(0.5D, 0.6D)` (physical). Confirms the 0.5/0.6 split. Skipped for several skills (the compare chain at 0x7b4a03 lists them) and element modifiers (0x7b5444) are applied before.
-- NOT done: mastery / damage-range part of PDamage (stat -> min/max damage), crit, skill multiplier. Not found in the time spent.
+- Damage range, mastery, skill %: see D2 below (EMU, 0 mismatches).
+
+### D2. Player -> mob damage per line (`CalcDamage::PDamage` 0x7b2a06, EMU: 400 random 2H-sword cases, 0 mismatches vs the emulated function)
+- Per hit line RNG: 7 pre-generated values (0x41709b), drawn in sequence; frac = (rnd % 10^7) x 1e-7 (1e-7 @0xb502d0). Draws per line: d0 unused, d1 hit roll, d2 stat roll, d3 PDD roll (one extra draw only if damage < 0 before the clamp).
+- Hit: see D (`x = 0.7p + (1.3p - 0.7p) x frac`).
+- Stat roll: `f = (masteryStep x 5 + 10) x 0.009` (0.009 @0xb502e0; mastery step = level-data field +0x124 of skill 1100000 / 1200000 / 11100000 via 0x786aa2, 2H sword uses the 1H sword skill); `lo = main x f`, `hi = main`, `U = lo + (hi - lo) x frac`. main = STR (DEX for bow/crossbow/gun), sec = the other stat.
+- `d = (U x mult + sec) x WATK x 0.01`. If player level < mob level: `d = (100 - gap) x d x 0.01`.
+- Defense: `p = min(1999, pdd1 + pdd2)`, `d -= 0.5p + (0.6p - 0.5p) x frac`.
+- Skill damage % AFTER the defense subtraction: `if pct > 0: d = pct x 0.01 x d` (the community "skill % before defense" is wrong for v84).
+- Clamp `d` to [1, 199999] (0xb502c8), truncate (ftol). Fighter has no crit (crit needs the stat crit > 0). Elemental amplification (0x7b52f6, 0x7b54b4) is identity for physical skills.
+- Weapon multiplier (type = itemId / 10000 % 100, 0x462cca; action codes 5..15 swing, 16+ stab): 30, 33 = 4.0; 31/32/37/38 = 4.4 swing, 3.2 stab; 40 (2H sword) = 4.6 both; 41/42 = 4.8 swing, 3.4 stab; 43 spear 3.0 swing, 5.0 stab; 44 polearm 5.0 swing, 3.0 stab.
+- Code: `BotFight.damage`, `mult`, `mastery`, `minDamage`; pinned by 12 golden rows from the emulated function in `BotFightTest.lineDamageEqualsTheClientFunction`.
+- Not modelled (not needed for the Fighter bot): crit, buff multiplier arrays, M+0x194 / M+0xec, 0x787732.
 
 ### E. HP/MP natural regen (DIS, high)
 - Sender `SendStatChangeRequest` 0xa69c4d(hp:short, mp:short, flag:byte): op 0x59 (HEAL_OVER_TIME), tick, int mask 0x1400, short HP, short MP, byte. Caller `TryRecovery` 0xa4d05a (CWvsContext), called each frame; each call adds 30 ms to timers at CWvsContext+0x3540 (HP) / +0x354c (MP).
@@ -140,9 +152,19 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
 - Rope/ladder fragments (shroom95 `CMovePath::AddNewElem`, MovePath.cpp:175): `fh = pfh ? pfh->GetSN() : pLR ? -pLR->dwSN : 0`, so on a rope/ladder the fragment's foothold is minus the ladderRope serial (Map.wz child name, 1-based); remote clients draw him on the ladder's layer from that. The owner's fragment bytes are not in the log (only the first 32 payload bytes, header alone is 33); BotTruth now logs a whole MOVE_PLAYER.
 - v92 vs v84: same structure; v92 stand actions were {2,3,0x39,0x7d} (action table shifted), v92 had an extra 43x job path. Opcode 0x63 (v92) vs 0x59.
 
-### F. Obstacle damage (partly found)
-- Obstacle packet confirmed in SetDamaged 0x99634d: when no mob (arg `+0x18`==0) it writes `byte damagefrom = (arg+0x28 == 0) ? -2 : -3`, `byte 0`, `int [arg+8]` (the damage value), `short [arg+0x14]` (obstacle/trap data), `byte 0`. So the damage int is chosen by the caller and sent as-is.
-- The call site computing `forceHP` (CUserLocal::Update obstacle branch) was NOT located: SetDamaged is only reached through a vtable (slot 36 at 0xb90e58+0x90) and the Map.wz property names are not present in clear text in the image (also true for PADamage, so they are decrypted at use). Keep the v95 decode in section 2 (`damage = curHP - forceHP` when `curHP > forceHP`, else `curHP`) as UNCONFIRMED for v83/v84.
+### F. Obstacle damage (EMU/DIS, item 3 of the parity loop)
+- Per-frame check `CUserLocal::Update` 0x981bea, `GetCollideObstacleRect` 0x657f85: strict IntersectRect of the player rect (x-22, y-65, x+22, y) unioned with the previous-position rect against each obstacle rect (closed form 300 random cases, 0 mismatches). Invincibility after a hit 1500 ms (0x5dc, this+0x1ff0).
+- Damage `d` = obstacle damage (Map.wz default 10); if `d > 10`: `d = d - d/10 + rand % (2 x (d/10) + 1)`.
+- forceHP (non-mob hit, block checked for dir -20..39, 0 mismatches): if `forceHP >= 0` then `damage = HP > forceHP ? HP - forceHP : HP`. Confirms the v95 reading in section 2 for v84.
+- Disease data short = `((disease & 0xff) << 8) | (level & 0xff)`. SetDamaged 0x99634d: no mob -> `byte -2/-3, byte 0, int damage, short data, byte 0`.
+- Knockback: `a = 90 - 30 x dir` used as radians, `vx = ftol(cos(a) x 400)`, `vy = ftol(sin(a) x -400)`, flipped Obj negates vx. Zero force: `vx = 270 x sign(posX - prevX)`, `vy = -270` if `posY - prevY <= 0` else 0.
+- Map.wz property ids (names inferred, not decoded): 0x5e0 obstacle flag, 0x5e1 damage [10], 0x5e2 mobdamage [0], 0x5e3 dir [0], 0xb30 disease, 0x64d level, 0x131f forceHP [-1], 0x13ff targetField.
+- Code: `BotHazard.trap`, `BotHazardTest`. Unresolved: extra rect offset in UpdateObstacleInfo (0x657ee0..0x657f1e), layer alpha fade (Gr2D.dll), the 30 ms previous-position union vs the bot's 8 ms tick, prone rect, stance 0x12 gate, repeat / autoActive / s1 obstacles.
+
+### F2. Bot attack packet bytes (item 1)
+- Ranged head, 429 real RANGED_ATTACK rows (client-truth.log, first 32 bytes): byte 0 = field key (1 after the login SET_FIELD, 0 after a map change: 150 / 279 rows); bytes 1-8 and 10-17 = 0xFF (dr0..dr3); byte 9 = count << 4 | lines; skill int; randomDr and crc = random 32 bits each; bytes 30-31 = `1C 18` in every row. Bot now writes exactly this (`BotPackets.attack`, `Bot.fieldKey`), pinned by `BotPacketsTest.headMatchesTheRealClient`.
+- Per mob (sender 0x98c6a8..): oid, hitAction (0x67ac02 call at 0x98ad84 / `0x67eb9d`), foreAction = `(facing << 7) | id` (0x98c724..0x98c738): facing = `0x679efc` (1 if the mob template noFlip flag [+0x1a0] is set, else the move action's low bit, 0x67ac66), id = raw action >> 1 mapped by 0x67ac66: 1 -> 0, 2 -> 1, 3 -> 2, 6 -> 3, 16 -> 38, other -> 1. Then frame (0x7cb547), then `(flag << 7) | (stat index & 0x7f)` with stat index = `[mob+0x4c4]` (0x98c843). Code: `BotPackets.foreAction`.
+- NOT resolved: frame and stat index are written 0 (the animation frame clock of the controlling client and the status counter are not tracked by the server; the server parser ignores both); the 6 bytes after `1C 18` (heads truncated at 32 in the log); the per-mob crc (int, needs a per-session value); the close-range tail bytes (whole close-range packets were never logged); the header encoder (0x98c377 / 0xda8f97) is VM-virtualized and unreadable.
 
 ### G. Mob knockback (DIS, v84 image; all VAs base 0x400000)
 - Who runs it: only the attacking player's own client. `OnDamaged` 0x67ec73 (called from the queued damage record, 0x67e1ee) reaches the knockback call 0x67ee9f only after `cmp [ebp+8], [CWvsContext+0x1298]` at 0x67edb3, i.e. record attacker id == local character id. A record queued by 0x68121d for a remote attack (attacker id = the other player) falls through to 0x67eea4 (hit effect, damage number) and never calls 0x6818c3. So a hit by another player, or by a bot, moves nothing on the owner's client whatever hitAction the server broadcasts. Knockback only shows if the attacker's client is also the mob's controller (it runs the mob physics and reports it in MOVE_LIFE); that is why Cosmic hands control to the damage leader (`aggroMonsterDamage`). A bot has no client, so nothing can run this for him.
@@ -167,4 +189,4 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
 - Regen: v95 has no Improved HP/MP skills in the client; v84 does (above).
 
 ### Not found
-- F forceHP call site; D mastery/damage range/crit; the percent cut at 0x787d84 and the SetDamaged post-clamp details; whether `cannotEvade` is checked by the caller. The v83 exe itself was not decrypted: all numbers are v84 (the v83 and v84 builds share these functions in v92 as well, so v83 is very likely identical, unverified).
+- Crit and buff multipliers of PDamage (D2); the percent cut at 0x787d84 and the SetDamaged post-clamp details; whether `cannotEvade` is checked by the caller. The v83 exe itself was not decrypted: all numbers are v84 (the v83 and v84 builds share these functions in v92 as well, so v83 is very likely identical, unverified).

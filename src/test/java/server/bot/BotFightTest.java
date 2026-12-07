@@ -43,16 +43,41 @@ class BotFightTest {
 
     @Test
     void knownDamageValues() {
-        assertEquals(0.1, BotFight.mastery(0), 1e-9);
-        assertEquals(0.6, BotFight.mastery(10), 1e-9);
-        assertEquals(0.15, BotFight.mastery(1), 1e-9);
-        // (460*0.9*0.6 + 20) / (460 + 20) * 1000 = 559.2
-        assertEquals(559, BotFight.minDamage(1000, 4.6, 100, 20, 0.6));
-        assertEquals(1000 - 50 * 0.5, BotFight.afterDefense(1000, 0, 50, 0.5), 1e-9);
-        assertEquals(900 * 0.9 - 20 * 0.6, BotFight.afterDefense(900, 10, 20, 0.6), 1e-9);
-        assertEquals(1000 * 0.97 - 10, BotFight.afterDefense(1000, 3, 20, 0.5), 1e-9);
-        assertEquals(1000 - 10, BotFight.afterDefense(1000, -5, 20, 0.5), 1e-9);
-        assertEquals(1, BotFight.afterDefense(5, 0, 500, 0.6));
+        assertEquals(0.09, BotFight.mastery(0), 1e-9);
+        assertEquals(0.54, BotFight.mastery(10), 1e-9);
+        assertEquals(0.135, BotFight.mastery(1), 1e-9);
+        // (460 * 0.54 + 20) / (460 + 20) * 1000 = 559.2
+        assertEquals(559, BotFight.minDamage(1000, 4.6, 100, 20, BotFight.mastery(10)));
+        assertEquals(4.4, BotFight.mult(1312000, 5, 9), 0);
+        assertEquals(3.2, BotFight.mult(1312000, 16, 9), 0);
+        assertEquals(5.0, BotFight.mult(1432000, 16, 9), 0);
+        assertEquals(4.6, BotFight.mult(1402000, 16, 4.6), 0);
+    }
+
+    /** Rows {str, dex, mult, watk, step, gap, pdd, pct, rs, rp, damage} are the v84 client's own PDamage 0x7b2a06 output, run in Unicorn. */
+    @Test
+    void lineDamageEqualsTheClientFunction() {
+        double[][] rows = {
+                {130, 23, 4.6, 59, 1, -5, 0, 130, 7149204, 9419893, 363},
+                {88, 35, 4.6, 93, 5, -5, 150, 100, 1725347, 9265501, 106},
+                {153, 57, 4.6, 47, 10, 12, 0, 100, 7093963, 1981485, 275},
+                {153, 39, 4.4, 55, 0, 0, 0, 260, 6899909, 9435267, 746},
+                {87, 59, 3.2, 112, 0, 0, 150, 260, 8172184, 9251823, 616},
+                {118, 35, 5.0, 86, 0, 0, 20, 100, 5701793, 6508550, 327},
+                {157, 24, 3.0, 76, 0, -5, 150, 100, 2768597, 8365026, 53},
+                {153, 40, 5.0, 111, 0, 3, 60, 260, 2624989, 9386986, 723},
+                {169, 24, 4.8, 100, 0, -5, 60, 260, 5891379, 140069, 1304},
+                {82, 49, 3.4, 84, 0, 3, 20, 260, 3207296, 7195259, 299},
+                {130, 51, 4.6, 90, 3, -5, 20, 130, 3309983, 4104665, 382},
+                {170, 46, 4.6, 75, 7, 3, 150, 100, 6849392, 9821629, 405},
+        };
+        for (double[] r : rows) {
+            var a = new BotFight.Attacker((int) r[0], (int) r[1], r[2], (int) r[3], (int) r[4], 0, 0, 0, 0, 0, 0);
+            assertEquals((int) r[10], BotFight.damage(a, r[2], (int) r[5], (int) r[6], (int) r[7], (int) r[8], (int) r[9]), java.util.Arrays.toString(r));
+        }
+        var a = new BotFight.Attacker(100, 20, 4.6, 50, 0, 0, 0, 0, 0, 0, 0);
+        assertEquals(1, BotFight.damage(a, 4.6, 0, 1999, 100, 0, 0), "never below 1");
+        assertEquals(199999, BotFight.damage(new BotFight.Attacker(60000, 20, 4.6, 999, 0, 0, 0, 0, 0, 0, 0), 4.6, 0, 0, 100, 0, 0), "display cap");
     }
 
     @Test
@@ -68,8 +93,8 @@ class BotFightTest {
 
     @Test
     void minDamageAndReachBox() {
-        assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.1) < 1000);
-        assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.1) > 0);
+        assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) < 1000);
+        assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) > 0);
         Point lt = new Point(-88, -62);
         Point rb = new Point(-18, -6);
         assertTrue(BotFight.box(new Point(500, 100), true, lt, rb).contains(450, 100));
