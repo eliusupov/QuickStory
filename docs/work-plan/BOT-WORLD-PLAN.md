@@ -1,0 +1,81 @@
+# Bot world plan
+
+Goal (owner): the server feels like a live MMO. Bot characters of every class play, gear up, trade,
+chat, party, log in and out, and gather near real players without imposing. Real players: the owner
+and a few friends. Research behind this plan: `research-explorer-classes.md`,
+`research-server-systems.md`. Rules: `BOT-COMPANION.md` (client parity first; features first,
+minimum work and tests; no scale hardening).
+
+## Principles
+
+- One engine, many bots. Everything a class needs is data (Skill.wz, Character.wz, build tables)
+  plus a small playstyle profile. A new class is never a new engine or a new test harness.
+- A bot is a normal character on a normal account, driven through the real handlers.
+- The LLM only talks and picks from a fixed action list. Money, prices, trades and items are
+  decided and enforced in code.
+- Playstyle comes from real play: the recorder (`BotTruth`) already logs every real player's
+  packets; habits per class (jump attacks, rope attacks, ledge sniping, spacing) are read from them.
+- Start small: a 5-bot party. World population comes last and reuses the same bots.
+
+## Phases
+
+### 1. Many bots (party of 5)
+- `Bot`, `BotFarm`, `BotShop`, `BotBrain` state becomes per-bot (today ~60 statics, one bot).
+- Handler hooks go from "owner only" to "this bot's party / whoever talks to it".
+- Spawn several: `!bot on <name>` per bot; each is its own character.
+- Party behaviour: accept invites, follow the leader's map changes, share the map without
+  fighting over the same mob, no stealing another player's drops.
+- Measure the cost of one fully simulated bot on the owner's PC (answers "how many can I run").
+
+### 2. `@jobadvance`
+- Player command, also used by bots. Checks level and current job; Explorers only
+  (1st at 10, mage 8; 2nd at 30 with a branch choice; 3rd at 70; 4th at 120).
+- Cygnus, Aran and Evan stay quest-driven (confirmed in research): the command says so.
+- Uses `Character.changeJob` (SP/AP/HP/MP bonuses are already there).
+
+### 3. Classes (all Explorer branches)
+Order = cheapest unlock first. Each step: build table, playstyle profile, damage numbers from
+the v84 client, one eval scenario.
+
+| step | unlocks | work |
+|---|---|---|
+| a. per-class data hooks (main stat, mastery, build tables, buff exclusions) | all | S-M |
+| b. weapon multipliers / stats from the client | Page, Spearman, Bandit, Brawler lines (melee) | S-M |
+| c. ranged attack + ammo (buy, equip, Soul Arrow, Shadow Stars) | Hunter, Crossbowman, Assassin, Gunslinger | M |
+| d. magic attack + client magic damage, Teleport, MP economy | F/P, I/L, Cleric | M-L |
+| e. ally-aware casting (Heal, Bless, Hyper Body, Holy Symbol, Dispel) | Cleric, Spearman party value | M |
+| f. summons | Priest, Ranger/Sniper, Bishop | M-L |
+| g. keydown / charged / special packets (Hurricane, Big Bang, Meso Explosion) | 3rd-4th jobs | L |
+| h. movement skills (Flash Jump, Rush, Assaulter) | thieves, warriors 4th | L |
+| i. mastery books (4th-job skills) | 4th jobs | S-M |
+
+### 4. Money: gear, scrolls, shops, potions
+- Equip: score an item for the class (stats it uses, requirements, reqJob), wear upgrades from
+  drops and shops.
+- Scrolls: buy from the scroll shop / Inkwell for the worn gear; policy per risk (100% / 60% / 10%).
+- Potions: every kind (flat, percentage, buff pills, cures) by best value per meso; already
+  started in `BotShop`.
+- Mastery books from the bookshop. Sell junk to NPCs. Inventory never fills up.
+- Spending order: potions, ammo, gear, scrolls, books. NX cards picked up; cash shop later.
+
+### 5. Trade and haggling
+- Trade through the real trade handler. Price floor and ceiling from shop prices, in code.
+- Asked "got anything for me?": offers scrolls and equips that fit the asker's class and level.
+- Accepts items it can use, or mesos. LLM does the talk; code holds the limits.
+
+### 6. Living world
+- Bot accounts and characters created by the system (names, looks, class, personality, notes).
+- Director: who is online, where, doing what (town idle, shopping, training, travelling); logins
+  and logouts over the day; some bots always near the towns and maps real players use.
+- Off-screen bots are logged in but only estimated; full simulation starts when a real player
+  enters or approaches their map.
+- Server limits to lift when the population grows: channel capacity (100), autosave of every
+  character, timer threads.
+- Later: bot-to-bot chat and parties, Free Market shops, cash shop looks, party quests.
+
+## Known server facts that shape the work
+- All humans are gm 2; trade between gm 2 and a gm 0 bot is blocked today (`Trade.java:452`).
+- Bots at gm 0 show in `@online` and rankings like players.
+- `canWearEquipment` has no job check: the bot checks `reqJob` itself.
+- Ranged attacks are silently dropped without matching ammo.
+- 4th-job skills are capped by master level; most need mastery books.
