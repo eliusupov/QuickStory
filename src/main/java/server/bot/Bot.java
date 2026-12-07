@@ -186,12 +186,11 @@ public final class Bot {
         }
     }
 
+    /** Safe to call any time, any number of times: state is reset first, so a failing disconnect cannot leave a half-dead bot behind. */
     public static synchronized void despawn() {
+        Character b = bot;
         if (task != null) {
             task.cancel(false);
-        }
-        if (bot != null) {
-            bot.getClient().forceDisconnect();
         }
         bot = null;
         owner = null;
@@ -212,6 +211,19 @@ public final class Bot {
         swipes.clear();
         deadAt = 0;
         invincibleUntil = 0;
+        if (b != null) {
+            try {
+                b.getClient().forceDisconnect();
+            } catch (RuntimeException e) {
+                log.error("Bot disconnect failed, removing him by hand", e);
+                try {
+                    b.getMap().removePlayer(b);
+                    b.getClient().getWorldServer().removePlayer(b);
+                } catch (RuntimeException e2) {
+                    log.error("Bot removal failed", e2);
+                }
+            }
+        }
     }
 
     public static Character bot() {
@@ -448,6 +460,9 @@ public final class Bot {
             }
             return;
         }
+        if (followMap(now)) {
+            return;
+        }
         boolean sameMap = owner.getMap() == map;
         if (inMotion()) {
             return;
@@ -499,13 +514,7 @@ public final class Bot {
         }
         Move m;
         while ((m = pollDue(queue, now)) != null) {
-            if (m.data() == null) {
-                replayAt = now;
-                MapleMap dest = owner.getMap().getId() == m.mapId() ? owner.getMap()
-                        : bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
-                bot.changeMap(dest, m.pos());
-                bot.setMapTransitionComplete();
-            } else if (m.mapId() == bot.getMapId()) {
+            if (m.data() != null && m.mapId() == bot.getMapId()) {
                 replayAt = now;
                 bot.setStance(m.stance());
                 map.movePlayer(bot, m.pos());
@@ -513,6 +522,38 @@ public final class Bot {
                         new ByteBufInPacket(Unpooled.wrappedBuffer(m.data())), m.data().length), false);
             }
         }
+    }
+
+    /** The newest owner map change that is due, dropping it and every older move; null when none. */
+    static Move dueMapChange(Queue<Move> q, long now) {
+        Move last = null;
+        for (Move m : q) {
+            if (m.data() == null && now - m.at() >= DELAY_MS) {
+                last = m;
+            }
+        }
+        if (last != null) {
+            Move cut = last;
+            q.removeIf(m -> m.at() <= cut.at());
+        }
+        return last;
+    }
+
+    /** Like a party member the bot goes where the owner went, whatever else he is doing (farm spot, return trip); only `stay` keeps him. */
+    private static boolean followMap(long now) {
+        Move m = dueMapChange(queue, now);
+        if (m == null) {
+            return false;
+        }
+        replayAt = now;
+        MapleMap dest = owner.getMap().getId() == m.mapId() ? owner.getMap()
+                : bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
+        bot.changeMap(dest, m.pos());
+        bot.setMapTransitionComplete();
+        farmSpot = null;
+        fighting = false;
+        returning = false;
+        return true;
     }
 
     /** What one swing hits: skill (0 = basic attack), its effect, the mobs in its box, the side it faces. */
