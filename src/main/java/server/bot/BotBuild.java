@@ -241,6 +241,34 @@ public final class BotBuild {
             Map.entry(41, ASSASSIN), Map.entry(42, BANDIT),
             Map.entry(51, BRAWLER), Map.entry(52, GUNSLINGER));
 
+    /**
+     * What a character of the branch wears. reqJob = Character.wz `info/reqJob` bit of the class (1 warrior, 2 mage, 4 bowman, 8 thief, 16 pirate;
+     * 0 = any class). weapons = item id / 10000, standard first. ammo = USE item id / 1000 kept in stock (0 = none).
+     */
+    record Gear(int reqJob, int[] weapons, int ammo) {
+    }
+
+    /** Worn slots a seeded character fills: hat, top or overall, bottom, shoes, gloves, cape, weapon; shield (-10) only with a one-handed weapon. */
+    static final short[] SLOTS = {-1, -5, -6, -7, -8, -9, -11};
+
+    static boolean shield(int weaponType) {
+        return weaponType >= 130 && weaponType <= 133 || weaponType == 137 || weaponType == 138;
+    }
+
+    static final Map<Integer, Gear> GEAR = Map.ofEntries(
+            Map.entry(11, new Gear(1, new int[]{140, 130, 141, 131}, 0)),
+            Map.entry(12, new Gear(1, new int[]{142, 132, 140, 130}, 0)), // blunt weapon first: at 1st job a sword means Fighter
+            Map.entry(13, new Gear(1, new int[]{143, 144}, 0)),
+            Map.entry(21, new Gear(2, new int[]{137, 138}, 0)),
+            Map.entry(22, new Gear(2, new int[]{137, 138}, 0)),
+            Map.entry(23, new Gear(2, new int[]{137, 138}, 0)),
+            Map.entry(31, new Gear(4, new int[]{145}, 2060)),
+            Map.entry(32, new Gear(4, new int[]{146}, 2061)),
+            Map.entry(41, new Gear(8, new int[]{147}, 2070)),
+            Map.entry(42, new Gear(8, new int[]{133}, 0)),
+            Map.entry(51, new Gear(16, new int[]{148}, 0)),
+            Map.entry(52, new Gear(16, new int[]{149}, 2330)));
+
     private BotBuild() {
     }
 

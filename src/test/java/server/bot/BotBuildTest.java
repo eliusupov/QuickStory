@@ -107,4 +107,16 @@ class BotBuildTest {
             }
         });
     }
+
+    @Test
+    void everyBranchHasGearWhoseStandardWeaponPicksThatBranchAtFirstJob() {
+        BotBuild.LINES.forEach((line, b) -> {
+            BotBuild.Gear g = BotBuild.GEAR.get(line);
+            assertNotNull(g, "gear for line " + line);
+            if (line / 10 != 2) { // a 1st-job Magician has one table; the branch comes with the 2nd job
+                assertSame(b, BotBuild.branch(line / 10 * 100, g.weapons()[0]), "line " + line);
+            }
+        });
+        assertTrue(BotBuild.shield(133) && !BotBuild.shield(147));
+    }
 }
