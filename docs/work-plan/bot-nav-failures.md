@@ -1,0 +1,78 @@
+# Bot route failures
+
+Source: `BotRouteSweepTest` (`@Tag("sim")`, `./mvnw -o test -Dtest=BotRouteSweepTest`, grep `[route-fail]`). 29 maps, 30 seeded random reachable platform pairs each (target width >= 60, source >= 40), bot placed on a random spot of the source platform, driven by `BotRoute.toward` / `busy` exactly like `Bot.go` (replan every grounded tick), 30 s sim, pass = standing on a foothold of the target platform. Each failure is re-run from 2 other start x; failing in 2 or 3 of 3 = real, 1 of 3 = fluke.
+
+Result: 431 / 867 pass (50%). 436 failed, 24 flukes dropped, 412 real. Each real failure is counted once under its primary cause below (many rows also carry a second cause).
+
+Root pattern behind most causes: a "platform" is a connected foothold chain walls included, and edges / `step()` are keyed by x only. One platform id can span several tiers (steps, 35-300 px walls) and several y at the same x.
+
+| # | cause | rows |
+|---|---|---|
+| 1 | `platformAt` names a ledge up to 30 px above the feet | 148 |
+| 2 | DROP edge spans >= 600 px, client down-jump is disabled | 71 |
+| 3 | walker blocked by a 34-35 px wall inside its own platform, never jumps | 59 |
+| 4 | walking to a takeoff, falls off a tier edge (unplanned fall) | 29 |
+| 5 | edge executed from another tier than it was built for | 26 |
+| 6 | rope / ladder bottom is out of jump reach from the tier the bot stands on | 17 |
+| 7 | dead end: wrong landing / fall ends on a platform with no way back | 36 |
+| 8 | JUMP / DROP lands on the tip column of the target and overshoots or misses | ~20 |
+| 9 | unexplained | ~5 |
+
+## 1. platformAt misidentifies the platform (148)
+`BotNav.platformAt` (BotNav.java:270) probes `findBelow(x, y - 30)`, so any foothold within 30 px above the feet wins. Bot standing on the lower ground believes it is on the stair / ledge above, plans an edge from the wrong platform, presses DOWN on plain ground ("never left"), or after a landing on the true target `platformAt` still says another id (counted as a miss, replans from the wrong id).
+- 100000000: bot at (488,274) on ground fh131 (plat 238), fh122 (y257, stair, plat 123) is 17 px above. Plan `DROP 123->238 x491 land 491,274` forever, "never left platform" (5 rows). Stair walls fh117/119/121/123 at x425..492, steps 24 px.
+- 102010000: ledges fh143 (y1700, plat 145) / fh147 (y1725, plat 148) / fh149 (y1761, plat 149) 25-37 px apart. `JUMP 149->148 x-732 land -772,1727` lands correctly on fh147 but `platformAt` says 145, miss x19/20.
+- 105040301: `DROP 30->25 x38 land 38,1995`: bot is already on plat 25 (fh16/17, y1995), `platformAt` says 30, it down-jumps off plat 25 to plat 97 (y2295), x4/4.
+Fix: resolve the platform from the foothold the body stands on (`phys.foothold()` -> platformOf) when grounded, not from a y-30 probe.
+
+## 2. DROP of 600 px or more never leaves (71)
+`BotPhysics.java:668` enables down-jump only when the foothold below is `< 600` px away. `BotBody.keys` DROP presses DOWN/DOWN+JUMP at the takeoff forever. `BotNav.addMoves` emits DROP for any depth.
+- 100040100 `DROP 24->280 x760 land 760,247`: from y-442, dy 689.
+- 105040302 `DROP 90->104 x445 land 445,1695`: from y1095, dy 600 exactly (fails).
+- 103020000 `DROP 193->77 x2650 land 2650,575`: from y-25, dy 600.
+Fix: no DROP edge with dy >= 600 via down-jump (walk off an end instead, or route through ropes).
+
+## 3. Walker blocked by a low wall inside a platform (59)
+Steps of 34-35 px (vertical wall footholds) are part of the platform id; `BotBody.keys` only holds LEFT/RIGHT toward the takeoff, never jumps over the wall (apex is 79 px). No same-platform edge exists. Bot presses into the wall for 30 s.
+- 100000000 plat 238: wall fh147 x938 y300..334 (height 34). Bot at (938,334) never reaches `JUMP 238->257 x80`.
+- 100010000 plat 35: wall fh32 x186 y390..425 (35). Bot stuck at (186,425) for `JUMP 35->116 x965`.
+- 100020000 plat 94: walls fh61 x39 and fh103 x1041 y240..275 (35). `LADDER 94->37 x-125` / `x1118` never left.
+Fix: when blocked by a wall <= ~70 px tall in the direction of travel, jump (hold JUMP + direction), in `BotBody.keys` walk branches.
+
+## 4. Unplanned fall while walking to the takeoff (29)
+Same tier problem: bot walks toward the edge x along one tier, reaches the tier's end and falls to the next, never "intended". `BotRoute.busy` then reads the stale `plan`.
+- 100020000 `LADDER 94->37 x1118` (rope y67..207): bot walking right on the y215 tier falls off at x846 to the y275 tier (fh108), lands (883,275). 
+- 102000000 `ROPE 260->182 x2260 land 2260,885`: falls at x1910,y814 to y1244.
+- 101000000 `DROP 885->825 x953`: falls at x218,y-1922.
+Fix: tiers need their own platform ids (split the chain at walls), or `step()` must pick edges whose source y matches the body y.
+
+## 5. Edge executed from another tier than built (26)
+Edges carry x but no source y; `BotNav.step` (BotNav.java:310) picks the nearest x on the whole platform id.
+- 105070001 `DROP 873->761 x1881 land 1881,-250`: plat 873 spans y-306 (fh777) to y+121 (fh794..796) at x1881. Bot takes off at y122, falls to plat 834 (fh829 y328), x8/8.
+- 102020000 `JUMP 158->88 x607 land 587,1537`: plat 158 tiers y1965 / y1905 / y1605 joined by walls (fh153, fh156/159 at x517, fh90..155 at x607 up to 300 px). Edge built at y1605, bot is at (517,1965), 60 px wall at x517 blocks it.
+- 103000000 `JUMP 201->194 x478 land 458,-486`: takeoff y-394, target 92 above, apex 79.
+Fix: store source y in Edge, filter by y in `step`.
+
+## 6. Rope / ladder bottom out of reach (17)
+Rope edge is generated against the platform id, but the bot may stand on a lower tier of that id. Bottom hangs more than 79 px above its feet, `UP` in the air never grabs.
+- 103000101 `LADDER 244->73 x778` (rope y15..176): bot on fh150 y323 (plat 244 also holds fh215 y198). Bottom is 147 px above, never grabs x21/22. Same for x1626 (`LADDER 244->88`), x2714.
+- 101000000 `ROPE 404->1004 x-772` (rope y-2822..-2507): bot on fh403 y-2374 (also fh543 y-2486 on plat 404). 133 px, x31/32.
+Fix: same tier fix as 4/5, or add a jump-up edge between tiers.
+
+## 7. Dead ends (36)
+Graph is directed; DROP-only platforms have no way up, or the bot lands off the graph.
+- 102010000 plat 51 (y2055, x-1328..2318): 0 out-edges. "no route from platform 51" x9 rows (bot at 298,2066 / 983,2055 / -686,2055).
+- 100040100 plat 265 (y612, x-39..91): after wrong DROP 193->280 landing, no route to target.
+- 101010000 start spots with `platformAt = -1` (-427,2259; 497,2500 below the last foothold): 2 rows, likely spot / physics artifact.
+Fix: add up-edges (rope or jump) to bottom floors, or return-to-spawn fallback in `Bot.go` when `toward` returns -1.
+
+## 8. Edge ends on the tip column of the target (~20)
+`BotNav.addMoves` samples landing x down to the last column of the target (`x+dx` steps of 20 px, DROP at x = lo / hi). Bot keeps ~125 px/s in the air and `BotBody.keys` air branch (BotBody.java:118) steers with deadband 4, so it overshoots 20-25 px or parks 4 px outside the span.
+- JUMP overshoot: 101040000 `JUMP 108->196 x1980 land 1960,1657` (fh191 starts x1960, h 68): back on fh113 at x1936, x22/22. 101020000 `JUMP 934->946 x-781 land -801,-1612` (fh942 starts x-803): lands x-823, x18/18. 101010000 `JUMP 329->7 x-295 land -275,1503` (fh7 ends x-270): lands x-251, x18/18. 102040000 `JUMP 247->80 land -4104,54` (fh75 starts x-4114): lands x-4125.
+- DROP edge: 100040100 `DROP 153->166 x512 land 512,818` (fh155 starts x512 next to wall fh154): bot at x511 falls past to plat 200, x6/6. 103010000 `DROP 244->108 x620 land 620,1146` (plat 108 ends x620, wall fh108): bot at x624 has no foothold below, down-jump disabled, never leaves.
+Fix: keep landX / DROP x >= 25 px inside the target span (`addMoves`), and stop air steering earlier.
+
+## 9. Unexplained (~5)
+- 101020000 `DROP 768->646 x-36`: bot stops at (222,262) / (173,249) walking left on slope fh635 (156,242)-(201,260), no wall near.
+- 100040000 `DROP 278->619 x-608`: stops at (345,984) in a tangled fork fh276/277 at (334..347,984..992).
+Needs a physics trace.
