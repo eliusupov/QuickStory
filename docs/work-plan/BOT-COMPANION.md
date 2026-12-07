@@ -22,6 +22,8 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
   add `-Dbot.sweep=full` for the full sweeps. Bot code reads time through `BotClock.now()`; BotSim installs a
   manual clock and advances 16 ms per tick without sleeping. Server-side time (buff expiry, cooldowns) stays real.
 - Owner wants short answers.
+- Beginner skills are for beginners: a non-beginner class never casts skills with id/10000 == 0 (Recovery, Three Snails, ...), except Nimble Feet 1002 (global speed buff). `Bot.beginnerOnly`.
+- Healing comes from potions. Out of potions: potion run, but only when his mesos pay for at least one of the shop's best potion of a kind he is low on; broke, he keeps farming for mesos and goes as soon as he can afford one. Low HP and no HP potion: he stands still and lets the natural regen work (no fights, no following) until HP is back over the line.
 - Need something? Go get it, don't ask the owner (e.g. launch the client yourself under a
   registry backup to dump decrypted v84 code). The v84 client is `D:/games/MapleStory/MapleStory.exe`.
 
@@ -78,7 +80,7 @@ effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
 - MP line = MP cost of the next attack/cast he plans (from Skill.wz); 0 when basic attack.
 - Fighting stops (potion run) when HP is under the class floor and no HP potion is left; buffs keep MP at the MP line.
 - Prefer the potion that fits the missing amount; reaction cooldown 0.5-1 s between drinks.
-- Out of potions -> potion run (`BotShop`): per kind buy the shop potion with the most restore per meso (restore capped at his max, from item data, price from shop data); mesos split by HP vs MP potions drunk since the last run (even if none); quantity = mesos and free USE slots, no reserve.
+- Out of potions -> potion run (`BotShop`; skipped while he cannot afford one potion, see owner rules): per kind buy the shop potion with the most restore per meso (restore capped at his max, from item data, price from shop data); mesos split by HP vs MP potions drunk since the last run (even if none); quantity = mesos and free USE slots, no reserve.
 
 ## Formulas (sources; one-line each)
 

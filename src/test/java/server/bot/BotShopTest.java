@@ -25,6 +25,19 @@ class BotShopTest {
     }
 
     @Test
+    void noRunWhenBrokeOrWhenTheMesosBuyNothingOfWhatIsLow() {
+        Option hp = new Option(0, 1, 50, 100);
+        Option mp = new Option(1, 2, 80, 100);
+        assertFalse(BotShop.affordable(0, 0, 0, hp, mp), "no mesos: keep farming");
+        assertFalse(BotShop.affordable(0, 0, 49, hp, mp));
+        assertTrue(BotShop.affordable(0, 0, 50, hp, mp), "one HP potion");
+        assertFalse(BotShop.affordable(50, 0, 60, hp, mp), "HP is stocked, MP costs 80");
+        assertTrue(BotShop.affordable(50, 0, 80, hp, mp));
+        assertFalse(BotShop.affordable(50, 50, 1000, hp, mp), "nothing low");
+        assertFalse(BotShop.affordable(0, 0, 1000, null, null), "shop sells neither");
+    }
+
+    @Test
     void sellsOtherThenScrollsAndKeepsPotions() {
         List<Use> uses = List.of(new Use((short) 1, 5, Kind.SCROLL), new Use((short) 2, 50, Kind.HP),
                 new Use((short) 3, 1, Kind.OTHER), new Use((short) 4, 9, Kind.MP), new Use((short) 5, 1, Kind.OTHER));

@@ -43,6 +43,7 @@ final class BotShop {
     private static int phase; // 0 idle, 1 walking to the spot, 2 shopping there
     private static long nextAt;
     private static long cooldownUntil;
+    private static long brokeUntil;
     private static Point spot;
     private static volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
     private static Shop shop;
@@ -64,6 +65,17 @@ final class BotShop {
         return count(uses, Kind.HP) < LOW || count(uses, Kind.MP) < LOW;
     }
 
+    /** A run is worth it: a kind he is low on, and his mesos pay for at least one of the shop's best potion of it. */
+    static boolean affordable(int heldHp, int heldMp, long mesos, Option hp, Option mp) {
+        return heldHp < LOW && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos >= mp.price();
+    }
+
+    private static boolean affordable(Character bot) {
+        Shop s = townShop(bot);
+        List<Use> uses = uses(bot);
+        return s != null && affordable(count(uses, Kind.HP), count(uses, Kind.MP), bot.getMeso(), best(bot, s, Kind.HP), best(bot, s, Kind.MP));
+    }
+
     /** Slots to sell for room, in order: other use items, then scrolls. Anything that restores HP or MP is never sold. */
     static List<Short> sellOrder(List<Use> uses) {
         List<Short> out = new ArrayList<>();
@@ -82,7 +94,11 @@ final class BotShop {
         if (phase == 0) {
             boolean ask = asked;
             asked = false;
-            if (!ask && (now < cooldownUntil || !needed(uses(bot)))) {
+            if (!ask && (now < cooldownUntil || now < brokeUntil || !needed(uses(bot)))) {
+                return null;
+            }
+            if (!affordable(bot)) { // nothing to buy yet: keep farming for mesos, look again in a second
+                brokeUntil = now + 1000;
                 return null;
             }
             cooldownUntil = now + COOLDOWN_MS;

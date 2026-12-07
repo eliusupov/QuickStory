@@ -9,6 +9,7 @@ import client.Skill;
 import client.SkillFactory;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
+import net.server.Server;
 import net.server.channel.handlers.SpecialMoveHandler;
 import net.server.world.Party;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,6 +47,7 @@ class BotSkillsTest {
 
     @BeforeAll
     static void load() {
+        server.TimerManager.getInstance().start();
         SkillFactory.loadAllSkills();
     }
 
@@ -59,6 +61,7 @@ class BotSkillsTest {
             Mockito.when(chr.getSkillLevel(sk)).thenReturn((byte) s[1]);
         }
         Mockito.when(chr.getSkills()).thenReturn(skills);
+        Mockito.when(chr.getJob()).thenReturn(Job.FIGHTER);
         Mockito.when(chr.getHp()).thenReturn(hp);
         Mockito.when(chr.getCurrentMaxHp()).thenReturn(1000);
         Mockito.when(chr.getMp()).thenReturn(mp);
@@ -172,23 +175,30 @@ class BotSkillsTest {
         return o;
     }
 
-    private static Character realBasher(MapleMap map) {
+    /** Stat recalculation (every buff change) drops the bare test character back to 5 MP. */
+    private static void fullMp(Character chr) throws Exception {
+        java.lang.reflect.Field max = client.AbstractCharacterObject.class.getDeclaredField("localmaxmp");
+        max.setAccessible(true);
+        max.setInt(chr, 441);
+        chr.updateMp(441);
+    }
+
+    private static Character realBasher(MapleMap map) throws Exception {
         Client client = Mockito.mock(Client.class);
         Character chr = Mockito.spy(Character.getDefault(client));
         Mockito.doReturn(Mockito.mock(client.autoban.AutobanManager.class)).when(chr).getAutobanManager();
         Mockito.when(client.getPlayer()).thenReturn(chr);
         chr.setJob(Job.FIGHTER);
         chr.setMap(map);
-        chr.updateMaxMp(441);
-        chr.updateMp(441);
-        for (int[] s : new int[][]{{NIMBLE_FEET, 1}, {SWORD_BOOSTER, 5}, {RAGE, 10}}) {
+        for (int[] s : new int[][]{{NIMBLE_FEET, 1}, {SWORD_BOOSTER, 5}, {RAGE, 10}, {1001, 2}}) {
             chr.changeSkillLevel(SkillFactory.getSkill(s[0]), (byte) s[1], s[1], -1);
         }
+        fullMp(chr);
         return chr;
     }
 
     @Test
-    void castGoesThroughTheRealSpecialMoveHandler() {
+    void castGoesThroughTheRealSpecialMoveHandler() throws Exception {
         Character chr = realBasher(Mockito.mock(MapleMap.class));
         new SpecialMoveHandler().handlePacket(BotPackets.in(cast(NIMBLE_FEET, 1)), chr.getClient());
         assertTrue(chr.hasBuffFromSourceid(NIMBLE_FEET));
@@ -200,7 +210,62 @@ class BotSkillsTest {
     }
 
     @Test
-    void partyBuffReachesMembersAnywhereOnTheMap() {
+    void nonBeginnersNeverUseBeginnerSkillsExceptNimbleFeet() {
+        Character chr = basher(1000, 441);
+        Skill recovery = SkillFactory.getSkill(1001);
+        chr.getSkills().put(recovery, new Character.SkillEntry((byte) 2, 0, -1));
+        Mockito.when(chr.getSkillLevel(recovery)).thenReturn((byte) 2);
+        List<Integer> order = new ArrayList<>();
+        Bot.nextBuff(chr, id -> { order.add(id); return false; }, s -> { });
+        Set<Integer> picked = new HashSet<>();
+        Character c2 = chr;
+        for (int i = 0; i < 6; i++) {
+            Skill sk = Bot.nextBuff(c2, picked::contains, s -> { });
+            if (sk == null) {
+                break;
+            }
+            picked.add(sk.getId());
+        }
+        assertTrue(picked.contains(NIMBLE_FEET), picked.toString());
+        assertTrue(!picked.contains(1001), picked.toString());
+        Mockito.when(chr.getJob()).thenReturn(Job.BEGINNER);
+        assertEquals(1001, Bot.nextBuff(chr, id -> id != 1001, s -> { }).getId(), "a real beginner still casts Recovery");
+    }
+
+    @Test
+    void recoveryRecastsOnlyAfterItsOwnCooldownNotAfterTheBuffEnds() throws Exception {
+        Character chr = realBasher(Mockito.mock(MapleMap.class));
+        Skill recovery = SkillFactory.getSkill(1001);
+        chr.setJob(Job.BEGINNER);
+        Server server = Server.getInstance();
+        server.forceUpdateCurrentTime();
+        java.util.function.IntPredicate onlyRecovery = id -> id != 1001;
+        assertEquals(1001, Bot.nextBuff(chr, onlyRecovery, s -> { }).getId());
+        new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
+        assertTrue(chr.hasBuffFromSourceid(1001) && chr.skillIsCooling(1001));
+        long first = server.getCurrentTime();
+
+        while (server.getCurrentTime() - first < 31_000) { // the 30 s buff is over, the 120 s cooldown is not
+            server.updateCurrentTime();
+        }
+        chr.expireBuffs();
+        chr.expireCooldowns();
+        fullMp(chr);
+        assertTrue(!chr.hasBuffFromSourceid(1001), "buff ended");
+        assertTrue(chr.skillIsCooling(1001));
+        assertNull(Bot.nextBuff(chr, onlyRecovery, s -> { }), "no recast while cooling");
+        new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
+        assertTrue(!chr.hasBuffFromSourceid(1001), "the handler refuses a cast on cooldown");
+
+        while (server.getCurrentTime() - first < 121_000) {
+            server.updateCurrentTime();
+        }
+        chr.expireCooldowns();
+        assertEquals(1001, Bot.nextBuff(chr, onlyRecovery, s -> { }).getId(), "cooldown over: recast");
+    }
+
+    @Test
+    void partyBuffReachesMembersAnywhereOnTheMap() throws Exception {
         MapleMap map = Mockito.mock(MapleMap.class);
         Character caster = realBasher(map);
         Party party = Mockito.mock(Party.class);

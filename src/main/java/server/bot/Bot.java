@@ -177,6 +177,9 @@ public final class Bot {
             bot.setEnteredChannelWorld();
             bot.changeMap(chr.getMap(), chr.getPosition());
             bot.setMapTransitionComplete();
+            bot.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
+            bot.diseaseExpireTask();
+            bot.skillCooldownTask();
             BotBuild.spend(bot);
             task = TimerManager.getInstance().register(Bot::tick, TICK_MS);
             return null;
@@ -469,9 +472,14 @@ public final class Bot {
             return;
         }
         buff(now);
+        if (bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0) {
+            queue.removeIf(m -> m.data() != null); // out of HP potions and low: stand still and let the natural regen work
+            returning = false;
+            note("mode", "rest: low HP, no potions");
+            return;
+        }
         boolean here = sameMap || farmSpot != null;
-        boolean ready = BotNav.of(map) != null && now >= followUntil
-                && !(bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0);
+        boolean ready = BotNav.of(map) != null && now >= followUntil;
         boolean recent = ready && here && (farm || farmSpot != null || now - ownerHitAt < IDLE_MS);
         if (recent && awayFromSpot(BotNav.of(map), pos, farmSpot)) {
             note("mode", "travel to farm spot");
@@ -610,7 +618,7 @@ public final class Bot {
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
     static StatEffect attackEffect(Character chr, Skill sk, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
-        StatEffect e = lv > 0 && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
+        StatEffect e = lv > 0 && !beginnerOnly(chr, sk.getId()) && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
         }
@@ -746,7 +754,7 @@ public final class Bot {
         o.writeByte(lv);
         CAST.handlePacket(in(o), bot.getClient());
         boolean up = bot.hasBuffFromSourceid(sk.getId());
-        note("buff", "cast skill " + sk.getId() + " lv" + lv + (up ? " ok" : " had no effect, retry in 30s"));
+        log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
         if (!up) {
             buffRetryAt.put(sk.getId(), now + 30_000);
         }
@@ -755,12 +763,18 @@ public final class Bot {
         swingUntil = mv == null ? 0 : now + mv.totalMs();
     }
 
+    /** Beginner skills (Recovery, Three Snails, ...) are for beginners; Nimble Feet is everyone's speed buff. */
+    static boolean beginnerOnly(Character chr, int skillId) {
+        int base = skillId % 10_000_000;
+        return base / 10_000 == 0 && base != 1002 && chr.getJob() != null && chr.getJob().getId() % 1000 != 0;
+    }
+
     /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */
     static Skill nextBuff(Character chr, IntPredicate skipped, Consumer<String> why) {
         for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
             int lv = chr.getSkillLevel(sk);
             StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
-            if (e == null || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
+            if (e == null || beginnerOnly(chr, sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
                     || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId())
                     || chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;
