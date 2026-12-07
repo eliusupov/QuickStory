@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public enum WZFiles {
+    BASE("Base"),
     QUEST("Quest"),
     ETC("Etc"),
     ITEM("Item"),

@@ -121,7 +121,8 @@ public final class Bot {
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private static long invincibleUntil;
     private static long deadAt;
-    private static long regenAt;
+    private static long hpRegenAt;
+    private static long mpRegenAt;
     private record Swipe(long due, Monster mob, int attack) {
     }
 
@@ -334,14 +335,22 @@ public final class Bot {
         onMapChange(owner);
     }
 
-    /** The client's 10 s recovery packet through the real handler (client amounts: HP 10 x map rate, MP 3; skill bonuses are the server's). */
+    /** The client's recovery packet through the real handler: HP every 10 s (5 s with Improved HP Recovery), MP every 10 s, amounts include the skill bonus (v92 client). */
     private static void regen(MapleMap map, long now) {
-        if (now < regenAt) {
+        boolean hpDue = now >= hpRegenAt;
+        boolean mpDue = now >= mpRegenAt;
+        if (!hpDue && !mpDue) {
             return;
         }
-        regenAt = now + BotRegen.INTERVAL_MS;
-        int hp = bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(map.getRecovery()) : 0;
-        int mp = bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp() : 0;
+        java.util.function.IntUnaryOperator lvl = bot::getSkillLevel;
+        if (hpDue) {
+            hpRegenAt = now + BotRegen.hpInterval(lvl);
+        }
+        if (mpDue) {
+            mpRegenAt = now + BotRegen.INTERVAL_MS;
+        }
+        int hp = hpDue && bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery()) : 0;
+        int mp = mpDue && bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp(BotRegen.mpBonus(lvl, bot.getLevel()), map.getRecovery()) : 0;
         if (hp > 0 || mp > 0) {
             HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), hp, mp)), bot.getClient());
         }
@@ -778,8 +787,9 @@ public final class Bot {
         if (hit == null) {
             return;
         }
-        boolean miss = BotHit.dodged(by.getId(), avoid(), bot.getLevel() - by.getLevel(), ThreadLocalRandom.current());
-        int damage = miss ? 0 : Math.max(1, hit.damage(defense(hit.magic()), ThreadLocalRandom.current()));
+        int job = bot.getJob().getId();
+        boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), ThreadLocalRandom.current());
+        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), ThreadLocalRandom.current());
         boolean mobOnLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
@@ -840,7 +850,7 @@ public final class Bot {
         }
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
-        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true));
+        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()));
         boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, hit);
         boolean needMp = bot.getMp() < BotPotion.mpLine(castMp, maxMp);
         if (!needHp && !needMp) {

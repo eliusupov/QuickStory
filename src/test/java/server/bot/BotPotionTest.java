@@ -33,9 +33,10 @@ class BotPotionTest {
 
     @Test
     void defenseReducesTheHit() {
-        assertEquals(100, BotPotion.reduced(100, 0));
-        assertEquals(90, BotPotion.reduced(100, 20));
-        assertEquals(0, BotPotion.reduced(0, 20));
+        assertEquals(85, BotPotion.reduced(100, 0, 0, false));
+        assertEquals(75, BotPotion.reduced(100, 20, 0, false));
+        assertEquals(80, BotPotion.reduced(100, 0, 0, true));
+        assertEquals(0, BotPotion.reduced(0, 20, 0, false));
     }
 
     @Test
