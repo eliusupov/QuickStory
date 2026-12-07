@@ -14,7 +14,11 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
   files; Claude merges.
 - Minimal work that is still faithful. Reuse server code and game data; never invent values.
 - Restart the server without asking once reviewed and the full offline suite is green (agent:
-  stop java, `./mvnw -o -q package -Dtest='Bot*'`, `launch.bat`). Never launch a game client.
+  stop java, `./mvnw -o -q package -DskipTests` (tests already ran green), `launch.bat`). Never
+  launch a game client.
+- Fast check: `./mvnw -o test -Dtest='Bot*'` (seconds; `sim`-tagged slow tests excluded). Slow sims
+  (real-time sim, nav/route sweeps, live LLM) only when changing movement/fight/chat:
+  `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=sim`.
 - Owner wants short answers.
 - Need something? Go get it, don't ask the owner (e.g. launch the client yourself under a
   registry backup to dump decrypted v84 code). The v84 client is `D:/games/MapleStory/MapleStory.exe`.
