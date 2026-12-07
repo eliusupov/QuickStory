@@ -140,6 +140,14 @@ client is the reference:
 | 4 | bot->mob hit chance, accuracy per class | v84 client image (D, C), `BotFight.hitChance` / `baseAccuracy` | done |
 | 5 | natural regen only while standing still | v84 client image (E), `Bot.regen` | done |
 
+## Self-test loop (no owner playtest before this is green)
+
+`./mvnw -o -q test-compile surefire:test@default-test -Dtest='BotEval' -Dsurefire.excludedGroups= -Dgroups=eval`
+
+`BotEval` (tag `eval`, excluded by default) runs scripted-owner scenarios on real maps (farm idle x5, owner fights / walks / warps, low potions, hard hits) and, with LM Studio up, ~120 owner phrases through the real `BotBrain` path (`BotEvalInstructions`). Scorecard: console + `target/bot-eval.md`. Thresholds and their reasons: `THRESHOLDS` at the top of `BotEval`. `BotLogCheck` (`-Dtest=BotLogCheck`, optional `-Dbot.log=path`) flags stuck, facing/target flip-flops, idle gaps and banned chat words in a live `logs/cosmic-log.log`.
+
+Agents iterate on BotEval / BotLogCheck failures (fix, rerun) before any owner playtest. It runs in real time (the bot reads the wall clock); a virtual clock will make it ~10x faster.
+
 ## Status / next
 
 See ledger rows `101`-`111` (`bot-companion`). Parked: 107 multi-bot (last, after one class is

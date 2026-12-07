@@ -12,11 +12,18 @@ import net.packet.Packet;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import server.ItemInformationProvider;
+import server.Shop;
+import server.ShopFactory;
+import server.ShopItem;
 import server.TimerManager;
 import server.life.LifeFactory;
 import server.life.Monster;
 import server.maps.MapFactory;
+import server.maps.MapManager;
 import server.maps.MapleMap;
+import net.server.Server;
+import net.server.channel.Channel;
+import net.server.world.World;
 import tools.DatabaseConnection;
 
 import java.awt.Point;
@@ -57,7 +64,12 @@ final class BotSim implements AutoCloseable {
     final Character bot;
     final Character owner;
     final MapleMap map;
+    /** {mob id, x, y} of the mobs the map spawns by itself (removed from the sim; a scenario may re-place them). */
+    final List<int[]> natives = new ArrayList<>();
+    private final Map<Integer, MapleMap> maps = new java.util.HashMap<>();
     private final MockedStatic<DatabaseConnection> db;
+    private MockedStatic<Server> server;
+    private MockedStatic<ShopFactory> shops;
     private final Method step;
     private final List<Monster> mobs = new ArrayList<>();
     final List<Throwable> tickErrors = new ArrayList<>();
@@ -69,13 +81,63 @@ final class BotSim implements AutoCloseable {
     }
 
     BotSim(int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+        this(false, mapId, botAt, ownerAt, skillsAndLevels);
+    }
+
+    /** warps = true: the bot (a spy) and the owner can change maps in the sim (`warp`, `ownerWarp`); the real changeMap needs a channel server. */
+    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
         db = Mockito.mockStatic(DatabaseConnection.class);
         db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // every query: no rows
-        map = MapFactory.loadMapFromWz(mapId, 0, 1, null);
-        for (Monster m : new ArrayList<>(map.getAllMonsters())) {
-            map.removeMapObject(m); // only the mobs a scenario places
+        if (warps) { // MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
+            server = Mockito.mockStatic(Server.class);
+            Server srv = Mockito.mock(Server.class);
+            World w = Mockito.mock(World.class);
+            Channel ch = Mockito.mock(Channel.class);
+            MapManager mm = Mockito.mock(MapManager.class);
+            server.when(Server::getInstance).thenReturn(srv);
+            Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
+            Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
+            Mockito.when(ch.getMapFactory()).thenReturn(mm);
+            Mockito.when(mm.getMap(Mockito.anyInt())).thenAnswer(i -> mapOfUnchecked(i.getArgument(0)));
+            shops = Mockito.mockStatic(ShopFactory.class); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
+            ShopFactory sf = Mockito.mock(ShopFactory.class);
+            Shop shop = Mockito.mock(Shop.class);
+            List<ShopItem> stock = new ArrayList<>();
+            for (int id : new int[]{2000000, 2000001, 2000002, 2000003, 2000006}) {
+                stock.add(new ShopItem((short) 1000, id, ItemInformationProvider.getInstance().getPrice(id, 1), 0));
+            }
+            shops.when(ShopFactory::getInstance).thenReturn(sf);
+            Mockito.when(sf.getShopForNPC(Mockito.anyInt())).thenReturn(shop);
+            Mockito.when(shop.getItems()).thenReturn(stock);
+            Mockito.doAnswer(i -> {
+                client.Client c = i.getArgument(0);
+                ShopItem it = stock.get((short) i.getArgument(1));
+                int qty = (short) i.getArgument(3);
+                c.getPlayer().getInventory(InventoryType.USE).addItem(new Item(it.getItemId(), (short) 0, (short) qty));
+                c.getPlayer().gainMeso(-it.getPrice() * qty, false);
+                return null;
+            }).when(shop).buy(Mockito.any(client.Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
         }
-        bot = fighter(botClient, 53, "SimBot", skillsAndLevels);
+        map = mapOf(mapId);
+        Character b = fighter(botClient, 53, "SimBot", skillsAndLevels);
+        bot = warps ? Mockito.mock(Character.class, Mockito.withSettings().spiedInstance(b).defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly()) : b;
+        if (warps) {
+            Mockito.doAnswer(i -> {
+                warp(bot, i.getArgument(0), i.getArgument(1));
+                return null;
+            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(Point.class));
+            Mockito.doAnswer(i -> {
+                MapleMap to = i.getArgument(0);
+                server.maps.Portal pto = i.getArgument(1);
+                warp(bot, to, (pto != null ? pto : to.getPortal(0)).getPosition());
+                return null;
+            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(server.maps.Portal.class));
+            Mockito.doAnswer(i -> {
+                MapleMap to = mapOf(i.getArgument(0));
+                warp(bot, to, to.getRandomPlayerSpawnpoint().getPosition());
+                return null;
+            }).when(bot).changeMap(Mockito.anyInt());
+        }
         owner = Character.getDefault(ownerClient);
         setField(owner, "id", 1);
         owner.setName("SimOwner");
@@ -88,6 +150,67 @@ final class BotSim implements AutoCloseable {
         setStatic("owner", owner);
         step = Bot.class.getDeclaredMethod("step");
         step.setAccessible(true);
+    }
+
+    private MapleMap mapOfUnchecked(int id) {
+        try {
+            return mapOf(id);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The map loaded once per sim, without its own mobs (their {id, x, y} go to `natives` for the first map). */
+    MapleMap mapOf(int id) throws Exception {
+        MapleMap m = maps.get(id);
+        if (m == null) {
+            m = MapFactory.loadMapFromWz(id, 0, 1, null);
+            for (Monster mob : new ArrayList<>(m.getAllMonsters())) {
+                if (maps.isEmpty()) {
+                    natives.add(new int[]{mob.getId(), mob.getPosition().x, mob.getPosition().y});
+                }
+                m.removeMapObject(mob); // only the mobs a scenario places
+            }
+            maps.put(id, m);
+        }
+        return m;
+    }
+
+    /** What changeMapInternal ends up doing for the bot's logic: leave the old map, enter the new one, tell Bot. */
+    void warp(Character ch, MapleMap to, Point at) {
+        try {
+            @SuppressWarnings("unchecked")
+            Collection<Character> from = (Collection<Character>) getField(ch.getMap(), "characters");
+            from.remove(ch);
+            ch.setMap(to);
+            ch.setMapId(to.getId());
+            ch.setPosition(new Point(at));
+            @SuppressWarnings("unchecked")
+            Collection<Character> into = (Collection<Character>) getField(to, "characters");
+            into.add(ch);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        Bot.onMapChange(ch);
+    }
+
+    void ownerWarp(int mapId, Point at) throws Exception {
+        warp(owner, mapOf(mapId), at);
+    }
+
+    /** The owner's client sending one absolute movement fragment (what MovePlayerHandler hands Bot). */
+    void ownerMove(Point to, int stance) {
+        owner.setPosition(new Point(to));
+        owner.setStance(stance);
+        byte[] d = new byte[15];
+        d[0] = 1;
+        d[2] = (byte) to.x;
+        d[3] = (byte) (to.x >> 8);
+        d[4] = (byte) to.y;
+        d[5] = (byte) (to.y >> 8);
+        d[12] = (byte) stance;
+        d[13] = 100;
+        Bot.onOwnerMove(owner, d);
     }
 
     private Character fighter(CapClient c, int id, String name, int... skillsAndLevels) throws Exception {
@@ -115,6 +238,12 @@ final class BotSim implements AutoCloseable {
         @SuppressWarnings("unchecked")
         Collection<Character> chars = (Collection<Character>) getField(map, "characters");
         chars.add(ch);
+    }
+
+    void stats(int str, int dex, int luk) throws Exception {
+        setField(bot, "str", str);
+        setField(bot, "dex", dex);
+        setField(bot, "luk", luk);
     }
 
     /** Equips a sword, gives max HP/MP and potions; call after construction. */
@@ -216,7 +345,16 @@ final class BotSim implements AutoCloseable {
 
     /** Back to a freshly started Bot class: the loop's own fields are all static. */
     static void resetBot() throws Exception {
-        for (Field f : Bot.class.getDeclaredFields()) {
+        reset(Bot.class);
+        reset(BotShop.class);
+        Bot.farm = true;
+        Field fp = Bot.class.getDeclaredField("farmPlatform");
+        fp.setAccessible(true);
+        fp.setInt(null, -1);
+    }
+
+    private static void reset(Class<?> c) throws Exception {
+        for (Field f : c.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) || f.getName().equals("log")) {
                 continue;
             }
@@ -233,10 +371,6 @@ final class BotSim implements AutoCloseable {
             Class<?> t = f.getType();
             f.set(null, t == boolean.class ? Boolean.FALSE : t == int.class ? (Object) 0 : t == long.class ? (Object) 0L : null);
         }
-        Bot.farm = true;
-        Field fp = Bot.class.getDeclaredField("farmPlatform");
-        fp.setAccessible(true);
-        fp.setInt(null, -1);
     }
 
     private static void setStatic(String name, Object v) throws Exception {
@@ -277,6 +411,12 @@ final class BotSim implements AutoCloseable {
         try {
             resetBot();
         } finally {
+            if (shops != null) {
+                shops.close();
+            }
+            if (server != null) {
+                server.close();
+            }
             db.close();
         }
     }

@@ -1,0 +1,328 @@
+package server.bot;
+
+import client.Character;
+import client.BuffStat;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import net.opcodes.SendOpcode;
+import server.life.Monster;
+
+import java.awt.Point;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/** Watches one BotSim run tick by tick (call tick() from the run loop) and turns it into the numbers BotEval judges. */
+final class BotProbe {
+    static final int STUCK_MS = 2000; // no swing and no motion for this long while a mob is reachable = one stuck episode
+    static final int FLIP_FLOP_MS = 400; // facing A -> B -> A inside this = one flip-flop
+
+    final BotSim s;
+    final long t0 = System.currentTimeMillis();
+    private long last = t0;
+    private int packets;
+    private boolean alive = true, ground = true, started;
+    private int facing = -1, lastTarget;
+    private long idleRun, lastFlipAt, prevFlipAt;
+    private boolean idleCounted;
+    private final Deque<long[]> hist = new ArrayDeque<>();
+    private final Map<Integer, Set<Integer>> reach = new HashMap<>();
+
+    long mobMs, activeMs, idleMs;
+    int stuckEpisodes, switches, flipFlops, jumps, pointlessJumps, deaths, tooFast;
+    final List<String> notes = new ArrayList<>();
+    final Set<Integer> platforms = new TreeSet<>();
+    /** {time ms since start, skill, targets, min expected swing ms} per swing the bot broadcast. */
+    final List<long[]> attacks = new ArrayList<>();
+    final int hpPots0, mpPots0;
+    final Point startAt;
+    int minHpPct = 100;
+    /** Bot position and target every 500 ms, printed when a scenario fails. */
+    final List<String> trace = new ArrayList<>();
+    private long traceAt;
+
+    BotProbe(BotSim s) {
+        this.s = s;
+        startAt = new Point(s.bot.getPosition());
+        hpPots0 = potions(s.bot, 2000002);
+        mpPots0 = potions(s.bot, 2000003);
+    }
+
+    static int potions(Character c, int id) {
+        int n = 0;
+        for (Item it : c.getInventory(InventoryType.USE)) {
+            if (it.getItemId() == id) {
+                n += it.getQuantity();
+            }
+        }
+        return n;
+    }
+
+    // ---- the Bot's private state, read the way a debugger would ------------------------------------------------
+
+    private static Object get(String name) {
+        try {
+            Field f = Bot.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The Bot's last decision per topic (mode, target, plan, route, ...), as logged at INFO. */
+    static String decisions() {
+        return String.valueOf(get("notes"));
+    }
+
+    static String where(Throwable t) {
+        StringBuilder b = new StringBuilder(String.valueOf(t));
+        int n = 0;
+        for (StackTraceElement e : t.getStackTrace()) {
+            if (e.getClassName().startsWith("server.") || e.getClassName().startsWith("client.")) {
+                b.append(" @").append(e.getClassName().substring(e.getClassName().lastIndexOf('.') + 1)).append('.').append(e.getMethodName()).append(':').append(e.getLineNumber());
+                if (++n == 3) {
+                    break;
+                }
+            }
+        }
+        return b.toString();
+    }
+
+    static int targetId() {
+        return (int) get("targetId");
+    }
+
+    static long swingUntil() {
+        return (long) get("swingUntil");
+    }
+
+    private static BotBody body() {
+        return (BotBody) get("body");
+    }
+
+    private static boolean farmable(Monster m) {
+        try {
+            Method f = Bot.class.getDeclaredMethod("farmable", Monster.class);
+            f.setAccessible(true);
+            return (boolean) f.invoke(null, m);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // ---- sampling -------------------------------------------------------------------------------------------
+
+    /** True when a farmable mob stands on his platform or one he can route to. */
+    boolean mobReachable(int plat) {
+        BotNav nav = BotNav.of(s.bot.getMap());
+        if (nav == null || plat < 0) {
+            return false;
+        }
+        Set<Integer> ok = reach.computeIfAbsent(plat, p -> {
+            Set<Integer> r = new HashSet<>(nav.bfs(p).keySet());
+            r.add(p);
+            return r;
+        });
+        for (Monster m : s.bot.getMap().getAllMonsters()) {
+            if (farmable(m) && ok.contains(nav.platformAt(m.getPosition()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void tick() {
+        long now = System.currentTimeMillis();
+        long dt = Math.min(now - last, 100);
+        last = now;
+        Character b = s.bot;
+        boolean aliveNow = b.isAlive();
+        if (alive && !aliveNow) {
+            deaths++;
+            notes.add(String.format("died at %.1fs", (now - t0) / 1000.0));
+        }
+        alive = aliveNow;
+        scanPackets(now);
+        if (!aliveNow) {
+            hist.clear();
+            return;
+        }
+        minHpPct = Math.min(minHpPct, (int) (100L * b.getHp() / Math.max(1, b.getCurrentMaxHp())));
+        Point p = b.getPosition();
+        BotNav nav = BotNav.of(b.getMap());
+        int plat = nav == null ? -1 : nav.platformAt(p);
+        if (plat >= 0) {
+            platforms.add(plat);
+        }
+        hist.add(new long[]{now, p.x, p.y});
+        while (hist.peekFirst()[0] < now - 250) {
+            hist.pollFirst();
+        }
+        long[] old = hist.peekFirst();
+        BotBody body = body();
+        boolean moving = Math.abs(old[1] - p.x) + Math.abs(old[2] - p.y) >= 3 || body != null && body.busy();
+        boolean swinging = now < swingUntil();
+        if (mobReachable(plat)) {
+            mobMs += dt;
+            if (swinging || moving) {
+                activeMs += dt;
+                idleRun = 0;
+                idleCounted = false;
+            } else {
+                idleMs += dt;
+                idleRun += dt;
+                if (idleRun > STUCK_MS && !idleCounted) {
+                    idleCounted = true;
+                    stuckEpisodes++;
+                    notes.add(String.format("stuck at %.1fs at %d,%d plat %d (target %d)", (now - t0) / 1000.0, p.x, p.y, plat, targetId()));
+                }
+            }
+        } else {
+            idleRun = 0;
+            idleCounted = false;
+        }
+        if (now - traceAt >= 500) {
+            traceAt = now;
+            Monster tm = s.bot.getMap().getAllMonsters().stream().filter(m -> m.getObjectId() == targetId()).findFirst().orElse(null);
+            trace.add(String.format("%.1fs %d,%d plat %d st %d%s", (now - t0) / 1000.0, p.x, p.y, plat, s.bot.getStance(), tm == null ? "" : " -> mob " + tm.getPosition().x + "," + tm.getPosition().y + " plat " + nav.platformAt(tm.getPosition())) + " | " + decisions());
+        }
+        int t = targetId();
+        if (t != 0 && lastTarget != 0 && t != lastTarget) {
+            switches++;
+        }
+        if (t != 0) {
+            lastTarget = t;
+        }
+        int face = b.getStance() & 1;
+        if (started && face != facing) {
+            if (prevFlipAt > 0 && now - prevFlipAt < FLIP_FLOP_MS && now - lastFlipAt < FLIP_FLOP_MS) {
+                flipFlops++;
+                notes.add(String.format("facing flip-flop at %.1fs", (now - t0) / 1000.0));
+            }
+            prevFlipAt = lastFlipAt;
+            lastFlipAt = now;
+        }
+        facing = face;
+        boolean onGround = body == null || body.phys.onGround();
+        if (ground && !onGround && body != null && body.phys.vspeedPxPerSec() < -150) {
+            jumps++;
+            if (!jumpTowardMob(nav, plat, p)) {
+                pointlessJumps++;
+                notes.add(String.format("jump not toward a mob at %.1fs at %d,%d", (now - t0) / 1000.0, p.x, p.y));
+            }
+        }
+        ground = onGround;
+        started = true;
+    }
+
+    /** A jump is explained by his current target being on another platform, or far enough on this one for an air swing (Bot.HOP_MIN_PX). */
+    private boolean jumpTowardMob(BotNav nav, int plat, Point p) {
+        int id = targetId();
+        for (Monster m : s.bot.getMap().getAllMonsters()) {
+            if (m.getObjectId() == id) {
+                return nav.platformAt(m.getPosition()) != plat || Math.abs(m.getPosition().x - p.x) >= 160;
+            }
+        }
+        return false;
+    }
+
+    private void scanPackets(long now) {
+        synchronized (s.ownerClient) {
+            for (; packets < s.ownerClient.got.size(); packets++) {
+                byte[] p = s.ownerClient.got.get(packets);
+                if (BotSim.opcode(p) != SendOpcode.CLOSE_RANGE_ATTACK.getValue() || i32(p, 2) != s.bot.getId()) {
+                    continue;
+                }
+                int skill = (p[8] & 0xFF) > 0 ? i32(p, 9) : 0;
+                int targets = (p[6] & 0xFF) >> 4;
+                long min = minSwingMs(skill);
+                if (!attacks.isEmpty()) {
+                    long[] prev = attacks.get(attacks.size() - 1);
+                    if (now - t0 - prev[0] < 0.9 * prev[3]) {
+                        tooFast++;
+                        notes.add(String.format("swing %d ms after the previous (needs >= %d)", now - t0 - prev[0], prev[3]));
+                    }
+                }
+                attacks.add(new long[]{now - t0, skill, targets, min});
+            }
+        }
+    }
+
+    private static int i32(byte[] p, int at) {
+        return (p[at] & 0xFF) | (p[at + 1] & 0xFF) << 8 | (p[at + 2] & 0xFF) << 16 | (p[at + 3] & 0xFF) << 24;
+    }
+
+    private long minSwingMs(int skill) {
+        int wid = 1302000;
+        int speed = BotTiming.speed(BotTiming.weaponSpeed(wid), s.bot.getBuffedValue(BuffStat.BOOSTER));
+        long min = Long.MAX_VALUE;
+        for (double r : new double[]{0, 0.34, 0.67, 0.99}) {
+            min = Math.min(min, BotTiming.move(skill, wid, s.bot.getLevel(), speed, false, r).totalMs());
+        }
+        return min;
+    }
+
+    // ---- results --------------------------------------------------------------------------------------------
+
+    double seconds() {
+        return (last - t0) / 1000.0;
+    }
+
+    double activePct() {
+        return mobMs == 0 ? 100 : 100.0 * activeMs / mobMs;
+    }
+
+    double perMin(int n) {
+        return n * 60.0 / Math.max(1, seconds());
+    }
+
+    int swings(int skill) {
+        return (int) attacks.stream().filter(a -> a[1] == skill).count();
+    }
+
+    /** Median of swing gaps below 3 s divided by the swing's own minimum time; 0 when fewer than 3 swings. */
+    double gapRatio() {
+        List<Double> r = new ArrayList<>();
+        for (int i = 1; i < attacks.size(); i++) {
+            long gap = attacks.get(i)[0] - attacks.get(i - 1)[0];
+            if (gap < 3000) {
+                r.add(gap / (double) attacks.get(i - 1)[3]);
+            }
+        }
+        if (r.size() < 2) {
+            return 0;
+        }
+        r.sort(null);
+        return r.get(r.size() / 2);
+    }
+
+    /** "PS 3 / SB 5 / basic 2; with >= 3 targets: SB 4 of 6". */
+    String mix() {
+        int multi = 0;
+        int multiSb = 0;
+        for (long[] a : attacks) {
+            if (a[2] >= 3) {
+                multi++;
+                multiSb += a[1] == 1001005 ? 1 : 0;
+            }
+        }
+        return "PS " + swings(1001004) + " / SB " + swings(1001005) + " / basic " + swings(0) + "; 3+ targets: SB " + multiSb + " of " + multi;
+    }
+
+    int multiTargetSwings() {
+        return (int) attacks.stream().filter(a -> a[2] >= 3).count();
+    }
+
+    int multiTargetSb() {
+        return (int) attacks.stream().filter(a -> a[2] >= 3 && a[1] == 1001005).count();
+    }
+}
