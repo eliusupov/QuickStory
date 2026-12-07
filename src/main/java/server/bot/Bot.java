@@ -121,8 +121,9 @@ public final class Bot {
     private static final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private static long invincibleUntil;
     private static long deadAt;
-    private static long hpRegenAt;
-    private static long mpRegenAt;
+    private static long regenAt;
+    private static long hpRegenMs;
+    private static long mpRegenMs;
     private record Swipe(long due, Monster mob, int attack) {
     }
 
@@ -335,22 +336,31 @@ public final class Bot {
         onMapChange(owner);
     }
 
-    /** The client's recovery packet through the real handler: HP every 10 s (5 s with Improved HP Recovery), MP every 10 s, amounts include the skill bonus (v92 client). */
+    /** The client's recovery (v84 TryRecovery): each timer only runs while he stands still (no swing, not stunned) and is hurt; at the interval HEAL_OVER_TIME goes through the real handler. */
     private static void regen(MapleMap map, long now) {
-        boolean hpDue = now >= hpRegenAt;
-        boolean mpDue = now >= mpRegenAt;
-        if (!hpDue && !mpDue) {
+        long dt = Math.min(now - regenAt, 200);
+        regenAt = now;
+        boolean still = body != null && body.phys.state() == BotPhysics.STAND && now >= swingUntil && !bot.hasDisease(Disease.STUN);
+        if (!still) {
             return;
         }
         java.util.function.IntUnaryOperator lvl = bot::getSkillLevel;
-        if (hpDue) {
-            hpRegenAt = now + BotRegen.hpInterval(lvl);
+        if (bot.getHp() < bot.getCurrentMaxHp()) {
+            hpRegenMs += dt;
         }
-        if (mpDue) {
-            mpRegenAt = now + BotRegen.INTERVAL_MS;
+        if (bot.getMp() < bot.getCurrentMaxMp()) {
+            mpRegenMs += dt;
         }
-        int hp = hpDue && bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery()) : 0;
-        int mp = mpDue && bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp(BotRegen.mpBonus(lvl, bot.getLevel()), map.getRecovery()) : 0;
+        int hp = 0;
+        int mp = 0;
+        if (hpRegenMs >= BotRegen.hpInterval(lvl)) {
+            hpRegenMs = 0;
+            hp = BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery());
+        }
+        if (mpRegenMs >= BotRegen.INTERVAL_MS) {
+            mpRegenMs = 0;
+            mp = BotRegen.mp(BotRegen.mpBonus(lvl, bot.getLevel()), map.getRecovery());
+        }
         if (hp > 0 || mp > 0) {
             HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), hp, mp)), bot.getClient());
         }
@@ -789,7 +799,7 @@ public final class Bot {
         }
         int job = bot.getJob().getId();
         boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), ThreadLocalRandom.current());
-        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), ThreadLocalRandom.current());
+        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), by.getLevel(), body(), ThreadLocalRandom.current());
         boolean mobOnLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
@@ -803,9 +813,13 @@ public final class Bot {
         }
     }
 
-    /** Warrior avoid = DEX*0.25 + LUK*0.5 + worn avoid + AVOID buff (ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation). */
+    private static BotHit.Body body() {
+        return new BotHit.Body(bot.getLevel(), bot.getJob().getId(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk());
+    }
+
+    /** Class base avoid (BotFight.baseAvoid, v84 client) + worn avoid + AVOID buff. */
     private static double avoid() {
-        double sum = bot.getTotalDex() * 0.25 + bot.getTotalLuk() * 0.5 + buff(BuffStat.AVOID);
+        double sum = BotFight.baseAvoid(bot.getJob().getId(), bot.getTotalDex(), bot.getTotalLuk()) + buff(BuffStat.AVOID);
         for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
             if (it instanceof Equip e) {
                 sum += e.getAvoid();
@@ -850,7 +864,7 @@ public final class Bot {
         }
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
-        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()));
+        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
         boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, hit);
         boolean needMp = bot.getMp() < BotPotion.mpLine(castMp, maxMp);
         if (!needHp && !needMp) {

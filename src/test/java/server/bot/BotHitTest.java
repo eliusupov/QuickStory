@@ -48,20 +48,46 @@ class BotHitTest {
         assertEquals(12, h.pad());
     }
 
+    private static final BotHit.Body BEGINNER = new BotHit.Body(1, 0, 4, 4, 4, 4);
+    private static final BotHit.Body WARRIOR50 = new BotHit.Body(50, 110, 100, 4, 4, 4);
+
     @Test
-    void damageIsPadSquaredMinusHalfDefenseAndStandardTerm() {
+    void damageBelowTheStandardDefenseAddsDamage() {
+        // emulated v84 results at roll 0: lvl-1 beginner vs snail (lvl 1, PAD 12), StandardPDD[0][1] = 7
+        BotHit.Hit snail = new BotHit.Hit(-1, 12, false, 0);
+        assertEquals(3, snail.damage(0, BotHit.standardPdd(0, 1), 1, BEGINNER, fixed(0)));
+        assertEquals(1, snail.damage(5, BotHit.standardPdd(0, 1), 1, BEGINNER, fixed(0)));
+        // lvl-50 warrior STR 100 vs lvl-22 mob PAD 90, StandardPDD[1][50] = 261
+        BotHit.Hit mob = new BotHit.Hit(0, 90, false, 0);
+        assertEquals(261, BotHit.standardPdd(110, 50));
+        assertEquals(98, mob.damage(0, 261, 22, WARRIOR50, fixed(0)));
+        assertEquals(53, mob.damage(100, 261, 22, WARRIOR50, fixed(0)));
+        assertEquals(8, mob.damage(200, 261, 22, WARRIOR50, fixed(0)));
+        assertEquals(1, mob.damage(400, 261, 22, WARRIOR50, fixed(0)));
+    }
+
+    @Test
+    void damageRollPadCapAndLevelGapBranch() {
         BotHit.Hit h = new BotHit.Hit(0, 100, false, 0);
-        assertEquals(80, h.damage(0, 0, fixed(0)));
-        assertEquals(85, h.damage(0, 0, fixed(1)));
-        assertEquals(320, new BotHit.Hit(0, 200, false, 0).damage(0, 0, fixed(0)));
-        assertEquals(80 - 25, h.damage(50, 0, fixed(0)));
-        assertEquals(1, h.damage(1000, 0, fixed(1)));
-        assertEquals(BotHit.MAX_DAMAGE, new BotHit.Hit(0, 3500, false, 0).damage(0, 0, fixed(1)));
-        // table term: warrior lv30 StandardPDD 154, def 100: 80 - (50 - 0.22 * 154)
-        assertEquals((int) (80 - (50 - 0.22 * 154)), h.damage(100, 154, fixed(0)));
-        assertEquals((int) (85 - (50 - 0.22 * 154)), h.damage(100, 154, fixed(1)));
-        // magic rolls 0.75..0.80 and has no table term
-        assertEquals(75, new BotHit.Hit(0, 100, true, 0).damage(0, 154, fixed(0)));
+        // def 0, table 0: roll 0.8 / 0.85 x PAD x PAD / 100
+        assertEquals(80, h.damage(0, 0, 1, BEGINNER, fixed(0)));
+        assertEquals(85, h.damage(0, 0, 1, BEGINNER, fixed(1)));
+        assertEquals(new BotHit.Hit(0, 1999, false, 0).damage(0, 0, 1, BEGINNER, fixed(1)), new BotHit.Hit(0, 5000, false, 0).damage(0, 0, 1, BEGINNER, fixed(1)));
+        // below the table with the player under the mob's level: factor 1.3 instead of 13 / (13 + gap); S = 4, k = 0.285
+        double c = 1 / 550.0 + 0.285;
+        assertEquals((int) (80 - (c * -10 * 1.3 + 0.285 * 10)), h.damage(10, 20, 30, BEGINNER, fixed(0)));
+        assertEquals((int) (80 - (c * -10 * 13 / 13 + 0.285 * 10)), h.damage(10, 20, 1, BEGINNER, fixed(0)));
+    }
+
+    @Test
+    void magicDamageUsesMadAndStatTerm() {
+        BotHit.Hit m = new BotHit.Hit(0, 100, true, 0);
+        // 0.75 x 100 x 100 / 100 = 75 minus (0.2 x 20 + 14 / 7 + 12 / 6 + 10) x k = 18 k
+        BotHit.Body mage = new BotHit.Body(30, 200, 14, 12, 4, 20);
+        BotHit.Body warrior = new BotHit.Body(30, 110, 14, 12, 4, 20);
+        assertEquals(69, m.damage(10, 999, 30, mage, fixed(0)));
+        assertEquals(70, m.damage(10, 999, 30, warrior, fixed(0)));
+        assertEquals(1, m.damage(1999, 0, 30, mage, fixed(0)));
     }
 
     @Test

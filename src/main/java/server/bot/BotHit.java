@@ -25,23 +25,46 @@ import java.util.concurrent.ConcurrentHashMap;
  * lt/rb (mirrored by facing), attack ranges from Mob.wz attackN/info/range (lt/rb, or sp + r).
  */
 final class BotHit {
-    static final int MAX_DAMAGE = 99_999;
+    static final int MAX_DAMAGE = 199_999;
 
     /** The client's player box: x is the point itself, 50 px tall above the feet. */
     static final int BODY_HEIGHT = 50;
 
+    /** The player side of the damage formula: level, job (g = job/100%10) and the stats the client reads. */
+    record Body(int level, int job, int str, int dex, int intel, int luk) {
+    }
+
     /** attack is the 0-based damagefrom index (-1 = body touch); pad is the mob's PAD (MAD when magic); direction is the packet byte (0 = mob on the right of the bot). */
     record Hit(int attack, int pad, boolean magic, int direction) {
         /**
-         * v92 client, see bot-client-formulas.md A: rand[0.80, 0.85] x PAD x PAD / 100 (magic 0.75..0.80) minus 0.5 x defense
-         * and 0.22 x the StandardPDD term, no level gap, clamped 1..99999.
-         * ponytail: stat terms (STR/DEX/INT/LUK) of the client's defense, the 0.3 magic factor and a StandardMDD table are undecoded and skipped;
-         * the doc's "pdd below the table goes negative" branch is taken as the same linear term.
+         * v84 client, bot-client-formulas.md A (CalcDamage mob_phys 0x7b79f6, magic 0x7b7db5). Physical: base = rand(0.8 P, 0.85 P) x P / 100, P = PAD capped 1999;
+         * S = stat term (warrior (LUK+DEX)/4 + INT/9 + 2 STR/7, others LUK/4 + INT/9 + 2 DEX/7 + 0.4 STR), d = def - StandardPDD;
+         * def >= table: sub = (L/1300 + S/900 + 0.28) d 0.7; below it: (L/550 + 0.00125 S + 0.28) d x (1.3 if L < mob level else 13/(13 + L - mob level)); both
+         * plus (0.00125 S + 0.28) def, so below the table the term ADDS damage. Magic: rand(0.75 M, 0.8 M) M / 100 - (0.2 LUK + STR/7 + DEX/6 + mdef) x 0.3 (mage) or 0.25.
+         * Clamped 1..199999. The client's percent cuts (mob multiplier, stance) are not applied here.
          */
-        int damage(int def, int standardPdd, Random rnd) {
+        int damage(int def, int standardPdd, int mobLevel, Body b, Random rnd) {
+            double p = Math.min(1999, pad);
+            double d = Math.min(1999, def);
             double roll = (magic ? 0.75 : 0.80) + 0.05 * rnd.nextDouble();
-            double term = 0.5 * def - (magic ? 0 : 0.22 * standardPdd);
-            return (int) Math.min(MAX_DAMAGE, Math.max(1, roll * pad * pad / 100 - term));
+            double sub;
+            if (magic) {
+                sub = (b.luk * 0.2 + b.str / 7.0 + b.dex / 6.0 + d) * (b.job % 1000 / 100 == 2 ? 0.3 : 0.25);
+            } else {
+                int s = b.job % 1000 / 100 == 1 ? (int) ((b.luk + b.dex) * 0.25 + b.intel / 9.0 + b.str * 2 / 7.0)
+                        : (int) (b.luk * 0.25 + b.intel / 9.0 + b.dex * 2 / 7.0 + b.str * 0.4);
+                double k = s * 0.00125 + 0.28;
+                double gap = d - standardPdd;
+                double term;
+                if (d >= standardPdd) {
+                    term = (b.level / 1300.0 + s / 900.0 + 0.28) * gap * 0.7;
+                } else {
+                    double c = b.level / 550.0 + k;
+                    term = b.level < mobLevel ? c * gap * 1.3 : c * gap * 13 / (13 + b.level - mobLevel);
+                }
+                sub = term + k * d;
+            }
+            return (int) Math.min(MAX_DAMAGE, Math.max(1, roll * p * p / 100 - sub));
         }
     }
 
@@ -104,7 +127,7 @@ final class BotHit {
     }
 
     /**
-     * Mob hit miss chance in percent, v92 client, see bot-client-formulas.md B: 100 x avoid / (4.5 x mobAcc) clamped 2..80 (thieves 5..95),
+     * Mob hit miss chance in percent, v84 client, see bot-client-formulas.md B: 100 x avoid / (4.5 x mobAcc) clamped 2..80 (thieves 5..95),
      * avoid lowered by half the level gap when the player is the lower level.
      */
     static double missPercent(int acc, double avoid, int mobLevel, int playerLevel, int job) {
@@ -117,7 +140,7 @@ final class BotHit {
         return Math.max(0, Math.min(999, avoid) - (playerLevel < mobLevel ? Math.floorDiv(mobLevel - playerLevel, 2) : 0));
     }
 
-    /** The client's dodge roll: a miss lands as 0 damage. Magic (v92, B): roll U(0.1 A', A'), a miss when it exceeds the mob's acc. */
+    /** The client's dodge roll: a miss lands as 0 damage. Magic (v84, B): roll U(0.1 A', A'), a miss when it exceeds the mob's acc. */
     static boolean dodged(int mobId, double avoid, int mobLevel, int playerLevel, int job, boolean magic, Random rnd) {
         int acc = acc(mobId);
         if (!magic) {
@@ -128,7 +151,7 @@ final class BotHit {
 
     private static volatile Map<Integer, TreeMap<Integer, Integer>> standard;
 
-    /** Base.wz StandardPDD.img, v92 client, see bot-client-formulas.md A: group job/100%10, then the entry at or below the level. ponytail: how the client fills the table's gaps is unmapped, fills forward. */
+    /** Base.wz StandardPDD.img, v84 client, see bot-client-formulas.md A: group job/100%10, then the entry at or below the level. Value = last defined key <= level, 0 before the first. */
     static int standardPdd(int job, int level) {
         Map<Integer, TreeMap<Integer, Integer>> t = standard;
         if (t == null) {

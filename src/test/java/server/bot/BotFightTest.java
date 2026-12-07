@@ -18,6 +18,30 @@ class BotFightTest {
     }
 
     @Test
+    void hitChanceIsTheClientsUniformRoll() {
+        // p = 100 acc / (255 + 10 gap), x ~ U(0.7p, 1.3p), miss iff x < avoid
+        assertEquals(1 / 24.0, BotFight.hitChance(100, 50, 0), 1e-9);
+        assertEquals(0.6875, BotFight.hitChance(200, 50, 10), 1e-9);
+        assertEquals(BotFight.hitChance(200, 50, 0), BotFight.hitChance(200, 50, -7), 1e-12);
+        assertEquals(0, BotFight.hitChance(0, 5, 0));
+        assertEquals(1, BotFight.hitChance(0, 0, 0));
+        assertEquals(BotFight.hitChance(999, 300, 0), BotFight.hitChance(2000, 300, 0), 1e-12);
+    }
+
+    @Test
+    void accuracyAndAvoidPerClass() {
+        assertEquals(40 + 25, BotFight.baseAccuracy(110, 50, 50)); // warrior 0.8 / 0.5
+        assertEquals(40 + 25, BotFight.baseAccuracy(210, 50, 50)); // mage
+        assertEquals(30 + 15, BotFight.baseAccuracy(310, 50, 50)); // bowman 0.6 / 0.3
+        assertEquals(30 + 15, BotFight.baseAccuracy(410, 50, 50)); // thief
+        assertEquals(30 + 15, BotFight.baseAccuracy(500, 50, 50)); // pirate
+        assertEquals(45 + 15, BotFight.baseAccuracy(510, 50, 50)); // Brawler 0.9 / 0.3
+        assertEquals(25 + 12, BotFight.baseAvoid(110, 50, 50)); // LUK/2 + DEX/4
+        assertEquals(25 + 75, BotFight.baseAvoid(512, 50, 50)); // Brawler DEX x 1.5
+        assertEquals(25 + 6, BotFight.baseAvoid(520, 50, 50)); // Gunslinger DEX/8
+    }
+
+    @Test
     void knownDamageValues() {
         assertEquals(0.1, BotFight.mastery(0), 1e-9);
         assertEquals(0.6, BotFight.mastery(10), 1e-9);
@@ -29,8 +53,6 @@ class BotFightTest {
         assertEquals(1000 * 0.97 - 10, BotFight.afterDefense(1000, 3, 20, 0.5), 1e-9);
         assertEquals(1000 - 10, BotFight.afterDefense(1000, -5, 20, 0.5), 1e-9);
         assertEquals(1, BotFight.afterDefense(5, 0, 500, 0.6));
-        assertEquals(60 / (1.84 * 20) - 1, BotFight.hitChance(60, 20, 0), 1e-9);
-        assertEquals(60 / ((1.84 + 0.07 * 10) * 20) - 1, BotFight.hitChance(60, 20, 10), 1e-9);
     }
 
     @Test

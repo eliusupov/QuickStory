@@ -67,7 +67,7 @@ effects go through the real `UseItemHandler`. Implemented in `BotPotion`.
 ## Formulas (sources; one-line each)
 
 ### Recovery / potions / chat
-- Natural recovery (`BotRegen`): client sends HEAL_OVER_TIME through `HealOvertimeHandler`, mask 0x1400. HP every 10 s (5 s with Improved HP Recovery 1000000), MP every 10 s; HP = (10 + bonus) x map rate, MP = (3 + bonus) x map rate; HP bonus = `hp` of Improved HP Recovery / Endure 4100002 / 4200001 at the learned level, MP bonus = Improving MP Recovery level x 0.1 x char level + Endure `mp`. Source: bot-client-formulas.md E (v92 client emulated). Open: standing-still gate (action ids mapped, timer behavior not) so he still regens always; chair x1.5 not modelled; Endure `mp` property is the doc's best reading.
+- Natural recovery (`BotRegen`, `Bot.regen`): client sends HEAL_OVER_TIME through `HealOvertimeHandler`, mask 0x1400. HP every 10 s (5 s with Improved HP Recovery 1000000), MP every 10 s; HP = (10 + bonus) x map rate, MP = (3 + bonus) x map rate; HP bonus = `hp` of Improved HP Recovery / Endure 4100002 / 4200001, MP bonus = Improving MP Recovery level x 0.1 x char level + `mp` of the Endures and 1110000 / 11100000 / 1210000. Timers run only while he is hurt, standing still (no swing, not stunned). Source: v84 client image, bot-client-formulas.md E (TryRecovery 0xa4d05a). Open: chair x1.5 not modelled (he never sits); only STUN counted as the stun-type disease; whether the client's timer resets while the gate fails is unknown (the bot holds it).
 - Fall damage (`BotHazard.fall`): terminal-speed fall ms / 30 = client ticks; over `ftol(600000 / fallSpeed / 30)` (29) ticks, damage `max(1, 36 - 336/(ticks-18))`, knockback vx +-270 (facing), vy -270, TAKE_DAMAGE -3 obstacle data 0, 1500 ms invincibility; skipped on maps with `info/damageCheckFree = 1`. Source: bot-client-formulas.md item 1.
 - Obstacle damage (`BotHazard.trap`): Map.wz Obj `obstacle` frames with `lt/rb` (alpha >= 126, box >= 5 px) overlapping the player; damage +-10% of `damage` (if > 10), `forceHP` drops HP to it, `disease`/`level` -> obstacle data `(skill << 8) | level`, knockback from `dir` (clock hour: 90 - 30 x dir degrees, x 400 px/s) else +-270, TAKE_DAMAGE -3, 1500 ms invincibility. Source: bot-client-formulas.md item 2.
 - Darkness (`Bot.lineChance`): with the DARKNESS disease each attack line hits with 20% chance, else 0, independent of ACC. Source: bot-client-formulas.md item 5.
@@ -108,14 +108,14 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 
 ## Formulas (pre-Big Bang; F = ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation, SouthPerry)
 
-- Hit chance (bot to mob) = acc / ((1.84 + 0.07 D) x avoid) - 1, D = mob level - level (>= 0). F. HeavenClient `Mob.cpp` uses `+1` in the divisor instead; F kept.
-- Accuracy (warrior) = DEX x 0.8 + LUK x 0.5 + worn acc + ACC buff + mastery skill `x`. F + Skill.wz.
+- Hit chance (bot to mob, `BotFight.hitChance`): v84 client image, bot-client-formulas.md D (PDamage 0x7b326e): p = 100 x acc / (255 + 10 gap), gap = max(0, mob level - level), per hit x ~ U(0.7p, 1.3p), miss iff x < mob avoid; acc, avoid capped 999; P(hit) = clamp((1.3p - avoid) / 0.6p, 0, 1). Replaces the community 1.84 + 0.07 gap form.
+- Accuracy (`BotFight.baseAccuracy`, v84 client image, C) = by class g = job/100%10: warrior/mage/beginner DEX x 0.8 + LUK x 0.5; bowman/thief/pirate DEX x 0.6 + LUK x 0.3; Brawler (51x) DEX x 0.9 + LUK x 0.3 (truncated) + worn acc + ACC buff + mastery skill `x`. Mastery / damage range below: not decoded in the client, F + Skill.wz, kept as is.
 - Top hit = (STR x weapon mult + DEX) x WATK / 100 (`Character.calculateMaxBaseDamage`). F.
 - Lowest hit = (STR x mult x 0.9 x mastery + DEX) x WATK / 100. F.
 - Mastery = 10% + 5% x Skill.wz `mastery` of the learned weapon-mastery skill (String.wz: Sword Mastery 15% lv1 .. 60% lv20).
 - Skill % multiplies both ends, then defense: top x (1 - 0.01 D) - mob PDD x 0.5, lowest x (1 - 0.01 D) - PDD x 0.6, floor 1, uniform roll, cap 199999. F. No crit (Fighter has none).
-- Damage taken (`BotHit.Hit.damage`): v92 client, bot-client-formulas.md A: rand[0.80,0.85] x PAD x PAD / 100 (magic 0.75..0.80 on MAD) minus 0.5 x WDEF (MDEF) minus 0.22 x `Base.wz/StandardPDD.img` [job/100%10][level] (physical only), no level gap, clamp 1..99999. Defense = worn + WDEF/MDEF buff. Power Guard, Magic Guard, Achilles etc. stay in `TakeDamageHandler`. Open: PAD-squared shape flagged uncertain by the RE, stat terms of client defense, magic 0.3 factor, table gap fill (fills forward), below-table branch (taken linear); v92, not proven for v83/v84.
-- Bot avoid = DEX x 0.25 + LUK x 0.5 + worn avoid + AVOID buff (F, unverified, bot-client-formulas.md C). Mob hit miss (`BotHit.missPercent`): v92 client, B: clamp(100 x avoid' / (4.5 x mob acc), 2, 80) percent (thieves 5..95), avoid' = avoid - floor((mob level - level) / 2) when the bot is the lower level, avoid and acc capped 999; magic: roll U(0.1 avoid', avoid'), miss when above acc. `cannotEvade` mobs not handled.
+- Damage taken (`BotHit.Hit.damage`): v84 client image, bot-client-formulas.md A (emulated). Physical: rand(0.8P, 0.85P) x P / 100, P = PAD capped 1999, minus the stat/table term: S = (LUK+DEX)/4 + INT/9 + 2 STR/7 (warrior) or LUK/4 + INT/9 + 2 DEX/7 + 0.4 STR; def >= `Base.wz/StandardPDD.img` T: (L/1300 + S/900 + 0.28)(def - T) 0.7; def < T: (L/550 + 0.00125 S + 0.28)(def - T) x (1.3 if L < mob level else 13 / (13 + L - mob level)); plus (0.00125 S + 0.28) x def. Below T the term ADDS damage. Magic: rand(0.75M, 0.8M) x M / 100 - (0.2 LUK + STR/7 + DEX/6 + mdef) x 0.3 (mage) / 0.25. Clamp 1..199999. Stats = total stats, def = worn + WDEF/MDEF buff. Power Guard, Magic Guard etc. stay in `TakeDamageHandler`. Open: client's percent cuts (stance 0x787d84, mob multiplier, meso guard) not applied; table gap fill is the doc's rule (last key <= level).
+- Bot avoid (`BotFight.baseAvoid`, v84 client image, C) = LUK/2 + DEX/4 (int division; Brawler 51x DEX x 1.5, Gunslinger 52x DEX/8) + worn avoid + AVOID buff, cap 999. Mob hit miss (`BotHit.missPercent`): v84 client, B: clamp(100 x avoid' / (4.5 x mob acc), 2, 80) percent (thieves 5..95), avoid' = avoid - floor((mob level - level) / 2) when the bot is the lower level, avoid and acc capped 999; magic: roll U(0.1 avoid', avoid'), miss when above acc. `cannotEvade` mobs not handled.
 - Attack choice (`BotFight.pick`): per option expected damage = sum over mobs in its box of min(hit chance x average line x lines, mob's remaining HP) (no overkill credit), / its `BotTiming` time; MP / HP cost priced in mesos from the best shop potion (`BotShop.mesoPerPoint`; no shop: cheapest potion he carries). Highest damage/s wins; options within the damage roll's relative std dev ((hi-lo)/(hi+lo)/sqrt 3, uniform roll) of it tie and the cheapest in mesos wins. Unaffordable options (MP, HP line) are never candidates. Behavior, not a formula: `BotFight.HUMAN_CHANCE` = 10% per decision he takes another affordable option instead.
 - Swing speed = weapon attackSpeed - |Booster x|, min 2 (`BotTiming.speed`, fed the live BOOSTER buff).
 
@@ -131,8 +131,10 @@ client is the reference:
 | # | mismatch | evidence | status / commit |
 |---|---|---|---|
 | 1 | fall damage missing | owner report | done (`BotHazard`, bot-client-formulas.md item 1) |
-| 2 | mob->bot damage | resolved from v92 client (A), `BotHit.Hit.damage`; verify vs combat-truth.log (PAD-squared is suspect) |
-| 3 | mob->bot dodge curve | resolved from v92 client (B), `BotHit.missPercent`; avoid total (C) still unverified |
+| 2 | mob->bot damage | v84 client image (A, emulated, PAD squared confirmed), `BotHit.Hit.damage`; verify vs combat-truth.log | done |
+| 3 | mob->bot dodge curve | v84 client image (B, C), `BotHit.missPercent`, `BotFight.baseAvoid` | done |
+| 4 | bot->mob hit chance, accuracy per class | v84 client image (D, C), `BotFight.hitChance` / `baseAccuracy` | done |
+| 5 | natural regen only while standing still | v84 client image (E), `Bot.regen` | done |
 
 ## Status / next
 

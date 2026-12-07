@@ -44,12 +44,32 @@ final class BotFight {
     }
 
 
-    /** Hit chance = acc / ((1.84 + 0.07 D) avoid) - 1, D = mob level - level (>= 0); ayumilovemaple.wordpress.com/2009/09/06/maplestory-formula-compilation */
+    /**
+     * Player physical hit on a mob, v84 client (bot-client-formulas.md D): p = 100 acc / (255 + 10 gap), gap = max(0, mob level - level),
+     * per hit x ~ U(0.7p, 1.3p), miss iff x < mob avoid; acc and avoid capped 0..999. Returns P(hit).
+     */
     static double hitChance(int acc, double avoid, int levelGap) {
-        if (avoid <= 0) {
+        double eva = Math.min(999, avoid);
+        if (eva <= 0) {
             return 1;
         }
-        return Math.max(0, Math.min(1, acc / ((1.84 + 0.07 * Math.max(0, levelGap)) * avoid) - 1));
+        double p = 100.0 * Math.max(0, Math.min(999, acc)) / (255 + 10 * Math.max(0, levelGap));
+        return p <= 0 ? 0 : Math.max(0, Math.min(1, (1.3 * p - eva) / (0.6 * p)));
+    }
+
+    /** Base accuracy by class, v84 client (C, 0x7a24ac): g = job/100%10; bowman/thief/pirate 0.6 DEX + 0.3 LUK, Brawler 0.9 DEX + 0.3 LUK, others 0.8 DEX + 0.5 LUK. */
+    static int baseAccuracy(int job, int dex, int luk) {
+        int g = job % 1000 / 100;
+        if (job % 1000 / 10 == 51) {
+            return (int) (dex * 0.9 + luk * 0.3);
+        }
+        return g >= 3 && g <= 5 ? (int) (dex * 0.6 + luk * 0.3) : (int) (dex * 0.8 + luk * 0.5);
+    }
+
+    /** Base avoid by class, v84 client (C, 0x7a22cc): LUK/2 + DEX/4 (int division); Brawler line DEX x 1.5, Gunslinger line DEX/8 instead. */
+    static int baseAvoid(int job, int dex, int luk) {
+        int line = job % 1000 / 10;
+        return luk / 2 + (line == 51 ? (int) (dex * 1.5) : line == 52 ? dex / 8 : dex / 4);
     }
 
     /** Behavior, not a game formula: chance per decision that he picks another affordable attack instead of the best. */
@@ -170,9 +190,9 @@ final class BotFight {
         return r;
     }
 
-    /** Warrior accuracy = DEX*0.8 + LUK*0.5 + worn acc + ACC buff + mastery skill acc; same source as hitChance. */
+    /** Accuracy = class base (baseAccuracy) + worn acc + ACC buff + mastery skill acc. */
     static int accuracy(Character c, int masteryAcc) {
-        int acc = (int) (c.getTotalDex() * 0.8 + c.getTotalLuk() * 0.5) + masteryAcc;
+        int acc = baseAccuracy(c.getJob().getId(), c.getTotalDex(), c.getTotalLuk()) + masteryAcc;
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
             acc += ((Equip) it).getAcc();
         }

@@ -101,9 +101,12 @@ class BotTruthCompareTest {
             try {
                 int pa = LifeFactory.getMonster(Integer.parseInt(e.getKey())).getPADamage();
                 BotHit.Hit h = new BotHit.Hit(-1, pa, false, 0);
+                int plvl = Integer.parseInt(e.getValue().get(0)[6].split(",")[0]);
+                int mlvl = LifeFactory.getMonster(Integer.parseInt(e.getKey())).getLevel();
+                BotHit.Body self = new BotHit.Body(plvl, 100, 4, 4, 4, 4); // ponytail: the log has no stats, level only
                 List<Integer> bot = new ArrayList<>();
                 for (int i = 0; i < SAMPLES; i++) {
-                    bot.add(h.damage(wdef, BotHit.standardPdd(100, 30), rnd));
+                    bot.add(h.damage(wdef, BotHit.standardPdd(100, plvl), mlvl, self, rnd));
                 }
                 botLine = stats(bot, 0);
             } catch (Throwable t) {

@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BotPotionTest {
+    private static final BotHit.Body NONE = new BotHit.Body(0, 0, 0, 0, 0, 0);
+
     private static final int WARRIOR = 110;
     private static final int MAGE = 210;
 
@@ -33,10 +35,10 @@ class BotPotionTest {
 
     @Test
     void defenseReducesTheHit() {
-        assertEquals(85, BotPotion.reduced(100, 0, 0, false));
-        assertEquals(75, BotPotion.reduced(100, 20, 0, false));
-        assertEquals(80, BotPotion.reduced(100, 0, 0, true));
-        assertEquals(0, BotPotion.reduced(0, 20, 0, false));
+        assertEquals(85, BotPotion.reduced(100, 0, 0, 1, NONE, false));
+        assertEquals(75, BotPotion.reduced(100, 20, 0, 1, NONE, false));
+        assertEquals(80, BotPotion.reduced(100, 0, 0, 1, NONE, true));
+        assertEquals(0, BotPotion.reduced(0, 20, 0, 1, NONE, false));
     }
 
     @Test
