@@ -218,7 +218,7 @@ class V84MapLifeParityRealLoad {
     }
 
     private static Data mapData(int mapId) {
-        DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
+        DataProvider mapSource = testutil.Wz.provider(WZFiles.MAP);
         Data mapData = mapSource.getData("Map/Map" + (mapId / 100000000) + "/"
                 + String.format("%09d", mapId) + ".img");
         assertNotNull(mapData, "Map.wz has no image for map " + mapId);

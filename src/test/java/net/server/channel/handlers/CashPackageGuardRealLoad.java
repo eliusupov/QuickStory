@@ -153,7 +153,7 @@ class CashPackageGuardRealLoad extends HandlerTest {
     /** Every package a real 0x1E can name still resolves, so the guard refuses nothing genuine. */
     @Test
     void everyOnSalePackageRowStillPassesTheGuard() {
-        Data commodity = DataProviderFactory.getDataProvider(WZFiles.ETC).getData("Commodity.img");
+        Data commodity = testutil.Wz.provider(WZFiles.ETC).getData("Commodity.img");
         int checked = 0;
         for (Data row : commodity.getChildren()) {
             int itemId = DataTool.getIntConvert("ItemId", row);

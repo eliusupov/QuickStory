@@ -51,7 +51,7 @@ class CashShopPeriodRealLoad {
     private static final int DEFAULT_PERIOD_DAYS = 90;
 
     private static List<Data> commodityRows() {
-        Data commodity = DataProviderFactory.getDataProvider(WZFiles.ETC).getData("Commodity.img");
+        Data commodity = testutil.Wz.provider(WZFiles.ETC).getData("Commodity.img");
         assertNotNull(commodity, "Etc.wz/Commodity.img did not load");
         List<Data> rows = commodity.getChildren();
         assertTrue(rows.size() > 8000, "Commodity.img looks empty: " + rows.size() + " rows");

@@ -184,7 +184,7 @@ class MonsterBookDropV84RealLoad {
             }
         }
 
-        Data book = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("MonsterBook.img");
+        Data book = testutil.Wz.provider(WZFiles.STRING).getData("MonsterBook.img");
         assertNotNull(book, "String.wz/MonsterBook.img did not parse");
         for (Data mob : book.getChildren()) {
             Set<Integer> listed = rewardList(Integer.parseInt(mob.getName()));
@@ -245,7 +245,7 @@ class MonsterBookDropV84RealLoad {
      * mob has no entry. MonsterBook names mobs unpadded, so the lookup goes through the raw int.
      */
     private static Set<Integer> rewardList(int mobId) {
-        Data book = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("MonsterBook.img");
+        Data book = testutil.Wz.provider(WZFiles.STRING).getData("MonsterBook.img");
         assertNotNull(book, "String.wz/MonsterBook.img did not parse");
 
         Data entry = book.getChildByPath(String.valueOf(mobId));

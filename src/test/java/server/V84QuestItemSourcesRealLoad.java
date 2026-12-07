@@ -97,9 +97,7 @@ class V84QuestItemSourcesRealLoad {
      */
     @Test
     void everyLiveV84QuestItemRequirementResolvesToASource() {
-        Set<Integer> sourced = seedSourcedItems();
-        sourced.addAll(questRewardItems());
-        sourced.addAll(scriptGrantedItems());
+        Set<Integer> sourced = allSourcedItems();
         assertTrue(sourced.size() > 5000,
                 "only " + sourced.size() + " sourced items were found - the seed scan is broken, so "
                         + "a pass below would mean nothing");
@@ -127,9 +125,7 @@ class V84QuestItemSourcesRealLoad {
      */
     @Test
     void theExemptionsAreStillExactlyTheSixQuestsTheyWereWrittenFor() {
-        Set<Integer> sourced = seedSourcedItems();
-        sourced.addAll(questRewardItems());
-        sourced.addAll(scriptGrantedItems());
+        Set<Integer> sourced = allSourcedItems();
 
         Set<Integer> hit = new TreeSet<>();
         for (int quest : v84AddedQuestIds()) {
@@ -167,7 +163,7 @@ class V84QuestItemSourcesRealLoad {
         assertEquals("Stump", stringName("Mob.img", "130100"));
         assertEquals("Refreshing Stump Sap", stringName("Etc.img", "Etc/4032460"));
 
-        String objective = DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        String objective = DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath("22529/1"), "");
         assertTrue(objective.contains("#o0130100#"),
                 "QuestInfo 22529 no longer names mob 130100 as the source of 4032460; it read: " + objective);
@@ -216,7 +212,7 @@ class V84QuestItemSourcesRealLoad {
         assertTrue(lifeCount(910600010, "m", 9300387) > 0,
                 "910600010 Abandoned Hideout no longer carries Enraged Golems");
 
-        Data portal = DataProviderFactory.getDataProvider(WZFiles.MAP)
+        Data portal = testutil.Wz.provider(WZFiles.MAP)
                 .getData("Map/Map1/106010102.img").getChildByPath("portal/8");
         assertNotNull(portal, "106010102 lost the scripted door portal quest 22559 sends you through");
         assertEquals("evanDollGR", DataTool.getString(portal.getChildByPath("script"), ""));
@@ -229,6 +225,18 @@ class V84QuestItemSourcesRealLoad {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static Set<Integer> sourcedCache;
+
+    private static synchronized Set<Integer> allSourcedItems() {
+        if (sourcedCache == null) {
+            Set<Integer> all = seedSourcedItems();
+            all.addAll(questRewardItems());
+            all.addAll(scriptGrantedItems());
+            sourcedCache = all;
+        }
+        return sourcedCache;
+    }
 
     private static Set<Integer> v84AddedQuestIds() {
         Set<Integer> all = new TreeSet<>(questIds(MERGE_09));
@@ -308,7 +316,7 @@ class V84QuestItemSourcesRealLoad {
     /** Any quest that hands an item out is a source for it. Positive counts only. */
     private static Set<Integer> questRewardItems() {
         Set<Integer> found = new HashSet<>();
-        Data act = DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img");
+        Data act = testutil.Wz.provider(WZFiles.QUEST).getData("Act.img");
         for (Data quest : act.getChildren()) {
             for (String phase : new String[]{"0", "1"}) {
                 Data items = quest.getChildByPath(phase + "/item");
@@ -342,17 +350,17 @@ class V84QuestItemSourcesRealLoad {
     }
 
     private static Data questCheck(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     private static int lifeCount(int mapId, String type, int id) {
-        Data map = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map"
+        Data map = testutil.Wz.provider(WZFiles.MAP).getData("Map/Map"
                 + (mapId / 100000000) + "/" + String.format("%09d", mapId) + ".img");
         assertNotNull(map, "Map.wz has no image for map " + mapId);
         Data life = map.getChildByPath("life");

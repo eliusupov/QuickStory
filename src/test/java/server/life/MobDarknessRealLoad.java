@@ -133,7 +133,7 @@ class MobDarknessRealLoad {
 
     /** The {@code elemAttr} half of {@code LifeFactory.getMonsterStats}, minus its DB-bound half. */
     private static MonsterStats statsOf(int mobId) {
-        DataProvider mob = DataProviderFactory.getDataProvider(WZFiles.MOB);
+        DataProvider mob = testutil.Wz.provider(WZFiles.MOB);
         Data monsterData = mob.getData(StringUtil.getLeftPaddedStr(mobId + ".img", '0', 11));
         assertNotNull(monsterData, "wz/Mob.wz has no image for mob " + mobId);
         Data info = monsterData.getChildByPath("info");

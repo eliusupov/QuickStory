@@ -180,6 +180,6 @@ class ForestHallRealLoad {
     }
 
     private static DataProvider wz(WZFiles file) {
-        return DataProviderFactory.getDataProvider(file);
+        return testutil.Wz.provider(file);
     }
 }
