@@ -1060,7 +1060,7 @@ public final class Bot {
         return m;
     }
 
-    /** The nearest mob, but the current one (`keep` = its object id) stays while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest. */
+    /** The nearest mob, but the current one (`keep` = its object id) stays while it chases him, while he loots, or while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest. */
     static Monster nearest(List<Monster> ms, Point pos, int keep) {
         Monster best = null;
         Monster current = null;
@@ -1072,7 +1072,7 @@ public final class Bot {
                 current = m;
             }
         }
-        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.max(KEEP_NEAR_PX, Math.abs(best.getPosition().x - pos.x) + KEEP_TARGET_PX) ? current : best;
+        return current != null && (current.isBotDriven() || lootId != 0 || Math.abs(current.getPosition().x - pos.x) <= Math.max(KEEP_NEAR_PX, Math.abs(best.getPosition().x - pos.x) + KEEP_TARGET_PX)) ? current : best;
     }
 
     /** A farm spot on another platform that he can reach: he goes there before fighting anything. */
