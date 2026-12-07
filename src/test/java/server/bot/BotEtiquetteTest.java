@@ -43,31 +43,37 @@ class BotEtiquetteTest {
     }
 
     @Test
-    void leavesAnotherPlayersMobAndDropAlone() throws Exception {
-        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+    void residentKillsAndLootsHisOwnAndLeavesAnotherPlayersAlone() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215)).live(7)) {
+            s.self.leader = null;
             s.kit(4000, 1500, 100, 100);
-            s.run(300, () -> false); // he is on the map first
             List<BotNav.Plat> ps = platforms(s);
             assertTrue(ps.size() > 1, "the map has a second platform");
-            Character player = s.player(2, ps.get(1).centre()); // elsewhere: his platform stays open
+            s.mob(PIG, ps.get(0).cx() - 40, ps.get(0).y() - 5);
+            s.mob(PIG, ps.get(0).cx() + 40, ps.get(0).y() - 5);
+            int meso0 = s.bot.getMeso();
+            assertTrue(s.run(60_000, () -> s.live.kills > 0 && s.bot.getMeso() > meso0), "alone, he kills and loots his own drops");
+
+            Character player = s.player(2, ps.get(1).centre()); // arrives after him, on another platform
             org.mockito.Mockito.when(player.getClient().getPlayer()).thenReturn(player);
-            Monster theirs = s.mob(PIG, 0, 215);
-            Monster free = s.mob(PIG, 200, 215);
+            Monster theirs = s.mob(PIG, ps.get(1).cx(), ps.get(1).y() - 5);
             theirs.damage(player, 10, true);
-            s.map.spawnItemDrop(free, player, new Item(BotSimMobs.ETC_ITEM, (short) 0, (short) 1), new Point(100, 215), (byte) 0, false);
-            s.map.spawnItemDrop(free, s.bot, new Item(BotSimMobs.ETC_ITEM, (short) 0, (short) 1), new Point(120, 215), (byte) 0, false);
-            List<MapItem> drops = new ArrayList<>();
+            s.map.spawnItemDrop(theirs, player, new Item(BotSimMobs.ETC_ITEM, (short) 0, (short) 1), ps.get(0).centre(), (byte) 0, false);
+            List<MapItem> theirDrops = new ArrayList<>();
             for (MapObject o : s.map.getMapObjectsInRange(new Point(0, 0), Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-                drops.add((MapItem) o);
-                ((MapItem) o).setDropTime(System.currentTimeMillis() - 60_000); // ownership long expired
+                if (((MapItem) o).getOwnerId() == player.getId()) {
+                    theirDrops.add((MapItem) o);
+                    ((MapItem) o).setDropTime(System.currentTimeMillis() - 60_000); // ownership long expired
+                }
             }
-            MapItem theirDrop = drops.stream().filter(d -> d.getOwnerId() == player.getId()).findFirst().orElseThrow();
-            MapItem myDrop = drops.stream().filter(d -> d.getOwnerId() == s.bot.getId()).findFirst().orElseThrow();
-            assertTrue(s.run(20_000, () -> myDrop.isPickedUp() && free.isAttackedBy(s.bot)), "he fights and loots his own: picked=" + myDrop.isPickedUp() + " attacked=" + free.isAttackedBy(s.bot) + " bot=" + s.bot.getPosition() + " plats=" + ps + " player=" + player.getPosition() + " theirs=" + theirs.getPosition() + " free=" + free.getPosition() + " mob attacked theirs=" + theirs.isAttackedBy(s.bot));
-            s.run(5_000, () -> false);
+            assertEquals(1, theirDrops.size());
+            int kills1 = s.live.kills;
+            int meso1 = s.bot.getMeso();
+            s.run(60_000, () -> false);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            assertTrue(s.live.kills > kills1 && s.bot.getMeso() > meso1, "he keeps killing and looting his own");
             assertFalse(theirs.isAttackedBy(s.bot), "their mob is left alone");
-            assertFalse(theirDrop.isPickedUp(), "their drop is left alone");
+            assertFalse(theirDrops.get(0).isPickedUp(), "their drop is left alone");
         }
     }
 
