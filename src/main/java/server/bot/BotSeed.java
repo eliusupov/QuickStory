@@ -29,27 +29,17 @@ import java.util.function.IntPredicate;
  * <li>Level and job: Character.levelUp each level (AP, SP, HP/MP exactly as the server gives them, the HP/MP rolls are the
  * server's own random ones), JobAdvance.advance to the next job on the path the moment its real threshold is reached,
  * BotBuild.spend after each level and advance. AP/SP BotBuild does not spend for a branch stay unspent.</li>
- * <li>Gear: per slot the best (weapon: PAD+MAD; armour: PDD+MDD) equip that an NPC shop sells and this level, stats and job
- * can wear (reqLevel, reqSTR/DEX/INT/LUK, reqJob bit of the branch, not cash), put on through InventoryManipulator.equip.
- * Weapon types per job line: WEAPONS. A bow, crossbow, claw or gun also gets one full stack of the best shop ammo for it.
- * No shield, no overall.</li>
+ * <li>Gear (BotBuild.GEAR, SLOTS, shield): per slot the best (weapon: PAD+MAD; armour and shield: PDD+MDD) equip that an NPC
+ * shop sells and this level, stats and class can wear (reqLevel, reqSTR/DEX/INT/LUK, reqJob bit, not cash), put on through
+ * InventoryManipulator.equip. The weapon is the branch's standard type (the next type only when the shop has none); it is
+ * worn at the first job before BotBuild.spend, which reads the branch from it. Branch ammo gets one full stack of the best
+ * shop ammo. A one-handed weapon also gets a shield. No overall.</li>
  * <li>Potions: one full stack of the shop's best HP potion and of its best MP potion (most restore per meso, BotShop's
  * rule).</li>
  * <li>Mesos: the price of one more full stack of each potion, i.e. one restock.</li>
  * </ul>
  */
 public final class BotSeed {
-    /** Weapon item types (item id / 10000) per job line (first jobs by id, later jobs id / 10 * 10); 0 = beginner. Fighter: swords, the family BotBuild picks skills for. */
-    private static final Map<Integer, int[]> WEAPONS = Map.ofEntries(
-            Map.entry(0, new int[]{130, 131, 132}),
-            Map.entry(100, new int[]{130, 131, 132, 140, 141, 142, 143, 144}), Map.entry(110, new int[]{130, 140}),
-            Map.entry(120, new int[]{130, 132, 140, 142}), Map.entry(130, new int[]{143, 144}),
-            Map.entry(200, new int[]{137, 138}), Map.entry(210, new int[]{137, 138}), Map.entry(220, new int[]{137, 138}), Map.entry(230, new int[]{137, 138}),
-            Map.entry(300, new int[]{145, 146}), Map.entry(310, new int[]{145}), Map.entry(320, new int[]{146}),
-            Map.entry(400, new int[]{133, 147}), Map.entry(410, new int[]{147}), Map.entry(420, new int[]{133}),
-            Map.entry(500, new int[]{148, 149}), Map.entry(510, new int[]{148}), Map.entry(520, new int[]{149}));
-    private static final int[][] ARMOUR = {{100, -1}, {104, -5}, {106, -6}, {107, -7}, {108, -8}, {110, -9}}; // item type, equipped slot
-
     private BotSeed() {
     }
 
@@ -64,6 +54,11 @@ public final class BotSeed {
         for (int id : path) {
             next.add(Job.getById(id));
         }
+        BotBuild.Gear gear = BotBuild.GEAR.get(path.length > 1 ? path[1] / 10 : path.length == 1 ? path[0] / 100 * 10 + 1 : 0);
+        if (gear == null) {
+            gear = new BotBuild.Gear(0, new int[]{130, 131, 132}, 0); // a beginner: any class's one-handed weapon
+        }
+        boolean first = true;
         while (chr.getLevel() < level) {
             chr.levelUp(false);
             if (!next.isEmpty() && JobAdvance.options(chr).contains(next.get(0))) {
@@ -71,10 +66,14 @@ public final class BotSeed {
                 if (refused != null) {
                     throw new IllegalStateException("seed advance refused: " + refused);
                 }
+                if (first) {
+                    first = false;
+                    put(chr, bestWeapon(chr, sold, gear), -11);
+                }
                 BotBuild.spend(chr);
             }
         }
-        wear(chr, sold);
+        wear(chr, sold, gear);
         long mesos = stock(chr, sold);
         chr.gainMeso((int) Math.min(mesos, Integer.MAX_VALUE), false);
         look(chr, level);
@@ -98,51 +97,56 @@ public final class BotSeed {
         return sold;
     }
 
-    private static void wear(Character chr, Map<Integer, Integer> sold) {
-        int job = chr.getJob().getId();
-        int[] types = WEAPONS.get(job < 100 ? 0 : job % 100 == 0 ? job : job / 10 * 10);
-        int weapon = best(chr, sold, id -> contains(types, id / 10000), "PAD", "MAD");
-        put(chr, weapon, -11);
-        for (int[] a : ARMOUR) {
-            put(chr, best(chr, sold, id -> id / 10000 == a[0], "PDD", "MDD"), a[1]);
+    private static int bestWeapon(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
+        for (int type : gear.weapons()) {
+            int id = best(chr, sold, gear, i -> i / 10000 == type, "PAD", "MAD");
+            if (id != 0) {
+                return id;
+            }
         }
-        int ammo = switch (weapon / 10000) {
-            case 145 -> 2060;
-            case 146 -> 2061;
-            case 147 -> 2070;
-            case 149 -> 2330;
-            default -> 0;
-        };
-        if (ammo != 0) {
-            int best = best(chr, sold, id -> id / 1000 == ammo, "PAD");
-            if (best != 0) {
-                InventoryManipulator.addById(chr.getClient(), best, ItemInformationProvider.getInstance().getSlotMax(chr.getClient(), best));
+        return 0;
+    }
+
+    private static void wear(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
+        int weapon = bestWeapon(chr, sold, gear);
+        put(chr, weapon, -11);
+        for (short slot : BotBuild.SLOTS) {
+            int type = switch (slot) {
+                case -1 -> 100;
+                case -5 -> 104;
+                case -6 -> 106;
+                case -7 -> 107;
+                case -8 -> 108;
+                case -9 -> 110;
+                default -> 0;
+            };
+            if (type != 0) {
+                put(chr, best(chr, sold, gear, id -> id / 10000 == type, "PDD", "MDD"), slot);
+            }
+        }
+        if (BotBuild.shield(weapon / 10000)) {
+            put(chr, best(chr, sold, gear, id -> id / 10000 == 109, "PDD", "MDD"), -10);
+        }
+        if (gear.ammo() != 0) {
+            int ammo = best(chr, sold, gear, id -> id / 1000 == gear.ammo(), "PAD");
+            if (ammo != 0) {
+                InventoryManipulator.addById(chr.getClient(), ammo, ItemInformationProvider.getInstance().getSlotMax(chr.getClient(), ammo));
             }
         }
         chr.equipChanged();
         chr.updateHpMp(chr.getCurrentMaxHp(), chr.getCurrentMaxMp());
     }
 
-    private static boolean contains(int[] a, int v) {
-        for (int x : a) {
-            if (x == v) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** The highest-scoring wearable item among the shop's, 0 for none; the lowest id on a tie so every seeding picks the same. */
-    private static int best(Character chr, Map<Integer, Integer> sold, IntPredicate kind, String... score) {
+    private static int best(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear, IntPredicate kind, String... score) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
-        int bit = chr.getJob().getId() < 100 ? 0 : 1 << (chr.getJob().getId() / 100 - 1);
         int best = 0;
         int top = -1;
         for (int id : sold.keySet()) {
             Map<String, Integer> st = kind.test(id) ? ii.getEquipStats(id) : null;
             if (st == null || st.get("cash") != 0 || st.get("reqLevel") > chr.getLevel() || st.get("reqPOP") > 0
                     || st.get("reqSTR") > chr.getStr() || st.get("reqDEX") > chr.getDex() || st.get("reqINT") > chr.getInt() || st.get("reqLUK") > chr.getLuk()
-                    || st.get("reqJob") != 0 && (st.get("reqJob") & bit) == 0) {
+                    || st.get("reqJob") != 0 && (st.get("reqJob") & gear.reqJob()) == 0) {
                 continue;
             }
             int v = 0;
@@ -159,6 +163,10 @@ public final class BotSeed {
 
     private static void put(Character chr, int itemId, int slot) {
         if (itemId == 0) {
+            return;
+        }
+        Item worn = chr.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
+        if (worn != null && worn.getItemId() == itemId) {
             return;
         }
         Client c = chr.getClient();

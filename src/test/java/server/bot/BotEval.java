@@ -49,7 +49,11 @@ final class BotEval {
 
     /** The one place to extend: every class x level the evals cover. Only the melee (Warrior line) family attacks today. */
     static final List<Spec> CLASSES = List.of(
-            new Spec(Job.FIGHTER, 40, HUNT_MAPS));
+            new Spec(Job.FIGHTER, 40, HUNT_MAPS),
+            new Spec(Job.FIGHTER, 30, 100020000, 101010100, 102010000),
+            new Spec(Job.WARRIOR, 15, 100020000),
+            new Spec(Job.BEGINNER, 8, 100020000),
+            new Spec(Job.CRUSADER, 70, 103000101, 105040302));
 
     /** One test case: its name is the display name, so it can be grepped and selected with -Dbot.case. */
     record Case(String scenario, Spec spec, int map, long seed) {

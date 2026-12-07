@@ -45,6 +45,7 @@ final class BotSimBuild {
         BotSim.setField(ch, "loggedIn", true);
         ch.setMGC(new net.server.guild.GuildCharacter(ch)); // what a loaded character has
         BotSim.setField(ch, "canRecvPartySearchInvite", false); // no world server in the sim
+        BotSim.setField(ch, "dataString", ""); // the column default of a stored character
         try (MockedStatic<Randomizer> r = Mockito.mockStatic(Randomizer.class, Mockito.CALLS_REAL_METHODS)) {
             r.when(() -> Randomizer.rand(Mockito.anyInt(), Mockito.anyInt())).thenAnswer(i -> ((int) i.getArgument(0) + (int) i.getArgument(1)) / 2);
             BotSeed.seed(ch, level, path(job), stock());
