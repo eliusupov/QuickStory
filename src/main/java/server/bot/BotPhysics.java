@@ -323,6 +323,8 @@ final class BotPhysics {
     double vspeedPxPerSec() { return vspeed / DT; }
     int state() { return state; }
     int foothold() { return fh; }
+    /** Map.wz ladderRope child name (1-based) of the rope or ladder he hangs on, 0 when off it. */
+    int ladderSn() { return climbing() && ladder >= 0 ? ladder + 1 : 0; }
     boolean onGround() { return onGround; }
     boolean facingRight() { return facingRight; }
     boolean climbing() { return state == LADDER || state == ROPE; }

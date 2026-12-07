@@ -60,6 +60,22 @@ class BotRegenTest {
         assertEquals(0x1400, p.readInt());
         assertEquals(60, p.readShort());
         assertEquals(5, p.readShort());
+        assertEquals(0, p.readByte());
         assertEquals(0, p.available());
+    }
+
+    /** Recorded from the owner's real client (client-truth.log HEAL_OVER_TIME): MP-only and HP-only ticks, 13 bytes each. */
+    @Test
+    void packetMatchesTheOwnersRealClient() {
+        assertEquals("43704301001400000000030000", hex(BotRegen.packet(0x01437043, 0, 3)));
+        assertEquals("0B024401001400000A00000000", hex(BotRegen.packet(0x0144020B, 10, 0)));
+    }
+
+    private static String hex(net.packet.OutPacket o) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : o.getBytes()) {
+            sb.append(String.format("%02X", b));
+        }
+        return sb.toString();
     }
 }

@@ -91,11 +91,16 @@ final class BotBody {
     private void record() {
         int x = phys.xi(), y = phys.yi(), s = stance();
         if (x != lastX || y != lastY || s != lastStance) {
-            frags.add(new int[]{x, y, (int) phys.hspeedPxPerSec(), (int) phys.vspeedPxPerSec(), phys.foothold(), s, BotPhysics.TICK_MS});
+            frags.add(new int[]{x, y, (int) phys.hspeedPxPerSec(), (int) phys.vspeedPxPerSec(), fhField(), s, BotPhysics.TICK_MS});
             lastX = x;
             lastY = y;
             lastStance = s;
         }
+    }
+
+    /** Foothold field of a fragment: the foothold's id, or minus the ladder's serial on a rope / ladder (client CMovePath::AddNewElem), which is how other clients pick the layer to draw him on. */
+    private int fhField() {
+        return phys.climbing() ? -phys.ladderSn() : phys.foothold();
     }
 
     /** Count byte, then absolute fragments: command 0, x, y, vx, vy, foothold, stance, duration. */

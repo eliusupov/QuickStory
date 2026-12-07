@@ -60,13 +60,14 @@ final class BotRegen {
         return (int) ((BASE_MP + bonus) * mapRecovery);
     }
 
-    /** Body of HEAL_OVER_TIME as the server reads it: tick, stat mask (HP | MP), HP, MP. */
+    /** Body of HEAL_OVER_TIME as the real client sends it (13 bytes, owner truth): tick, stat mask (HP | MP), HP, MP, flag byte 0. */
     static OutPacket packet(int tick, int hp, int mp) {
         OutPacket o = new ByteBufOutPacket();
         o.writeInt(tick);
         o.writeInt(MASK_HP_MP);
         o.writeShort(hp);
         o.writeShort(mp);
+        o.writeByte(0);
         return o;
     }
 }
