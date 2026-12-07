@@ -4,7 +4,6 @@ import client.BuffStat;
 import client.Character;
 import client.Disease;
 import client.Skill;
-import client.SkillFactory;
 import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.WeaponType;
@@ -28,8 +27,6 @@ import net.server.world.Party;
 import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
-import constants.skills.Magician;
-import constants.skills.Warrior;
 import server.ItemInformationProvider;
 import server.StatEffect;
 import server.TimerManager;
@@ -76,6 +73,7 @@ public final class Bot {
     private static final int TICK_MS = 50;
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
+    private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
     private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
@@ -311,6 +309,7 @@ public final class Bot {
         keys = 0;
         think(map, pos, now);
         drive(map, now);
+        hazards(map, now);
         regen(map, now);
     }
 
@@ -335,23 +334,38 @@ public final class Bot {
         onMapChange(owner);
     }
 
-    /** The client's 10 s recovery packet through the real handler; HP only while he stands still. */
+    /** The client's 10 s recovery packet through the real handler (client amounts: HP 10 x map rate, MP 3; skill bonuses are the server's). */
     private static void regen(MapleMap map, long now) {
         if (now < regenAt) {
             return;
         }
         regenAt = now + BotRegen.INTERVAL_MS;
-        boolean still = keys == 0 && body != null && body.phys.state() == BotPhysics.STAND;
-        int skillHp = 0;
-        int hpRec = bot.getSkillLevel(Warrior.IMPROVED_HPREC);
-        if (hpRec > 0) {
-            skillHp = SkillFactory.getSkill(Warrior.IMPROVED_HPREC).getEffect(hpRec).getHp();
-        }
-        int hp = bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(still, skillHp, map.getRecovery()) : 0;
-        int mp = bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp(bot.getLevel(), bot.getSkillLevel(Magician.IMPROVED_MP_RECOVERY)) : 0;
+        int hp = bot.getHp() < bot.getCurrentMaxHp() ? BotRegen.hp(map.getRecovery()) : 0;
+        int mp = bot.getMp() < bot.getCurrentMaxMp() ? BotRegen.mp() : 0;
         if (hp > 0 || mp > 0) {
             HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), hp, mp)), bot.getClient());
         }
+    }
+
+    /** Fall landing and Map.wz obstacles, as TAKE_DAMAGE -3 through the real handler; one hit per invincibility window. */
+    private static void hazards(MapleMap map, long now) {
+        if (body == null) {
+            return;
+        }
+        int fallMs = body.phys.takeFallMs();
+        if (!vulnerable(now, invincibleUntil)) {
+            return;
+        }
+        BotHazard.Hit h = BotHazard.fallFree(map.getId()) ? null : BotHazard.fall(fallMs, body.phys.facingRight());
+        if (h == null) {
+            h = BotHazard.trap(BotHazard.obstacles(map.getId()), body.phys.xi(), body.phys.yi(), bot.getHp(), now, ThreadLocalRandom.current());
+        }
+        if (h == null) {
+            return;
+        }
+        HURT.handlePacket(in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), bot.getClient());
+        invincibleUntil = now + BotHazard.INVINCIBLE_MS;
+        body.phys.knockback(h.vx(), h.vy());
     }
 
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
@@ -720,7 +734,7 @@ public final class Bot {
             double hi = Math.max(lo, BotFight.afterDefense(max * pct / 100.0, gap, pdd, 0.5));
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = Math.random() < chance ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * Math.random())) : 0;
+                damage[i] = Math.random() < lineChance(bot.hasDisease(Disease.DARKNESS), chance) ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * Math.random())) : 0;
             }
             hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage));
         }
@@ -730,6 +744,10 @@ public final class Bot {
         long now = System.currentTimeMillis();
         swingUntil = now + mv.totalMs();
         attackAt = swingUntil;
+    }
+
+    static double lineChance(boolean darkness, double chance) {
+        return darkness ? DARKNESS_HIT : chance;
     }
 
     static boolean vulnerable(long now, long invincibleUntil) {
