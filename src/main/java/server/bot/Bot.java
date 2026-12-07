@@ -358,16 +358,16 @@ public final class Bot {
         onMapChange(owner);
     }
 
-    /** The client's recovery (v84 TryRecovery): each timer only runs while he stands still (no swing, not stunned) and is hurt; at the interval HEAL_OVER_TIME goes through the real handler. */
+    /** The client's recovery (v84 TryRecovery): the HP timer only runs while he stands still and is hurt, the MP timer runs in any pose (owner truth: MP ticks every 10 s while walking or hanging on a rope); stunned freezes both. At the interval HEAL_OVER_TIME goes through the real handler. */
     private static void regen(MapleMap map, long now) {
         long dt = Math.min(now - regenAt, 200);
         regenAt = now;
-        boolean still = body != null && body.phys.state() == BotPhysics.STAND && now >= swingUntil && !bot.hasDisease(Disease.STUN);
-        if (!still) {
+        if (body == null || bot.hasDisease(Disease.STUN)) {
             return;
         }
+        boolean still = body.phys.state() == BotPhysics.STAND && now >= swingUntil;
         java.util.function.IntUnaryOperator lvl = bot::getSkillLevel;
-        if (bot.getHp() < bot.getCurrentMaxHp()) {
+        if (still && bot.getHp() < bot.getCurrentMaxHp()) {
             hpRegenMs += dt;
         }
         if (bot.getMp() < bot.getCurrentMaxMp()) {
@@ -383,8 +383,10 @@ public final class Bot {
             mpRegenMs = 0;
             mp = BotRegen.mp(BotRegen.mpBonus(lvl, bot.getLevel()), map.getRecovery());
         }
-        if (hp > 0 || mp > 0) {
-            HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), hp, mp)), bot.getClient());
+        for (int[] amounts : new int[][]{{hp, 0}, {0, mp}}) { // the client sends its HP and MP timers as separate packets
+            if (amounts[0] > 0 || amounts[1] > 0) {
+                HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), amounts[0], amounts[1])), bot.getClient());
+            }
         }
     }
 

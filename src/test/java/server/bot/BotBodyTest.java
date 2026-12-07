@@ -115,4 +115,24 @@ class BotBodyTest {
         }
         assertEquals(0, b.phys.yi());
     }
+
+    @Test
+    void fragmentsOnARopeCarryMinusTheRopeSerialAsFoothold() throws Exception {
+        int[][] fhs = {{1, -400, 0, 400, 0, 0, 0}, {2, -400, -120, 400, -120, 0, 0}};
+        int[][] ropes = {{300, -118, -30, 0}, {50, -118, -30, 0}};
+        BotBody b = body(fhs, ropes, 50, 0);
+        BotNav.Edge up = new BotNav.Edge(1, 2, BotNav.Kind.ROPE, 50, 50, -120);
+        AbsoluteLifeMovement onRope = null;
+        for (int i = 0; i < 40 && onRope == null; i++) {
+            t += 50;
+            byte[] mv = b.advance(t, b.keys(up, null));
+            if (mv != null && b.phys.climbing()) {
+                List<LifeMovementFragment> frags = new Parse().parse(mv);
+                onRope = (AbsoluteLifeMovement) frags.get(frags.size() - 1);
+            }
+        }
+        assertTrue(onRope != null, "a rope fragment was sent");
+        assertEquals(-2, onRope.getFh(), "second ladderRope entry: client sends -dwSN, not a foothold id");
+        assertTrue(onRope.getNewstate() == 16 || onRope.getNewstate() == 17);
+    }
 }
