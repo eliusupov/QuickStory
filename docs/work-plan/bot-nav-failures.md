@@ -76,3 +76,7 @@ Fix: keep landX / DROP x >= 25 px inside the target span (`addMoves`), and stop 
 - 101020000 `DROP 768->646 x-36`: bot stops at (222,262) / (173,249) walking left on slope fh635 (156,242)-(201,260), no wall near.
 - 100040000 `DROP 278->619 x-608`: stops at (345,984) in a tangled fork fh276/277 at (334..347,984..992).
 Needs a physics trace.
+
+## After the fixes (796 / 854 pass, 93%)
+Done: platforms split at walls (jump edges between tiers, `h >= 1`); `platformAt` probes 3 px above the feet (30 px only as fallback); no x-sampled DROP edge when the floor below is >= 600 px (client down-jump rule) or not the same platform at takeoff +-8 px; JUMP landing needs the target platform 25 px past landX; walk-off-end DROP only at the platform's real ends. Sweep: time budget = 20 s + 2x the planned walking time (long routes are not failures), start spots must hold on the integer spot in physics.
+Left (~58 rows): tiers of one platform joined by a far chain (same x, two y: 101000000 rope 404->1004, 101010000, 101020000 222), a 3 px rope (105040302 x-414 y372..374) that snags the jump to the real ladder, dead ends after an off-plan landing, a few DROPs from a tier end that never leave (102030000, 105070001).
