@@ -99,6 +99,8 @@ final class BotSim implements AutoCloseable {
             Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
             Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
             Mockito.when(ch.getMapFactory()).thenReturn(mm);
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(Mockito.mock(net.server.services.task.channel.OverallService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(Mockito.mock(net.server.services.task.channel.MobClearSkillService.class));
             Mockito.when(mm.getMap(Mockito.anyInt())).thenAnswer(i -> mapOfUnchecked(i.getArgument(0)));
             shops = Mockito.mockStatic(ShopFactory.class); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
             ShopFactory sf = Mockito.mock(ShopFactory.class);
@@ -241,6 +243,16 @@ final class BotSim implements AutoCloseable {
         chars.add(ch);
     }
 
+    /** A player with a real (non-bot) client on the map: the only kind that can control mobs. */
+    Character player(int id, Point at) throws Exception {
+        Character ch = Character.getDefault(Mockito.mock(client.Client.class));
+        setField(ch, "id", id);
+        ch.setName("Player" + id);
+        join(ch, at);
+        ((java.util.concurrent.atomic.AtomicBoolean) getField(ch, "awayFromWorld")).set(false);
+        return ch;
+    }
+
     void stats(int str, int dex, int luk) throws Exception {
         setField(bot, "str", str);
         setField(bot, "dex", dex);
@@ -298,6 +310,8 @@ final class BotSim implements AutoCloseable {
             }
             if (live != null) {
                 live.tick(BotClock.now(), STEP_MS);
+            } else {
+                BotMobs.releaseAll(); // mobs stand still unless the scenario asks for live ones
             }
             try {
                 step.invoke(null);

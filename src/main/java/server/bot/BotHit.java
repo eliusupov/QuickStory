@@ -115,6 +115,10 @@ final class BotHit {
         return new Hit(attack, dmg, a.magic, dir(mob, botX));
     }
 
+    static int attackCount(int mobId) {
+        return info(mobId).attacks.size();
+    }
+
     /** ms from the controller's attack report until the hit frame (Mob.wz attackN/info/attackAfter). */
     static int delay(Monster m, int attack) {
         List<Atk> a = info(m.getId()).attacks;

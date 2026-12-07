@@ -96,6 +96,7 @@ public class Monster extends AbstractLoadedLife {
     private int mp;
     private WeakReference<Character> controller = new WeakReference<>(null);
     private boolean controllerHasAggro, controllerKnowsAboutAggro, controllerHasPuppet;
+    private volatile boolean botDriven; // the bot leads the aggro: no player controller, server.bot.BotMobs moves it
     private final Collection<MonsterListener> listeners = new LinkedList<>();
     private final EnumMap<MonsterStatus, MonsterStatusEffect> stati = new EnumMap<>(MonsterStatus.class);
     private final ArrayList<MonsterStatus> alreadyBuffed = new ArrayList<>();
@@ -1072,6 +1073,10 @@ public class Monster extends AbstractLoadedLife {
         return controller.get();
     }
 
+    public boolean isBotDriven() {
+        return botDriven;
+    }
+
     private void setController(Character controller) {
         this.controller = new WeakReference<>(controller);
     }
@@ -1966,6 +1971,10 @@ public class Monster extends AbstractLoadedLife {
 
         aggroUpdateLock.lock();
         try {
+            if (botDriven) {
+                botDriven = false;
+                server.bot.BotMobs.release(this);
+            }
             chrController = getActiveController();
             hadAggro = isControllerHasAggro();
 
@@ -1992,11 +2001,18 @@ public class Monster extends AbstractLoadedLife {
      */
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
         if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
-            // a bot has no client to run mob AI or take knockback; its damage still keeps the owner's aggro
-            if (getController() != null) {
-                setControllerHasAggro(true);
-                aggroUpdatePuppetVisibility();
+            // a bot has no client: while it leads the aggro the server plays the controller (BotMobs)
+            if (botDriven || isBoss() || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
+                return;
             }
+            try {
+                aggroRemoveController();
+                botDriven = true;
+                setControllerHasAggro(true);
+            } finally {
+                aggroUpdateLock.unlock();
+            }
+            server.bot.BotMobs.take(this);
             return;
         }
         if (aggroUpdateLock.tryLock()) {
@@ -2052,6 +2068,9 @@ public class Monster extends AbstractLoadedLife {
      * on the map it is from...
      */
     public void aggroUpdateController() {
+        if (botDriven) {
+            return;
+        }
         Character chrController = this.getActiveController();
         if (chrController != null && chrController.isAlive()) {
             return;
@@ -2150,6 +2169,9 @@ public class Monster extends AbstractLoadedLife {
      * there is already an active controller for this mob.
      */
     public void aggroAutoAggroUpdate(Character player) {
+        if (botDriven) {
+            return;
+        }
         Character chrController = this.getActiveController();
 
         if (chrController == null) {

@@ -208,6 +208,7 @@ public final class Bot {
         if (task != null) {
             task.cancel(false);
         }
+        BotMobs.releaseAll();
         bot = null;
         owner = null;
         task = null;
@@ -324,6 +325,7 @@ public final class Bot {
         if (!bot.isAlive()) {
             if (deadAt == 0) {
                 deadAt = now;
+                BotMobs.releaseAll();
                 owner.dropMessage(5, "Your bot died.");
             } else if (now - deadAt >= DEATH_MS) {
                 respawn();
@@ -332,6 +334,7 @@ public final class Bot {
         }
         deadAt = 0;
         MapleMap map = bot.getMap();
+        BotMobs.tick(bot, now);
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
         if (field == null) {
@@ -872,9 +875,16 @@ public final class Bot {
                     n <= 0 ? 0xFF : 6 + rng().nextInt(n), (st & 1) << 7 | st >> 1 & 0x7f));
         }
         int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
+        List<Monster> led = sw.mobs().stream().filter(BotMobs::drives).toList(); // a hit that hands him the lead moves nothing yet: his client is not the controller
         MELEE_ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
                 new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
         long now = BotClock.now();
+        for (BotPackets.Hit h : hits) {
+            Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
+            if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
+                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, now);
+            }
+        }
         swingUntil = now + mv.totalMs();
         planSeed = rng().nextLong();
         log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
