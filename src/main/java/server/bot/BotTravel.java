@@ -1,0 +1,366 @@
+package server.bot;
+
+import client.Character;
+import client.Client;
+import io.netty.buffer.Unpooled;
+import net.packet.ByteBufInPacket;
+import net.packet.ByteBufOutPacket;
+import net.packet.OutPacket;
+import net.server.channel.handlers.ChangeMapHandler;
+import constants.game.GameConstants;
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import scripting.npc.NPCScriptManager;
+import server.life.NPC;
+import server.maps.FieldLimit;
+import server.maps.MapleMap;
+import server.maps.MiniDungeonInfo;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
+import server.maps.Portal;
+import tools.StringUtil;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Travel between maps on foot, like a client: walk to the portal and press up (CHANGE_MAP through the real handler), or to
+ * Shanks and run his conversation through the real NPC script path. The map graph comes lazily from Map.wz and is cached.
+ * One instance per bot; Bot walks inside the map (`go`), this only says where to and does the transition.
+ */
+final class BotTravel {
+    enum Kind {PORTAL, BOAT, GOTO}
+
+    /** A way out of a map to map `to`: a portal (named), the boat NPC, or the player command @goto. */
+    record Link(int to, Kind kind, String portal) {
+    }
+
+    record Node(List<Link> links, Set<Integer> npcs, List<Integer> mobs, boolean gotoOk) {
+    }
+
+    record Mob(int level, boolean boss) {
+    }
+
+    /** scripts/npc/22000.js: Shanks at Southperry, level 7+, 150 mesos, one way to Lith Harbor. */
+    record Boat(int npc, int dest, int fee, int minLevel) {
+    }
+
+    static final Boat SHANKS = new Boat(22000, 104000000, 150, 7);
+    /** Stand this close (px) to the portal / NPC before pressing up / talking. */
+    static final int STOP = 20;
+    // Behaviour constants, not game formulas:
+    static final int WALK_LEGS = 3; // a target this many portal legs away or fewer is walked to even when @goto is shorter
+    static final int MAX_MAPS = 300; // a route search or training-map search visits at most this many maps
+    static final int WINDOW = 5; // he trains on mobs up to this many levels below his own, never above
+    static final int DANGER = 5; // a map with a boss or a mob more than this many levels above him is never picked
+    private static final int REACH_X = 40, REACH_Y = 100, MAX_TRIES = 5;
+    private static final int EVENT_MAPS = 900000000; // instance / event maps: never walked into
+    private static final Pattern WARP = Pattern.compile("functionenter\\(pi\\)\\{(?:pi\\.playPortalSound\\(\\);)?pi\\.warp\\((\\d+)(?:,[^)]*)?\\);returntrue;\\}");
+    private static final List<Integer> GOTO_TOWNS = GameConstants.GOTO_TOWNS.values().stream().distinct().sorted().toList();
+    private static final Map<Integer, Node> NODES = new ConcurrentHashMap<>();
+    private static final Map<Integer, Mob> MOBS = new ConcurrentHashMap<>();
+    private static final ChangeMapHandler CHANGE_MAP = new ChangeMapHandler();
+
+    private int dest = -1;
+    private int routeMap = -1;
+    private List<Link> route;
+    private int tries;
+
+    /** Start (or redirect) a trip to map `mapId`. */
+    void to(int mapId) {
+        dest = mapId;
+        routeMap = -1;
+        tries = 0;
+    }
+
+    boolean active() {
+        return dest >= 0;
+    }
+
+    void cancel() {
+        dest = -1;
+    }
+
+    /** The point to walk to on his current map for the next leg, or null when he is there (trip over) or has no route (trip dropped). */
+    Point next(Character bot) {
+        if (dest < 0) {
+            return null;
+        }
+        if (bot.getMapId() == dest) {
+            dest = -1;
+            return null;
+        }
+        if (routeMap != bot.getMapId()) {
+            routeMap = bot.getMapId();
+            tries = 0;
+            route = route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()));
+        }
+        if (route == null || route.isEmpty()) {
+            dest = -1;
+            return null;
+        }
+        Link l = route.get(0);
+        switch (l.kind()) {
+            case PORTAL -> {
+                Portal p = bot.getMap().getPortal(l.portal());
+                return p == null ? drop() : p.getPosition();
+            }
+            case BOAT -> {
+                NPC n = npc(bot, SHANKS.npc());
+                return n == null ? drop() : n.getPosition();
+            }
+            default -> {
+                return new Point(bot.getPosition()); // @goto works anywhere
+            }
+        }
+    }
+
+    private Point drop() {
+        dest = -1;
+        return null;
+    }
+
+    /** At the point `next` gave: does the transition. True when the map changed. Gives up the trip after a few fruitless tries. */
+    boolean enter(Character bot) {
+        Point at = next(bot);
+        if (at == null || Math.abs(at.x - bot.getPosition().x) > REACH_X || Math.abs(at.y - bot.getPosition().y) > REACH_Y) {
+            return false;
+        }
+        int from = bot.getMapId();
+        Link l = route.get(0);
+        switch (l.kind()) {
+            case PORTAL -> changeMap(bot, l.portal());
+            case BOAT -> boat(bot);
+            default -> gotoTown(bot, l.to());
+        }
+        if (bot.getMapId() != from) {
+            return true;
+        }
+        if (++tries >= MAX_TRIES) {
+            dest = -1;
+        }
+        return false;
+    }
+
+    /** The client pressing up at a portal. */
+    private static void changeMap(Character bot, String portal) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(0);
+        o.writeInt(-1);
+        o.writeString(portal);
+        o.writeByte(0);
+        o.writeByte(0);
+        o.writeByte(0);
+        CHANGE_MAP.handlePacket(new ByteBufInPacket(Unpooled.wrappedBuffer(o.getBytes())), bot.getClient());
+        bot.setMapTransitionComplete();
+    }
+
+    /** What GotoCommand does for a player (no GM): same refusals, then a random spawn point of the town. */
+    private static void gotoTown(Character bot, int town) {
+        if (!bot.isAlive() || bot.getEventInstance() != null || !gotoOk(bot.getMapId(), bot.getMap().getFieldLimit())) {
+            return;
+        }
+        MapleMap target = bot.getClient().getChannelServer().getMapFactory().getMap(town);
+        Portal at = target.getRandomPlayerSpawnpoint();
+        bot.saveLocationOnWarp();
+        bot.changeMap(target, at);
+        bot.setMapTransitionComplete();
+    }
+
+    private static boolean gotoOk(int mapId, int fieldLimit) {
+        return !MiniDungeonInfo.isDungeonMap(mapId) && !FieldLimit.CANNOTMIGRATE.check(fieldLimit);
+    }
+
+    /** Talk to Shanks as the handlers do: click (start), then Yes and each Next (action). */
+    static void boat(Character bot) {
+        NPC n = npc(bot, SHANKS.npc());
+        Client c = bot.getClient();
+        NPCScriptManager nsm = NPCScriptManager.getInstance();
+        if (n == null || !nsm.start(c, SHANKS.npc(), n.getObjectId(), bot)) {
+            return;
+        }
+        for (int i = 0; i < 4 && c.getCM() != null; i++) {
+            nsm.action(c, (byte) 1, (byte) (i == 0 ? 1 : 0), -1);
+        }
+        nsm.dispose(c);
+        bot.setMapTransitionComplete();
+    }
+
+    private static NPC npc(Character bot, int id) {
+        for (MapObject o : bot.getMap().getMapObjects()) {
+            if (o.getType() == MapObjectType.NPC && o instanceof NPC n && n.getId() == id) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    static boolean boat(int level, long mesos) {
+        return level >= SHANKS.minLevel() && mesos >= SHANKS.fee();
+    }
+
+    // ---- map graph (pure over WZ data) ----
+
+    /** Maps in the order a breadth-first walk from `from` meets them, with the leg that first led to each. */
+    static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp) {
+        Map<Integer, List<Link>> seen = new LinkedHashMap<>();
+        seen.put(from, List.of());
+        ArrayDeque<Integer> q = new ArrayDeque<>(List.of(from));
+        while (!q.isEmpty() && seen.size() < MAX_MAPS) {
+            int m = q.poll();
+            for (Link l : links(m, boat, warp)) {
+                if (seen.size() < MAX_MAPS && !seen.containsKey(l.to())) {
+                    List<Link> path = new ArrayList<>(seen.get(m));
+                    path.add(l);
+                    seen.put(l.to(), path);
+                    q.add(l.to());
+                }
+            }
+        }
+        return seen;
+    }
+
+    /**
+     * Legs from `from` to `to` (empty when equal), null when the search finds no way. A target within WALK_LEGS portal legs
+     * is walked to; otherwise the fewest legs win, where @goto to any town counts as one: so he gotos the town nearest the target by hops, then walks.
+     */
+    static List<Link> route(int from, int to, boolean boat) {
+        List<Link> walk = reach(from, boat, false).get(to);
+        if (walk != null && walk.size() <= WALK_LEGS) {
+            return walk;
+        }
+        List<Link> any = reach(from, boat, true).get(to);
+        return any != null ? any : walk;
+    }
+
+    private static List<Link> links(int map, boolean boat, boolean warp) {
+        Node n = node(map);
+        List<Link> out = new ArrayList<>(n.links());
+        if (warp && n.gotoOk()) {
+            GOTO_TOWNS.stream().filter(t -> t != map).forEach(t -> out.add(new Link(t, Kind.GOTO, null)));
+        }
+        if (boat && n.npcs().contains(SHANKS.npc())) {
+            out.add(new Link(SHANKS.dest(), Kind.BOAT, null));
+        }
+        return out;
+    }
+
+    /**
+     * The map he should train on: among maps he can walk to (and the boat's when he can pay), the one with the highest sum of
+     * mob levels over its respawning spawn points whose mob is within [level - WINDOW, level] (more and stronger mobs = more
+     * EXP); a map with a boss or a mob more than DANGER levels above him is out; ties go to fewer hops. -1 when none has mobs
+     * for him (towns are never picked).
+     */
+    static int trainingMap(int from, int level, long mesos) {
+        int best = -1;
+        int bestScore = 0;
+        for (int m : reach(from, boat(level, mesos), true).keySet()) {
+            int s = score(node(m), level);
+            if (s > bestScore) {
+                best = m;
+                bestScore = s;
+            }
+        }
+        return best;
+    }
+
+    int trainingMap(Character bot) {
+        return trainingMap(bot.getMapId(), bot.getLevel(), bot.getMeso());
+    }
+
+    static int score(Node n, int level) {
+        int sum = 0;
+        for (int id : n.mobs()) {
+            Mob m = mob(id);
+            if (m == null) {
+                continue;
+            }
+            if (m.boss() || m.level() > level + DANGER) {
+                return 0;
+            }
+            if (m.level() >= level - WINDOW && m.level() <= level) {
+                sum += m.level();
+            }
+        }
+        return sum;
+    }
+
+    static Node node(int mapId) {
+        return NODES.computeIfAbsent(mapId, BotTravel::load);
+    }
+
+    private static Node load(int mapId) {
+        Data img = map(mapId);
+        if (img == null) {
+            return new Node(List.of(), Set.of(), List.of(), false);
+        }
+        String link = DataTool.getString(img.getChildByPath("info/link"), "");
+        if (!link.isEmpty()) {
+            img = map(Integer.parseInt(link)); // linked maps share portals and life, like MapFactory
+        }
+        List<Link> links = new ArrayList<>();
+        Set<Integer> npcs = new HashSet<>();
+        List<Integer> mobs = new ArrayList<>();
+        Data portals = img.getChildByPath("portal");
+        for (Data p : portals == null ? List.<Data>of() : portals) {
+            String script = DataTool.getString("script", p, "");
+            int to = script.isEmpty() ? DataTool.getInt(p.getChildByPath("tm")) : warpOf(script);
+            if (to > 0 && to != mapId && to < EVENT_MAPS) { // 999999999 = no target
+                links.add(new Link(to, Kind.PORTAL, DataTool.getString(p.getChildByPath("pn"))));
+            }
+        }
+        Data life = img.getChildByPath("life");
+        for (Data l : life == null ? List.<Data>of() : life) {
+            int id = Integer.parseInt(DataTool.getString(l.getChildByPath("id")));
+            switch (DataTool.getString(l.getChildByPath("type"))) {
+                case "n" -> npcs.add(id);
+                case "m" -> {
+                    if (DataTool.getInt("mobTime", l, 0) != -1) { // -1 = spawns once, never again
+                        mobs.add(id);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        return new Node(links, npcs, mobs, gotoOk(mapId, DataTool.getInt("info/fieldLimit", map(mapId), 0)));
+    }
+
+    /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */
+    private static int warpOf(String script) {
+        try {
+            String src = Files.readString(Path.of("scripts", "portal", script + ".js"))
+                    .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "").replaceAll("\\s+", "");
+            Matcher m = WARP.matcher(src);
+            return m.matches() ? Integer.parseInt(m.group(1)) : 0;
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    private static Data map(int id) {
+        return DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + StringUtil.getLeftPaddedStr(Integer.toString(id), '0', 9) + ".img");
+    }
+
+    private static Mob mob(int id) {
+        return MOBS.computeIfAbsent(id, i -> {
+            Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(i + ".img", '0', 11));
+            Data info = d == null ? null : d.getChildByPath("info");
+            return info == null ? new Mob(Integer.MAX_VALUE, false) : new Mob(DataTool.getIntConvert("level", info, 0), DataTool.getIntConvert("boss", info, 0) == 1);
+        });
+    }
+}
