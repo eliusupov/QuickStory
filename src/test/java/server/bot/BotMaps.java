@@ -18,6 +18,42 @@ final class BotMaps {
     private BotMaps() {
     }
 
+    /** Every foothold of the map's WZ data, walls included. */
+    static List<Foothold> all(int id) {
+        Data src = img(id);
+        List<Foothold> all = new ArrayList<>();
+        for (Data root : src.getChildByPath("foothold")) {
+            for (Data cat : root) {
+                for (Data d : cat) {
+                    Foothold f = new Foothold(new Point(DataTool.getInt(d.getChildByPath("x1")), DataTool.getInt(d.getChildByPath("y1"))),
+                            new Point(DataTool.getInt(d.getChildByPath("x2")), DataTool.getInt(d.getChildByPath("y2"))), Integer.parseInt(d.getName()));
+                    f.setPrev(DataTool.getInt(d.getChildByPath("prev")));
+                    f.setNext(DataTool.getInt(d.getChildByPath("next")));
+                    all.add(f);
+                }
+            }
+        }
+        return all;
+    }
+
+    /** Ropes and ladders as {x, y1, y2}. */
+    static List<int[]> ropes(int id) {
+        List<int[]> out = new ArrayList<>();
+        Data ropes = img(id).getChildByPath("ladderRope");
+        if (ropes != null) {
+            for (Data r : ropes) {
+                out.add(new int[]{DataTool.getInt(r.getChildByPath("x")), DataTool.getInt(r.getChildByPath("y1")), DataTool.getInt(r.getChildByPath("y2"))});
+            }
+        }
+        return out;
+    }
+
+    private static Data img(int id) {
+        Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
+        String link = DataTool.getString(img.getChildByPath("info/link"), "");
+        return link.isEmpty() ? img : DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + Integer.parseInt(link) / 100000000 + "/" + String.format("%09d", Integer.parseInt(link)) + ".img");
+    }
+
     static MapleMap real(int id) {
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
