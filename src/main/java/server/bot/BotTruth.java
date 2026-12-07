@@ -34,13 +34,15 @@ public final class BotTruth {
         append(FILE, cols);
     }
 
-    /** Every packet a real client sends: opcode name, payload length (after the opcode), first 32 bytes in hex (all of a MOVE_PLAYER), map. */
+    /** Every packet a real client sends: opcode name, payload length (after the opcode), first 32 bytes in hex (all of a MOVE_PLAYER or attack), map. */
     public static void packet(Character c, int opcode, byte[] payload) {
         if (!real(c)) {
             return;
         }
         StringBuilder hex = new StringBuilder();
-        int shown = opcode == RecvOpcode.MOVE_PLAYER.getValue() ? payload.length : Math.min(32, payload.length);
+        boolean whole = opcode == RecvOpcode.MOVE_PLAYER.getValue() || opcode == RecvOpcode.CLOSE_RANGE_ATTACK.getValue()
+                || opcode == RecvOpcode.RANGED_ATTACK.getValue() || opcode == RecvOpcode.MAGIC_ATTACK.getValue();
+        int shown = whole ? payload.length : Math.min(32, payload.length);
         for (int i = 0; i < shown; i++) {
             hex.append(String.format("%02X", payload[i]));
         }
