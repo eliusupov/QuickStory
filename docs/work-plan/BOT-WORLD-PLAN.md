@@ -77,6 +77,14 @@ the v84 client, one eval scenario.
 - Mastery books from the bookshop. Sell junk to NPCs. Inventory never fills up.
 - Spending order: potions, ammo, gear, scrolls, books. NX cards picked up; cash shop later.
 
+### Item value (used by phases 4 and 5)
+One shared valuation, computed from the server's own data, never a hand-made list:
+- Sold in a shop (scroll shop, Inkwell, bookshop, town shops): the shop price is the value; a bot sells under it. Every scroll in the scroll shop counts as valuable.
+- Not sold anywhere: value from how rare it really is on this server = `drop_data` chance x the owner's multipliers in `MapleMap.dropItemsFromMonsterOnMap` (equips x6, scrolls x12, stars/bullets x10, mastery books x5, cards x6, etc x2 or off, arrows off, filtered items off; bosses lower) x drop rate, and how hard the dropping mobs are. The multipliers are read from one function shared with the drop code, not copied.
+- Throwing stars and bullets are always valuable.
+- Equips: on top of rarity, how far above average the roll is in the stats that matter for its class (claw: attack, then LUK; the rest ignored), and scrolled upgrades.
+- What is not valuable (common etc, potions below his level) is sold to an NPC or left.
+
 ### 5. Trade and haggling
 - Trade through the real trade handler. Price floor and ceiling from shop prices, in code.
 - Asked "got anything for me?": offers scrolls and equips that fit the asker's class and level.
