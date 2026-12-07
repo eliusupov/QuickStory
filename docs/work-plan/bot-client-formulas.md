@@ -87,56 +87,66 @@ Open: pre-BB mob->player needs v83 client RE or a RaGEZONE/archive page (unreach
 
 ## v83/v84 client (reversed)
 
-Honest scope: NO readable v83/v84 binary exists on this machine, so nothing below is v83/v84-verified. Method: capstone disasm plus a Unicorn x86 emulator (runs the real client functions with hooked helpers) on the one readable pre-Big-Bang-era client available. Labels: EMU-RE = real client code executed in the emulator.
+Source: decrypted v84 memory image `scratchpad/re/v84-dump.bin` (base 0x400000, code 0x401000-0xc52000). All VAs below are that image. Method: capstone disasm plus Unicorn emulation of the real functions (hooks only for ZtlSecure decode 0x417012/0x4775a6, RNG 0x41709b, getters 0x7a0bfc pdd / 0x7a0a47 avoid buff / 0x7a0cd6 mdef, meso guard 0x7b78ff). EMU = closed form compared with the emulated real function on random inputs, 0 mismatches. DIS = read from disasm, not emulated. The earlier DreamMS (v92) numbers are superseded; v92 differences are noted per item.
 
-### Binary reality
-- `D:/games/MapleStory/MapleStory.exe` (4,824,872 B, same size as the v84 installer exe): Themida-packed (random section names, .text raw size 0x2fb000 entropy 7.97, EP in last section). Useless.
-- Originals extracted read-only from `porting-resources/clients/GMSSetupv83.exe` (4,286,088 B) and `GMSSetupv84.exe` (4,824,872 B): both Themida-packed the same way (entropy 7.97/7.98). Unpacking needs running the client (forbidden) or a Themida-unpacker setup.
-- `D:/games/MSv84/` does not exist on this machine (no `client/`, `bypass/`, `opcodes/`). Ezorsia sources only hold patch addresses.
-- `reference-sources/MapleResearch-v95-RE/` is a README only (no decompile).
-- Only readable client: `D:/games/dreamms/DreamMS.exe` (8.8 MB, unpacked .text, PE stamp 2010-11-20, GMS v92 per docs/35; the custom mod lives in the Themida DreamMS.dll). Image base 0x400000, all VAs below are DreamMS.exe. v92 is pre-Big-Bang by date and by formula shape, but it is NOT v83/v84; the table-driven defense in A is probably v85+ (see A caveat).
-- Scratch: `.../scratchpad/re/` (emu.py, t1-t7.py). Ids: TAKE_DAMAGE v92=0x35, HEAL_OVER_TIME v92=0x63.
+Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the calc funcs, = CUserLocal+0x20c4): level +0xc, job +0x18, STR +0x24, DEX +0x30, INT +0x3c, LUK +0x48 (each followed by its checksum word). `g = (job % 1000) / 100`. SecondaryStat (= CUserLocal+0x213c): ACC +0xc0 (+0xcc buff), EVA +0xf0 (+0xf8 cs). Mob stat block = CMob+0x1a0: level +0, PAD +0x24 (+0x28 buff), PDD +0x34, MAD +0x44 (+0x48 buff), MDD +0x54, ACC +0x64 (+0x68 buff), EVA +0x74 (+0x78 buff), PAD% mult +0xd4, MAD% mult +0xe0, cannot-be-evaded flag +0x1e8. Cap for stat sums 999 (acc/eva) and 1999 (pad/mad/pdd).
 
-### A. Mob -> player damage (EMU-RE, v92; transfer to v83/v84 unproven)
-- Entry: `CUserLocal::SetDamaged` 0x913bb0 (sends op 0x35 at 0x91578f; 1500 ms invincibility `push 0x5dc` at 0x91576f). CalcDamage object = CUserLocal+0x3a38, RNG +0x3a58 (6 rolls drawn per hit, 0x409ec0 = rand32).
-- Physical: `CalcDamage::<mob phys>` 0x70c3e0. Magic: 0x70c8a0 (same shape, uses mob MAD at +0x44/+0x48, roll 0.75..0.8 instead of 0.8..0.85, 0.3 factor).
-- Steps (physical):
-  1. Miss check (B). Miss -> 0.
-  2. P = mobPAD + mobPAD_buff (mob+0x24 + +0x28), or attack-entry PAD if given; Threaten (skill 1201006) PAD buff is applied as percent; clamp 0..1999.
-  3. base = rand[0.80P, 0.85P] * P / 100 (get_rand 0x70a410: lo + (rnd%10^7)*(hi-lo)/9999999). Measured: P=100 -> 80..85, P=200 -> 320..340. This is quadratic in PAD: an odd result I could not reconcile with gameplay; treat the PAD scale/field meaning as UNCERTAIN (low confidence).
-  4. defense term (v92): `Standard PDD` table (StandardPDD.img from Etc.wz, 6 job groups x 201 levels, loaded at 0x724050 into 0xc36630, indexed [job/100%10][level] by 0x7063a0) plus stat terms. Measured with table T=0: term = 0.5*PDD + ~1 (top roll AND bottom roll both lose this; no separate 0.5/0.6 split here). With T>0: pdd>=T term ~ 0.5*pdd - 0.22*T; pdd<T term goes negative (damage goes UP when defense is below the class/level standard). Stats (STR/DEX/INT/LUK) add ~0.05-0.1 per point to the effective PDD, class-dependent weights (warrior vs others via 0x70c3e0 branch at 0x70c557); exact coefficients nonlinear, not fitted.
-  5. then x(1 - v1/100) (a4+0x2c4), x(1 - v2/100) (a4+0x1114), meso guard split (a4+0x4c8 via 0x709500), x(mob+0xd4 / 100) if set, clamp [1, 199999] (v83 cap is 99999).
-- Level gap: NO level-gap term in the damage step (mob level vs player level gave identical damage; only the dodge step uses it).
-- Caveat: StandardPDD.img is absent from the v84 Etc.wz in `Cosmic/wz/Etc.wz` listing, so v83/v84 very likely use a simpler formula. Candidates from this binary for the simple form: damage = rand*PAD-ish minus 0.5*PDD, floor 1. BotHit's 0.85*PAD top is consistent with the 0.85 upper roll; the 0.6 bottom multiplier on def is NOT seen for mob->player here (0.5*PDD flat).
-- Differences from v95 (Rebirth/shroom95): v95 = rand[0.85,1.0]*PAD, def*0.25 + sqrt terms with level gap. v92 = PAD^2 shape, table-based standard defense, no level gap in damage.
+### A. Mob -> player damage (EMU, high confidence)
+- Caller `CUserLocal::SetDamaged` 0x99634d (vtable slot at 0xb90ee8; sends op 0x30 at 0x99766c; 1500 ms invincibility `push 0x5dc` at 0x997651). Physical calc `CalcDamage::mob_phys` 0x7b79f6; magic 0x7b7db5. RNG: the base roll is one draw from the CalcDamage stream (0x41709b); the miss check takes its own draw as argument. `get_rand(lo,hi) = lo + (rnd % 10000000) * 1e-7 * (hi-lo)`.
+- Physical (0x7b79f6):
+  1. miss check (B) -> 0.
+  2. `P = clamp(mobPAD + mobPADbuff, 0, 1999)` (attack-entry variant uses entry PAD at +0x18 instead of mob PAD).
+  3. `base = get_rand(0.80P, 0.85P) * P * 0.01`. PAD squared, confirmed by emulation: PAD 12 -> 1.15..1.22, PAD 90 -> 69..74, PAD 300 -> 720..765, PAD 1080 -> 9300..9900.
+  4. Stat term (ftol): warrior (g==1) `S = (LUK+DEX)*0.25 + INT/9 + STR*2/7`; every other g `S = LUK*0.25 + INT/9 + DEX*2/7 + STR*0.4`.
+  5. `pdd` = player total weapon def (0x7a0bfc: equip + buffs, cap 1999). `T = StandardPDD[g][level]` = table 0xc47570 (6 x 201 ints, loaded from `Base.wz/StandardPDD.img`; value = last defined key <= level, 0 before the first key). `d = pdd - T`.
+     - `pdd >= T`: `sub = (L/1300 + S/900 + 0.28)*d*0.7 + (S*0.00125 + 0.28)*pdd`
+     - `pdd <  T` and `L < mobLevel`: `sub = (L/550 + S*0.00125 + 0.28)*d*1.3 + (S*0.00125 + 0.28)*pdd`
+     - `pdd <  T` and `L >= mobLevel`: `sub = (L/550 + S*0.00125 + 0.28)*d*13/(13 + (L-mobLevel)) + (S*0.00125+0.28)*pdd`
+     (d is negative below T, so being under the standard defense RAISES damage; this is the only place the level gap enters damage.)
+  6. `x = base - sub`; then `x -= x * ZS(a4+0x294)/100` (percent reduction); if `ZS(a4+0x474)` set, meso guard 0x7b78ff splits off a share (output ptr); if mob `+0xd4` != 0, `x = x * (+0xd4)/100`; `x = clamp(x, 1, 199999)`; ftol (truncate).
+  7. Caller then applies a further percent cut from 0x787d84 (stance-type reduction, `dmg = dmg*(100-X)/100`) and a post-clamp to >=1 (not decoded further).
+- Magic (0x7b7db5): miss check 0x7b7321, `M = clamp(mobMAD + buff, 0, 1999)`, `base = get_rand(0.75M, 0.80M) * M * 0.01`, `sub = (LUK*0.2 + STR/7 + DEX/6 + mdef) * k` with `k = 0.30` if g==2 (mage) else `0.25`; then same percent cut, meso guard, `+0xe0` multiplier, clamp [1,199999]. INT is not used.
+- Worked results (emulated, hits at roll 0): lvl-1 beginner (g=0, STR/DEX/INT/LUK=4), pdd 0, snail PAD 12: 3; same with pdd >= 5: 1. Lvl-50 warrior STR 100, mob lvl 22 PAD 90: pdd 0 -> 98, 100 -> 53, 200 -> 8, 400 -> 1. (T[1][50] = 261.)
+- v92 vs v84: same formulas, same constants (0.8/0.85, 0.75/0.8, 0.28/0.7/1.3/13, stat weights, 199999 cap, PAD squared). Different addresses and a different RNG helper (v92 0x70a410). Doc claim "PAD 12 snail hits ~1": true for a character at/above the standard defense; below T the table term adds damage (3 for the lvl-1 beginner).
 
-### B. Mob -> player hit/miss (EMU-RE, strong for v92 physical)
-- Physical dodge: 0x70bff0. Miss iff roll(0..100) < Y, Y = clamp(100*A' / (4.5 * mobACC), 2, 80); thief jobs (job%1000/100 == 4) clamp to 5..95.
-  A = player total avoid (0x70a2d0: stat EVA + buffs + skill %, cap 999). A' = A - floor((mobLevel - playerLevel)/2) when player level < mob level, floor 0. mobACC = acc+acc_buff capped 999. cannotEvade mobs skip (flag mob+0x208).
-  Verified numerically: A=100, acc=100 -> 22.2%; A=200 -> 44.4%; level gap 10 -> 21.1%; thief floor 5%.
-- Magic dodge: 0x70c190. roll R = U(0.1*A', A'); miss iff R > mobACC (so no dodge when A' <= mobACC; at A=200,acc=100: 55.6%).
-- Differs from v95 (sqrt(EVA)-sqrt(ACC) and 5*levelGap) and from the ayumilove curve used in BotFight.hitChance.
+### B. Mob -> player hit/miss (EMU, high)
+- Physical dodge 0x7b71c5(mob, _, player, secondary, rnd). `A = clamp(ZS(a4+0xf0) + 0x7a0a47(buff), 0, 999)`; if `playerLevel < mobLevel`: `A -= (mobLevel - playerLevel) / 2` (floor, min 0). `ACC = clamp(mob+0x64 + mob+0x68, 0, 999)`. `Y = 100*A / (4.5*ACC)`; clamp Y to [2, 80] (g==4, thief: [5, 95]). Player dodges (mob misses) iff `(rnd % 10^7)*1e-5 < Y`. Constants: 4.5 @0xb50338, 80 @0xb50328, 2 @0xb50330, 95 @0xb50320, 5 @0xb499c0.
+- Magic dodge 0x7b7321: same A (level-gap reduced); `R = get_rand(0.1*A, A)`; dodges iff `R >= ACC` (mob MAD acc uses the same ACC fields).
+- The cannotEvade flag (+0x1e8) is not tested inside these; caller-side not located.
+- Same as v92 byte for byte (only addresses differ). Differs from v95 (sqrt-based) and from BotFight's old curve.
 
-### C. Player avoid / accuracy totals
-- NOT found. The total is read from a precomputed SecondaryStat field (a4+0xf0 ZtlSecure, then + buff 0x709b40 + item/skill percent in 0x70a2d0); the updater writing it was not located (stat window weights DEX/LUK per class unconfirmed). Server-known baseline stays BotFight's DEX*0.8+LUK*0.5 style, unverified.
+### C. Player avoid / accuracy totals (DIS, high for the base terms)
+- Writer: the SecondaryStat basic-stat function 0x7a18ff (stores through setter 0x417060 into +0xc0 ACC, +0xf0 EVA; truncating int division).
+- Avoid (EVA): `LUK/2 + DEX/4` for everyone, except job 51x (Brawler line) `LUK/2 + DEX*1.5`, and job 52x (Gunslinger line) `LUK/2 + DEX/8`. (0x7a22cc / 0x7a2365 / 0x7a23e2 / 0x7a247f)
+- Accuracy (ACC): g in {3,4}: `DEX*0.6 + LUK*0.3`; g==5: Brawler 51x `DEX*0.9 + LUK*0.3`, others `DEX*0.6 + LUK*0.3`; everyone else (warrior, mage, beginner): `DEX*0.8 + LUK*0.5` (ftol). (0x7a24ac.., 0x7a252d.., 0x7a2711)
+- Totals used in combat: ACC = base + buff (+0xcc) clamp [0,999]; EVA = base + buff getter 0x7a0a47 clamp [0,999]. Equipment/skill bonuses are added by other update paths (not decoded here).
+- Magic accuracy used by the player attack hit check (D) is separate: `5 * (INT/10 + LUK/10)`.
+- v92: same (bowman/thief 0.6/0.3, Brawler 0.9/0.3 and the 1.5 DEX avoid were visible there too).
 
-### D. Player -> mob (partial)
-- Defense roll: 0x70c280 / 0x70c330 compute `mobDef * rand[0.5, 0.6]` (confirms the 0.5/0.6 split used in BotHit/BotFight for DEF against the top/bottom hit).
-- Hit chance: 0x70a730 (PDamage-family, 7 rolls like v95) has an integer form `100*E / (255 + 10*max(0, levelGap))`; 10/255 = 0.0392 vs the wiki 0.07/1.84 = 0.038, so it is the same curve rescaled, but E and the avoid term were not decoded. BotFight.hitChance (1.84, 0.07) is consistent in shape; exact verification NOT done.
-- Damage cap in this client 199999 (0xb360f8).
+### D. Player -> mob (partly verified)
+- Physical hit chance (DIS), big function `CalcDamage::PDamage` 0x7b2a06 at 0x7b326e (generic path; a variant at 0x7b315f for one attached-state case uses `255 + 150*gap` with the same 0.7/1.3 roll): `ACC = clamp(ZS(a3+0xc0)+ZS(a3+0xcc), 0, 999)`, `gap = max(0, mobLevel - playerLevel)`, `p = 100*ACC / (255 + 10*gap)`, `x = get_rand(0.7p, 1.3p)`, `EVA = clamp(mob+0x74 + mob+0x78, 0, 999)`; MISS iff `x < EVA`. Per-hit (7 rolls used across the hits). Constants 0.7 @0xb50228, 1.3 @0xb502c0, 255 @0xb502e8, 10 @0xb499c8.
+  - Hit probability (uniform x): `P = clamp((1.3p - EVA) / (0.6p), 0, 1)`. 0% at `ACC = EVA*(255+10gap)/130 = EVA*(1.96 + 0.0769*gap)`; 100% at `ACC = EVA*(255+10gap)/70 = EVA*(3.64 + 0.1429*gap)`. The community "1.84 + 0.07*gap" form is an approximation of this; use the exact form above.
+- Magic hit (0x7b6ee5, 0x7b5da8): `acc = 5*(INT/10 + LUK/10)`, `p = 100*acc/(255+10*gap)`, `x = get_rand(0.5p, 1.2p)`, miss iff `x < EVA`. (DIS)
+- Mob defense (DIS, 0x7b4a37..0x7b4acc): `D = clamp(mobPDD + buff, 0, 1999)`; `damage -= get_rand(0.5D, 0.6D)` (physical). Confirms the 0.5/0.6 split. Skipped for several skills (the compare chain at 0x7b4a03 lists them) and element modifiers (0x7b5444) are applied before.
+- NOT done: mastery / damage-range part of PDamage (stat -> min/max damage), crit, skill multiplier. Not found in the time spent.
 
-### E. HP/MP natural regen sender (EMU/disasm, v92)
-- `TryRecovery` 0x9a9010 -> `SendStatChangeRequest` 0x9c70b0: op 0x63, int tick, int mask 0x1400, short HP, short MP, byte flags. Timer: +30 ms per call; HP fires at 10000 ms; MP at 10000 ms.
-- Skills ARE client-side: HP amount = ftol((bonus + 10) * mapRecovery * [1.5 if chair/special flag]); MP amount = ftol((bonus + 3) * mapRecovery).
-  - HP bonus = skill data of Improved HP Recovery 1000000 (warrior group, property "hp") via 0x6f0320; Endure 4100002 (410), 4200001 (420), another 43x skill 4310000; mages 0 here.
-  - Warrior with 1000000 learned: HP interval drops from 10000 to 5000 ms (0x9a91c8..0x9a91df).
-  - MP bonus (0x6f0470) = ftol(skillLevel(2000000 Improving MP Recovery) * 0.1 * characterLevel) for mages; Endure skills (410/420) via property at 0xc364f8/4.
-- Standing still required: base recovery only when move action in {2,3,0x39,0x7d} (0x45dd10: stand1/stand2/alert-type); chair path (portable chair via 0x5a5310) and a few actions (9,0xa,0x36,0x37,0x81,0x82) take the other branch. Also blocked when HP/MP stat flags at +0x1d4/+0xb8c/+0x11a4 (stun-type) are set.
-- Implication for bot: add skill bonus client-side (Cosmic does not add it server-side, so the client sent value includes it); Warrior w/ Improved HP Recovery heals twice per 10 s.
+### E. HP/MP natural regen (DIS, high)
+- Sender `SendStatChangeRequest` 0xa69c4d(hp:short, mp:short, flag:byte): op 0x59 (HEAL_OVER_TIME), tick, int mask 0x1400, short HP, short MP, byte. Caller `TryRecovery` 0xa4d05a (CWvsContext), called each frame; each call adds 30 ms to timers at CWvsContext+0x3540 (HP) / +0x354c (MP).
+- Gates (HP and MP): player must be hurt (maxHP > curHP / maxMP > curMP); SecondaryStat flags at +0x1d4 and +0xa54 (stun-type, via 0x4f9477/0x4f9496) must be 0; current action (CUserLocal+0x88 action id) must be a stand action {2, 3, 0x27, 0x66}, so standing still is REQUIRED; while on a chair, actions 9/0xa (or 0x24/0x25/0x6a/0x6b) are accepted and the chair's own recovery value (0x5e771e) replaces the skill formula.
+- HP: interval 10000 ms; warrior (g==1) with skill 1000000 learned: 5000 ms (0xa4d172). Amount `ftol((hpBonus + 10) * rate)`, `rate` = field recovery rate (CField+0x160, default 1.0) times 1.5 if state flag at CWvsContext+0x2cb8. `hpBonus` (0x786f7f): warrior g==1 -> property `hp` of skill 1000000 (Improved HP Recovery, level data); job 410 -> skill 4100002 `hp`; job 420 -> skill 4200001 `hp`; else 0.
+- MP: interval 10000 ms. Amount `ftol((mpBonus + 3) * rate)`. `mpBonus` (0x78706f): mage g==2 -> `ftol(skillLevel(2000000, Improved MP Recovery) * characterLevel * 0.1)` (characterLevel byte at +0x33); jobs 410/420 -> their Endure skills' `mp`; job 111 -> skill 1110000 `mp`; 1111 -> 11100000; 121 -> 1210000 (each `mp` property).
+- Endure (warrior skill 1000002, thief lines): `0x787251` returns property*1000 ms and is used as the interval only for chair/sit actions (0x24/0x25/0x6a/0x6b path); not the standing interval.
+- v92 vs v84: same structure; v92 stand actions were {2,3,0x39,0x7d} (action table shifted), v92 had an extra 43x job path. Opcode 0x63 (v92) vs 0x59.
 
-### F. Obstacle forceHP damage
-- NOT located in v92: property names are not in clear in the exe (no ASCII/UTF-16 "forceHP"/"obstacle" strings), and SetDamaged 0x913bb0 has no direct E8 callers (called through a thunk/vtable). Keep the v95 decode in section 2 (forceHP >= 0, non-mob: damage = curHP - forceHP when HP > forceHP else curHP; sent with damagefrom -3, obstacleData in the trailing short). v83/v84 UNCONFIRMED.
+### F. Obstacle damage (partly found)
+- Obstacle packet confirmed in SetDamaged 0x99634d: when no mob (arg `+0x18`==0) it writes `byte damagefrom = (arg+0x28 == 0) ? -2 : -3`, `byte 0`, `int [arg+8]` (the damage value), `short [arg+0x14]` (obstacle/trap data), `byte 0`. So the damage int is chosen by the caller and sent as-is.
+- The call site computing `forceHP` (CUserLocal::Update obstacle branch) was NOT located: SetDamaged is only reached through a vtable (slot 36 at 0xb90e58+0x90) and the Map.wz property names are not present in clear text in the image (also true for PADamage, so they are decrypted at use). Keep the v95 decode in section 2 (`damage = curHP - forceHP` when `curHP > forceHP`, else `curHP`) as UNCONFIRMED for v83/v84.
 
-### Not found / why
-- v83/v84 formulas proper: binaries packed; running the client to dump is forbidden. A Themida unpacking setup (x32dbg+scylla on a sacrificial VM) or an IDB (RaGEZONE "v83 IDB", login-walled) is the real fix.
-- C, F, and the player->mob hit decode: ran out of budget, not impossible in DreamMS.exe.
+### What differs from v95 (summary)
+- Mob damage: v95 `rand[0.85,1]*PAD`, sqrt defense with level gap; v84 `rand[0.8,0.85]*PAD*PAD/100` minus table-driven linear defense, level gap only below the StandardPDD value.
+- Mob hit: v95 sqrt(EVA)/sqrt(ACC), 5 per level; v84 `100*A/(4.5*ACC)` clamped 2..80, A reduced by gap/2.
+- Player hit: v95 `ACC/((1.84+0.07*gap)*EVA)`-style; v84 `p = 100*ACC/(255+10*gap)`, `x ~ U(0.7p,1.3p)`, miss iff `x < EVA`.
+- Regen: v95 has no Improved HP/MP skills in the client; v84 does (above).
+
+### Not found
+- F forceHP call site; D mastery/damage range/crit; the percent cut at 0x787d84 and the SetDamaged post-clamp details; whether `cannotEvade` is checked by the caller. The v83 exe itself was not decrypted: all numbers are v84 (the v83 and v84 builds share these functions in v92 as well, so v83 is very likely identical, unverified).
