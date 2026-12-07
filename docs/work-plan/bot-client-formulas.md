@@ -205,3 +205,151 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
 
 ### Not found
 - Crit and buff multipliers of PDamage (D2); the percent cut at 0x787d84 and the SetDamaged post-clamp details; whether `cannotEvade` is checked by the caller. The v83 exe itself was not decrypted: all numbers are v84 (the v83 and v84 builds share these functions in v92 as well, so v83 is very likely identical, unverified).
+
+### J. Physics engine (CVecCtrl)  -  EMU/DIS, v84 image; all VAs base 0x400000
+
+Java: `server.bot.VecSpace` (space), `VecCtrl` (base engine), `VecCtrlUser` (player), `VecCtrlMob` (mob). Pure JDK, no Cosmic imports.
+Labels: EMU = real client function run in Unicorn, Java matches; DIS = disassembly only; OWN = checked against `client-truth.log`.
+- x87 precision: the client runs 53-bit (MSVC CRT control word 0x27f; CRT sqrt 0xaae454 forces it). With it Java doubles match the real code bit for bit. At Unicorn's default word some rows differed (CanGoThrough hit points; ~0.3% of air-landing rows off by 1 ms in the collision time, extended-precision product before `_ftol`). Mob knockback is identical at 0x27f and 0x37f.
+- Ints are C 32-bit (wrap, `idiv` truncates toward 0); `_ftol` 0xaae198 truncates.
+- Constants: `Map.wz/Physics.img` (xml writes `0,01` with a comma), read by ctor 0xa8f0e0 into `[[0xc452f0]+8]`, doubles at 8*index:
+
+| off | name | value | off | name | value |
+|---|---|---|---|---|---|
+| 0 | walkForce | 140000 | 0x48 | swimSpeed | 140 |
+| 0x8 | walkSpeed | 125 | 0x50 | flyForce | 120000 |
+| 0x10 | walkDrag | 80000 | 0x58 | flySpeed | 200 |
+| 0x18 | slipForce | 60000 | 0x60 | gravityAcc | 2000 |
+| 0x20 | slipSpeed | 120 | 0x68 | fallSpeed | 670 |
+| 0x28 | floatDrag1 | 100000 | 0x70 | jumpSpeed | 555 |
+| 0x30 | floatDrag2 | 10000 | 0x78 | maxFriction | 2 |
+| 0x38 | floatCoefficient | 0.01 | 0x80 | minFriction | 0.05 |
+| 0x40 | swimForce | 120000 | 0x88 / 0x90 | swimSpeedDec / flyJumpDec | 0.9 / 35 |
+
+- Tick: user step 30 ms (`BeginUpdateActive` base 0x9f8c50 returns 30, wrapped by user 0xa13b2b); mob step 90 ms (0xa03298). User tick gate 0x7cf09a; user update 0x7c8b89 calls `UpdateActive` 0x9f8c19 (Begin, Inspect, Work, End).
+- Secure values (anti-tamper): double = 0x18 bytes (data + checksum at +0x10), get 0x545741, put 0x5457bf; int get 0x417012, put 0x417060; ptr get 0x4b7815. Java uses plain fields.
+
+#### J1. CWvsPhysicalSpace2D (`VecSpace`), `[0xc452f0]` = ms_pInstance
+EMU: 0 mismatches, ~21000 rows over 8 real Map.wz maps (random points/segments; footholds built in emulated memory with the real insert code).
+
+| VA | name | semantics |
+|---|---|---|
+| 0xa8fb28 | Load (DIS) | per `foothold/<page>/<zMass>/<sn>`: x1,y1,x2,y2,prev,next, optional drag/force/forbidFallDown/cantThrough; CAttrFoothold walk 1.0, drag 1.0, force 0.0 (WZ drag/force stored x0.01 when non zero); ladders `ladderRope/<n>` (l, uf, x, y1, y2, page) at index n |
+| 0xa9114c | ValidateVectorInfo (EMU) | len = sqrt(dx^2+dy^2), uvx = dx/len, uvy = dy/len (NaN for a point) |
+| 0xa9120b | GetFootholdAbove(x,y,&cy,yMax) | rect (x-1,yMax,x+1,y+1); cy = y1+(y2-y1)*(x-x1)/(x2-x1) (int mul, idiv); cy <= y and > running max (init yMax); first candidate wins ties |
+| 0xa912f3 | GetFootholdUnderneath(x,y,&cy,yMax,rangeX) | rect (x-rangeX,y-1,x+rangeX,yMax); cy >= y and < running min (init yMax) |
+| 0xa913e5 | GetFootholdClosest(x,y) | load order, x1+8 <= x2, squared distance to the midpoint, strict < |
+| 0xa91467 | GetFootholdRange(x,y1,y2,list) | rect (x-1,y1-1,x+1,y2+1); cy in [y1,y2] appended in candidate order |
+| 0xa91871 | GetLadderOrRope(x1,y1,x2,y2) | x in [min-10,max+10], y in [min,max]; first ladder (index from 1) with xlo <= l.x <= xhi, ymin <= l.y2, l.y1 <= ymax |
+| 0xa9153e | CanGoThrough(xm1,ym1,&xm2,&ym2,nZMass) | swept segment vs footholds; 1 free, 0 blocked with hit point (int)(d*t+m1), t = bestNum/bestDen |
+| 0x9fb2ae | is_blocked_area(a,b,x,y) | d1 = ax*(b.y2-a.y1)-ay*(b.x2-a.x1), e/f cross products; d1>0 ? (e>0 && f>0) : (e>0 || f>0) |
+
+- Candidate search = TFHTree R*-tree, max 4 entries per node: Insert 0xa91dbb, ChooseSubtree 0xa92159 (level 1: least overlap enlargement, tie takes the LARGER area enlargement, original quirk), AdjustTree 0xa920e2, OverflowTreatment 0xa922fc, ReInsert 0xa928e5, Split 0xa9251b. Order matters only for ties and is reproduced exactly. Insert order = Map.wz document order (assumption for the real Load, flagged).
+- CanGoThrough: skip uvx <= 0 floors in other zMass; cross tests s1/s2/t1/t2; t1 == 0 -> prev via is_blocked_area, t2 == 0 -> next; den = |fdy*dx-fdx*dy|, num = |y2*x1-x2*y1-fdy*xm1+fdx*ym1|, new best when den*bestNum - (int)(num*bestDen) > 0 (64-bit); blocked only when both best A and B found.
+- MBR (DIS): left = min(xmin+30), top = min(ymin-360), right = max(xmax-30), bottom = max(ymax+10); with VRLimit: left >= VRLeft+20, right <= VRRight-20, top >= VRTop+65, bottom <= VRBottom. CAttrField (0xa918fa/0xa919f1): walk = drag = info/fs (1.0 absent); swim map info/swim != 0, user-fly info/fly != 0.
+- No v84 counterpart: FootHoldStateChange/Move, CanWalkThrough, FindLeft/RightEndX, GetForwardLink; get_cross_product is inlined (`VecSpace.getCrossProduct` uses the v95 formula).
+
+#### J2. CVecCtrl base engine (`VecCtrl`), vtable 0xb921e4
+EMU: Work loop and functions below, 0 mismatches over 4900 random Work rows + 120 pure rows.
+
+| slot | VA | name |
+|---|---|---|
+| 1 | 0x9f8599 | SetActive |
+| 2 | 0x9f8378 | IsUserFlying (returns 0) |
+| 3 | 0x9fb364 | CollisionDetectWalk |
+| 4 | 0x9fa85b | CollisionDetectFloat |
+| 5 | 0x9fbcbc | OnAttachedObjectChanged |
+| 6 | 0x9f837b | MakeContinuousMovePath (empty) |
+| 9 / 10 / 11 | 0x9f8c50 / 0x9f8cc1 / 0x9f8445 | BeginUpdateActive (30) / WorkUpdateActive / EndUpdateActive (empty) |
+| - | 0x9f96ef, 0x9f9f39 | CalcWalk, CalcFloat |
+| - | 0x9f902e, 0x9f94ff, 0x9f94d7, 0x9f9527, 0x9f8f42, 0x9fb856 | JustJump, Jump, Wings, Impact, FallDown, DetachFromFoothold |
+| - | 0x9fbb3d, 0x9fb954 | BoundPosMapRange rel / abs |
+
+- WorkUpdateActive 0x9f8cc1: wingsPrev = wingsNow; then queued Jump, Impact, FallDown, Wings (each clears its flag). Ground (pfh set): copy rp, CalcWalk(t), CollisionDetectWalk; if it returns true and t > 0: ts = t*0.001, still on pfh -> rp.pos += rp.v*ts and collide again, else (fell off) ap += v*ts and CollisionDetectFloat(0). Air: copy ap, CalcFloat(t), CollisionDetectFloat(1); on land rp.pos += v*ts and CollisionDetectWalk, else CollisionDetectFloat(0). MakeContinuousMovePath(remaining t) at the end.
+- CalcWalk 0x9f96ef (EMU), ground velocity. s1 = |uvy|, dir = uvy < 0 ? +1 : -1 (uphill). Default attr (attrDrag == 1 and attrForce == 0) uses shoe.walkAcc / walkDrag, else 1.
+  - F1 = attrWalk * walkForce * accSrc * field.walk; F = inputX*F1 (x swimSpeedDec swimming). attrForce != 0: input -> F *= (inputX*force > 0 ? 2*|(int)force| : 0.2/|(int)force|), no input -> F = force*F1. attrForce == 0: F = inputX*F > 0 ? F : 0. Then F *= dir > 0 ? 1-s1^2 : s1^2+1.
+  - V = max walk speed = attrWalk * walkSpeed * shoe.walkSpeed [* (uvy^2*dir+1)] (x swimSpeedDec swimming).
+  - D = clamp(attrDrag * dragSrc * field.drag, minFriction, maxFriction) (x0.5 if < 1); Fd = D*walkDrag; Fd2 = D == 0 ? walkDrag*0.2 : Fd.
+  - Flat: damp to V with Fd2, then friction(Fd) if no input and no force, else AccSpeed(F). Slope: damp, then walkSlant >= s1: friction/AccSpeed (D == 0: F -= s1*slipForce*dir); else slide with slipForce/slipSpeed (halved when pushing downhill). pos += (vOld+vNew)*t*0.5.
+- CalcFloat 0x9f9f39 free fall (EMU): IsFreeFalling 0x9abd75 = pfh == 0, not swimming (0x720dcf: nMapType == 1 or inside swim area), not user-flying, shoe.flyAcc <= 0. T = field.g*fallSpeed; terminal damping (wingsNow == 0, vy > 0, T >= 0): vy > T -> vy -= fd2/mass*t (floored at T). Wings: vy > 0 -> vy = wingsParam*jumpSpeed*0.001, no gravity. Else vy = AccSpeed(vy, g*gravityAcc*mass, mass, T). vx: no input -> friction(fd2, x floatCoefficient while vy < T); input -> AccSpeed(inputX*fd2*2, vxMax = walkSpeed/walkForce*fd2). pos += (vOld+vNew)*t*0.5.
+- JustJump 0x9f902e (EMU). Foothold: detach, vy = -(walkJump*jumpSpeed/g) (x0.7 on fly/swim map); with input lim = maxWalkSpeed(fh, dir), if inputX*vx < 0.8*lim then vx += inputX*0.8*lim, clamp to lim. Ladder: needs inputX != 0, detach, vy = -(walkJump*jumpSpeed/g*0.5), vx = walkSpeed*walkSpeed_c*inputX*1.3. Jump clears jumpNext, sets tryJumpedInFly. Owner type 0 enters a debug-log path (never in real play).
+- Impact 0x9f9527 (EMU): detach / leave ladder; ivx < 0: vx > ivx -> max(vx+ivx, ivx), mirrored for > 0, same for vy, ftol-truncated. FallDown 0x9f8f42 (EMU): detach, vy = jumpSpeed*-0.35355339/g, vx = 0, pfhFallStart = target.
+- DetachFromFoothold 0x9fb856: clamp rp.pos to [0,len], ap from rp, x clamped to [x1,x2], y = floor(y-1), OnAttached(null,null,0). OnAttachedObjectChanged 0x9fbcbc: MakeContinuousMovePath(t); new fh -> pfhLast, fallStart = 0, page/zmass from fh; ladder -> page from ladder, zmass 0; wingsNow = 0; moveAction = owner.OnResolveMoveAction.
+- BoundPosMapRange (EMU): rel 0x9fbb3d clamps rp.pos to MBR left/right (v = 0, t = ftol(((pos-cPos)/d)*tElapse)); abs 0x9fb954 clamps x to [left,right] and y >= top (v = 0), no bottom clamp (MBR bottom never used).
+- CollisionDetectWalk 0x9fb364 (EMU): leaving [0,len] follows prev/next link: link.uvx > 0 -> attach on it (pos = link.len or 0, v = vI); wall/ceiling link: falls off if (left exit and link.uvy < 0) or (right exit and link.uvy > 0), else v = 0 and stays; no link -> falls (Attach(null)). collideT = ftol(tMax*frac), vI = (v-cV)*frac+cV.
+- CollisionDetectFloat 0x9fa85b (EMU): Round(v) = v >= 0 ? ftol(v+0.5) : ftol(v-0.499999999); candidates from tree search 0x511578 between round(apl) and round(ap); integer cross tests S0/S1/T1/T2 (32-bit wrap), is_blocked_area on prev/next, score d1 = |ey*dx-ex*dy| vs d2 = |S0|, hit point by 64-bit `_alldiv`. Landing: uvx > 0 -> rp.v = (inputX*v < 0 ? 0 : v*0.5), Attach(fh, tc). Wall: slide with v projected on the wall. Walls/ceilings only for the base zMass or own zMass (owner type 7: same page as pfhLast). Hit on pfhFallStart skipped (down-jump).
+- Code constants: 0.5 @0xb41d58, 0.001 @0xb41e20, 0.499999999 @0xb44960, -0.35355339 @0xb922d8, 0.8 @0xb41d50, 1.3 @0xb502c0, 0.2 @0xb42680.
+
+#### J3. CVecCtrlUser (`VecCtrlUser`), vtable 0xb929e0, size 0x258
+EMU: 675 golden rows (user_cases.csv), 0 mismatches. Adds +0x248 fly-skill flag, +0x24c free-fall tick counter.
+
+| VA | name | notes |
+|---|---|---|
+| 0xa13b2b | BeginUpdateActive (EMU) | freeFallTicks = apl.vy < fallSpeed ? 0 : +1; returns base 30 |
+| 0xa13b6e | WorkUpdateActive (EMU, 300 rows) | key sampling, ladder grab, base work |
+| 0xa1429a | ladder/rope tick (EMU, 150 rows) | climb step, edge handling |
+| 0xa137f8 | OnAttachedObjectChanged (EMU, 150 rows) | fall damage, then base 0x9fbcbc |
+| 0xa13262 | IsUserFlying (DIS) | fly map (0x96a037) and (field+0x3c ? flySkill : true) |
+| 0xa14459 | IsAbleToClimb | one-time action <= -1 and not user-flying |
+| 0x984fe3 | SetShoeAttr (DIS) | stats to shoe |
+| 0x7cbe09 | SetImpactNext (DIS) | impact accumulation |
+
+- Input (0x5aa4ad IsKeyPressed; VK 0x25 L, 0x27 R, 0x26 U, 0x28 D): inX = R - L, inY = D - U (up = -1, down = +1). Reverse-keys status (charData +0x7d4) negates both; `[0xc40c68]+0x3100` zeroes both. IsImmovable (0x99e6d0): input (0,0). Running attack / one-time action (0x4535d9 > -1): inX = 0, inY = 1 only for prone-hold-down, else 0 (reverse/block not applied).
+- Ladder grab (after base work; needs inputY and IsAbleToClimb; riding 0x8f8d86 without 0x8f8d5d: no grab): air, ap.vy > 0, inputY < 0: GetLadderOrRope(round apl, ap) -> v = 0, ap.x = ladder.x, attach. Foothold, up: query (x,y-20,x,y), ap.y = min(ladder.y2, (int)ap.y) (truncate). Foothold, down: query (x,y,x,y+10), needs y <= ladder.y1 <= y+10, ap.y = ladder.y1.
+- Ladder tick 0xa1429a: queued Jump/Impact/FallDown/Wings run first, then `ap.y += inputY * C`. Past top: ladder (l != 0) ap.y = y1-5 and detach, rope (l == 0) ap.y = y1 and stays. Past bottom: ap.y = y2+1, detach. Ends with MakeContinuousMovePath(30). C = 3.0 * shoe.walkSpeed per tick (see Not ported).
+- Fall damage (0xa137f8, EMU): needs new pfh != 0, 0x9abd75 true, counter > S, field flag `[0x4386b9()+0x158]` bit 20 clear, owner a CUserLocal. S = (int)(600000.0 / fallSpeed * 0.0333333) = 29 (consts 0xb92a28, 0xb922e8). dmg = max(1, 36 - 336/(n-18)) integer div, x200 on fly maps (n=30 -> 8, n=60 -> 28). SetDamaged(dmg, vx, -270, ..., 1, 1), vx = -270 if moveAction & 1 else +270. Same rule as section 1.
+- Jump keys (DIS): function key 0x35 in 0x987066; down held -> TryDoingDownJump 0x984083, else TryDoingJump 0x983f0e(0); held key re-arms after 200 ms. TryDoingJump blocked by immovable, 0x984064 flag, one-time action, attract move, field-limit bit 0 (unless 0x4fc11d); 300 ms rate limit in water/flying; sets JumpNext. Jump itself = base 0x9f94ff (vy = -555*walkJump).
+- Down-jump rule (DIS): blocked by field-limit bit 17 (unless 0x4fc11d), immovable, 0x984064, attract, one-time action, pending flag, foothold type 0xc/0xd, no pfh, pfh forbidFallDown (0x97b338). Q1 = getFootholdAbove(x, y+300, out, INT_MIN); if Q1 null or == pfh: Q2 = getFootholdUnderneath(x, y+300, out, y+600, 1). Allowed iff found and not (y-5 < out < y+5), i.e. a foothold within 600 px below, not at the same level. 0x986406 then queues FallDownNext {1, pfh}.
+- Impact accumulation 0x7cbe09: per component 0 ignored, same sign keeps the larger magnitude, opposite sign sums. Invincibility after a hit 1500 ms (0x5dc).
+- Stats to shoe (SetShoeAttr 0x984fe3, DIS): speed = GetSpeed 0x8f8c78 (base + buff, buff capped by `[+0xcf4]`; secure +0x504 overrides; percent +0xcc4: speed += ftol(speed*pct*-0.01), half away from zero); jump = GetJump 0x8f8ce4 alike. Not mounted: speed = min(speed, cap), cap = secure +0x2eec or 140, no lower clamp; jump clamp 80..123. Shoe walkSpeed (+0x24) = swimSpeedH (+0x60) = swimSpeedV (+0x6c) = flySpeed (+0x84) = speed*0.01 (0xb42530); walkJump (+0x48) = jump*0.01. Ctor 0x507295 defaults: mass 100, acc/speed/drag 1, slant 0.9, jump 1, fly 0.
+- OWN checks vs `client-truth.log`: climb 129-130 px/s (= 3.9 px/tick at walkSpeed 1.3); top walk speeds 137 / 160 / 162 px/s over base 125 = 1.10 / 1.28 / 1.30; 40 of 41 jump starts have vy = -555 (vx at takeoff = walk speed); max downward vy = 670 = fallSpeed. MOVE_PLAYER carries no damage, so fall damage values are not owner-checked.
+
+#### J4. CVecCtrlMob (`VecCtrlMob`), vtable 0xb925b0, ctor 0xa030fe, size 0x4f8
+The table at 0xb928e0 is CVecCtrlSummoned (Cygnus summons), not the mob. Walking mobs run the base engine with the mob CAttrShoe at `[CMob+0x50c]` (ctor 0x507295, TSecType<double> stride 0xc: mass +0xc = 100, walkAcc +0x18, walkSpeed +0x24, walkDrag +0x30, walkSlant +0x3c = 0.9, walkJump +0x48 = 1, swimAcc +0x54, swimSpeedH +0x60, swimSpeedV +0x6c, flyAcc +0x78, flySpeed +0x84). Owner interface at CMob+4: +4 SetInput, +0xc GetAttrShoe, +0x10 GetPos.
+
+| VA | name | label |
+|---|---|---|
+| 0xa03298 | BeginUpdateActive, returns 90 ms | DIS |
+| 0xa04039 / 0xa03ec1 | WorkUpdateActive / Inspect | DIS, AI region not ported |
+| 0xa0340c | knockback(duration, vx, vy, param, kind) | EMU, 60 rows, 0 mismatches |
+| 0x67a1dd (clamp 0x67a2a2) | CMob::SetSpeed | DIS, not emulated |
+| 0x9ff005, 0xa04a6d | SetInput, jump request | DIS |
+| 0xa052f4 | CollisionDetectWalk override | DIS, ported, not emulated |
+| 0xa05796 | CollisionDetectFloat override | DIS, ported, not emulated |
+
+- Knockback 0xa0340c, grounded (pfh != null): rp.v = vx; abs pos/vel from the foothold (ax = cos*pos + x1, ay = sin*pos + y1, avx = v*cos, avy = v*sin); owner action callback 0x53b018 with action 2 (hit). Loop in 30 ms chunks (last = remainder): dec = param/mass*dt*0.001; v1 = v0 - dec toward 0, never crossing 0; pos += (v0+v1)*dt*0.0005. pos < 0: prev foothold exists and cos > 0 -> pos += prev.len (>= 0), attach via 0x9fbcbc with dt, no path point this chunk; else v *= 1/3 (@0xb92600), pos = 0. pos > len symmetric with next. Then abs recomputed, MakeContinuousMovePath(dt). Airborne: abs vx, vy set, path points only. Kinds 0/1/2 and unknown kinds take the same branch.
+- SetSpeed 0x67a1dd, clamp at 0x67a2a2: walkSpeed = clamp(10..140, 100 + Mob.wz speed) * 0.01 (0xb42530), 0 for a mob that cannot move; walkAcc = walkDrag = that factor, mass 100, walkJump 1. Flyers use flySpeed. The CMob writer of the speed sum (+0x224/+0x228) was not located; "100 + speed" is from section G.
+- SetInput 0x9ff005: AI decision becomes inputX (-1/0/1) and inputY; a jump request sets jumpNext (+0x168), wantToJumpUp, yBeforeJump = round-half-away(apY). `step(dirX, jump)` runs base work for 90 ms.
+- CollisionDetectWalk override 0xa052f4, d = rp.pos - oldPos (0 -> base). Ability 1 (stay 20 px off foothold ends): next/prev in direction of d missing or a wall (cos <= 0) and pos within 20.0 (@0xb502b8) of the end -> pos = end -/+ 20 clamped, v = 0, input reversed (if moving), chase duration clamped to rand%3000+3000 when chasing; then base. Ability 2 (stay in the platform x window): window = union of the zmass window of the foothold and of the home zmass, shrunk 20 px per side when wider than 40; leaving it snaps pos to the edge, same stop/reverse; a chaser below (target y > ay) steps through on `rand & 1` (CRand32 0x41709b); else the step is reverted (pos/v old, jumpNext with wantToJumpUp 0), returns 0. `VecCtrlMob.Rand` = the three-word generator 0x41709b.
+- CollisionDetectFloat override 0xa05796: ability 2 clamps apX to the platform window and reverses input; ability 3 (flyer) clamps to map bounds (left/top, right-1/bottom-1) and writes turn-around targets +/-30.0 (@0xb45b08) into planner fields +0x4e4/+0x4e8. Otherwise base.
+- Other constants: hit vertical speeds -450.0 @0xb499d8, -650.0 @0xb499e0; 0.0005 @0xb925f8.
+- Wired in `BotMobs`: ground mobs own a `VecCtrlMob` (ability 1); the decision loop keeps its 30 ms cadence, the engine walks one 90 ms `step` per three ticks, knockback is `knockbackStart` + `knockbackChunk(30)`. Flyers keep a straight-line chase (no engine).
+
+#### Not ported (old code kept)
+- CalcFloat swim, flyAcc > 0 and user-fly branches (user-fly 0x9fa1eb..0x9fa4c0, swim/flyAcc 0x9fa4c0..0x9fa7a8; `calcFloatFlySwim` keeps velocity); fly maps; user CollisionDetectFloat 0xa14485 (fly maps only).
+- Move-path recording: MakeContinuousMovePath, SetMovePathAttribute, MakeNewMovePathElem, CMovePath are empty hooks.
+- EndUpdateActive 0xa1334e: virtualized (jmp 0xdd1e03 into a VM stub). The Java truncates ap/vx/vy on flush like v95: UNVERIFIED.
+- Mob rush kinds 3..9, fly knockback, AI (0xa04039 region), anti-cheat 0xa05a4a, ladder RiseByToss, escort, SaveFloatState/SetActive extras, CMob speed-field writer; mob CollisionDetectWalk/Float overrides ported from disassembly, not emulated.
+- FootHoldMove/StateChange: do not exist in v84.
+- Climb constant at 0x7a923120: outside the image, unresolvable. Taken as 3.0 * shoe.walkSpeed per 30 ms tick (v95 `inputY*3.0*walkSpeed`); matches OWN 129-130 px/s.
+- CUser::OnResolveMoveAction (stance/facing); attract-move input 0x99b044; mounted (taming mob) and morph shoe values.
+- Down-jump and impact accumulation are DIS only (the log has no foothold geometry per packet to owner-check them).
+- pfhLandingNext writer not found (always cleared by Attach).
+
+#### Bot integration
+- `BotPhysics` keeps its API and wraps `VecCtrlUser` over a `VecSpace` per map (`BotPhysics.forMap`, built from Map.wz foothold + ladderRope + info). One `step(dtMs, keys)` runs whole 30 ms client ticks (`TICK_MS = VecCtrlUser.STEP_MS`), the rest carries over. Key edges feed `onJumpKey` (jump / down-jump rule), `flushDownJump` runs before each `updateActive`. Stats: `setStats` -> `VecCtrlUser.applyStats` (speed cap 140, jump 80..123). Physics.img constants load once (`CONSTANTS`); `WALK_PX_S` 125, `JUMP_PX_S` 555, `GRAVITY_PX_S2` 2000, `FALL_PX_S` 670, `BRAKE_PX_S2` = walkDrag / shoe mass = 800 are what `BotNav` / `BotBody` plan with.
+- Hit rules: `knockback(vx, vy)` = `setImpactNext` + `impact()` (additive, clamped as in J2; none on a rope or ladder); invincibility 1500 ms and the type-2 fragment stay in `BotHazard` / `BotBody`; Power Guard 200 unchanged. Fall damage: `VecCtrlUser.freeFallTicks` at landing -> `takeFallMs()` = ticks x 30 ms -> `BotHazard.fall` (`FREE_FALL_TICKS` 29, the same S as 0xa137f8).
+- Map limits come from the `VecSpace` MBR (x: foothold ends -/+ 30, bottom: lowest foothold + 10, VRLimit applied); `Field.reaches(x)` and `fellOut()` use it. `BotNav` plans with the engine constants; the full route sweep is 825/869 with the engine (was 858/858): the engine's own rules (steep slopes that a walker cannot climb, down-jump columns it refuses, no air control after a standing jump, rope grab only while falling) break routes the old model passed. Open: `BotNav` must plan with them (`downJumps` already does for down-jumps).
+- Ropes: a rope (l = 0) keeps him attached at its top, so `BotBody.keys` hops off with JUMP + a side key when `atTop()`; a ladder (l != 0) lets go by itself. Air grab needs UP held while falling (`apVy > 0`), so the jump to a rope starts within a few px of it. Walk-to-spot (`approach`) lets go of the key early: friction stops 125 px/s in ~10 px.
+- Swim: minimal own model kept (`calcFloatFlySwim` override: velocity eases toward the key target, sinks 40 px/s; no swim-skill jump gate beyond the 300 ms rule). Fly maps: `forMap` returns null, the bot replays the owner's moves.
+- `BotMobs`: see J4. Flyers and mobs on maps without a Field keep the old straight-line code.
+- Numbers (OWN = `client-truth.log`, owner's packets) vs the bot, before (HeavenClient model, 8 ms tick) / after (engine):
+
+| quantity | real | before | after |
+|---|---|---|---|
+| walk speed at 100 / 130 / 140 % | 137 / 160 / 162 px/s seen at 110 / 128 / 130 % (= 125 x speed) | 125 x speed, reached with the force model's ramp | 125 / 162.5 / 175 px/s, engine ramp |
+| jump start vy | -555 (40 of 41) | -555, apex 77 px | -555, apex 77 px (`BotBodyTest.fragmentBytesEqualTheOwnersRecordedOnes` pins a real jump byte for byte) |
+| fall max vy | 670 | 670 | 670 |
+| climb | 129-130 px/s at 130 % | 125 px/s at any speed | 3.0 x walkSpeed per 30 ms: 99 px/s at 100 %, 128.7 px/s at 130 % |
+| tick | 30 ms | 8 ms | 30 ms |
+| mob walk (Pig, speed sum 100) | not measured | ~62 px/s (force model) | 125 px/s (engine, `clamp(10..140, 100 + speed) x 0.01 x 125`); Snail 44 px/s |

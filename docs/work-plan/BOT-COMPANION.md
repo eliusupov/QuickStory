@@ -35,7 +35,7 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
 |---|---|
 | `Bot` | lifecycle (`!bot on|off`), tick (50 ms), modes FOLLOW (replay owner moves) / FIGHT / farm |
 | `BotClient` | fake client: no socket, packets dropped |
-| `BotPhysics` | client physics ported from HeavenClient (AGPL, same as repo), constants from Physics.img |
+| `BotPhysics` | API over the ported v84 client engine `VecCtrlUser` (`VecSpace` space, `VecCtrl` base; Physics.img constants), 30 ms tick; ground mobs: `VecCtrlMob` in `BotMobs` (bot-client-formulas.md J) |
 | `BotBody` | key presses -> physics -> client-like movement packets |
 | `BotNav` | platform graph (footholds, ropes, in-map portals), BFS route -> keys |
 | `BotFight` | target choice, accuracy/avoid, skill choice by expected value, ranges from Skill.wz |
@@ -162,6 +162,7 @@ client is the reference:
 | 10 | trap / forceHP semantics | CUserLocal::Update 0x981bea, 0x657f85 (F), `BotHazard`, `BotHazardTest` | done, small leftovers listed in F |
 | 11 | MOVE_PLAYER fragments differ from the client's | owner's packets in `logs/client-truth.log` (every field decoded, 3 down-jumps, jumps, stand/alert); v84 image `CMovePath::AddNewElem` 0x6a1859 (`fh = pfh ? pfh.sn : pLR ? -(short)pLR.sn : 0`) confirms the rope fh `-ladderSn` and that an airborne body sends fh 0; `BotBodyTest.fragmentBytesEqualTheOwnersRecordedOnes` pins a real jump and down-jump byte for byte | done: airborne fh 0, jump = cmd 1 then absolute fragments, down-jump = cmd 14 + 15 with the origin fh and the real 10 px hop (v -196 px/s), fragment duration = time since the previous fragment, fragments cut on stance / fh / velocity change (not on a fixed timer), one packet per ~510 ms, alert stance 8/9 for 5 s after a swing (stand 4/5 otherwise), server position kept per tick |
 | 12 | ~7% of nav routes fail | `BotRouteSweepTest -Dbot.sweep=full`, `docs/work-plan/bot-nav-failures.md` | done: 93.1% -> 100% (858/858 at 16 ms ticks: platform = standing foothold, fork tiers, wall / rope-stub / map-wall takeoffs, cliff jump-out, falling-arc floors, run-up room) |
+| 13 | movement physics was a HeavenClient approximation (8 ms force model, climb 125 px/s at any speed, mob walk by a force table) | v84 client image: CVecCtrl / CVecCtrlUser / CVecCtrlMob / CWvsPhysicalSpace2D ported bit for bit (Unicorn emulation at x87 53-bit, 0 mismatches), `VecCtrlGoldenTest` + `src/test/resources/vec`; OWN: walk 125 px/s, jump vy -555, fall vy 670, climb 3 x walkSpeed px per 30 ms | done: `BotPhysics` (same API) runs `VecCtrlUser` at 30 ms, `BotMobs` ground mobs run `VecCtrlMob`; swim keeps a minimal own model, fly maps / flyers / mob rush kinds not ported (bot-client-formulas.md J "Not ported") |
 
 ## Self-test loop (no owner playtest before this is green)
 
@@ -169,7 +170,7 @@ client is the reference:
 
 `BotEval` (tag `eval`, excluded by default) runs scripted-owner scenarios on real maps (farm idle x5, owner fights / walks / warps, low potions, hard hits) and, with LM Studio up, ~120 owner phrases through the real `BotBrain` path (`BotEvalInstructions`). Scorecard: console + `target/bot-eval.md`. Thresholds and their reasons: `THRESHOLDS` at the top of `BotEval`. `BotLogCheck` (`-Dtest=BotLogCheck`, optional `-Dbot.log=path`) flags stuck, facing/target flip-flops, idle gaps and banned chat words in a live `logs/cosmic-log.log`.
 
-`BotSim.live(seed)` (BotSimMobs, used by BotEval's `hunt`): mobs have real HP and wander their platform at the client speed ((100+Mob.wz speed)x0.001 force per tick, HeavenClient Mob.cpp) until the bot leads the aggro, then `BotMobs` (the production code) chases, attacks and knocks them back; they die, drop meso/items and respawn after 8 s (sim-only assumptions listed in the class). Bot-side RNG (`Bot.rng()`) is seeded by `live(seed)`; `ownerFightsRegressionSeeds` pins seeds that once failed. BotEval judges no stretch over 3 s without a swing while a farmable mob is within 150 px on his platform (`SWING_GAP_MS_MAX`). Loot waits while a mob is near unless it lies on the way (`Bot.lootFirst`).
+`BotSim.live(seed)` (BotSimMobs, used by BotEval's `hunt`): mobs have real HP and wander their platform with the client mob engine (`VecCtrlMob`, speed clamp(10..140, 100+Mob.wz speed) x 0.01 x 125 px/s) until the bot leads the aggro, then `BotMobs` (the production code) chases, attacks and knocks them back; they die, drop meso/items and respawn after 8 s (sim-only assumptions listed in the class). Bot-side RNG (`Bot.rng()`) is seeded by `live(seed)`; `ownerFightsRegressionSeeds` pins seeds that once failed. BotEval judges no stretch over 3 s without a swing while a farmable mob is within 150 px on his platform (`SWING_GAP_MS_MAX`). Loot waits while a mob is near unless it lies on the way (`Bot.lootFirst`).
 
 Agents iterate on BotEval / BotLogCheck failures (fix, rerun) before any owner playtest. Runs on the BotClock virtual clock (~1 min wall, scenarios + 122 phrases). Run: `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=eval`.
 

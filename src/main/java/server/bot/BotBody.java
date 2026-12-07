@@ -13,11 +13,9 @@ import static server.bot.BotPhysics.RIGHT;
 import static server.bot.BotPhysics.UP;
 
 /**
- * One bot's body: BotPhysics driven by held keys, plus the client's movement sending. Ported from HeavenClient
- * (github.com/ryantpayton/HeavenClient, AGPL-3.0): Character/Player.cpp (update: a fragment whenever position or state changed,
- * per 8 ms tick), Gameplay/Movement.h, Net/Packets/MovementPacket.h + GameplayPackets.h (MovePlayerPacket: absolute fragment,
- * command 0), Character/Char.h (state -> stance byte, +1 facing left), Gameplay/Stage.cpp (check_portals, intra-map respawn).
- * Fragments follow the owner's recorded v84 packets (logs/client-truth.log): the x/y "last" shorts carry the speed in px/s, a
+ * One bot's body: BotPhysics (the client's CVecCtrlUser) driven by held keys, plus the client's movement sending: one 30 ms
+ * physics tick per step, a fragment whenever position or state changed, absolute fragments (command 0), stance byte = state
+ * (+1 facing left). Fragments follow the owner's recorded v84 packets (logs/client-truth.log): the x/y "last" shorts carry the speed in px/s, a
  * fragment's duration is the time since the previous one, a fragment is cut when the stance or foothold changes or the velocity
  * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a knockback with a type 2 one after the state he was in, a down-jump with a
  * type 14 then type 15 fragments (they carry the foothold left), and a stand is the alert stance for 5 s after a swing.
@@ -28,7 +26,7 @@ final class BotBody {
     static final int ARRIVE = 8; // px from a takeoff point counted as there
     private static final int STILL = 15; // px/s counted as standing
     private static final int RUN_UP = 30;
-    private static final int LEAD = 4; // a keys step is up to ~2 px: leave before the takeoff at a platform end, where waiting one more step walks off
+    private static final int LEAD = 4; // at a platform end waiting one more tick walks off: leave a little before the takeoff
     private static final int FAST = 100; // px/s needed at a jump takeoff (walk is 125)
     private static final int AIR_DEADBAND = 4;
     private static final int ALERT_MS = 5000; // client-truth.log: stand turns 8/9 -> 4/5 5.0 - 5.5 s after the last attack
@@ -123,7 +121,7 @@ final class BotBody {
         boolean air = !phys.onGround() && !phys.climbing();
         long since = tickMs - emitMs;
         boolean moved = Math.abs(vx - lastVx) >= VELOCITY_STEP || air && Math.abs(vy - lastVy) >= VELOCITY_STEP;
-        boolean due = s != lastStance || fh != lastFh || (air || phys.climbing() ? since >= KEY_MS : since >= 30) && moved
+        boolean due = s != lastStance || fh != lastFh || (air || phys.climbing() ? since >= KEY_MS : since >= BotPhysics.TICK_MS) && moved
                 || phys.climbing() && since >= KEY_MS && (vy != 0 || vx != 0);
         if (!due) {
             return;
@@ -204,7 +202,8 @@ final class BotBody {
         int x = phys.xi(), y = phys.yi();
         if (phys.climbing()) {
             // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off
-            return e.toY() < (from != null ? from.y() : y) ? UP : DOWN;
+            boolean up = e.toY() < (from != null ? from.y() : y);
+            return up && phys.atTop() ? JUMP | phys.hopSide() : up ? UP : DOWN; // a rope holds him at its top: he hops off sideways
         }
         if (!phys.onGround()) {
             boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
@@ -221,13 +220,13 @@ final class BotBody {
                     return side(e.landX() - x);
                 }
                 if (Math.abs(d) > ARRIVE) {
-                    return side(d);
+                    return approach(d);
                 }
                 return !still ? 0 : phys.state() == BotPhysics.PRONE ? DOWN | JUMP : DOWN;
             }
             default -> { // rope, ladder, portal
                 if (Math.abs(d) > ARRIVE) {
-                    return side(d);
+                    return approach(d);
                 }
                 if (!still) {
                     return 0;
@@ -235,6 +234,12 @@ final class BotBody {
                 return e.kind() == BotNav.Kind.PORTAL ? UP : e.toY() < y ? UP | JUMP : DOWN;
             }
         }
+    }
+
+    /** Walk toward a spot, letting go early enough that friction brings him to rest on it. */
+    private int approach(int d) {
+        double v = phys.hspeedPxPerSec();
+        return v * d > 0 && v * v / (2 * BotPhysics.BRAKE_PX_S2) >= Math.abs(d) - ARRIVE ? 0 : side(d);
     }
 
     /** Run up from behind the takeoff so he leaves it at walking speed, which is what the platform graph assumed. */
@@ -252,7 +257,8 @@ final class BotBody {
             return side(-dir);
         }
         backing = false;
-        if (rel < -Math.max(LEAD, Math.ceil(BotPhysics.WALK_PX_S * stepMs / 1000))) { // a late tick walks further per step
+        boolean atEnd = from != null && (dir > 0 ? from.x2() - e.x() : e.x() - from.x1()) <= ARRIVE;
+        if (rel < -(atEnd ? LEAD : 0)) { // the jump starts at his current x: leave late rather than early
             return side(dir);
         }
         if (phys.hspeedPxPerSec() * dir >= FAST && rel <= 3 * ARRIVE) {

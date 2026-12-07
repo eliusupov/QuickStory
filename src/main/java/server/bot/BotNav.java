@@ -26,7 +26,7 @@ final class BotNav {
     static final double WALK_SPEED = BotPhysics.WALK_PX_S;
     static final double JUMP_SPEED = BotPhysics.JUMP_PX_S;
     static final double GRAVITY = BotPhysics.GRAVITY_PX_S2;
-    private static final int MAX_DOWN_JUMP = 600; // the client disables down-jump when the floor below is this far or more (BotPhysics.updateFh)
+    private static final int MAX_DOWN_JUMP = VecCtrlUser.DOWN_JUMP_RANGE; // the client refuses a down-jump when the floor below is this far or more
     private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
     private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
     private static final int CLIFF_OUT = 40;
@@ -185,6 +185,17 @@ final class BotNav {
         graph.computeIfAbsent(e.from(), k -> new ArrayList<>()).add(e);
     }
 
+    /** The client refuses some down-jump columns (a same-level floor beside), so every column he may stand on at the spot must work. */
+    private boolean downJumps(Foothold f, int x) {
+        for (int dx = -BotBody.ARRIVE; dx <= BotBody.ARRIVE; dx += BotBody.ARRIVE) {
+            int px = Math.max(Math.min(f.getX1(), f.getX2()), Math.min(Math.max(f.getX1(), f.getX2()), x + dx));
+            if (!VecCtrlUser.downJumpFloor(field.space, field.space.getFoothold(f.getId()), px, footingY(f, px))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ponytail: samples every 20 px; jump arcs ignore ceilings and walls
     private void addMoves(Foothold f) {
         int from = platformOf.get(f.getId());
@@ -193,7 +204,7 @@ final class BotNav {
         for (int x = lo; ; x = Math.min(x + 20, hi)) {
             int y = footingY(f, x);
             Foothold below = tree.findBelow(new Point(x, y + 5));
-            if (field.reaches(x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
+            if (field.reaches(x) && downJumps(f, x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
                     && under(below, x - BotBody.ARRIVE, y + 5) && under(below, x + BotBody.ARRIVE, y + 5)) {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, x, x, footingY(below, x)));
             }

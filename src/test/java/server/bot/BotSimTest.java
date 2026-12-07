@@ -114,9 +114,10 @@ class BotSimTest {
         try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
             int ground = at(s, GROUND_AT), upper = at(s, LEDGE_AT); // the ladder's top, the nearest platform up
             assertTrue(s.platform() == ground, "setup: bot starts on the ground platform, is on " + s.platform());
-            s.mob(PIG, BotNav.of(s.map).plats.get(upper).cx(), BotNav.of(s.map).plats.get(upper).y() - 30); // something to farm there, so he stays
+            s.mob(PIG, BotNav.of(s.map).plats.get(upper).x2() + 600, BotNav.of(s.map).plats.get(upper).y() - 30); // a mob away from the ladder top, so no touch knocks him off while he jumps for the grab
             invokeGoTo("go", "up", s);
             boolean arrived = s.run(12000, () -> s.platform() == upper && !climbing(s));
+            s.run(700, () -> false); // the batch with the short climb leaves within 510 ms
             List<Integer> st = s.stances();
             boolean climbed = st.stream().anyMatch(v -> v >= 14 && v <= 17);
             System.out.println("[sim 3] arrived=" + arrived + " at " + s.bot.getPosition() + " plat " + s.platform()

@@ -76,7 +76,7 @@ public final class Bot {
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
-    private static final int KEEP_TARGET_PX = 100; // another mob must be this much nearer before he switches
+    private static final int KEEP_TARGET_PX = 200; // another mob must be this much nearer before he switches (client mobs walk up to 175 px/s)
     private static final int KEEP_NEAR_PX = 300; // a target this close is kept whoever else is nearer (mobs mill about; swings at what is in reach happen anyway)
     private static final int LOOT_WAITS_PX = 300; // a mob this close is fought before loot off its path
     private static final int LOOT_DROPS_PX = 150; // ... and a pile he is already walking to is left for a mob this close

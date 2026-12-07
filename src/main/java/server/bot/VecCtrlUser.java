@@ -177,13 +177,17 @@ public class VecCtrlUser extends VecCtrl {
         if (ctx.fieldLimitDownJump && !ctx.limitException) return false;
         if (ctx.immovable || ctx.flagJumpBlock || ctx.attractMove || ctx.oneTimeAction > -1 || downJumpFh != null) return false;
         if (pfh == null || pfh.forbidFallDown) return false;
-        int x = round(apX), y = round(apY);
+        if (!downJumpFloor(space, pfh, round(apX), round(apY))) return false;
+        downJumpFh = pfh;
+        return true;
+    }
+
+    /** Whether a down-jump from foothold pfh at (x, y) finds a floor to fall to. */
+    public static boolean downJumpFloor(VecSpace space, VecSpace.Fh pfh, int x, int y) {
         int[] out = new int[1];
         VecSpace.Fh f = space.getFootholdAbove(x, y + 300, out, Integer.MIN_VALUE);
         if (f == null || f == pfh) f = space.getFootholdUnderneath(x, y + 300, out, y + DOWN_JUMP_RANGE, 1);
-        if (f == null || (y - 5 < out[0] && out[0] < y + 5)) return false;
-        downJumpFh = pfh;
-        return true;
+        return f != null && !(y - 5 < out[0] && out[0] < y + 5);
     }
 
     /** 0x986406: the pending down-jump becomes FallDownNext once per CUserLocal update. */
