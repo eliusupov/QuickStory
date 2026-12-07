@@ -23,6 +23,7 @@ import java.util.TreeSet;
 /** Watches one BotSim run tick by tick (call tick() from the run loop) and turns it into the numbers BotEval judges. */
 final class BotProbe {
     static final int STUCK_MS = 2000; // no swing and no motion for this long while a mob is reachable = one stuck episode
+    static final int TARGET_FLIP_MS = 5000; // mob A -> B -> A inside this = indecision (same window as BotLogCheck)
     static final int FLIP_FLOP_MS = 400; // facing A -> B -> A inside this = one flip-flop
 
     final BotSim s;
@@ -31,13 +32,22 @@ final class BotProbe {
     private int packets;
     private boolean alive = true, ground = true, started;
     private int facing = -1, lastTarget;
+    private long lastTargetAt;
     private long idleRun, lastFlipAt, prevFlipAt;
     private boolean idleCounted;
     private final Deque<long[]> hist = new ArrayDeque<>();
     private final Map<Integer, Set<Integer>> reach = new HashMap<>();
 
+    static final int NEAR_PX = 150; // a mob this close on his platform is one he should be hitting or about to hit
     long mobMs, activeMs, idleMs;
-    int stuckEpisodes, switches, flipFlops, jumps, pointlessJumps, deaths, tooFast;
+    /** Longest stretch with a live farmable mob within NEAR_PX on his platform and no swing, and the stretches over SWING_GAP_MS. */
+    long maxSwingGapMs;
+    int swingGaps;
+    private final List<String> ring = new ArrayList<>();
+    private final List<long[]> recent = new ArrayList<>(); // {target id, since} per switch
+    private long nearSince, lastSwingAt, gapAt;
+    private boolean gapCounted;
+    int stuckEpisodes, switches, targetFlips, flipFlops, jumps, pointlessJumps, deaths, tooFast;
     final List<String> notes = new ArrayList<>();
     final Set<Integer> platforms = new TreeSet<>();
     /** {time ms since start, skill, targets, min expected swing ms} per swing the bot broadcast. */
@@ -171,6 +181,7 @@ final class BotProbe {
         BotBody body = body();
         boolean moving = Math.abs(old[1] - p.x) + Math.abs(old[2] - p.y) >= 3 || body != null && body.busy();
         boolean swinging = now < swingUntil();
+        trackSwingGap(now, p, plat, nav);
         if (mobReachable(plat)) {
             mobMs += dt;
             if (swinging || moving) {
@@ -196,17 +207,34 @@ final class BotProbe {
             trace.add(String.format("%.1fs %d,%d plat %d st %d%s", (now - t0) / 1000.0, p.x, p.y, plat, s.bot.getStance(), tm == null ? "" : " -> mob " + tm.getPosition().x + "," + tm.getPosition().y + " plat " + nav.platformAt(tm.getPosition())) + " | " + decisions());
         }
         int t = targetId();
-        if (t != 0 && lastTarget != 0 && t != lastTarget) {
+        if (t != 0 && lastTarget != 0 && t != lastTarget && s.bot.getMap().getMonsterByOid(lastTarget) != null) { // a kill is not indecision
             switches++;
+            if (recent.isEmpty() || recent.get(recent.size() - 1)[0] != lastTarget) {
+                recent.add(new long[]{lastTarget, lastTargetAt});
+            }
+            recent.add(new long[]{t, now});
+            int n = recent.size();
+            if (n >= 3 && recent.get(n - 1)[0] == recent.get(n - 3)[0] && now - recent.get(n - 3)[1] < TARGET_FLIP_MS) {
+                targetFlips++;
+                notes.add(String.format("target flip-flop at %.1fs: mob %d -> %d -> back", (now - t0) / 1000.0, recent.get(n - 3)[0], recent.get(n - 2)[0]));
+            }
         }
         if (t != 0) {
+            if (t != lastTarget) {
+                lastTargetAt = now;
+            }
             lastTarget = t;
         }
         int face = b.getStance() & 1;
+        ring.add(String.format("%.2f %d,%d st %d %s", (now - t0) / 1000.0, p.x, p.y, b.getStance(), decisions()));
+        if (ring.size() > 60) {
+            ring.remove(0);
+        }
         if (started && face != facing) {
             if (prevFlipAt > 0 && now - prevFlipAt < FLIP_FLOP_MS && now - lastFlipAt < FLIP_FLOP_MS) {
                 flipFlops++;
                 notes.add(String.format("facing flip-flop at %.1fs", (now - t0) / 1000.0));
+                System.out.println("[probe] flip-flop context:\n  " + String.join("\n  ", ring.subList(Math.max(0, ring.size() - 40), ring.size())));
             }
             prevFlipAt = lastFlipAt;
             lastFlipAt = now;
@@ -224,12 +252,42 @@ final class BotProbe {
         started = true;
     }
 
+    private boolean nearMob(Point p, int plat, BotNav nav) {
+        for (Monster m : s.bot.getMap().getAllMonsters()) {
+            if (farmable(m) && nav.platformAt(m.getPosition()) == plat && Math.abs(m.getPosition().x - p.x) <= NEAR_PX && Math.abs(m.getPosition().y - p.y) <= NEAR_PX / 5) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void trackSwingGap(long now, Point p, int plat, BotNav nav) {
+        if (plat < 0 || BotShop.running() || !nearMob(p, plat, nav)) {
+            nearSince = 0;
+            gapCounted = false;
+            return;
+        }
+        if (nearSince == 0) {
+            nearSince = now;
+        }
+        long gap = now - Math.max(nearSince, lastSwingAt);
+        if (gap > maxSwingGapMs) {
+            maxSwingGapMs = gap;
+            gapAt = now - t0;
+        }
+        if (gap > BotEval.SWING_GAP_MS_MAX && !gapCounted) {
+            gapCounted = true;
+            swingGaps++;
+            notes.add(String.format("no swing for %.1f s with a mob near, at %.1fs at %d,%d (target %d) | %s", gap / 1000.0, (now - t0) / 1000.0, p.x, p.y, targetId(), decisions()));
+        }
+    }
+
     /** A jump is explained by his current target being on another platform, or far enough on this one for an air swing (Bot.HOP_MIN_PX). */
     private boolean jumpTowardMob(BotNav nav, int plat, Point p) {
         int id = targetId();
         for (Monster m : s.bot.getMap().getAllMonsters()) {
             if (m.getObjectId() == id) {
-                return nav.platformAt(m.getPosition()) != plat || Math.abs(m.getPosition().x - p.x) >= 160;
+                return nav.platformAt(m.getPosition()) != plat || Math.abs(m.getPosition().x - p.x) >= 160 - 40; // the mob walks on between his decision and the jump
             }
         }
         return false;
@@ -253,6 +311,8 @@ final class BotProbe {
                     }
                 }
                 attacks.add(new long[]{now - t0, skill, targets, min});
+                lastSwingAt = now;
+                gapCounted = false;
             }
         }
     }

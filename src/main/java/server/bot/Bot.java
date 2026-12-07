@@ -78,7 +78,12 @@ public final class Bot {
     private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
+    private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int KEEP_TARGET_PX = 100; // another mob must be this much nearer before he switches
+    private static final int KEEP_NEAR_PX = 300; // a target this close is kept whoever else is nearer (mobs mill about; swings at what is in reach happen anyway)
+    private static final int LOOT_WAITS_PX = 300; // a mob this close is fought before loot off its path
+    private static final int LOOT_DROPS_PX = 150; // ... and a pile he is already walking to is left for a mob this close
+    private static int lootId;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int FOLLOW_DIST = 60;
@@ -690,16 +695,20 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null) {
+        } else if (loot != null && lootFirst(pos, mob, loot.getPosition(), loot.getObjectId() == lootId)) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             goal = loot.getPosition();
             if (!walk(map, pos, goal, 10)) {
                 bot.pickupItem(loot);
                 acted = true;
+                if (!loot.isPickedUp()) { // refused (just dropped, not his): the mobs and the other piles first
+                    ignored.put(id, now + 3000);
+                }
             }
         } else {
             id = mob.getObjectId();
+            lootId = 0;
             note("target", "mob " + mob.getId() + " oid " + id + " at " + mob.getPosition().x + "," + mob.getPosition().y);
             goal = mob.getPosition();
             Item w = weapon();
@@ -708,14 +717,26 @@ public final class Bot {
                 hop = Math.random() < HOP_CHANCE;
             }
             if (!go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
-                idle(map, pos, goal);
-            } else if (hop && Math.abs(goal.x - pos.x) > HOP_MIN_PX && can(BotGate.Action.JUMP)) {
+                // no swing reaches it from here (sw is null): on his own platform, close in until one does (mob on a lower step, body out of the box)
+                if (!(BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && walk(map, pos, goal, ARRIVE_PX))) {
+                    idle(map, pos, goal);
+                }
+            } else if (hop && Math.abs(goal.x - pos.x) > HOP_MIN_PX && BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && can(BotGate.Action.JUMP)) { // an air swing needs the mob on his own platform
                 hop = false;
                 airSwing = true;
                 jump();
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */
+    static boolean lootFirst(Point pos, Monster mob, Point loot, boolean walking) {
+        if (mob == null) {
+            return true;
+        }
+        int mx = mob.getPosition().x;
+        return Math.abs(mx - pos.x) > (walking ? LOOT_DROPS_PX : LOOT_WAITS_PX) || loot.x >= Math.min(pos.x, mx) && loot.x <= Math.max(pos.x, mx);
     }
 
     /** No progress toward the current target for 5 s: drop it for a while; for 20 s: give up fighting and follow. */
@@ -1017,7 +1038,7 @@ public final class Bot {
         return m;
     }
 
-    /** The nearest mob, but the current one (`keep` = its object id) stays while it is within KEEP_TARGET_PX of the nearest. */
+    /** The nearest mob, but the current one (`keep` = its object id) stays while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest. */
     static Monster nearest(List<Monster> ms, Point pos, int keep) {
         Monster best = null;
         Monster current = null;
@@ -1029,7 +1050,7 @@ public final class Bot {
                 current = m;
             }
         }
-        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.abs(best.getPosition().x - pos.x) + KEEP_TARGET_PX ? current : best;
+        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.max(KEEP_NEAR_PX, Math.abs(best.getPosition().x - pos.x) + KEEP_TARGET_PX) ? current : best;
     }
 
     /** A farm spot on another platform that he can reach: he goes there before fighting anything. */

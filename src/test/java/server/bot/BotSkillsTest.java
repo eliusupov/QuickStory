@@ -306,6 +306,18 @@ class BotSkillsTest {
         Monster far = mobAt(5, 400);
         assertEquals(27, Bot.nearest(List.of(far, b), new Point(0, 0), 5).getObjectId(), "clearly nearer: switch");
         assertEquals(27, Bot.nearest(List.of(b), new Point(0, 0), 5).getObjectId(), "current one gone");
+        assertEquals(5, Bot.nearest(List.of(mobAt(5, 280), mobAt(27, 20)), new Point(0, 0), 5).getObjectId(), "a target within 300 px is kept");
+    }
+
+    @Test
+    void lootWaitsForANearMobUnlessItIsOnTheWay() {
+        Point me = new Point(0, 0);
+        assertTrue(!Bot.lootFirst(me, mobAt(5, 200), new Point(-50, 0), false), "pile behind, mob near: mob first");
+        assertTrue(Bot.lootFirst(me, mobAt(5, 200), new Point(100, 0), false), "pile on the way to the mob");
+        assertTrue(Bot.lootFirst(me, null, new Point(-50, 0), false), "no mob: loot");
+        assertTrue(Bot.lootFirst(me, mobAt(5, 400), new Point(-50, 0), false), "mob far off: loot");
+        assertTrue(Bot.lootFirst(me, mobAt(5, 200), new Point(-50, 0), true), "already walking to the pile: kept until the mob is close");
+        assertTrue(!Bot.lootFirst(me, mobAt(5, 100), new Point(-50, 0), true), "mob close: mob first");
     }
 
     @Test

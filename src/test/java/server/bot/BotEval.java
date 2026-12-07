@@ -23,13 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("eval")
 class BotEval {
     // ---- THRESHOLDS: behaviour targets, not game formulas ---------------------------------------------------------
-    static final double ACTIVE_MIN_PCT = 90;       // a farmer is swinging or walking to a mob nearly all the time mobs are reachable
+    static final double ACTIVE_MIN_PCT = 85;       // a farmer is swinging or walking to a mob nearly all the time mobs are reachable (the human reaction pause before each new mob, REACT_MIN_MS, counts as idle)
     static final int STUCK_EPISODES_MAX = 0;       // 2 s of no swing and no motion with a reachable mob is a visible freeze
     static final int FLIP_FLOPS_MAX = 0;           // facing A-B-A inside 400 ms looks like a twitching bot
-    static final double SWITCHES_PER_MIN_MAX = 8;  // sim mobs never die, so every switch is indecision, not a kill
+    static final int TARGET_FLIPS_MAX = 0;         // mob A -> B -> A inside 5 s is indecision, the same rule BotLogCheck applies to the live log
+    static final double SWITCHES_PER_MIN_MAX = 20; // mobs wander, so the nearest one changes; a switch away from a live mob (a kill is not one) beyond this is indecision, A-B-A is caught by TARGET_FLIPS_MAX
     static final int POINTLESS_JUMPS_MAX = 1;      // a jump with no platform change and no air-swing target is wasted motion
     static final int TOO_FAST_SWINGS_MAX = 0;      // a swing before the previous animation could end is a bot tell
-    static final double GAP_RATIO_MAX = 2.0;       // median swing gap vs the swing's own time: more means dead time between swings
     static final double SB_SHARE_MIN_PCT = 50;     // with 3+ mobs in the box, the multi-target skill should be the usual choice
     static final double FOLLOW_LATENCY_S_MAX = 3;  // a party member is with you within a few seconds of a warp or walk
     static final int DEATHS_MAX = 0;               // with potions in the bag he must not die
@@ -37,6 +37,7 @@ class BotEval {
     static final int RESTOCK_DONE_S_MAX = 25;      // and is back stocked within this
     static final double INSTRUCTIONS_UNDERSTOOD_MIN_PCT = 95; // owner phrases mapped to the right state AND an acceptable reply
 
+    static final long SWING_GAP_MS_MAX = 3000;     // effective players do not stand 3 s without a swing with a live mob in or near reach (loot included)
     static final int[] SKILLS = {1002, 3, 1001003, 20, 1001004, 20, 1001005, 20, 1101004, 20};
     static final int[] HUNT_MAPS = {100020000, 101010100, 102010000, 103000101, 105040302};
 
@@ -71,7 +72,7 @@ class BotEval {
 
     /** A sim on a real hunting map with its own mobs re-placed; bot and owner start on the widest platform. */
     static BotSim hunt(int mapId, boolean warps) throws Exception {
-        BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), SKILLS);
+        BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), SKILLS).live(mapId);
         s.stats(120, 90, 30); // a level-40 fighter's accuracy; the sim default (DEX 50) cannot hit the Ant Tunnel mobs at all
         s.kit(4000, 1500, 100, 100);
         int n = 0;
@@ -120,6 +121,9 @@ class BotEval {
         if (p.flipFlops > FLIP_FLOPS_MAX) {
             fails.add(p.flipFlops + " facing flip-flops");
         }
+        if (p.targetFlips > TARGET_FLIPS_MAX) {
+            fails.add(p.targetFlips + " target flip-flops (A-B-A inside " + BotProbe.TARGET_FLIP_MS / 1000 + " s)");
+        }
         if (p.perMin(p.switches) > SWITCHES_PER_MIN_MAX) {
             fails.add(String.format("%.0f target switches/min > %.0f", p.perMin(p.switches), SWITCHES_PER_MIN_MAX));
         }
@@ -129,22 +133,22 @@ class BotEval {
         if (p.tooFast > TOO_FAST_SWINGS_MAX) {
             fails.add(p.tooFast + " swings faster than the animation");
         }
-        if (p.gapRatio() > GAP_RATIO_MAX) {
-            fails.add(String.format("swing gap %.1fx the swing time > %.1fx", p.gapRatio(), GAP_RATIO_MAX));
-        }
         if (p.multiTargetSwings() >= 3 && 100.0 * p.multiTargetSb() / p.multiTargetSwings() < SB_SHARE_MIN_PCT) {
             fails.add("Slash Blast only " + p.multiTargetSb() + " of " + p.multiTargetSwings() + " swings at 3+ mobs");
         }
         if (p.deaths > DEATHS_MAX) {
             fails.add(p.deaths + " deaths");
         }
+        if (p.swingGaps > 0) {
+            fails.add(p.swingGaps + " stretches over " + SWING_GAP_MS_MAX / 1000 + " s with no swing while a mob was near (longest " + p.maxSwingGapMs / 1000.0 + " s)");
+        }
         fails.addAll(p.notes.stream().limit(4).toList());
     }
 
     static String farmMetrics(BotProbe p) {
-        return String.format("mobs %d, from %s to %s, active %s, stuck %d, atk/min %.0f (gap %.1fx), plats %s, %s, switches/min %.0f, flip-flops %d, jumps %d (%d pointless), deaths %d, potions HP %d->%d",
+        return String.format("mobs %d, from %s to %s, active %s, stuck %d, atk/min %.0f (gap %.1fx), plats %s, %s, switches/min %.0f, flip-flops %d, jumps %d (%d pointless), deaths %d, potions HP %d->%d, longest no-swing %.1fs, kills %d drops %d",
                 p.s.map.getAllMonsters().size(), p.startAt.x + "," + p.startAt.y, p.s.bot.getPosition().x + "," + p.s.bot.getPosition().y, pct(p.activePct()), p.stuckEpisodes, p.perMin(p.attacks.size()), p.gapRatio(), p.platforms, p.mix(), p.perMin(p.switches), p.flipFlops,
-                p.jumps, p.pointlessJumps, p.deaths, p.hpPots0, BotProbe.potions(p.s.bot, 2000002));
+                p.jumps, p.pointlessJumps, p.deaths, p.hpPots0, BotProbe.potions(p.s.bot, 2000002), p.maxSwingGapMs / 1000.0, p.s.live.kills, p.s.live.drops);
     }
 
     static void record(String name, List<String> fails, String metrics) {
@@ -169,29 +173,61 @@ class BotEval {
         }
     }
 
+    /** Mobs walking about around him and meso piles lying on his platform: loot never makes him stand while a mob is near. */
+    private static void lootAndMovers(int mapId) throws Exception {
+        try (BotSim s = hunt(mapId, false)) {
+            Point at = s.bot.getPosition();
+            int mob = s.natives.get(0)[0];
+            for (int i = 0; i < 6; i++) {
+                s.mob(mob, at.x + (i % 2 == 0 ? 1 : -1) * (120 + 90 * i), at.y);
+            }
+            for (int x = -350; x <= 350; x += 100) {
+                s.map.spawnMesoDrop(50, new Point(at.x + x, at.y), s.owner, s.bot, false, (byte) 0, (short) 0);
+            }
+            BotProbe p = lastProbe = new BotProbe(s);
+            s.run(40_000, () -> {
+                p.tick();
+                return false;
+            });
+            List<String> fails = new ArrayList<>();
+            judgeFarm(p, s, fails);
+            record("loot + moving mobs " + mapId, fails, farmMetrics(p));
+        }
+    }
+
+    @Test
+    void lootAndMovers102010000() throws Exception {
+        lootAndMovers(102010000);
+    }
+
+    @Test
+    void lootAndMovers101010100() throws Exception {
+        lootAndMovers(101010100);
+    }
+
     @Test
     void farmIdle100020000() throws Exception {
-        farmIdle(100020000, 12);
+        farmIdle(100020000, 30);
     }
 
     @Test
     void farmIdle101010100() throws Exception {
-        farmIdle(101010100, 12);
+        farmIdle(101010100, 30);
     }
 
     @Test
     void farmIdle102010000() throws Exception {
-        farmIdle(102010000, 12);
+        farmIdle(102010000, 30);
     }
 
     @Test
     void farmIdle103000101() throws Exception {
-        farmIdle(103000101, 12);
+        farmIdle(103000101, 30);
     }
 
     @Test
     void farmIdle105040302() throws Exception {
-        farmIdle(105040302, 12);
+        farmIdle(105040302, 30);
     }
 
     @Test

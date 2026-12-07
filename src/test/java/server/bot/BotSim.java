@@ -72,6 +72,7 @@ final class BotSim implements AutoCloseable {
     private MockedStatic<ShopFactory> shops;
     private final Method step;
     private final List<Monster> mobs = new ArrayList<>();
+    BotSimMobs live;
     final List<Throwable> tickErrors = new ArrayList<>();
     
     static void initOnce() {
@@ -263,11 +264,21 @@ final class BotSim implements AutoCloseable {
         }
     }
 
+    /** Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
+    BotSim live(long seed) {
+        live = new BotSimMobs(this, seed);
+        return this;
+    }
+
     Monster mob(int id, int x, int y) {
         Monster m = LifeFactory.getMonster(id);
         map.spawnMonsterOnGroundBelow(m, new Point(x, y));
-        m.addHp(5_000_000); // the sim watches behaviour, not kills (drops and exp need the DB)
-        mobs.add(m);
+        if (live != null) {
+            live.add(m);
+        } else {
+            m.addHp(5_000_000); // the sim watches behaviour, not kills
+            mobs.add(m);
+        }
         return m;
     }
 
@@ -283,6 +294,9 @@ final class BotSim implements AutoCloseable {
                 if (m.isAlive() && m.getHp() < 1_000_000) {
                     m.addHp(5_000_000);
                 }
+            }
+            if (live != null) {
+                live.tick(BotClock.now(), STEP_MS);
             }
             try {
                 step.invoke(null);
