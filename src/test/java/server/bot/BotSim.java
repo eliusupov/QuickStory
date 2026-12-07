@@ -357,12 +357,15 @@ final class BotSim implements AutoCloseable {
             for (byte[] p : ownerClient.got) {
                 if (opcode(p) == SendOpcode.MOVE_PLAYER.getValue() && i32(p, 2) == bot.getId()) {
                     int n = p[10] & 0xFF;
+                    int at = 11;
                     for (int f = 0; f < n; f++) {
-                        int at = 11 + f * 14;
-                        if (at + 12 >= p.length) {
+                        int cmd = p[at] & 0xFF;
+                        int stance = cmd == 1 ? 5 : cmd == 14 ? 7 : cmd == 15 ? 13 : 11;
+                        if (at + stance + 2 >= p.length) {
                             break;
                         }
-                        out.add(p[at + 11] & 0xFF);
+                        out.add(p[at + stance] & 0xFF);
+                        at += stance + 3;
                     }
                 }
             }

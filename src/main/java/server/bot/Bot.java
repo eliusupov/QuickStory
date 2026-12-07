@@ -69,7 +69,6 @@ public final class Bot {
     }
 
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
-    private static final int SEND_MS = 50; // movement packets keep their own cadence, never more often than this
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
@@ -341,7 +340,7 @@ public final class Bot {
             body = null;
         } else if (body == null || bodyMap != map || !pos.equals(bodyAt)) {
             body = new BotBody(field, pos.x, pos.y, now);
-            body.sendGapMs = SEND_MS;
+            body.sendGapMs = BotBody.SEND_MS;
             bodyMap = map;
             bodyAt = new Point(pos);
             route.plan = null;
@@ -447,10 +446,13 @@ public final class Bot {
             keys &= ~BotPhysics.JUMP;
         }
         byte[] move = body.advance(now, keys);
-        if (move != null) {
-            bodyAt = new Point(body.phys.xi(), body.phys.yi());
+        Point at = new Point(body.phys.xi(), body.phys.yi());
+        if (!at.equals(bodyAt) || bot.getStance() != body.stance()) { // the server's view follows every tick, the broadcast keeps the client's cadence
+            bodyAt = at;
             bot.setStance(body.stance());
             map.movePlayer(bot, bodyAt);
+        }
+        if (move != null) {
             map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
         }
         if (body.phys.fellOut()) { // like the client: back to the map's return point
@@ -884,6 +886,9 @@ public final class Bot {
             }
         }
         swingUntil = now + mv.totalMs();
+        if (body != null) {
+            body.alert(now);
+        }
         planSeed = rng().nextLong();
         log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
     }
@@ -1140,7 +1145,7 @@ public final class Bot {
         if (nav == null || body == null) {
             return false;
         }
-        int from = nav.platformAt(pos);
+        int from = nav.platformOf(body.phys, pos);
         int dest = nav.platformAt(to);
         if (from < 0 || dest < 0) {
             return false;

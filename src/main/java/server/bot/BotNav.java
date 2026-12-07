@@ -28,12 +28,17 @@ final class BotNav {
     static final double GRAVITY = BotPhysics.GRAVITY_PX_S2;
     private static final int MAX_DOWN_JUMP = 600; // the client disables down-jump when the floor below is this far or more (BotPhysics.updateFh)
     private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
+    private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
+    private static final int CLIFF_OUT = 40;
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }
 
-    /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. */
-    record Edge(int from, int to, Kind kind, int x, int landX, int toY) {
+    /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. A rope is only grabbed from grabY up: a stub rope below it would catch him first. */
+    record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY) {
+        Edge(int from, int to, Kind kind, int x, int landX, int toY) {
+            this(from, to, kind, x, landX, toY, Integer.MAX_VALUE);
+        }
     }
 
     /** A platform's span, plus its centre standing point. */
@@ -47,6 +52,8 @@ final class BotNav {
     private static final Map<Integer, Optional<BotNav>> CACHE = new ConcurrentHashMap<>();
 
     private final FootholdTree tree;
+    private final BotPhysics.Field field;
+    private final Map<Integer, Foothold> wall = new HashMap<>(); // vertical footholds
     private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     final Map<Integer, List<Edge>> graph = new HashMap<>();
     final Map<Integer, Plat> plats = new HashMap<>();
@@ -66,6 +73,7 @@ final class BotNav {
 
     private BotNav(MapleMap map) {
         tree = map.getFootholds();
+        field = BotPhysics.forMap(map);
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(map.getId()));
         if (DataTool.getIntConvert("info/swim", img, 0) == 1 || DataTool.getIntConvert("info/fly", img, 0) == 1) {
             throw new IllegalStateException("swim or fly map");
@@ -77,7 +85,6 @@ final class BotNav {
         List<Foothold> floors = new ArrayList<>();
         List<Foothold> all = new ArrayList<>();
         Map<Integer, Integer> parent = new HashMap<>();
-        java.util.Set<Integer> wall = new java.util.HashSet<>();
         for (Data root : img.getChildByPath("foothold")) {
             for (Data cat : root) {
                 for (Data d : cat) {
@@ -86,7 +93,7 @@ final class BotNav {
                             new Point(DataTool.getInt(d.getChildByPath("x2")), DataTool.getInt(d.getChildByPath("y2"))), id);
                     parent.put(id, id);
                     if (f.isWall()) {
-                        wall.add(id);
+                        wall.put(id, f);
                     } else {
                         floors.add(f);
                     }
@@ -96,9 +103,11 @@ final class BotNav {
                 }
             }
         }
+        Map<Integer, Foothold> byId = new HashMap<>();
+        all.forEach(f -> byId.put(f.getId(), f));
         for (Foothold f : all) {
             for (int o : new int[]{f.getPrev(), f.getNext()}) { // a wall stops a walker: floors on its two sides are separate platforms
-                if (parent.containsKey(o) && !f.isWall() && !wall.contains(o)) {
+                if (parent.containsKey(o) && !f.isWall() && !wall.containsKey(o) && !forkBranch(byId, f, byId.get(o))) {
                     parent.put(root(parent, f.getId()), root(parent, o));
                 }
             }
@@ -142,6 +151,23 @@ final class BotNav {
         }
     }
 
+    /** `f` links to `o` but `o` does not link back and continues elsewhere on the side `f` touches: `f` branches off there as its own tier. */
+    private static boolean forkBranch(Map<Integer, Foothold> byId, Foothold f, Foothold o) {
+        if (o.getPrev() == f.getId() || o.getNext() == f.getId()) {
+            return false;
+        }
+        boolean viaPrev = f.getPrev() == o.getId();
+        int fx = viaPrev ? f.getX1() : f.getX2(), fy = viaPrev ? f.getY1() : f.getY2();
+        boolean atNext = Math.abs(o.getX2() - fx) + Math.abs(o.getY2() - fy) <= Math.abs(o.getX1() - fx) + Math.abs(o.getY1() - fy);
+        Foothold q = byId.get(atNext ? o.getNext() : o.getPrev());
+        return q != null && !q.isWall() && (q.getPrev() == o.getId() || q.getNext() == o.getId())
+                && Math.abs(slope(f) - slope(q)) > 0.5; // twin chains that merge a step later are one floor
+    }
+
+    private static double slope(Foothold f) {
+        return f.isWall() ? 0 : (double) (f.getY2() - f.getY1()) / (f.getX2() - f.getX1());
+    }
+
     private static int root(Map<Integer, Integer> parent, int id) {
         while (parent.get(id) != id) {
             parent.put(id, parent.get(parent.get(id)));
@@ -166,13 +192,13 @@ final class BotNav {
         for (int x = lo; ; x = Math.min(x + 20, hi)) {
             int y = footingY(f, x);
             Foothold below = tree.findBelow(new Point(x, y + 5));
-            if (below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
+            if (field.reaches(x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
                     && under(below, x - BotBody.ARRIVE, y + 5) && under(below, x + BotBody.ARRIVE, y + 5)) {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, x, x, footingY(below, x)));
             }
             for (int dx = -100; dx <= 100; dx += 20) {
                 Foothold up = tree.findBelow(new Point(x + dx, y - MAX_JUMP_UP));
-                if (up == null || up.isWall() || platformOf.get(up.getId()) == from) {
+                if (!field.reaches(x) || up == null || up.isWall() || platformOf.get(up.getId()) == from) {
                     continue;
                 }
                 int h = y - footingY(up, x + dx);
@@ -189,9 +215,19 @@ final class BotNav {
                 continue;
             }
             int y = footingY(f, end[0]);
+            Foothold w = wall.get((f.getX1() < f.getX2()) == (end[1] > 0) ? f.getNext() : f.getPrev());
+            if (w != null) { // the floor ends in a wall: a cliff face he can only clear by jumping out, not a barrier rising above the floor
+                int dir = Integer.signum(end[1]);
+                int lx = end[0] + dir * CLIFF_OUT;
+                Foothold land = tree.findBelow(new Point(lx, y + 5));
+                if (Math.min(w.getY1(), w.getY2()) >= y - 1 && land != null && platformOf.get(land.getId()) != from && field.reaches(lx)) {
+                    add(new Edge(from, platformOf.get(land.getId()), Kind.JUMP, end[0] - dir * CLIFF_BACK, lx, footingY(land, lx)));
+                }
+                continue;
+            }
             Foothold at = tree.findBelow(new Point(end[0] + end[1], y - 30));
             Foothold below = tree.findBelow(new Point(end[0] + end[1], y + 5));
-            if ((at == null || platformOf.get(at.getId()) != from) && below != null && platformOf.get(below.getId()) != from) {
+            if (field.reaches(end[0] + end[1]) && (at == null || platformOf.get(at.getId()) != from) && below != null && platformOf.get(below.getId()) != from) {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, end[0], end[0] + end[1], footingY(below, end[0] + end[1])));
             }
         }
@@ -214,7 +250,7 @@ final class BotNav {
         int t = platformOf.get(top.getId());
         int b = platformOf.get(bottom.getId());
         Kind k = ladder ? Kind.LADDER : Kind.ROPE;
-        add(new Edge(b, t, k, x, x, footingY(top, x)));
+        add(new Edge(b, t, k, x, x, footingY(top, x), Math.max(y1, y2) + 5));
         add(new Edge(t, b, k, x, x, footingY(bottom, x)));
     }
 
@@ -288,6 +324,11 @@ final class BotNav {
             f = tree.findBelow(new Point(p.x, p.y - 30));
         }
         return f == null ? -1 : platformOf.getOrDefault(f.getId(), -1);
+    }
+
+    /** The platform he stands on: the foothold the physics put him on, which decides over overlapping tiers. */
+    int platformOf(BotPhysics phys, Point p) {
+        return phys.onGround() ? platformOf.getOrDefault(phys.foothold(), platformAt(p)) : platformAt(p);
     }
 
     Map<Integer, Edge> bfs(int from) {

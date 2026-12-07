@@ -8,10 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import server.maps.AnimatedMapObject;
 import server.movement.AbsoluteLifeMovement;
+import server.movement.JumpDownMovement;
+import server.movement.RelativeLifeMovement;
 import server.movement.LifeMovementFragment;
 import tools.exceptions.EmptyMovementException;
 
 import java.awt.Point;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,17 +59,17 @@ class BotBodyTest {
     void movementPacketRoundTripsThroughTheServersParser() throws Exception {
         BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
         assertNull(b.advance(50, 0), "nothing is sent while standing still");
-        byte[] mv = b.advance(150, BotPhysics.RIGHT | BotPhysics.JUMP);
+        byte[] mv = b.advance(350, BotPhysics.RIGHT | BotPhysics.JUMP);
         List<LifeMovementFragment> frags = new Parse().parse(mv);
-        assertEquals(1 + 14 * frags.size(), mv.length);
-        assertTrue(frags.size() > 5);
+        assertTrue(frags.size() >= 2);
+        assertTrue(frags.get(0) instanceof RelativeLifeMovement, "a jump opens with a relative fragment");
         AbsoluteLifeMovement last = (AbsoluteLifeMovement) frags.get(frags.size() - 1);
         assertEquals(0, last.getType());
-        assertEquals(new Point(b.phys.xi(), b.phys.yi()), last.getPosition());
+        assertTrue(last.getPosition().y < 0 && last.getPosition().y >= b.phys.yi(), "a keyframe on the way up");
         assertEquals(b.stance(), last.getNewstate());
         assertEquals(6, b.stance(), "airborne facing right = fall state");
-        assertEquals(1, last.getFh());
-        assertEquals(BotPhysics.TICK_MS, last.getDuration());
+        assertEquals(0, last.getFh(), "no foothold in the air");
+        assertTrue(last.getDuration() >= 120, "duration is the time since the previous fragment");
         AnimatedMapObject target = mock(AnimatedMapObject.class);
         new Parse().update(mv, target);
         ArgumentCaptor<Point> pos = ArgumentCaptor.forClass(Point.class);
@@ -75,6 +78,54 @@ class BotBodyTest {
         verify(target, atLeastOnce()).setStance(st.capture());
         assertEquals(last.getPosition(), pos.getValue());
         assertEquals(last.getNewstate(), st.getValue());
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder h = new StringBuilder();
+        for (byte x : b) {
+            h.append(String.format("%02X", x));
+        }
+        return h.toString();
+    }
+
+    /** Fragments cut from the owner's packets in logs/client-truth.log (map 106020300 jump, map 105050000 down-jump). */
+    @Test
+    void fragmentBytesEqualTheOwnersRecordedOnes() {
+        assertEquals("02018900D5FD06000000510168FE8A00C5FE0000067800", hex(BotBody.encode(List.of(
+                new int[]{1, 137, -555, 0, 0, 0, 6, 0, 0}, new int[]{0, 337, -408, 138, -315, 0, 6, 120, 0}))));
+        assertEquals("050E000000009D010A00000FF4032D03000000009D019D010A00000FF4032D030000000000009D010600"
+                        + "000FF40323030000F0FF00009D01065A000FF4032F030000DF0000009D01067800",
+                hex(BotBody.encode(List.of(new int[]{14, 0, 0, 0, 0, 413, 10, 0, 0}, new int[]{15, 1012, 813, 0, 0, 413, 10, 0, 413},
+                        new int[]{15, 1012, 813, 0, 0, 0, 6, 0, 413}, new int[]{15, 1012, 803, 0, -16, 0, 6, 90, 413},
+                        new int[]{15, 1012, 815, 0, 223, 0, 6, 120, 413}))));
+    }
+
+    @Test
+    void aJumpDownLeavesTheClientsFragmentSequence() throws Exception {
+        BotBody b = body(new int[][]{{1, -400, 0, 400, 0, 0, 0}, {2, -400, 120, 400, 120, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 100, BotPhysics.DOWN);
+        List<LifeMovementFragment> all = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            t += 50;
+            byte[] mv = b.advance(t, i == 0 ? BotPhysics.DOWN | BotPhysics.JUMP : BotPhysics.DOWN);
+            if (mv != null) {
+                all.addAll(new Parse().parse(mv));
+            }
+        }
+        
+        JumpDownMovement air = (JumpDownMovement) all.stream().filter(f -> f instanceof JumpDownMovement && ((JumpDownMovement) f).getFh() == 0).findFirst().get();
+        assertEquals(1, air.getOriginFh(), "the foothold he left rides along");
+        assertEquals(120, b.phys.yi());
+    }
+
+    @Test
+    void standingIsTheAlertStanceFiveSecondsAfterASwing() {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        assertEquals(4, b.stance());
+        b.alert(0);
+        assertEquals(8, b.stance());
+        hold(b, 5100, 0);
+        assertEquals(4, b.stance());
     }
 
     @Test
@@ -91,7 +142,7 @@ class BotBodyTest {
     void runsUpAndJumpsOntoAHigherPlatform() {
         BotBody b = body(new int[][]{{1, -400, 0, 400, 0, 0, 0}, {2, 100, -50, 400, -50, 0, 0}}, NO_LADDERS, 0, 0);
         BotNav.Plat from = new BotNav.Plat(1, -400, 400, 0, 0);
-        BotNav.Edge jump = new BotNav.Edge(1, 2, BotNav.Kind.JUMP, 40, 120, -50);
+        BotNav.Edge jump = new BotNav.Edge(1, 2, BotNav.Kind.JUMP, 46, 120, -50);
         for (int i = 0; i < 60 && b.phys.yi() != -50; i++) {
             hold(b, 50, b.keys(jump, from));
         }

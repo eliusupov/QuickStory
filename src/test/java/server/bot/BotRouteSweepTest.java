@@ -188,7 +188,7 @@ class BotRouteSweepTest {
                 }
                 keys = route.busy(nav, body);
             } else {
-                int at = nav.platformAt(p);
+                int at = nav.platformOf(body.phys, p);
                 ground = p;
                 groundPlat = truePlat(nav, body);
                 if (air) {

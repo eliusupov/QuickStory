@@ -33,6 +33,7 @@ final class BotPhysics {
     private static final double SWIMFRICTION = 0.08;
     private static final int CLIMB_COOLDOWN_MS = 1000;
     private static final int SPAWN_SNAP = 30;
+    private static final double DOWN_JUMP_PX_S = 196; // client-truth.log, 3 down-jumps: a 10 px hop, vy -76 / -16 after 60 / 90 ms
     private static final double WALK_FORCE_RATIO = (FRICTION + SLOPEFACTOR) / GROUNDSLIP;
 
     private static final Logger log = LoggerFactory.getLogger(BotPhysics.class);
@@ -135,6 +136,11 @@ final class BotPhysics {
             for (int i = 0; i < ladders.length; i++) {
                 lx[i] = ladders[i][0]; ly1[i] = ladders[i][1]; ly2[i] = ladders[i][2]; lIsLadder[i] = ladders[i][3] == 1;
             }
+        }
+
+        /** Whether a walker can stand at x, short of the map's side walls. */
+        boolean reaches(int x) {
+            return x > wallL && x < wallR;
         }
 
         double groundBelow(int id, double x) {
@@ -245,6 +251,9 @@ final class BotPhysics {
     private final Field f;
     private double x, y, hspeed, vspeed, hforce, vforce, fhslope, groundBelowY;
     private int fallTicks, landedFallMs, fh, state = STAND, ladder = -1, climbCooldownMs, prevInput, input, speedStat = 100, jumpStat = 100, acc;
+    private int jumpVy;
+    private double hopY = Double.NEGATIVE_INFINITY;
+    private boolean downJumped;
     private boolean onGround = true, enableJd, checkBelow, facingRight = true, immobile, hurt, fixated, swimming;
 
     BotPhysics(Field field) {
@@ -266,6 +275,7 @@ final class BotPhysics {
         }
         onGround = true;
         ladder = -1;
+        hopY = Double.NEGATIVE_INFINITY;
         hurt = false;
         setState(STAND);
         updateFh();
@@ -360,12 +370,12 @@ final class BotPhysics {
 
     private void jumpPressed() {
         switch (state) {
-            case STAND -> vforce = -jumpForce();
+            case STAND -> startJump();
             case WALK -> {
                 if (key(DOWN) && enableJd) {
                     downJump();
                 } else {
-                    vforce = -jumpForce();
+                    startJump();
                 }
             }
             case PRONE -> {
@@ -377,8 +387,30 @@ final class BotPhysics {
         }
     }
 
+    private void startJump() {
+        vforce = -jumpForce();
+        jumpVy = (int) Math.round(-jumpForce() / DT);
+    }
+
+    /** The jump speed (px/s, negative) of a jump that started since the last call, else 0. */
+    int takeJump() {
+        int v = jumpVy;
+        jumpVy = 0;
+        return v;
+    }
+
+    /** True once after a down-jump started. */
+    boolean takeDownJump() {
+        boolean d = downJumped;
+        downJumped = false;
+        return d;
+    }
+
     private void downJump() {
         y = groundBelowY;
+        vspeed = -DOWN_JUMP_PX_S * DT;
+        hopY = y;
+        downJumped = true;
         setState(FALL);
     }
 
@@ -499,6 +531,7 @@ final class BotPhysics {
         for (int i = 0; i < f.lx.length; i++) {
             if (Math.abs(px - f.lx[i]) <= 10 && py >= Math.min(f.ly1[i], f.ly2[i]) && py <= Math.max(f.ly1[i], f.ly2[i])) {
                 ladder = i;
+                hopY = Double.NEGATIVE_INFINITY;
                 x = f.lx[i];
                 hspeed = vspeed = 0;
                 onGround = false;
@@ -525,6 +558,7 @@ final class BotPhysics {
             case FALL -> {
                 if (onGround) {
                     hurt = false;
+                    hopY = Double.NEGATIVE_INFINITY;
                     landedFallMs = fallTicks * TICK_MS;
                     fallTicks = 0;
                     setState(key(DOWN) && !walkInput() ? PRONE : STAND);
@@ -666,9 +700,12 @@ final class BotPhysics {
                 checkslope = true;
             }
         } else {
-            fh = f.fhBelow(x, y);
+            if (vspeed > 0.0 && y > hopY) {
+                hopY = Double.NEGATIVE_INFINITY; // the hop is over and he is under the floor he left
+            }
+            fh = f.fhBelow(x, Math.max(y, hopY));
             if (fh == 0 && vspeed > 0.0) { // just went under a foothold (steep slope joint, landing on a line extension): land on it
-                fh = f.fhBelow(x, y - vspeed - 4.0);
+                fh = f.fhBelow(x, Math.max(y - vspeed - 4.0, hopY));
                 if (fh != 0) {
                     y = f.groundBelow(fh, x);
                 }
