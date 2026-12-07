@@ -7,6 +7,7 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
 
 ## Working rules (owner)
 
+- First rule: everything is as in the real v84 client — movement, physics, damage, hits, knockback, timing, packets, mob behaviour. Source = the decrypted v84 client code, the game data (WZ) or the owner's recorded packets; never a guess or an approximation from another project. What can't be confirmed is listed as unconfirmed, not invented.
 - Branch `bot-companion`, never master. Tickets 101-111 in `TICKET-LEDGER.tsv` / `tickets/`.
 - Claude plans, writes tickets, reviews against MapleStory knowledge; Sonnet agents do all work
   (`gp-sonnet-high` for judgment, `gp-sonnet-medium` for mechanical). Parallel agents in
