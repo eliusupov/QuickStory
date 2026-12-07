@@ -17,31 +17,44 @@ import static server.bot.BotPhysics.UP;
  * (github.com/ryantpayton/HeavenClient, AGPL-3.0): Character/Player.cpp (update: a fragment whenever position or state changed,
  * per 8 ms tick), Gameplay/Movement.h, Net/Packets/MovementPacket.h + GameplayPackets.h (MovePlayerPacket: absolute fragment,
  * command 0), Character/Char.h (state -> stance byte, +1 facing left), Gameplay/Stage.cpp (check_portals, intra-map respawn).
- * Differences: the batch of fragments recorded since the last tick goes in one packet, the x/y "last" shorts carry the speed in
- * px/s (what AbstractMovementPacketHandler names them), and each fragment lasts one 8 ms tick.
+ * Fragments follow the owner's recorded v84 packets (logs/client-truth.log): the x/y "last" shorts carry the speed in px/s, a
+ * fragment's duration is the time since the previous one, a fragment is cut when the stance or foothold changes or the velocity
+ * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a down-jump with a
+ * type 14 then type 15 fragments (they carry the foothold left), and a stand is the alert stance for 5 s after a swing.
+ * Packets go out every 510 ms (17 x 30 ms of key samples in the client's own).
  */
 final class BotBody {
     private static final int MAX_CATCHUP_MS = 200;
     static final int ARRIVE = 8; // px from a takeoff point counted as there
     private static final int STILL = 15; // px/s counted as standing
     private static final int RUN_UP = 30;
+    private static final int LEAD = 4; // a keys step is up to ~2 px: leave before the takeoff at a platform end, where waiting one more step walks off
     private static final int FAST = 100; // px/s needed at a jump takeoff (walk is 125)
     private static final int AIR_DEADBAND = 4;
+    private static final int ALERT_MS = 5000; // client-truth.log: stand turns 8/9 -> 4/5 5.0 - 5.5 s after the last attack
+    private static final int KEY_MS = 120; // client-truth.log: airborne fragments come 120 ms apart or more
+    private static final int VELOCITY_STEP = 2; // px/s: the client's own vx jitters 137 / 138
+    static final int SEND_MS = 510;
 
     final BotPhysics phys;
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentAt;
     int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
-    private int carry, lastX, lastY, lastStance;
+    private long alertUntil, tickMs, emitMs;
+    private int carry, lastFh, lastStance, lastVx, lastVy, jdFh;
     private boolean backing;
 
     BotBody(BotPhysics.Field field, int x, int y, long now) {
         phys = new BotPhysics(field);
         phys.place(x, y);
         clock = now;
-        lastX = phys.xi();
-        lastY = phys.yi();
+        lastFh = fhField();
         lastStance = stance();
+    }
+
+    /** He just swung: standing is the alert stance for a while. */
+    void alert(long now) {
+        alertUntil = now + ALERT_MS;
     }
 
     /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
@@ -66,7 +79,9 @@ final class BotBody {
     void teleport(int x, int y) {
         phys.place(x, y);
         backing = false;
-        record();
+        int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        sync(s, fh, vx, vy);
     }
 
     /** In the air or on a rope / ladder: keys come from the manoeuvre in progress, not from a new plan. */
@@ -78,6 +93,7 @@ final class BotBody {
     int stance() {
         int s = switch (phys.state()) {
             case BotPhysics.WALK -> 2;
+            case BotPhysics.STAND -> clock < alertUntil ? 8 : 4;
             case BotPhysics.FALL -> 6;
             case BotPhysics.PRONE -> 10;
             case BotPhysics.SWIM -> 12;
@@ -89,33 +105,77 @@ final class BotBody {
     }
 
     private void record() {
-        int x = phys.xi(), y = phys.yi(), s = stance();
-        if (x != lastX || y != lastY || s != lastStance) {
-            frags.add(new int[]{x, y, (int) phys.hspeedPxPerSec(), (int) phys.vspeedPxPerSec(), fhField(), s, BotPhysics.TICK_MS});
-            lastX = x;
-            lastY = y;
-            lastStance = s;
+        tickMs += BotPhysics.TICK_MS;
+        int x = phys.xi(), y = phys.yi(), s = stance(), fh = fhField();
+        int vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        int jump = phys.takeJump();
+        if (jump != 0) {
+            frags.add(new int[]{1, vx, jump, 0, 0, 0, s, 0, 0});
+            sync(s, fh, vx, vy);
+            return;
         }
+        if (phys.takeDownJump() && jdFh == 0) {
+            jdFh = lastFh;
+            frags.add(new int[]{14, 0, 0, vx, vy, jdFh, lastStance, 0, 0});
+            frags.add(new int[]{15, x, y, vx, vy, jdFh, lastStance, 0, jdFh});
+        }
+        boolean air = !phys.onGround() && !phys.climbing();
+        long since = tickMs - emitMs;
+        boolean moved = Math.abs(vx - lastVx) >= VELOCITY_STEP || air && Math.abs(vy - lastVy) >= VELOCITY_STEP;
+        boolean due = s != lastStance || fh != lastFh || (air || phys.climbing() ? since >= KEY_MS : since >= 30) && moved
+                || phys.climbing() && since >= KEY_MS && (vy != 0 || vx != 0);
+        if (!due) {
+            return;
+        }
+        frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(since, Short.MAX_VALUE), jdFh});
+        if (jdFh != 0 && phys.onGround()) {
+            jdFh = 0;
+        }
+        sync(s, fh, vx, vy);
     }
 
-    /** Foothold field of a fragment: the foothold's id, or minus the ladder's serial on a rope / ladder (client CMovePath::AddNewElem), which is how other clients pick the layer to draw him on. */
+    private void sync(int s, int fh, int vx, int vy) {
+        lastStance = s;
+        lastFh = fh;
+        lastVx = vx;
+        lastVy = vy;
+        emitMs = tickMs;
+    }
+
+    /** Foothold field of a fragment, as the client's CMovePath::AddNewElem (v84 0x6a1859) writes it: the foothold's id on the ground, minus the ladder's serial (the Map.wz ladderRope child name) on a rope / ladder, else 0. */
     private int fhField() {
-        return phys.climbing() ? -phys.ladderSn() : phys.foothold();
+        return phys.climbing() ? -phys.ladderSn() : phys.onGround() ? phys.foothold() : 0;
     }
 
-    /** Count byte, then absolute fragments: command 0, x, y, vx, vy, foothold, stance, duration. */
+    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 relative (vx, vy, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
     static byte[] encode(List<int[]> frags) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(frags.size());
         for (int[] f : frags) {
-            o.writeByte(0);
-            o.writeShort(f[0]);
-            o.writeShort(f[1]);
-            o.writeShort(f[2]);
-            o.writeShort(f[3]);
-            o.writeShort(f[4]);
-            o.writeByte(f[5]);
-            o.writeShort(f[6]);
+            o.writeByte(f[0]);
+            switch (f[0]) {
+                case 1 -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                }
+                case 14 -> {
+                    o.writeShort(f[3]);
+                    o.writeShort(f[4]);
+                    o.writeShort(f[5]);
+                }
+                default -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                    o.writeShort(f[3]);
+                    o.writeShort(f[4]);
+                    o.writeShort(f[5]);
+                    if (f[0] == 15) {
+                        o.writeShort(f[8]);
+                    }
+                }
+            }
+            o.writeByte(f[6]);
+            o.writeShort(f[7]);
         }
         return o.getBytes();
     }
@@ -132,7 +192,7 @@ final class BotBody {
             return e.toY() < (from != null ? from.y() : y) ? UP : DOWN;
         }
         if (!phys.onGround()) {
-            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y; // the client grabs a rope in mid-air when UP is held beside it
+            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
             return (grab ? UP : 0) | (Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0);
         }
         int d = e.x() - x;
@@ -177,11 +237,14 @@ final class BotBody {
             return side(-dir);
         }
         backing = false;
-        if (rel < 0) {
+        if (rel < -LEAD) {
             return side(dir);
         }
         if (phys.hspeedPxPerSec() * dir >= FAST && rel <= 3 * ARRIVE) {
             return JUMP | side(dir);
+        }
+        if (still && rel >= 0 && from != null && (dir < 0 ? x <= from.x1() + 2 : x >= from.x2() - 2)) {
+            return JUMP | side(dir); // a wall at the takeoff stops the run: jump off it and steer over in the air
         }
         backing = true;
         return side(-dir);

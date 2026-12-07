@@ -121,7 +121,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | MOVE_LIFE / AUTO_AGGRO | client runs mob AI | `BotMobs`: a mob the bot leads aggro on has no player controller (`Monster.botDriven`) and the server walks it and broadcasts MOVE_MONSTER like a controller; control goes back to a real player when he dies, leaves, despawns or loses the lead | done; mob skills not cast, mob AI timing assumed (bot-client-formulas.md H) |
 | per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction; `BotMobs.hit` knocks a mob back when he already drives it (the hit that gives him the lead moves nothing, like the real client) | done for melee (the bot has no ranged/magic attack) |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
-| alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
+| alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | alert 8/9 for 5 s after a swing (client-truth.log: 8->4 about 5 s after the last attack), row 7 below |
 | debuffs | server applies | `BotGate`, darkness in `Bot.lineChance` | done |
 | mob skill hits | `MoveLifeHandler` -> `Monster` skill use applies debuffs and damage server-side to everyone in range, bot included | reaches him; attack hits via `onMobAttack` | done |
 
@@ -155,6 +155,8 @@ client is the reference:
 | 4 | bot->mob hit chance, accuracy per class | v84 client image (D, C), `BotFight.hitChance` / `baseAccuracy` | done |
 | 5 | natural regen only while standing still | v84 client image (E), `Bot.regen` | done |
 | 6 | mobs the bot hits are not knocked back and chase the owner | owner report; v84 image G (only the attacker's client knocks back, and it must control the mob), `BotMobs`, `BotMobsTest` | done |
+| 7 | MOVE_PLAYER fragments differ from the client's | owner's packets in `logs/client-truth.log` (every field decoded, 3 down-jumps, jumps, stand/alert); v84 image `CMovePath::AddNewElem` 0x6a1859 (`fh = pfh ? pfh.sn : pLR ? -(short)pLR.sn : 0`) confirms the rope fh `-ladderSn` and that an airborne body sends fh 0; `BotBodyTest.fragmentBytesEqualTheOwnersRecordedOnes` pins a real jump and down-jump byte for byte | done: airborne fh 0, jump = cmd 1 then absolute fragments, down-jump = cmd 14 + 15 with the origin fh and the real 10 px hop (v -196 px/s), fragment duration = time since the previous fragment, fragments cut on stance / fh / velocity change (not on a fixed timer), one packet per ~510 ms, alert stance 8/9 for 5 s after a swing (stand 4/5 otherwise), server position kept per tick |
+| 8 | ~7% of nav routes fail | `BotRouteSweepTest -Dbot.sweep=full`, `docs/work-plan/bot-nav-failures.md` | done: 93.1% -> 99.3% (platform = standing foothold, fork tiers, wall / rope-stub / map-wall takeoffs, cliff jump-out); 3 real left, listed there |
 
 ## Self-test loop (no owner playtest before this is green)
 

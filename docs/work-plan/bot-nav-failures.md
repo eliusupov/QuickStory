@@ -2,7 +2,7 @@
 
 Source: `BotRouteSweepTest` (`@Tag("sim")`, `./mvnw -o test -Dtest=BotRouteSweepTest`, grep `[route-fail]`). 29 maps, 30 seeded random reachable platform pairs each (target width >= 60, source >= 40), bot placed on a random spot of the source platform, driven by `BotRoute.toward` / `busy` exactly like `Bot.go` (replan every grounded tick), 30 s sim, pass = standing on a foothold of the target platform. Each failure is re-run from 2 other start x; failing in 2 or 3 of 3 = real, 1 of 3 = fluke.
 
-Result: 431 / 867 pass (50%). 436 failed, 24 flukes dropped, 412 real. Each real failure is counted once under its primary cause below (many rows also carry a second cause).
+Result (first round, historical): 431 / 867 pass (50%). 436 failed, 24 flukes dropped, 412 real. Each real failure is counted once under its primary cause below (many rows also carry a second cause).
 
 Root pattern behind most causes: a "platform" is a connected foothold chain walls included, and edges / `step()` are keyed by x only. One platform id can span several tiers (steps, 35-300 px walls) and several y at the same x.
 
@@ -79,7 +79,20 @@ Needs a physics trace.
 
 ## After the fixes (796 / 854 pass, 93%)
 Done: platforms split at walls (jump edges between tiers, `h >= 1`); `platformAt` probes 3 px above the feet (30 px only as fallback); no x-sampled DROP edge when the floor below is >= 600 px (client down-jump rule) or not the same platform at takeoff +-8 px; JUMP landing needs the target platform 25 px past landX; walk-off-end DROP only at the platform's real ends. Sweep: time budget = 20 s + 2x the planned walking time (long routes are not failures), start spots must hold on the integer spot in physics.
-Left (~58 rows): tiers of one platform joined by a far chain (same x, two y: 101000000 rope 404->1004, 101010000, 101020000 222), a 3 px rope (105040302 x-414 y372..374) that snags the jump to the real ladder, dead ends after an off-plan landing, a few DROPs from a tier end that never leave (102030000, 105070001).
+
+## Round 2 (853 / 859 pass, 99.3%; before 795 / 854, 93.1%)
+Full sweep (`-Dbot.sweep=full`), 3 real + 3 fluke failures left. Fixed, by root cause:
+- Platform = the foothold the body stands on: `BotNav.platformOf(phys, p)` (grounded: `phys.foothold()` -> platform; the y probe only in the air). Used by `Bot.go` and the sweep. Removes the FROM-MISID rows (a tier 1 px above / below read as the wrong platform).
+- Fork tiers: a foothold that links to `o` while `o` does not link back and continues on that side with a branch of a different slope (> 0.5) is its own tier (`BotNav.forkBranch`). 101020000 plat 222 / 101000000 plat 404 were two tiers (lower tier ends, upper tier continues) of one id: the bot planned an x on the tier it was not on and walked off. Twin chains that merge one step later (slopes equal) stay one floor.
+- Takeoff at a wall: a floor end where the run is stopped by the wall (103000000 `JUMP 209->213 x532`, run-up 55 px) jumps from standing (`BotBody.jumpKeys`, `still` at the platform end).
+- Takeoff at a platform end: keys come every ~2 px, so waiting for `x <= takeoff` walked off the end first (100040100 `JUMP 122->127 x512`). The jump now leaves `LEAD` = 4 px early.
+- Rope stubs: a rope is grabbed only from `grabY` (its bottom + 5) up (`BotNav.Edge.grabY`, `BotBody.keys` air branch). 105040302 has a 3 px rope (x-414, y372..374) 62 px above the floor that caught the jump and let go at its top, 14 px under the real ladder (x-415, bottom y358). Holding UP only from the real rope's bottom skips it; the real ladder is reached at the jump apex (apex 79, grab needs y-5 <= 358).
+- Map side walls: `BotPhysics.Field.reaches(x)` (wallL/wallR = outermost foothold -+ 25, VRLeft/VRRight). A walk-off end or a takeoff x beyond them is unreachable (102030000 `DROP 113->51`, the floor ends at x2882, the wall stops him at x2878). No edge is built there.
+- Floors ending in a wall: walking off is impossible while the wall overlaps y+-50 (HeavenClient `get_wall`, ported in `BotPhysics.limitMovement`). A wall that rises above the floor (105070001 x2130) is a barrier, no edge. A wall hanging below the floor end (Henesys 100020000 plat 105, walls 106/107) is a cliff face: `JUMP` edge from `CLIFF_BACK` = 20 px before the end, landing `CLIFF_OUT` = 40 px past it on the platform below (the jump is 50 px up when it passes the wall).
+- Down-jump hop (BotPhysics): `downJump()` now gives the real 10 px hop (vy -196 px/s, `hopY` keeps the floor he left out of the foothold search until he is under it) - needed so the cmd 14 / 15 fragments carry real values; the first version used a foothold skip-id and broke 100+ DROPs (took off and landed on the same foothold), `hopY` fixed it.
+
+Left (3 real): 100000000 `JUMP 240->25 x4543` (lands 304 px short / dead-end platform 5 after an off-plan fall), 101020000 `DROP 1085->383 x-431` (UNPLANNED-FALL at x-394), 103000101 `JUMP 245->247 x3048` (target 16 px above, apex 79, wall column at the landing). Flukes (1 of 3 start x): 100040100 `JUMP 122->127` (4 px takeoff margin on a 55 px platform with a 40 px jump), 102020000 `JUMP 150->88`, 105040300. Not unavoidable by client physics; not worth more tiers of special cases for 0.7%.
+Default sweep (5 pairs per map) is unchanged and stays fast.
 
 ## Playtest 2026-12-07 (map 104040000, 02:39-02:46, owner chat from `logs/client-truth.log`)
 
