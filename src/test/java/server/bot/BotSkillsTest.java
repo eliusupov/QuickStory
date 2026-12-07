@@ -69,7 +69,7 @@ class BotSkillsTest {
         return chr;
     }
 
-    private static final BotFight.Attacker ATTACKER = new BotFight.Attacker(700, 400, 100, 33, 1302000, 4, 0.5, 0.2);
+    private static final BotFight.Attacker ATTACKER = new BotFight.Attacker(170, 20, 4.0, 100, 0, 100, 33, 1302000, 4, 0.5, 0.2);
 
     private static Monster mob(long hp) {
         Monster m = Mockito.mock(Monster.class);

@@ -75,7 +75,7 @@ class BotTruthCompareTest {
                 mult = ItemInformationProvider.getInstance().getWeaponType(wid).getMaxDamageMultiplier();
             } catch (Throwable ignored) {
             }
-            int min = BotFight.minDamage(top, mult, str, dex, BotFight.mastery(0)); // ponytail: truth log has no mastery level
+            int min = BotFight.minDamage(top, mult, str, dex, BotFight.mastery(0)); // ponytail: truth log has no mastery level, no defense
             double chance = BotFight.hitChance(acc, BotFight.mob(mobId)[0], mlvl - plvl);
             List<Integer> bot = new ArrayList<>();
             int botMiss = 0;

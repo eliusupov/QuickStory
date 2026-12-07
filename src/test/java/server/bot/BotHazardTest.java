@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,8 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotHazardTest {
     private static BotHazard.Obstacle trap(int damage, int forceHp, int skill, int level, int dir) {
+        int[] f = BotHazard.force(dir, false);
         return new BotHazard.Obstacle(List.of(new BotHazard.Frame(0, 100, null), new BotHazard.Frame(100, 200, new int[]{0, -60, 40, 0})),
-                200, damage, forceHp, skill, level, dir);
+                200, damage, forceHp, skill, level, f[0], f[1]);
     }
 
     @Test
@@ -60,32 +62,57 @@ class BotHazardTest {
     void trapRollsTenPercentAroundTheBaseAndCarriesTheMobSkill() {
         BotHazard.Obstacle o = trap(440, -1, 123, 25, 9);
         Random rnd = new Random(1);
-        assertNull(BotHazard.trap(List.of(o), 20, 0, 500, 0, rnd), "unarmed frame");
-        assertNull(BotHazard.trap(List.of(o), 100, 0, 500, 100, rnd), "outside the box");
+        assertNull(BotHazard.trap(List.of(o), 20, 0, 20, 0, 500, 0, rnd), "unarmed frame");
+        assertNull(BotHazard.trap(List.of(o), 100, 0, 100, 0, 500, 100, rnd), "outside the box");
         for (int i = 0; i < 200; i++) {
-            BotHazard.Hit h = BotHazard.trap(List.of(o), 20, 0, 500, 100, rnd);
+            BotHazard.Hit h = BotHazard.trap(List.of(o), 20, 0, 20, 0, 500, 100, rnd);
             assertTrue(h.damage() >= 396 && h.damage() <= 484);
             assertEquals((123 << 8) | 25, h.data());
-            assertEquals(-400, h.vx(), 1e-9);
-            assertEquals(0, h.vy(), 1e-9);
+            assertEquals(-239, h.vx(), 1e-9);
+            assertEquals(-320, h.vy(), 1e-9);
         }
-        BotHazard.Hit small = BotHazard.trap(List.of(trap(5, -1, 0, 0, -1)), 10, 0, 500, 100, rnd);
+        BotHazard.Hit small = BotHazard.trap(List.of(trap(5, -1, 0, 0, 0)), 10, 0, 10, 0, 500, 100, rnd);
         assertEquals(5, small.damage());
         assertEquals(0, small.data());
     }
 
     @Test
-    void forceHpDropsHimToThatHp() {
-        assertEquals(400, BotHazard.trap(List.of(trap(50000, 100, 0, 0, 9)), 10, 0, 500, 100, new Random()).damage());
+    void forceHpDropsHimToThatHpOrKillsHimAtOrBelowIt() {
+        assertEquals(400, BotHazard.trap(List.of(trap(50000, 100, 0, 0, 9)), 10, 0, 10, 0, 500, 100, new Random()).damage());
+        assertEquals(80, BotHazard.trap(List.of(trap(50000, 100, 0, 0, 9)), 10, 0, 10, 0, 80, 100, new Random()).damage());
     }
 
     @Test
-    void trapWithoutDirectionPushesAwayFromTheCentre() {
-        BotHazard.Hit left = BotHazard.trap(List.of(trap(5, -1, 0, 0, -1)), 5, 0, 500, 100, new Random());
-        BotHazard.Hit right = BotHazard.trap(List.of(trap(5, -1, 0, 0, -1)), 35, 0, 500, 100, new Random());
+    void forceIsTheAngleNinetyMinusThirtyDirAsRadians() {
+        assertArrayEquals(new int[]{400, 0}, BotHazard.force(3, false));
+        assertArrayEquals(new int[]{-179, 357}, BotHazard.force(6, false));
+        assertArrayEquals(new int[]{-239, -320}, BotHazard.force(9, false));
+        assertArrayEquals(new int[]{393, -70}, BotHazard.force(12, false));
+        assertArrayEquals(new int[]{-400, 0}, BotHazard.force(3, true));
+        assertArrayEquals(new int[]{0, 0}, BotHazard.force(0, true));
+    }
+
+    @Test
+    void trapWithoutDirectionPushesAlongTheLastMoveAndUpUnlessFalling() {
+        List<BotHazard.Obstacle> o = List.of(trap(5, -1, 0, 0, 0));
+        BotHazard.Hit left = BotHazard.trap(o, 5, 0, 9, 0, 500, 100, new Random());
+        BotHazard.Hit right = BotHazard.trap(o, 35, 0, 31, 0, 500, 100, new Random());
+        BotHazard.Hit still = BotHazard.trap(o, 20, 0, 20, 0, 500, 100, new Random());
+        BotHazard.Hit falling = BotHazard.trap(o, 20, 0, 20, -4, 500, 100, new Random());
         assertEquals(-270, left.vx());
         assertEquals(270, right.vx());
-        assertEquals(-270, left.vy());
+        assertEquals(0, still.vx());
+        assertEquals(-270, still.vy());
+        assertEquals(0, falling.vy());
+    }
+
+    @Test
+    void theBodyRectIsStrictAndTheLastOverlappingObstacleDecides() {
+        BotHazard.Obstacle hurts = trap(5, -1, 0, 0, 0), harmless = trap(0, -1, 0, 0, 0);
+        assertNull(BotHazard.trap(List.of(hurts), 62, 0, 62, 0, 500, 100, new Random()), "x + 22 reaches the box edge only");
+        assertNull(BotHazard.trap(List.of(hurts), 20, 65, 20, 65, 500, 100, new Random()), "head touches the box bottom only");
+        assertEquals(5, BotHazard.trap(List.of(hurts), 61, 0, 61, 0, 500, 100, new Random()).damage());
+        assertNull(BotHazard.trap(List.of(hurts, harmless), 20, 0, 20, 0, 500, 100, new Random()));
     }
 
     @Test
