@@ -22,6 +22,7 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
   add `-Dbot.sweep=full` for the full sweeps. Bot code reads time through `BotClock.now()`; BotSim installs a
   manual clock and advances 16 ms per tick without sleeping. Server-side time (buff expiry, cooldowns) stays real.
 - Owner wants short answers.
+- Scope: features first, feature-complete. Minimum work and minimum tests that prove the feature (one small check per feature); more only when something keeps failing. No production-scale hardening, no big test matrices: it is a private server.
 - Beginner skills are for beginners: a non-beginner class never casts skills with id/10000 == 0 (Recovery, Three Snails, ...), except Nimble Feet 1002 (global speed buff). `Bot.beginnerOnly`.
 - Healing comes from potions. Out of potions: potion run, but only when his mesos pay for at least one of the shop's best potion of a kind he is low on; broke, he keeps farming for mesos and goes as soon as he can afford one. Low HP and no HP potion: he stands still and lets the natural regen work (no fights, no following) until HP is back over the line.
 - Need something? Go get it, don't ask the owner (e.g. launch the client yourself under a
