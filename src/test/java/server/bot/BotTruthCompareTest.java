@@ -5,6 +5,11 @@ import org.junit.jupiter.api.Test;
 import server.ItemInformationProvider;
 import server.life.LifeFactory;
 import server.life.Monster;
+import tools.DatabaseConnection;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+import java.sql.SQLException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,7 +69,9 @@ class BotTruthCompareTest {
             }
             int mobId = Integer.parseInt(e.getKey().split(",")[0]);
             double mult = 4.0;
-            try {
+            try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class)) {
+                // an uncaught static-init failure would poison ItemInformationProvider for the whole reused fork
+                db.when(DatabaseConnection::getConnection).thenThrow(new SQLException("no database in tests"));
                 mult = ItemInformationProvider.getInstance().getWeaponType(wid).getMaxDamageMultiplier();
             } catch (Throwable ignored) {
             }
