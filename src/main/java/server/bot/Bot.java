@@ -114,6 +114,9 @@ public final class Bot {
     final BotFarm circuit = new BotFarm();
     final BotShop shopper = new BotShop();
     final BotBrain brain = new BotBrain(this);
+    final BotTravel travel = new BotTravel();
+    final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
+    final BotSolo solo = new BotSolo(this);
     private volatile long ownerHitAt;
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
@@ -632,6 +635,9 @@ public final class Bot {
                 shopper.arrived(now);
                 idle(map, pos, shopSpot);
             }
+            return;
+        }
+        if (solo.tick(now)) {
             return;
         }
         if (followMap(lead, now)) {

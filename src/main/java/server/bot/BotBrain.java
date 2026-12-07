@@ -261,7 +261,7 @@ public final class BotBrain {
         }
     }
 
-    private static Path notes(Character bot) {
+    static Path notes(Character bot) {
         return Path.of("bots", bot.getName() + ".md");
     }
 

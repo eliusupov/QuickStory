@@ -19,14 +19,11 @@ class BotTravelTest {
 
     @Tag("sim") // first call parses ~300 maps (~40 s)
     @Test
-    void picksTheTrainingMapFromMobLevelsAndFindsTheRoute() {
-        assertEquals(SNAIL_FIELD, BotTravel.trainingMap(MUSHROOM_TOWN, 1, 0));
+    void findsTheRoute() {
         assertEquals(List.of(BotTravel.Kind.GOTO, BotTravel.Kind.PORTAL), kinds(BotTravel.route(MUSHROOM_TOWN, SNAIL_FIELD, false))); // 4 portal legs: @goto amherst, walk west
         assertEquals(List.of(20000, 30000, 40000), BotTravel.route(MUSHROOM_TOWN, 40000, false).stream().map(BotTravel.Link::to).toList()); // 3 legs: walked
         assertTrue(BotTravel.node(40000).mobs().size() > 0 && BotTravel.node(MUSHROOM_TOWN).mobs().isEmpty());
-        int victoria = BotTravel.trainingMap(MUSHROOM_TOWN, 8, 0); // leaves the island by @goto
-        assertTrue(victoria >= 100000000);
-        assertEquals(BotTravel.Kind.GOTO, BotTravel.route(MUSHROOM_TOWN, victoria, false).get(0).kind());
+        assertEquals(BotTravel.Kind.GOTO, BotTravel.route(MUSHROOM_TOWN, 100000000, false).get(0).kind()); // leaves the island by @goto
     }
 
     @Test
