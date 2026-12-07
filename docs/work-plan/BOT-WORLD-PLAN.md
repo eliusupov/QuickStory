@@ -17,12 +17,20 @@ minimum work and tests; no scale hardening).
   packets; habits per class (jump attacks, rope attacks, ledge sniping, spacing) are read from them.
 - Start small: a 5-bot party. World population comes last and reuses the same bots.
 
+## Owner decisions
+
+- `@jobadvance` is free.
+- Every bot starts at level 1 as a beginner and really levels up (Maple Island, first job, onward). No created-at-level characters.
+- Bots are normal players (gm 0): shown in `@online` and rankings; trading with the gm 2 humans is allowed for them.
+- Anyone who asks can instruct a bot (follow, farm here, go to a map).
+- First target: 5 bots (a full party), all classes feeling right; world population later.
+
 ## Phases
 
 ### 1. Many bots (party of 5)
 - `Bot`, `BotFarm`, `BotShop`, `BotBrain` state becomes per-bot (today ~60 statics, one bot).
-- Handler hooks go from "owner only" to "this bot's party / whoever talks to it".
-- Spawn several: `!bot on <name>` per bot; each is its own character.
+- Handler hooks go from "owner only" to "whoever talks to this bot".
+- Spawn several: `!bot on <name>` per bot; each is its own character, created at level 1 (beginner play: Maple Island, leave by ship, first job via `@jobadvance`).
 - Party behaviour: accept invites, follow the leader's map changes, share the map without
   fighting over the same mob, no stealing another player's drops.
 - Measure the cost of one fully simulated bot on the owner's PC (answers "how many can I run").
