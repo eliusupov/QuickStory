@@ -30,6 +30,7 @@ final class BotNav {
     private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
     private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
     private static final int CLIFF_OUT = 40;
+    private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }
@@ -202,7 +203,10 @@ final class BotNav {
                     continue;
                 }
                 int h = y - footingY(up, x + dx);
-                if (h >= 1 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10 && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)) {
+                if (h >= 1 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10 && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
+                        && (dx != 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP))
+                        && (dx == 0 || (dx < 0 ? span.get(from)[1] - x : x - span.get(from)[0]) >= RUN_ROOM)
+                        && clearsFloors(x, y, dx, h, platformOf.get(up.getId()))) {
                     add(new Edge(from, platformOf.get(up.getId()), Kind.JUMP, x, x + dx, y - h));
                 }
             }
@@ -231,6 +235,22 @@ final class BotNav {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, end[0], end[0] + end[1], footingY(below, end[0] + end[1])));
             }
         }
+    }
+
+    /** Whether the falling half of a jump (rise h, then drop to the same height, dx across) clears every floor above the target: one in the way catches him short. */
+    private boolean clearsFloors(int x, int y, int dx, int h, int target) {
+        double apex = JUMP_SPEED / GRAVITY, end = airtime(h);
+        double prev = y - JUMP_SPEED * apex + GRAVITY / 2 * apex * apex;
+        for (double t = apex; t <= end + 0.016; t += 0.008) {
+            int px = x + (int) (Integer.signum(dx) * Math.min(Math.abs(dx), WALK_SPEED * t));
+            double py = y - JUMP_SPEED * t + GRAVITY / 2 * t * t;
+            Foothold fl = tree.findBelow(new Point(px, (int) prev));
+            if (fl != null && !fl.isWall() && footingY(fl, px) <= py) {
+                return footingY(fl, px) >= y - h - 3 || platformOf.get(fl.getId()) == target;
+            }
+            prev = py;
+        }
+        return true;
     }
 
     /** Whether `f`'s platform is the floor first below (x, probeY): a down-jump from anywhere within ARRIVE of the takeoff lands on it. */

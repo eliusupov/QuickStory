@@ -40,7 +40,7 @@ final class BotBody {
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentAt;
     int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
-    private long alertUntil, tickMs, emitMs;
+    private long alertUntil, tickMs, emitMs, stepMs;
     private int carry, lastFh, lastStance, lastVx, lastVy, jdFh;
     private boolean backing;
 
@@ -59,7 +59,8 @@ final class BotBody {
 
     /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
     byte[] advance(long now, int keys) {
-        carry += (int) Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
+        stepMs = Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
+        carry += (int) stepMs;
         clock = now;
         while (carry >= BotPhysics.TICK_MS) {
             carry -= BotPhysics.TICK_MS;
@@ -237,7 +238,7 @@ final class BotBody {
             return side(-dir);
         }
         backing = false;
-        if (rel < -LEAD) {
+        if (rel < -Math.max(LEAD, Math.ceil(BotPhysics.WALK_PX_S * stepMs / 1000))) { // a late tick walks further per step
             return side(dir);
         }
         if (phys.hspeedPxPerSec() * dir >= FAST && rel <= 3 * ARRIVE) {

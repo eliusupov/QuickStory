@@ -22,7 +22,7 @@ class BotRouteSweepTest {
             103020000, 103030000, 103000101, 103000102, 105040300, 105040301, 105040302, 105040304, 105070001};
     private static final int PAIRS = "full".equals(System.getProperty("bot.sweep")) ? 30 : 5;
     private static final int BASE_MS = 20_000;
-    private static final int TICK = 50;
+    private static final int TICK = 16;
     private static final int NONE = Integer.MIN_VALUE;
 
     /** Per planned edge: hops started, hops that landed off target, rope grabs. */
@@ -148,6 +148,9 @@ class BotRouteSweepTest {
         double px = 0;
         for (BotNav.Edge e : route == null ? List.<BotNav.Edge>of() : route) {
             px += Math.abs(e.x() - x);
+            if (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) {
+                px += Math.abs(e.toY() - nav.plats.get(e.from()).y()); // climbing is as slow as walking
+            }
             x = e.landX();
         }
         return (long) (2000 * px / BotNav.WALK_SPEED);

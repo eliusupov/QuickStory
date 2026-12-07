@@ -158,7 +158,7 @@ client is the reference:
 | 9 | damage range / mastery / skill % guessed from the community | PDamage 0x7b2a06 emulated, 0 mismatches over 400 cases (D2), `BotFight.damage`, `BotFightTest` golden rows | done |
 | 10 | trap / forceHP semantics | CUserLocal::Update 0x981bea, 0x657f85 (F), `BotHazard`, `BotHazardTest` | done, small leftovers listed in F |
 | 11 | MOVE_PLAYER fragments differ from the client's | owner's packets in `logs/client-truth.log` (every field decoded, 3 down-jumps, jumps, stand/alert); v84 image `CMovePath::AddNewElem` 0x6a1859 (`fh = pfh ? pfh.sn : pLR ? -(short)pLR.sn : 0`) confirms the rope fh `-ladderSn` and that an airborne body sends fh 0; `BotBodyTest.fragmentBytesEqualTheOwnersRecordedOnes` pins a real jump and down-jump byte for byte | done: airborne fh 0, jump = cmd 1 then absolute fragments, down-jump = cmd 14 + 15 with the origin fh and the real 10 px hop (v -196 px/s), fragment duration = time since the previous fragment, fragments cut on stance / fh / velocity change (not on a fixed timer), one packet per ~510 ms, alert stance 8/9 for 5 s after a swing (stand 4/5 otherwise), server position kept per tick |
-| 12 | ~7% of nav routes fail | `BotRouteSweepTest -Dbot.sweep=full`, `docs/work-plan/bot-nav-failures.md` | done: 93.1% -> 99.3% (platform = standing foothold, fork tiers, wall / rope-stub / map-wall takeoffs, cliff jump-out); 3 real left, listed there |
+| 12 | ~7% of nav routes fail | `BotRouteSweepTest -Dbot.sweep=full`, `docs/work-plan/bot-nav-failures.md` | done: 93.1% -> 100% (858/858 at 16 ms ticks: platform = standing foothold, fork tiers, wall / rope-stub / map-wall takeoffs, cliff jump-out, falling-arc floors, run-up room) |
 
 ## Self-test loop (no owner playtest before this is green)
 
