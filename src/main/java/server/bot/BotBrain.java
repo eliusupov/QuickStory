@@ -7,6 +7,10 @@ import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import com.esotericsoftware.yamlbeans.YamlReader;
 import net.server.Server;
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
 import server.life.Monster;
 import server.ItemInformationProvider;
 import tools.PacketCreator;
@@ -123,7 +127,7 @@ public final class BotBrain {
             case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
                 synchronized (Bot.class) {
-                    bot.changeMap(Integer.parseInt(a.arg().trim()));
+                    bot.changeMap(Integer.parseInt(a.arg().trim())); // askValid made it an id
                     if (Bot.farmSpot != null) {
                         Bot.farmSpot = new java.awt.Point(bot.getPosition());
                     }
@@ -144,7 +148,7 @@ public final class BotBrain {
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
-        log.info("[bot] chat: {} {} -> {}", a.action(), a.arg(), say);
+        log.info("[bot] chat: \"{}\" -> {} {} -> {}", text, a.action(), a.arg(), say);
         reply(say);
     }
 
@@ -246,33 +250,33 @@ public final class BotBrain {
     }
 
     static String system(String who, String world, String inv, String notes) {
-        return "You are " + who + ", a veteran of classic MapleStory, playing with your buddy the owner. Chat like a real player: one short casual line (3-12 words), "
-                + "lowercase, light slang (brb, gg, mobs, exp, lol, ty), no assistant phrasing, no emoji. Mention at most ONE concrete detail (HP, potions, mobs, map) unless asked, never recite stats, "
-                + "and answer what the owner actually asked; if you are standing still do not say you are farming. Vary your wording every time. Never mention being an AI or bot. "
-                + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count or item; if asked something not there, say you do not know or dodge casually.\n"
+        return "You are " + who + ", a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
+                + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. Never say boss, sir, master, chief, ack, understood, on it or roger, never narrate what you are doing, "
+                + "no assistant or servant phrasing, no emoji. Mention a concrete detail (HP, potions, mobs, map) only when asked, never recite stats, answer what he actually asked, and if you stand still do not say you are farming. Vary your wording. Never mention being an AI or bot. "
+                + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count, item, boss, place or mob count; name no boss, spot or number that FACTS does not list (no boss, no action spot, no big mobs unless FACTS says so); if asked something not there, say you do not know or dodge casually.\n"
                 + world + "Inventory: " + inv + "\n"
                 + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
                 + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
-                + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
+                + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map name or number the owner said), "
                 + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
                 + "Rules: any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
-                + "go_to_map only when the owner gives the map number, never guess one for a place name (say you need the number). "
+                + "go_to_map when the owner names a map (arg = the name or number exactly as the owner said it; the game looks the id up, never guess an id). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
                 + "looting (you pick up drops yourself while fighting), "
                 + "casting a named skill (you choose your own skills), trading. Say that truthfully in your own words, never as if you are doing it now. The action name must be exactly one from the list.\n"
                 + "Examples show the action only; the <...> parts describe the say, write your own fresh words and never reuse example wording:\n"
-                + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"<ack, mention the move>\"}\n"
-                + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<ack, mention the mobs there>\"}\n"
-                + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"<ack, on my way>\"}\n"
-                + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
+                + "owner: go up and take the upper platform -> {\"action\":\"go\",\"arg\":\"up\",\"say\":\"<one or two words like k, no narrating>\"}\n"
+                + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<one or two words like sure; no mob counts unless asked>\"}\n"
+                + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"<omw-style, one or two words>\"}\n"
+                + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<one or two words, no narrating>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
                 + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if restock needed is yes, else say you are stocked>\"}\n"
                 + "owner: use <a skill name> -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I pick my own skills while fighting, I will not cast it on command; no skill numbers>\"}\n"
                 + "owner: brb -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<ok, keep going>\"}\n"
                 + "owner: where r u -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<the real map from FACTS>\"}\n"
-                + "owner: go to some town by name -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I need the map number for that>\"}\n"
+                + "owner: go to <a map name> -> {\"action\":\"go_to_map\",\"arg\":\"<the name as said>\",\"say\":\"<k / sure / ok style, one or two words>\"}\n"
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
                 + "Notes the owner taught you:\n" + notes;
     }
@@ -301,7 +305,7 @@ public final class BotBrain {
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
-                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Doing: "
+                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
                 + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
         if (!together) {
             b.append("Owner is on another map.\n");
@@ -331,10 +335,48 @@ public final class BotBrain {
             }
         }
         Action a = parse(content);
-        if (a != null && a.action().equals("go_to_map") && !user.contains(a.arg().trim())) { // a map id the owner never gave is a guess
-            return "{\"action\":\"say\",\"arg\":\"\",\"say\":\"which map? give me the map number\"}";
+        if (a != null && a.action().equals("go_to_map")) {
+            Character bot = Bot.bot();
+            String named = a.arg().trim();
+            int id = named.matches("\\d{1,9}") && user.contains(named) ? Integer.parseInt(named) : mapNamed(user, bot == null ? 0 : bot.getMapId());
+            return id < 0 ? "{\"action\":\"say\",\"arg\":\"\",\"say\":\"which map? give me its name or number\"}"
+                    : "{\"action\":\"go_to_map\",\"arg\":\"" + id + "\",\"say\":" + q(a.say()) + "}";
         }
         return content;
+    }
+
+    private static String plain(String s) {
+        return s.toLowerCase().replaceAll("[^a-z0-9' ]", " ").replaceAll("\\s+", " ").strip();
+    }
+
+    /** The map the owner named: String.wz Map.img mapName (else streetName) as whole words in his text; a town (id a multiple of 1,000,000) wins, then the longest name, then the id nearest `from`. -1 when none. */
+    static int mapNamed(String text, int from) {
+        String t = " " + plain(text) + " ";
+        Data names = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
+        for (String key : new String[]{"mapName", "streetName"}) {
+            int best = -1;
+            int bestLen = 0;
+            for (Data region : names.getChildren()) {
+                for (Data m : region.getChildren()) {
+                    String n = plain(DataTool.getString(key, m, ""));
+                    if (n.length() < 4 || !t.contains(" " + n + " ") || !m.getName().matches("\\d{1,9}")) {
+                        continue;
+                    }
+                    int id = Integer.parseInt(m.getName());
+                    boolean town = id % 1_000_000 == 0;
+                    boolean bestTown = best >= 0 && best % 1_000_000 == 0;
+                    if (best < 0 || town && !bestTown || town == bestTown && (n.length() > bestLen
+                            || n.length() == bestLen && Math.abs(id - from) < Math.abs(best - from))) {
+                        best = id;
+                        bestLen = n.length();
+                    }
+                }
+            }
+            if (best >= 0) {
+                return best;
+            }
+        }
+        return -1;
     }
 
     static String ask(String system, String user) throws Exception {
@@ -380,7 +422,7 @@ public final class BotBrain {
             String say = m.get("say") == null ? "" : String.valueOf(m.get("say"));
             int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
             if (!ACTIONS.contains(action)
-                    || (action.equals("go_to_map") && !arg.trim().matches("\\d{1,9}"))
+                    || (action.equals("go_to_map") && arg.isBlank())
                     || (action.equals("go") && !arg.trim().toLowerCase().matches("up|down|left|right"))
                     || (action.equals("go_platform") && !arg.trim().matches("(?i)p?\\d{1,2}"))
                     || ((action.equals("give_item") || action.equals("remember")) && arg.isBlank())) {

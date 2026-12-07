@@ -13,12 +13,21 @@ class BotBrainTest {
         assertEquals("stay", BotBrain.parse("{\"action\":\"stay\"}").action());
         assertEquals(100000000, Integer.parseInt(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": 100000000}").arg()));
         assertNull(BotBrain.parse("{\"action\": \"dance\"}"));
-        assertNull(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": \"henesys\"}"));
+        assertEquals("henesys", BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": \"henesys\"}").arg());
+        assertNull(BotBrain.parse("{\"action\": \"go_to_map\", \"arg\": \"\"}"));
         assertNull(BotBrain.parse("{\"action\": \"remember\"}"));
         assertNull(BotBrain.parse("no json here"));
         assertEquals("Up", BotBrain.parse("{\"action\": \"go\", \"arg\": \"Up\", \"say\": \"on it\"}").arg());
         assertEquals("P2", BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"P2\"}").arg());
         assertNull(BotBrain.parse("{\"action\": \"go\", \"arg\": \"sideways\"}"));
         assertNull(BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"the top one\"}"));
+    }
+
+    @Test
+    void resolvesMapNamesFromStringWz() {
+        assertEquals(100000000, BotBrain.mapNamed("go to henesys", 0));
+        assertEquals(100000000, BotBrain.mapNamed("go to henesys!", 105040300));
+        assertEquals(200000000, BotBrain.mapNamed("take us to Orbis please", 0));
+        assertEquals(-1, BotBrain.mapNamed("farm this spot", 0));
     }
 }

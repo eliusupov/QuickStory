@@ -70,20 +70,23 @@ public final class Bot {
         return bot != null && accId == BOT_ACCOUNT_ID;
     }
 
-    private static final int TICK_MS = 50;
+    private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
+    private static final int SEND_MS = 50; // movement packets keep their own cadence, never more often than this
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
     private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
+    private static final int KEEP_TARGET_PX = 100; // another mob must be this much nearer before he switches
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int FOLLOW_DIST = 60;
-    private static final double JUMP_ATTACK = 0.12; // share of swings thrown from the top of a jump
-    private static final int JUMP_HOLD_MS = 1000; // no new swing decision while a jump attack is on its way up
+    private static final double HOP_CHANCE = 0.12; // share of approaches closed with a jump and an air swing
+    private static final int HOP_MIN_PX = 160; // only worth a jump when the mob is this far away
     private static final int DAMAGE_CAP = 199_999; // the client's display cap
-    private static final double PAUSE_CHANCE = 0.01; // per walking tick: a short stop on the way to a mob
+    private static final int REACT_MIN_MS = 150; // human reaction time before the first swing at a new target
+    private static final int REACT_SPREAD_MS = 150;
     private static final CloseRangeDamageHandler MELEE_ATTACK = new CloseRangeDamageHandler();
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
     private static final UseItemHandler USE_ITEM = new UseItemHandler();
@@ -106,11 +109,13 @@ public final class Bot {
     static volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the owner
     private static boolean fighting;
     private static boolean returning;
-    private static long attackAt;
     private static long swingUntil; // body held still (no keys) until a swing or cast animation ends
     private static long engageAt;
-    private static long pauseUntil;
-    private static Swing jumpSwing; // attack to throw at the top of the current jump
+    private static int targetId; // the mob he is working on; kept until it is gone or clearly worse than another
+    private static long planSeed = ThreadLocalRandom.current().nextLong(); // one human-chance roll per swing, not per tick
+    private static boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
+    private static int hopRollId; // the target the hop chance was rolled for
+    private static boolean hop;
     private static int engaged;
     private static long followUntil;
     private static long progressAt;
@@ -201,7 +206,7 @@ public final class Bot {
         bodyMap = null;
         route.plan = null;
         farmPlatform = -1;
-        jumpSwing = null;
+        airSwing = false;
         swingUntil = 0;
         queue.clear();
         swipes.clear();
@@ -304,6 +309,7 @@ public final class Bot {
             body = null;
         } else if (body == null || bodyMap != map || !pos.equals(bodyAt)) {
             body = new BotBody(field, pos.x, pos.y, now);
+            body.sendGapMs = SEND_MS;
             bodyMap = map;
             bodyAt = new Point(pos);
             route.plan = null;
@@ -535,11 +541,11 @@ public final class Bot {
     }
 
     /** Best attack from here by expected value (damage per second, MP/HP priced in mesos; see BotFight.pick), or null when nothing is in reach. */
-    private static Swing swing(MapleMap map, Point pos) {
+    private static Swing swing(MapleMap map, Point pos, Boolean left) {
         Item w = weapon();
         int wid = w == null ? 0 : w.getItemId();
         BotFight.Attacker a = BotFight.attacker(bot, wid, attackSpeed(w), BotShop.mesoPerPoint(bot, BotShop.Kind.MP), BotShop.mesoPerPoint(bot, BotShop.Kind.HP));
-        return swing(bot, pos, BotFight.weapon(wid), a, (box, cap) -> inBox(map, box, pos, cap), BotFight.HUMAN_CHANCE, java.util.concurrent.ThreadLocalRandom.current());
+        return swing(bot, pos, BotFight.weapon(wid), a, (box, cap) -> inBox(map, box, pos, cap), BotFight.HUMAN_CHANCE, new java.util.Random(planSeed), left);
     }
 
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
@@ -560,7 +566,7 @@ public final class Bot {
     }
 
     /** Melee skills reach as far as the weapon swing unless Skill.wz gives a box. */
-    static Swing swing(Character chr, Point pos, int[] wp, BotFight.Attacker a, BiFunction<Rectangle, Integer, List<Monster>> inBox, double human, java.util.Random rnd) {
+    static Swing swing(Character chr, Point pos, int[] wp, BotFight.Attacker a, BiFunction<Rectangle, Integer, List<Monster>> inBox, double human, java.util.Random rnd, Boolean side) {
         List<Swing> swings = new ArrayList<>();
         List<BotFight.Cand> cands = new ArrayList<>();
         List<StatEffect> fx = new ArrayList<>();
@@ -577,7 +583,7 @@ public final class Bot {
         if (!skipped.isEmpty()) {
             note("skill-skip", String.join("; ", skipped));
         }
-        for (boolean left : new boolean[]{true, false}) {
+        for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
             List<Monster> hit = inBox.apply(BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), 1);
             swings.add(new Swing(0, null, hit, left));
             cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
@@ -595,30 +601,24 @@ public final class Bot {
     }
 
     private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        Swing sw = swing(map, pos);
+        Swing sw = swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
         boolean acted = false;
         int id;
         Point goal;
         if (sw != null) {
             castMp = sw.fx() == null ? 0 : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
-            note("skill", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
+            note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
                     && can(BotGate.Action.ATTACK);
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
-                engageAt = now + 250 + (long) (Math.random() * 350);
+                engageAt = now + REACT_MIN_MS + (long) (Math.random() * REACT_SPREAD_MS);
             }
-            if (facing && now >= attackAt && now >= engageAt) {
-                if (can(BotGate.Action.JUMP) && Math.random() < JUMP_ATTACK) {
-                    attackAt = now + JUMP_HOLD_MS;
-                    jump();
-                    jumpSwing = sw;
-                } else {
-                    attack(sw);
-                }
+            if (facing && now >= engageAt) {
+                attack(sw);
                 acted = true;
             }
         } else if (loot != null) {
@@ -634,10 +634,16 @@ public final class Bot {
             note("target", "mob " + mob.getId() + " oid " + id + " at " + mob.getPosition().x + "," + mob.getPosition().y);
             goal = mob.getPosition();
             Item w = weapon();
-            if (now < pauseUntil || !go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
+            if (hopRollId != id) {
+                hopRollId = id;
+                hop = Math.random() < HOP_CHANCE;
+            }
+            if (!go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
                 idle(map, pos, goal);
-            } else if (Math.random() < PAUSE_CHANCE) {
-                pauseUntil = now + 300 + (long) (Math.random() * 1200);
+            } else if (hop && Math.abs(goal.x - pos.x) > HOP_MIN_PX && can(BotGate.Action.JUMP)) {
+                hop = false;
+                airSwing = true;
+                jump();
             }
         }
         stuck(id, pos, goal, acted, now);
@@ -725,7 +731,7 @@ public final class Bot {
 
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     private static void attack(Swing sw) {
-        if (!can(BotGate.Action.ATTACK)) {
+        if (!can(BotGate.Action.ATTACK) || !swung(System.currentTimeMillis(), swingUntil)) {
             return;
         }
         StatEffect fx = sw.fx();
@@ -762,7 +768,13 @@ public final class Bot {
                 new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
         long now = System.currentTimeMillis();
         swingUntil = now + mv.totalMs();
-        attackAt = swingUntil;
+        planSeed = ThreadLocalRandom.current().nextLong();
+        log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
+    }
+
+    /** A new attack waits for the previous swing's animation, whatever code path asks for it. */
+    static boolean swung(long now, long swingUntil) {
+        return now >= swingUntil;
     }
 
     static double lineChance(boolean darkness, double chance) {
@@ -907,7 +919,7 @@ public final class Bot {
             }
         }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
-            return nearest(byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos);
+            return keep(nearest(byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId));
         }
         if (!byPlatform.containsKey(farmPlatform)) {
             farmPlatform = -1;
@@ -917,17 +929,27 @@ public final class Bot {
                 }
             }
         }
-        return nearest(byPlatform.getOrDefault(farmPlatform, List.of()), pos);
+        return keep(nearest(byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
     }
 
-    static Monster nearest(List<Monster> ms, Point pos) {
+    private static Monster keep(Monster m) {
+        targetId = m == null ? 0 : m.getObjectId();
+        return m;
+    }
+
+    /** The nearest mob, but the current one (`keep` = its object id) stays while it is within KEEP_TARGET_PX of the nearest. */
+    static Monster nearest(List<Monster> ms, Point pos, int keep) {
         Monster best = null;
+        Monster current = null;
         for (Monster m : ms) {
             if (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x)) {
                 best = m;
             }
+            if (m.getObjectId() == keep) {
+                current = m;
+            }
         }
-        return best;
+        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.abs(best.getPosition().x - pos.x) + KEEP_TARGET_PX ? current : best;
     }
 
     /** A farm spot on another platform that he can reach: he goes there before fighting anything. */
@@ -954,11 +976,15 @@ public final class Bot {
     /** Holds the keys of the hop in progress while he is in the air or on a rope; true when that took this tick. */
     private static boolean inMotion() {
         if (body == null || !body.busy()) {
+            airSwing = false;
             return false;
         }
-        if (jumpSwing != null && !body.phys.climbing() && body.phys.vspeedPxPerSec() > -200) {
-            attack(jumpSwing);
-            jumpSwing = null;
+        if (airSwing && !body.phys.climbing() && body.phys.vspeedPxPerSec() > -200) {
+            Swing sw = swing(bot.getMap(), bot.getPosition(), !body.phys.facingRight());
+            if (sw != null) {
+                attack(sw);
+                airSwing = false;
+            }
         }
         keys |= route.busy(BotNav.of(bot.getMap()), body);
         return true;

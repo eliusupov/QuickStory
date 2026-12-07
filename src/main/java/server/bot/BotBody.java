@@ -30,7 +30,8 @@ final class BotBody {
 
     final BotPhysics phys;
     private final List<int[]> frags = new ArrayList<>();
-    private long clock;
+    private long clock, sentAt;
+    int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
     private int carry, lastX, lastY, lastStance;
     private boolean backing;
 
@@ -52,7 +53,11 @@ final class BotBody {
             phys.step(BotPhysics.TICK_MS, keys);
             record();
         }
-        byte[] out = frags.isEmpty() ? null : encode(frags);
+        if (frags.isEmpty() || now - sentAt < sendGapMs) {
+            return null;
+        }
+        sentAt = now;
+        byte[] out = encode(frags);
         frags.clear();
         return out;
     }
