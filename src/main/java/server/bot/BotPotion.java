@@ -34,19 +34,27 @@ final class BotPotion {
     }
 
     /** The hardest hit one of these mobs (the ones he is fighting) can land on him after defense, from the mob's physical / magic attack. */
-    static int strongestHit(Iterable<Monster> mobs, int wdef, int mdef) {
+    static int strongestHit(Iterable<Monster> mobs, int wdef, int mdef, int standardPdd) {
         int top = 0;
         for (Monster m : mobs) {
             if (m.isAlive() && !m.getStats().isFriendly()) {
-                top = Math.max(top, Math.max(reduced(m.getPADamage(), wdef), reduced(m.getStats().getMADamage(), mdef)));
+                top = Math.max(top, Math.max(reduced(m.getPADamage(), wdef, standardPdd, false), reduced(m.getStats().getMADamage(), mdef, standardPdd, true)));
             }
         }
         return top;
     }
 
-    static int reduced(int atk, int def) {
-        return atk <= 0 ? 0 : (int) BotFight.afterDefense(atk, 0, def, 0.5);
+    /** The top roll of BotHit.Hit.damage. */
+    static int reduced(int atk, int def, int standardPdd, boolean magic) {
+        return atk <= 0 ? 0 : new BotHit.Hit(0, atk, magic, 0).damage(def, standardPdd, TOP);
     }
+
+    private static final Random TOP = new Random() {
+        @Override
+        public double nextDouble() {
+            return 1;
+        }
+    };
 
     static Cand cand(short slot, StatEffect e, int maxHp, int maxMp) {
         return new Cand(slot, Math.max(e.getHp(), (int) (e.getHpRate() * maxHp / 100)), Math.max(e.getMp(), (int) (e.getMpRate() * maxMp / 100)));

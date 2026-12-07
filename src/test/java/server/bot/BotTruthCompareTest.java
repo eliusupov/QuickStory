@@ -100,10 +100,10 @@ class BotTruthCompareTest {
             String botLine;
             try {
                 int pa = LifeFactory.getMonster(Integer.parseInt(e.getKey())).getPADamage();
-                BotHit.Hit h = new BotHit.Hit(-1, (int) (pa * 0.8f), pa, false, 0);
+                BotHit.Hit h = new BotHit.Hit(-1, pa, false, 0);
                 List<Integer> bot = new ArrayList<>();
                 for (int i = 0; i < SAMPLES; i++) {
-                    bot.add(Math.max(1, h.damage(wdef, rnd)));
+                    bot.add(h.damage(wdef, BotHit.standardPdd(100, 30), rnd));
                 }
                 botLine = stats(bot, 0);
             } catch (Throwable t) {
