@@ -19,7 +19,7 @@ import static server.bot.BotPhysics.UP;
  * command 0), Character/Char.h (state -> stance byte, +1 facing left), Gameplay/Stage.cpp (check_portals, intra-map respawn).
  * Fragments follow the owner's recorded v84 packets (logs/client-truth.log): the x/y "last" shorts carry the speed in px/s, a
  * fragment's duration is the time since the previous one, a fragment is cut when the stance or foothold changes or the velocity
- * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a down-jump with a
+ * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a knockback with a type 2 one after the state he was in, a down-jump with a
  * type 14 then type 15 fragments (they carry the foothold left), and a stand is the alert stance for 5 s after a swing.
  * Packets go out every 510 ms (17 x 30 ms of key samples in the client's own).
  */
@@ -134,6 +134,20 @@ final class BotBody {
         sync(s, fh, vx, vy);
     }
 
+    /** SetDamaged's knockback as the client sends it: the state he was in (type 0, duration since the last fragment), then a type 2 fragment (v84 0x53b018) with the velocity after the impulse. */
+    boolean knocked(double vxPxS, double vyPxS) {
+        int x = phys.xi(), y = phys.yi(), s0 = stance(), fh0 = fhField(), vx0 = (int) phys.hspeedPxPerSec(), vy0 = (int) phys.vspeedPxPerSec();
+        long since = tickMs - emitMs;
+        if (!phys.knockback(vxPxS, vyPxS)) {
+            return false;
+        }
+        int s = stance(), vx = (int) Math.round(phys.hspeedPxPerSec()), vy = (int) Math.round(phys.vspeedPxPerSec());
+        frags.add(new int[]{0, x, y, vx0, vy0, fh0, s0, (int) Math.min(since, Short.MAX_VALUE), 0});
+        frags.add(new int[]{2, vx, vy, 0, 0, 0, s, 0, 0});
+        sync(s, 0, vx, vy);
+        return true;
+    }
+
     private void sync(int s, int fh, int vx, int vy) {
         lastStance = s;
         lastFh = fh;
@@ -147,14 +161,14 @@ final class BotBody {
         return phys.climbing() ? -phys.ladderSn() : phys.onGround() ? phys.foothold() : 0;
     }
 
-    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 relative (vx, vy, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
+    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 / 2 relative (vx, vy, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
     static byte[] encode(List<int[]> frags) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(frags.size());
         for (int[] f : frags) {
             o.writeByte(f[0]);
             switch (f[0]) {
-                case 1 -> {
+                case 1, 2 -> {
                     o.writeShort(f[1]);
                     o.writeShort(f[2]);
                 }

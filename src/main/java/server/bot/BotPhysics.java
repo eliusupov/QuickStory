@@ -293,22 +293,20 @@ final class BotPhysics {
         this.immobile = immobile;
     }
 
-    /** Client Player::damage knockback; a bot on a ladder is not moved. */
-    void knockback(boolean fromLeft) {
-        if (ladder < 0) {
-            hspeed = fromLeft ? -1.5 : 1.5;
-            vforce -= 3.5;
-            hurt = true;
+    /** CVecCtrl::ApplyImpact (v84 0x9f9527): the impulse in px/s adds to the velocity and he leaves the foothold. False, nothing moved, on a rope or ladder. */
+    boolean knockback(double vxPxS, double vyPxS) {
+        if (fixated || vxPxS == 0 && vyPxS == 0) {
+            return false;
         }
-    }
-
-    /** Knockback at a velocity in px/s (hazards); same mechanism as above. */
-    void knockback(double vxPxS, double vyPxS) {
-        if (ladder < 0) {
-            hspeed = vxPxS * DT;
-            vforce += vyPxS * DT;
-            hurt = true;
+        hspeed += vxPxS * DT;
+        vspeed += vyPxS * DT;
+        if (onGround) {
+            y = Math.nextDown(y);
+            onGround = false;
         }
+        hurt = true;
+        setState(FALL);
+        return true;
     }
 
     /** Ms spent at terminal fall speed before the last landing on a foothold (0 if none); cleared by the call. */

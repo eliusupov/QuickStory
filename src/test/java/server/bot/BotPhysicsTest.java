@@ -187,7 +187,7 @@ class BotPhysicsTest {
         run(b, 500, RIGHT | JUMP);
         assertEquals(0.0, b.x());
         b.setImmobile(false);
-        b.knockback(true);
+        b.knockback(-270, -270);
         b.step(TICK_MS, 0);
         assertTrue(b.hurt() && b.x() < 0 && b.y() < 0);
         run(b, 1000, 0);

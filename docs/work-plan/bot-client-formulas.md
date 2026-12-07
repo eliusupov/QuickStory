@@ -188,6 +188,15 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
 - Walk (ground): chase the bot when on his platform (flyers always), stop on body overlap or attack in range, wander otherwise (sim-only 1.5-4.5 s walk / 1-3 s stand).
 - Not found: when a controller client stops, turns or idles (the stand/move chooser around 0x67dbf6..0x67e696 was only partly read: it runs in states `[mob+0x130]` 3/4 and calls `0x6818c3(-1, ...)` for idle), the `firstAttack` aggro trigger beyond "mob attacks the local user in range" (0x684691..0x6849e9, 0x6871ad), the path-elapsed term at 0x6820b6 (taken as 0), the 8-byte relative fragment in hit reports, the stance byte for moving (action 3 inferred; stand = 2 from Cosmic's 4/5). client-truth.log holds no real mob attack or skill MOVE_LIFE (only 267 move/idle reports in 32803), so the attack/skill report bytes are from the client code and MoveLifeHandler, not from a recorded packet.
 
+### I. Being hit: knockback (DIS + client-truth.log, v84 image; all VAs base 0x400000)
+
+- `CUserLocal::SetDamaged` 0x99634d -> `CVecCtrl::SetImpact` 0x7cbe09 (only when vx or vy is non-zero) -> `ApplyImpact` 0x9f9527 adds the impulse to the current velocity, leaves the foothold or ladder, sends a type 2 fragment (0x53b018 with 2). Only when damage > 0.
+- Impulse: vx = +-270, vy = -270 px/s (200 with Power Guard, 0x996b49). Recorded: walking +76 -> (2, -194, -270); falling vy 670 -> (2, -163, 400); standing -> (2, -270, -270). Fragment `02 vx vy stance dur`, stance 6/7 (fall, facing kept), preceded by a type 0 fragment of the state he was in.
+- Side byte of TAKE_DAMAGE: `nDir < 0 ? 1 : 0`, 1 = knocked left. Mob attack (callers 0x67d005..0x67d3e6): nDir = -1 when mob flag [mob+0x18] is set (faces left), else +1. Mob touch (0x98311f): nDir = relative displacement of mob and player this frame; the bot uses the mob's side (mob on his right -> left).
+- Power Stance (0x996d2f): `rand % 100 < STANCE%` (cap 100) -> impulse 0, damage still taken (the flag [[0x4386b9]+0x158] bit 1 bypasses it).
+- Ladder / rope: `ApplyImpact` would detach him, and the touch caller sets nDir = 0x7fffffff (impulse 0) when he is on a ladder and moved up this frame (0x9830ba..0x9830eb). Not decoded: his not moving or moving down. The bot takes no knockback at all on a rope, the owner's rule (no recorded rope hit exists).
+- Invincibility after a hit with damage: 1500 ms (push 0x5dc at 0x9973a4).
+
 ### What differs from v95 (summary)
 - Mob damage: v95 `rand[0.85,1]*PAD`, sqrt defense with level gap; v84 `rand[0.8,0.85]*PAD*PAD/100` minus table-driven linear defense, level gap only below the StandardPDD value.
 - Mob hit: v95 sqrt(EVA)/sqrt(ACC), 5 per level; v84 `100*A/(4.5*ACC)` clamped 2..80, A reduced by gap/2.
