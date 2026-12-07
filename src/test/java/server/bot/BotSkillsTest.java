@@ -94,12 +94,12 @@ class BotSkillsTest {
     }
 
     @Test
-    void powerStrikeForOneMobSlashBlastForSeveralBasicForAWeakOne() {
+    void powerStrikeForOneMobSlashBlastForSeveralSkillEvenForAWeakOne() {
         Character chr = basher(1000, 164);
         assertEquals(POWER_STRIKE, swing(chr, 1, 5000).skill(), "one mob: Power Strike");
         assertEquals(SLASH_BLAST, swing(chr, 4, 5000).skill(), "four mobs in the box: Slash Blast");
         assertEquals(4, swing(chr, 4, 5000).mobs().size());
-        assertEquals(0, swing(chr, 1, 20).skill(), "a mob a basic hit kills: nothing to gain from a skill");
+        assertTrue(swing(chr, 1, 20).skill() != 0, "owner rule: a payable skill over the basic attack, even on a weak mob");
         assertNull(swing(chr, 0, 5000));
     }
 
