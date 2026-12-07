@@ -42,8 +42,8 @@ class BotHitTest {
     @Test
     void touchKnockbackSide() {
         BotHit.Hit h = touch(100100, true, 12, 490, 100);
-        assertEquals(0, h.direction());
-        assertEquals(1, touch(100100, true, 12, 510, 100).direction());
+        assertEquals(1, h.direction(), "mob on his right: knocked left, byte 1");
+        assertEquals(0, touch(100100, true, 12, 510, 100).direction());
         assertEquals(-1, h.attack());
         assertEquals(12, h.pad());
     }
@@ -105,6 +105,8 @@ class BotHitTest {
         assertNotNull(h);
         assertEquals(0, h.attack());
         assertEquals(100, h.pad());
+        assertEquals(1, h.direction(), "a mob facing left knocks him left");
+        assertEquals(0, atk(2230108, false, 0, 395).direction());
         assertNull(atk(2230108, true, 0, 800));
         assertNull(atk(2230108, true, 5, 420));
         assertNotNull(atk(2230108, true, 0, 605));

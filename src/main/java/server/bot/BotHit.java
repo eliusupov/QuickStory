@@ -34,7 +34,7 @@ final class BotHit {
     record Body(int level, int job, int str, int dex, int intel, int luk) {
     }
 
-    /** attack is the 0-based damagefrom index (-1 = body touch); pad is the mob's PAD (MAD when magic); direction is the packet byte (0 = mob on the right of the bot). */
+    /** attack is the 0-based damagefrom index (-1 = body touch); pad is the mob's PAD (MAD when magic); direction is the packet byte (1 = knocked left, i.e. the mob is on his right or faces left). */
     record Hit(int attack, int pad, boolean magic, int direction) {
         /**
          * v84 client, bot-client-formulas.md A (CalcDamage mob_phys 0x7b79f6, magic 0x7b7db5). Physical: base = rand(0.8 P, 0.85 P) x P / 100, P = PAD capped 1999;
@@ -89,7 +89,7 @@ final class BotHit {
         if (!i.body || pa <= 0 || !overlaps(box(i, mob, left, i.bounds), botX, botY)) {
             return null;
         }
-        return new Hit(-1, pa, false, dir(mob, botX));
+        return new Hit(-1, pa, false, mob.x > botX ? 1 : 0);
     }
 
     /** The mob's attack (0-based index) is going off: the hit if the bot is inside its range, or null. */
@@ -112,7 +112,7 @@ final class BotHit {
         if (dmg <= 0 || !overlaps(box(i, mob, left, a.range), botX, botY)) {
             return null;
         }
-        return new Hit(attack, dmg, a.magic, dir(mob, botX));
+        return new Hit(attack, dmg, a.magic, left ? 1 : 0);
     }
 
     static int attackCount(int mobId) {
@@ -179,10 +179,6 @@ final class BotHit {
         TreeMap<Integer, Integer> m = t.get(job / 100 % 10);
         Map.Entry<Integer, Integer> e = m == null ? null : m.floorEntry(Math.min(200, level));
         return e == null ? 0 : e.getValue();
-    }
-
-    private static int dir(Point mob, int botX) {
-        return mob.x > botX ? 0 : 1;
     }
 
     /** Mob.wz art faces left; facing right mirrors x around the mob. */

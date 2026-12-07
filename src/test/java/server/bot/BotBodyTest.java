@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
@@ -185,5 +186,54 @@ class BotBodyTest {
         assertTrue(onRope != null, "a rope fragment was sent");
         assertEquals(-2, onRope.getFh(), "second ladderRope entry: client sends -dwSN, not a foothold id");
         assertTrue(onRope.getNewstate() == 16 || onRope.getNewstate() == 17);
+    }
+
+    /** logs/client-truth.log: `02 3EFF F2FE 06 0000` is the type 2 fragment of a hit taken walking right (vx 76 + -270, vy -270 on a slope). */
+    @Test
+    void knockbackFragmentBytesEqualTheOwnersRecordedOne() {
+        assertEquals("023EFFF2FE060000", hex(BotBody.encode(List.of(new int[]{2, -194, -270, 0, 0, 0, 6, 0, 0}))).substring(2));
+    }
+
+    @Test
+    void aHitStandingSendsTheStateThenTheImpulseAndLandsBack() throws Exception {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        assertTrue(b.knocked(-270, -270));
+        List<LifeMovementFragment> f = new Parse().parse(b.advance(t, 0));
+        assertEquals(2, f.size());
+        assertTrue(f.get(0) instanceof AbsoluteLifeMovement && f.get(1) instanceof RelativeLifeMovement);
+        assertEquals(4, ((AbsoluteLifeMovement) f.get(0)).getNewstate(), "the state he was in");
+        RelativeLifeMovement k = (RelativeLifeMovement) f.get(1);
+        assertEquals(2, k.getType());
+        assertEquals(new Point(-270, -270), k.getPosition());
+        assertEquals(6, k.getNewstate(), "fall stance, facing kept");
+        hold(b, 3000, 0);
+        assertTrue(b.phys.onGround() && b.phys.xi() < -60 && b.phys.xi() > -150, "x " + b.phys.xi());
+    }
+
+    @Test
+    void theImpulseAddsToTheVelocityHeAlreadyHas() {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}, {2, -1000, 2000, 1000, 2000, 0, 0}}, NO_LADDERS, 0, -400);
+        hold(b, 400, 0);
+        double vy = b.phys.vspeedPxPerSec();
+        assertTrue(vy > 400);
+        assertTrue(b.knocked(270, -270));
+        assertEquals(vy - 270, b.phys.vspeedPxPerSec(), 1e-6);
+        assertEquals(270, b.phys.hspeedPxPerSec(), 1e-6);
+    }
+
+    @Test
+    void aHitOnARopeDoesNotKnockHimOff() {
+        int[][] fhs = {{1, -400, 0, 400, 0, 0, 0}, {2, -400, -120, 400, -120, 0, 0}};
+        BotBody b = body(fhs, new int[][]{{50, -118, -30, 0}}, 50, 0);
+        BotNav.Edge up = new BotNav.Edge(1, 2, BotNav.Kind.ROPE, 50, 50, -120);
+        for (int i = 0; i < 40 && !b.phys.climbing(); i++) {
+            hold(b, 50, b.keys(up, null));
+        }
+        assertTrue(b.phys.climbing());
+        int x = b.phys.xi();
+        assertFalse(b.knocked(-270, -270));
+        hold(b, 200, 0);
+        assertTrue(b.phys.climbing() && b.phys.xi() == x);
+        assertNull(b.advance(t + 50, 0), "no type 2 fragment either");
     }
 }

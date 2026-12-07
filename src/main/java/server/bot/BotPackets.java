@@ -128,16 +128,16 @@ final class BotPackets {
     }
 
     /** Mob contact: damage-from -1. */
-    static OutPacket touch(int damage, int mobId, int oid, boolean fromLeft) {
-        return hurt(-1, damage, mobId, oid, fromLeft);
+    static OutPacket touch(int damage, int mobId, int oid, boolean knockedLeft) {
+        return hurt(-1, damage, mobId, oid, knockedLeft);
     }
 
     /** A mob's attack: `attackIndex` is its Mob.wz attack(N+1), so 0 is attack1. */
-    static OutPacket mobAttack(int attackIndex, int damage, int mobId, int oid, boolean fromLeft) {
-        return hurt(attackIndex, damage, mobId, oid, fromLeft);
+    static OutPacket mobAttack(int attackIndex, int damage, int mobId, int oid, boolean knockedLeft) {
+        return hurt(attackIndex, damage, mobId, oid, knockedLeft);
     }
 
-    private static OutPacket hurt(int from, int damage, int mobId, int oid, boolean fromLeft) {
+    private static OutPacket hurt(int from, int damage, int mobId, int oid, boolean knockedLeft) {
         OutPacket o = new ByteBufOutPacket();
         o.writeInt(0); // tick
         o.writeByte(from);
@@ -145,7 +145,7 @@ final class BotPackets {
         o.writeInt(damage);
         o.writeInt(mobId);
         o.writeInt(oid);
-        o.writeByte(fromLeft ? 1 : 0);
+        o.writeByte(knockedLeft ? 1 : 0);
         return o;
     }
 }

@@ -72,7 +72,7 @@ public final class Bot {
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
-    private static final int INVINCIBLE_MS = 2000; // the client ignores every hit for 2 s after one lands
+    private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
@@ -425,7 +425,7 @@ public final class Bot {
         }
         HURT.handlePacket(in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), bot.getClient());
         invincibleUntil = now + BotHazard.INVINCIBLE_MS;
-        body.phys.knockback(h.vx(), h.vy());
+        body.knocked(h.vx(), h.vy());
     }
 
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
@@ -941,17 +941,24 @@ public final class Bot {
         int job = bot.getJob().getId();
         boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), rng());
         int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), by.getLevel(), body(), rng());
-        boolean mobOnLeft = hit.direction() == 1;
-        OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
-                : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
+        boolean knockedLeft = hit.direction() == 1;
+        OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
+                : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
         HURT.handlePacket(in(p), bot.getClient());
         if (miss) {
             return;
         }
         invincibleUntil = now + INVINCIBLE_MS;
-        if (body != null) {
-            body.phys.knockback(hit.direction() == 0);
+        if (body != null && !standsFirm()) {
+            int v = bot.getBuffedValue(BuffStat.POWERGUARD) != null ? 200 : 270;
+            body.knocked(knockedLeft ? -v : v, -v);
         }
+    }
+
+    /** Power Stance: SetDamaged 0x996d2f rolls rand % 100 against the stance percent; below it he takes the damage without the knockback. */
+    private static boolean standsFirm() {
+        Integer stance = bot.getBuffedValue(BuffStat.STANCE);
+        return stance != null && rng().nextInt(100) < Math.min(100, stance);
     }
 
     private static BotHit.Body body() {

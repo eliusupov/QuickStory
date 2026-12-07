@@ -124,6 +124,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction; `BotMobs.hit` knocks a mob back when he already drives it (the hit that gives him the lead moves nothing, like the real client) | done for melee (the bot has no ranged/magic attack) |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
 | alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | alert 8/9 for 5 s after a swing (client-truth.log: 8->4 about 5 s after the last attack), row 7 below |
+| getting hit | SetDamaged: impulse +-270 / -270 px/s added to the velocity (200 Power Guard, none with a Power Stance roll or on a rope), type 0 + type 2 fragment, 1500 ms invincibility, side byte 1 = knocked left (bot-client-formulas.md I) | `Bot.touch` -> `BotBody.knocked` -> `BotPhysics.knockback` | done; touch side is the mob's side, not its frame displacement; rope standing-still / moving-down case undecoded |
 | debuffs | server applies | `BotGate`, darkness in `Bot.lineChance` | done |
 | mob skill hits | `MoveLifeHandler` -> `Monster` skill use applies debuffs and damage server-side to everyone in range, bot included | reaches him; attack hits via `onMobAttack` | done |
 

@@ -128,7 +128,7 @@ class BotFallThroughTest {
                             ms = 60;
                         }
                         case 3 -> {
-                            body.phys.knockback(rnd.nextBoolean());
+                            body.phys.knockback(rnd.nextBoolean() ? -270 : 270, -270);
                             keys = rnd.nextBoolean() ? side : 0;
                         }
                         case 4 -> {
