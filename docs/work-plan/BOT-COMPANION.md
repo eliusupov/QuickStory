@@ -158,7 +158,7 @@ client is the reference:
 
 `BotEval` (tag `eval`, excluded by default) runs scripted-owner scenarios on real maps (farm idle x5, owner fights / walks / warps, low potions, hard hits) and, with LM Studio up, ~120 owner phrases through the real `BotBrain` path (`BotEvalInstructions`). Scorecard: console + `target/bot-eval.md`. Thresholds and their reasons: `THRESHOLDS` at the top of `BotEval`. `BotLogCheck` (`-Dtest=BotLogCheck`, optional `-Dbot.log=path`) flags stuck, facing/target flip-flops, idle gaps and banned chat words in a live `logs/cosmic-log.log`.
 
-Agents iterate on BotEval / BotLogCheck failures (fix, rerun) before any owner playtest. It runs in real time (the bot reads the wall clock); a virtual clock will make it ~10x faster.
+Agents iterate on BotEval / BotLogCheck failures (fix, rerun) before any owner playtest. Runs on the BotClock virtual clock (~1 min wall, scenarios + 122 phrases). Run: `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=eval`.
 
 ## Status / next
 
