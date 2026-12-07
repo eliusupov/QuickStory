@@ -118,7 +118,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | ITEM_MOVE / equip | wearing better gear, selling junk | none | missing: needs a gear-compare rule from item requirements |
 | CANCEL_BUFF | cancelling a buff | none | n/a for Fighter |
 | FACE_EXPRESSION | emotes | none | missing, cosmetic |
-| MOVE_LIFE / AUTO_AGGRO | client runs mob AI | `BotMobs`: a mob the bot leads aggro on has no player controller (`Monster.botDriven`) and the server walks it and broadcasts MOVE_MONSTER like a controller; control goes back to a real player when he dies, leaves, despawns or loses the lead | done; mob skills not cast, mob AI timing assumed (bot-client-formulas.md H) |
+| MOVE_LIFE / AUTO_AGGRO | client runs mob AI | `BotMobs`: a mob the bot leads aggro on has no player controller (`Monster.botDriven`) and the server walks it and broadcasts MOVE_MONSTER like a controller; control goes back to a real player when he dies, leaves, despawns or loses the lead | done; skills cast, attack choice per the client, idle/turn timing and fly path not decoded (bot-client-formulas.md H) |
 | per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction; `BotMobs.hit` knocks a mob back when he already drives it (the hit that gives him the lead moves nothing, like the real client) | done for melee (the bot has no ranged/magic attack) |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
 | alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
@@ -155,6 +155,7 @@ client is the reference:
 | 4 | bot->mob hit chance, accuracy per class | v84 client image (D, C), `BotFight.hitChance` / `baseAccuracy` | done |
 | 5 | natural regen only while standing still | v84 client image (E), `Bot.regen` | done |
 | 6 | mobs the bot hits are not knocked back and chase the owner | owner report; v84 image G (only the attacker's client knocks back, and it must control the mob), `BotMobs`, `BotMobsTest` | done |
+| 7 | knockback gate/kind, mob AI choice, mob skills, flyers, walk speed, bosses | v84 image G, H (`pushed` 0x687769, kind 0x98b520, chooser 0x680655, skill run 0x684b6f, speed 0x67a1dd); `BotMobs`, `BotMobsTest` | done; stand/turn/idle timing and the fly path planner not decoded (H) |
 
 ## Self-test loop (no owner playtest before this is green)
 

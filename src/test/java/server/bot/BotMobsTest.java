@@ -8,6 +8,8 @@ import server.life.Monster;
 
 import java.awt.Point;
 import java.util.List;
+import java.util.Random;
+import server.life.LifeFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,7 +55,7 @@ class BotMobsTest {
             BotMobs.tick(s.bot, BotClock.now());
             int x0 = m.getPosition().x;
             int anim = m.getStats().getAnimationTime("hit1");
-            BotMobs.hit(m, 6, s.bot.getPosition().x, BotClock.now());
+            BotMobs.hit(m, 6, s.bot.getPosition().x, 1000, 1, BotClock.now());
             int steps = 0;
             double v = BotMobs.KB_VX;
             double expect = 0;
@@ -85,7 +87,7 @@ class BotMobsTest {
             Monster m = s.mob(PIG, 40, 215);
             m.aggroSwitchController(owner, false);
             Point at = new Point(m.getPosition());
-            BotMobs.hit(m, 6, 0, BotClock.now());
+            BotMobs.hit(m, 6, 0, 1000, 1, BotClock.now());
             ticks(s, 40);
             assertSame(owner, m.getController());
             assertFalse(m.isBotDriven());
@@ -108,6 +110,133 @@ class BotMobsTest {
             assertFalse(m.isBotDriven());
             assertFalse(BotMobs.drives(m));
             assertSame(owner, m.getController());
+        }
+    }
+
+    private static Monster led(BotSim s, int id, int x, int y) throws Exception {
+        Character owner = s.player(2, new Point(150, 215));
+        Monster m = s.mob(id, x, y);
+        m.aggroSwitchController(owner, false);
+        m.aggroMonsterDamage(s.bot, 10);
+        assertTrue(BotMobs.drives(m));
+        BotMobs.tick(s.bot, BotClock.now());
+        return m;
+    }
+
+    @Test
+    void mobKnockedBackOnlyByAHitAtOrAboveItsPushedValue() throws Exception { // Mob.wz info/pushed, 0x687769
+        int mob = 2100105;
+        int pushed = BotMobs.info(mob, "pushed", 0);
+        assertEquals(250, pushed);
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Monster m = led(s, mob, 40, 215);
+            BotMobs.hit(m, 6, s.bot.getPosition().x, pushed - 1, 1, BotClock.now());
+            assertEquals(0, BotMobs.drive(m).kbMs);
+            assertEquals(0, BotMobs.drive(m).hitUntil);
+            BotMobs.hit(m, 6, s.bot.getPosition().x, pushed, 1, BotClock.now());
+            assertTrue(BotMobs.drive(m).kbMs > 0);
+        }
+    }
+
+    @Test
+    void bossTheBotLeadsIsServerDrivenAndFollowsTheSamePushedRule() throws Exception {
+        int boss = 3300008;
+        Monster probe = LifeFactory.getMonster(boss);
+        assertTrue(probe.isBoss());
+        int pushed = BotMobs.info(boss, "pushed", 0);
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Monster m = led(s, boss, 40, 215);
+            assertTrue(m.isBotDriven());
+            BotMobs.hit(m, 6, s.bot.getPosition().x, pushed - 1, 1, BotClock.now());
+            assertEquals(0, BotMobs.drive(m).kbMs);
+        }
+    }
+
+    @Test
+    void knockbackKindFollowsTheAttackerAndTwoThrowsHarder() throws Exception { // 0x98b520..0x98bd8d, 0x681c61
+        Random never = new Random() {
+            @Override
+            public int nextInt(int n) {
+                return n - 1;
+            }
+        };
+        Random always = new Random() {
+            @Override
+            public int nextInt(int n) {
+                return 0;
+            }
+        };
+        assertEquals(1, BotMobs.kind(1001004, 1302000, always));
+        assertEquals(2, BotMobs.kind(3101003, 0, never));
+        assertEquals(2, BotMobs.kind(3201003, 0, never));
+        assertEquals(2, BotMobs.kind(0, 1452000, always)); // bow, knockback 36 %
+        assertEquals(1, BotMobs.kind(0, 1452000, never));
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Monster m = led(s, PIG, 40, 215);
+            BotMobs.hit(m, 6, s.bot.getPosition().x, 1000, 2, BotClock.now());
+            assertEquals(BotMobs.KB2_VX, BotMobs.drive(m).kbV);
+            assertEquals(BotMobs.KB2_PARAM, BotMobs.drive(m).kbParam);
+        }
+    }
+
+    @Test
+    void walkSpeedIsTheClientPercentClampedAndFlyersUseFlySpeed() {
+        double unit = 0.001 * BotMobs.FORCE_TO_PX_S;
+        assertEquals(100 * unit, BotMobs.walkPxS(LifeFactory.getMonster(PIG)), 1e-9);
+        assertEquals(140 * unit, BotMobs.walkPxS(LifeFactory.getMonster(8120105)), 1e-9); // speed 400
+        assertEquals(20 * unit, BotMobs.walkPxS(LifeFactory.getMonster(9300367)), 1e-9); // speed -80
+        Monster bat = LifeFactory.getMonster(2300100); // flySpeed 5, no speed
+        assertTrue(BotMobs.flies(bat));
+        assertEquals(105 * unit, BotMobs.walkPxS(bat), 1e-9);
+    }
+
+    @Test
+    void flyerClosesInOnTheBotInBothAxesAtItsFlySpeed() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Character owner = s.player(2, new Point(150, 215));
+            Monster m = s.mob(2300100, 300, 215);
+            s.map.moveMonster(m, new Point(300, 60));
+            m.aggroSwitchController(owner, false);
+            m.aggroMonsterDamage(s.bot, 10);
+            assertTrue(BotMobs.drives(m));
+            BotMobs.tick(s.bot, BotClock.now());
+            Point from = new Point(m.getPosition());
+            ticks(s, 20);
+            Point to = m.getPosition();
+            double flown = from.distance(to);
+            assertEquals(20 * BotMobs.STEP_MS / 1000.0 * BotMobs.walkPxS(m), flown, 2.0);
+            assertTrue(to.x < from.x && to.y > from.y, "toward the bot, down and left: " + from + " -> " + to);
+        }
+    }
+
+    @Test
+    void mobPicksRandomlyAmongTheAttacksThatReachTheBot() throws Exception { // 0x680655: every candidate in range, rand() % count
+        boolean[] seen = new boolean[2];
+        for (int n = 0; n < 24 && !(seen[0] && seen[1]); n++) {
+            try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+                Monster m = led(s, 3400003, 40, 215);
+                ticks(s, 2);
+                int action = m.getStance() >> 1;
+                assertTrue(action == BotMobs.ATTACK1 || action == BotMobs.ATTACK1 + 1, "attack, got action " + action);
+                seen[action - BotMobs.ATTACK1] = true;
+            }
+        }
+        assertTrue(seen[0] && seen[1]);
+    }
+
+    @Test
+    void mobSkillGoesOffAsAReportAnswerAndNotAtOnce() throws Exception { // 0x684b6f: action = WZ action + 0x15
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(900, 215))) {
+            Monster m = led(s, 4240000, 800, 215);
+            m.addHp(-5_000_000 - m.getMaxHp() / 2); // BotSim pads mob HP; the summon (hp 75) is for a mob under 75 %
+            int cast = -1;
+            for (int i = 0; i < 90 * 1000 / BotMobs.STEP_MS && cast < 0; i++) {
+                ticks(s, 1);
+                if (m.getStance() >> 1 == 1 + BotMobs.SKILL_ACTION) {
+                    cast = i;
+                }
+            }
+            assertTrue(cast >= BotMobs.REPORT_MS / BotMobs.STEP_MS - 2, "the skill comes with a report's answer, not at once: step " + cast);
         }
     }
 }

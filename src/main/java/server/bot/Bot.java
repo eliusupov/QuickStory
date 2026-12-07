@@ -882,7 +882,8 @@ public final class Bot {
         for (BotPackets.Hit h : hits) {
             Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
             if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
-                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, now);
+                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(),
+                        BotMobs.kind(sw.skill(), wid, rng()), now);
             }
         }
         swingUntil = now + mv.totalMs();

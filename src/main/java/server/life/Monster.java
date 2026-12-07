@@ -2002,7 +2002,7 @@ public class Monster extends AbstractLoadedLife {
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
         if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
             // a bot has no client: while it leads the aggro the server plays the controller (BotMobs)
-            if (botDriven || isBoss() || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
+            if (botDriven || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
                 return;
             }
             try {
