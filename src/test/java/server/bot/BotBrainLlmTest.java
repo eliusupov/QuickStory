@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Live LM Studio check: natural owner phrasings -> the right action, no invented actions or facts. Skipped when LM Studio is down. */
 class BotBrainLlmTest {
     private static final int RUNS = 2;
-    private static final String WORLD = "FACTS (the only true things about you): level 35 FIGHTER. Map Ant Tunnel 2. HP 812/1100, MP 140/200, potions HP x62 MP x31, a refill run would buy a stack or more: yes."
+    private static final String WORLD = "FACTS (the only true things about you): level 35 FIGHTER. Map Ant Tunnel 2. HP 812/1100, MP 140/200, potions HP x62 MP x31, restock needed (under a full stack): yes."
             + " Doing: following the owner and fighting what is near.\n"
             + "Owner is 240px right, 0px below you.\n"
             + "Platforms:\nP1: you are here, 2 mobs\nP2: above-left, 120px up, 7 mobs, owner is here\nP3: below, 150px down, 1 mobs\nP4: right, 0 mobs\n";

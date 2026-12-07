@@ -255,7 +255,7 @@ public final class BotBrain {
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
                 + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
                 + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
-                + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if a refill would buy a stack or more), remember (arg = lesson to save), say (just chat).\n"
+                + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
                 + "Rules: any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map only when the owner gives the map number, never guess one for a place name (say you need the number). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
@@ -268,7 +268,7 @@ public final class BotBrain {
                 + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
-                + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if the refill flag is yes, else say you are stocked>\"}\n"
+                + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if restock needed is yes, else say you are stocked>\"}\n"
                 + "owner: use <a skill name> -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<I pick my own skills while fighting, I will not cast it on command; no skill numbers>\"}\n"
                 + "owner: brb -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<ok, keep going>\"}\n"
                 + "owner: where r u -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<the real map from FACTS>\"}\n"
@@ -301,7 +301,7 @@ public final class BotBrain {
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
-                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", a refill run would buy a stack or more: " + (BotShop.worth(bot) ? "yes" : "no") + ". Doing: "
+                + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Doing: "
                 + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
         if (!together) {
             b.append("Owner is on another map.\n");

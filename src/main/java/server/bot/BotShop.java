@@ -121,18 +121,18 @@ final class BotShop {
         return phase != 0;
     }
 
-    /** The owner asked about restocking: the normal run starts on the next tick when a full refill would buy something meaningful. True when he is on it (or already was). */
+    /** The owner asked about restocking: the normal run starts on the next tick when he holds less than a full stack of a potion kind. True when he is on it (or already was). */
     static boolean restock(Character bot) {
         asked = phase == 0 && worth(bot);
         return asked || phase != 0;
     }
 
-    /** One stack-worth or more of either potion kind. */
-    static boolean worth(int hpQty, int hpStack, int mpQty, int mpStack) {
-        return hpQty >= hpStack || mpQty >= mpStack;
+    /** Holding less than one full stack of either potion kind (a stack of 0: he does not use that kind). */
+    static boolean worth(int heldHp, int hpStack, int heldMp, int mpStack) {
+        return heldHp < hpStack || heldMp < mpStack;
     }
 
-    /** What the run's own buy computation would buy right now, judged against one stack per kind. */
+    /** True when he holds less than a full stack of his best shop HP potion, or of his best shop MP potion. */
     static boolean worth(Character bot) {
         Shop s = townShop(bot);
         if (s == null) {
@@ -140,11 +140,10 @@ final class BotShop {
         }
         Option hp = best(bot, s, Kind.HP);
         Option mp = best(bot, s, Kind.MP);
-        long mesos = bot.getMeso();
-        long hpMesos = (long) (mesos * hpShare(hpDrunk, mpDrunk, hp != null, mp != null));
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
-        return worth(hp == null ? 0 : quantity(hp, hpMesos, capacity(bot, hp.itemId())), hp == null ? 1 : ii.getSlotMax(bot.getClient(), hp.itemId()),
-                mp == null ? 0 : quantity(mp, mesos - hpMesos, capacity(bot, mp.itemId())), mp == null ? 1 : ii.getSlotMax(bot.getClient(), mp.itemId()));
+        List<Use> uses = uses(bot);
+        return worth(count(uses, Kind.HP), hp == null ? 0 : ii.getSlotMax(bot.getClient(), hp.itemId()),
+                count(uses, Kind.MP), mp == null ? 0 : ii.getSlotMax(bot.getClient(), mp.itemId()));
     }
 
     /** The bot reached the spot: stand there a few seconds as if shopping. */

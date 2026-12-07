@@ -65,10 +65,11 @@ class BotShopTest {
     }
 
     @Test
-    void refillIsWorthItFromOneStackUp() {
-        assertFalse(BotShop.worth(0, 100, 99, 100));
-        assertTrue(BotShop.worth(100, 100, 0, 100));
-        assertTrue(BotShop.worth(0, 100, 250, 100));
+    void restockOnlyBelowAFullStackHeld() {
+        assertFalse(BotShop.worth(100, 100, 100, 100)); // full stacks: stocked, however rich
+        assertFalse(BotShop.worth(250, 100, 0, 0)); // no MP potion in the shop
+        assertTrue(BotShop.worth(99, 100, 100, 100));
+        assertTrue(BotShop.worth(100, 100, 5, 100));
     }
 
     @Test
