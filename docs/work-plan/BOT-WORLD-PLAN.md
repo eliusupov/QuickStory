@@ -36,6 +36,14 @@ minimum work and tests; no scale hardening).
 - Buddy requests: accepted. Guilds: undecided.
 - No quests. Party quests and instanced bosses later.
 - A bot answers about itself in chat when asked (level, mesos, what it is doing).
+- Scrolling: one simple rule for all, risk by bot type. Damage slots first (weapon, gloves), best scroll it can afford; white scroll only on an item already scrolled well. Chaos scrolls drop freely: a bot uses the ones it has when it judges it worth it, may dump all of them into one weapon or glove, and an unscrolled item may take chaos. Order matters: chaos only moves stats the item already has, so an item with no attack gets an attack scroll first and chaos after (check the server's chaos rule in `ItemInformationProvider.scrollEquipWithId`).
+- Inventory: on town visits sell non-valuables to an NPC, keep valuables in the inventory. No storage use.
+- Consumables: HP/MP as now; cures when poisoned/sealed/cursed; attack/accuracy/speed potions and pills when the math says they pay off; percentage potions and elixirs when the pool is big enough to make them the better buy.
+- Party: play their role (party buffs are map-wide on this server, so buff sharing needs nothing extra; buffs on request). Each bot picks a spot and fights there, not roaming the whole map; it rotates spots now and then when the map has room (e.g. the player and one bot), and does not rotate when a full party fills the map.
+- Town life: look alive: stand and walk near shops and hangouts, sit on chairs, face emotes, hop around, AFK spells, different spots per bot.
+- Trade: full negotiation: counter-offers, bundles, item-for-item swaps, memory of past deals, better prices for regulars; limits still fixed in code.
+- Free Market shop: opened sometimes, when a bot has enough spare valuables; it sits there instead of training, then closes and plays on.
+- Gifts: fair friend: accepts items and mesos, gives small things when asked nicely (more to buddies and party members), never valuables for free.
 - First target: 5 bots (a full party), all classes feeling right; world population later.
 - Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
 - Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
