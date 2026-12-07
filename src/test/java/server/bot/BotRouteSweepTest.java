@@ -21,7 +21,7 @@ class BotRouteSweepTest {
             101020000, 101030000, 101030100, 101040000, 102000000, 102010000, 102020000, 102030000, 102040000, 103000000, 103010000,
             103020000, 103030000, 103000101, 103000102, 105040300, 105040301, 105040302, 105040304, 105070001};
     private static final int PAIRS = 30;
-    private static final int MAX_MS = 30_000;
+    private static final int BASE_MS = 20_000;
     private static final int TICK = 50;
     private static final int NONE = Integer.MIN_VALUE;
 
@@ -95,7 +95,9 @@ class BotRouteSweepTest {
             Foothold fh = map.getFootholds().findBelow(new Point(x, py));
             if (fh != null && !fh.isWall()) {
                 Point s = new Point(x, BotNav.footingY(fh, x));
-                if (nav.platformAt(s) == p.id()) {
+                BotBody b = new BotBody(BotPhysics.forMap(map), s.x, s.y, 0);
+                b.advance(8, 0);
+                if (nav.platformAt(s) == p.id() && truePlat(nav, b) == p.id()) { // the body must stay on the integer spot, not slip off a slope
                     return s;
                 }
             }
@@ -140,6 +142,17 @@ class BotRouteSweepTest {
         return e == null ? "none" : e.kind() + " " + e.from() + "->" + e.to() + " x" + e.x() + " land " + e.landX() + "," + e.toY();
     }
 
+    /** Walking time the planned route needs at the walk speed, twice over: a long route is not a failure for taking long. */
+    private static long budgetMs(BotNav nav, int from, int dst, int x) {
+        List<BotNav.Edge> route = BotNav.path(nav.bfs(from), from, dst);
+        double px = 0;
+        for (BotNav.Edge e : route == null ? List.<BotNav.Edge>of() : route) {
+            px += Math.abs(e.x() - x);
+            x = e.landX();
+        }
+        return (long) (2000 * px / BotNav.WALK_SPEED);
+    }
+
     private static Run run(MapleMap map, BotNav nav, int dst, Point start) {
         BotBody body = new BotBody(BotPhysics.forMap(map), start.x, start.y, 0);
         BotRoute route = new BotRoute();
@@ -149,7 +162,8 @@ class BotRouteSweepTest {
         Point takeoff = null, ground = new Point(start);
         int apex = 0, groundPlat = truePlat(nav, body);
         List<String> path = new ArrayList<>();
-        for (long t = 0; t < MAX_MS; t += TICK) {
+        long maxMs = BASE_MS + budgetMs(nav, nav.platformAt(start), dst, start.x);
+        for (long t = 0; t < maxMs; t += TICK) {
             Point p = new Point(body.phys.xi(), body.phys.yi());
             int keys;
             if (body.busy()) {

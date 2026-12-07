@@ -25,9 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("sim")
 class BotSimTest {
     private static final int MAP = 100020000;
-    private static final int GROUND = 94;
-    private static final int UPPER = 37;
-    private static final int TOP = 54;
+    private static final Point GROUND_AT = new Point(-60, 215), LEDGE_AT = new Point(-125, 125), UPPER_AT = new Point(700, 5), TOP_AT = new Point(700, -175);
     private static final int NIMBLE_FEET = 1002;
     private static final int IRON_BODY = 1001003;
     private static final int POWER_STRIKE = 1001004;
@@ -107,12 +105,17 @@ class BotSimTest {
         }
     }
 
+    private static int at(BotSim s, Point p) {
+        return BotNav.of(s.map).platformAt(p);
+    }
+
     @Test
     void climbsTheLadderToTheUpperPlatform() throws Exception {
         try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
-            assertTrue(s.platform() == GROUND, "setup: bot starts on the ground platform, is on " + s.platform());
+            int ground = at(s, GROUND_AT), upper = at(s, LEDGE_AT); // the ladder's top, the nearest platform up
+            assertTrue(s.platform() == ground, "setup: bot starts on the ground platform, is on " + s.platform());
             invokeGoTo("go", "up", s);
-            boolean arrived = s.run(12000, () -> s.platform() == UPPER && !climbing(s));
+            boolean arrived = s.run(12000, () -> s.platform() == upper && !climbing(s));
             List<Integer> st = s.stances();
             boolean climbed = st.stream().anyMatch(v -> v >= 14 && v <= 17);
             System.out.println("[sim 3] arrived=" + arrived + " at " + s.bot.getPosition() + " plat " + s.platform()
@@ -143,7 +146,8 @@ class BotSimTest {
     @Test
     void goPlatformUpperGoesThereAndStays() throws Exception {
         try (BotSim s = sim(new Point(700, 5), new Point(700, 5))) {
-            assertTrue(s.platform() == UPPER, "setup: bot starts on the middle platform, is on " + s.platform());
+            int top = at(s, TOP_AT);
+            assertTrue(s.platform() == at(s, UPPER_AT), "setup: bot starts on the middle platform, is on " + s.platform());
             for (int x : new int[]{300, 360, 420, 480}) { // the lure: more mobs on his own platform, out of his reach
                 s.mob(PIG, x, 5);
             }
@@ -152,14 +156,14 @@ class BotSimTest {
             // BotBrain numbers platforms P1.. by its world() text; ask it the same way the prompt does
             invokeWorld(s.bot);
             List<Integer> labels = labels();
-            int i = labels.indexOf(TOP);
-            assertTrue(i >= 0, "setup: platform " + TOP + " is in the prompt's platform list " + labels);
+            int i = labels.indexOf(top);
+            assertTrue(i >= 0, "setup: platform " + top + " is in the prompt's platform list " + labels);
             invokeGoTo("go_platform", "P" + (i + 1), s);
-            boolean arrived = s.run(14000, () -> s.platform() == TOP && !climbing(s));
+            boolean arrived = s.run(14000, () -> s.platform() == top && !climbing(s));
             int[] left = {0};
             if (arrived) {
                 s.run(4000, () -> {
-                    if (s.platform() != TOP && !climbing(s)) {
+                    if (s.platform() != top && !climbing(s)) {
                         left[0]++;
                     }
                     return false;

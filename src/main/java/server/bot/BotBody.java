@@ -22,7 +22,7 @@ import static server.bot.BotPhysics.UP;
  */
 final class BotBody {
     private static final int MAX_CATCHUP_MS = 200;
-    private static final int ARRIVE = 8; // px from a takeoff point counted as there
+    static final int ARRIVE = 8; // px from a takeoff point counted as there
     private static final int STILL = 15; // px/s counted as standing
     private static final int RUN_UP = 30;
     private static final int FAST = 100; // px/s needed at a jump takeoff (walk is 125)

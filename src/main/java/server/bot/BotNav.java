@@ -26,6 +26,8 @@ final class BotNav {
     static final double WALK_SPEED = BotPhysics.WALK_PX_S;
     static final double JUMP_SPEED = BotPhysics.JUMP_PX_S;
     static final double GRAVITY = BotPhysics.GRAVITY_PX_S2;
+    private static final int MAX_DOWN_JUMP = 600; // the client disables down-jump when the floor below is this far or more (BotPhysics.updateFh)
+    private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }
@@ -48,6 +50,7 @@ final class BotNav {
     private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     final Map<Integer, List<Edge>> graph = new HashMap<>();
     final Map<Integer, Plat> plats = new HashMap<>();
+    private final Map<Integer, int[]> span = new HashMap<>(); // platform id -> {x1, x2}
 
     /** Null when the map cannot be walked (swim / fly / unreadable): the bot then only replays the owner's moves. */
     static BotNav of(MapleMap map) {
@@ -74,6 +77,7 @@ final class BotNav {
         List<Foothold> floors = new ArrayList<>();
         List<Foothold> all = new ArrayList<>();
         Map<Integer, Integer> parent = new HashMap<>();
+        java.util.Set<Integer> wall = new java.util.HashSet<>();
         for (Data root : img.getChildByPath("foothold")) {
             for (Data cat : root) {
                 for (Data d : cat) {
@@ -81,7 +85,9 @@ final class BotNav {
                     Foothold f = new Foothold(new Point(DataTool.getInt(d.getChildByPath("x1")), DataTool.getInt(d.getChildByPath("y1"))),
                             new Point(DataTool.getInt(d.getChildByPath("x2")), DataTool.getInt(d.getChildByPath("y2"))), id);
                     parent.put(id, id);
-                    if (!f.isWall()) {
+                    if (f.isWall()) {
+                        wall.add(id);
+                    } else {
                         floors.add(f);
                     }
                     f.setPrev(DataTool.getInt(d.getChildByPath("prev")));
@@ -91,8 +97,8 @@ final class BotNav {
             }
         }
         for (Foothold f : all) {
-            for (int o : new int[]{f.getPrev(), f.getNext()}) {
-                if (parent.containsKey(o)) {
+            for (int o : new int[]{f.getPrev(), f.getNext()}) { // a wall stops a walker: floors on its two sides are separate platforms
+                if (parent.containsKey(o) && !f.isWall() && !wall.contains(o)) {
                     parent.put(root(parent, f.getId()), root(parent, o));
                 }
             }
@@ -101,13 +107,12 @@ final class BotNav {
             platformOf.put(id, root(parent, id));
         }
         for (Foothold f : floors) {
-            addMoves(f);
-        }
-        Map<Integer, int[]> span = new HashMap<>();
-        for (Foothold f : floors) {
             int[] s = span.computeIfAbsent(platformOf.get(f.getId()), k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
             s[0] = Math.min(s[0], Math.min(f.getX1(), f.getX2()));
             s[1] = Math.max(s[1], Math.max(f.getX1(), f.getX2()));
+        }
+        for (Foothold f : floors) {
+            addMoves(f);
         }
         span.forEach((id, s) -> {
             int cx = (s[0] + s[1]) / 2;
@@ -161,7 +166,8 @@ final class BotNav {
         for (int x = lo; ; x = Math.min(x + 20, hi)) {
             int y = footingY(f, x);
             Foothold below = tree.findBelow(new Point(x, y + 5));
-            if (below != null && platformOf.get(below.getId()) != from) {
+            if (below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
+                    && under(below, x - BotBody.ARRIVE, y + 5) && under(below, x + BotBody.ARRIVE, y + 5)) {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, x, x, footingY(below, x)));
             }
             for (int dx = -100; dx <= 100; dx += 20) {
@@ -170,7 +176,7 @@ final class BotNav {
                     continue;
                 }
                 int h = y - footingY(up, x + dx);
-                if (h >= 10 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10) {
+                if (h >= 1 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10 && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)) {
                     add(new Edge(from, platformOf.get(up.getId()), Kind.JUMP, x, x + dx, y - h));
                 }
             }
@@ -178,7 +184,10 @@ final class BotNav {
                 break;
             }
         }
-        for (int[] end : new int[][]{{lo, -12}, {hi, 12}}) { // walking off either end
+        for (int[] end : new int[][]{{lo, -12}, {hi, 12}}) { // walking off either end of the platform
+            if (end[0] != span.get(from)[end[1] < 0 ? 0 : 1]) {
+                continue;
+            }
             int y = footingY(f, end[0]);
             Foothold at = tree.findBelow(new Point(end[0] + end[1], y - 30));
             Foothold below = tree.findBelow(new Point(end[0] + end[1], y + 5));
@@ -186,6 +195,12 @@ final class BotNav {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, end[0], end[0] + end[1], footingY(below, end[0] + end[1])));
             }
         }
+    }
+
+    /** Whether `f`'s platform is the floor first below (x, probeY): a down-jump from anywhere within ARRIVE of the takeoff lands on it. */
+    private boolean under(Foothold f, int x, int probeY) {
+        Foothold b = tree.findBelow(new Point(x, probeY));
+        return b != null && platformOf.get(b.getId()).equals(platformOf.get(f.getId()));
     }
 
     /** Rope top sits on the upper floor (y1 is about 2 px under it); the bottom hangs 30-50 px above the lower one. */
@@ -268,7 +283,10 @@ final class BotNav {
 
     /** Platform id under p, or -1. */
     int platformAt(Point p) {
-        Foothold f = tree.findBelow(new Point(p.x, p.y - 30));
+        Foothold f = tree.findBelow(new Point(p.x, p.y - 3));
+        if (f == null) {
+            f = tree.findBelow(new Point(p.x, p.y - 30));
+        }
         return f == null ? -1 : platformOf.getOrDefault(f.getId(), -1);
     }
 
