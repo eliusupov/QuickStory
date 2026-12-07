@@ -51,6 +51,7 @@
 
         <!-- Maven plugins -->
         <maven-surefire-plugin.version>3.5.3</maven-surefire-plugin.version> <!-- For running unit tests -->
+        <surefire.skipExtra>false</surefire.skipExtra>
         <surefire.excludedGroups>sim</surefire.excludedGroups> <!-- slow bot sims; run with -Dsurefire.excludedGroups= -Dgroups=sim -->
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version> <!-- Disabled. (for building thin jar) -->
         <maven-assembly-plugin.version>3.7.1
@@ -196,6 +197,20 @@
 
     </dependencies>
 
+    <profiles>
+        <profile>
+            <id>explicit-test</id>
+            <activation>
+                <property>
+                    <name>test</name>
+                </property>
+            </activation>
+            <properties>
+                <surefire.skipExtra>true</surefire.skipExtra>
+            </properties>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <!-- Explicitly disable default jar which includes no dependencies -->
@@ -259,6 +274,7 @@
                     </execution>
                     <execution>
                         <id>wz-redirecting-tests</id>
+                        <!-- -Dtest overrides includes, so every execution would rerun the match; the profile below skips the extra two then -->
                         <phase>test</phase>
                         <goals>
                             <goal>test</goal>
@@ -268,6 +284,7 @@
                                 <include>**/MobSkillFactoryTest.java</include>
                             </includes>
                             <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                            <skip>${surefire.skipExtra}</skip>
                         </configuration>
                     </execution>
                     <execution>
@@ -282,6 +299,7 @@
                             </includes>
                             <!-- so an explicit -Dtest=SomeOtherTest does not fail this execution -->
                             <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                            <skip>${surefire.skipExtra}</skip>
                         </configuration>
                     </execution>
                 </executions>
