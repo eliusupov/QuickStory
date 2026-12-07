@@ -31,6 +31,10 @@ function action(mode, type, selection) {
         cm.sendSimple(menu);
     } else if (status == 1) {
         target = Job.getById(selection);
+        if (!JobAdvance.options(cm.getPlayer()).contains(target)) {
+            cm.dispose();
+            return;
+        }
         cm.sendYesNo("Become a #b" + JobAdvance.name(target) + "#k? You can't change this choice afterwards.");
     } else {
         var refusal = JobAdvance.advance(cm.getPlayer(), target);
