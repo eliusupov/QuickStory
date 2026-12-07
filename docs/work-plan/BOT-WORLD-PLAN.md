@@ -28,6 +28,14 @@ minimum work and tests; no scale hardening).
 - Anyone who asks can instruct a bot (follow, farm here, go to a map).
 - Bots are part of the server, not a security risk: they stay gm 0 characters (no GM perks), but may use any command they need the way the gm 2 human players do (town teleport `@goto`, `!scrollshop`, `!masteryshop`, `@jobadvance`, ...), by calling the function behind the command.
 - Bots start like players: 96 inventory slots per tab and 96 storage slots (the server's defaults).
+- Training maps: chosen from the bot's damage range (mobs it kills in few hits and survives), by level range; not a fixed list. Map bosses are just strong monsters and are allowed.
+- After dying a bot decides for itself: train again, chill in town, sell things, open a shop.
+- Bots do not talk to each other. Names look like real player names.
+- Pace: no rush leveling. Reference = the owner's own progress with his archer Xpower (a knowledgeable player); bots average about 25% of that rate, spread by type (lazy lower, aggressive higher, never above the owner). They fight as well as a real player while they fight; the pace comes from how much of their time goes to training versus town, shop, idling and being offline.
+- Online: the same persistent bots, not fresh ones each time. A player can add bots to the buddy list, whisper them, ask them to come to his map or to a town, and party them. A player's favourite bots are usually online, sometimes not; other bots rotate.
+- Buddy requests: accepted. Guilds: undecided.
+- No quests. Party quests and instanced bosses later.
+- A bot answers about itself in chat when asked (level, mesos, what it is doing).
 - First target: 5 bots (a full party), all classes feeling right; world population later.
 - Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
 - Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
