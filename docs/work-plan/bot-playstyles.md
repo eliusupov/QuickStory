@@ -106,8 +106,8 @@ Grind intensity
 | jump_attack_if_target_above_px | 40 | 25 | 50 | px | habit | habit |
 | jump_apex_px | 77 | 77 | 77 | px | fact | src/main/java/server/bot/BotNav.java:34 (jumpSpeed^2 / 2 gravity) |
 | rope_jump_attack_rate | 0.3 | 0.6 | 0.1 | rate | habit | habit |
-| attack_on_rope | unconfirmed (client check pending) | unconfirmed (client check pending) | unconfirmed (client check pending) | yes/no | fact | client check pending |
-| rope_attack_rate | unconfirmed (client check pending) | unconfirmed (client check pending) | unconfirmed (client check pending) | rate | fact | client check pending |
+| attack_on_rope | no | no | no | yes/no | habit | unconfirmed: v84 image, no gate in the attack entry 0x98b520..0x98bd8d; melee entry 0x988760 has 3 unidentified gates (0x988a4f, 0x988b06, 0x988d13); ranged 0x98d9ea / magic 0x99d35a not read. Keep `no` until a real rope attack is recorded |
+| rope_attack_rate | 0 | 0 | 0 | rate | habit | as attack_on_rope |
 | gather_mobs_count | 0 | 0 | 0 | count | habit | habit |
 | gather_wait_ms | 0 | 0 | 0 | ms | habit | habit |
 | kill_steal | no | no | no | yes/no | fact | BOT-WORLD-PLAN.md Owner decisions (never kill-steals) |
@@ -359,7 +359,7 @@ Grind intensity
 - Hunter lv 50, hunt: >= `ledge_snipe_rate` x visits spent shooting from an edge/upper spot; never within `engage_min_px` of a touching mob for > 1 s.
 - Hunter lv 50: a mob inside `escape_trigger_px` (<= 150 px) gets Power Knock-Back, then he steps back; ammo run at `restock_at_ammo`; no shot without arrows.
 - Hunter lv 70+: Puppet dropped with >= `puppet_min_mobs` mobs on the platform; Silver Hawk alive >= 90% (careful) while reagents last.
-- Never attacks from a rope unless `attack_on_rope` is confirmed yes.
+- Never attacks from a rope unless `attack_on_rope` becomes yes yes.
 
 ## Crossbowman (300 Archer j1, 320 Crossbowman j2, 321 Sniper j3, 322 Marksman j4)
 
@@ -415,7 +415,7 @@ Grind intensity
 | restock_at_mp_potions | 80 | 30 | 0 | count | habit | https://en.wikibooks.org/wiki/MapleStory/Thief_Guide (MP potions burn fast) |
 
 ### done checklist
-- Assassin lv 35, hunt: >= 30% of attacks start while airborne (aggressive >= 55%); every mob above the apex-limited height gets a jump shot, none are shot from the rope unless `attack_on_rope` is confirmed.
+- Assassin lv 35, hunt: >= 30% of attacks start while airborne (aggressive >= 55%); every mob above the apex-limited height gets a jump shot, none are shot from the rope unless `attack_on_rope` becomes yes.
 - Assassin lv 35: never closer than `engage_min_px` to a touch mob for > 1 s; Haste up >= 90% of the time.
 - Travel leg with >= `cross_pack_min_mobs` mobs on the route: Dark Sight cast, no attack until it ends; no Dark Sight cast while farming.
 - Star run at `restock_at_ammo`; recharge, not rebuy, when stacks are used.
@@ -496,4 +496,4 @@ Grind intensity
 - Gunslinger lv 40, hunt: never closer than `engage_min_px` to a touching mob for > 1 s; >= 20% of attacks airborne (aggressive >= 45%).
 - Gunslinger lv 40: a mob inside `escape_trigger_px` is answered by Recoil Shot (jump-back) when payable; bullet run at `restock_at_ammo`, no shot without bullets.
 - Gunslinger lv 70+: Octopus/Gaviota renewed on expiry (careful/aggressive); Battleship never cast.
-- Never attacks from a rope unless `attack_on_rope` is confirmed yes.
+- Never attacks from a rope unless `attack_on_rope` becomes yes yes.
