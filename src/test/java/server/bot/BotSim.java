@@ -347,6 +347,7 @@ final class BotSim implements AutoCloseable {
     static void resetBot() throws Exception {
         reset(Bot.class);
         reset(BotShop.class);
+        BotFarm.reset();
         Bot.farm = true;
         Field fp = Bot.class.getDeclaredField("farmPlatform");
         fp.setAccessible(true);
@@ -371,11 +372,6 @@ final class BotSim implements AutoCloseable {
             Class<?> t = f.getType();
             f.set(null, t == boolean.class ? Boolean.FALSE : t == int.class ? (Object) 0 : t == long.class ? (Object) 0L : null);
         }
-        Bot.farm = true;
-        BotFarm.reset();
-        Field fp = Bot.class.getDeclaredField("farmPlatform");
-        fp.setAccessible(true);
-        fp.setInt(null, -1);
     }
 
     private static void setStatic(String name, Object v) throws Exception {

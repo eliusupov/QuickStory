@@ -35,7 +35,7 @@ class BotEval {
     static final int DEATHS_MAX = 0;               // with potions in the bag he must not die
     static final int RESTOCK_START_S_MAX = 10;     // low on potions: he heads for the shop spot within this
     static final int RESTOCK_DONE_S_MAX = 25;      // and is back stocked within this
-    static final double INSTRUCTIONS_UNDERSTOOD_MIN_PCT = 90; // owner phrases mapped to the right state AND an acceptable reply
+    static final double INSTRUCTIONS_UNDERSTOOD_MIN_PCT = 95; // owner phrases mapped to the right state AND an acceptable reply
 
     static final int[] SKILLS = {1002, 3, 1001003, 20, 1001004, 20, 1001005, 20, 1101004, 20};
     static final int[] HUNT_MAPS = {100020000, 101010100, 102010000, 103000101, 105040302};
@@ -222,11 +222,12 @@ class BotEval {
         }
     }
 
-    /** Mob-free map: he copies the owner (replays moves) and must be on the owner's platform within the latency limit after each leg. */
+    /** Mob-free map, told to follow: he copies the owner (replays moves) and must be on the owner's platform within the latency limit after each leg. */
     @Test
     void ownerWalksAround() throws Exception {
         try (BotSim s = new BotSim(100020000, new Point(-60, 215), new Point(-60, 215), SKILLS)) {
             s.kit(4000, 1500, 100, 100);
+            BotFarm.follow = true; // he farms by default; copying the owner's walk is what "follow me" asks for
             BotNav nav = BotNav.of(s.map);
             List<BotNav.Plat> legs = new ArrayList<>(nav.near(nav.platformAt(s.owner.getPosition()), s.owner.getPosition(), 4));
             BotProbe p = lastProbe = new BotProbe(s);

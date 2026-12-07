@@ -213,11 +213,12 @@ final class BotEvalInstructions {
             String reply = lastChat(s, seen);
             String action = tap.lines.isEmpty() ? "-" : tap.lines.get(tap.lines.size() - 1).replaceFirst("^\\[bot\\] chat: ", "");
             Exp e = ph.exp();
+            int sentTo = (boolean) farmField("sent") ? (int) farmField("cur") : -1; // a one-off "go": where BotFarm was told to walk
             boolean walks = e == Exp.FOLLOW || e == Exp.NO_FOLLOW || ph.arrive();
             if (walks) {
-                s.run(e == Exp.FOLLOW ? 3500 : ph.arrive() ? 13_000 : 2500, () -> e == Exp.FOLLOW ? near(s) : ph.arrive() && arrived(s, nav)); // FOLLOW and arrival end early
+                s.run(e == Exp.FOLLOW ? 3500 : ph.arrive() ? 13_000 : 2500, () -> e == Exp.FOLLOW ? near(s) : ph.arrive() && arrived(s, nav, sentTo)); // FOLLOW and arrival end early
             }
-            int spotPlat = Bot.farmSpot == null ? -1 : nav.platformAt(Bot.farmSpot);
+            int spotPlat = e == Exp.HERE || e == Exp.FREE ? (Bot.farmSpot == null ? -1 : nav.platformAt(Bot.farmSpot)) : sentTo;
             Point at = s.bot.getPosition();
             switch (e) {
                 case FOLLOW -> {
@@ -251,8 +252,8 @@ final class BotEvalInstructions {
                     }
                 }
                 case UP, DOWN, LEFT, RIGHT, TOP, BUSIEST, LABEL2 -> {
-                    if (Bot.farmSpot == null || Bot.stay) {
-                        problems.add("no destination set: stay=" + Bot.stay + " spot=" + Bot.farmSpot);
+                    if (sentTo < 0 || Bot.stay) {
+                        problems.add("no destination set: stay=" + Bot.stay + " sentTo=" + sentTo);
                     } else {
                         BotNav.Plat to = nav.plats.get(spotPlat);
                         boolean right = switch (e) {
@@ -266,7 +267,7 @@ final class BotEvalInstructions {
                         if (!right) {
                             problems.add("wrong platform " + spotPlat + " (" + to + ") from " + startPos);
                         }
-                        if (ph.arrive() && !arrived(s, nav)) {
+                        if (ph.arrive() && !arrived(s, nav, sentTo)) {
                             problems.add("never arrived, at " + at);
                         }
                     }
@@ -315,9 +316,14 @@ final class BotEvalInstructions {
         return s.bot.getMapId() == s.owner.getMapId() && s.bot.getPosition().distance(s.owner.getPosition()) < 200;
     }
 
-    private static boolean arrived(BotSim s, BotNav nav) {
-        Point spot = Bot.farmSpot;
-        return spot != null && nav.platformAt(s.bot.getPosition()) == nav.platformAt(spot) && Math.abs(s.bot.getStance()) >> 1 != 7 && Math.abs(s.bot.getStance()) >> 1 != 8;
+    private static Object farmField(String name) throws Exception {
+        Field f = BotFarm.class.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(null);
+    }
+
+    private static boolean arrived(BotSim s, BotNav nav, int plat) {
+        return plat >= 0 && nav.platformAt(s.bot.getPosition()) == plat && Math.abs(s.bot.getStance()) >> 1 != 7 && Math.abs(s.bot.getStance()) >> 1 != 8;
     }
 
     private static String lastChat(BotSim s, int from) {

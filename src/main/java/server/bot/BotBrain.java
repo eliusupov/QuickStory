@@ -110,6 +110,9 @@ public final class BotBrain {
             return;
         }
         String say = a.say().strip();
+        if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
+            say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
+        }
         switch (a.action()) {
             case "follow" -> {
                 Bot.farmSpot = null;
@@ -286,7 +289,7 @@ public final class BotBrain {
                 + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
                 + "Rules: farm / farm the map / farm everywhere / clear the map / roam / use all the map / use all platforms / hunt around / keep farming = farm_map (NOT go_to_map, NOT farm_here); "
                 + "farm here / camp here / stay on this platform / stay here and fight / this spot = farm_here (stay is only for standing still, never for fighting on a platform); "
-                + "come / come here / help me / lets go / follow me = follow. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "come / come here / come back / come over / back to me / help me / lets go / follow me = follow. hold on / hold up / wait / stai (typo of stay) = stay. ok / k / np / ty / gg / lol = say, nothing else changes. note / remember (arg = the lesson from THIS message only, not an older note) = remember. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map when the owner names a map (arg = the name or number exactly as the owner said it; the game looks the id up, never guess an id). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
                 + "looting (you pick up drops yourself while fighting), "
@@ -376,11 +379,41 @@ public final class BotBrain {
         if (a != null && a.action().equals("stay") && user.matches("(?is).*\\b(stay|camp)\\b.*\\b(this|the|that)\\s+(platform|spot)\\b.*")) { // camping, not standing still
             return forced("farm_here", "", a.say());
         }
+        java.util.regex.Matcher note = java.util.regex.Pattern.compile("(?is)^\\s*(?:note|remember)\\s*(?:that|:|,)?\\s*(.+)$").matcher(user);
+        if (note.find()) { // the lesson is the owner's own words, never an older note the model saw
+            return forced("remember", note.group(1).strip(), a == null || a.say().isBlank() ? "k" : a.say());
+        }
+        if (a != null && !a.action().equals("say") && user.toLowerCase().replaceAll("[^a-z' ]", " ").strip().matches("ok|okay|k|kk|np|ty|thx|thanks|gg|lol|sorry|sry|nice|wow")) {
+            return forced("say", "", a.say()); // an acknowledgement changes nothing
+        }
+        if (a != null && !a.action().equals("say") && user.matches("(?is).*\\b(busiest|most (mobs|monsters)|most crowded)\\b.*")) {
+            int best = busiest();
+            if (best > 0) {
+                return forced("go_platform", "P" + best, a.say());
+            }
+        }
         java.util.regex.Matcher id = java.util.regex.Pattern.compile("(?i)\\bmap\\s*(\\d{6,9})\\b").matcher(user);
         if (a != null && !a.action().equals("go_to_map") && id.find()) { // the owner gave a map number: that is the whole order
             return forced("go_to_map", id.group(1), a.say());
         }
         return content;
+    }
+
+    /** Number (P1 = 1) of the listed platform other than his own with the most live mobs, 0 when none has any. */
+    private static int busiest() {
+        Character bot = Bot.bot();
+        BotNav nav = bot == null ? null : BotNav.of(bot.getMap());
+        int best = 0;
+        long most = 0;
+        for (int i = 1; nav != null && i < labels.size(); i++) {
+            int id = labels.get(i);
+            long n = bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && nav.platformAt(m.getPosition()) == id).count();
+            if (n > most) {
+                most = n;
+                best = i + 1;
+            }
+        }
+        return best;
     }
 
     private static String plain(String s) {

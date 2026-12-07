@@ -213,7 +213,7 @@ final class BotProbe {
         }
         facing = face;
         boolean onGround = body == null || body.phys.onGround();
-        if (ground && !onGround && body != null && body.phys.vspeedPxPerSec() < -150) {
+        if (ground && !onGround && body != null && !body.phys.hurt() && body.phys.vspeedPxPerSec() < -150) { // a knockback is not a jump
             jumps++;
             if (!jumpTowardMob(nav, plat, p)) {
                 pointlessJumps++;
