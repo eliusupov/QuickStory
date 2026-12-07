@@ -21,6 +21,7 @@ Not reachable (HTTP 403): RaGEZONE threads, web.archive.org, strategywiki. Not u
 - Knockback: `SetDamaged(dmg, vx = +-270, vy = -270, ...)`; vx = -270 if `m_nMoveAction & 1` (facing left) else +270.
 - **damagefrom byte sent = -3** (obstacle). Decoded in `CUserLocal::SetDamaged` (0x5343C0), the no-mob packet branch: byte1 = `(bCheckHitRemain == 0) ? -2 : -3`, fall passes bCheckHitRemain = 1.
   Packet: int tick, byte -3, byte element 0, int damage, short obstacleData (0 for fall), byte 0. So the server `TakeDamageHandler` -3 path is the correct one; obstacleData = 0 distinguishes fall from a trap with a mob-skill.
+- Map.wz `info/damageCheckFree = 1` also suppresses fall damage in the HaRepacker simulator docs (e.g. `Map2/211042300`; `porting-resources/reference-sources/HaRepacker-src/docs/mapsimulator/MapSimulator-Client-Parity-Backlog-5-Interaction-Environment.md:209`, WIKI/simulator-grade, not client-RE). Bot should skip fall damage on such maps; its docs also state fall-damage formula fidelity is "simulator-side approximation".
 - Conflict: LOCAL `HaRepacker-src/.../FieldFallingDamageEvaluator.cs` (600 px safe, 80 px steps, 1-35% MaxHP) is an approximation by its own docs. Reject. HeavenClient has no fall damage code found.
 - Open: tick period in v83 (assumed one physics step of 30 ms from the `/30.0`); v83 constants 36/336/18 not independently confirmed.
 
@@ -83,3 +84,59 @@ Open: pre-BB mob->player needs v83 client RE or a RaGEZONE/archive page (unreach
 | 3 Regen | CLIENT-RE v95 base; skills unsourced | skill bonus owner |
 | 4 Mob dmg | v95 only; pre-BB none | no v83 source |
 | 5 Darkness | CLIENT-RE v95 | v83 value |
+
+## v83/v84 client (reversed)
+
+Honest scope: NO readable v83/v84 binary exists on this machine, so nothing below is v83/v84-verified. Method: capstone disasm plus a Unicorn x86 emulator (runs the real client functions with hooked helpers) on the one readable pre-Big-Bang-era client available. Labels: EMU-RE = real client code executed in the emulator.
+
+### Binary reality
+- `D:/games/MapleStory/MapleStory.exe` (4,824,872 B, same size as the v84 installer exe): Themida-packed (random section names, .text raw size 0x2fb000 entropy 7.97, EP in last section). Useless.
+- Originals extracted read-only from `porting-resources/clients/GMSSetupv83.exe` (4,286,088 B) and `GMSSetupv84.exe` (4,824,872 B): both Themida-packed the same way (entropy 7.97/7.98). Unpacking needs running the client (forbidden) or a Themida-unpacker setup.
+- `D:/games/MSv84/` does not exist on this machine (no `client/`, `bypass/`, `opcodes/`). Ezorsia sources only hold patch addresses.
+- `reference-sources/MapleResearch-v95-RE/` is a README only (no decompile).
+- Only readable client: `D:/games/dreamms/DreamMS.exe` (8.8 MB, unpacked .text, PE stamp 2010-11-20, GMS v92 per docs/35; the custom mod lives in the Themida DreamMS.dll). Image base 0x400000, all VAs below are DreamMS.exe. v92 is pre-Big-Bang by date and by formula shape, but it is NOT v83/v84; the table-driven defense in A is probably v85+ (see A caveat).
+- Scratch: `.../scratchpad/re/` (emu.py, t1-t7.py). Ids: TAKE_DAMAGE v92=0x35, HEAL_OVER_TIME v92=0x63.
+
+### A. Mob -> player damage (EMU-RE, v92; transfer to v83/v84 unproven)
+- Entry: `CUserLocal::SetDamaged` 0x913bb0 (sends op 0x35 at 0x91578f; 1500 ms invincibility `push 0x5dc` at 0x91576f). CalcDamage object = CUserLocal+0x3a38, RNG +0x3a58 (6 rolls drawn per hit, 0x409ec0 = rand32).
+- Physical: `CalcDamage::<mob phys>` 0x70c3e0. Magic: 0x70c8a0 (same shape, uses mob MAD at +0x44/+0x48, roll 0.75..0.8 instead of 0.8..0.85, 0.3 factor).
+- Steps (physical):
+  1. Miss check (B). Miss -> 0.
+  2. P = mobPAD + mobPAD_buff (mob+0x24 + +0x28), or attack-entry PAD if given; Threaten (skill 1201006) PAD buff is applied as percent; clamp 0..1999.
+  3. base = rand[0.80P, 0.85P] * P / 100 (get_rand 0x70a410: lo + (rnd%10^7)*(hi-lo)/9999999). Measured: P=100 -> 80..85, P=200 -> 320..340. This is quadratic in PAD: an odd result I could not reconcile with gameplay; treat the PAD scale/field meaning as UNCERTAIN (low confidence).
+  4. defense term (v92): `Standard PDD` table (StandardPDD.img from Etc.wz, 6 job groups x 201 levels, loaded at 0x724050 into 0xc36630, indexed [job/100%10][level] by 0x7063a0) plus stat terms. Measured with table T=0: term = 0.5*PDD + ~1 (top roll AND bottom roll both lose this; no separate 0.5/0.6 split here). With T>0: pdd>=T term ~ 0.5*pdd - 0.22*T; pdd<T term goes negative (damage goes UP when defense is below the class/level standard). Stats (STR/DEX/INT/LUK) add ~0.05-0.1 per point to the effective PDD, class-dependent weights (warrior vs others via 0x70c3e0 branch at 0x70c557); exact coefficients nonlinear, not fitted.
+  5. then x(1 - v1/100) (a4+0x2c4), x(1 - v2/100) (a4+0x1114), meso guard split (a4+0x4c8 via 0x709500), x(mob+0xd4 / 100) if set, clamp [1, 199999] (v83 cap is 99999).
+- Level gap: NO level-gap term in the damage step (mob level vs player level gave identical damage; only the dodge step uses it).
+- Caveat: StandardPDD.img is absent from the v84 Etc.wz in `Cosmic/wz/Etc.wz` listing, so v83/v84 very likely use a simpler formula. Candidates from this binary for the simple form: damage = rand*PAD-ish minus 0.5*PDD, floor 1. BotHit's 0.85*PAD top is consistent with the 0.85 upper roll; the 0.6 bottom multiplier on def is NOT seen for mob->player here (0.5*PDD flat).
+- Differences from v95 (Rebirth/shroom95): v95 = rand[0.85,1.0]*PAD, def*0.25 + sqrt terms with level gap. v92 = PAD^2 shape, table-based standard defense, no level gap in damage.
+
+### B. Mob -> player hit/miss (EMU-RE, strong for v92 physical)
+- Physical dodge: 0x70bff0. Miss iff roll(0..100) < Y, Y = clamp(100*A' / (4.5 * mobACC), 2, 80); thief jobs (job%1000/100 == 4) clamp to 5..95.
+  A = player total avoid (0x70a2d0: stat EVA + buffs + skill %, cap 999). A' = A - floor((mobLevel - playerLevel)/2) when player level < mob level, floor 0. mobACC = acc+acc_buff capped 999. cannotEvade mobs skip (flag mob+0x208).
+  Verified numerically: A=100, acc=100 -> 22.2%; A=200 -> 44.4%; level gap 10 -> 21.1%; thief floor 5%.
+- Magic dodge: 0x70c190. roll R = U(0.1*A', A'); miss iff R > mobACC (so no dodge when A' <= mobACC; at A=200,acc=100: 55.6%).
+- Differs from v95 (sqrt(EVA)-sqrt(ACC) and 5*levelGap) and from the ayumilove curve used in BotFight.hitChance.
+
+### C. Player avoid / accuracy totals
+- NOT found. The total is read from a precomputed SecondaryStat field (a4+0xf0 ZtlSecure, then + buff 0x709b40 + item/skill percent in 0x70a2d0); the updater writing it was not located (stat window weights DEX/LUK per class unconfirmed). Server-known baseline stays BotFight's DEX*0.8+LUK*0.5 style, unverified.
+
+### D. Player -> mob (partial)
+- Defense roll: 0x70c280 / 0x70c330 compute `mobDef * rand[0.5, 0.6]` (confirms the 0.5/0.6 split used in BotHit/BotFight for DEF against the top/bottom hit).
+- Hit chance: 0x70a730 (PDamage-family, 7 rolls like v95) has an integer form `100*E / (255 + 10*max(0, levelGap))`; 10/255 = 0.0392 vs the wiki 0.07/1.84 = 0.038, so it is the same curve rescaled, but E and the avoid term were not decoded. BotFight.hitChance (1.84, 0.07) is consistent in shape; exact verification NOT done.
+- Damage cap in this client 199999 (0xb360f8).
+
+### E. HP/MP natural regen sender (EMU/disasm, v92)
+- `TryRecovery` 0x9a9010 -> `SendStatChangeRequest` 0x9c70b0: op 0x63, int tick, int mask 0x1400, short HP, short MP, byte flags. Timer: +30 ms per call; HP fires at 10000 ms; MP at 10000 ms.
+- Skills ARE client-side: HP amount = ftol((bonus + 10) * mapRecovery * [1.5 if chair/special flag]); MP amount = ftol((bonus + 3) * mapRecovery).
+  - HP bonus = skill data of Improved HP Recovery 1000000 (warrior group, property "hp") via 0x6f0320; Endure 4100002 (410), 4200001 (420), another 43x skill 4310000; mages 0 here.
+  - Warrior with 1000000 learned: HP interval drops from 10000 to 5000 ms (0x9a91c8..0x9a91df).
+  - MP bonus (0x6f0470) = ftol(skillLevel(2000000 Improving MP Recovery) * 0.1 * characterLevel) for mages; Endure skills (410/420) via property at 0xc364f8/4.
+- Standing still required: base recovery only when move action in {2,3,0x39,0x7d} (0x45dd10: stand1/stand2/alert-type); chair path (portable chair via 0x5a5310) and a few actions (9,0xa,0x36,0x37,0x81,0x82) take the other branch. Also blocked when HP/MP stat flags at +0x1d4/+0xb8c/+0x11a4 (stun-type) are set.
+- Implication for bot: add skill bonus client-side (Cosmic does not add it server-side, so the client sent value includes it); Warrior w/ Improved HP Recovery heals twice per 10 s.
+
+### F. Obstacle forceHP damage
+- NOT located in v92: property names are not in clear in the exe (no ASCII/UTF-16 "forceHP"/"obstacle" strings), and SetDamaged 0x913bb0 has no direct E8 callers (called through a thunk/vtable). Keep the v95 decode in section 2 (forceHP >= 0, non-mob: damage = curHP - forceHP when HP > forceHP else curHP; sent with damagefrom -3, obstacleData in the trailing short). v83/v84 UNCONFIRMED.
+
+### Not found / why
+- v83/v84 formulas proper: binaries packed; running the client to dump is forbidden. A Themida unpacking setup (x32dbg+scylla on a sacrificial VM) or an IDB (RaGEZONE "v83 IDB", login-walled) is the real fix.
+- C, F, and the player->mob hit decode: ran out of budget, not impossible in DreamMS.exe.
