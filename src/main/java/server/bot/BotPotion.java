@@ -33,6 +33,16 @@ final class BotPotion {
         return Math.min(castCost, maxMp);
     }
 
+    /** What a hit takes from HP and MP. */
+    record Taken(int hp, int mp) {
+    }
+
+    /** A hit under Magic Guard (TakeDamageHandler.java:294-304): guardPct% comes off MP, what his MP cannot pay falls back on HP. */
+    static Taken guarded(int hit, int guardPct, int mp) {
+        int mpLoss = Math.min((int) (hit * (guardPct / 100.0)), mp);
+        return new Taken(hit - mpLoss, mpLoss);
+    }
+
     /** The hardest hit one of these mobs (the ones he is fighting) can land on him after defense, from the mob's physical / magic attack. */
     static int strongestHit(Iterable<Monster> mobs, int wdef, int mdef, int standardPdd, BotHit.Body self) {
         int top = 0;
