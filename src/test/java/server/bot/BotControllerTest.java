@@ -8,7 +8,7 @@ import server.life.MonsterStats;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** A bot has no client to run mob AI, so winning the damage lead must never hand it the mob (the owner's client moves and knocks it back). */
+/** A bot has no client to run mob AI, so winning the damage lead never makes it the mob's player controller (BotMobs drives the mob instead, see BotMobsTest). */
 class BotControllerTest {
     @Test
     void botNeverBecomesController() {

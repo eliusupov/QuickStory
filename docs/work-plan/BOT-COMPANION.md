@@ -118,8 +118,8 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | ITEM_MOVE / equip | wearing better gear, selling junk | none | missing: needs a gear-compare rule from item requirements |
 | CANCEL_BUFF | cancelling a buff | none | n/a for Fighter |
 | FACE_EXPRESSION | emotes | none | missing, cosmetic |
-| MOVE_LIFE / AUTO_AGGRO | client runs mob AI | none; `Monster` never picks a bot as controller | by design |
-| per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction, the server forwards the real hitAction in the broadcast; `Monster.aggroSwitchController` never gives a mob to a bot (the old frozen-mob bug) | bytes done; knockback of bot-hit mobs missing: only a controller client can do it and a bot has none (needs server-side mob physics) |
+| MOVE_LIFE / AUTO_AGGRO | client runs mob AI | `BotMobs`: a mob the bot leads aggro on has no player controller (`Monster.botDriven`) and the server walks it and broadcasts MOVE_MONSTER like a controller; control goes back to a real player when he dies, leaves, despawns or loses the lead | done; mob skills not cast, mob AI timing assumed (bot-client-formulas.md H) |
+| per-mob bytes of CLOSE_RANGE / RANGED / MAGIC (hitAction, foreAction) and mob knockback | sender writes hitAction `6 + rand % hit-nodes` (-1 if none) and foreAction; only the attacking client itself knocks the mob back (bot-client-formulas.md G) | `BotPackets` writes hitAction and foreAction; `BotMobs.hit` knocks a mob back when he already drives it (the hit that gives him the lead moves nothing, like the real client) | done for melee (the bot has no ranged/magic attack) |
 | level-up, buff expiry | server-driven | AP/SP on level; `buff()` re-casts when the buff is gone | done |
 | alert stance after attack/hit | client animation stance in the next move packet | `BotBody.stance()` | check against recorder |
 | debuffs | server applies | `BotGate`, darkness in `Bot.lineChance` | done |
@@ -154,6 +154,7 @@ client is the reference:
 | 3 | mob->bot dodge curve | v84 client image (B, C), `BotHit.missPercent`, `BotFight.baseAvoid` | done |
 | 4 | bot->mob hit chance, accuracy per class | v84 client image (D, C), `BotFight.hitChance` / `baseAccuracy` | done |
 | 5 | natural regen only while standing still | v84 client image (E), `Bot.regen` | done |
+| 6 | mobs the bot hits are not knocked back and chase the owner | owner report; v84 image G (only the attacker's client knocks back, and it must control the mob), `BotMobs`, `BotMobsTest` | done |
 
 ## Self-test loop (no owner playtest before this is green)
 
@@ -161,7 +162,7 @@ client is the reference:
 
 `BotEval` (tag `eval`, excluded by default) runs scripted-owner scenarios on real maps (farm idle x5, owner fights / walks / warps, low potions, hard hits) and, with LM Studio up, ~120 owner phrases through the real `BotBrain` path (`BotEvalInstructions`). Scorecard: console + `target/bot-eval.md`. Thresholds and their reasons: `THRESHOLDS` at the top of `BotEval`. `BotLogCheck` (`-Dtest=BotLogCheck`, optional `-Dbot.log=path`) flags stuck, facing/target flip-flops, idle gaps and banned chat words in a live `logs/cosmic-log.log`.
 
-`BotSim.live(seed)` (BotSimMobs, used by BotEval's `hunt`): mobs have real HP and walk their platform at the client speed ((100+Mob.wz speed)x0.001 force per tick, HeavenClient Mob.cpp), turn at the ends, pause, flinch and step back on a hit, die, drop meso/items and respawn after 8 s (sim-only assumptions listed in the class). Bot-side RNG (`Bot.rng()`) is seeded by `live(seed)`; `ownerFightsRegressionSeeds` pins seeds that once failed. BotEval judges no stretch over 3 s without a swing while a farmable mob is within 150 px on his platform (`SWING_GAP_MS_MAX`). Loot waits while a mob is near unless it lies on the way (`Bot.lootFirst`).
+`BotSim.live(seed)` (BotSimMobs, used by BotEval's `hunt`): mobs have real HP and wander their platform at the client speed ((100+Mob.wz speed)x0.001 force per tick, HeavenClient Mob.cpp) until the bot leads the aggro, then `BotMobs` (the production code) chases, attacks and knocks them back; they die, drop meso/items and respawn after 8 s (sim-only assumptions listed in the class). Bot-side RNG (`Bot.rng()`) is seeded by `live(seed)`; `ownerFightsRegressionSeeds` pins seeds that once failed. BotEval judges no stretch over 3 s without a swing while a farmable mob is within 150 px on his platform (`SWING_GAP_MS_MAX`). Loot waits while a mob is near unless it lies on the way (`Bot.lootFirst`).
 
 Agents iterate on BotEval / BotLogCheck failures (fix, rerun) before any owner playtest. Runs on the BotClock virtual clock (~1 min wall, scenarios + 122 phrases). Run: `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=eval`.
 
