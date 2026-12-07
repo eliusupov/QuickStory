@@ -23,7 +23,7 @@ minimum work and tests; no scale hardening).
 ## Owner decisions
 
 - `@jobadvance` is free.
-- Every bot starts at level 1 as a beginner and really levels up (Maple Island, first job, onward). No created-at-level characters.
+- Every bot starts at level 1 as a beginner and really levels up (Maple Island, first job, onward). One exception: a seeded first generation, created once across a spread of levels with the build, skills, fair gear and mesos of a character that had been playing for months. After that, every new bot starts at level 1 and plays at its own pace; no catch-up rules.
 - Bots are normal players (gm 0): shown in `@online` and rankings; trading with the gm 2 humans is allowed for them.
 - Anyone who asks can instruct a bot (follow, farm here, go to a map).
 - Bots are part of the server, not a security risk: they stay gm 0 characters (no GM perks), but may use any command they need the way the gm 2 human players do (town teleport `@goto`, `!scrollshop`, `!masteryshop`, `@jobadvance`, ...), by calling the function behind the command.
@@ -44,6 +44,9 @@ minimum work and tests; no scale hardening).
 - Trade: full negotiation: counter-offers, bundles, item-for-item swaps, memory of past deals, better prices for regulars; limits still fixed in code.
 - Free Market shop: opened sometimes, when a bot has enough spare valuables; it sits there instead of training, then closes and plays on.
 - Gifts: fair friend: accepts items and mesos, gives small things when asked nicely (more to buddies and party members), never valuables for free.
+- A party bot follows its party to a map that is too strong for it and tries anyway (dies now and then, uses its potions).
+- Custom player features (`@loot` auto-loot, `@mylawn` map claims, `@gacha`): bots ignore them. Agreed commands only (goto, shops, job advance, warp to a player).
+- gm 0 bots get what normal players get (fame limit, PlayerNPC at max level, normal scroll rates).
 - First target: 5 bots (a full party), all classes feeling right; world population later.
 - Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
 - Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
