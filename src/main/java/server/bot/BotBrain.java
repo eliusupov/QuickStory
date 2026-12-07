@@ -38,7 +38,7 @@ public final class BotBrain {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map", "give_item", "restock", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -110,6 +110,7 @@ public final class BotBrain {
             case "follow" -> {
                 Bot.farmSpot = null;
                 Bot.stay = false;
+                BotFarm.follow = true;
                 Bot.onMapChange(Bot.owner()); // warps him to the owner, then he copies moves again
             }
             case "stay" -> {
@@ -118,7 +119,13 @@ public final class BotBrain {
             }
             case "farm_here" -> {
                 Bot.stay = false;
+                BotFarm.follow = false;
                 Bot.farmSpot = new java.awt.Point(bot.getPosition());
+            }
+            case "farm_map" -> {
+                Bot.stay = false;
+                Bot.farmSpot = null;
+                BotFarm.follow = false;
             }
             case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
@@ -159,8 +166,11 @@ public final class BotBrain {
         List<BotNav.Plat> ps = nav.near(here, pos, 30);
         ps = ps.subList(1, ps.size());
         BotNav.Plat to;
-        if (a.action().equals("go")) {
-            to = BotNav.toward(ps, pos, a.arg().trim().toLowerCase());
+        String dir = a.arg().trim().toLowerCase();
+        if (dir.equals("top") || dir.equals("bottom")) { // highest / lowest platform he can reach, by height, not by the nearest-first list
+            to = extreme(nav, here, dir.equals("top"));
+        } else if (a.action().equals("go")) {
+            to = BotNav.toward(ps, pos, dir);
         } else {
             int i = Integer.parseInt(a.arg().replaceAll("\\D", "")) - 1;
             to = i >= 0 && i < labels.size() ? nav.plats.get(labels.get(i)) : null;
@@ -170,8 +180,21 @@ public final class BotBrain {
             return "cant get there from here (no route to " + a.arg().trim() + ")";
         }
         Bot.stay = false;
-        Bot.farmSpot = to.centre();
+        Bot.farmSpot = null; // a one-off move: after it he goes on round the map
+        BotFarm.goTo(bot.getMapId(), to.id());
         return say;
+    }
+
+    /** The highest (top) or lowest reachable platform wide enough to fight on, other than `here`; null when he is already there. */
+    static BotNav.Plat extreme(BotNav nav, int here, boolean top) {
+        BotNav.Plat best = nav.plats.get(here);
+        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        for (BotNav.Plat p : nav.plats.values()) {
+            if (reach.containsKey(p.id()) && p.x2() - p.x1() >= 60 && (top ? p.y() < best.y() : p.y() > best.y())) {
+                best = p;
+            }
+        }
+        return best.id() == here ? null : best;
     }
 
     private static String give(Character bot, Action a) {
@@ -252,11 +275,14 @@ public final class BotBrain {
                 + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count or item; if asked something not there, say you do not know or dodge casually.\n"
                 + world + "Inventory: " + inv + "\n"
                 + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
-                + "Actions: follow (come to the owner), stay (stand still), farm_here (fight around here), "
-                + "go (arg = up|down|left|right: nearest platform that way, go there and farm it), "
-                + "go_platform (arg = P number from Platforms, go there and farm it), go_to_map (arg = map id number), "
+                + "Actions: follow (come to the owner), stay (stand still), farm_here (camp: fight on this platform only, until told otherwise), "
+                + "farm_map (farm the whole map: loop over all its platforms; this is also what you do by default), "
+                + "go (arg = up|down|left|right|top|bottom: walk to the nearest platform that way, or the highest / lowest one, then carry on farming the map), "
+                + "go_platform (arg = P number from Platforms, walk there then carry on farming the map), go_to_map (arg = map id number), "
                 + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
-                + "Rules: any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "Rules: farm / farm the map / farm everywhere / clear the map / roam / use all the map / use all platforms / hunt around / keep farming = farm_map (NOT go_to_map, NOT farm_here); "
+                + "farm here / camp here / stay on this platform / stay here and fight / this spot = farm_here (stay is only for standing still, never for fighting on a platform); "
+                + "come / come here / help me / lets go / follow me = follow. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map only when the owner gives the map number, never guess one for a place name (say you need the number). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
                 + "looting (you pick up drops yourself while fighting), "
@@ -266,6 +292,9 @@ public final class BotBrain {
                 + "owner: go to the busiest platform -> {\"action\":\"go_platform\",\"arg\":\"P3\",\"say\":\"<ack, mention the mobs there>\"}\n"
                 + "owner: come here -> {\"action\":\"follow\",\"arg\":\"\",\"say\":\"<ack, on my way>\"}\n"
                 + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<ack, what is around here>\"}\n"
+                + "owner: farm the map -> {\"action\":\"farm_map\",\"arg\":\"\",\"say\":\"<ack, going round the whole map>\"}\n"
+                + "owner: you can use all the platforms -> {\"action\":\"farm_map\",\"arg\":\"\",\"say\":\"<ack, will hit every platform>\"}\n"
+                + "owner: go to the top platform -> {\"action\":\"go\",\"arg\":\"top\",\"say\":\"<ack, heading to the highest platform>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
                 + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if restock needed is yes, else say you are stocked>\"}\n"
@@ -302,7 +331,7 @@ public final class BotBrain {
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
                 + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Doing: "
-                + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "farming a fixed spot" : "following the owner and fighting what is near") + ".\n");
+                + (Bot.stay ? "standing still" : Bot.farmSpot != null ? "camping one spot" : BotFarm.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
         if (!together) {
             b.append("Owner is on another map.\n");
         } else {
@@ -332,9 +361,23 @@ public final class BotBrain {
         }
         Action a = parse(content);
         if (a != null && a.action().equals("go_to_map") && !user.contains(a.arg().trim())) { // a map id the owner never gave is a guess
+            if (user.matches("(?is).*\\b(all|whole|entire|every)\\b.*")) { // "use all the map" is not a map id
+                return "{\"action\":\"farm_map\",\"arg\":\"\",\"say\":\"" + a.say().replace("\"", "'").replace("\n", " ") + "\"}";
+            }
             return "{\"action\":\"say\",\"arg\":\"\",\"say\":\"which map? give me the map number\"}";
         }
+        if (a != null && a.action().equals("stay") && user.matches("(?is).*\\b(stay|camp)\\b.*\\b(this|the|that)\\s+(platform|spot)\\b.*")) { // camping, not standing still
+            return forced("farm_here", "", a.say());
+        }
+        java.util.regex.Matcher id = java.util.regex.Pattern.compile("(?i)\\bmap\\s*(\\d{6,9})\\b").matcher(user);
+        if (a != null && !a.action().equals("go_to_map") && id.find()) { // the owner gave a map number: that is the whole order
+            return forced("go_to_map", id.group(1), a.say());
+        }
         return content;
+    }
+
+    private static String forced(String action, String arg, String say) {
+        return "{\"action\":\"" + action + "\",\"arg\":\"" + arg + "\",\"say\":\"" + say.replace("\"", "'").replace("\n", " ") + "\"}";
     }
 
     static String ask(String system, String user) throws Exception {
@@ -373,7 +416,7 @@ public final class BotBrain {
             Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(s.substring(s.indexOf('{'), s.lastIndexOf('}') + 1))).read();
             String action = String.valueOf(m.get("action"));
             String arg = m.get("arg") == null ? "" : String.valueOf(m.get("arg"));
-            if (action.matches("go_(up|down|left|right)")) { // the model's usual slip: direction glued to the action
+            if (action.matches("go_(up|down|left|right|top|bottom)")) { // the model's usual slip: direction glued to the action
                 arg = action.substring(3);
                 action = "go";
             }
@@ -381,7 +424,7 @@ public final class BotBrain {
             int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
             if (!ACTIONS.contains(action)
                     || (action.equals("go_to_map") && !arg.trim().matches("\\d{1,9}"))
-                    || (action.equals("go") && !arg.trim().toLowerCase().matches("up|down|left|right"))
+                    || (action.equals("go") && !arg.trim().toLowerCase().matches("up|down|left|right|top|bottom"))
                     || (action.equals("go_platform") && !arg.trim().matches("(?i)p?\\d{1,2}"))
                     || ((action.equals("give_item") || action.equals("remember")) && arg.isBlank())) {
                 return null;

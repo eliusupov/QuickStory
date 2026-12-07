@@ -38,6 +38,7 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
 | `BotHit` | client-like hit detection (mob body/attack boxes from Mob.wz) |
 | `BotBuild` | AP/SP on level up (classic guide order, per job) |
 | `BotShop` | potion run: announce, safe platform, buy from return-town potion shop |
+| `BotFarm` | whole-map farming: circuit over spawn platforms (see Farming below) |
 | `BotBrain` | LLM (LM Studio `qwen3-8b`, :1234): any chat -> one action from a fixed list; notes file `bots/<name>.md` |
 
 Principles: the bot "acts" by feeding synthetic client packets into the REAL handlers, so damage,
@@ -56,6 +57,15 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
 6. Class specifics only where data can't decide (e.g. mage Teleport for movement, thief Haste,
    archer keeping distance). Keep them in one place per class.
 7. Tests: round-trip for its attack packets, build choice, skill choice; then owner playtest.
+
+## Farming (`BotFarm`)
+
+Default behavior; the owner's rule: he always walks toward mobs and tries to kill, idle only rarely. Camping only when told.
+- Circuit per map, cached: platforms holding a monster spawn point (`MapleMap.getMonsterSpawnPoints`, from Map.wz `life`, no bosses / non-respawning), grouped by mutual reachability in `BotNav` (a group is a loop he can walk and come back; platforms he can drop onto but not leave form their own group), ordered nearest-neighbour. He uses the group holding his platform.
+- Next platform = next on the circuit that has live mobs (15% of the time the one after); none have mobs: nearest platform with mobs off the circuit; no mobs anywhere: he keeps walking the circuit until they respawn. He leaves a platform the moment it is clear, or after `dwellMs` (60 s) if mobs keep respawning (then he walks off instead of swinging at what is in reach). Mobs in reach on the way are fair game.
+- Behavior constants (not game formulas): `BotFarm.IDLE_CHANCE` 8% per cleared platform to stand about for `IDLE_MS` 3 s; `LEG_MS` 40 s to reach a platform before skipping it.
+- Modes: `farm_map` (default; also "farm", "roam", "use all the map") = circuit; `farm_here` = camp on this platform (`Bot.farmSpot`), only way to pin; `go` (up|down|left|right|top|bottom) / `go_platform` = one-off walk there, then back on the circuit; `follow` = old rule (busiest platform, back to the owner when empty); `stay`.
+- Logs: `[bot] farm:` circuits built, next platform + why, arrival.
 
 ## Potions (smart, class-free formula + class profile)
 
