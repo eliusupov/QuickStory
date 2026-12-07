@@ -206,6 +206,7 @@ public final class Bot {
         route.plan = null;
         farmPlatform = -1;
         airSwing = false;
+        BotFarm.reset();
         swingUntil = 0;
         queue.clear();
         swipes.clear();
@@ -480,6 +481,20 @@ public final class Bot {
         }
         Monster mob = recent ? target(map, pos) : null;
         MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
+        if (recent && farmSpot == null && mob == null && loot == null && BotFarm.active()) { // circuit: nothing to fight here yet
+            Point trip = BotFarm.travel();
+            Swing onTheWay = trip == null || BotFarm.leaving() ? null : swing(map, pos, null);
+            if (onTheWay != null) {
+                mob = onTheWay.mobs().get(0);
+            } else {
+                note("mode", trip == null ? "farm: wait on platform" : "farm: travel to next platform");
+                returning = false;
+                if (trip == null || go(map, pos, trip, FOLLOW_DIST)) {
+                    return;
+                }
+                BotFarm.blocked();
+            }
+        }
         if (fighting(now, farm || farmSpot != null ? now : ownerHitAt, here, mob != null || loot != null)) {
             if (!fighting) {
                 progressAt = stuckSince = now;
@@ -551,6 +566,9 @@ public final class Bot {
         bot.changeMap(dest, m.pos());
         bot.setMapTransitionComplete();
         farmSpot = null;
+        boolean follow = BotFarm.follow;
+        BotFarm.reset();
+        BotFarm.follow = follow;
         fighting = false;
         returning = false;
         return true;
@@ -642,7 +660,7 @@ public final class Bot {
     }
 
     private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        Swing sw = swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        Swing sw = BotFarm.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
         boolean acted = false;
         int id;
         Point goal;
@@ -946,6 +964,7 @@ public final class Bot {
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
     private static Monster target(MapleMap map, Point pos) {
+        BotFarm.off();
         BotNav nav = BotNav.of(map);
         int here = nav.platformAt(pos);
         if (here < 0) {
@@ -961,6 +980,10 @@ public final class Bot {
         }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
             return keep(nearest(byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId));
+        }
+        int dest = BotFarm.follow ? -1 : BotFarm.dest(nav, map, here, byPlatform.keySet(), System.currentTimeMillis());
+        if (dest >= 0) {
+            return keep(nearest(byPlatform.getOrDefault(dest, List.of()), pos, targetId));
         }
         if (!byPlatform.containsKey(farmPlatform)) {
             farmPlatform = -1;

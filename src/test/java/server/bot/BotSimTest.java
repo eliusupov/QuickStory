@@ -114,6 +114,7 @@ class BotSimTest {
         try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
             int ground = at(s, GROUND_AT), upper = at(s, LEDGE_AT); // the ladder's top, the nearest platform up
             assertTrue(s.platform() == ground, "setup: bot starts on the ground platform, is on " + s.platform());
+            s.mob(PIG, BotNav.of(s.map).plats.get(upper).cx(), BotNav.of(s.map).plats.get(upper).y() - 30); // something to farm there, so he stays
             invokeGoTo("go", "up", s);
             boolean arrived = s.run(12000, () -> s.platform() == upper && !climbing(s));
             List<Integer> st = s.stances();
@@ -188,6 +189,71 @@ class BotSimTest {
             System.out.println("[sim 5] hp " + before + " -> " + s.bot.getHp() + "/" + max + ", potions " + potions + " -> " + potions(s.bot, 2000002));
             assertNoTickErrors(s);
             assertTrue(potions(s.bot, 2000002) < potions && s.bot.getHp() > before, "BUG: HP at 30% and no potion used");
+        }
+    }
+
+    /** Mobs on every spawn platform of the map, standing on its middle. */
+    private static List<Integer> populate(BotSim s) {
+        BotNav nav = BotNav.of(s.map);
+        List<Integer> circuit = BotFarm.circuits(nav, s.map).get(0);
+        for (int p : circuit) {
+            s.mob(PIG, nav.plats.get(p).cx(), nav.plats.get(p).y() - 30);
+        }
+        return circuit;
+    }
+
+    @Test
+    void farmsTheWholeMapAndNeverStandsAround() throws Exception {
+        try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
+            List<Integer> circuit = populate(s);
+            BotFarm.dwellMs = 6000; // the sim's mobs never die, so the dwell cap is what moves him on
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            long[] last = {System.currentTimeMillis(), 0, 0}; // sample time, last move, last attack
+            int[] seenAttacks = {0};
+            Point[] prev = {s.bot.getPosition()};
+            long[] busyMs = {0, 0}; // productive, total
+            s.run(70_000, () -> {
+                long now = System.currentTimeMillis();
+                seen.add(s.platform());
+                int n = s.attacks().size();
+                if (n > seenAttacks[0]) {
+                    seenAttacks[0] = n;
+                    last[2] = now;
+                }
+                if (!s.bot.getPosition().equals(prev[0]) || climbing(s)) {
+                    prev[0] = s.bot.getPosition();
+                    last[1] = now;
+                }
+                busyMs[1] += now - last[0];
+                busyMs[0] += now - last[0] > 0 && (now - last[1] < 400 || now - last[2] < 1000) ? now - last[0] : 0;
+                last[0] = now;
+                return false;
+            });
+            double busy = busyMs[0] / (double) busyMs[1];
+            System.out.println("[sim farm] circuit " + circuit + ", platforms stood on " + seen + ", busy " + Math.round(busy * 100) + "%");
+            assertNoTickErrors(s);
+            assertTrue(seen.stream().filter(circuit::contains).count() >= 3, "BUG: farmed fewer than 3 circuit platforms in 70 s: " + seen);
+            assertTrue(busy >= 0.9, "BUG: attacking or walking only " + Math.round(busy * 100) + "% of the time");
+        }
+    }
+
+    @Test
+    void farmHerePinsAndFarmMapUnpins() throws Exception {
+        try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
+            BotNav nav = BotNav.of(s.map);
+            int home = s.platform();
+            List<Integer> circuit = BotFarm.circuits(nav, s.map).get(0);
+            for (int p : circuit) { // mobs only elsewhere: pinned he waits, free he goes
+                if (p != home) {
+                    s.mob(PIG, nav.plats.get(p).cx(), nav.plats.get(p).y() - 30);
+                }
+            }
+            Bot.farmSpot = new Point(s.bot.getPosition());
+            s.run(8000, () -> s.platform() != home);
+            assertTrue(s.platform() == home, "BUG: pinned (farm_here) but left his platform for " + s.platform());
+            Bot.farmSpot = null;
+            assertTrue(s.run(40_000, () -> s.platform() != home && !climbing(s)), "BUG: unpinned (farm_map) but never left platform " + home);
+            assertNoTickErrors(s);
         }
     }
 

@@ -2039,6 +2039,17 @@ public class MapleMap {
         }
     }
 
+    /** Where regular (respawning, non-boss) monsters spawn on this map. */
+    public List<Point> getMonsterSpawnPoints() {
+        List<Point> out = new ArrayList<>();
+        for (SpawnPoint sp : getAllMonsterSpawn()) {
+            if (sp.getMobTime() >= 0 && !sp.isTimedBoss()) {
+                out.add(sp.getPosition());
+            }
+        }
+        return out;
+    }
+
     private List<SpawnPoint> getAllMonsterSpawn() {
         synchronized (allMonsterSpawn) {
             return new ArrayList<>(allMonsterSpawn);

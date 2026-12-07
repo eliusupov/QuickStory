@@ -234,6 +234,7 @@ final class BotSim implements AutoCloseable {
             f.set(null, t == boolean.class ? Boolean.FALSE : t == int.class ? (Object) 0 : t == long.class ? (Object) 0L : null);
         }
         Bot.farm = true;
+        BotFarm.reset();
         Field fp = Bot.class.getDeclaredField("farmPlatform");
         fp.setAccessible(true);
         fp.setInt(null, -1);

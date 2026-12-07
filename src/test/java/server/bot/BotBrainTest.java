@@ -20,6 +20,9 @@ class BotBrainTest {
         assertEquals("Up", BotBrain.parse("{\"action\": \"go\", \"arg\": \"Up\", \"say\": \"on it\"}").arg());
         assertEquals("P2", BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"P2\"}").arg());
         assertNull(BotBrain.parse("{\"action\": \"go\", \"arg\": \"sideways\"}"));
+        assertEquals("farm_map", BotBrain.parse("{\"action\": \"farm_map\"}").action());
+        assertEquals("top", BotBrain.parse("{\"action\": \"go_top\"}").arg());
+        assertEquals("bottom", BotBrain.parse("{\"action\": \"go\", \"arg\": \"bottom\"}").arg());
         assertNull(BotBrain.parse("{\"action\": \"go_platform\", \"arg\": \"the top one\"}"));
     }
 
