@@ -208,12 +208,12 @@ class BotSimTest {
             List<Integer> circuit = populate(s);
             BotFarm.dwellMs = 6000; // the sim's mobs never die, so the dwell cap is what moves him on
             java.util.Set<Integer> seen = new java.util.HashSet<>();
-            long[] last = {System.currentTimeMillis(), 0, 0}; // sample time, last move, last attack
+            long[] last = {BotClock.now(), 0, 0}; // sample time, last move, last attack
             int[] seenAttacks = {0};
             Point[] prev = {s.bot.getPosition()};
             long[] busyMs = {0, 0}; // productive, total
             s.run(70_000, () -> {
-                long now = System.currentTimeMillis();
+                long now = BotClock.now();
                 seen.add(s.platform());
                 int n = s.attacks().size();
                 if (n > seenAttacks[0]) {

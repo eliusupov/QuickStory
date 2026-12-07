@@ -20,7 +20,7 @@ class BotRouteSweepTest {
     private static final int[] MAPS = {100000000, 100010000, 100020000, 100030000, 100040000, 100040100, 101000000, 101010000, 101010100,
             101020000, 101030000, 101030100, 101040000, 102000000, 102010000, 102020000, 102030000, 102040000, 103000000, 103010000,
             103020000, 103030000, 103000101, 103000102, 105040300, 105040301, 105040302, 105040304, 105070001};
-    private static final int PAIRS = 30;
+    private static final int PAIRS = "full".equals(System.getProperty("bot.sweep")) ? 30 : 5;
     private static final int BASE_MS = 20_000;
     private static final int TICK = 50;
     private static final int NONE = Integer.MIN_VALUE;

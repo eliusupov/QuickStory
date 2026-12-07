@@ -22,6 +22,6 @@ public class BotClient extends Client {
 
     @Override
     public long getLastPacket() {
-        return System.currentTimeMillis(); // keeps TimeoutTask from kicking it
+        return BotClock.now(); // keeps TimeoutTask from kicking it
     }
 }

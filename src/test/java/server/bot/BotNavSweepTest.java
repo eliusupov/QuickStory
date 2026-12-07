@@ -21,6 +21,7 @@ class BotNavSweepTest {
             101020000, 101030000, 101030100, 101040000, 102000000, 102010000, 102020000, 102030000, 102040000, 103000000, 103010000,
             103020000, 103030000, 103000101, 103000102, 105040300, 105040301, 105040302, 105040304, 105070001};
     private static final int MAX_MS = 15_000;
+    private static final boolean FULL = "full".equals(System.getProperty("bot.sweep"));
 
     /** Null on success, else why not. */
     private static String walk(MapleMap map, BotNav nav, BotNav.Edge e) {
@@ -97,25 +98,29 @@ class BotNavSweepTest {
             List<String> fails = new ArrayList<>();
             Map<Integer, List<BotNav.Edge>> full = new HashMap<>(nav.graph);
             try {
-                for (List<BotNav.Edge> es : full.values()) {
-                    for (BotNav.Edge e : es) {
-                        nav.graph.clear();
-                        nav.graph.put(e.from(), List.of(e));
-                        String why;
-                        try {
-                            why = walk(map, nav, e);
-                        } catch (Exception ex) {
-                            why = "threw " + ex;
-                        }
-                        int[] s = stat.computeIfAbsent(e.kind(), k -> new int[2]);
-                        s[1]++;
-                        total++;
-                        if (why == null) {
-                            s[0]++;
-                        } else {
-                            fails.add(e.kind() + " " + e.from() + "->" + e.to() + ": " + why);
-                            reasons.merge(e.kind() + " " + why.replaceAll("[0-9-]+", "#"), 1, Integer::sum);
-                        }
+                List<BotNav.Edge> edges = new ArrayList<>(full.values().stream().flatMap(List::stream).toList());
+                if (!FULL) {
+                    edges.sort(java.util.Comparator.comparingInt(BotNav.Edge::from).thenComparingInt(BotNav.Edge::to).thenComparingInt(BotNav.Edge::x));
+                    java.util.Collections.shuffle(edges, new java.util.Random(id));
+                    edges = edges.subList(0, Math.min(5, edges.size()));
+                }
+                for (BotNav.Edge e : edges) {
+                    nav.graph.clear();
+                    nav.graph.put(e.from(), List.of(e));
+                    String why;
+                    try {
+                        why = walk(map, nav, e);
+                    } catch (Exception ex) {
+                        why = "threw " + ex;
+                    }
+                    int[] s = stat.computeIfAbsent(e.kind(), k -> new int[2]);
+                    s[1]++;
+                    total++;
+                    if (why == null) {
+                        s[0]++;
+                    } else {
+                        fails.add(e.kind() + " " + e.from() + "->" + e.to() + ": " + why);
+                        reasons.merge(e.kind() + " " + why.replaceAll("[0-9-]+", "#"), 1, Integer::sum);
                     }
                 }
             } finally {

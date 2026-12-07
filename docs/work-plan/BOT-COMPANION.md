@@ -17,8 +17,10 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
   stop java, `./mvnw -o -q package -DskipTests` (tests already ran green), `launch.bat`). Never
   launch a game client.
 - Fast check: `./mvnw -o test -Dtest='Bot*'` (seconds; `sim`-tagged slow tests excluded). Slow sims
-  (real-time sim, nav/route sweeps, live LLM) only when changing movement/fight/chat:
-  `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=sim`.
+  (BotSim, nav/route sweeps with 5 samples per map, live LLM) only when changing movement/fight/chat:
+  `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=sim` (~1m45 wall; was 5m15 in real time);
+  add `-Dbot.sweep=full` for the full sweeps. Bot code reads time through `BotClock.now()`; BotSim installs a
+  manual clock and advances 16 ms per tick without sleeping. Server-side time (buff expiry, cooldowns) stays real.
 - Owner wants short answers.
 - Need something? Go get it, don't ask the owner (e.g. launch the client yourself under a
   registry backup to dump decrypted v84 code). The v84 client is `D:/games/MapleStory/MapleStory.exe`.

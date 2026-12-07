@@ -32,8 +32,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Headless sim for the real Bot tick loop: real wz map, real mobs, real Character objects, real packet handlers.
- * Only the DB and sockets are fake. Time is the wall clock (Bot reads System.currentTimeMillis), so scenarios are
- * short and every wait ends early on success.
+ * Only the DB and sockets are fake. Time is BotClock's manual clock, advanced STEP_MS per tick with no sleeping,
+ * so a sim runs as fast as the CPU allows and every wait ends early on success.
  */
 final class BotSim implements AutoCloseable {
     static final int STEP_MS = 16;
@@ -61,14 +61,14 @@ final class BotSim implements AutoCloseable {
     private final Method step;
     private final List<Monster> mobs = new ArrayList<>();
     final List<Throwable> tickErrors = new ArrayList<>();
-    final long startedAt = System.currentTimeMillis();
-
+    
     static void initOnce() {
         TimerManager.getInstance().start();
         SkillFactory.loadAllSkills();
     }
 
     BotSim(int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+        BotClock.useManual(System.currentTimeMillis());
         db = Mockito.mockStatic(DatabaseConnection.class);
         db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // every query: no rows
         map = MapFactory.loadMapFromWz(mapId, 0, 1, null);
@@ -146,9 +146,9 @@ final class BotSim implements AutoCloseable {
         return BotNav.of(map).platformAt(bot.getPosition());
     }
 
-    /** Ticks the real Bot loop until `until` holds or maxMs of wall time passed. */
+    /** Ticks the real Bot loop until `until` holds or maxMs of sim time passed. */
     boolean run(long maxMs, BooleanSupplier until) throws Exception {
-        long end = System.currentTimeMillis() + maxMs;
+        long end = BotClock.now() + maxMs;
         do {
             for (Monster m : mobs) {
                 if (m.isAlive() && m.getHp() < 1_000_000) {
@@ -163,8 +163,8 @@ final class BotSim implements AutoCloseable {
             if (until.getAsBoolean()) {
                 return true;
             }
-            Thread.sleep(STEP_MS);
-        } while (System.currentTimeMillis() < end);
+            BotClock.advance(STEP_MS);
+        } while (BotClock.now() < end);
         return until.getAsBoolean();
     }
 
@@ -278,6 +278,7 @@ final class BotSim implements AutoCloseable {
         try {
             resetBot();
         } finally {
+            BotClock.useSystem();
             db.close();
         }
     }

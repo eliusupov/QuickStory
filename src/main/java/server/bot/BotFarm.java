@@ -134,7 +134,7 @@ final class BotFarm {
         follow = false;
         cur = platform;
         sent = true;
-        legAt = System.currentTimeMillis();
+        legAt = BotClock.now();
         arrivedAt = -1;
         log.info("[bot] farm: sent to platform {} by the owner", platform);
     }

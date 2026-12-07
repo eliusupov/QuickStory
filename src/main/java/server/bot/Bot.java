@@ -244,25 +244,25 @@ public final class Bot {
         if (Math.abs(chr.getStance()) >> 1 == 4) { // alert (combat) stance 8/9: do not copy it
             return;
         }
-        queue.add(new Move(System.currentTimeMillis(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
+        queue.add(new Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
     }
 
     public static void onMapChange(Character chr) {
         if (isOwner(chr)) {
-            queue.add(new Move(System.currentTimeMillis(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), null));
+            queue.add(new Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), null));
         }
     }
 
     public static void onOwnerHit(Character chr) {
         if (isOwner(chr)) {
-            ownerHitAt = System.currentTimeMillis();
+            ownerHitAt = BotClock.now();
         }
     }
 
     /** The mob's controlling client reported attackN (0-based): the hit is checked when its hit frame lands. */
     public static void onMobAttack(Monster m, int attack) {
         if (bot != null && m.getMap() == bot.getMap()) {
-            swipes.add(new Swipe(System.currentTimeMillis() + BotHit.delay(m, attack), m, attack));
+            swipes.add(new Swipe(BotClock.now() + BotHit.delay(m, attack), m, attack));
         }
     }
 
@@ -304,7 +304,7 @@ public final class Bot {
             despawn();
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = BotClock.now();
         if (!bot.isAlive()) {
             if (deadAt == 0) {
                 deadAt = now;
@@ -584,7 +584,7 @@ public final class Bot {
 
     private static boolean farmable(Monster m) {
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
-                && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= System.currentTimeMillis()
+                && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
                 && (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS);
     }
 
@@ -790,7 +790,7 @@ public final class Bot {
 
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     private static void attack(Swing sw) {
-        if (!can(BotGate.Action.ATTACK) || !swung(System.currentTimeMillis(), swingUntil)) {
+        if (!can(BotGate.Action.ATTACK) || !swung(BotClock.now(), swingUntil)) {
             return;
         }
         StatEffect fx = sw.fx();
@@ -825,7 +825,7 @@ public final class Bot {
         int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
         MELEE_ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
                 new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
-        long now = System.currentTimeMillis();
+        long now = BotClock.now();
         swingUntil = now + mv.totalMs();
         planSeed = ThreadLocalRandom.current().nextLong();
         log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
@@ -981,7 +981,7 @@ public final class Bot {
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
             return keep(nearest(byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId));
         }
-        int dest = BotFarm.follow ? -1 : BotFarm.dest(nav, map, here, byPlatform.keySet(), System.currentTimeMillis());
+        int dest = BotFarm.follow ? -1 : BotFarm.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         if (dest >= 0) {
             return keep(nearest(byPlatform.getOrDefault(dest, List.of()), pos, targetId));
         }
@@ -1027,7 +1027,7 @@ public final class Bot {
         MapItem best = null;
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot)
-                    && ignored.getOrDefault(it.getObjectId(), 0L) <= System.currentTimeMillis()
+                    && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))
                     && (best == null || Math.abs(it.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
                     && BotNav.of(map).platformAt(pos) == BotNav.of(map).platformAt(it.getPosition())) {
