@@ -6,7 +6,15 @@ import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.WeaponType;
+import constants.skills.Assassin;
+import constants.skills.Bandit;
+import constants.skills.Bowmaster;
+import constants.skills.Brawler;
+import constants.skills.Crossbowman;
 import constants.skills.Fighter;
+import constants.skills.Gunslinger;
+import constants.skills.Hunter;
+import constants.skills.Marksman;
 import constants.skills.Page;
 import constants.skills.Spearman;
 import provider.Data;
@@ -24,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Numbers behind believable fighting: accuracy vs avoid, swing speed, reach, skill value. Mostly pure and unit-tested. */
@@ -34,12 +43,27 @@ final class BotFight {
     }
     private static final Map<Integer, Boolean> MELEE = new ConcurrentHashMap<>();
 
-    /** Skill.wz lists the skill with a mob-hit animation and no projectile: a melee attack (passives, buffs, heals and ranged skills have none). */
+    /** Timed Explorer skills a bot never casts as an upkeep buff. */
+    static final Set<Integer> NOT_AUTO_BUFF = Set.of(
+            4001003, // Dark Sight: hides the bot from mobs it is meant to fight
+            5001005, // Dash: a movement burst, not an upkeep buff
+            5101007, 5111005, 5121003, // Oak Barrel, Transformation, Super Transformation: morphs that block normal attacks and skills
+            5221006, // Battleship: mount with its own HP, no normal attacks
+            5221010, // Speed Infusion (1 s duration, 360 s cooldown): not a real upkeep buff
+            2121004, 2221004, 2321004, // Infinity: 10 min cooldown, one-off burst
+            4211005, // Meso Guard: pays mesos on every hit
+            4121006, // Shadow Stars: spends 200 throwing stars per cast
+            4221006, // Smokescreen: area mist for a party, no buff
+            1121010, // Enrage: fails without 4 combo orbs, then retried forever
+            2311002, 2311005, // Mystic Door, Doom: need the reagent item 4006000
+            2311006, 3111005, 3211005, 4111002); // Summon Dragon, Silver Hawk, Golden Eagle, Shadow Partner: need the reagent item 4006001
+
+    /** Skill.wz lists the skill with a mob-hit animation and no projectile: a melee attack (buffs, heals and ranged skills have none). skillType 3 is Final Attack: passive, it hits on its own. */
     static boolean melee(int skillId) {
         return MELEE.computeIfAbsent(skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
-            return sk != null && sk.getChildByPath("hit") != null && sk.getChildByPath("ball") == null;
+            return sk != null && sk.getChildByPath("hit") != null && sk.getChildByPath("ball") == null && DataTool.getIntConvert("skillType", sk, 0) != 3;
         });
     }
 
@@ -132,8 +156,12 @@ final class BotFight {
         return (int) Math.min(199999, Math.max(1, d));
     }
 
-    /** One way to swing: expected damage, its time, its cost in mesos, and the relative std dev of its damage roll. */
-    record Cand(double damage, double ms, double mesos, double noise) {
+    /** One way to swing: expected damage, its time, its cost in mesos, the relative std dev of its damage roll, and whether it is the basic attack. */
+    record Cand(double damage, double ms, double mesos, double noise, boolean basic) {
+        Cand(double damage, double ms, double mesos, double noise) {
+            this(damage, ms, mesos, noise, false);
+        }
+
         double dps() {
             return damage / ms;
         }
@@ -153,17 +181,18 @@ final class BotFight {
             dmg += Math.min(hitChance(a.acc(), mob(m.getId())[0], gap) * (lo + hi) / 2 * lines, m.getHp());
             noise += (hi - lo) / (hi + lo) / Math.sqrt(3) / mobs.size(); // std dev of a uniform roll over its mean
         }
-        return new Cand(dmg, Math.max(1, mv.totalMs()), mpCon * a.mesoPerMp() + hpCon * a.mesoPerHp(), noise);
+        return new Cand(dmg, Math.max(1, mv.totalMs()), mpCon * a.mesoPerMp() + hpCon * a.mesoPerHp(), noise, skill == 0);
     }
 
     /**
-     * Index of the pick: the highest damage per second; options within the damage roll's relative std dev of it tie, and the cheapest
-     * in mesos wins. With chance `human` he takes another option instead. -1 when no option does damage.
+     * Index of the pick: the highest damage per second among the skills (the basic attack only when no skill does damage); options within the
+     * damage roll's relative std dev of it tie, and the cheapest in mesos wins. With chance `human` he takes another skill instead. -1 when no option does damage.
      */
     static int pick(List<Cand> c, double human, Random rnd) {
+        boolean skills = c.stream().anyMatch(o -> o.damage() > 0 && !o.basic());
         int best = -1;
         for (int i = 0; i < c.size(); i++) {
-            if (c.get(i).damage() > 0 && (best < 0 || c.get(i).dps() > c.get(best).dps())) {
+            if (usable(c.get(i), skills) && (best < 0 || c.get(i).dps() > c.get(best).dps())) {
                 best = i;
             }
         }
@@ -174,17 +203,21 @@ final class BotFight {
         int pick = best;
         for (int i = 0; i < c.size(); i++) {
             Cand o = c.get(i);
-            if (o.damage() > 0 && o.dps() >= floor && (o.mesos() < c.get(pick).mesos() || o.mesos() == c.get(pick).mesos() && o.dps() > c.get(pick).dps())) {
+            if (usable(o, skills) && o.dps() >= floor && (o.mesos() < c.get(pick).mesos() || o.mesos() == c.get(pick).mesos() && o.dps() > c.get(pick).dps())) {
                 pick = i;
             }
         }
         List<Integer> others = new ArrayList<>();
         for (int i = 0; i < c.size(); i++) {
-            if (i != pick && c.get(i).damage() > 0) {
+            if (i != pick && usable(c.get(i), skills)) {
                 others.add(i);
             }
         }
         return !others.isEmpty() && rnd.nextDouble() < human ? others.get(rnd.nextInt(others.size())) : pick;
+    }
+
+    private static boolean usable(Cand o, boolean skills) {
+        return o.damage() > 0 && !(skills && o.basic());
     }
 
     /** Lowest stat roll as a share of the top one: f = (Skill.wz "mastery" step x 5 + 10) x 0.009, v84 client PDamage 0x7b2a2b..0x7b2b72 (10% base, 5% per step, x 0.9). */
@@ -197,21 +230,27 @@ final class BotFight {
         return (int) (max * (mastery * mult * main + sec) / (mult * main + sec));
     }
 
-    /** Weapon-mastery skills (warrior line) by weapon item class; other classes join when they are built. */
-    private static int[] masterySkills(int weaponId) {
+    /** Weapon-mastery skills by weapon item class, 4th-job expert skill first (Bow Expert, Marksman Boost: mastery 11+). Mage spells carry their own Skill.wz `mastery`. */
+    static int[] masterySkillIds(int weaponId) {
         return switch (weaponId / 10000) {
             case 130, 140 -> new int[]{Fighter.SWORD_MASTERY, Page.SWORD_MASTERY};
             case 131, 141 -> new int[]{Fighter.AXE_MASTERY};
             case 132, 142 -> new int[]{Page.BW_MASTERY};
             case 143 -> new int[]{Spearman.SPEAR_MASTERY};
             case 144 -> new int[]{Spearman.POLEARM_MASTERY};
+            case 133 -> new int[]{Bandit.DAGGER_MASTERY};
+            case 147 -> new int[]{Assassin.CLAW_MASTERY};
+            case 145 -> new int[]{Bowmaster.BOW_EXPERT, Hunter.BOW_MASTERY};
+            case 146 -> new int[]{Marksman.MARKSMAN_BOOST, Crossbowman.CROSSBOW_MASTERY};
+            case 148 -> new int[]{Brawler.KNUCKLER_MASTERY};
+            case 149 -> new int[]{Gunslinger.GUN_MASTERY};
             default -> new int[0];
         };
     }
 
     /** {mastery step, accuracy} of the learned mastery skill for this weapon (Skill.wz level mastery / x), {0, 0} when none. */
     static int[] masterySkill(Character c, int weaponId) {
-        for (int id : masterySkills(weaponId)) {
+        for (int id : masterySkillIds(weaponId)) {
             int lv = c.getSkillLevel(id);
             Data job = lv <= 0 ? null : DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);

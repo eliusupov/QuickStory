@@ -92,6 +92,33 @@ class BotFightTest {
     }
 
     @Test
+    void basicAttackOnlyWhenNoSkillDoesDamage() {
+        var skill = new BotFight.Cand(100, 1000, 0, 0.1);
+        var basic = new BotFight.Cand(300, 1000, 0, 0.1, true);
+        var noDamage = new BotFight.Cand(0, 1000, 0, 0.1);
+        for (int seed = 0; seed < 20; seed++) {
+            assertEquals(0, BotFight.pick(java.util.List.of(skill, basic), 0.5, new java.util.Random(seed)), "the basic never beats a skill, not even by the human roll");
+        }
+        assertEquals(0, BotFight.pick(java.util.List.of(basic, noDamage), 0, new java.util.Random(1)));
+        assertEquals(1, BotFight.pick(java.util.List.of(noDamage, basic), 1, new java.util.Random(1)));
+    }
+
+    @Test
+    void masteryPerWeaponAndFinalAttackIsNotMelee() {
+        assertEquals(1, BotFight.masterySkillIds(1332000).length);
+        assertEquals(4200000, BotFight.masterySkillIds(1332000)[0]);
+        assertEquals(4100000, BotFight.masterySkillIds(1472000)[0]);
+        assertEquals(3120005, BotFight.masterySkillIds(1452000)[0]);
+        assertEquals(3220004, BotFight.masterySkillIds(1462000)[0]);
+        assertEquals(5100001, BotFight.masterySkillIds(1482000)[0]);
+        assertEquals(5200000, BotFight.masterySkillIds(1492000)[0]);
+        assertEquals(0, BotFight.masterySkillIds(1372000).length, "mage spell mastery lives on the Skill.wz attack skills");
+        assertFalse(BotFight.melee(1100002), "Final Attack: Sword");
+        assertTrue(BotFight.melee(1001004), "Power Strike");
+        assertTrue(BotFight.NOT_AUTO_BUFF.contains(4001003));
+    }
+
+    @Test
     void minDamageAndReachBox() {
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) < 1000);
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) > 0);
