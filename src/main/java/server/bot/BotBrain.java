@@ -110,6 +110,7 @@ public final class BotBrain {
             return;
         }
         String say = a.say().strip();
+        say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
         }
