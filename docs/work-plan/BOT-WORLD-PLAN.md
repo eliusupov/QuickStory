@@ -62,7 +62,7 @@ minimum work and tests; no scale hardening).
 ### 1. Many bots (party of 5)
 - `Bot`, `BotFarm`, `BotShop`, `BotBrain` state becomes per-bot (today ~60 statics, one bot).
 - Handler hooks go from "owner only" to "whoever talks to this bot".
-- Spawn several: `!bot on <name>` per bot; each is its own character, created at level 1 (beginner play: Maple Island, leave by ship, first job via `@jobadvance`).
+- No spawn command: bots are residents. At server start the system creates the first generation once (5 bots, generated player-like names, levels spread, seeded) and logs the same bots in every start. They live on their own: train, travel, restock, rest in town; players meet, whisper, buddy and party them. `!bot on|off` stays for Basher only.
 - Party behaviour: accept invites, follow the leader's map changes, share the map without
   fighting over the same mob, no stealing another player's drops.
 - Measure the cost of one fully simulated bot on the owner's PC (answers "how many can I run").
