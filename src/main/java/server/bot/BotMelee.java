@@ -1,0 +1,144 @@
+package server.bot;
+
+import client.BuffStat;
+import client.Character;
+import client.Disease;
+import client.Skill;
+import client.inventory.Item;
+import net.server.channel.handlers.CloseRangeDamageHandler;
+import server.StatEffect;
+import server.life.Monster;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+
+/** Close-range attacks: weapon-box swings, melee skills, and the CLOSE_RANGE_ATTACK send path. */
+final class BotMelee implements BotAttack {
+    static final BotMelee INSTANCE = new BotMelee();
+    private static final CloseRangeDamageHandler ATTACK = new CloseRangeDamageHandler();
+
+    private BotMelee() {
+    }
+
+    /** Best attack from here by expected value (damage per second, MP/HP priced in mesos; see BotFight.pick), or null when nothing is in reach. */
+    @Override
+    public Swing pick(Bot b, MapleMap map, Point pos, Boolean left) {
+        Character bot = b.bot;
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShop.mesoPerPoint(bot, BotShop.Kind.MP), BotShop.mesoPerPoint(bot, BotShop.Kind.HP));
+        return swing(bot, b.style, pos, BotFight.weapon(wid), a, (box, cap) -> b.inBox(map, box, pos, cap), b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
+    }
+
+    /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
+    static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, Consumer<String> why) {
+        int lv = chr.getSkillLevel(sk);
+        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
+        if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
+            return null;
+        }
+        String no = chr.hasDisease(Disease.SEAL) ? "sealed" : chr.skillIsCooling(sk.getId()) ? "cooling down"
+                : chr.getMp() < e.getMpCon() ? "no MP (need " + e.getMpCon() + ", have " + chr.getMp() + ")"
+                : e.getHpCon() > 0 && Bot.low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 30) ? "no HP (cost " + e.getHpCon() + ")" : null;
+        if (no != null) {
+            why.accept("skill " + sk.getId() + " skipped: " + no);
+            return null;
+        }
+        return e;
+    }
+
+    /** Melee skills reach as far as the weapon swing unless Skill.wz gives a box. */
+    static Swing swing(Character chr, BotStyle style, Point pos, int[] wp, BotFight.Attacker a, BiFunction<Rectangle, Integer, List<Monster>> inBox, double human, java.util.Random rnd, Boolean side, Consumer<String> skipNote) {
+        List<Swing> swings = new ArrayList<>();
+        List<BotFight.Cand> cands = new ArrayList<>();
+        List<StatEffect> fx = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        boolean skills = BotGate.can(BotGate.Action.SKILL, chr::hasDisease);
+        for (Skill sk : skills ? new ArrayList<>(chr.getSkills().keySet()) : List.<Skill>of()) {
+            StatEffect e = attackEffect(chr, style, sk, skipped::add);
+            if (e != null) {
+                fx.add(e);
+                ids.add(sk.getId());
+            }
+        }
+        if (!skipped.isEmpty()) {
+            skipNote.accept(String.join("; ", skipped));
+        }
+        for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
+            List<Monster> hit = inBox.apply(BotFight.box(pos, left, new Point(wp[1], wp[2]), new Point(wp[3], wp[4])), 1);
+            swings.add(new Swing(0, null, hit, left));
+            cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
+            for (int i = 0; i < fx.size(); i++) {
+                StatEffect e = fx.get(i);
+                Point lt = e.getLt() != null ? e.getLt() : new Point(wp[1], wp[2]);
+                Point rb = e.getLt() != null ? e.getRb() : new Point(wp[3], wp[4]);
+                hit = inBox.apply(BotFight.box(pos, left, lt, rb), Math.max(1, e.getMobCount()));
+                swings.add(new Swing(ids.get(i), e, hit, left));
+                cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), e.getAttackCount(), e.getMpCon(), e.getHpCon()));
+            }
+        }
+        int pick = BotFight.pick(cands, human, rnd);
+        return pick < 0 ? null : swings.get(pick);
+    }
+
+    /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
+    @Override
+    public void send(Bot b, Swing sw) {
+        Character bot = b.bot;
+        if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+            return;
+        }
+        StatEffect fx = sw.fx();
+        int lines = fx == null ? 1 : Math.max(1, fx.getAttackCount());
+        int pct = fx == null ? 100 : fx.getDamage();
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        int speed = b.attackSpeed(w);
+        BotFight.Attacker att = BotFight.attacker(bot, wid, speed, 0, 0);
+        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+        if (mv.code() < 0) {
+            b.note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
+            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+        }
+        List<BotPackets.Hit> hits = new ArrayList<>();
+        for (Monster mob : sw.mobs()) {
+            int gap = mob.getLevel() - bot.getLevel();
+            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], gap);
+            int pdd = mob.getStats().getPDDamage();
+            double mult = BotFight.mult(wid, mv.code(), att.mult());
+            int[] damage = new int[lines];
+            for (int i = 0; i < lines; i++) {
+                damage[i] = Bot.rng().nextDouble() < Bot.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+                        ? BotFight.damage(att, mult, gap, pdd, pct, Bot.rng().nextInt(BotFight.ROLL), Bot.rng().nextInt(BotFight.ROLL)) : 0;
+            }
+            int n = mob.getStats().hitAnimations();
+            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage, n <= 0 ? 0xFF : 6 + Bot.rng().nextInt(n),
+                    BotPackets.foreAction(mob.getStance(), mob.getStats().getFixedStance() != 0), 0, 0));
+        }
+        int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
+        List<Monster> led = sw.mobs().stream().filter(BotMobs::drives).toList(); // a hit that hands him the lead moves nothing yet: his client is not the controller
+        ATTACK.handlePacket(BotPackets.in(BotPackets.closeRange(
+                new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, b.fieldKey(), hits))), bot.getClient());
+        long now = BotClock.now();
+        for (BotPackets.Hit h : hits) {
+            Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
+            if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
+                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(),
+                        BotMobs.kind(sw.skill(), wid, Bot.rng()), now);
+            }
+        }
+        b.swingUntil = now + mv.totalMs();
+        if (b.body != null) {
+            b.body.alert(now);
+        }
+        b.planSeed = Bot.rng().nextLong();
+        Bot.log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
+    }
+
+}

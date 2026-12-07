@@ -30,25 +30,26 @@ final class BotFarm {
     private static final double SKIP_CHANCE = 0.15; // sometimes miss out one platform with mobs
     private static final int HOP_COST = 1000; // a platform change weighs more than any walk
 
-    static long dwellMs = 60_000; // a platform that keeps respawning mobs is left after this long
-    static volatile boolean follow; // owner said follow: the old behavior (busiest platform, back to the owner when empty)
+    long dwellMs = 60_000; // a platform that keeps respawning mobs is left after this long
+    volatile boolean follow; // owner said follow: the old behavior (busiest platform, back to the owner when empty)
 
     private static final Map<Integer, List<List<Integer>>> CIRCUITS = new ConcurrentHashMap<>();
-    private static int mapId;
-    private static List<Integer> group;
-    private static int cur = -1;
-    private static boolean forced; // left a platform that kept respawning mobs: he walks off instead of swinging at what is in reach
-    private static boolean sent; // owner sent him to cur: no redirect on the way
-    private static long legAt;
-    private static long arrivedAt = -1;
-    private static long idleUntil = -1;
-    private static Point trip;
-    private static boolean active;
+    private int mapId;
+    private List<Integer> group;
+    private int cur = -1;
+    private boolean forced; // left a platform that kept respawning mobs: he walks off instead of swinging at what is in reach
+    private boolean sent; // owner sent him to cur: no redirect on the way
+    private long legAt;
+    private long arrivedAt = -1;
+    private long idleUntil = -1;
+    private Point trip;
+    private boolean active;
 
-    private BotFarm() {
+    BotFarm() {
+        reset();
     }
 
-    static void reset() {
+    void reset() {
         forced = false;
         mapId = 0;
         group = null;
@@ -128,7 +129,7 @@ final class BotFarm {
     }
 
     /** One-off: head for this platform now (owner's "go up", "go to P3"), then carry on round the circuit from there. */
-    static void goTo(int map, int platform) {
+    void goTo(int map, int platform) {
         mapId = map;
         follow = false;
         cur = platform;
@@ -138,39 +139,39 @@ final class BotFarm {
         log.info("[bot] farm: sent to platform {} by the owner", platform);
     }
 
-    static void off() {
+    void off() {
         active = false;
         trip = null;
     }
 
     /** True while this tick's target() was steered by the circuit. */
-    static boolean active() {
+    boolean active() {
         return active;
     }
 
     /** True during the deliberate glance-away pause after a platform is cleared. */
-    static boolean idling(long now) {
+    boolean idling(long now) {
         return active && idleUntil > now;
     }
 
     /** Where to walk when the platform he is heading for is not the one he stands on, else null. */
-    static Point travel() {
+    Point travel() {
         return active ? trip : null;
     }
 
     /** True while he walks off a platform he overstayed or to where the owner sent him: no swinging at what is in reach on the way. */
-    static boolean leaving() {
+    boolean leaving() {
         return active && (forced || sent) && trip != null;
     }
 
     /** The way there is closed: next platform on the next call. */
-    static void blocked() {
+    void blocked() {
         legAt = 0;
         sent = false;
     }
 
     /** The circuit he is on: the one holding his platform, else the one he is on already, else the biggest he can reach. */
-    private static List<Integer> pick(List<List<Integer>> all, int here, Map<Integer, BotNav.Edge> reach) {
+    private List<Integer> pick(List<List<Integer>> all, int here, Map<Integer, BotNav.Edge> reach) {
         for (List<Integer> g : all) {
             if (g.contains(here)) {
                 return g;
@@ -188,7 +189,7 @@ final class BotFarm {
     }
 
     /** The platform he should be farming now, or -1 when the map has no usable circuit from here (old rule applies). mobPlats: platforms with farmable mobs he can reach. */
-    static int dest(BotNav nav, MapleMap map, int here, Set<Integer> mobPlats, long now) {
+    int dest(BotNav nav, MapleMap map, int here, Set<Integer> mobPlats, long now) {
         off();
         List<List<Integer>> all = circuits(nav, map);
         if (mapId != map.getId()) {
@@ -256,7 +257,7 @@ final class BotFarm {
     }
 
     /** Next platform: the next circuit one with live mobs (sometimes the one after), else a mob platform off the circuit, else the next circuit one. */
-    private static void advance(BotNav nav, Map<Integer, BotNav.Edge> reach, int here, Set<Integer> mobPlats, long now, String why) {
+    private void advance(BotNav nav, Map<Integer, BotNav.Edge> reach, int here, Set<Integer> mobPlats, long now, String why) {
         int n = group.size();
         int i = group.indexOf(cur);
         List<Integer> order = new ArrayList<>();

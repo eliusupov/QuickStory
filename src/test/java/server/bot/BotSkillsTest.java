@@ -82,12 +82,12 @@ class BotSkillsTest {
         return m;
     }
 
-    private static Bot.Swing swing(Character chr, double human, Random rnd, Monster... mobs) {
+    private static BotAttack.Swing swing(Character chr, double human, Random rnd, Monster... mobs) {
         List<Monster> in = List.of(mobs);
-        return Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in.subList(0, Math.min(cap, in.size())), human, rnd, null);
+        return BotMelee.swing(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in.subList(0, Math.min(cap, in.size())), human, rnd, null, why -> { });
     }
 
-    private static Bot.Swing swing(Character chr, int mobsInBox, long hp) {
+    private static BotAttack.Swing swing(Character chr, int mobsInBox, long hp) {
         Monster[] mobs = new Monster[mobsInBox];
         Arrays.setAll(mobs, i -> mob(hp));
         return swing(chr, 0, new Random(1), mobs);
@@ -129,18 +129,18 @@ class BotSkillsTest {
         List<String> why = new ArrayList<>();
         Character broke = basher(1000, 5);
         assertEquals(0, swing(broke, 1, 5000).skill());
-        assertNull(Bot.attackEffect(broke, SkillFactory.getSkill(POWER_STRIKE), why::add));
+        assertNull(BotMelee.attackEffect(broke, BotStyle.DEFAULT, SkillFactory.getSkill(POWER_STRIKE), why::add));
         assertTrue(why.get(0).contains("no MP"), why.toString());
         Character weak = basher(100, 164); // Slash Blast costs 16 HP and would drop him under 30%
-        assertNull(Bot.attackEffect(weak, SkillFactory.getSkill(SLASH_BLAST), why::add));
-        assertNotNull(Bot.attackEffect(basher(1000, 164), SkillFactory.getSkill(SLASH_BLAST), why::add));
+        assertNull(BotMelee.attackEffect(weak, BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), why::add));
+        assertNotNull(BotMelee.attackEffect(basher(1000, 164), BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), why::add));
     }
 
     @Test
     void passivesBuffsAndBoostersAreNotAttacks() {
         Character chr = basher(1000, 441);
         for (int id : new int[]{1000, NIMBLE_FEET, IRON_BODY, SWORD_BOOSTER, 1100000}) {
-            assertNull(Bot.attackEffect(chr, SkillFactory.getSkill(id), s -> { }), "skill " + id);
+            assertNull(BotMelee.attackEffect(chr, BotStyle.DEFAULT, SkillFactory.getSkill(id), s -> { }), "skill " + id);
         }
     }
 
@@ -150,20 +150,20 @@ class BotSkillsTest {
         Set<Integer> up = new java.util.HashSet<>();
         List<Integer> order = new ArrayList<>();
         Skill sk;
-        while ((sk = Bot.nextBuff(chr, up::contains, s -> { })) != null) {
+        while ((sk = Bot.nextBuff(chr, BotStyle.DEFAULT, 0, up::contains, s -> { })) != null) {
             up.add(sk.getId());
             order.add(sk.getId());
             Mockito.when(chr.hasBuffFromSourceid(sk.getId())).thenReturn(true);
         }
         assertEquals(Set.of(NIMBLE_FEET, IRON_BODY, SWORD_BOOSTER), Set.copyOf(order), order.toString());
         Mockito.when(chr.hasBuffFromSourceid(NIMBLE_FEET)).thenReturn(false); // expired: recast
-        assertEquals(NIMBLE_FEET, Bot.nextBuff(chr, id -> false, s -> { }).getId());
+        assertEquals(NIMBLE_FEET, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> false, s -> { }).getId());
     }
 
     @Test
     void buffsWaitForMpAboveThePotionLine() {
         List<String> why = new ArrayList<>();
-        assertNull(Bot.nextBuff(basher(1000, 120), id -> false, why::add)); // 441 * 30% = 132
+        assertNull(Bot.nextBuff(basher(1000, 120), BotStyle.DEFAULT, 0, id -> false, why::add)); // 441 * 30% = 132
         assertTrue(why.get(0).contains("potion line"));
     }
 
@@ -216,11 +216,11 @@ class BotSkillsTest {
         chr.getSkills().put(recovery, new Character.SkillEntry((byte) 2, 0, -1));
         Mockito.when(chr.getSkillLevel(recovery)).thenReturn((byte) 2);
         List<Integer> order = new ArrayList<>();
-        Bot.nextBuff(chr, id -> { order.add(id); return false; }, s -> { });
+        Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> { order.add(id); return false; }, s -> { });
         Set<Integer> picked = new HashSet<>();
         Character c2 = chr;
         for (int i = 0; i < 6; i++) {
-            Skill sk = Bot.nextBuff(c2, picked::contains, s -> { });
+            Skill sk = Bot.nextBuff(c2, BotStyle.DEFAULT, 0, picked::contains, s -> { });
             if (sk == null) {
                 break;
             }
@@ -229,7 +229,7 @@ class BotSkillsTest {
         assertTrue(picked.contains(NIMBLE_FEET), picked.toString());
         assertTrue(!picked.contains(1001), picked.toString());
         Mockito.when(chr.getJob()).thenReturn(Job.BEGINNER);
-        assertEquals(1001, Bot.nextBuff(chr, id -> id != 1001, s -> { }).getId(), "a real beginner still casts Recovery");
+        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> id != 1001, s -> { }).getId(), "a real beginner still casts Recovery");
     }
 
     @Test
@@ -240,7 +240,7 @@ class BotSkillsTest {
         Server server = Server.getInstance();
         server.forceUpdateCurrentTime();
         java.util.function.IntPredicate onlyRecovery = id -> id != 1001;
-        assertEquals(1001, Bot.nextBuff(chr, onlyRecovery, s -> { }).getId());
+        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId());
         new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
         assertTrue(chr.hasBuffFromSourceid(1001) && chr.skillIsCooling(1001));
         long first = server.getCurrentTime();
@@ -253,7 +253,7 @@ class BotSkillsTest {
         fullMp(chr);
         assertTrue(!chr.hasBuffFromSourceid(1001), "buff ended");
         assertTrue(chr.skillIsCooling(1001));
-        assertNull(Bot.nextBuff(chr, onlyRecovery, s -> { }), "no recast while cooling");
+        assertNull(Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }), "no recast while cooling");
         new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
         assertTrue(!chr.hasBuffFromSourceid(1001), "the handler refuses a cast on cooldown");
 
@@ -261,7 +261,7 @@ class BotSkillsTest {
             server.updateCurrentTime();
         }
         chr.expireCooldowns();
-        assertEquals(1001, Bot.nextBuff(chr, onlyRecovery, s -> { }).getId(), "cooldown over: recast");
+        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId(), "cooldown over: recast");
     }
 
     @Test
@@ -301,23 +301,23 @@ class BotSkillsTest {
     @Test
     void heKeepsHisTargetUntilAnotherIsClearlyNearer() {
         Monster a = mobAt(5, 100), b = mobAt(27, 90);
-        assertEquals(5, Bot.nearest(List.of(a, b), new Point(0, 0), 5).getObjectId(), "10 px nearer is not clearly better");
-        assertEquals(27, Bot.nearest(List.of(a, b), new Point(0, 0), 0).getObjectId(), "no current target: the nearest");
+        assertEquals(5, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 5, false).getObjectId(), "10 px nearer is not clearly better");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 0, false).getObjectId(), "no current target: the nearest");
         Monster far = mobAt(5, 400);
-        assertEquals(27, Bot.nearest(List.of(far, b), new Point(0, 0), 5).getObjectId(), "clearly nearer: switch");
-        assertEquals(27, Bot.nearest(List.of(b), new Point(0, 0), 5).getObjectId(), "current one gone");
-        assertEquals(5, Bot.nearest(List.of(mobAt(5, 280), mobAt(27, 20)), new Point(0, 0), 5).getObjectId(), "a target within 300 px is kept");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(far, b), new Point(0, 0), 5, false).getObjectId(), "clearly nearer: switch");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(b), new Point(0, 0), 5, false).getObjectId(), "current one gone");
+        assertEquals(5, Bot.nearest(BotStyle.DEFAULT, List.of(mobAt(5, 280), mobAt(27, 20)), new Point(0, 0), 5, false).getObjectId(), "a target within 300 px is kept");
     }
 
     @Test
     void lootWaitsForANearMobUnlessItIsOnTheWay() {
         Point me = new Point(0, 0);
-        assertTrue(!Bot.lootFirst(me, mobAt(5, 200), new Point(-50, 0), false), "pile behind, mob near: mob first");
-        assertTrue(Bot.lootFirst(me, mobAt(5, 200), new Point(100, 0), false), "pile on the way to the mob");
-        assertTrue(Bot.lootFirst(me, null, new Point(-50, 0), false), "no mob: loot");
-        assertTrue(Bot.lootFirst(me, mobAt(5, 400), new Point(-50, 0), false), "mob far off: loot");
-        assertTrue(Bot.lootFirst(me, mobAt(5, 200), new Point(-50, 0), true), "already walking to the pile: kept until the mob is close");
-        assertTrue(!Bot.lootFirst(me, mobAt(5, 100), new Point(-50, 0), true), "mob close: mob first");
+        assertTrue(!Bot.lootFirst(BotStyle.DEFAULT, me, mobAt(5, 200), new Point(-50, 0), false), "pile behind, mob near: mob first");
+        assertTrue(Bot.lootFirst(BotStyle.DEFAULT, me, mobAt(5, 200), new Point(100, 0), false), "pile on the way to the mob");
+        assertTrue(Bot.lootFirst(BotStyle.DEFAULT, me, null, new Point(-50, 0), false), "no mob: loot");
+        assertTrue(Bot.lootFirst(BotStyle.DEFAULT, me, mobAt(5, 400), new Point(-50, 0), false), "mob far off: loot");
+        assertTrue(Bot.lootFirst(BotStyle.DEFAULT, me, mobAt(5, 200), new Point(-50, 0), true), "already walking to the pile: kept until the mob is close");
+        assertTrue(!Bot.lootFirst(BotStyle.DEFAULT, me, mobAt(5, 100), new Point(-50, 0), true), "mob close: mob first");
     }
 
     @Test
@@ -326,7 +326,7 @@ class BotSkillsTest {
         Monster m = mob(5000);
         List<Monster> in = List.of(m);
         for (boolean left : new boolean[]{true, false}) {
-            Bot.Swing s = Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.1, new Random(3), left);
+            BotAttack.Swing s = BotMelee.swing(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.1, new Random(3), left, why -> { });
             assertEquals(left, s.left());
         }
     }
@@ -336,9 +336,9 @@ class BotSkillsTest {
         Character chr = basher(1000, 164);
         List<Monster> in = List.of(mob(5000));
         for (long seed = 0; seed < 50; seed++) {
-            int first = Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true).skill();
+            int first = BotMelee.swing(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true, why -> { }).skill();
             for (int tick = 0; tick < 5; tick++) {
-                assertEquals(first, Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true).skill());
+                assertEquals(first, BotMelee.swing(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true, why -> { }).skill());
             }
         }
     }

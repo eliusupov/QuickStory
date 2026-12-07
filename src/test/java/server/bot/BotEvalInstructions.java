@@ -11,7 +11,6 @@ import server.life.Monster;
 
 import java.awt.Point;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -20,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -153,29 +151,6 @@ final class BotEvalInstructions {
     record Outcome(P phrase, boolean ok, String action, String reply, List<String> problems) {
     }
 
-    private static Object call(String name, Class<?>[] types, Object... args) throws Exception {
-        Method m = BotBrain.class.getDeclaredMethod(name, types);
-        m.setAccessible(true);
-        try {
-            return m.invoke(null, args);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            throw e.getCause() instanceof Exception ex ? ex : e;
-        }
-    }
-
-    private static void setBrain(String field, Object v) throws Exception {
-        Field f = BotBrain.class.getDeclaredField(field);
-        f.setAccessible(true);
-        f.set(null, v);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Integer> labels() throws Exception {
-        Field f = BotBrain.class.getDeclaredField("labels");
-        f.setAccessible(true);
-        return (List<Integer>) f.get(null);
-    }
-
     static Outcome one(P ph, Tap tap) throws Exception {
         List<String> problems = new ArrayList<>();
         try (BotSim s = new BotSim(true, MAP, ph.pre() == Pre.FARMING ? MIDDLE_AT : GROUND_AT, ph.pre() == Pre.FARMING ? new Point(650, 5) : MIDDLE_AT, BotEval.SKILLS)) {
@@ -192,68 +167,70 @@ final class BotEvalInstructions {
                 s.mob(1210100, x, -175);
             }
             if (ph.pre() != Pre.FARMING) {
-                Bot.farmSpot = ph.pre() == Pre.PINNED ? nav.plats.get(nav.platformAt(GROUND_AT)).centre() : null;
-                Bot.stay = ph.pre() == Pre.STOPPED;
+                s.self.farmSpot = ph.pre() == Pre.PINNED ? nav.plats.get(nav.platformAt(GROUND_AT)).centre() : null;
+                s.self.stay = ph.pre() == Pre.STOPPED;
             }
             Point startPos = new Point(s.bot.getPosition());
-            Point preSpot = Bot.farmSpot;
-            boolean preStay = Bot.stay;
+            Point preSpot = s.self.farmSpot;
+            boolean preStay = s.self.stay;
             int top = nav.platformAt(TOP_AT);
-            setBrain("via", BotBrain.Chat.MAP);
-            ((Deque<?>) fieldOf("chat")).clear();
-            String facts = (String) call("world", new Class<?>[]{Character.class}, s.bot);
-            int labelOf2 = labels().size() > 1 ? labels().get(1) : -2;
+            BotBrain brain = s.self.brain;
+            brain.via = BotBrain.Chat.MAP;
+            brain.speaker = s.owner;
+            brain.chat.clear();
+            String facts = brain.world(s.bot);
+            int labelOf2 = brain.labels.size() > 1 ? brain.labels.get(1) : -2;
             int seen = s.ownerClient.got.size();
             tap.lines.clear();
             try {
-                call("handle", new Class<?>[]{String.class}, ph.text());
+                brain.handle(ph.text());
             } catch (Exception e) {
                 problems.add("handle threw " + e);
             }
             String reply = lastChat(s, seen);
             String action = tap.lines.isEmpty() ? "-" : tap.lines.get(tap.lines.size() - 1).replaceFirst("^\\[bot\\] chat: ", "");
             Exp e = ph.exp();
-            int sentTo = (boolean) farmField("sent") ? (int) farmField("cur") : -1; // a one-off "go": where BotFarm was told to walk
+            int sentTo = (boolean) farmField(s, "sent") ? (int) farmField(s, "cur") : -1; // a one-off "go": where BotFarm was told to walk
             boolean walks = e == Exp.FOLLOW || e == Exp.NO_FOLLOW || ph.arrive();
             if (walks) {
                 s.run(e == Exp.FOLLOW ? 3500 : ph.arrive() ? 13_000 : 2500, () -> e == Exp.FOLLOW ? near(s) : ph.arrive() && arrived(s, nav, sentTo)); // FOLLOW and arrival end early
             }
-            int spotPlat = e == Exp.HERE || e == Exp.FREE ? (Bot.farmSpot == null ? -1 : nav.platformAt(Bot.farmSpot)) : sentTo;
+            int spotPlat = e == Exp.HERE || e == Exp.FREE ? (s.self.farmSpot == null ? -1 : nav.platformAt(s.self.farmSpot)) : sentTo;
             Point at = s.bot.getPosition();
             switch (e) {
                 case FOLLOW -> {
-                    if (Bot.stay || Bot.farmSpot != null || !near(s)) {
-                        problems.add("not following: stay=" + Bot.stay + " spot=" + Bot.farmSpot + " bot " + at + " owner " + s.owner.getPosition());
+                    if (s.self.stay || s.self.farmSpot != null || !near(s)) {
+                        problems.add("not following: stay=" + s.self.stay + " spot=" + s.self.farmSpot + " bot " + at + " owner " + s.owner.getPosition());
                     }
                 }
                 case STAY -> {
-                    if (!Bot.stay || Bot.farmSpot != null) {
-                        problems.add("not staying: stay=" + Bot.stay + " spot=" + Bot.farmSpot);
+                    if (!s.self.stay || s.self.farmSpot != null) {
+                        problems.add("not staying: stay=" + s.self.stay + " spot=" + s.self.farmSpot);
                     }
                 }
                 case HERE -> {
-                    if (Bot.stay || spotPlat != nav.platformAt(startPos)) {
-                        problems.add("not farming here: stay=" + Bot.stay + " spot=" + Bot.farmSpot);
+                    if (s.self.stay || spotPlat != nav.platformAt(startPos)) {
+                        problems.add("not farming here: stay=" + s.self.stay + " spot=" + s.self.farmSpot);
                     }
                 }
                 case FREE -> {
-                    if (Bot.stay || Bot.farmSpot != null) {
-                        problems.add("not free farming: stay=" + Bot.stay + " spot=" + Bot.farmSpot);
+                    if (s.self.stay || s.self.farmSpot != null) {
+                        problems.add("not free farming: stay=" + s.self.stay + " spot=" + s.self.farmSpot);
                     }
                 }
                 case ANY_FARM -> {
-                    if (Bot.stay) {
+                    if (s.self.stay) {
                         problems.add("stopped instead of farming");
                     }
                 }
                 case NO_FOLLOW -> {
-                    if (!(Bot.stay || Bot.farmSpot != null) || near(s)) {
-                        problems.add("went to the owner instead: stay=" + Bot.stay + " spot=" + Bot.farmSpot);
+                    if (!(s.self.stay || s.self.farmSpot != null) || near(s)) {
+                        problems.add("went to the owner instead: stay=" + s.self.stay + " spot=" + s.self.farmSpot);
                     }
                 }
                 case UP, DOWN, LEFT, RIGHT, TOP, BUSIEST, LABEL2 -> {
-                    if (sentTo < 0 || Bot.stay) {
-                        problems.add("no destination set: stay=" + Bot.stay + " sentTo=" + sentTo);
+                    if (sentTo < 0 || s.self.stay) {
+                        problems.add("no destination set: stay=" + s.self.stay + " sentTo=" + sentTo);
                     } else {
                         BotNav.Plat to = nav.plats.get(spotPlat);
                         boolean right = switch (e) {
@@ -278,9 +255,9 @@ final class BotEvalInstructions {
                     }
                 }
                 case KEEP, KEEP_OR_STAY -> {
-                    boolean same = Bot.stay == preStay && java.util.Objects.equals(Bot.farmSpot, preSpot) && s.bot.getMapId() == MAP;
-                    if (!same && !(e == Exp.KEEP_OR_STAY && Bot.stay && Bot.farmSpot == null && s.bot.getMapId() == MAP)) {
-                        problems.add("state changed: stay=" + Bot.stay + " spot=" + Bot.farmSpot + " map " + s.bot.getMapId());
+                    boolean same = s.self.stay == preStay && java.util.Objects.equals(s.self.farmSpot, preSpot) && s.bot.getMapId() == MAP;
+                    if (!same && !(e == Exp.KEEP_OR_STAY && s.self.stay && s.self.farmSpot == null && s.bot.getMapId() == MAP)) {
+                        problems.add("state changed: stay=" + s.self.stay + " spot=" + s.self.farmSpot + " map " + s.bot.getMapId());
                     }
                 }
                 case NOTE -> {
@@ -306,20 +283,14 @@ final class BotEvalInstructions {
         }
     }
 
-    private static Object fieldOf(String name) throws Exception {
-        Field f = BotBrain.class.getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(null);
-    }
-
     private static boolean near(BotSim s) {
         return s.bot.getMapId() == s.owner.getMapId() && s.bot.getPosition().distance(s.owner.getPosition()) < 200;
     }
 
-    private static Object farmField(String name) throws Exception {
+    private static Object farmField(BotSim s, String name) throws Exception {
         Field f = BotFarm.class.getDeclaredField(name);
         f.setAccessible(true);
-        return f.get(null);
+        return f.get(s.self.circuit);
     }
 
     private static boolean arrived(BotSim s, BotNav nav, int plat) {

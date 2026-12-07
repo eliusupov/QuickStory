@@ -106,9 +106,7 @@ public final class WhisperHandler extends AbstractPacketHandler {
 
         target.sendPacket(PacketCreator.getWhisperReceive(user.getName(), user.getClient().getChannel() - 1, user.isGM(), message));
 
-        if (Bot.isOwner(user) && target == Bot.bot()) {
-            BotBrain.onOwnerChat(message, BotBrain.Chat.WHISPER);
-        }
+        Bot.onChat(user, message, BotBrain.Chat.WHISPER, target);
 
         boolean hidden = target.isHidden() && target.gmLevel() > user.gmLevel();
         user.sendPacket(PacketCreator.getWhisperResult(target.getName(), !hidden));

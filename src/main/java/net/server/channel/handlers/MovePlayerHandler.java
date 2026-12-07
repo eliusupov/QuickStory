@@ -51,8 +51,8 @@ public final class MovePlayerHandler extends AbstractMovementPacketHandler {
             p.seek(movementDataStart);
 
             c.getPlayer().getMap().movePlayer(c.getPlayer(), c.getPlayer().getPosition());
-            if (Bot.isOwner(c.getPlayer())) {
-                Bot.onOwnerMove(c.getPlayer(), p.readBytes((int) movementDataLength));
+            if (Bot.isLeader(c.getPlayer())) {
+                Bot.onPlayerMove(c.getPlayer(), p.readBytes((int) movementDataLength));
                 p.seek(movementDataStart);
             }
             if (c.getPlayer().isHidden()) {

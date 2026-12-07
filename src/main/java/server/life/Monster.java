@@ -2012,7 +2012,7 @@ public class Monster extends AbstractLoadedLife {
             } finally {
                 aggroUpdateLock.unlock();
             }
-            server.bot.BotMobs.take(this);
+            server.bot.BotMobs.take(this, newController);
             return;
         }
         if (aggroUpdateLock.tryLock()) {
