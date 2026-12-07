@@ -15,23 +15,26 @@ final class BotRegen {
     private static final int IMPROVED_HP_REC = 1000000;
     private static final int IMPROVED_MP_REC = 2000000;
     private static final int ASSASSIN_ENDURE = 4100002;
+    private static final int CRUSADER_MP = 1110000;
+    private static final int DAWN_WARRIOR_MP = 11100000;
+    private static final int WHITE_KNIGHT_MP = 1210000;
     private static final int BANDIT_ENDURE = 4200001;
     private static final int MASK_HP_MP = 0x1400;
 
     private BotRegen() {
     }
 
-    /** HP timer: Improved HP Recovery (v92 client, see bot-client-formulas.md E) halves it. */
+    /** HP timer: Improved HP Recovery (v84 client, see bot-client-formulas.md E) halves it. */
     static int hpInterval(IntUnaryOperator skillLevel) {
         return skillLevel.applyAsInt(IMPROVED_HP_REC) > 0 ? INTERVAL_MS / 2 : INTERVAL_MS;
     }
 
-    /** Skill bonus to HP per tick: "hp" of Improved HP Recovery and the two Endures at the learned level (v92 client, E). */
+    /** Skill bonus to HP per tick: "hp" of Improved HP Recovery and the two Endures at the learned level (v84 client, E). */
     static int hpBonus(IntUnaryOperator skillLevel) {
         return perLevel(skillLevel, true);
     }
 
-    /** Skill bonus to MP per tick: Improving MP Recovery = level x 0.1 x character level, plus "mp" of the Endures (v92 client, E). ponytail: Endure mp property is the doc's best reading. */
+    /** Skill bonus to MP per tick: Improving MP Recovery = level x 0.1 x character level, plus "mp" of the Endures and the warrior MP skills 1110000 / 11100000 / 1210000 (v84 client, E). ponytail: Endure mp property is the doc's best reading. */
     static int mpBonus(IntUnaryOperator skillLevel, int charLevel) {
         return (int) (skillLevel.applyAsInt(IMPROVED_MP_REC) * 0.1 * charLevel) + perLevel(skillLevel, false);
     }
@@ -48,7 +51,7 @@ final class BotRegen {
         return sum;
     }
 
-    /** HP per tick: (10 + skill bonus) x the map's recovery rate (v92 client, E). ponytail: the chair x1.5 is not modelled, the bot never sits; standing-still rule kept as before (always regens). */
+    /** HP per tick: (10 + skill bonus) x the map's recovery rate (v84 client, E). The chair x1.5 is not modelled, the bot never sits. */
     static int hp(int bonus, float mapRecovery) {
         return (int) ((BASE_HP + bonus) * mapRecovery);
     }
