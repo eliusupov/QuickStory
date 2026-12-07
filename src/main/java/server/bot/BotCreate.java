@@ -1,0 +1,206 @@
+package server.bot;
+
+import client.Character;
+import client.DefaultDates;
+import client.JobAdvance;
+import client.creator.MakeCharInfoValidator;
+import client.creator.novice.BeginnerCreator;
+import net.server.Server;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.BCrypt;
+import tools.DatabaseConnection;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Random;
+
+/** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
+public final class BotCreate {
+    private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
+    static final int RESIDENTS = 100; // owner decision: how many bots live in the world
+    static final int ONLINE_MAX = 20; // how many of them are online at once
+    static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot100; account names are never shown to players
+    static Path notes = Path.of("bots"); // where each resident's notes file (with his plan) goes
+    private static final int WORLD = 0;
+    private static final int CHANNEL = 1;
+    private static final int MAX_LEVEL = 200; // explorer level cap
+    /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
+    private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
+    private static final int TIERS = 5; // beginner, 1st, 2nd, 3rd, 4th job
+    // behaviour data, not game values: syllables for player-like names
+    private static final String[] FIRST = {"Dark", "Mist", "Luna", "Kiri", "Sora", "Rex", "Nova", "Zed", "Bako", "Mimi", "Tao", "Jin", "Ravi",
+            "Soda", "Pip", "Kuro", "Hana", "Orin", "Bolt", "Fenn", "Neko", "Aki", "Momo", "Toby", "Lola", "Gus"};
+    private static final String[] SECOND = {"wolf", "fox", "kun", "chan", "ix", "ley", "man", "star", "bee", "joy", "fin", "moo", "rin", "bear", "ton", "x", "o", "z"};
+
+    /** What resident number `i` (0-based) is meant to become: a tier (0 = beginner .. 4 = 4th job), a level in it and the job ids from first job to 4th job. */
+    record Plan(int tier, int level, int[] path) {
+        /** The job he holds in that tier. */
+        int job() {
+            return tier == 0 ? 0 : path[tier - 1];
+        }
+    }
+
+    private BotCreate() {
+    }
+
+    /**
+     * The seed table: every branch (Warrior, Magician, Bowman, Thief, Pirate) x every tier, RESIDENTS / 25 residents per cell, the
+     * second-job lines taken in turn and the levels spread evenly (both ends included) over the tier's level range
+     * (the job advance levels of JobAdvance, up to the level cap).
+     */
+    static Plan plan(int i) {
+        int[] line = BRANCHES[i % BRANCHES.length];
+        int tier = i / BRANCHES.length % TIERS;
+        int k = i / (BRANCHES.length * TIERS);
+        int perCell = RESIDENTS / (BRANCHES.length * TIERS);
+        int second = line[1 + k % (line.length - 1)];
+        int first = JobAdvance.levelNeeded(0, line[0]);
+        int[] from = {1, first, 30, 70, 120};
+        int[] to = {first - 1, 29, 69, 119, MAX_LEVEL};
+        int level = from[tier] + (to[tier] - from[tier]) * k / Math.max(1, perCell - 1);
+        return new Plan(tier, level, new int[]{line[0], second, second + 1, second + 2});
+    }
+
+    /** One call at the end of server start: makes the missing residents and logs the playable ones in, off the start-up thread. */
+    public static void startResidents() {
+        Thread t = new Thread(() -> {
+            try {
+                int online = 0;
+                for (int[] r : ensure(WORLD, CHANNEL)) {
+                    if (online >= ONLINE_MAX) {
+                        break;
+                    }
+                    Plan plan = plan(r[3]);
+                    if (!BotAttack.playable(plan.job())) {
+                        continue;
+                    }
+                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL);
+                    if (err != null) {
+                        log.warn("[bot] resident {} not started: {}", r[0], err);
+                        continue;
+                    }
+                    online++;
+                    if (r[2] > 0) {
+                        Character chr = Bot.character(r[0]);
+                        seed(chr, plan.level(), plan.path());
+                        chr.saveCharToDB();
+                    }
+                }
+            } catch (Throwable e) {
+                log.error("[bot] residents failed", e);
+            }
+        }, "bot-residents");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Creates the residents that do not exist yet. Returns {character id, account id, 1 when new else 0, resident number} for all of them. */
+    static List<int[]> ensure(int world, int channel) throws SQLException {
+        List<int[]> out = new ArrayList<>();
+        for (int i = 0; i < RESIDENTS; i++) {
+            String account = ACCOUNT + (i + 1);
+            int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
+            int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ?", accId);
+            if (id >= 0) {
+                out.add(new int[]{id, accId, 0, i});
+                continue;
+            }
+            String name = freshName();
+            int[] made = create(account, name, world, channel);
+            writePlan(name, plan(i).path());
+            out.add(new int[]{made[0], made[1], 1, i});
+        }
+        return out;
+    }
+
+    /** Sets a new resident up to `level` on `path` (a separate worker's seeding goes here). */
+    private static void seed(Character chr, int level, int[] path) {
+    }
+
+    private static void writePlan(String name, int[] path) {
+        try {
+            Files.createDirectories(notes);
+            StringBuilder b = new StringBuilder("plan:");
+            for (int j : path) {
+                b.append(' ').append(j);
+            }
+            Files.writeString(notes.resolve(name + ".md"), b.append('\n').toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            log.warn("[bot] plan of {} not written: {}", name, e.toString());
+        }
+    }
+
+    private static int scalar(String sql, Object arg) throws SQLException {
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setObject(1, arg);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt("id") : -1;
+            }
+        }
+    }
+
+    private static String freshName() {
+        Random r = new Random();
+        for (int i = 0; i < 500; i++) {
+            String n = FIRST[r.nextInt(FIRST.length)] + SECOND[r.nextInt(SECOND.length)] + (r.nextInt(3) == 0 ? String.valueOf(r.nextInt(100)) : "");
+            if (n.length() <= 12 && Character.canCreateChar(n)) {
+                return n;
+            }
+        }
+        throw new IllegalStateException("No free bot name.");
+    }
+
+    /** The account (made when missing, with a password nobody knows) and a level-1 Beginner on it through the real creation path; returns {character id, account id}. */
+    static int[] create(String account, String name, int world, int channel) throws SQLException {
+        int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
+        if (accId < 0) {
+            byte[] secret = new byte[32];
+            new SecureRandom().nextBytes(secret);
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("INSERT INTO accounts (name, password, birthday, tempban) VALUES (?, ?, ?, ?);", Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, account);
+                ps.setString(2, BCrypt.hashpw(HexFormat.of().formatHex(secret), BCrypt.gensalt(12)));
+                ps.setDate(3, Date.valueOf(DefaultDates.getBirthday()));
+                ps.setTimestamp(4, Timestamp.valueOf(DefaultDates.getTempban()));
+                ps.executeUpdate();
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+                    rs.next();
+                    accId = rs.getInt(1);
+                }
+            }
+        }
+        BotClient bc = new BotClient(world, channel);
+        bc.setAccID(accId);
+        bc.setAccountName(account);
+        Server.getInstance().loadAccountCharacters(bc); // what a login does: the server learns the account
+        Random r = new Random();
+        int gender = r.nextInt(2);
+        int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
+        int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], l[2], l[3], l[4], l[5], l[6], gender);
+        if (status != 0) {
+            throw new IllegalStateException("Character creation failed (" + status + ").");
+        }
+        int id = Character.getIdByName(name);
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("UPDATE characters SET gm = 0 WHERE id = ?")) { // creation gives every new character gm 2
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        }
+        return new int[]{id, accId};
+    }
+}

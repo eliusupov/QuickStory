@@ -669,7 +669,7 @@ public class World {
 
     public int getWorldCapacityStatus() {
         int worldCap = getChannelsSize() * YamlConfig.config.server.CHANNEL_LOAD;
-        int num = players.getSize();
+        int num = (int) players.getAllCharacters().stream().filter(c -> !(c.getClient() instanceof server.bot.BotClient)).count(); // bots never take a player's place
 
         int status;
         if (num >= worldCap) {

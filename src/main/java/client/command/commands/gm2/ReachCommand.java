@@ -33,6 +33,17 @@ public class ReachCommand extends Command {
         setDescription("Warp to a player.");
     }
 
+    /** Warps `player` to `victim`'s map and nearest portal; false when they are on different channels. */
+    public static boolean reach(Character player, Character victim) {
+        if (player.getClient().getChannel() != victim.getClient().getChannel()) {
+            return false;
+        }
+        MapleMap map = victim.getMap();
+        player.saveLocationOnWarp();
+        player.forceChangeMap(map, map.findClosestPortal(victim.getPosition()));
+        return true;
+    }
+
     @Override
     public void execute(Client c, String[] params) {
         Character player = c.getPlayer();
@@ -43,12 +54,8 @@ public class ReachCommand extends Command {
 
         Character victim = c.getWorldServer().getPlayerStorage().getCharacterByName(params[0]);
         if (victim != null && victim.isLoggedin()) {
-            if (player.getClient().getChannel() != victim.getClient().getChannel()) {
+            if (!reach(player, victim)) {
                 player.dropMessage(5, "Player '" + victim.getName() + "' is at channel " + victim.getClient().getChannel() + ".");
-            } else {
-                MapleMap map = victim.getMap();
-                player.saveLocationOnWarp();
-                player.forceChangeMap(map, map.findClosestPortal(victim.getPosition()));
             }
         } else {
             player.dropMessage(6, "Unknown player.");

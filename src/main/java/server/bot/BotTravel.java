@@ -91,6 +91,10 @@ final class BotTravel {
         return dest >= 0;
     }
 
+    int dest() {
+        return dest;
+    }
+
     void cancel() {
         dest = -1;
     }

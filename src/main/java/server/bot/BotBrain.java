@@ -42,7 +42,7 @@ public final class BotBrain {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "give_item", "restock", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -118,6 +118,9 @@ public final class BotBrain {
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
         }
+        if (!Set.of("say", "give_item", "restock", "remember", "leave", "go_to_map").contains(a.action())) {
+            self.travel.cancel(); // an order that is not a trip ends the trip
+        }
         switch (a.action()) {
             case "follow" -> {
                 self.farmSpot = null;
@@ -125,6 +128,7 @@ public final class BotBrain {
                 self.circuit.follow = true;
                 if (speaker != null) {
                     self.leader = speaker;
+                    self.bringTo(speaker); // from another map: like the gm warp-to-player command
                     self.followMapChange(speaker); // warps him to the leader, then he copies moves again
                 }
             }
@@ -145,12 +149,12 @@ public final class BotBrain {
             case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
                 synchronized (Bot.class) {
-                    bot.changeMap(Integer.parseInt(a.arg().trim())); // askValid made it an id
-                    if (self.farmSpot != null) {
-                        self.farmSpot = new java.awt.Point(bot.getPosition());
-                    }
+                    self.stay = false;
+                    self.farmSpot = null;
+                    self.travel.to(Integer.parseInt(a.arg().trim())); // askValid made it an id; he walks or uses @goto
                 }
             }
+            case "leave" -> self.leave(speaker);
             case "give_item" -> say = give(bot, a);
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
@@ -293,10 +297,11 @@ public final class BotBrain {
                 + "farm_map (farm the whole map: loop over all its platforms; this is also what you do by default), "
                 + "go (arg = up|down|left|right|top|bottom: walk to the nearest platform that way, or the highest / lowest one, then carry on farming the map), "
                 + "go_platform (arg = P number from Platforms, walk there then carry on farming the map), go_to_map (arg = map name or number the owner said), "
+                + "leave (told to go away / leave / get lost / not here: you leave this map and anyone's party and play on your own), "
                 + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
                 + "Rules: farm / farm the map / farm everywhere / clear the map / roam / use all the map / use all platforms / hunt around / keep farming = farm_map (NOT go_to_map, NOT farm_here); "
                 + "farm here / camp here / stay on this platform / stay here and fight / this spot = farm_here (stay is only for standing still, never for fighting on a platform); "
-                + "come / come here / come back / come over / back to me / help me / lets go / follow me = follow. hold on / hold up / wait / stai (typo of stay) = stay. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "come / come here / come to my map / come back / come over / back to me / help me / lets go / follow me = follow. hold on / hold up / wait / stai (typo of stay) = stay. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map when the owner names a map (arg = the name or number exactly as the owner said it; the game looks the id up, never guess an id). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
                 + "looting (you pick up drops yourself while fighting), "
@@ -308,6 +313,7 @@ public final class BotBrain {
                 + "owner: farm this spot -> {\"action\":\"farm_here\",\"arg\":\"\",\"say\":\"<one or two words, no narrating>\"}\n"
                 + "owner: you can use all the platforms -> {\"action\":\"farm_map\",\"arg\":\"\",\"say\":\"<one or two words, no narrating>\"}\n"
                 + "owner: go to the top platform -> {\"action\":\"go\",\"arg\":\"top\",\"say\":\"<one or two words like k>\"}\n"
+                + "owner: go away -> {\"action\":\"leave\",\"arg\":\"\",\"say\":\"<one or two words like ok, sorry>\"}\n"
                 + "owner: how's it going? -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<real HP, potions, what you are doing>\"}\n"
                 + "owner: yo -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<greet back in a different way each time>\"}\n"
                 + "owner: restocked before we go? -> {\"action\":\"restock\",\"arg\":\"\",\"say\":\"<real potion counts; say you are going to buy more if restock needed is yes, else say you are stocked>\"}\n"
@@ -342,7 +348,7 @@ public final class BotBrain {
         }
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
                 + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
-                + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
+                + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", mesos " + bot.getMeso() + ", potions HP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.HP)
                 + " MP x" + BotShop.count(BotShop.uses(bot), BotShop.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
                 + (self.stay ? "standing still" : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
         if (owner == null) {
@@ -383,6 +389,9 @@ public final class BotBrain {
             }
             return id < 0 ? "{\"action\":\"say\",\"arg\":\"\",\"say\":\"which map? give me its name or number\"}"
                     : "{\"action\":\"go_to_map\",\"arg\":\"" + id + "\",\"say\":" + q(a.say()) + "}";
+        }
+        if (a != null && !a.action().equals("leave") && user.matches("(?is)^\\W*(?:(?:please|pls|just|you)\\s+)*(?:go away|leave|get lost|not here|scram)\\b.{0,20}$")) {
+            return forced("leave", "", a.say());
         }
         if (a != null && a.action().equals("stay") && user.matches("(?is).*\\b(stay|camp)\\b.*\\b(this|the|that)\\s+(platform|spot)\\b.*")) { // camping, not standing still
             return forced("farm_here", "", a.say());
