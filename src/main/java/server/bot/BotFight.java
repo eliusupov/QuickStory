@@ -104,13 +104,19 @@ final class BotFight {
     }
 
     static Attacker attacker(Character c, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
-        int wt = weaponType(weaponId);
         int[] m = masterySkill(c, weaponId);
-        int[] stats = {c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk()};
-        Formula f = formula(wt, c.getJob().getId(), wt == 45 || wt == 46 || wt == 47 || wt == 49 ? 0x16 : 5, 0, true);
-        int main = c.getTotalStr();
-        int sec = c.getTotalDex();
-        double mult = (weaponId == 0 ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(weaponId)).getMaxDamageMultiplier();
+        return attacker(c.getJob().getId(), weaponId, c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(),
+                m[0], accuracy(c, m[1]), c.getLevel(), speed, mesoPerMp, mesoPerHp);
+    }
+
+    /** Same from explicit totals: acc = the full accuracy, step = the mastery step. */
+    static Attacker attacker(int job, int weaponId, int str, int dex, int intl, int luk, int watk, int step, int acc, int level, int speed, double mesoPerMp, double mesoPerHp) {
+        int wt = weaponType(weaponId);
+        int[] stats = {str, dex, intl, luk};
+        Formula f = formula(wt, job, wt == 45 || wt == 46 || wt == 47 || wt == 49 ? 0x16 : 5, 0, true);
+        int main = str;
+        int sec = dex;
+        double mult;
         if (f != null) {
             main = stats[f.main()];
             sec = 0;
@@ -118,8 +124,10 @@ final class BotFight {
                 sec += (f.secBits() >> i & 1) != 0 ? stats[i] : 0;
             }
             mult = f.mult();
+        } else {
+            mult = (weaponId == 0 ? WeaponType.NOT_A_WEAPON : ItemInformationProvider.getInstance().getWeaponType(weaponId)).getMaxDamageMultiplier();
         }
-        return new Attacker(main, sec, mult, c.getTotalWatk(), m[0], accuracy(c, m[1]), c.getLevel(), weaponId, speed, mesoPerMp, mesoPerHp);
+        return new Attacker(main, sec, mult, watk, step, acc, level, weaponId, speed, mesoPerMp, mesoPerHp);
     }
 
     /**
