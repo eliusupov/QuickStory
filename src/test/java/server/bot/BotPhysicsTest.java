@@ -209,6 +209,59 @@ class BotPhysicsTest {
     }
 
     @Test
+    void aPortalAFewPixelsUnderTheFloorStandsOnIt() {
+        BotPhysics b = bot(flat(), 0, 3);
+        run(b, 500, 0);
+        assertTrue(b.onGround() && !b.fellOut());
+        assertEquals(0.0, b.y());
+    }
+
+    @Test
+    void stoppingOnASlopeKeepsHimOnIt() {
+        BotPhysics.Field fl = field(new int[][]{{1, -500, 0, 0, 0, 0, 2}, {2, 0, 0, 400, -200, 1, 3}, {3, 400, -200, 900, -200, 2, 0}}, NO_LADDERS, false, 1.0);
+        for (int walk = 1500; walk < 2600; walk += 37) {
+            BotPhysics b = bot(fl, -100, 0);
+            run(b, walk, RIGHT);
+            run(b, 1500, 0);
+            assertTrue(b.onGround() && !b.fellOut(), "walked " + walk + " ms, now " + b.x() + "," + b.y());
+            assertEquals(Math.min(0.0, -0.5 * b.x()) < -200 ? -200 : Math.min(0.0, -0.5 * b.x()), b.y(), 1e-6);
+        }
+    }
+
+    @Test
+    void steppingDownTheFootOfALadderLandsOnTheFloor() {
+        BotPhysics.Field fl = field(new int[][]{{1, -500, 0, 500, 0, 0, 0}}, new int[][]{{0, -300, -5, 1}}, false, 1.0);
+        BotPhysics b = bot(fl, 0, 0);
+        run(b, 50, UP);
+        assertTrue(b.climbing());
+        run(b, 600, DOWN);
+        run(b, 500, 0);
+        assertTrue(b.onGround() && !b.fellOut());
+        assertEquals(0.0, b.y());
+    }
+
+    @Test
+    void fallingFastAcrossAJointOfSteepFootholdsStillLands() {
+        BotPhysics.Field fl = field(new int[][]{{1, 845, 1081, 866, 1092, 0, 2}, {2, 866, 1092, 876, 1111, 1, 3}, {3, 876, 1111, 900, 1130, 2, 0}}, NO_LADDERS, false, 1.0);
+        for (int y0 = 300; y0 < 1075; y0 += 7) {
+            for (int vx : new int[]{-60, -150, -270, -400, 150, 270}) {
+                BotPhysics b = bot(fl, vx < 0 ? 890 : 850, y0);
+                b.knockback(vx, 0);
+                run(b, 3000, 0);
+                assertTrue(b.onGround() && !b.fellOut(), "from y " + y0 + " pushed " + vx + ", now " + b.x() + "," + b.y());
+            }
+        }
+    }
+
+    @Test
+    void placedPastTheMapEdgeHeDoesNotWalkFartherOut() {
+        BotPhysics.Field fl = field(new int[][]{{1, -100, 0, 100, 0, 0, 0}}, NO_LADDERS, false, 1.0);
+        BotPhysics b = bot(fl, 90, 0);
+        run(b, 2000, RIGHT);
+        assertEquals(90.0, b.x());
+    }
+
+    @Test
     void realMapsLoad() {
         assertEquals(1.0, BotPhysics.load(100000000).slip);
         assertEquals(0.2, BotPhysics.load(211000000).slip, 1e-6);
