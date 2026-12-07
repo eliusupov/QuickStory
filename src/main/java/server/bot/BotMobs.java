@@ -7,16 +7,23 @@ import provider.Data;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
+import server.life.MobSkill;
+import server.life.MobSkillFactory;
+import server.life.MobSkillId;
+import server.life.MobSkillType;
 import server.life.Monster;
+import server.life.MonsterInformationProvider;
 import server.maps.Foothold;
 import server.maps.MapleMap;
 import tools.PacketCreator;
+import tools.Pair;
 import tools.StringUtil;
 
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -33,6 +40,12 @@ public final class BotMobs {
     static final double FORCE_TO_PX_S = 3.0 / (0.5 + 0.1) * 1000.0 / BotPhysics.TICK_MS; // HeavenClient Physics.cpp: force x GROUNDSLIP / (FRICTION + SLOPEFACTOR)
     static final int KB_VX = 130; // 0x681d41
     static final int KB_PARAM = 40000;
+    static final int KB2_VX = 300; // kind 2, 0x681c61
+    static final int KB2_PARAM = 20000;
+    static final int BALL_MS = 2500; // attack types 3 and 4: 0x680c7b
+    static final int SKILL_ACTION = 0x15; // Mob.wz info/skill/N/action + 0x15, 0x684c14
+    static final int SPEED_MIN = 10; // 0x67a2aa..0x67a2b9
+    static final int SPEED_MAX = 140;
     static final double DECEL_DIV = 100.0; // [CMob+0x50c] physics factors, 0x67a1dd
     static final int HIT_STATE_MS = 1000; // 0x681a50
     static final int KB_MIN_ANIM_MS = 90; // 0x681bcb
@@ -77,20 +90,55 @@ public final class BotMobs {
     }
 
     /** The bot's own attack landed on `m` (hitAction = the byte he sent): the client-side knockback, only on mobs he already drives. */
-    static void hit(Monster m, int hitAction, int attackerX, long now) {
+    static void hit(Monster m, int hitAction, int attackerX, int damage, int kind, long now) {
         Drive d = driven.get(m);
         if (d != null) {
-            d.hit(hitAction, attackerX, now);
+            d.hit(hitAction, attackerX, damage, kind, now);
         }
+    }
+
+    /** The attacker's knockback kind (0x98b520..0x98bd8d): 2 for Power Knock-Back or when the weapon's Character.wz info/knockback % roll hits, else 1. */
+    static int kind(int skill, int weapon, Random rnd) {
+        return skill == 3101003 || skill == 3201003 || weapon > 0 && rnd.nextInt(100) < weaponKnockback(weapon) ? 2 : 1;
+    }
+
+    private static int weaponKnockback(int weapon) {
+        return WEAPON_KB.computeIfAbsent(weapon, w -> {
+            Data d = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Weapon/" + StringUtil.getLeftPaddedStr(w + ".img", '0', 12));
+            return d == null ? 0 : DataTool.getIntConvert("info/knockback", d, 0);
+        });
+    }
+
+    private static final Map<Integer, Integer> WEAPON_KB = new ConcurrentHashMap<>();
+
+    static Drive drive(Monster m) {
+        return driven.get(m);
     }
 
     static boolean drives(Monster m) {
         return driven.containsKey(m);
     }
 
-    /** Mob.wz walk speed in px/s: force (100 + speed) x 0.001 per 8 ms tick. */
+    static boolean flies(Monster m) {
+        return m.getStats().animationTimes.containsKey("fly");
+    }
+
+    /** The client's speed percent (0x67a2a2..0x67a2bf): (100 + Mob.wz speed, flySpeed for flyers) clamped 10..140, then x 0.01 into the walk force; HeavenClient force to px/s. */
     static double walkPxS(Monster m) {
-        return Math.max(0, 100 + info(m.getId(), "speed", 0)) * 0.001 * FORCE_TO_PX_S;
+        int base = flies(m) ? info(m.getId(), "flySpeed", info(m.getId(), "speed", 0)) : info(m.getId(), "speed", 0);
+        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, 100 + base)) * 0.001 * FORCE_TO_PX_S;
+    }
+
+    /** Mob.wz info/skill/N/action of the entry that is this skill (the animation skill<action>). */
+    static int skillAction(int mobId, MobSkillId skill) {
+        Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(mobId + ".img", '0', 11));
+        Data list = d == null ? null : d.getChildByPath("info/skill");
+        for (int i = 0; list != null && list.getChildByPath(Integer.toString(i)) != null; i++) {
+            if (DataTool.getInt(i + "/skill", list, 0) == skill.type().getId() && DataTool.getInt(i + "/level", list, 0) == skill.level()) {
+                return DataTool.getInt(i + "/action", list, 0);
+            }
+        }
+        return 0;
     }
 
     private static final Map<String, Integer> INFO = new ConcurrentHashMap<>();
@@ -113,6 +161,10 @@ public final class BotMobs {
         long attackUntil;
         long animUntil;
         long hitUntil;
+        long ballAt = Long.MIN_VALUE / 2;
+        MobSkill next;
+        int nextAction;
+        int kbParam = KB_PARAM;
         int hitAction;
         double kbV; // px/s, signed
         long kbMs;
@@ -164,6 +216,7 @@ public final class BotMobs {
                 moving = knock();
             } else if (!attacking && !hurt) {
                 moving = think(bot, t);
+                attacking = t < attackUntil; // an attack that just began keeps its stance
             }
             int action = attacking ? stance >> 1 : hurt || knocked ? hitAction : moving != 0 ? MOVE : STAND;
             stance = action << 1 | (left ? 1 : 0);
@@ -192,7 +245,7 @@ public final class BotMobs {
             if (server && bot.isAlive()) {
                 left = bp.x < fx;
                 mob.setStance(STAND << 1 | (left ? 1 : 0));
-                if (attack(bp, t)) {
+                if (next != null && cast(bot, t) || attack(bp, t)) {
                     return 0;
                 }
                 if (BotHit.touching(mob, bp.x, bp.y) != null) {
@@ -236,34 +289,83 @@ public final class BotMobs {
         }
 
         private boolean isFlying() {
-            return mob.getStats().animationTimes.containsKey("fly");
+            return flies(mob);
         }
 
-        /** The first of the mob's attacks whose range holds the bot and that is off cooldown goes off: a report with it goes out now. */
+        /** The client's chooser (0x680655): every attack whose range holds the bot and whose mp cost is covered (types 3 and 4 only every 2.5 s) is a candidate, one is picked at random and goes off now. */
         private boolean attack(Point bp, long t) {
-            int n = BotHit.attackCount(mob.getId());
-            for (int i = 0; i < n; i++) {
-                if (BotHit.attacking(mob, i, bp.x, bp.y) != null && mob.canUseAttack(i, false) > 0) {
-                    int ms = mob.getStats().getAnimationTime("attack" + (i + 1));
-                    attackUntil = t + ms;
-                    stance = (ATTACK1 + i) << 1 | (left ? 1 : 0);
-                    mob.setStance(stance);
-                    if (segMs > 0) {
-                        emit();
-                    }
-                    if (!frags.isEmpty()) {
-                        flush(-1);
-                    }
-                    segStance = stance;
-                    segMs = ms;
-                    segVx = 0;
-                    emit();
-                    flush(stance);
-                    Bot.onMobAttack(mob, i);
-                    return true;
+            int id = mob.getId();
+            List<Integer> ok = new ArrayList<>();
+            for (int i = 0; i < BotHit.attackCount(id); i++) {
+                Pair<Integer, Integer> cost = MonsterInformationProvider.getInstance().getMobAttackInfo(id, i);
+                if (cost != null && mob.getMp() >= cost.getLeft() && BotHit.attacking(mob, i, bp.x, bp.y) != null
+                        && (BotHit.type(id, i) < 3 || t - ballAt >= BALL_MS)) {
+                    ok.add(i);
                 }
             }
-            return false;
+            if (ok.isEmpty()) {
+                return false;
+            }
+            int i = ok.get(Bot.rng().nextInt(ok.size()));
+            mob.canUseAttack(i, false);
+            if (BotHit.type(id, i) >= 3) {
+                ballAt = t;
+            }
+            perform(ATTACK1 + i, mob.getStats().getAnimationTime("attack" + (i + 1)), t, 0, 0);
+            Bot.onMobAttack(mob, i);
+            return true;
+        }
+
+        /** The pending skill the last report's answer carried (MoveLifeHandler picks it, 0x684b6f runs it): cast it like a controller's skill report. */
+        private boolean cast(Character bot, long t) {
+            MobSkill s = next;
+            next = null;
+            if (!mob.canUseSkill(s, true)) {
+                return false;
+            }
+            int ms = mob.getStats().getAnimationTime("skill" + nextAction);
+            perform(nextAction + SKILL_ACTION, ms, t, s.getId().type().getId(), s.getId().level());
+            MonsterInformationProvider mi = MonsterInformationProvider.getInstance();
+            int anim = mi.getMobSkillAnimationTime(s);
+            List<Character> banish = new ArrayList<>();
+            if (anim > 0 && s.getType() != MobSkillType.BANISH) {
+                s.applyDelayedEffect(bot, mob, true, anim);
+            } else {
+                s.applyEffect(bot, mob, true, banish);
+            }
+            banish.forEach(c -> c.changeMapBanish(mob.getBanish()));
+            return true;
+        }
+
+        /** MoveLifeHandler's reply to a report: a random skill of the mob's if it may cast it now. */
+        private void plan() {
+            next = null;
+            if (!server || !mob.hasAnySkill()) {
+                return;
+            }
+            MobSkillId id = mob.getRandomSkill();
+            MobSkill s = MobSkillFactory.getMobSkillOrThrow(id.type(), id.level());
+            if (mob.canUseSkill(s, false) && s.getHP() >= (int) ((float) mob.getHp() / mob.getMaxHp() * 100) && mob.getMp() >= s.getMpCon()) {
+                next = s;
+                nextAction = skillAction(mob.getId(), id);
+            }
+        }
+
+        private void perform(int action, int ms, long t, int skillId, int skillLv) {
+            attackUntil = t + ms;
+            stance = action << 1 | (left ? 1 : 0);
+            mob.setStance(stance);
+            if (segMs > 0) {
+                emit();
+            }
+            if (!frags.isEmpty()) {
+                flush(-1, 0, 0);
+            }
+            segStance = stance;
+            segMs = ms;
+            segVx = 0;
+            emit();
+            flush(stance, skillId, skillLv);
         }
 
         /** One 30 ms step along the ground (or through the air); 0 when it would leave the platform, else the direction. */
@@ -306,8 +408,8 @@ public final class BotMobs {
             }
         }
 
-        void hit(int action, int attackerX, long t) {
-            if (mob.isBoss() || !mob.getStats().isMobile() || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
+        void hit(int action, int attackerX, int damage, int kind, long t) {
+            if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
                 return;
             }
             int anim = mob.getStats().getAnimationTime("hit" + (action - 5));
@@ -315,7 +417,9 @@ public final class BotMobs {
             animUntil = t + anim;
             hitAction = action;
             if (anim >= KB_MIN_ANIM_MS) {
-                kbV = mob.getPosition().x >= attackerX ? KB_VX : -KB_VX;
+                int vx = kind == 2 ? KB2_VX : KB_VX;
+                kbParam = kind == 2 ? KB2_PARAM : KB_PARAM;
+                kbV = mob.getPosition().x >= attackerX ? vx : -vx;
                 kbMs = anim;
             }
             if (segMs > 0) {
@@ -326,7 +430,7 @@ public final class BotMobs {
         /** One 30 ms chunk of the impulse: v' = max(0, v - param/100 dt), x += (v + v') dt / 2; an edge clamps x and keeps a third of v (0xb92600). */
         private int knock() {
             double v = Math.abs(kbV);
-            double nv = Math.max(0, v - KB_PARAM / DECEL_DIV * STEP_MS / 1000.0);
+            double nv = Math.max(0, v - kbParam / DECEL_DIV * STEP_MS / 1000.0);
             double dx = Math.signum(kbV) * (v + nv) * STEP_MS * 0.0005;
             kbMs -= STEP_MS;
             kbV = Math.signum(kbV) * nv;
@@ -363,6 +467,10 @@ public final class BotMobs {
         }
 
         private void flush(int activity) {
+            flush(activity, 0, 0);
+        }
+
+        private void flush(int activity, int skillId, int skillLv) {
             if (frags.isEmpty()) {
                 return;
             }
@@ -374,8 +482,13 @@ public final class BotMobs {
             pathMs = 0;
             Point at = pathStart;
             pathStart = new Point(mob.getPosition());
-            mob.getMap().broadcastMessage(PacketCreator.moveMonster(mob.getObjectId(), false, activity, 0, 0, 0, at,
+            mob.getMap().broadcastMessage(PacketCreator.moveMonster(mob.getObjectId(), false, activity, skillId, skillLv, 0, at,
                     BotPackets.in(raw(body)), body.length), mob.getPosition());
+            if (skillId == 0) {
+                plan();
+            } else {
+                next = null;
+            }
         }
 
         private static OutPacket raw(byte[] b) {

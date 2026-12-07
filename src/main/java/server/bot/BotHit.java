@@ -68,7 +68,7 @@ final class BotHit {
         }
     }
 
-    private record Atk(Rectangle range, int pad, boolean magic, int after) {
+    private record Atk(Rectangle range, int pad, boolean magic, int after, int type) {
     }
 
     private record Info(boolean noFlip, boolean body, int acc, Rectangle bounds, List<Atk> attacks) {
@@ -123,6 +123,12 @@ final class BotHit {
     static int delay(Monster m, int attack) {
         List<Atk> a = info(m.getId()).attacks;
         return attack >= 0 && attack < a.size() ? a.get(attack).after : 0;
+    }
+
+    /** Mob.wz attackN/info/type (3 and 4 are throttled by the client, bot-client-formulas.md H). */
+    static int type(int mobId, int attack) {
+        List<Atk> a = info(mobId).attacks;
+        return attack >= 0 && attack < a.size() ? a.get(attack).type : 0;
     }
 
     /** Mob.wz info/acc. */
@@ -213,7 +219,7 @@ final class BotHit {
             for (int n = 1; src.getChildByPath("attack" + n + "/info") != null; n++) {
                 Data a = src.getChildByPath("attack" + n + "/info");
                 attacks.add(new Atk(range(a.getChildByPath("range")), DataTool.getIntConvert("PADamage", a, 0),
-                        DataTool.getIntConvert("magic", a, 0) == 1, DataTool.getIntConvert("attackAfter", a, 0)));
+                        DataTool.getIntConvert("magic", a, 0) == 1, DataTool.getIntConvert("attackAfter", a, 0), DataTool.getIntConvert("type", a, 0)));
             }
             return new Info(noFlip, body, DataTool.getIntConvert("info/acc", d, 0), bounds == null ? new Rectangle() : bounds, attacks);
         });
