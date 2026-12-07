@@ -202,7 +202,7 @@ class EvanQuestSourcesRealLoad {
      */
     @Test
     void theBuckleReactorIsTheDeepSeaTreasureChestOnTheWreckedShipMap() throws IOException {
-        String info = DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.REACTOR)
+        String info = DataTool.getString(testutil.Wz.provider(WZFiles.REACTOR)
                 .getData("2302001.img").getChildByPath("info/info"), "");
         assertTrue(info.startsWith("심해보물상자"),
                 "reactor 2302001 no longer calls itself a deep-sea treasure chest; it read: " + info);
@@ -294,7 +294,7 @@ class EvanQuestSourcesRealLoad {
         assertEquals("201005050000", DataTool.getString(questCheck("28351/0/end"), ""),
                 "28351 no longer carries its GMS expiry date");
 
-        Data reward = DataProviderFactory.getDataProvider(WZFiles.ITEM)
+        Data reward = testutil.Wz.provider(WZFiles.ITEM)
                 .getData("Consume/0202.img").getChildByPath("02022662/reward");
         assertNotNull(reward, "item 2022662 lost its reward node - 28351's symbols now have no source "
                 + "at all, and the temptation to invent one gets worse");
@@ -392,7 +392,7 @@ class EvanQuestSourcesRealLoad {
             return Files.isRegularFile(Path.of(WZFiles.DIRECTORY, seg[0], seg[1] + ".xml"));
         }
         if (seg.length == 3 && seg[0].equals("String.wz") && seg[1].endsWith(".img")) {
-            return DataProviderFactory.getDataProvider(WZFiles.STRING)
+            return testutil.Wz.provider(WZFiles.STRING)
                     .getData(seg[1]).getChildByPath(seg[2]) != null;
         }
         return false;
@@ -413,27 +413,27 @@ class EvanQuestSourcesRealLoad {
     }
 
     private static Data questAct(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
     }
 
     private static Data questCheck(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static String questInfo(int id, String node) {
-        return DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        return DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath(id + "/" + node), "");
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     /** String.wz/Map.img groups maps by region ("maple", "victoria", "ossyria", ...), so walk them. */
     private static String mapNameString(int mapId) {
-        Data root = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
+        Data root = testutil.Wz.provider(WZFiles.STRING).getData("Map.img");
         for (Data region : root.getChildren()) {
             Data entry = region.getChildByPath(String.valueOf(mapId));
             if (entry != null) {
@@ -444,7 +444,7 @@ class EvanQuestSourcesRealLoad {
     }
 
     private static Data mapData(int mapId) {
-        DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
+        DataProvider mapSource = testutil.Wz.provider(WZFiles.MAP);
         Data mapData = mapSource.getData("Map/Map" + (mapId / 100000000) + "/"
                 + String.format("%09d", mapId) + ".img");
         assertNotNull(mapData, "Map.wz has no image for map " + mapId);

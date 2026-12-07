@@ -107,7 +107,7 @@ class EvanPorkSourceRealLoad {
      */
     @Test
     void porkIsFlaggedAQuestItemSoTheQuestidGateActuallyApplies() {
-        Data info = DataProviderFactory.getDataProvider(WZFiles.ITEM)
+        Data info = testutil.Wz.provider(WZFiles.ITEM)
                 .getData("Etc/0403.img").getChildByPath("04032453/info");
         assertNotNull(info, "Item.wz has no info node for 4032453");
         assertEquals(1, DataTool.getInt(info.getChildByPath("quest"), 0),
@@ -158,7 +158,7 @@ class EvanPorkSourceRealLoad {
         assertEquals("Seruf", stringName("Mob.img", "4220000"));
         assertEquals("Seruf", stringName("Mob.img", "4220001"));
 
-        Data revive = DataProviderFactory.getDataProvider(WZFiles.MOB)
+        Data revive = testutil.Wz.provider(WZFiles.MOB)
                 .getData("4220001.img").getChildByPath("info/revive");
         assertNotNull(revive, "mob 4220001 lost its revive node, so killing the shell no longer "
                 + "produces 4220000 and 4032474's drop row really would be dead");
@@ -188,27 +188,27 @@ class EvanPorkSourceRealLoad {
     // ---------------------------------------------------------------- helpers
 
     private static Data questAct(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
     }
 
     private static Data questCheck(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static String questInfo(int id, String node) {
-        return DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        return DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath(id + "/" + node), "");
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     /** String.wz/Map.img groups maps by region ("maple", "victoria", "ossyria", ...), so walk them. */
     private static String mapNameString(int mapId) {
-        Data root = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
+        Data root = testutil.Wz.provider(WZFiles.STRING).getData("Map.img");
         for (Data region : root.getChildren()) {
             Data entry = region.getChildByPath(String.valueOf(mapId));
             if (entry != null) {
@@ -219,7 +219,7 @@ class EvanPorkSourceRealLoad {
     }
 
     private static int lifeCount(int mapId, String type, int id) {
-        Data map = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map"
+        Data map = testutil.Wz.provider(WZFiles.MAP).getData("Map/Map"
                 + (mapId / 100000000) + "/" + String.format("%09d", mapId) + ".img");
         assertNotNull(map, "Map.wz has no image for map " + mapId);
         Data life = map.getChildByPath("life");

@@ -191,7 +191,7 @@ class MakerV84RealLoad {
      */
     @Test
     void theRecipeIsInThisTreesItemMakeAndAgreesWithChangeSet158() throws IOException {
-        Data itemMake = DataProviderFactory.getDataProvider(WZFiles.ETC).getData("ItemMake.img");
+        Data itemMake = testutil.Wz.provider(WZFiles.ETC).getData("ItemMake.img");
         assertNotNull(itemMake, "Etc.wz has no ItemMake.img at all");
 
         Map<Integer, int[]> create = createRows();
@@ -320,7 +320,7 @@ class MakerV84RealLoad {
     /** Item.wz/Etc images bundle items in blocks of 100, so derive the image from the id. */
     private static Data etcItem(int itemId) {
         String image = String.format("Etc/%04d.img", itemId / 10000);
-        Data block = DataProviderFactory.getDataProvider(WZFiles.ITEM).getData(image);
+        Data block = testutil.Wz.provider(WZFiles.ITEM).getData(image);
         return block == null ? null : block.getChildByPath(String.format("%08d", itemId));
     }
 }

@@ -217,6 +217,10 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                    <!-- classes run in parallel JVMs; C1 only: tests are short-lived, C2 warmup never pays back -->
+                    <forkCount>6</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <argLine>-XX:TieredStopAtLevel=1</argLine>
                 </configuration>
                 <!--
                   Two executions on purpose.

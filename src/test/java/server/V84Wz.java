@@ -2,7 +2,6 @@ package server;
 
 import provider.DataProvider;
 import provider.wz.WZFiles;
-import provider.wz.XMLWZFile;
 
 import java.nio.file.Path;
 
@@ -28,6 +27,6 @@ final class V84Wz {
 
     /** @param wzFile e.g. {@code "String.wz"} — a directory name under {@code wz/}. */
     static DataProvider wz(String wzFile) {
-        return new XMLWZFile(Path.of("wz", wzFile));
+        return testutil.Wz.provider(Path.of("wz", wzFile));
     }
 }

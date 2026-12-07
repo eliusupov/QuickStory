@@ -249,7 +249,7 @@ class HallOfFameSeedRealLoad {
 
     /** Same foothold wiring {@code MapFactory} does, minus everything a real map load needs. */
     private static MapleMap loadFootholds(int mapid) {
-        DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
+        DataProvider mapSource = testutil.Wz.provider(WZFiles.MAP);
         Data mapData = mapSource.getData("Map/Map" + (mapid / 100000000) + "/" + String.format("%09d", mapid) + ".img");
         assertNotNull(mapData, "no Map.wz entry for " + mapid);
 
