@@ -81,6 +81,9 @@ public final class Bot {
     private static final int LOOT_WAITS_PX = 300; // a mob this close is fought before loot off its path
     private static final int LOOT_DROPS_PX = 150; // ... and a pile he is already walking to is left for a mob this close
     private static int lootId;
+    private static boolean lootMode;
+    private static long lootModeAt;
+    private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int FOLLOW_DIST = 60;
@@ -710,7 +713,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && lootFirst(pos, mob, loot.getPosition(), loot.getObjectId() == lootId)) {
+        } else if (loot != null && lootMode(now, lootFirst(pos, mob, loot.getPosition(), loot.getObjectId() == lootId))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
@@ -744,6 +747,15 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** Loot or mob: a change of mind sticks for LOOT_MODE_MS, so a mob crossing the line does not turn him back and forth. */
+    private static boolean lootMode(long now, boolean want) {
+        if (want != lootMode && (now - lootModeAt >= LOOT_MODE_MS || now < lootModeAt)) {
+            lootMode = want;
+            lootModeAt = now;
+        }
+        return lootMode;
     }
 
     /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */

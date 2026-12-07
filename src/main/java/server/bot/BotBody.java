@@ -23,6 +23,7 @@ import static server.bot.BotPhysics.UP;
  */
 final class BotBody {
     private static final int MAX_CATCHUP_MS = 200;
+    private static final int DOWN_TRIES = 8;
     static final int ARRIVE = 8; // px from a takeoff point counted as there
     private static final int STILL = 15; // px/s counted as standing
     private static final int RUN_UP = 30;
@@ -41,6 +42,7 @@ final class BotBody {
     private long alertUntil, tickMs, emitMs, stepMs;
     private int carry, lastFh, lastStance, lastVx, lastVy, jdFh;
     private boolean backing;
+    private int downTicks;
 
     BotBody(BotPhysics.Field field, int x, int y, long now) {
         phys = new BotPhysics(field);
@@ -222,7 +224,15 @@ final class BotBody {
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);
                 }
-                return !still ? 0 : phys.state() == BotPhysics.PRONE ? DOWN | JUMP : DOWN;
+                if (Math.abs(phys.hspeedPxPerSec()) > 1) { // he must be at rest: a drift of a few px/s carries him off a narrow floor below
+                    downTicks = 0;
+                    return 0;
+                }
+                if (++downTicks > DOWN_TRIES) { // the engine refuses a down-jump on some columns: shift a hair and try again
+                    downTicks = 0;
+                    return d == 0 ? RIGHT : side(d);
+                }
+                return phys.state() == BotPhysics.PRONE && (downTicks & 1) == 0 ? DOWN | JUMP : DOWN; // JUMP must be pressed anew each try
             }
             default -> { // rope, ladder, portal
                 if (Math.abs(d) > ARRIVE) {
@@ -246,15 +256,15 @@ final class BotBody {
     private int jumpKeys(BotNav.Edge e, BotNav.Plat from, int x, int d, boolean still) {
         int dir = Integer.signum(e.landX() - e.x());
         if (dir == 0) {
-            return Math.abs(d) > ARRIVE ? side(d) : still ? JUMP : 0;
+            return Math.abs(d) > ARRIVE ? approach(d) : still ? JUMP : 0;
         }
         int start = e.x() - dir * RUN_UP;
         if (from != null) {
             start = Math.max(from.x1() + ARRIVE, Math.min(from.x2() - ARRIVE, start));
         }
         int rel = (x - e.x()) * dir;
-        if (backing && rel > (start - e.x()) * dir) {
-            return side(-dir);
+        if (backing && rel > (start - e.x()) * dir + ARRIVE) {
+            return approach(start - x);
         }
         backing = false;
         boolean atEnd = from != null && (dir > 0 ? from.x2() - e.x() : e.x() - from.x1()) <= ARRIVE;
