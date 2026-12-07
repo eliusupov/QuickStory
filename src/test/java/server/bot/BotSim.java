@@ -264,9 +264,10 @@ final class BotSim implements AutoCloseable {
         }
     }
 
-    /** Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
+    /** Seeds the bot's RNG too, so a run replays. Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
     BotSim live(long seed) {
         live = new BotSimMobs(this, seed);
+        Bot.rng = new java.util.Random(seed);
         return this;
     }
 

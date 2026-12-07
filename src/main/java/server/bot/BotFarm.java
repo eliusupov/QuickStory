@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Whole-map farming: loops over the platforms where mobs spawn (circuit, built once per map from BotNav's reachability).
@@ -235,7 +234,7 @@ final class BotFarm {
                 }
             } else {
                 if (idleUntil < 0) {
-                    idleUntil = now + (ThreadLocalRandom.current().nextDouble() < IDLE_CHANCE ? IDLE_MS : 0);
+                    idleUntil = now + (Bot.rng().nextDouble() < IDLE_CHANCE ? IDLE_MS : 0);
                 }
                 if (now >= idleUntil) {
                     advance(nav, reach, here, mobPlats, now, "clear");
@@ -270,7 +269,7 @@ final class BotFarm {
         List<Integer> others = withMobs.stream().filter(p -> p != cur).toList();
         int next;
         if (!others.isEmpty()) {
-            next = others.size() > 1 && ThreadLocalRandom.current().nextDouble() < SKIP_CHANCE ? others.get(1) : others.get(0);
+            next = others.size() > 1 && Bot.rng().nextDouble() < SKIP_CHANCE ? others.get(1) : others.get(0);
         } else if (!withMobs.isEmpty()) {
             next = cur;
         } else {

@@ -109,6 +109,12 @@ public final class Bot {
     /** Default true: he farms the map himself. Chat (follow / stay / ...) sets false to override until released. */
     public static volatile boolean farm = true;
     private static ScheduledFuture<?> task;
+
+    static java.util.Random rng() {
+        java.util.Random r = rng;
+        return r != null ? r : ThreadLocalRandom.current();
+    }
+
     private static volatile long ownerHitAt;
     static volatile boolean stay; // set by BotBrain: do not copy the owner's moves
     static volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the owner
@@ -117,7 +123,9 @@ public final class Bot {
     private static long swingUntil; // body held still (no keys) until a swing or cast animation ends
     private static long engageAt;
     private static int targetId; // the mob he is working on; kept until it is gone or clearly worse than another
-    private static long planSeed = ThreadLocalRandom.current().nextLong(); // one human-chance roll per swing, not per tick
+    static volatile java.util.Random rng; // tests seed it
+    private static long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
+    private static boolean aloft; // was in the air or on a rope last tick
     private static boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
     private static int hopRollId; // the target the hop chance was rolled for
     private static boolean hop;
@@ -406,7 +414,7 @@ public final class Bot {
         }
         BotHazard.Hit h = BotHazard.fallFree(map.getId()) ? null : BotHazard.fall(fallMs, body.phys.facingRight());
         if (h == null) {
-            h = BotHazard.trap(BotHazard.obstacles(map.getId()), body.phys.xi(), body.phys.yi(), bot.getHp(), now, ThreadLocalRandom.current());
+            h = BotHazard.trap(BotHazard.obstacles(map.getId()), body.phys.xi(), body.phys.yi(), bot.getHp(), now, rng());
         }
         if (h == null) {
             return;
@@ -689,7 +697,7 @@ public final class Bot {
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
-                engageAt = now + REACT_MIN_MS + (long) (Math.random() * REACT_SPREAD_MS);
+                engageAt = now + REACT_MIN_MS + (long) (rng().nextDouble() * REACT_SPREAD_MS);
             }
             if (facing && now >= engageAt) {
                 attack(sw);
@@ -698,6 +706,7 @@ public final class Bot {
         } else if (loot != null && lootFirst(pos, mob, loot.getPosition(), loot.getObjectId() == lootId)) {
             id = loot.getObjectId();
             note("target", "loot " + id);
+            lootId = id;
             goal = loot.getPosition();
             if (!walk(map, pos, goal, 10)) {
                 bot.pickupItem(loot);
@@ -714,7 +723,7 @@ public final class Bot {
             Item w = weapon();
             if (hopRollId != id) {
                 hopRollId = id;
-                hop = Math.random() < HOP_CHANCE;
+                hop = rng().nextDouble() < HOP_CHANCE;
             }
             if (!go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
                 // no swing reaches it from here (sw is null): on his own platform, close in until one does (mob on a lower step, body out of the box)
@@ -841,10 +850,10 @@ public final class Bot {
         int low = BotFight.minDamage(max, type.getMaxDamageMultiplier(), bot.getTotalStr(), bot.getTotalDex(), BotFight.mastery(mastery[0]));
         int acc = BotFight.accuracy(bot, mastery[1]);
         int speed = attackSpeed(w);
-        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Math.random());
+        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, rng().nextDouble());
         if (mv.code() < 0) {
             note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
-            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Math.random());
+            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, rng().nextDouble());
         }
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
@@ -855,7 +864,7 @@ public final class Bot {
             double hi = Math.max(lo, BotFight.afterDefense(max * pct / 100.0, gap, pdd, 0.5));
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = Math.random() < lineChance(bot.hasDisease(Disease.DARKNESS), chance) ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * Math.random())) : 0;
+                damage[i] = rng().nextDouble() < lineChance(bot.hasDisease(Disease.DARKNESS), chance) ? Math.min(DAMAGE_CAP, (int) (lo + (hi - lo) * rng().nextDouble())) : 0;
             }
             hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage));
         }
@@ -864,7 +873,7 @@ public final class Bot {
                 new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, hits))), bot.getClient());
         long now = BotClock.now();
         swingUntil = now + mv.totalMs();
-        planSeed = ThreadLocalRandom.current().nextLong();
+        planSeed = rng().nextLong();
         log.info("[bot] skill: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic attack" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
     }
 
@@ -906,8 +915,8 @@ public final class Bot {
             return;
         }
         int job = bot.getJob().getId();
-        boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), ThreadLocalRandom.current());
-        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), by.getLevel(), body(), ThreadLocalRandom.current());
+        boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), rng());
+        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), by.getLevel(), body(), rng());
         boolean mobOnLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), mobOnLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), mobOnLeft);
@@ -995,7 +1004,7 @@ public final class Bot {
             o.writeInt(inv.getItem(c.slot()).getItemId());
             USE_ITEM.handlePacket(in(o), bot.getClient());
             BotShop.drank(c.hp(), c.mp());
-            drinkAt = now + BotPotion.cooldownMs(ThreadLocalRandom.current());
+            drinkAt = now + BotPotion.cooldownMs(rng());
         }
     }
 
@@ -1078,8 +1087,13 @@ public final class Bot {
     private static boolean inMotion() {
         if (body == null || !body.busy()) {
             airSwing = false;
+            if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
+                aloft = false;
+                route.plan = null;
+            }
             return false;
         }
+        aloft = true;
         if (airSwing && !body.phys.climbing() && body.phys.vspeedPxPerSec() > -200) {
             Swing sw = swing(bot.getMap(), bot.getPosition(), !body.phys.facingRight());
             if (sw != null) {

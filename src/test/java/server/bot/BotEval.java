@@ -72,7 +72,12 @@ class BotEval {
 
     /** A sim on a real hunting map with its own mobs re-placed; bot and owner start on the widest platform. */
     static BotSim hunt(int mapId, boolean warps) throws Exception {
-        BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), SKILLS).live(mapId);
+        return hunt(mapId, warps, mapId);
+    }
+
+    /** seed drives the mobs and the bot's own RNG: the same seed replays the same run. */
+    static BotSim hunt(int mapId, boolean warps, long seed) throws Exception {
+        BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), SKILLS).live(seed);
         s.stats(120, 90, 30); // a level-40 fighter's accuracy; the sim default (DEX 50) cannot hit the Ant Tunnel mobs at all
         s.kit(4000, 1500, 100, 100);
         int n = 0;
@@ -232,7 +237,19 @@ class BotEval {
 
     @Test
     void ownerFightsOnAnotherPlatform() throws Exception {
-        try (BotSim s = hunt(100020000, false)) {
+        ownerFights(100020000);
+    }
+
+    /** Seeds that once failed: 7 and 17 turned back mid-air on a stale drop route after landing, 15 flickered between a pile and a mob at the 300 px line. */
+    @Test
+    void ownerFightsRegressionSeeds() throws Exception {
+        for (long seed : new long[]{7, 15, 17}) {
+            ownerFights(seed);
+        }
+    }
+
+    private static void ownerFights(long seed) throws Exception {
+        try (BotSim s = hunt(100020000, false, seed)) {
             BotNav nav = BotNav.of(s.map);
             int home = nav.platformAt(s.bot.getPosition());
             // owner stands on the platform with the most mobs, away from the bot, and keeps hitting
@@ -254,7 +271,7 @@ class BotEval {
             });
             List<String> fails = new ArrayList<>();
             judgeFarm(p, s, fails);
-            record("owner fights (other platform)", fails, farmMetrics(p) + ", owner hits " + count[0]);
+            record("owner fights (other platform) seed " + seed, fails, farmMetrics(p) + ", owner hits " + count[0]);
         }
     }
 

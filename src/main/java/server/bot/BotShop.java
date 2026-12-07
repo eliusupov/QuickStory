@@ -166,7 +166,7 @@ final class BotShop {
     static void arrived(long now) {
         if (phase == 1) {
             phase = 2;
-            nextAt = now + SHOP_MIN_MS + (long) (Math.random() * (SHOP_MAX_MS - SHOP_MIN_MS));
+            nextAt = now + SHOP_MIN_MS + (long) (Bot.rng().nextDouble() * (SHOP_MAX_MS - SHOP_MIN_MS));
         }
     }
 
