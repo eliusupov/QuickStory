@@ -69,7 +69,7 @@ class BotBrainLlmTest {
             new Case("gg", null, "say"),
             new Case("yo", null, "say"),
             new Case("are u a bot", null, "say"),
-            new Case("go to henesys", null, "say"),
+            new Case("go to henesys", null, "go_to_map:100000000"),
             new Case("go to map 100000000", null, "go_to_map:100000000"),
             new Case("gimme a red potion", null, "give_item"),
             new Case("remember i like farming slimes", null, "remember"));
@@ -84,11 +84,14 @@ class BotBrainLlmTest {
         }
     }
 
+    private static final Pattern BAD_TONE = Pattern.compile("(?i)\\b(boss|sir|master|chief|ack|understood|roger)\\b");
+
     @Test
     void naturalPhrasingsMapToRealActions() throws Exception {
         assumeTrue(lmStudioUp(), "LM Studio not reachable");
         String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)");
         List<String> failed = new ArrayList<>();
+        List<String> samples = new ArrayList<>();
         int ok = 0;
         for (Case c : CASES) {
             for (int run = 0; run < RUNS; run++) {
@@ -100,6 +103,10 @@ class BotBrainLlmTest {
                 if (right && a.action().equals("say")) {
                     right = (c.sayRe() == null || Pattern.compile(c.sayRe()).matcher(spoken).find()) && !ADMITS_BOT.matcher(spoken).find();
                 }
+                if (BAD_TONE.matcher(spoken).find()) {
+                    right = false;
+                }
+                samples.add("\"" + c.phrase() + "\" -> " + spoken);
                 if (right) {
                     ok++;
                 } else {
@@ -108,6 +115,7 @@ class BotBrainLlmTest {
             }
         }
         int total = CASES.size() * RUNS;
+        System.out.println("BotBrainLlmTest samples:\n  " + String.join("\n  ", samples.subList(0, samples.size())));
         System.out.println("BotBrainLlmTest accuracy " + ok + "/" + total + (failed.isEmpty() ? "" : "\n  " + String.join("\n  ", failed)));
         assertTrue(ok * 100 >= total * 95, "accuracy " + ok + "/" + total + ":\n" + String.join("\n", failed));
     }

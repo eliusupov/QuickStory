@@ -36,7 +36,7 @@ import java.util.function.BooleanSupplier;
  * short and every wait ends early on success.
  */
 final class BotSim implements AutoCloseable {
-    static final int STEP_MS = 30;
+    static final int STEP_MS = 16;
 
     /** Packet capture: what the bot's client and the owner's client would have been sent. */
     static final class CapClient extends BotClient {

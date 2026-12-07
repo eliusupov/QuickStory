@@ -81,7 +81,7 @@ class BotSkillsTest {
 
     private static Bot.Swing swing(Character chr, double human, Random rnd, Monster... mobs) {
         List<Monster> in = List.of(mobs);
-        return Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in.subList(0, Math.min(cap, in.size())), human, rnd);
+        return Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in.subList(0, Math.min(cap, in.size())), human, rnd, null);
     }
 
     private static Bot.Swing swing(Character chr, int mobsInBox, long hp) {
@@ -218,5 +218,51 @@ class BotSkillsTest {
         Mockito.verify(map).getMapObjectsInRect(box.capture(), any());
         assertTrue(box.getValue().contains(new Point(4000, 900)), "full-map range, not Rage's 250 px box");
         Mockito.verify(far).registerEffect(any(), Mockito.anyLong(), Mockito.anyLong(), Mockito.eq(false));
+    }
+
+    private static Monster mobAt(int oid, int x) {
+        Monster m = mob(5000);
+        Mockito.when(m.getObjectId()).thenReturn(oid);
+        Mockito.when(m.getPosition()).thenReturn(new Point(x, 0));
+        return m;
+    }
+
+    @Test
+    void aNewSwingWaitsForThePreviousAnimation() {
+        assertTrue(!Bot.swung(1000, 1600));
+        assertTrue(Bot.swung(1600, 1600));
+    }
+
+    @Test
+    void heKeepsHisTargetUntilAnotherIsClearlyNearer() {
+        Monster a = mobAt(5, 100), b = mobAt(27, 90);
+        assertEquals(5, Bot.nearest(List.of(a, b), new Point(0, 0), 5).getObjectId(), "10 px nearer is not clearly better");
+        assertEquals(27, Bot.nearest(List.of(a, b), new Point(0, 0), 0).getObjectId(), "no current target: the nearest");
+        Monster far = mobAt(5, 400);
+        assertEquals(27, Bot.nearest(List.of(far, b), new Point(0, 0), 5).getObjectId(), "clearly nearer: switch");
+        assertEquals(27, Bot.nearest(List.of(b), new Point(0, 0), 5).getObjectId(), "current one gone");
+    }
+
+    @Test
+    void heFacesTheSideOfHisTargetAndKeepsIt() {
+        Character chr = basher(1000, 164);
+        Monster m = mob(5000);
+        List<Monster> in = List.of(m);
+        for (boolean left : new boolean[]{true, false}) {
+            Bot.Swing s = Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.1, new Random(3), left);
+            assertEquals(left, s.left());
+        }
+    }
+
+    @Test
+    void theHumanRollIsTheSameOnEveryTickUntilTheSwingIsThrown() {
+        Character chr = basher(1000, 164);
+        List<Monster> in = List.of(mob(5000));
+        for (long seed = 0; seed < 50; seed++) {
+            int first = Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true).skill();
+            for (int tick = 0; tick < 5; tick++) {
+                assertEquals(first, Bot.swing(chr, new Point(0, 0), BotFight.weapon(1302000), ATTACKER, (box, cap) -> in, 0.5, new Random(seed), true).skill());
+            }
+        }
     }
 }
