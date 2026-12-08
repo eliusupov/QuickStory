@@ -88,7 +88,7 @@ final class BotMagic implements BotAttack {
                     hit.removeIf(m -> id == Cleric.HEAL ? !m.getStats().isUndead() : !boxed && pos.distanceSq(m.getPosition()) > BOLT_REACH_PX * BOLT_REACH_PX);
                     hit = hit.subList(0, Math.min(Math.max(1, e.getMobCount()), hit.size()));
                     swings.add(new Swing(id, e, hit, left));
-                    cands.add(cand(caster, data, hit, lines, mpCost(chr, e), mesoPerMp, mv.totalMs()));
+                    cands.add(cand(caster, data, hit, lines, mpCost(chr, e), mesoPerMp, mv.totalMs() + BotKeydown.holdMs(id)));
                 }
             }
         }
@@ -118,8 +118,8 @@ final class BotMagic implements BotAttack {
     static StatEffect spell(Character chr, BotStyle style, Skill sk, Consumer<String> why) {
         int id = sk.getId();
         int lv = chr.getSkillLevel(sk);
-        StatEffect e = lv > 0 && !style.excludes(chr, id) && (id == Cleric.HEAL || attackShape(id)) ? sk.getEffect(lv) : null;
-        if (e == null || id != Cleric.HEAL && (e.getMatk() <= 0 || !e.getStatups().isEmpty())) {
+        StatEffect e = lv > 0 && !style.excludes(chr, id) && (id == Cleric.HEAL || BotKeydown.handles(id) || attackShape(id)) ? sk.getEffect(lv) : null;
+        if (e == null || id != Cleric.HEAL && (e.getMatk() <= 0 || !BotKeydown.handles(id) && !e.getStatups().isEmpty())) {
             return null;
         }
         int mp = mpCost(chr, e);
@@ -226,6 +226,11 @@ final class BotMagic implements BotAttack {
             BotMelee.INSTANCE.send(b, sw);
             return;
         }
+        if (BotKeydown.handles(sw.skill())) {
+            Item w = b.weapon();
+            BotKeydown.send(b, sw, roll(b.bot, w == null ? 0 : w.getItemId(), sw, Bot.rng()));
+            return;
+        }
         if (!b.can(BotGate.Action.ATTACK) || !b.can(BotGate.Action.SKILL) || !Bot.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
@@ -240,6 +245,21 @@ final class BotMagic implements BotAttack {
         Bot.log.info("[bot] skill: skill {} on {} mob(s), facing {}, {} ms", sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
     }
 
+    /** One line of one mob through the client's MDamage; `charge` is the key-down hold of a keydown spell. */
+    static BotKeydown.Line roll(Character bot, int wid, Swing sw, Random rng) {
+        BotFight.Caster caster = caster(bot, wid);
+        BotFight.MagicSkill data = data(bot, SkillFactory.getSkill(sw.skill()));
+        boolean dark = bot.hasDisease(Disease.DARKNESS);
+        return (mob, line, charge) -> {
+            if (dark && rng.nextDouble() >= Bot.lineChance(true, 1)) {
+                return 0;
+            }
+            // rolls in the client's draw order: immunity (unused), hit, stat, magic defense, crit; Darkness has settled the hit
+            return BotFight.magicLine(caster, data, magicMob(mob), 1, charge, new int[]{rng.nextInt(BotFight.ROLL), dark ? BotFight.ROLL - 1 : rng.nextInt(BotFight.ROLL),
+                    rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL)});
+        };
+    }
+
     static BotTiming.Move cast(Character bot, int fieldKey, int wid, int speed, Swing sw) {
         StatEffect fx = sw.fx();
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
@@ -247,21 +267,14 @@ final class BotMagic implements BotAttack {
             Bot.log.info("[bot] skill: no action data for skill {}, using the weapon stance", sw.skill());
             mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
         }
-        BotFight.Caster caster = caster(bot, wid);
-        BotFight.MagicSkill data = data(bot, SkillFactory.getSkill(sw.skill()));
         int lines = Math.max(1, fx.getAttackCount());
-        boolean dark = bot.hasDisease(Disease.DARKNESS);
         Random rng = Bot.rng();
+        BotKeydown.Line roll = roll(bot, wid, sw, rng);
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
-            BotFight.MagicMob mm = magicMob(mob);
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                if (!dark || rng.nextDouble() < Bot.lineChance(true, 1)) {
-                    // rolls in the client's draw order: immunity (unused), hit, stat, magic defense, crit; Darkness has settled the hit
-                    damage[i] = BotFight.magicLine(caster, data, mm, 1, 0, new int[]{rng.nextInt(BotFight.ROLL), dark ? BotFight.ROLL - 1 : rng.nextInt(BotFight.ROLL),
-                            rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL)});
-                }
+                damage[i] = roll.roll(mob, i, 0);
             }
             int n = mob.getStats().hitAnimations();
             hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), mv.hitMs(), damage, n <= 0 ? 0xFF : 6 + rng.nextInt(n),
