@@ -42,13 +42,14 @@ minimum work and tests; no scale hardening).
 - Party: play their role (party buffs are map-wide on this server, so buff sharing needs nothing extra; buffs on request). Each bot picks a spot and fights there, not roaming the whole map; it rotates spots now and then when the map has room (e.g. the player and one bot), and does not rotate when a full party fills the map.
 - Town life: look alive: stand and walk near shops and hangouts, sit on chairs, face emotes, hop around, AFK spells, different spots per bot.
 - Trade: full negotiation: counter-offers, bundles, item-for-item swaps, memory of past deals, better prices for regulars; limits still fixed in code.
+- Haggling limits by trader type (generous / fair / greedy), each with its own numbers in code; shop-sold items always under shop price. Bots never use the 1-meso / unplaced shops.
 - Free Market shop: opened sometimes, when a bot has enough spare valuables; it sits there instead of training, then closes and plays on.
 - Gifts: fair friend: accepts items and mesos, gives small things when asked nicely (more to buddies and party members), never valuables for free.
 - A party bot follows its party to a map that is too strong for it and tries anyway (dies now and then, uses its potions).
 - Custom player features (`@loot` auto-loot, `@mylawn` map claims, `@gacha`): bots ignore them. Agreed commands only (goto, shops, job advance, warp to a player).
 - gm 0 bots get what normal players get (fame limit, PlayerNPC at max level, normal scroll rates).
 - First generation: 100 residents, every Explorer branch and every tier (beginner to 4th job) over the whole level range. All are created; a bot comes online only when its class can really fight. How many are online at once follows the measured cost; bots never count against the login capacity.
-- Cash shop: bots spend the NX they pick up (NX cards) like players: a pet with the looting pet equips first, then styles (clothing, hair, face), each bot with its own consistent taste. Seeded bots get a veteran look for their level through the real cash shop code.
+- Cash shop: bots spend the NX they pick up (NX cards) like players: a pet with the looting pet equips first, then styles (clothing, hair, face), each bot with its own consistent taste. Seeded bots start plain and earn it all: no cash items at seeding. A purchase is instant; the bot stays on its map.
 - First target: 5 bots (a full party), all classes feeling right; world population later.
 - Classes: all Explorers, Pirates included (Brawler and Gunslinger lines).
 - Playstyle: a written profile per class (jump attacks, rope attacks, ledge sniping, spacing) from known play and guides; the owner corrects what looks wrong. A few types per class (e.g. careful, aggressive, lazy), not one style and not fully unique bots. YouTube footage through a vision model only if profiles fall short.
