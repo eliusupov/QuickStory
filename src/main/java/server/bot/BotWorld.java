@@ -187,12 +187,32 @@ final class BotWorld {
         return out;
     }
 
-    static Set<Integer> playerMaps() {
+    static Set<Integer> playerMaps(int channel) {
         Set<Integer> out = new HashSet<>();
         for (Character c : players()) {
-            out.add(c.getMapId());
+            if (c.getClient().getChannel() == channel) {
+                out.add(c.getMapId());
+            }
         }
         return out;
+    }
+
+    /** The channel ids of the world; none in a headless sim. */
+    static List<Integer> channels() {
+        World w = task == null ? null : Server.getInstance().getWorld(BotCreate.WORLD);
+        return w == null ? List.of() : w.getChannels().stream().map(ch -> ch.getId()).toList();
+    }
+
+    /** Where a bot logs in, like a player picking the quieter channel. */
+    static int lessCrowded() {
+        Map<Integer, Integer> crowd = new HashMap<>();
+        Server.getInstance().getWorld(BotCreate.WORLD).getChannels().forEach(ch -> crowd.put(ch.getId(), ch.getPlayerStorage().getAllCharacters().size()));
+        return quietest(crowd);
+    }
+
+    /** The channel with the fewest players, whatever the number of channels. */
+    static int quietest(Map<Integer, Integer> crowd) {
+        return crowd.entrySet().stream().min(Map.Entry.<Integer, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey())).orElseThrow().getKey();
     }
 
     private static void favourites(List<Character> players, long now) {
@@ -283,7 +303,7 @@ final class BotWorld {
     }
 
     private static void login(Res r, long now) {
-        String err = Bot.spawn(r.charId, r.accId, BotCreate.WORLD, BotCreate.CHANNEL);
+        String err = Bot.spawn(r.charId, r.accId, BotCreate.WORLD, lessCrowded());
         Character c = err == null ? Bot.character(r.charId) : null;
         if (c == null) {
             log.warn("[bot {}] not logged in: {}", r.name, err);
@@ -464,7 +484,7 @@ final class BotWorld {
         switch (a) {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
-                int room = a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng()) : -1;
+                int room = a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng(), c.getClient().getChannel()) : -1;
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
                 r.townMap = room > 0 ? room : a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : pickTown(c);
                 b.solo.off = true;
