@@ -63,10 +63,12 @@ class BotShopTest {
 
     @Test
     void splitsMoneyByWhatHeDrank() {
-        assertEquals(0.75, BotShop.hpShare(30, 10, true, true), 1e-9);
-        assertEquals(0.5, BotShop.hpShare(0, 0, true, true), 1e-9);
-        assertEquals(1, BotShop.hpShare(0, 10, true, false), 1e-9);
-        assertEquals(0, BotShop.hpShare(10, 0, false, true), 1e-9);
+        assertEquals(0.75, BotShop.hpShare(30, 10, true, true, 0.5), 1e-9);
+        assertEquals(0.5, BotShop.hpShare(0, 0, true, true, 0.5), 1e-9);
+        assertEquals(0.3, BotShop.hpShare(0, 0, true, true, BotShop.hpShare(200)), 1e-9);
+        assertEquals(0.7, BotShop.hpShare(112), 1e-9);
+        assertEquals(1, BotShop.hpShare(0, 10, true, false, 0.5), 1e-9);
+        assertEquals(0, BotShop.hpShare(10, 0, false, true, 0.5), 1e-9);
     }
 
     @Test

@@ -105,6 +105,17 @@ class BotMagicTest {
     }
 
     @Test
+    void aMagicianWithTheBeginnersSwordStillCastsEnergyBolt() {
+        int sword = 1302000;
+        assertEquals(BotMagic.INSTANCE, BotAttack.family(Job.MAGICIAN.getId(), sword));
+        assertEquals(BotMelee.INSTANCE, BotAttack.family(Job.WARRIOR.getId(), sword));
+        Character chr = mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20});
+        List<Monster> in = List.of(mob(1, 100, false, Map.of()));
+        assertEquals(ENERGY_BOLT, BotMagic.pick(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(sword), sword, 4, 0.5, (box, cap) -> in, 0, new Random(1), true, why -> { },
+                () -> WAND_SWING).skill());
+    }
+
+    @Test
     void whichSkillsAreCandidates() {
         Character chr = mage(Job.FP_MAGE, 900, new int[]{FIRE_ARROW, 20}, new int[]{EXPLOSION, 20}, new int[]{POISON_MIST, 20}, new int[]{MEDITATION, 20},
                 new int[]{BIG_BANG, 5}, new int[]{HEAL, 10});
