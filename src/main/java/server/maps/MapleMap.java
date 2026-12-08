@@ -4542,18 +4542,23 @@ public class MapleMap {
     }
 
     public void runCharacterStatUpdate() {
-        if (!statUpdateRunnables.isEmpty()) {
-            List<Runnable> toRun = new ArrayList<>(statUpdateRunnables);
-            statUpdateRunnables.clear();
-
-            for (Runnable r : toRun) {
-                r.run();
+        List<Runnable> toRun;
+        synchronized (statUpdateRunnables) { // registered from several bot-tick threads
+            if (statUpdateRunnables.isEmpty()) {
+                return;
             }
+            toRun = new ArrayList<>(statUpdateRunnables);
+            statUpdateRunnables.clear();
+        }
+        for (Runnable r : toRun) {
+            r.run();
         }
     }
 
     public void registerCharacterStatUpdate(Runnable r) {
-        statUpdateRunnables.add(r);
+        synchronized (statUpdateRunnables) {
+            statUpdateRunnables.add(r);
+        }
     }
 
     public void dispose() {
