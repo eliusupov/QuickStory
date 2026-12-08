@@ -34,6 +34,7 @@ import java.util.concurrent.ThreadLocalRandom;
 final class BotSummon {
     private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
     private static final SummonDamageHandler ATTACK = new SummonDamageHandler();
+    private static final net.server.channel.handlers.CancelBuffHandler DISMISS = new net.server.channel.handlers.CancelBuffHandler();
     private static final int PUPPET_MIN_MOBS = 4; // careful column of bot-playstyles.md; BotStyle has no field for these two yet
     private static final int PUPPET_OFFSET_PX = 100;
     private static final int RETRY_MS = 30_000;
@@ -104,6 +105,14 @@ final class BotSummon {
         Character bot = b.bot;
         MapleMap map = bot.getMap();
         if (map == null || !bot.isAlive()) {
+            return false;
+        }
+        if (map.isTown()) { // no summons out in town: dismissed like a right-click on the buff icon, never recast there
+            for (Summon sm : new ArrayList<>(bot.getSummonsValues())) {
+                OutPacket o = new ByteBufOutPacket();
+                o.writeInt(sm.getSkill());
+                DISMISS.handlePacket(BotPackets.in(o), bot.getClient());
+            }
             return false;
         }
         Point pos = bot.getPosition();
