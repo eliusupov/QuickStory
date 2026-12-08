@@ -37,9 +37,10 @@ final class BotMelee implements BotAttack {
     }
 
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
-    static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, Consumer<String> why) {
+    static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, int weaponId, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
-        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId())) ? sk.getEffect(lv) : null; // Rush has no hit node
+        boolean wields = BotRanged.wields(sk.getId(), BotFight.weaponType(weaponId));
+        StatEffect e = lv > 0 && wields && !style.excludes(chr, sk.getId()) && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId())) ? sk.getEffect(lv) : null; // Rush has no hit node
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
         }
@@ -62,7 +63,7 @@ final class BotMelee implements BotAttack {
         List<String> skipped = new ArrayList<>();
         boolean skills = BotGate.can(BotGate.Action.SKILL, chr::hasDisease);
         for (Skill sk : skills ? new ArrayList<>(chr.getSkills().keySet()) : List.<Skill>of()) {
-            StatEffect e = attackEffect(chr, style, sk, skipped::add);
+            StatEffect e = attackEffect(chr, style, sk, a.weaponId(), skipped::add);
             if (e != null) {
                 fx.add(e);
                 ids.add(sk.getId());

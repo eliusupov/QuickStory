@@ -76,6 +76,55 @@ class BotTimingTest {
         assertEquals(null, BotTiming.cast(1000000, 1302000, 100, 4)); // passive: no action
     }
 
+    @Test
+    void doubleStabWithADaggerSendsACodeTheClientAccepts() {
+        int dagger = 1332000;
+        for (double rnd : new double[]{0, 0.9}) {
+            int code = BotTiming.move(4001334, dagger, 20, 4, false, rnd).code();
+            assertTrue(code == 16 || code == 17, "stabO1 / stabO2 are the only codes in the client's list for Double Stab, got " + code);
+        }
+        assertTrue(BotRanged.wields(4001334, 33));
+        assertTrue(!BotRanged.wields(4001334, 47), "the client refuses Double Stab without a dagger");
+        assertTrue(!BotRanged.wields(4001334, 0));
+    }
+
+    // Client per-family action codes (v84 tables 0xc34088 / 0xc34238 / 0xc34358 read from the memory dump), index = weapon info/attack.
+    private static final int[][] CLIENT_FAMILY = {
+            null, {5, 6, 7, 16, 17, 28, 29}, {10, 13, 14, 19, 20}, {9, 11, 22}, {9, 19, 23}, {9, 10, 11, 16, 17},
+            {6, 28, 29}, {16, 17, 24, 25, 26}, {16, 17}, {9, 10, 93}};
+    private static final int[] FAMILY_WEAPON = {0, 1302000, 1432000, 1452000, 1462000, 1402000, 1372000, 1472000, 1482000, 1492000};
+
+    @Test
+    void everyWeaponFamilyBasicAttackIsACodeTheClientHas() {
+        for (int family = 1; family < CLIENT_FAMILY.length; family++) {
+            for (double rnd : new double[]{0, 0.2, 0.4, 0.6, 0.8, 0.99}) {
+                int code = BotTiming.move(0, FAMILY_WEAPON[family], 20, 4, false, rnd).code();
+                final int f = family;
+                assertTrue(java.util.Arrays.stream(CLIENT_FAMILY[f]).anyMatch(c -> c == code), "family " + f + " sends " + code);
+            }
+        }
+    }
+
+    @Test
+    void noAttackSkillMapsToAnActionTheClientLacks() {
+        java.io.File[] jobs = WZFiles.SKILL.getFile().toFile().listFiles((d, n) -> n.matches("\\d+\\.img(\\.xml)?"));
+        assertTrue(jobs != null && jobs.length > 0);
+        int checked = 0;
+        for (java.io.File f : jobs) {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(f.getName().replace(".xml", ""));
+            Data skills = job == null ? null : job.getChildByPath("skill");
+            for (Data sk : skills == null ? java.util.List.<Data>of() : skills.getChildren()) {
+                Data acts = sk.getChildByPath("action");
+                for (Data a : acts == null ? java.util.List.<Data>of() : acts.getChildren()) {
+                    String name = DataTool.getString(a, null);
+                    assertTrue(BotTiming.code(name) >= 0, "skill " + sk.getName() + " plays action " + name + " the client's table lacks");
+                    checked++;
+                }
+            }
+        }
+        assertTrue(checked > 250, "checked " + checked);
+    }
+
     /** Shortest real gap between two consecutive recorded shots of one skill (client-truth.log, gaps under 1.5 s; the lower quartile skips receive jitter). */
     private static int recordedGapMs(int skill) throws java.io.IOException {
         java.nio.file.Path log = java.nio.file.Path.of("D:/games/MapleStory/Server/Cosmic/logs/client-truth.log");
