@@ -505,6 +505,8 @@ public final class Bot {
         return t;
     });
 
+    private static final ThreadLocal<List<Bot>> GROUP = new ThreadLocal<>(); // on a bot-tick thread: the bots of the map being ticked
+
     /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. */
     static void tickAll() {
         tickAll(true);
@@ -532,6 +534,7 @@ public final class Bot {
                 }
                 List<Bot> group = e.getValue();
                 java.util.concurrent.Future<?> job = POOL.submit(() -> {
+                    GROUP.set(group);
                     for (Bot b : group) {
                         if (!b.ticking.compareAndSet(false, true)) {
                             continue; // still ticking on his old map's job
@@ -1124,7 +1127,8 @@ public final class Bot {
 
     /** Another bot on this map fights it or drives its aggro. */
     private boolean claimed(Monster m) {
-        for (Bot o : BOTS.values()) {
+        List<Bot> group = GROUP.get();
+        for (Bot o : group != null ? group : BOTS.values()) {
             if (o != this && o.bot != null && o.bot.getMap() == bot.getMap() && o.fighting && o.targetId == m.getObjectId()) {
                 return true;
             }
