@@ -1384,7 +1384,11 @@ public final class Bot {
         boolean acted = false;
         int id;
         Point goal;
-        if (sw != null) {
+        if (sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !circuit.leaving()) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
+            id = engaged;
+            goal = mob.getPosition();
+            idle(map, pos, goal);
+        } else if (sw != null) {
             castMp = sw.fx() == null ? 0 : BotAttack.family(bot.getJob().getId(), weaponId()) == BotMagic.INSTANCE ? BotMagic.mpCost(bot, sw.fx()) : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
