@@ -20,7 +20,7 @@ final class BotTiming {
     record Move(String action, int code, int hitMs, int totalMs) {
     }
 
-    // Stances per weapon info/attack family (HeavenClient CharLook.getattackstance); 0 and 8 come from the afterimage.
+    // Stances per weapon info/attack family; the v84 client plays only the codes of its own per-family tables (0x7887b9 rows at 0xc34088 / 0xc34238), the rest of a remote swing is dropped.
     private static final String[][] FAMILY = {
             null,
             {"stabO1", "stabO2", "swingO1", "swingO2", "swingO3"},
@@ -28,10 +28,10 @@ final class BotTiming {
             {"shoot1"},
             {"shoot2"},
             {"stabO1", "stabO2", "swingT1", "swingT2", "swingT3"},
-            {"swingO1", "swingO2"},
-            {"swingO1", "swingO2"},
-            null,
-            {"handgun"},
+            {"swingO2"},
+            {"swingO1#24", "swingO2#25", "swingO3#26"}, // claw: the client's shoot-set aliases of swingO1..3
+            {"stabO1", "stabO2"},
+            {"shot"},
     };
 
     private static final Map<String, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
@@ -89,11 +89,14 @@ final class BotTiming {
         if (action == null) {
             action = prone ? "proneStab" : regular(weaponId, rnd);
         }
+        int alias = action.indexOf('#');
+        int code = alias > 0 ? Integer.parseInt(action.substring(alias + 1)) : code(action);
+        action = alias > 0 ? action.substring(0, alias) : action;
         if (action.equals("shot")) {
-            action = "handgun"; // the client plays the gun shot as this composite action
+            action = "handgun"; // the client sends code 93 but plays the gun shot as this composite action
         }
         int[] t = body(action, skillId, after, charLevel);
-        return new Move(action, code(action), scale(t[0], speed), scale(t[1], speed));
+        return new Move(action, code, scale(t[0], speed), scale(t[1], speed));
     }
 
     /** A buff cast plays its Skill.wz action when it has one; null when the skill has none (he keeps his stance). */

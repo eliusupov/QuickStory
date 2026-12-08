@@ -129,18 +129,18 @@ class BotSkillsTest {
         List<String> why = new ArrayList<>();
         Character broke = basher(1000, 5);
         assertEquals(0, swing(broke, 1, 5000).skill());
-        assertNull(BotMelee.attackEffect(broke, BotStyle.DEFAULT, SkillFactory.getSkill(POWER_STRIKE), why::add));
+        assertNull(BotMelee.attackEffect(broke, BotStyle.DEFAULT, SkillFactory.getSkill(POWER_STRIKE), 1302000, why::add));
         assertTrue(why.get(0).contains("no MP"), why.toString());
         Character weak = basher(100, 164); // Slash Blast costs 16 HP and would drop him under 30%
-        assertNull(BotMelee.attackEffect(weak, BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), why::add));
-        assertNotNull(BotMelee.attackEffect(basher(1000, 164), BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), why::add));
+        assertNull(BotMelee.attackEffect(weak, BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), 1302000, why::add));
+        assertNotNull(BotMelee.attackEffect(basher(1000, 164), BotStyle.DEFAULT, SkillFactory.getSkill(SLASH_BLAST), 1302000, why::add));
     }
 
     @Test
     void passivesBuffsAndBoostersAreNotAttacks() {
         Character chr = basher(1000, 441);
         for (int id : new int[]{1000, NIMBLE_FEET, IRON_BODY, SWORD_BOOSTER, 1100000}) {
-            assertNull(BotMelee.attackEffect(chr, BotStyle.DEFAULT, SkillFactory.getSkill(id), s -> { }), "skill " + id);
+            assertNull(BotMelee.attackEffect(chr, BotStyle.DEFAULT, SkillFactory.getSkill(id), 1302000, s -> { }), "skill " + id);
         }
     }
 

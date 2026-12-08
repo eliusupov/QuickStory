@@ -97,12 +97,17 @@ final class BotRanged implements BotAttack {
         if (!shape) {
             return false;
         }
+        return wields(skillId, weaponType);
+    }
+
+    /** The client refuses a skill whose `weapon` node is not the wielded weapon type (0x7884c4), so a remote swing of it plays nothing. */
+    static boolean wields(int skillId, int weaponType) {
         int need = NEED.computeIfAbsent(skillId, id -> weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000)).getChildByPath("skill/" + id)));
         return need == 0 || need == weaponType;
     }
 
     private static int weapon(Data sk) {
-        for (Data d : sk.getChildren()) { // 5001003 spells the key "weapon " (trailing space): no path lookup, the XML provider rejects that name
+        for (Data d : sk == null ? java.util.List.<Data>of() : sk.getChildren()) { // 5001003 spells the key "weapon " (trailing space): no path lookup, the XML provider rejects that name
             if (d.getName().trim().equals("weapon")) {
                 return DataTool.getIntConvert(d);
             }
