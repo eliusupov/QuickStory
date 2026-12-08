@@ -57,6 +57,7 @@ final class BotShop {
     private int phase; // 0 idle, 1 walking to the spot, 2 standing there, 3 doing the visit one step at a time
     private final Deque<Runnable> acts = new ArrayDeque<>();
     private long nextAt;
+    private int[] fought = {};
     private long cooldownUntil;
     private long brokeUntil;
     private Point spot;
@@ -166,6 +167,7 @@ final class BotShop {
             return false;
         }
         runner = bot;
+        mobs(bot);
         if (announce) {
             say(bot, leader, "Low on potions, going somewhere quiet to buy some.");
         }
@@ -385,8 +387,13 @@ final class BotShop {
         return best(options);
     }
 
-    private static List<BotGear.Mob> mobs(Character bot) {
-        return BotGear.mobs(bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray());
+    /** Gear is scored against the mobs he trains on: the ones of the last map that had any (towns have none). */
+    private List<BotGear.Mob> mobs(Character bot) {
+        int[] here = bot.getMap() == null ? new int[0] : bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray();
+        if (here.length > 0) {
+            fought = here;
+        }
+        return BotGear.mobs(fought);
     }
 
     private static int tick() {

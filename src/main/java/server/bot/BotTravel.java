@@ -381,6 +381,9 @@ final class BotTravel {
 
     /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */
     private static int warpOf(String script) {
+        if (script.matches("market\\d+")) { // scripts/portal/marketNN.js: saveLocation then warp(910000000), the Free Market entrance
+            return 910000000;
+        }
         try {
             String src = Files.readString(Path.of("scripts", "portal", script + ".js"))
                     .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "").replaceAll("\\s+", "");
