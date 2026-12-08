@@ -34,9 +34,9 @@ final class BotNav {
     private static final long CARRY_MS = 8000;
     private static final int SETTLE_MS = 800;
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
-    private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
+    private static final int MAX_JUMP_UP = (int) (JUMP_SPEED * JUMP_SPEED / (2 * GRAVITY)); // the apex of a full jump
 
-    enum Kind { DROP, JUMP, ROPE, LADDER } // no intra-map portals: a walker never warps
+    enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL } // PORTAL: up at a portal whose target is on this same map
 
     /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. A rope is only grabbed from grabY up: a stub rope below it would catch him first. */
     record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY) {
@@ -149,7 +149,20 @@ final class BotNav {
                         DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
             }
         }
-        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || !carries(e)));
+        Data portals = img.getChildByPath("portal");
+        if (portals != null) {
+            Map<String, Point> at = new HashMap<>();
+            for (Data p : portals) {
+                at.put(DataTool.getString(p.getChildByPath("pn"), ""), new Point(DataTool.getInt(p.getChildByPath("x")), DataTool.getInt(p.getChildByPath("y"))));
+            }
+            for (Data p : portals) {
+                Point a = new Point(DataTool.getInt(p.getChildByPath("x")), DataTool.getInt(p.getChildByPath("y"))), b = at.get(DataTool.getString(p.getChildByPath("tn"), ""));
+                if (b != null && DataTool.getIntConvert("tm", p, 0) == map.getId()) {
+                    addPortal(a, b);
+                }
+            }
+        }
+        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || e.kind() != Kind.PORTAL && !carries(e)));
     }
 
     /** The floor of platform `p` at x whose height is nearest `y`, or null. */
@@ -188,11 +201,15 @@ final class BotNav {
                 continue;
             }
             BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
-            boolean left = false, ok = false;
+            boolean left = false, ok = false, jumped = false;
             for (long t = run[1]; t <= CARRY_MS; t += run[1]) {
-                b.advance(t, b.keys(e, from));
+                int keys = b.keys(e, from);
+                jumped |= (keys & BotPhysics.JUMP) != 0;
+                b.advance(t, keys);
                 left |= b.busy();
-                if (left && !b.busy()) {
+                if (left && !b.busy() && !jumped && platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi())) == e.from()) { // a step on the run-up, not the hop
+                    left = false;
+                } else if (left && !b.busy()) {
                     for (int i = 0; i < SETTLE_MS; i += 50) { // a steep landing slides him off
                         b.advance(t + i + 50, 0);
                     }
@@ -324,6 +341,13 @@ final class BotNav {
     private boolean under(Foothold f, int x, int probeY) {
         Foothold b = tree.findBelow(new Point(x, probeY));
         return b != null && platformOf.get(b.getId()).equals(platformOf.get(f.getId()));
+    }
+
+    private void addPortal(Point a, Point b) {
+        Foothold from = tree.findBelow(new Point(a.x, a.y - 10)), to = tree.findBelow(new Point(b.x, b.y - 10));
+        if (from != null && to != null && !from.isWall() && !to.isWall() && !platformOf.get(from.getId()).equals(platformOf.get(to.getId()))) {
+            add(new Edge(platformOf.get(from.getId()), platformOf.get(to.getId()), Kind.PORTAL, a.x, b.x, footingY(to, b.x)));
+        }
     }
 
     /** Rope top sits on the upper floor (y1 is about 2 px under it); the bottom hangs 30-50 px above the lower one. */

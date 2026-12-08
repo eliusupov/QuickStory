@@ -322,6 +322,9 @@ final class BotBody {
                 }
                 return phys.state() == BotPhysics.PRONE && (downTicks & 1) == 0 ? DOWN | JUMP : DOWN; // JUMP must be pressed anew each try
             }
+            case PORTAL -> { // Bot presses up once he stands on it
+                return Math.abs(d) > ARRIVE ? approach(d) : 0;
+            }
             default -> { // rope, ladder
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);

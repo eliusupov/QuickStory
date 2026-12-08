@@ -1954,6 +1954,11 @@ public final class Bot {
             }
             return false;
         }
+        if (route.plan.kind() == BotNav.Kind.PORTAL && body.phys.onGround() && Math.abs(pos.x - route.plan.x()) <= BotBody.ARRIVE) {
+            map.getPortals().stream().filter(p -> p.getTargetMapId() == map.getId()).min(java.util.Comparator.comparingDouble(p -> p.getPosition().distance(pos)))
+                    .ifPresent(p -> BotTravel.changeMap(bot, p.getName()));
+            return true;
+        }
         keys |= k;
         return true;
     }
