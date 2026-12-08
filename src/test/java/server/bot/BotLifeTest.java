@@ -35,7 +35,11 @@ class BotLifeTest {
         assertEquals(BotLife.Activity.OFFLINE, BotLife.next(t, new BotLife.State(0, 3, true, true, true), r));
         assertEquals(BotLife.Activity.SHOP, BotLife.next(t, new BotLife.State(0, 0, true, true, true), r));
         assertEquals(BotLife.Activity.SELL, BotLife.next(t, new BotLife.State(0, 0, false, true, true), r));
-        assertEquals(BotLife.Activity.TRAIN, BotLife.next(t, new BotLife.State(0.1, 0, false, false, true), r));
+        int train = 0;
+        for (int i = 0; i < 1000; i++) {
+            train += BotLife.next(t, new BotLife.State(0.1, 0, false, false, true), r) == BotLife.Activity.TRAIN ? 1 : 0;
+        }
+        assertTrue(train > 700 && train < 900, "behind pace: mostly training, some town breaks (" + train + ")");
         for (int i = 0; i < 500; i++) {
             BotLife.Activity a = BotLife.next(t, new BotLife.State(0.9, 0, false, false, false), r);
             assertNotEquals(BotLife.Activity.TRAIN, a);

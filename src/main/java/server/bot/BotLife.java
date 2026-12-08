@@ -34,6 +34,7 @@ final class BotLife {
     private static final int[][] SPLIT = {{40, 10, 40, 10}, {35, 25, 25, 15}, {30, 30, 15, 25}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
+    private static final double BEHIND_TRAIN = 0.75; // behind pace he still takes a town break one activity in four, as players do
     private static final double FAVOURITE_ONLINE = 0.8;
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
@@ -146,7 +147,7 @@ final class BotLife {
         if (s.sellDue()) {
             return Activity.SELL;
         }
-        if (s.ratio() < paceTarget(t)) {
+        if (s.ratio() < paceTarget(t) && r.nextDouble() < BEHIND_TRAIN) {
             return Activity.TRAIN;
         }
         int[] w = SPLIT[t.ordinal()].clone();
