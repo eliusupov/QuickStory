@@ -47,9 +47,9 @@ final class BotTiming {
         return Math.max(2, weaponSpeed - (booster == null ? 0 : Math.abs(booster)));
     }
 
-    /** Animation playback rate, speed 6 = 1.1x. */
+    /** Animation playback rate, speed 6 = 1.0x, 0.1 per step (v84 recordings: bow shoot1 800 ms and gun doublefire 550 ms at speed 5 repeat every ~730 and ~500 ms). */
     static double rate(int speed) {
-        return 1.7 - speed / 10.0;
+        return 1.6 - speed / 10.0;
     }
 
     static int scale(int ms, int speed) {

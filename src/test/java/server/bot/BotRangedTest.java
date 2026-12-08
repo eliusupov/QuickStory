@@ -264,4 +264,11 @@ class BotRangedTest {
         assertEquals(400, BotRanged.basicRangePx(chr, 47));
         assertEquals(0, BotRanged.basicRangePx(chr, 30));
     }
+
+    @Test
+    void basicShotReachIsTheClientsLineAtBodyHeight() {
+        java.awt.Rectangle r = BotRanged.reach(new Point(0, 0), true, 0, null, 420, BotRanged.Spacing.of(310));
+        assertTrue(r.contains(-300, 0) && r.contains(-300, -30));
+        assertTrue(!r.contains(-300, -60) && !r.contains(-300, 40) && !r.contains(-400, 0) && !r.contains(30, 0));
+    }
 }
