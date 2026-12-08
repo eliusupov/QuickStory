@@ -45,9 +45,8 @@ final class BotRanged implements BotAttack {
     private static final int HEAD_BYTE_41 = 3; // constant in every recorded row (unconfirmed)
     private static final int TAIL_RISE_PX = 28; // recorded tail: player (x, y) twice, the second 28 px higher
 
-    /** Skills left out of the ranged pick: keydown / prepare (BotKeydown), mount or mark mechanics, other workers' escape skills, no damage field. */
+    /** Skills left out of the ranged pick: mount or mark mechanics, other workers' escape skills, no damage field. */
     static final Set<Integer> SKIP = Set.of(
-            3121004, 3221001, 5221004, 13111002, 5201002, 14111006, // Hurricane, Piercing Arrow, Rapid Fire, WA Hurricane, Grenade, Poison Bomb: key held
             5201006, 5211006, 5220011, 5221007, 5221008, 5221003, // Recoil Shot (escape), Homing Beacon, Bullseye, Battleship Cannon / Torpedo, Aerial Strike
             4111004, 14101006, 4121004, 3101005); // Shadow Meso, Vampire, Ninja Ambush, Arrow Bomb
 
@@ -88,7 +87,7 @@ final class BotRanged implements BotAttack {
         boolean shape = KIND.computeIfAbsent(skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
-            return sk != null && sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null && sk.getChildByPath("afterimage") == null
+            return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
                     && (sk.getChildByPath("ball") != null || sk.getChildByPath("level/1/bulletCount") != null || weapon(sk) != 0);
         });
         if (!shape) {
@@ -175,7 +174,8 @@ final class BotRanged implements BotAttack {
                 int range = levelInt(ids.get(i), chr.getSkillLevel(ids.get(i)), "range");
                 List<Monster> hit = inBox.apply(reach(pos, left, e, range, sp), Math.max(1, e.getMobCount()));
                 swings.add(new Swing(ids.get(i), e, hit, left));
-                cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), lines(e), e.getMpCon(), e.getHpCon()));
+                BotFight.Cand c = BotFight.cand(a, hit, ids.get(i), e.getDamage(), lines(e), e.getMpCon(), e.getHpCon());
+                cands.add(new BotFight.Cand(c.damage(), c.ms() + BotKeydown.holdMs(ids.get(i)), c.mesos(), c.noise(), c.basic()));
             }
         }
         int pick = BotFight.pick(cands, human, rnd);
@@ -209,12 +209,19 @@ final class BotRanged implements BotAttack {
     @Override
     public void send(Bot b, Swing sw) {
         Character bot = b.bot;
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        if (BotKeydown.handles(sw.skill())) {
+            List<BotAmmo.Stack> bag = BotAmmo.bag(bot);
+            int speed = b.attackSpeed(w);
+            BotKeydown.send(b, sw, roll(bot, sw, wid, BotAmmo.stack(wid, bot.getLevel(), bag, BotAmmo.bullets(sw.fx(), false)), BotFight.attacker(bot, wid, speed, 0, 0),
+                    BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, 0), bag));
+            return;
+        }
         if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
         StatEffect fx = sw.fx();
-        Item w = b.weapon();
-        int wid = w == null ? 0 : w.getItemId();
         boolean partner = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null;
         List<BotAmmo.Stack> bag = BotAmmo.bag(bot);
         BotAmmo.Stack used = BotAmmo.stack(wid, bot.getLevel(), bag, BotAmmo.bullets(fx, partner));
@@ -249,11 +256,9 @@ final class BotRanged implements BotAttack {
         Bot.log.info("[bot] ranged: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic shot" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
     }
 
-    /** The mob blocks of one shot: per line BotFight.physLine with the consumed stack's attack (Darkness: 20% of lines land, as in melee); Shadow Partner doubles the lines. */
-    static List<BotPackets.Hit> hits(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag, boolean partner) {
+    /** One line of one mob: the real physical formula with the stack's attack; Darkness lets only part of the lines land, as in melee. */
+    static BotKeydown.Line roll(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag) {
         StatEffect fx = sw.fx();
-        int base = lines(fx);
-        int total = Math.min(15, partner ? base * 2 : base);
         int watk = BotFight.rangedWatk(bot.getTotalWatk() - BotAmmo.pad(BotAmmo.counted(wid, bag)), BotAmmo.pad(used), 0);
         BotFight.Striker st = new BotFight.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
                 watk, att.step(), att.acc(), wid, used == null ? 0 : used.itemId());
@@ -263,18 +268,28 @@ final class BotRanged implements BotAttack {
         BotFight.Crit crit = new BotFight.Crit(critLv, levelInt(critSkill, critLv, "prop"), levelInt(critSkill, critLv, "damage"),
                 bot.getBuffedValue(BuffStat.SHARP_EYES) == null ? 0 : bot.getBuffedValue(BuffStat.SHARP_EYES), false, 0, 0);
         boolean dark = bot.hasDisease(Disease.DARKNESS);
+        return (mob, line, charge) -> {
+            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
+            BotFight.PhysMob pm = new BotFight.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
+            boolean lands = !dark || Bot.rng().nextDouble() < Bot.lineChance(true, chance);
+            return lands ? BotFight.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
+        };
+    }
+
+    /** The mob blocks of one shot: per line `roll` (Shadow Partner doubles the lines, the clone's lines are a share of the first ones). */
+    static List<BotPackets.Hit> hits(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag, boolean partner) {
+        StatEffect fx = sw.fx();
+        int base = lines(fx);
+        int total = Math.min(15, partner ? base * 2 : base);
+        BotKeydown.Line roll = roll(bot, sw, wid, used, att, mv, bag);
         int mirror = !partner || bot.getBuffEffect(BuffStat.SHADOWPARTNER) == null ? 100
                 : sw.skill() == 0 ? bot.getBuffEffect(BuffStat.SHADOWPARTNER).getX() : bot.getBuffEffect(BuffStat.SHADOWPARTNER).getY(); // clone's share: x / y unproven
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
-            int gap = mob.getLevel() - bot.getLevel();
-            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], gap);
-            BotFight.PhysMob pm = new BotFight.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
             int[] damage = new int[total];
             for (int i = 0; i < total; i++) {
                 int line = partner ? i % base : i;
-                boolean lands = !dark || Bot.rng().nextDouble() < Bot.lineChance(true, chance);
-                int d = lands ? BotFight.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
+                int d = roll.roll(mob, line, 0);
                 damage[i] = partner && i >= base ? (damage[i - base] > 0 ? Math.max(1, damage[i - base] * mirror / 100) : 0) : d;
             }
             int n = mob.getStats().hitAnimations();

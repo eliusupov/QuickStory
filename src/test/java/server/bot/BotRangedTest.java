@@ -45,7 +45,7 @@ import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
 
 class BotRangedTest {
-    private static final int BOW = 1452000, ARROW = 2060000, ARROW_BLOW = 3001004;
+    private static final int BOW = 1452000, ARROW = 2060000, ARROW_BLOW = 3001004, HURRICANE = 3121004;
     private static final Path TRUTH = Path.of("D:/games/MapleStory/Server/Cosmic/logs/client-truth.log");
 
     private static MockedStatic<DatabaseConnection> db;
@@ -168,8 +168,25 @@ class BotRangedTest {
     }
 
     @Test
-    void keyHeldAndMarkSkillsAreNotInTheRangedPick() {
-        assertTrue(BotRanged.SKIP.containsAll(List.of(3121004, 3221001, 5221004, 13111002, 5201002, 14111006)));
+    void aLearnedHurricaneThatOutDamagesTheRestIsPickedAndSentThroughBotKeydown() throws Exception {
+        Bot.rng = new Random(7);
+        Shooter s = shooter(BOW, 70, ARROW, 500);
+        Character chr = s.chr();
+        chr.changeSkillLevel(SkillFactory.getSkill(ARROW_BLOW), (byte) 0, 0, -1);
+        chr.changeSkillLevel(SkillFactory.getSkill(HURRICANE), (byte) 10, 10, -1);
+        java.lang.reflect.Field max = client.AbstractCharacterObject.class.getDeclaredField("localmaxmp");
+        max.setAccessible(true);
+        max.setInt(chr, 2000);
+        chr.updateMp(2000);
+        Monster mob = liveMob(s.map(), 77, 150);
+        BotAttack.Swing sw = BotRanged.swing(chr, BotStyle.DEFAULT, new Point(0, 0), BotRanged.Spacing.of(312), BOW, BotFight.attacker(chr, BOW, 5, 0, 0), BotAmmo.bag(chr),
+                (box, cap) -> List.of(mob), 0, new Random(1), false, why -> { });
+        assertNotNull(sw);
+        assertEquals(HURRICANE, sw.skill());
+        Bot b = new Bot();
+        b.bot = chr;
+        BotRanged.INSTANCE.send(b, sw);
+        Mockito.verify(s.map(), Mockito.timeout(3000).atLeastOnce()).damageMonster(any(), eq(mob), Mockito.intThat(d -> d > 0), anyShort());
     }
 
     private record Row(byte[] b, String map) {

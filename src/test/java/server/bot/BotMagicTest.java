@@ -32,7 +32,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 class BotMagicTest {
     private static final int WAND = 1372000;
     private static final int ENERGY_BOLT = 2001004, FIRE_ARROW = 2101004, EXPLOSION = 2111002, POISON_MIST = 2111003, COLD_BEAM = 2201004, THUNDER_BOLT = 2201005,
-            HEAL = 2301002, BIG_BANG = 2321001, MAGIC_GUARD = 2001002, MEDITATION = 2101001, SPELL_BOOSTER = 2111005;
+            HEAL = 2301002, BIG_BANG = 2321001, BIG_BANG_FP = 2121001, MAGIC_GUARD = 2001002, MEDITATION = 2101001, SPELL_BOOSTER = 2111005;
 
     @BeforeAll
     static void load() {
@@ -114,7 +114,7 @@ class BotMagicTest {
                 ok.add(sk.getId());
             }
         }
-        assertEquals(Set.of(FIRE_ARROW, EXPLOSION, HEAL), ok, "no mist, buff or keydown spell; Heal is a candidate only against undead");
+        assertEquals(Set.of(FIRE_ARROW, EXPLOSION, HEAL, BIG_BANG), ok, "no mist or buff; Big Bang is BotKeydown's; Heal is a candidate only against undead");
         Character healer = mage(Job.CLERIC, 900, new int[]{HEAL, 10});
         assertEquals(WAND_SWING, pick(healer, mob(1, 100, false, Map.of())), "Heal never hits the living");
         assertEquals(HEAL, pick(healer, mob(1, 100, true, Map.of())).skill());
@@ -175,5 +175,36 @@ class BotMagicTest {
         BotMagic.cast(chr, 0, WAND, 4, new BotAttack.Swing(HEAL, heal, List.of(undead), true));
         Mockito.verify(map).damageMonster(Mockito.eq(chr), Mockito.eq(undead), Mockito.intThat(d -> d > 0), Mockito.anyShort());
         assertEquals(1000 - arrow.getMpCon() - heal.getMpCon(), chr.getMp(), "Heal's MP: the server skips it, the bot pays it");
+    }
+
+    @Test
+    void aLearnedBigBangThatOutDamagesTheRestIsPickedAndSentThroughBotKeydown() throws Exception {
+        Client client = Mockito.mock(Client.class);
+        Character chr = Mockito.spy(Character.getDefault(client));
+        Mockito.doReturn(Mockito.mock(client.autoban.AutobanManager.class)).when(chr).getAutobanManager();
+        Mockito.when(client.getPlayer()).thenReturn(chr);
+        MapleMap map = Mockito.mock(MapleMap.class);
+        chr.setJob(Job.FP_ARCHMAGE);
+        chr.setMap(map);
+        Mockito.doReturn(120).when(chr).getLevel();
+        Mockito.doReturn(900).when(chr).getTotalInt();
+        Mockito.doReturn(100).when(chr).getTotalLuk();
+        Mockito.doReturn(800).when(chr).getTotalMagic();
+        chr.changeSkillLevel(SkillFactory.getSkill(BIG_BANG_FP), (byte) 20, 20, -1);
+        java.lang.reflect.Field max = client.AbstractCharacterObject.class.getDeclaredField("localmaxmp");
+        max.setAccessible(true);
+        max.setInt(chr, 5000);
+        chr.updateMp(5000);
+        Monster mob = mob(77, 100, false, Map.of());
+        Mockito.when(map.getMonsterByOid(77)).thenReturn(mob);
+        Mockito.when(mob.isAlive()).thenReturn(true);
+
+        BotAttack.Swing sw = BotMagic.pick(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(WAND), WAND, 4, 0.5, (box, cap) -> List.of(mob), 0, new Random(1), true,
+                why -> { }, () -> WAND_SWING);
+        assertEquals(BIG_BANG_FP, sw.skill());
+        Bot b = new Bot();
+        b.bot = chr;
+        BotMagic.INSTANCE.send(b, sw);
+        Mockito.verify(map, Mockito.timeout(4000).atLeastOnce()).damageMonster(Mockito.eq(chr), Mockito.eq(mob), Mockito.intThat(d -> d > 0), Mockito.anyShort());
     }
 }
