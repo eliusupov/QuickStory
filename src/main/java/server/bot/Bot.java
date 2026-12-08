@@ -82,6 +82,9 @@ public final class Bot {
     private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage, -0x5dc after a miss
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
+    private static final long LOSE_WINDOW_MS = 120_000;
+    private static final int LOSE_POTS = 10, LOSE_KILLS = 3; // behaviour: this many potions drunk for fewer kills in a window means the map is too hard, he moves on
+    private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
@@ -156,6 +159,9 @@ public final class Bot {
     long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
     private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
     private long meetUntil;
+    private long noMobAt, windowAt;
+    private long windowKills;
+    private int windowPots, drunk;
     private int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
     private boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
@@ -1635,6 +1641,7 @@ public final class Bot {
         if (c != null) {
             useItem(c.slot(), inv.getItem(c.slot()).getItemId());
             stats.hpPots += c.hp() > 0 ? 1 : 0;
+            drunk += c.hp() > 0 ? 1 : 0;
             stats.mpPots += c.mp() > 0 ? 1 : 0;
             shopper.drank(c.hp(), c.mp());
             drinkAt = now + BotPotion.cooldownMs(rng());
@@ -1667,6 +1674,25 @@ public final class Bot {
         }
         for (Character p : strangers(map, false)) { // keeps off the platform another player stands on
             byPlatform.remove(nav.platformAt(p.getPosition()));
+        }
+        if (farmSpot == null && leader() == null && !stay) {
+            long now = BotClock.now();
+            if (!byPlatform.isEmpty()) {
+                noMobAt = 0;
+            } else if (noMobAt == 0) {
+                noMobAt = now;
+            } else if (now - noMobAt >= NO_MOB_MS) {
+                noMobAt = 0;
+                solo.leave(now);
+            }
+            if (now - windowAt >= LOSE_WINDOW_MS) {
+                if (windowAt > 0 && drunk - windowPots >= LOSE_POTS && stats.killsEver - windowKills < LOSE_KILLS) {
+                    solo.leave(now);
+                }
+                windowAt = now;
+                windowKills = stats.killsEver;
+                windowPots = drunk;
+            }
         }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
             return keep(nearest(style, byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId, lootId != 0));

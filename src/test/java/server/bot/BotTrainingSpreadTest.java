@@ -52,7 +52,8 @@ class BotTrainingSpreadTest {
                 load.merge(m, 1, Integer::sum);
             }
         }
-        System.out.println("LEVEL1 none=" + none + " maps=" + load.size());
+        System.out.println("LEVEL1 none=" + none + " maps=" + load.size() + " top=" + load.entrySet().stream()
+                .sorted((a, b) -> b.getValue() - a.getValue()).limit(6).map(e -> e.getKey() + ":" + e.getValue() + "/" + BotZones.cap(BotTravel.node(e.getKey()).mobs().size())).toList());
         assertTrue(none == 0, "no map for " + none + " of 1000 level-1 residents; maps used " + load.size());
     }
 
@@ -72,6 +73,25 @@ class BotTrainingSpreadTest {
         }
         assertTrue(picked >= 270, "picked " + picked);
         assertTrue(victoria <= 0.05 * picked + 1, "Victoria picks " + victoria + " of " + picked + " " + load);
+    }
+
+    /** A full map and its neighbours: nobody is sent to the full one, and the ones who leave it take the maps a few portals away on foot, none over its cap. */
+    @Test
+    void aFullMapSendsTheRestToItsWalkingNeighbours() {
+        int full = 101040000;
+        Map<Integer, Integer> load = new HashMap<>();
+        load.put(full, BotZones.cap(BotTravel.node(full).mobs().size()));
+        Set<Integer> near = BotTravel.reach(full, false, false).entrySet().stream().filter(e -> e.getValue().size() <= BotTravel.WALK_LEGS)
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        int walked = 0;
+        for (int i = 0; i < 60; i++) {
+            int m = BotSolo.choose(full, 5, fighter(5), false, Set.of(full), Set.of(), Set.of(), load);
+            assertTrue(m >= 0 && m != full, "picked " + m);
+            load.merge(m, 1, Integer::sum);
+            walked += near.contains(m) ? 1 : 0;
+        }
+        load.forEach((m, n) -> assertTrue(n <= BotZones.cap(BotTravel.node(m).mobs().size()), "map " + m + " has " + n));
+        assertTrue(walked >= 30, "only " + walked + " of 60 walked to a neighbour: " + load);
     }
 
     @Test
