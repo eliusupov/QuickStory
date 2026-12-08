@@ -21,6 +21,7 @@ import server.life.Monster;
 import server.life.NPC;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
+import server.maps.Portal;
 import server.maps.MapleMap;
 
 import java.awt.Point;
@@ -251,8 +252,8 @@ final class BotShop {
             towns.add(bot.getMap().getChannelServer().getMapFactory().getMap(id));
         }
         for (MapleMap town : towns) {
-            for (MapObject o : town.getMapObjects()) {
-                Shop s = o instanceof NPC npc ? ShopFactory.getInstance().getShopForNPC(npc.getId()) : null;
+            for (NPC npc : npcs(town)) {
+                Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
                 if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0 && BotAmmo.fits(wid, i.getItemId(), bot.getLevel()))) {
                     return s;
                 }
@@ -262,16 +263,39 @@ final class BotShop {
     }
 
     private static Shop potionShop(MapleMap town) {
-        for (MapObject o : town.getMapObjects()) {
-            if (o.getType() == MapObjectType.NPC && o instanceof NPC npc) {
-                Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
-                if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0
-                        && (kind(i.getItemId()) == Kind.HP || kind(i.getItemId()) == Kind.MP))) {
-                    return s;
-                }
+        for (NPC npc : npcs(town)) {
+            Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
+            if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0
+                    && (kind(i.getItemId()) == Kind.HP || kind(i.getItemId()) == Kind.MP))) {
+                return s;
             }
         }
         return null;
+    }
+
+    /** The town's NPCs, then those of the maps its portals lead to, two hops, same town prefix, no field: Henesys sells potions in 100000102, behind the Market. */
+    static List<NPC> npcs(MapleMap town) {
+        List<NPC> out = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>(Set.of(town.getId()));
+        List<MapleMap> level = List.of(town);
+        for (int hop = 0; hop < 3 && !level.isEmpty(); hop++) {
+            List<MapleMap> next = new ArrayList<>();
+            for (MapleMap m : level) {
+                for (MapObject o : m.getMapObjects()) {
+                    if (o.getType() == MapObjectType.NPC && o instanceof NPC npc) {
+                        out.add(npc);
+                    }
+                }
+                for (Portal p : hop < 2 ? m.getPortals() : List.<Portal>of()) {
+                    int to = p.getTargetMapId();
+                    if (to / 1_000_000 == town.getId() / 1_000_000 && to % 10_000 != 0 && seen.add(to)) { // buildings, not the town's fields
+                        next.add(town.getChannelServer().getMapFactory().getMap(to));
+                    }
+                }
+            }
+            level = next;
+        }
+        return out;
     }
 
     /** Item effect, or null for an item without effect data (getItemEffect throws on those). */
@@ -364,7 +388,7 @@ final class BotShop {
         return (int) Math.max(0, Math.min(Math.min(mesos / o.price(), capacity), Short.MAX_VALUE));
     }
 
-    private static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
+    static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
 
     private static Shop townShop(Character bot) {
         MapleMap t = null;

@@ -94,12 +94,20 @@ final class BotSolo {
             b.note("mode", "rest in town");
             return true;
         }
-        if (choice >= 0 && map != choice && ourDest < 0 && !t.active()) {
+        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.resting()) {
             t.to(choice, blocked(now));
             ourDest = choice;
             b.note("mode", "travel to training map " + choice);
         }
         return false;
+    }
+
+    /** No calm platform to rest on: his own trip to the town; he trains again once he has recovered. */
+    void toTown(int town) {
+        if (ourDest < 0 && orderDest < 0) {
+            b.travel.to(town, blocked(BotClock.now()));
+            ourDest = town;
+        }
     }
 
     /** Takes a finished choice, and starts a new one at level-up, when the map must be left or when he has none. */

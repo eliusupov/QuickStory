@@ -839,7 +839,13 @@ public final class Bot {
         }
     }
 
+    /** Low on HP with no HP potion: he stays out of fights until natural regen lifts him over the line. */
+    boolean resting() {
+        return bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0;
+    }
+
     private void think(MapleMap map, Point pos, long now) {
+        brain.expire(now);
         drink(map, pos, now);
         touch(map, pos, now);
         if (now < swingUntil) {
@@ -898,10 +904,23 @@ public final class Bot {
         if (BotAlly.tick(this, now) || BotSummon.tick(this, now)) {
             return;
         }
-        if (bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0) {
-            queue.removeIf(m -> m.data() != null); // out of HP potions and low: stand still and let the natural regen work
+        if (resting()) { // out of HP potions and low: natural regen, on a platform no mob can reach, else in town
+            queue.removeIf(m -> m.data() != null);
             returning = false;
-            note("mode", "rest: low HP, no potions");
+            BotNav nav = BotNav.of(map);
+            int on = nav == null ? -1 : nav.platformAt(pos);
+            Point haven = on < 0 ? null : nav.calmSpot(map, on, pos);
+            if (haven != null) {
+                note("mode", "rest: low HP, no potions");
+                if (!inMotion()) {
+                    go(map, pos, haven, 10);
+                }
+            } else {
+                note("mode", "rest: no calm platform");
+                if (on >= 0 && lead == null && farmSpot == null && !travel.active()) {
+                    solo.toTown(map.getReturnMap().getId());
+                }
+            }
             return;
         }
         boolean here = sameMap || farmSpot != null || lead == null;
