@@ -1883,4 +1883,7 @@
               );
         </rollback>
     </changeSet>
+    <changeSet id="186" author="bot-unearned-gear">
+        <sqlFile path="db/data/186-bot-unearned-gear.sql"/>
+    </changeSet>
 </databaseChangeLog>
