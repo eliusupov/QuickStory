@@ -83,6 +83,7 @@ public final class Bot {
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     static final int PICK_MS = 1500;
+    static final int CLOSE_PX = 200;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
@@ -1678,6 +1679,10 @@ public final class Bot {
         if (bot.getParty() != null && !circuit.follow) { // in a party each member holds one platform
             int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
             return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId, lootId != 0));
+        }
+        Monster close = nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId, lootId != 0);
+        if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // what is next to him first, never walked through
+            return keep(close);
         }
         int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         if (dest >= 0) {
