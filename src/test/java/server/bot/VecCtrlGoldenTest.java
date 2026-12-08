@@ -396,7 +396,7 @@ class VecCtrlGoldenTest {
         Map<String, int[]> cnt = new TreeMap<>();
         for (int mid : new int[]{100000000, 101000000, 105040300, 925040000}) {
             java.io.File w = WZFiles.MAP.getFile().resolve("Map/Map" + mid / 100000000 + "/" + String.format("%09d", mid) + ".img.xml").toFile();
-            VecSpace sp = VecSpace.load(w, null);
+            VecSpace sp = VecSpaceLoader.load(w, null);
             for (String line : res("space_" + mid + ".csv")) {
                 if (line.isBlank()) continue;
                 String[] p = line.split("\\|", -1);
