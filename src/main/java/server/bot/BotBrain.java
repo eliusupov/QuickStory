@@ -258,7 +258,6 @@ public final class BotBrain {
         self.stay = false;
         self.farmSpot = null; // a one-off move: after it he goes on round the map
         self.circuit.goTo(bot.getMapId(), to.id());
-        self.settleOn(bot.getMapId(), to.id());
         return say;
     }
 
