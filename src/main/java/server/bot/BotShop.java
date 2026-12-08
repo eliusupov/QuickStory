@@ -5,7 +5,12 @@ import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
+import constants.id.ItemId;
 import constants.inventory.ItemConstants;
+import net.server.Server;
+import net.server.channel.handlers.ItemMoveHandler;
+import net.server.channel.handlers.NPCShopHandler;
+import net.server.channel.handlers.ScrollHandler;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -18,21 +23,30 @@ import server.maps.MapObjectType;
 import server.maps.MapleMap;
 
 import java.awt.Point;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 
-/** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then buy from the return town's potion shop data. */
+/** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then do the shop visit through the real handlers: sell junk, buy potions / ammo / gear, wear upgrades, scroll. */
 final class BotShop {
     static final int LOW = 20;
     private static final int COOLDOWN_MS = 300_000;
     private static final int WALK_MS = 60_000;
     private static final int SHOP_MIN_MS = 3000;
     private static final int SHOP_MAX_MS = 5000;
+    private static final int ACT_MS = 400; // ItemMoveHandler drops moves closer than 300 ms
+    private static final int[] SCROLL_SHOPS = {1052104, 9000069}; // Tulcus, Inkwell
+    private static final NPCShopHandler SHOP_PACKETS = new NPCShopHandler();
+    private static final ItemMoveHandler MOVE = new ItemMoveHandler();
+    private static final ScrollHandler SCROLL = new ScrollHandler();
 
     enum Kind {HP, MP, MIXED, SCROLL, OTHER}
 
@@ -40,7 +54,8 @@ final class BotShop {
     }
 
     private Character runner;
-    private int phase; // 0 idle, 1 walking to the spot, 2 shopping there
+    private int phase; // 0 idle, 1 walking to the spot, 2 standing there, 3 doing the visit one step at a time
+    private final Deque<Runnable> acts = new ArrayDeque<>();
     private long nextAt;
     private long cooldownUntil;
     private long brokeUntil;
@@ -87,6 +102,7 @@ final class BotShop {
         if (runner != bot) {
             runner = bot;
             phase = 0;
+            acts.clear();
         }
         if (phase == 0) {
             boolean ask = asked;
@@ -107,10 +123,21 @@ final class BotShop {
             phase = 0;
             return null;
         } else if (phase == 2 && now >= nextAt) {
-            shopRun(bot);
-            say(bot, leader, "Back with potions.");
-            phase = 0;
-            return null;
+            acts.clear();
+            acts.add(() -> trade(bot));
+            acts.add(() -> wear(bot, -1));
+            acts.add(() -> scroll(bot, -1));
+            phase = 3;
+            nextAt = now;
+        } else if (phase == 3 && now >= nextAt) {
+            Runnable act = acts.poll();
+            if (act == null) {
+                say(bot, leader, "Back with potions.");
+                phase = 0;
+                return null;
+            }
+            act.run();
+            nextAt = now + ACT_MS;
         }
         return spot;
     }
@@ -358,14 +385,166 @@ final class BotShop {
         return best(options);
     }
 
-    private void shopRun(Character bot) {
+    private static List<BotGear.Mob> mobs(Character bot) {
+        return BotGear.mobs(bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray());
+    }
+
+    private static int tick() {
+        return Server.getInstance().getCurrentTimestamp();
+    }
+
+    private static int indexOf(Shop s, int itemId) {
+        for (int i = 0; i < s.getItems().size(); i++) {
+            if (s.getItems().get(i).getItemId() == itemId) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Sells the junk (never an upgrade he is about to wear), then buys what BotSupply.plan says for this shop (potions, ammo, shop gear). */
+    private void trade(Character bot) {
+        List<BotGear.Mob> mobs = mobs(bot);
+        Set<Short> upgrades = new HashSet<>();
+        BotGear.best(bot, mobs, Map.of()).values().forEach(p -> upgrades.add(p.ref().getPosition()));
+        bot.setShop(shop);
+        for (BotSupply.Sale s : BotSupply.sellList(bot)) {
+            Item it = bot.getInventory(s.type()).getItem(s.slot());
+            if (it != null && !(s.type() == InventoryType.EQUIP && upgrades.contains(s.slot()))) {
+                SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(s.slot(), it.getItemId(), s.qty())), bot.getClient());
+            }
+        }
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = bot.getMeso();
-        buy(bot, hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, hp != null, mp != null)));
-        buy(bot, mp, bot.getMeso()); // what HP left unspent goes to MP
+        int hpQty = hp == null ? 0 : quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null)), capacity(bot, hp.itemId()));
+        int mpQty = mp == null ? 0 : quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId()));
+        List<BotSupply.Want> potions = new ArrayList<>();
+        if (hp != null) {
+            potions.add(new BotSupply.Want(shop.getId(), hp.index(), hp.itemId(), hp.price(), hpQty));
+        }
+        if (mp != null) {
+            potions.add(new BotSupply.Want(shop.getId(), mp.index(), mp.itemId(), mp.price(), mpQty));
+        }
         hpDrunk = 0;
         mpDrunk = 0;
+        List<BotSupply.Want> gear = new ArrayList<>();
+        Map<Integer, Long> equips = new HashMap<>();
+        shop.getItems().stream().filter(i -> i.getPrice() > 0 && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
+                .forEach(i -> equips.put(i.getItemId(), (long) i.getPrice()));
+        if (!equips.isEmpty()) {
+            BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
+                    .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));
+        }
+        BotSupply.Needs needs = new BotSupply.Needs(potions, ammo(bot), gear, List.of(), List.of());
+        for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
+            purchase(bot, w);
+        }
+        SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+    }
+
+    /** Restock of the ammo he holds that this shop sells. */
+    private List<BotSupply.Want> ammo(Character bot) {
+        List<BotSupply.Want> out = new ArrayList<>();
+        int group = BotSupply.ammoGroup(bot);
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (Item it : bot.getInventory(InventoryType.USE)) {
+            if (group > 0 && it.getItemId() / 1000 == group) {
+                ids.add(it.getItemId());
+            }
+        }
+        for (int id : ids) {
+            int index = indexOf(shop, id);
+            if (index >= 0 && shop.getItems().get(index).getPrice() > 0) {
+                out.add(BotSupply.ammo(shop.getId(), index, id, shop.getItems().get(index).getPrice(),
+                        bot.getInventory(InventoryType.USE).countById(id), ItemInformationProvider.getInstance().getSlotMax(bot.getClient(), id)));
+            }
+        }
+        return out;
+    }
+
+    private void purchase(Character bot, BotSupply.Want w) {
+        if (ItemConstants.isRechargeable(w.itemId())) { // stars and bullets: the client's recharge button
+            Item held = bot.getInventory(InventoryType.USE).findById(w.itemId());
+            if (held != null) {
+                SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopRecharge(held.getPosition())), bot.getClient());
+                return;
+            }
+        }
+        List<Short> sell = sellOrder(uses(bot));
+        while (ItemConstants.getInventoryType(w.itemId()) == InventoryType.USE && !InventoryManipulator.checkSpace(bot.getClient(), w.itemId(), w.qty(), "") && !sell.isEmpty()) {
+            short slot = sell.remove(0);
+            Item it = bot.getInventory(InventoryType.USE).getItem(slot);
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(slot, it.getItemId(), it.getQuantity())), bot.getClient());
+        }
+        SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) w.index(), w.itemId(), (short) w.qty())), bot.getClient());
+    }
+
+    /** Wears the best of his EQUIP tab per slot, one move per step (left = moves still to do; -1 = count them now). */
+    private void wear(Character bot, int left) {
+        Map<Integer, BotGear.Piece> pick = BotGear.best(bot, mobs(bot), Map.of());
+        int n = left < 0 ? pick.size() : left;
+        if (n == 0 || pick.isEmpty()) {
+            return;
+        }
+        Map.Entry<Integer, BotGear.Piece> e = pick.entrySet().iterator().next();
+        MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), e.getValue().ref().getPosition(), e.getKey().shortValue(), false)), bot.getClient());
+        if (n > 1) {
+            acts.addFirst(() -> wear(bot, n - 1));
+        }
+    }
+
+    private record Stock(Shop shop, int index, long price) {
+    }
+
+    /** Scrolls (and the white scroll) Tulcus and Inkwell sell, cheapest per id. */
+    private static Map<Integer, Stock> scrollStock() {
+        Map<Integer, Stock> out = new HashMap<>();
+        for (int id : SCROLL_SHOPS) {
+            Shop s = ShopFactory.getInstance().getShop(id);
+            for (int i = 0; s != null && i < s.getItems().size(); i++) {
+                ShopItem it = s.getItems().get(i);
+                Stock old = out.get(it.getItemId());
+                if ((it.getItemId() / 10000 == 204 || it.getItemId() == ItemId.WHITE_SCROLL) && it.getPrice() > 0 && (old == null || it.getPrice() < old.price())) {
+                    out.put(it.getItemId(), new Stock(s, i, it.getPrice()));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean fetch(Character bot, Map<Integer, Stock> stock, int itemId) {
+        Stock st = stock.get(itemId);
+        if (bot.getInventory(InventoryType.USE).findById(itemId) == null && st != null) {
+            bot.setShop(st.shop());
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) st.index(), itemId, (short) 1)), bot.getClient());
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+        }
+        return bot.getInventory(InventoryType.USE).findById(itemId) != null;
+    }
+
+    /** One planned scroll per step, re-planned each time (a fail or a curse changes the rest); left = steps still to do, -1 = the plan's length. */
+    private void scroll(Character bot, int left) {
+        Map<Integer, Stock> stock = scrollStock();
+        Map<Integer, Long> prices = new HashMap<>();
+        stock.forEach((id, st) -> prices.put(id, st.price()));
+        BotGear.Play play = BotGear.Play.valueOf(BotLife.type(bot.getId()).name());
+        List<BotGear.Step> steps = BotGear.plan(bot, mobs(bot), play, prices, Set.of());
+        int n = left < 0 ? steps.size() : left;
+        if (n == 0 || steps.isEmpty()) {
+            return;
+        }
+        BotGear.Step st = steps.get(0);
+        if (st.white()) {
+            fetch(bot, stock, ItemId.WHITE_SCROLL);
+        }
+        if (fetch(bot, stock, st.scroll())) {
+            Item sc = bot.getInventory(InventoryType.USE).findById(st.scroll());
+            SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), (short) st.slot(), st.white())), bot.getClient());
+            if (n > 1) {
+                acts.addFirst(() -> scroll(bot, n - 1));
+            }
+        }
     }
 
     /** Slots the item can still fill: room in its stacks, empty slots, and use items that would be sold for room. */
@@ -383,22 +562,5 @@ final class BotShop {
             }
         }
         return (int) Math.min(room, Integer.MAX_VALUE);
-    }
-
-    /** Buys the option with the mesos given, selling use items for room. */
-    private void buy(Character bot, Option best, long mesos) {
-        if (best == null) {
-            return;
-        }
-        int qty = quantity(best, mesos, capacity(bot, best.itemId()));
-        if (qty <= 0) {
-            return;
-        }
-        List<Short> sell = sellOrder(uses(bot));
-        while (!InventoryManipulator.checkSpace(bot.getClient(), best.itemId(), qty, "") && !sell.isEmpty()) {
-            short slot = sell.remove(0);
-            shop.sell(bot.getClient(), InventoryType.USE, slot, bot.getInventory(InventoryType.USE).getItem(slot).getQuantity());
-        }
-        shop.buy(bot.getClient(), (short) best.index(), best.itemId(), (short) qty);
     }
 }
