@@ -32,6 +32,7 @@ final class BotSolo {
     static final double MIN_WORTH = 0.01; // weight floor of a map worth little (or that he only survives), so it can still be drawn
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
+    static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
     static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
@@ -192,6 +193,21 @@ final class BotSolo {
         });
         out.remove(choice);
         return out;
+    }
+
+    /** No free stretch on this map: the same map on another channel that has room (a pause between tries, as a real change takes), else another map. */
+    void crowded(long now) {
+        int map = b.bot.getMapId(), ch = b.bot.getClient().getChannel();
+        if (now >= hopAt) {
+            hopAt = now + CROWD_HOP_MS;
+            for (int o : BotWorld.channels()) {
+                if (o != ch && load(o).getOrDefault(map, 0) < BotZones.capOf(map) && !BotWorld.playerMaps(o).contains(map)) {
+                    b.changeChannel(o);
+                    return;
+                }
+            }
+        }
+        leave(now);
     }
 
     /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */

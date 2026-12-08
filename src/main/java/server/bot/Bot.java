@@ -92,6 +92,8 @@ public final class Bot {
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
     static final int CLOSE_PX = 80;
+    private static final long NO_SPOT_MS = 5000; // after finding no free stretch he roams this long before looking again
+    private static final int BODY_PX = 10; // BotFight.box margin: a mob this close is inside the swing box on either side
     static final int LOOT_HOP_PX = 300;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
@@ -199,6 +201,10 @@ public final class Bot {
     private int castMp; // MP cost of the last attack he chose
     private String lastError;
     private int farmPlatform = -1;
+    private MapleMap spotOn; // the map where he camps `spot`; null spot while he roams
+    private BotFarm.Spot spot;
+    private long noSpotUntil;
+    private Point spotBack; // the way back to it when he is off it and nothing is left to fight
     BotBody body; // null on maps the physics cannot simulate: he only replays the leader's moves
     private MapleMap bodyMap;
     private Point bodyAt;
@@ -1070,9 +1076,9 @@ public final class Bot {
             }
         }
         Monster mob = recent ? target(map, pos) : null;
-        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob)) : null;
-        if (recent && farmSpot == null && mob == null && loot == null && circuit.active()) { // circuit: nothing to fight here yet
-            Point trip = circuit.travel();
+        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob) || spot != null && Math.abs(mob.getPosition().x - pos.x) > style.lootWaitsPx() && BotNav.of(map).platformAt(pos) == spot.plat()) : null;
+        if (recent && farmSpot == null && mob == null && loot == null && (circuit.active() || spotBack != null)) { // circuit: nothing to fight here yet
+            Point trip = circuit.active() ? circuit.travel() : spotBack;
             BotAttack.Swing onTheWay = trip == null || circuit.leaving() ? null : swing(map, pos, null);
             if (onTheWay != null) {
                 mob = onTheWay.mobs().get(0);
@@ -1804,6 +1810,17 @@ public final class Bot {
             int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
             return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId));
         }
+        spotBack = null;
+        if (leader() == null && !circuit.follow && !circuit.ordered()) {
+            List<Bot> mates = mates(map);
+            if (crowded(map, mates)) {
+                Monster m = camp(nav, map, mates, pos, here, reach, byPlatform);
+                if (spot != null) {
+                    return m;
+                }
+            }
+        }
+        spot = null;
         int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         Monster close = dest == here ? null : nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
         if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
@@ -1823,6 +1840,47 @@ public final class Bot {
             }
         }
         return keep(nearest(style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
+    }
+
+    /** The bots on this map instance. */
+    private List<Bot> mates(MapleMap map) {
+        List<Bot> group = GROUP.get();
+        return (group != null ? group : bots()).stream().filter(o -> o.bot != null && o.bot.getMap() == map).toList();
+    }
+
+    /** Crowd on the map: he camps one stretch of his own instead of roaming. */
+    private boolean crowded(MapleMap map, List<Bot> mates) {
+        return BotClock.now() >= noSpotUntil && BotFarm.crowded(mates.size(), BotZones.capOf(map.getId()));
+    }
+
+    /** He camps a stretch nobody else holds and kills what spawns and walks in; with nothing in reach he goes back to it. No free stretch: he tries the map on another channel, then another map, and roams until then. */
+    private Monster camp(BotNav nav, MapleMap map, List<Bot> mates, Point pos, int here, Map<Integer, BotNav.Edge> reach, Map<Integer, List<Monster>> byPlatform) {
+        if (spotOn != map || spot == null || spot.plat() != here && !reach.containsKey(spot.plat())) {
+            List<BotFarm.Spot> taken = new ArrayList<>();
+            for (Bot o : mates) {
+                if (o != this && o.spotOn == map && o.spot != null) {
+                    taken.add(o.spot);
+                }
+            }
+            spotOn = map;
+            spot = BotFarm.free(nav, map, here, reach, taken, mates.size());
+            if (spot == null) {
+                noSpotUntil = BotClock.now() + NO_SPOT_MS;
+                solo.crowded(BotClock.now());
+                return null;
+            }
+        }
+        int plat = spot.plat();
+        Monster mob = nearest(style, byPlatform.getOrDefault(plat, List.of()).stream()
+                .filter(m -> m.getPosition().x >= spot.x1() - BODY_PX * 10 && m.getPosition().x <= spot.x2() + BODY_PX * 10).toList(), pos, targetId);
+        if (mob == null && here != plat) { // what is under his feet on the way
+            mob = nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
+        }
+        if (mob == null && (here != plat || pos.x < spot.x1() || pos.x > spot.x2())) {
+            Point to = nav.groundNear((spot.x1() + spot.x2()) / 2, nav.plats.get(plat).y(), 80);
+            spotBack = to != null ? to : nav.plats.get(plat).centre();
+        }
+        return keep(mob);
     }
 
     /** The nearest mob platform no other party member holds or stands on (shared when all are taken); now and then another free one when the map has room. */

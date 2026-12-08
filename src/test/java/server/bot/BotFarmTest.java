@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -128,5 +129,26 @@ class BotFarmTest {
                 assertTrue(bottom == null ? p.y() <= nav.plats.get(here).y() : p.y() <= bottom.y(), "platform " + p.id() + " is lower than bottom");
             }
         }
+    }
+
+    @Test
+    void campersHoldDistinctStretchesAndWhoFindsNoneIsTurnedAway() {
+        MapleMap m = map(100020000);
+        BotNav nav = BotNav.of(m);
+        int here = nav.platformAt(spawns(100020000).get(0));
+        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        assertFalse(BotFarm.crowded(1, 3) || BotFarm.crowded(2, 12));
+        assertTrue(BotFarm.crowded(2, 3) && BotFarm.crowded(6, 12));
+        List<BotFarm.Spot> held = new ArrayList<>();
+        BotFarm.Spot few = BotFarm.free(nav, m, here, reach, held, 2);
+        BotFarm.Spot sp;
+        while ((sp = BotFarm.free(nav, m, here, reach, held, held.size() + 1)) != null) {
+            BotFarm.Spot s = sp;
+            assertTrue(held.stream().noneMatch(s::overlaps), "no two bots share " + s);
+            held.add(sp);
+        }
+        System.out.println("[farm] camp stretches " + held + ", first of 2 bots " + few);
+        assertTrue(held.size() >= 3, "room for " + held.size());
+        assertTrue(few.x2() - few.x1() >= 800 || few.x2() - few.x1() >= held.stream().mapToInt(h -> h.x2() - h.x1()).max().getAsInt() / 2, "few bots get big stretches");
     }
 }
