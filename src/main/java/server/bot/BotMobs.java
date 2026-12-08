@@ -290,7 +290,11 @@ public final class BotMobs {
             }
             double vx = vc != null ? vc.apVx : knocked ? kbV : moving * flyPxS(mob);
             if (segMs > 0 && (stance != segStance || segMoving && segMs >= FRAG_MS)) {
+                boolean hitEnded = isHit(segStance) && !isHit(stance);
                 emit();
+                if (hitEnded) {
+                    flush(-1);
+                }
             }
             segStance = stance;
             segMoving = moving != 0 || knocked;
@@ -489,6 +493,18 @@ public final class BotMobs {
             if (segMs > 0) {
                 emit();
             }
+            if (server) { // the hit report (0x6818c3) goes out at once, its activity byte the hit stance
+                stance = action << 1 | (left ? 1 : 0);
+                mob.setStance(stance);
+                segStance = stance;
+                segMs = STEP_MS;
+                emit();
+                flush(stance);
+            }
+        }
+
+        private static boolean isHit(int stance) {
+            return stance >> 1 >= 6 && stance >> 1 <= 8;
         }
 
         /** One 30 ms chunk of the impulse (the engine's for ground mobs; a flyer decays and slides straight). */

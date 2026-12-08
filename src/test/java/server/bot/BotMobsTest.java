@@ -279,4 +279,57 @@ class BotMobsTest {
             assertTrue(cast >= BotMobs.REPORT_MS / BotMobs.STEP_MS - 2, "the skill comes with a report's answer, not at once: step " + cast);
         }
     }
+
+    /** Real controller's hit report (client-truth.log, MOVE_LIFE after the owner's hits): activity byte 12 / 13 = hit1 (action 6) << 1 | facing, sent as the hit lands. */
+    private static List<byte[]> toPlayer(Character player) {
+        org.mockito.ArgumentCaptor<net.packet.Packet> cap = org.mockito.ArgumentCaptor.forClass(net.packet.Packet.class);
+        org.mockito.Mockito.verify(player.getClient(), org.mockito.Mockito.atLeast(0)).sendPacket(cap.capture());
+        return cap.getAllValues().stream().map(net.packet.Packet::getBytes).filter(p -> BotSim.opcode(p) == SendOpcode.MOVE_MONSTER.getValue()).toList();
+    }
+
+    private static boolean hitReport(byte[] p) {
+        return (p[8] & 0xFF) == 12 || (p[8] & 0xFF) == 13;
+    }
+
+    @Test
+    void botHitShowsTheHitReactionToARealPlayerLikeARealControllersReport() throws Exception {
+        int mob = 2100105;
+        int pushed = BotMobs.info(mob, "pushed", 0);
+        for (int damage : new int[]{pushed - 1, pushed}) {
+            try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+                Character real = s.player(2, new Point(150, 215));
+                Monster m = s.mob(mob, 40, 215);
+                m.aggroSwitchController(real, false);
+                m.aggroMonsterDamage(s.bot, 10);
+                assertTrue(BotMobs.drives(m));
+                BotMobs.tick(s.bot, BotClock.now());
+                org.mockito.Mockito.clearInvocations(real.getClient());
+                int x0 = m.getPosition().x;
+                BotMobs.hit(m, 6, s.bot.getPosition().x, damage, 1, BotClock.now());
+                List<byte[]> now = toPlayer(real);
+                ticks(s, 4);
+                int knocked = m.getPosition().x;
+                ticks(s, 3 * BotMobs.REPORT_MS / BotMobs.STEP_MS);
+                List<byte[]> all = toPlayer(real);
+                if (damage < pushed) {
+                    assertTrue(now.stream().noneMatch(BotMobsTest::hitReport), "no hit state below pushed");
+                    assertEquals(0, BotMobs.drive(m).hitUntil);
+                    continue;
+                }
+                assertEquals(1, now.stream().filter(BotMobsTest::hitReport).count(), "the hit report goes out at once");
+                byte[] r = now.get(0);
+                assertEquals(0, r[7], "skillPossible false, like a report with nibbles 0x11");
+                assertTrue(hitReport(r), "activity 12 or 13, got " + (r[8] & 0xFF));
+                assertTrue(knocked > x0, "knocked away from the bot");
+                boolean slid = false;
+                for (byte[] p : all) {
+                    for (int i = 0; i < p[25]; i++) {
+                        int at = 26 + 14 * i;
+                        slid |= (p[at + 11] & 0xFF) >> 1 == 6 && (p[at + 5] != 0 || p[at + 6] != 0);
+                    }
+                }
+                assertTrue(slid, "a hit-stance fragment carries the knockback velocity");
+            }
+        }
+    }
 }
