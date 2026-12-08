@@ -99,6 +99,12 @@ final class BotTravel {
     private static final Map<Integer, Mob> MOBS = new ConcurrentHashMap<>();
     private static final ChangeMapHandler CHANGE_MAP = new ChangeMapHandler();
 
+    /** What he does about a mob on his walking line: jump over it, kill it, or walk into it. */
+    enum Plan {JUMP, KILL, WALK}
+
+    static final int AHEAD_PX = 140; // a mob this close ahead on his platform is met
+    int meetOid;
+    Plan meetPlan;
     private int dest = -1;
     private int routeMap = -1;
     private List<Link> route;
@@ -128,6 +134,20 @@ final class BotTravel {
 
     void cancel() {
         dest = -1;
+        meetOid = 0;
+    }
+
+    /**
+     * Roll for one mob ahead, weighted by his level against the mob's: walking into it grows with the gap (a high level takes weak mobs'
+     * hits), killing it likewise and with every other mob in the way, jumping suits a small mob that stands alone and has room to land.
+     */
+    static Plan pick(int level, int mobLevel, int mobs, boolean small, boolean room, boolean killable, double roll) {
+        int gap = level - mobLevel;
+        double walk = Math.max(0.05, Math.min(0.6, 0.05 + 0.02 * gap));
+        double kill = killable ? Math.min(0.9, Math.max(0.05, 0.15 + 0.02 * gap) + 0.25 * (mobs - 1)) : 0;
+        double jump = small && room ? (mobs == 1 ? 0.7 : 0.25) : 0;
+        double at = roll * (walk + kill + jump);
+        return at < jump ? Plan.JUMP : at < jump + kill ? Plan.KILL : Plan.WALK;
     }
 
     /** The point to walk to on his current map for the next leg, or null when he is there (trip over) or has no route (trip dropped). */

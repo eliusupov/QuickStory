@@ -92,6 +92,12 @@ final class BotHit {
         return new Hit(-1, pa, false, mob.x > botX ? 1 : 0);
     }
 
+    /** The mob's body box (what touches him), or null when the mob has no body attack. */
+    static Rectangle body(Monster m) {
+        Info i = info(m.getId());
+        return i.body ? box(i, m.getPosition(), m.isFacingLeft(), i.bounds) : null;
+    }
+
     /** The mob's attack (0-based index) is going off: the hit if the bot is inside its range, or null. */
     static Hit attacking(Monster m, int attack, int botX, int botY) {
         if (!m.isAlive()) {
