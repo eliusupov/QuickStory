@@ -94,6 +94,7 @@ final class BotWorld {
         BotHangout.Talk talk;
         long seatStart, seatEnd;
         int hangRoll = -1; // the map he last rolled a hangout for
+        BotKpq.Lobby lobby; // his Kerning Party Quest lobby visit, while he has one
 
         Res(int charId, int accId, String name, int job) {
             this.charId = charId;
@@ -501,6 +502,11 @@ final class BotWorld {
                 int room = fm ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
                 r.townMap = room > 0 ? room : fm ? MapId.FM_ENTRANCE : pickTown(c);
+                r.lobby = a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
+                if (r.lobby != null) {
+                    r.townMap = BotKpq.kerning();
+                    b.changeChannel(FM_CHANNEL);
+                }
                 b.solo.off = true;
                 if (gearVisit(a, Bot.rng().nextDouble())) {
                     b.shopper.gearVisit(true);
@@ -531,6 +537,10 @@ final class BotWorld {
             r.stall = null;
         }
         r.town = null;
+        if (r.lobby != null) {
+            r.lobby.leave();
+            r.lobby = null;
+        }
         r.townMap = -1;
         r.walkTo = null;
         r.errandMap = -1;
@@ -560,6 +570,9 @@ final class BotWorld {
             r.favs = BotTown.favourites(c.getId(), BotTown.spots(map.getId()));
             r.town = new BotTown(r.favs, rnd -> spread(c, rnd), rnd -> errandFor(r, c, rnd));
             r.townAt = 0;
+        }
+        if (r.lobby != null && map.getId() == BotKpq.kerning()) {
+            return lobby(b, r, c, map, pos, now);
         }
         if (r.hangRoll != map.getId()) {
             r.hangRoll = map.getId();
@@ -595,6 +608,21 @@ final class BotWorld {
                 return true;
             }
             b.go(map, pos, r.walkTo, WALK_STOP_PX);
+        }
+        return true;
+    }
+
+    /** Stands beside Lakelis and now and then calls for a party, as players do at the Kerning PQ entrance. */
+    private static boolean lobby(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {
+        String say = r.lobby.chat(c, now, Bot.rng());
+        if (say != null) {
+            BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
+            map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+        }
+        Point to = r.lobby.spot(map);
+        b.note("mode", "town: kpq lobby");
+        if (!b.inMotion() && to != null) {
+            b.go(map, pos, to, WALK_STOP_PX);
         }
         return true;
     }

@@ -143,6 +143,7 @@ public final class Bot {
     final BotFarm circuit = new BotFarm();
     final BotShop shopper = new BotShop();
     final BotBrain brain = new BotBrain(this);
+    final BotKpq.Run kpq = new BotKpq.Run();
     final BotTravel travel = new BotTravel();
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
     final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
@@ -1005,6 +1006,9 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
+        if (BotKpq.tick(this, pos, now)) {
+            return;
+        }
         if (followMap(lead, now)) {
             return;
         }
@@ -1372,6 +1376,9 @@ public final class Bot {
     }
 
     private boolean farmable(Monster m) {
+        if (kpq.hunt) {
+            return m.isAlive() && !m.getStats().isFriendly();
+        }
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
                 && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
                 && (m.getObjectId() == hitByOid && BotClock.now() - hitAt < 5000 // a mob hitting him he fights back, whoever's it is
@@ -1407,7 +1414,7 @@ public final class Bot {
         return out.subList(0, Math.min(cap, out.size()));
     }
 
-    private void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
+    void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
         boolean leaving = circuit.leaving() && (mob == null || !onTop(pos, mob.getPosition())); // a mob on top of him is hit, whatever the platform he is leaving
         // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
         BotAttack.Swing sw = leaving ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);

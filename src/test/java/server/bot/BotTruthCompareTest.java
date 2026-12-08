@@ -105,7 +105,8 @@ class BotTruthCompareTest {
                 }
             }
             String botLine;
-            try {
+            try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class)) {
+                db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // the mob tables load once for the whole fork
                 int pa = LifeFactory.getMonster(Integer.parseInt(e.getKey())).getPADamage();
                 BotHit.Hit h = new BotHit.Hit(-1, pa, false, 0);
                 int plvl = Integer.parseInt(e.getValue().get(0)[6].split(",")[0]);

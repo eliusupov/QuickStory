@@ -1,0 +1,352 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import client.inventory.manipulator.InventoryManipulator;
+import net.server.channel.handlers.ItemMoveHandler;
+import net.server.channel.handlers.NPCTalkHandler;
+import scripting.event.EventInstanceManager;
+import scripting.npc.NPCScriptManager;
+import server.life.Monster;
+import server.life.NPC;
+import server.maps.MapItem;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntPredicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Kerning Party Quest for a bot whose party leader is a real player: the lobby phrase in Kerning City, then the stages he plays himself
+ * (1: coupons from Ligators, pass from Cloto, pass to the leader; 5: the passes to the leader; bonus: hunt and loot). Stages 2-4 are the
+ * puzzles; the other stages follow the leader like any party member. Level range, maps, answers and pass count are read from the scripts.
+ */
+final class BotKpq {
+    static final int LAKELIS = 9020000, CLOTO = 9020001;
+    static final int COUPON = 4001007, PASS = 4001008;
+
+    // Behaviour constants, not game formulas:
+    private static final int LOBBY_CAP = 6, LOW_BAND_MAX_LEVEL = 30, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
+    private static final int LOW_BAND_PCT = 12, MID_BAND_PCT = 3, HIGH_BAND_PCT = 1; // per town activity of a bot in the level range
+    private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
+    private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
+    private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
+    private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
+    private static final String SAY = "J > pq %s %d";
+
+    /** Lobby spelling of a job (its second-job branch for the later jobs). */
+    private static final Map<Integer, String> JOBS = Map.ofEntries(
+            Map.entry(100, "warrior"), Map.entry(110, "fighter"), Map.entry(120, "page"), Map.entry(130, "spear"),
+            Map.entry(200, "mage"), Map.entry(210, "fp"), Map.entry(220, "il"), Map.entry(230, "cleric"),
+            Map.entry(300, "archer"), Map.entry(310, "hunter"), Map.entry(320, "xbow"),
+            Map.entry(400, "thief"), Map.entry(410, "sin"), Map.entry(420, "dit"),
+            Map.entry(500, "pirate"), Map.entry(510, "brawler"), Map.entry(520, "gs"));
+
+    private static final Set<Integer> LOBBY = ConcurrentHashMap.newKeySet();
+    private static final ItemMoveHandler ITEM_MOVE = new ItemMoveHandler();
+    private static final NPCTalkHandler NPC_TALK = new NPCTalkHandler();
+    private static volatile Script script;
+
+    private BotKpq() {
+    }
+
+    /** What the scripts say: KerningPQ.js (levels, maps) and 9020001.js (stage 1 answers, passes of stage 5). */
+    record Script(int minLevel, int recruitMap, int firstMap, int bonusMap, int[] answers, int passes) {
+    }
+
+    static Script script() {
+        Script s = script;
+        if (s == null) {
+            try {
+                String pq = Files.readString(Path.of("scripts", "event", "KerningPQ.js"));
+                String cloto = Files.readString(Path.of("scripts", "npc", CLOTO + ".js"));
+                Matcher a = Pattern.compile("stage1Answers = Array\\(([^)]*)\\)").matcher(cloto);
+                if (!a.find()) {
+                    throw new IllegalStateException("no stage1Answers");
+                }
+                s = new Script(num(pq, "minLevel"), num(pq, "recruitMap"), num(pq, "minMapId"), num(pq, "clearMap"),
+                        Arrays.stream(a.group(1).split(",")).mapToInt(x -> Integer.parseInt(x.trim())).toArray(),
+                        num(cloto, "haveItem\\(" + PASS + ", ", ""));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            script = s;
+        }
+        return s;
+    }
+
+    private static int num(String src, String name) {
+        return num(src, "\\b" + name + " = ", "");
+    }
+
+    private static int num(String src, String before, String after) {
+        Matcher m = Pattern.compile(before + "(\\d+)" + after).matcher(src);
+        if (!m.find()) {
+            throw new IllegalStateException("no " + before);
+        }
+        return Integer.parseInt(m.group(1));
+    }
+
+    // ---- lobby ----
+
+    static int kerning() {
+        return script().recruitMap();
+    }
+
+    /** "J > pq <job> <level>"; null for a job with no lobby spelling. */
+    static String phrase(int job, int level) {
+        String j = JOBS.get(job % 100 == 0 ? job : job - job % 10);
+        return j == null ? null : String.format(SAY, j, level);
+    }
+
+    /** Whether he spends this town activity in the Kerning lobby: in the level range (mostly the low band), a few at a time. */
+    static Lobby join(Character c, Random rnd) {
+        int level = c.getLevel();
+        int pct = level < script().minLevel() ? 0 : level <= LOW_BAND_MAX_LEVEL ? LOW_BAND_PCT : level <= MID_BAND_MAX_LEVEL ? MID_BAND_PCT : HIGH_BAND_PCT;
+        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
+            return null;
+        }
+        return new Lobby(c.getId());
+    }
+
+    static final class Lobby {
+        private final int charId;
+        private long sayAt;
+
+        Lobby(int charId) {
+            this.charId = charId;
+        }
+
+        void leave() {
+            LOBBY.remove(charId);
+        }
+
+        /** His line when it is time and he stands in Kerning City on channel 1 (where the lobby is), else null. */
+        String chat(Character c, long now, Random rnd) {
+            if (c.getClient().getChannel() != 1 || c.getMapId() != kerning() || c.getLevel() < script().minLevel()) {
+                return null;
+            }
+            if (sayAt == 0) {
+                sayAt = now + SAY_MIN_MS / 2 + (long) (rnd.nextDouble() * SAY_MIN_MS);
+            }
+            if (now < sayAt) {
+                return null;
+            }
+            sayAt = now + SAY_MIN_MS + (long) (rnd.nextDouble() * (SAY_MAX_MS - SAY_MIN_MS));
+            return phrase(c.getJob().getId(), c.getLevel());
+        }
+
+        /** Where he stands: on the ground beside Lakelis, each bot at his own place. */
+        Point spot(MapleMap map) {
+            BotNav nav = BotNav.of(map);
+            for (BotTown.Spot s : BotTown.spots(map.getId())) {
+                if (s.kind() == BotTown.Kind.NPC && s.seat() == LAKELIS && nav != null) {
+                    int off = (Math.floorMod(charId, LOBBY_CAP) - LOBBY_CAP / 2) * BotHangout.GAP_PX;
+                    Point g = nav.groundNear(s.x() + off, s.y(), 40);
+                    return g != null ? g : new Point(s.x(), s.y());
+                }
+            }
+            return null;
+        }
+    }
+
+    // ---- the quest ----
+
+    /** The bot's own state in the quest. */
+    static final class Run {
+        boolean hunt; // set while he hunts: BotKpq's targets are fair game whoever hit them first
+        int map;
+        long talkAt, dropAt;
+        boolean rewardTried;
+        int targetOid;
+    }
+
+    /** True when he is busy with the quest this tick; false: he plays on as a party member who follows the leader. */
+    static boolean tick(Bot b, Point pos, long now) {
+        Run run = b.kpq;
+        run.hunt = false;
+        Character c = b.bot;
+        MapleMap map = c.getMap();
+        EventInstanceManager eim = c.getEventInstance();
+        Script s = script();
+        Character lead = b.leader();
+        int stage = map.getId() - s.firstMap() + 1;
+        if (eim == null || stage < 1 || map.getId() > s.bonusMap() || lead == null || lead.getClient() instanceof BotClient || eim.isEventLeader(c)
+                || !c.isAlive() || b.body == null) {
+            return false;
+        }
+        if (run.map != map.getId()) {
+            run.map = map.getId();
+            run.rewardTried = false;
+            run.targetOid = 0;
+        }
+        int last = s.bonusMap() - s.firstMap();
+        boolean cleared = eim.getProperty(stage + "stageclear") != null;
+        if (stage == last && cleared) {
+            return reward(b, run, map, pos, now);
+        }
+        if (cleared || lead.getMap() != map) {
+            return false;
+        }
+        if (map.getId() == s.bonusMap()) {
+            return hunt(b, run, map, pos, now, id -> true);
+        }
+        return switch (stage) {
+            case 1 -> stage1(b, run, eim, lead, map, pos, now);
+            case 5 -> stage5(b, run, lead, map, pos, now);
+            default -> false;
+        };
+    }
+
+    /** Cloto's question (his number is in the event's grid after the first talk), the coupons, the pass, the leader. */
+    private static boolean stage1(Bot b, Run run, EventInstanceManager eim, Character lead, MapleMap map, Point pos, long now) {
+        Character c = b.bot;
+        int q = eim.gridCheck(c);
+        if (q == 0) {
+            return c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, now);
+        }
+        int[] answers = script().answers();
+        if (q < 0 || q > answers.length) {
+            return talk(b, run, CLOTO, map, pos, now);
+        }
+        int have = c.getItemQuantity(COUPON, false);
+        if (have > answers[q - 1]) {
+            return drop(b, run, COUPON, have - answers[q - 1], now);
+        }
+        return have == answers[q - 1] ? talk(b, run, CLOTO, map, pos, now) : hunt(b, run, map, pos, now, id -> id == COUPON);
+    }
+
+    /** The passes the slimes drop go to the leader's feet until he has what Cloto asks for. */
+    private static boolean stage5(Bot b, Run run, Character lead, MapleMap map, Point pos, long now) {
+        int need = script().passes();
+        int has = lead.getItemQuantity(PASS, false);
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == PASS && it.isPlayerDrop()) {
+                has += it.getItem().getQuantity();
+            }
+        }
+        if (b.bot.getItemQuantity(PASS, false) > 0 && has < need && deliver(b, run, lead, map, pos, PASS, now)) {
+            return true;
+        }
+        return lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS);
+    }
+
+    /** The party's last stage is cleared: Cloto gives him his prize and warps him to the bonus stage. */
+    private static boolean reward(Bot b, Run run, MapleMap map, Point pos, long now) {
+        Character c = b.bot;
+        if (c.getClient().getCM() != null) {
+            if (now >= run.talkAt) {
+                run.talkAt = now + TALK_GAP_MS;
+                run.rewardTried = true;
+                NPCScriptManager.getInstance().action(c.getClient(), (byte) 1, (byte) 0, -1);
+            }
+            return true;
+        }
+        return !run.rewardTried && talk(b, run, CLOTO, map, pos, now);
+    }
+
+    /** Walks to the NPC and clicks him (the client's talk packet); true while that is under way. */
+    private static boolean talk(Bot b, Run run, int npcId, MapleMap map, Point pos, long now) {
+        Character c = b.bot;
+        NPC n = BotTravel.npc(c, npcId);
+        if (n == null) {
+            return false;
+        }
+        Point at = n.getPosition();
+        if (Math.abs(pos.x - at.x) > TALK_NEAR_X || Math.abs(pos.y - at.y) > TALK_NEAR_Y) {
+            return b.inMotion() || b.go(map, pos, at, TALK_STOP_X);
+        }
+        if (now >= run.talkAt) {
+            run.talkAt = now + TALK_GAP_MS;
+            if (c.getClient().getCM() != null) {
+                NPCScriptManager.getInstance().dispose(c.getClient());
+            }
+            NPC_TALK.handlePacket(Bot.in(BotActs.npcTalk(n.getObjectId())), c.getClient());
+        }
+        return true;
+    }
+
+    /** Walks to the leader and drops all he holds of the item at his feet. */
+    private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, long now) {
+        Point to = lead.getPosition();
+        if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {
+            return b.inMotion() || b.go(map, pos, to, DROP_STOP_X);
+        }
+        return drop(b, run, itemId, Integer.MAX_VALUE, now);
+    }
+
+    /** The client's drop: the item-move packet to the ground. */
+    private static boolean drop(Bot b, Run run, int itemId, int qty, long now) {
+        if (now < run.dropAt) {
+            return true;
+        }
+        Character c = b.bot;
+        for (Item it : c.getInventory(InventoryType.ETC).list()) {
+            if (it.getItemId() == itemId) {
+                ITEM_MOVE.handlePacket(Bot.in(BotActs.drop(0, InventoryType.ETC, it.getPosition(), (short) Math.min(qty, it.getQuantity()))), c.getClient());
+                run.dropAt = now + DROP_GAP_MS;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Kills the nearest mob of the map and loots what `want` accepts (and mesos), through the bot's own fight. */
+    private static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want) {
+        run.hunt = true;
+        Monster mob = mob(run, map, pos);
+        MapItem loot = loot(b, map, pos, want);
+        if (mob == null && loot == null) {
+            return false;
+        }
+        b.fight(map, pos, now, mob, loot);
+        return true;
+    }
+
+    private static Monster mob(Run run, MapleMap map, Point pos) {
+        Monster cur = run.targetOid == 0 ? null : map.getMonsterByOid(run.targetOid);
+        if (cur != null && cur.isAlive()) {
+            return cur;
+        }
+        Monster best = null;
+        long bestD = Long.MAX_VALUE;
+        for (Monster m : map.getAllMonsters()) {
+            long d = Math.abs(m.getPosition().x - pos.x) + 2L * Math.abs(m.getPosition().y - pos.y);
+            if (m.isAlive() && !m.getStats().isFriendly() && d < bestD) {
+                best = m;
+                bestD = d;
+            }
+        }
+        run.targetOid = best == null ? 0 : best.getObjectId();
+        return best;
+    }
+
+    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want) {
+        Character c = b.bot;
+        MapItem best = null;
+        long bestD = Long.MAX_VALUE;
+        for (MapObject o : map.getMapObjects()) {
+            if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
+                    && (it.getMeso() > 0 || want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
+                if (d < bestD) {
+                    best = it;
+                    bestD = d;
+                }
+            }
+        }
+        return best;
+    }
+}

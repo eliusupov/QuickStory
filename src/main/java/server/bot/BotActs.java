@@ -36,6 +36,13 @@ final class BotActs {
         return o;
     }
 
+    /** Double-click on an NPC: NPCTalkHandler reads the object id. */
+    static OutPacket npcTalk(int oid) {
+        OutPacket o = out();
+        o.writeInt(oid);
+        return o;
+    }
+
     // unconfirmed: handler read order only
     static OutPacket equip(int tick, short src, short eqSlot, boolean cash) {
         return itemMove(tick, InventoryType.EQUIP, src, (short) (cash ? eqSlot - 100 : eqSlot), (short) 1);
