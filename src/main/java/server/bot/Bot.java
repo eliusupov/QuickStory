@@ -1155,6 +1155,10 @@ public final class Bot {
         }
     }
 
+    String mode() {
+        return notes.getOrDefault("mode", "");
+    }
+
     int attackSpeed(Item w) {
         return BotTiming.speed(BotTiming.weaponSpeed(w == null ? 0 : w.getItemId()), bot.getBuffedValue(BuffStat.BOOSTER));
     }
