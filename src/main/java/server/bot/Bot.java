@@ -694,7 +694,6 @@ public final class Bot {
     }
 
     void attack(BotAttack.Swing sw) {
-        broadcastMove(body == null ? null : body.flush()); // viewers see him where he swings from, not where he was up to 0.5 s ago
         long hp = 0;
         for (Monster m : sw.mobs()) {
             hp += m.getHp();
@@ -1248,8 +1247,8 @@ public final class Bot {
             note("target", "loot " + id);
             lootId = id;
             goal = loot.getPosition();
-            if (!walk(map, pos, goal, 10)) {
-                broadcastMove(body == null ? null : body.flush()); // viewers see him on the item when it flies to him
+            boolean walking = walk(map, pos, goal, 10);
+            if (!walking || inPickupRange(pos, goal, loot)) {
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
                     if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
@@ -1295,6 +1294,11 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; the server refuses a drop younger than 400 ms. */
+    private static boolean inPickupRange(Point pos, Point at, MapItem loot) {
+        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && System.currentTimeMillis() - loot.getDropTime() >= 400;
     }
 
     /** How near he walks before a swing should reach: shooters and casters stop at their reach, melee at the weapon's. */
@@ -1467,7 +1471,6 @@ public final class Bot {
         boolean knockedLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
-        broadcastMove(body == null ? null : body.flush()); // viewers see him where the mob hits him
         HURT.handlePacket(in(p), bot.getClient());
         lastHitBy = by.getId();
         if (!miss) {
