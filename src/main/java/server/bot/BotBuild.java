@@ -1,6 +1,7 @@
 package server.bot;
 
 import client.Character;
+import client.SkillFactory;
 import client.Client;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -328,11 +329,21 @@ public final class BotBuild {
         Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
         int type = w == null ? 0 : w.getItemId() / 10000;
         int job = chr.getJob().getId();
+        Client c = chr.getClient();
+        for (int[] s : new int[][]{{1002, 3}, {chr.getId() % 2 == 0 ? 1000 : 1001, 3}}) { // the 6 free beginner points: Nimble Feet, then Three Snails or Recovery
+            while (SkillFactory.getSkill(s[0]) != null && chr.getSkillLevel(s[0]) < s[1] && chr.getLevel() > 1) {
+                int before = chr.getSkillLevel(s[0]);
+                AssignSPProcessor.SPAssignAction(c, s[0]);
+                if (chr.getSkillLevel(s[0]) == before) {
+                    break;
+                }
+                BotEvents.emit(chr, BotEvents.Kind.SP, s[0], chr.getSkillLevel(s[0]), 0, 0);
+            }
+        }
         Branch b = branch(job, type);
         if (b == null) {
             return;
         }
-        Client c = chr.getClient();
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
             int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
             AssignAPProcessor.APAssignAction(c, pick);
