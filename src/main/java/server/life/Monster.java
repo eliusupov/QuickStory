@@ -2016,13 +2016,6 @@ public class Monster extends AbstractLoadedLife {
      */
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
         if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
-            Character real = server.bot.BotMobs.realPlayer(getMap());
-            if (real != null) { // a real player's client moves the mob, as without bots
-                if (getController() == null) {
-                    aggroSwitchController(real, false);
-                }
-                return;
-            }
             // a bot has no client: while it leads the aggro the server plays the controller (BotMobs)
             if (botDriven || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
                 return;
@@ -2216,7 +2209,8 @@ public class Monster extends AbstractLoadedLife {
 
         Character chrController = this.getController();    // aggro based on DPS rather than first-come-first-served, now live after suggestions thanks to MedicOP, Thora, Vcoc
         if (chrController != attacker) {
-            if (this.getMapAggroCoordinator().isLeadingCharacterAggro(this, attacker)) {
+            boolean byBot = attacker.getClient() instanceof server.bot.BotClient;
+            if (byBot != botDriven || this.getMapAggroCoordinator().isLeadingCharacterAggro(this, attacker)) { // the attacker's own client knocks the mob back: its hit takes the control
                 this.aggroSwitchController(attacker, true);
             } else {
                 this.setControllerHasAggro(true);

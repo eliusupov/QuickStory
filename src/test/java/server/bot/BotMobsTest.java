@@ -95,16 +95,41 @@ class BotMobsTest {
     }
 
     @Test
-    void aRealPlayerOnTheMapKeepsControlWhenABotLeads() throws Exception {
+    void aBotHitTakesControlFromARealPlayerAndTheRealPlayersHitTakesItBack() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
             Character owner = s.player(2, new Point(150, 215));
             Monster m = s.mob(PIG, 40, 215);
             m.aggroSwitchController(owner, false);
-            m.aggroMonsterDamage(s.bot, 10);
+            assertSame(owner, m.getController());
 
+            m.aggroMonsterDamage(s.bot, 10);
+            assertTrue(m.isBotDriven());
+            assertTrue(BotMobs.drives(m));
+            assertNull(m.getController());
+            assertEquals(0, owner.getNumControlledMonsters());
+
+            BotMobs.tick(s.bot, BotClock.now());
+            int x0 = m.getPosition().x;
+            BotMobs.hit(m, 6, s.bot.getPosition().x, 1000, 1, BotClock.now());
+            ticks(s, 10);
+            assertTrue(m.getPosition().x > x0, "knocked away from the bot while the owner is on the map");
+
+            m.aggroMonsterDamage(owner, 1);
             assertFalse(m.isBotDriven());
             assertFalse(BotMobs.drives(m));
             assertSame(owner, m.getController());
+        }
+    }
+
+    @Test
+    void aMobNobodyDamagesKeepsItsRealPlayerController() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Character owner = s.player(2, new Point(150, 215));
+            Monster m = s.mob(PIG, 40, 215);
+            m.aggroSwitchController(owner, false);
+            ticks(s, 20);
+            assertSame(owner, m.getController());
+            assertFalse(m.isBotDriven());
         }
     }
 
