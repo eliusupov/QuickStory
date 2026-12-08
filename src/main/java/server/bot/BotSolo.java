@@ -27,6 +27,9 @@ final class BotSolo {
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long JOB_CHECK_MS = 10_000;
     static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
+    static final int MOB_AHEAD = 8; // no map with a mob more than this many levels above him (fewer at the lowest levels)
+    static final double NEAR_WEIGHT = 8; // a map a few portals away on foot counts this much more than one he would have to warp for
+    static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
@@ -43,7 +46,7 @@ final class BotSolo {
     private Future<Integer> pending;
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
-    private long retryAt;
+    private long retryAt, boredAt;
     private int ourDest = -1; // the trip he started himself; any other active trip is an order
     private int orderDest = -1;
     private int lastMap = -1;
@@ -120,8 +123,8 @@ final class BotSolo {
                 Bot.log.error("[bot] training map choice failed", e);
             }
             pending = null;
-            claim = -1;
             choiceLevel = pendingLevel;
+            boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
             if (m >= 0) {
                 BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
                 choice = m;
@@ -130,8 +133,9 @@ final class BotSolo {
             } else {
                 retryAt = now + RETRY_MS;
             }
+            claim = -1;
         }
-        boolean leave = choice >= 0 && b.avoid.getOrDefault(choice, 0L) > now;
+        boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || boredAt > 0 && now >= boredAt);
         if (choice >= 0 && !leave && c.getLevel() != choiceLevel && BotZones.classic(c.getLevel(), choice)) {
             choiceLevel = c.getLevel(); // still the right map for his level: stays, so level-ups do not send the crowd round again
         }
@@ -149,9 +153,8 @@ final class BotSolo {
             Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
             int level = c.getLevel();
-            Map<Integer, Integer> load = load();
             pending = CHOOSER.submit(() -> {
-                int m = choose(from, level, f, boat, skip, players, invited, load);
+                int m = choose(from, level, f, boat, skip, players, invited, load(), b.bot.getId() * 31L); // counted here, one choice at a time, so each sees the claims of those before it
                 claim = m;
                 return m;
             });
@@ -168,6 +171,13 @@ final class BotSolo {
         });
         out.remove(choice);
         return out;
+    }
+
+    /** Crowded (no free mob for a while) or too hard (potions, few kills): he leaves his training map for another. */
+    void leave(long now) {
+        if (!off && choice >= 0 && b.bot.getMapId() == choice && ourDest < 0 && !b.travel.active()) {
+            b.avoid.put(choice, now + AVOID_MS);
+        }
     }
 
     /** The bots on each training map: where the others of his kind are headed or already are. */
@@ -188,11 +198,22 @@ final class BotSolo {
 
     /** The map, with the route's maps parsed too so the tick thread never meets a cold one. `load` is the bots per training map. */
     static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load) {
+        return choose(from, level, f, boat, skip, playerMaps, invited, load, 0);
+    }
+
+    /** `taste` is his own seed: it nudges the weight of every map the same way each time, so bots of one level and class do not all choose alike. */
+    static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load, long taste) {
         BotTravel.Fighter tough = new BotTravel.Fighter(f.att(), f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS, f.wdef(), f.mdef(), f.standardPdd(), f.body());
         List<Integer> open = BotTravel.reach(from, boat, true).keySet().stream()
                 .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravel.node(m).mobs()) && suits(m, level, f, tough))
                 .toList();
-        int m = weighted(open, level, load);
+        Set<Integer> near = new HashSet<>();
+        BotTravel.reach(from, boat, false).forEach((m, path) -> {
+            if (path.size() <= BotTravel.WALK_LEGS) {
+                near.add(m);
+            }
+        });
+        int m = weighted(open, level, load, near, taste);
         if (m >= 0) {
             for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
                 BotTravel.route(l.to(), m, boat);
@@ -204,10 +225,15 @@ final class BotSolo {
     /** A map he can train on: mobs he kills (BotTravel.score), or on a classic map of his level, mobs he survives CLASSIC_HITS hits of. */
     private static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough) {
         BotTravel.Node n = BotTravel.node(map);
-        if (n.mobs().isEmpty()) {
+        if (n.mobs().isEmpty() || n.mobs().stream().anyMatch(id -> BotTravel.mob(id).level() > level + Math.min(MOB_AHEAD, 6 + level / 4))) {
             return false;
         }
         return BotTravel.score(n, f, BotTravel::mob) > 0 || BotZones.classic(level, map) && n.mobs().stream().allMatch(id -> BotTravel.survives(tough, BotTravel.mob(id)));
+    }
+
+    private static double taste(long seed, int map) {
+        long h = (seed ^ map) * 0x9E3779B97F4A7C15L;
+        return 0.5 + ((h ^ h >>> 32) & 0xFF) / 255.0;
     }
 
     private static double room(int map, Map<Integer, Integer> load) {
@@ -215,7 +241,7 @@ final class BotSolo {
     }
 
     /** One map at random: mostly the classic maps for his level, else any other, each weighted by its room left (and, off the list, by the level fit of BotZones). */
-    private static int weighted(List<Integer> maps, int level, Map<Integer, Integer> load) {
+    private static int weighted(List<Integer> maps, int level, Map<Integer, Integer> load, Set<Integer> near, long taste) {
         List<Integer> classic = maps.stream().filter(m -> BotZones.classic(level, m)).toList();
         List<Integer> other = maps.stream().filter(m -> !BotZones.classic(level, m)).toList();
         if (Bot.rng().nextDouble() >= BotZones.STRAY) { // off the list, only maps in his level's zone, bar the odd stray
@@ -223,21 +249,17 @@ final class BotSolo {
             other = fit.isEmpty() ? other : fit;
         }
         boolean first = Bot.rng().nextDouble() < BotZones.CLASSIC_SHARE;
-        int m = draw(first ? classic : other, level, load);
-        m = m >= 0 ? m : draw(first ? other : classic, level, load);
-        if (m < 0) { // every suitable map is at its cap: the least crowded one takes him, he does not stand in town
-            List<Integer> pool = classic.isEmpty() ? maps : classic;
-            m = pool.stream().min(java.util.Comparator.comparingDouble(x -> (double) load.getOrDefault(x, 0) / BotZones.cap(BotTravel.node(x).mobs().size()))).orElse(-1);
-        }
-        return m;
+        int m = draw(first ? classic : other, level, load, near, taste);
+        m = m >= 0 ? m : draw(first ? other : classic, level, load, near, taste);
+        return m >= 0 ? m : draw(maps, level, load, near, taste); // any map with room, a notch off his level's list; none: every map is full and he does something else, then tries again
     }
 
-    private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load) {
+    private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load, Set<Integer> near, long taste) {
         double[] w = new double[maps.size()];
         double total = 0;
         for (int i = 0; i < w.length; i++) {
             int m = maps.get(i);
-            w[i] = (BotZones.classic(level, m) ? 1 : BotZones.training(level, m)) * room(m, load);
+            w[i] = (BotZones.classic(level, m) ? 1 : BotZones.training(level, m)) * room(m, load) * (near.contains(m) ? NEAR_WEIGHT : 1) * taste(taste, m);
             total += w[i];
         }
         if (total <= 0) {

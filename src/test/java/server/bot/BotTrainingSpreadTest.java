@@ -39,21 +39,24 @@ class BotTrainingSpreadTest {
         assertTrue(load.size() >= 60, "only " + load.size() + " maps: " + load);
     }
 
-    /** A thousand fresh residents of level 1 all find a map: the cap is soft, a full list overflows onto the least loaded map. */
+    /** A thousand fresh residents of level 1: maps fill to their cap and no further; the rest find no map and do something else until one frees up. */
     @Test
-    void aThousandLevelOneResidentsAllGetAMap() {
+    void aThousandLevelOneResidentsFillMapsToTheirCapAndNoFurther() {
         Map<Integer, Integer> load = new HashMap<>();
         int none = 0;
         for (int i = 0; i < 1000; i++) {
-            int m = BotSolo.choose(100000000, 1, fighter(1), true, Set.of(), Set.of(), Set.of(), load);
+            int m = BotSolo.choose(100000000, 1, fighter(1), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
             if (m < 0) {
                 none++;
             } else {
                 load.merge(m, 1, Integer::sum);
             }
         }
-        System.out.println("LEVEL1 none=" + none + " maps=" + load.size());
-        assertTrue(none == 0, "no map for " + none + " of 1000 level-1 residents; maps used " + load.size());
+        int cap = load.keySet().stream().mapToInt(m -> BotZones.cap(BotTravel.node(m).mobs().size())).sum();
+        System.out.println("LEVEL1 none=" + none + " maps=" + load.size() + " placed=" + (1000 - none) + " capacity=" + cap + " top=" + load.entrySet().stream()
+                .sorted((x, y) -> y.getValue() - x.getValue()).limit(6).map(e -> e.getKey() + ":" + e.getValue() + "/" + BotZones.cap(BotTravel.node(e.getKey()).mobs().size())).toList());
+        load.forEach((m, n) -> assertTrue(n <= BotZones.cap(BotTravel.node(m).mobs().size()), "map " + m + " has " + n));
+        assertTrue(1000 - none >= 0.9 * cap, "placed " + (1000 - none) + " of capacity " + cap);
     }
 
     @Test
@@ -72,6 +75,25 @@ class BotTrainingSpreadTest {
         }
         assertTrue(picked >= 270, "picked " + picked);
         assertTrue(victoria <= 0.05 * picked + 1, "Victoria picks " + victoria + " of " + picked + " " + load);
+    }
+
+    /** A full map and its neighbours: nobody is sent to the full one, and the ones who leave it take the maps a few portals away on foot, none over its cap. */
+    @Test
+    void aFullMapSendsTheRestToItsWalkingNeighbours() {
+        int full = 101040000;
+        Map<Integer, Integer> load = new HashMap<>();
+        load.put(full, BotZones.cap(BotTravel.node(full).mobs().size()));
+        Set<Integer> near = BotTravel.reach(full, false, false).entrySet().stream().filter(e -> e.getValue().size() <= BotTravel.WALK_LEGS)
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        int walked = 0;
+        for (int i = 0; i < 60; i++) {
+            int m = BotSolo.choose(full, 5, fighter(5), false, Set.of(full), Set.of(), Set.of(), load);
+            assertTrue(m >= 0 && m != full, "picked " + m);
+            load.merge(m, 1, Integer::sum);
+            walked += near.contains(m) ? 1 : 0;
+        }
+        load.forEach((m, n) -> assertTrue(n <= BotZones.cap(BotTravel.node(m).mobs().size()), "map " + m + " has " + n));
+        assertTrue(walked >= 20, "only " + walked + " of 60 walked to a neighbour: " + load);
     }
 
     @Test
