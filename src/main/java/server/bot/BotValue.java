@@ -173,6 +173,11 @@ final class BotValue {
         return out;
     }
 
+    /** Item id -> cheapest price among shops a real player can reach (no GM / 1-meso / unplaced shops). */
+    static Map<Integer, Integer> shopPrices() {
+        return index().shopPrice();
+    }
+
     /** Cheapest price among shops a real player can reach (per full stack for stars and bullets), outliers ignored; -1 when no such shop sells it. */
     static int shopPrice(int itemId) {
         return index().shopPrice().getOrDefault(itemId, -1);

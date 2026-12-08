@@ -1,5 +1,7 @@
 package server.bot;
 
+import java.util.HashSet;
+import java.util.Set;
 import client.Character;
 import client.Client;
 import client.Job;
@@ -84,17 +86,38 @@ public final class BotSeed {
     }
 
     static Map<Integer, Integer> shopStock() {
-        Map<Integer, Integer> sold = new HashMap<>();
+        return new HashMap<>(BotValue.shopPrices()); // never the GM / 1-meso shops
+    }
+
+    /** Takes away gear only a GM or 1-meso shop sells (no reachable shop, no drop), then dresses him again from the real shops. */
+    public static void clean(Character chr) {
+        Map<Integer, Integer> sold = shopStock();
+        Set<Integer> bad = new HashSet<>();
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT itemid, MIN(price) FROM shopitems WHERE price > 0 GROUP BY itemid");
+             PreparedStatement ps = con.prepareStatement("SELECT DISTINCT itemid FROM shopitems WHERE itemid NOT IN (SELECT itemid FROM drop_data)");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                sold.put(rs.getInt(1), rs.getInt(2));
+                if (!sold.containsKey(rs.getInt(1))) {
+                    bad.add(rs.getInt(1));
+                }
             }
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
-        return sold;
+        boolean worn = false;
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIPPED, InventoryType.EQUIP, InventoryType.USE}) {
+            for (Item it : new ArrayList<>(chr.getInventory(t).list())) {
+                if (bad.contains(it.getItemId())) {
+                    chr.getInventory(t).removeItem(it.getPosition(), it.getQuantity(), false);
+                    worn |= t == InventoryType.EQUIPPED;
+                }
+            }
+        }
+        if (worn) {
+            int job = chr.getJob().getId();
+            BotBuild.Gear gear = job == 0 ? null : BotBuild.GEAR.get(job % 100 == 0 ? job / 100 * 10 + 1 : job / 10);
+            wear(chr, sold, gear != null ? gear : new BotBuild.Gear(0, new int[]{130, 131, 132}, 0));
+        }
     }
 
     private static int bestWeapon(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
