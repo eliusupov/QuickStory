@@ -86,6 +86,8 @@ public final class Bot {
     private static final int FARM_RADIUS = 400;
     private static final long LOSE_WINDOW_MS = 120_000;
     private static final int LOSE_POTS = 10, LOSE_KILLS = 3; // behaviour: this many potions drunk for fewer kills in a window means the map is too hard, he moves on
+    private static final long REST_MAX_MS = 30_000; // behaviour: resting on a rope or platform lasts this long, then he heals in town
+    private static final int LOSE_RATIO = 3; // behaviour: potions burning while he takes this many times the damage he deals is a lost map whatever the kills
     private static final double RETREAT_HP = 0.8; // he goes back to fighting at this share of his HP
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
@@ -167,7 +169,7 @@ public final class Bot {
     private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
     private long meetUntil;
     private long noMobAt, windowAt;
-    private long windowKills;
+    private long windowKills, winDealt, winTaken, restSince;
     private int windowPots, drunk;
     private boolean retreat;
     private int passKeys; // direction held in the air of a hop over a mob
@@ -769,6 +771,7 @@ public final class Bot {
             }
         }
         stats.dealt += hp;
+        winDealt += hp;
         stats.skill(sw.skill(), sw.fx() == null ? 0 : sw.fx().getMpCon(), sw.mobs().size());
     }
 
@@ -907,7 +910,7 @@ public final class Bot {
         if (hangEdge == null || nav == null || body == null) {
             return false;
         }
-        boolean stay = resting() && (retreat || !BotShop.affordable(bot) && !shopper.running()) && leader() == null;
+        boolean stay = resting() && !tired(now) && (retreat || !BotShop.affordable(bot) && !shopper.running()) && leader() == null;
         if (stay && !body.phys.climbing() && now - hangSince > HANG_GRAB_MS) { // the rope would not take him
             hangEdge = null;
             noRopeUntil = now + NO_ROPE_MS;
@@ -926,16 +929,40 @@ public final class Bot {
     /** Low on HP with no HP potion, or retreating from a map that beats him: he stays out of fights until regen lifts him over the line (RETREAT_HP when retreating). */
     boolean resting() {
         int max = bot.getCurrentMaxHp();
-        if (retreat && bot.getHp() >= max * RETREAT_HP) {
+        if (retreat && (bot.getHp() >= max * RETREAT_HP || BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) > 0 // potions: he drinks and goes on
+                || tired(BotClock.now()) && bot.getMap().getAllMonsters().isEmpty())) { // safe in town: he heals and shops from there
             retreat = false;
         }
         boolean low = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), max, 0);
-        return retreat && bot.getHp() < max * RETREAT_HP || low && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0;
+        boolean r = retreat && bot.getHp() < max * RETREAT_HP || low && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0;
+        restSince = r ? (restSince == 0 ? BotClock.now() : restSince) : 0;
+        return r;
+    }
+
+    private boolean tired(long now) {
+        return restSince > 0 && now - restSince > REST_MAX_MS;
+    }
+
+    /** Every LOSE_WINDOW_MS: potions burning on a map that beats him (few kills, or he takes far more than he deals) means he retreats and picks another map, on the way to it too. */
+    private void judge(long now) {
+        if (now - windowAt < LOSE_WINDOW_MS) {
+            return;
+        }
+        if (windowAt > 0 && farmSpot == null && leader() == null && !stay && drunk - windowPots >= LOSE_POTS
+                && (stats.killsEver - windowKills < LOSE_KILLS || winTaken > LOSE_RATIO * winDealt)) {
+            retreat = true;
+            solo.leave(now);
+        }
+        winDealt = winTaken = 0;
+        windowAt = now;
+        windowKills = stats.killsEver;
+        windowPots = drunk;
     }
 
     private void think(MapleMap map, Point pos, long now) {
         brain.expire(now);
         drink(map, pos, now);
+        judge(now);
         touch(map, pos, now);
         if (now < swingUntil) {
             return;
@@ -1001,6 +1028,13 @@ public final class Bot {
             returning = false;
             BotNav nav = BotNav.of(map);
             int on = nav == null ? -1 : nav.platformAt(pos);
+            if (tired(now) && lead == null && farmSpot == null) { // regen is too slow to wait out: he heals and buys potions in town
+                note("mode", "rest: to town");
+                if (!travel.active()) {
+                    solo.toTown(map.getReturnMap().getId());
+                }
+                return;
+            }
             Point haven = on < 0 ? null : nav.calmSpot(map, on, pos);
             BotNav.Edge rope = on < 0 || now < noRopeUntil ? null : nav.hangRope(on, pos);
             if (rope != null && (haven == null || Math.abs(rope.x() - pos.x) < Math.abs(haven.x - pos.x) + Math.abs(haven.y - pos.y))) {
@@ -1598,6 +1632,7 @@ public final class Bot {
         hitAt = BotClock.now();
         if (!miss) {
             stats.taken += damage;
+            winTaken += damage;
             if (damage * 10L >= bot.getCurrentMaxHp() * 3L) {
                 BotEvents.emit(bot, BotEvents.Kind.BIG_HIT, by.getId(), damage, (int) (damage * 100L / bot.getCurrentMaxHp()), 0);
             }
@@ -1744,15 +1779,6 @@ public final class Bot {
             } else if (now - noMobAt >= NO_MOB_MS) {
                 noMobAt = 0;
                 solo.leave(now);
-            }
-            if (now - windowAt >= LOSE_WINDOW_MS) {
-                if (windowAt > 0 && drunk - windowPots >= LOSE_POTS && stats.killsEver - windowKills < LOSE_KILLS) {
-                    retreat = true;
-                    solo.leave(now);
-                }
-                windowAt = now;
-                windowKills = stats.killsEver;
-                windowPots = drunk;
             }
         }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off

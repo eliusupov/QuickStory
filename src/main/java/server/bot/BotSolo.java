@@ -28,7 +28,7 @@ final class BotSolo {
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long JOB_CHECK_MS = 10_000;
     static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
-    static final int MOB_AHEAD = 8; // no map where over a third of the mobs are more than this many levels above him (fewer at the lowest levels)
+    static final int MOB_AHEAD = 8; // no map where many mobs are more than this many levels above him (mobAhead / overShare: fewer at the lowest levels)
     static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
     static final double MIN_WORTH = 0.01; // weight floor of a map worth little (or that he only survives), so it can still be drawn
     static final double COMPANY = 0.5, COMPANY_MAX = 2; // weight bonus per bot of about his level already there, up to this many
@@ -197,9 +197,9 @@ final class BotSolo {
         return out;
     }
 
-    /** Crowded (no free mob for a while) or too hard (potions, few kills): he leaves his training map for another. */
+    /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */
     void leave(long now) {
-        if (!off && choice >= 0 && b.bot.getMapId() == choice && ourDest < 0 && !b.travel.active()) {
+        if (!off && choice >= 0 && orderDest < 0) {
             b.avoid.put(choice, now + AVOID_MS);
         }
     }
@@ -273,10 +273,20 @@ final class BotSolo {
     /** A map he can train on: mobs he kills (BotTravel.score), or on a classic map of his level, mobs he survives CLASSIC_HITS hits of. */
     static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough) {
         BotTravel.Node n = BotTravel.node(map);
-        if (n.mobs().isEmpty() || 3 * n.mobs().stream().filter(id -> BotTravel.mob(id).level() > level + Math.min(MOB_AHEAD, 6 + level / 4)).count() > n.mobs().size()) {
+        if (n.mobs().isEmpty() || n.mobs().stream().filter(id -> BotTravel.mob(id).level() > level + mobAhead(level)).count() > n.mobs().size() * overShare(level)) {
             return false;
         }
         return BotTravel.score(n, f, BotTravel::mob) > 0 || BotZones.classic(level, map) && n.mobs().stream().allMatch(id -> BotTravel.survives(tough, BotTravel.mob(id)));
+    }
+
+    /** How many levels above him the mobs of his map may be: a level 3 meets mobs up to level 7, from level 10 up to 8 levels above. */
+    static int mobAhead(int level) {
+        return Math.min(MOB_AHEAD, 3 + level / 2);
+    }
+
+    /** Share of a map's mobs allowed beyond mobAhead: none for a newcomer, a third from level 10. */
+    static double overShare(int level) {
+        return Math.min(1 / 3.0, level / 30.0);
     }
 
     private static double taste(long seed, int map) {

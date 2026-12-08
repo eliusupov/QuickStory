@@ -129,6 +129,20 @@ class BotTrainingSpreadTest {
     }
 
     @Test
+    void aNewcomerNeverTrainsAmongMobsFarAboveHim() {
+        for (int l = 1; l <= 3; l++) {
+            int level = l;
+            for (int i = 0; i < 100; i++) {
+                int m = BotSolo.choose(102000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L);
+                assertTrue(m >= 0, "no map for level " + level);
+                double avg = BotTravel.node(m).mobs().stream().mapToInt(id -> BotTravel.mob(id).level()).average().orElse(0);
+                long over = BotTravel.node(m).mobs().stream().filter(id -> BotTravel.mob(id).level() > level + 6).count();
+                assertTrue(avg <= level + 4 && over <= 0.1 * BotTravel.node(m).mobs().size(), "level " + level + " picked " + m + " mobs avg " + avg + " over " + over);
+            }
+        }
+    }
+
+    @Test
     void aLevelUpKeepsAMapThatIsStillTheBest() {
         BotTravel.Fighter f = fighter(20);
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS);
