@@ -175,6 +175,12 @@ Conventions. `ZS(x)` = ZtlSecure field. Player basic struct (arg2/arg3 of the ca
 - DIS only / unconfirmed, taken as 0 or neutral in `BotFight.magicLine`: item-derived terms A+0x62f / 0x633 / 0x657 / 0x677..0x683 (mob-type %, boss roll, per-element, crit rate and damage, boss 0x67f / 0x683), T+0x7c damage floor, mob flags 12c / 144 / 1d0 / f8 / 1e8, double damage, Evan 22140000 crit, the mob-code skills 9000..9002. Heal target gather 0x68f2da is DIS only; the ally heal amount is not in the client code read, likely server-side, unproven.
 - Code: `BotFight.magicLine`, `magicHitChance`, `roll`, records `Caster` / `MagicSkill` / `MagicMob`; pinned by 13 golden rows in `BotFightTest.magicLineEqualsTheClientFunction`.
 
+### D5. Summon damage (EMU, `BotSummon`)
+- `CSummoned::TryDoingAttackManual` 0x7c99cf: physical calc 0x7b6ae3 (call 0x7cace4), magic calc 0x7b6ee5 (call 0x7cac56); magic for skill ids 2121005, 2221005, 2311006, 2321003, 12001004, 12111004 (loader 0x7d2709). 400 + 400 random cases, 0 mismatches; 12 golden rows in `BotSummonTest`.
+- Physical: hit p = 100 min(999, acc) / (255 + 10 gap), miss iff U(0.7p, 1.3p) < avoid; damage ((scaled x f) x 2.5 + flat) x pct x 0.01, f = (r % 1e7) x 3.0000003e-8 + 0.7; flat STR / scaled DEX (Cygnus variants differ).
+- Magic: hit as D (U(0.5p, 1.2p)); damage ((0.058 mad)^2 + INT/2 + 3.3 U(mad f, mad)) x pct x 0.01, f = (mastery x 5 + 10) x 0.009, mad clamped 0..1999.
+- Element: immune 0, strong x0.5, weak x1.5 (cap 199999). Not modelled: mob flags +0x120 / +0x1e8, Bullseye 5220011, fixed-damage mob term. Packet bytes (cast 5th byte, summon id, dr words, crc) unconfirmed: no summons recorded.
+
 ### E. HP/MP natural regen (DIS, high)
 - Sender `SendStatChangeRequest` 0xa69c4d(hp:short, mp:short, flag:byte): op 0x59 (HEAL_OVER_TIME), tick, int mask 0x1400, short HP, short MP, byte. Caller `TryRecovery` 0xa4d05a (CWvsContext), called each frame; each call adds 30 ms to timers at CWvsContext+0x3540 (HP) / +0x354c (MP).
 - Gates (HP and MP): player must be hurt (maxHP > curHP / maxMP > curMP); SecondaryStat flags at +0x1d4 and +0xa54 (stun-type, via 0x4f9477/0x4f9496) must be 0; current action (CUserLocal+0x88 action id) must be a stand action {2, 3, 0x27, 0x66}, so standing still is REQUIRED; while on a chair, actions 9/0xa (or 0x24/0x25/0x6a/0x6b) are accepted and the chair's own recovery value (0x5e771e) replaces the skill formula.
