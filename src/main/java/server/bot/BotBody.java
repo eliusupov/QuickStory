@@ -62,6 +62,7 @@ final class BotBody {
         stepMs = Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
         carry += (int) stepMs;
         clock = now;
+        phys.step(0, keys); // a key press is an event in the client: one shorter than a 30 ms tick still counts
         while (carry >= BotPhysics.TICK_MS) {
             carry -= BotPhysics.TICK_MS;
             phys.step(BotPhysics.TICK_MS, keys);
