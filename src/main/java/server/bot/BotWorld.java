@@ -210,6 +210,7 @@ final class BotWorld {
     }
 
     private static void minute(long now, LocalDate today, List<Character> players, Map<Integer, Bot> bots) {
+        BotDeal.sweep(now);
         for (Res r : RES.values()) {
             Bot b = bots.get(r.charId);
             if (!r.on || b == null) {
@@ -349,6 +350,7 @@ final class BotWorld {
     private static void social(Bot b, Character c, Res r, List<Character> players, long now) {
         Set<Integer> near = new HashSet<>();
         String say = null;
+        Character offerTo = null;
         for (Character p : players) {
             if (p.getMap() != c.getMap() || Math.abs(p.getPosition().x - c.getPosition().x) > SCREEN_W
                     || Math.abs(p.getPosition().y - c.getPosition().y) > SCREEN_H) {
@@ -359,18 +361,23 @@ final class BotWorld {
                 continue;
             }
             BotSocial.Context ctx = new BotSocial.Context(true, !r.seen.contains(p.getId()),
-                    r.act == BotLife.Activity.TRAIN && b.solo.map() == c.getMapId(), c.getLevel() - p.getLevel(), false);
+                    r.act == BotLife.Activity.TRAIN && b.solo.map() == c.getMapId(), c.getLevel() - p.getLevel(),
+                    r.seen.contains(p.getId()) && BotDeal.offers(c, p));
             BotSocial.Intent i;
             synchronized (SOCIAL) {
                 i = SOCIAL.roll(c.getId(), p.getId(), now, ctx, Bot.rng());
             }
             if (i != null) {
                 say = BotSocial.text(i, Bot.rng());
+                offerTo = i == BotSocial.Intent.OFFER_TRADE ? p : null;
             }
         }
         r.seen = near;
         if (say != null) {
             c.getMap().broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            if (offerTo != null) {
+                BotDeal.offer(c, offerTo);
+            }
         }
     }
 
