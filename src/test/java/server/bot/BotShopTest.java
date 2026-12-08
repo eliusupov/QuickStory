@@ -96,4 +96,13 @@ class BotShopTest {
         assertTrue(shop.running());
         assertFalse(shop.start(bot, owner, 0, null, new Point(1, 2), false));
     }
+
+    @Test
+    void onlyATownVisitScrolls() {
+        assertTrue(BotShop.steps(true).contains(BotShop.Step.SCROLL));
+        assertFalse(BotShop.steps(false).contains(BotShop.Step.SCROLL));
+        assertTrue(BotWorld.gearVisit(BotLife.Activity.TOWN, 0) && BotWorld.gearVisit(BotLife.Activity.AFK, 0));
+        assertFalse(BotWorld.gearVisit(BotLife.Activity.TRAIN, 0));
+        assertFalse(BotWorld.gearVisit(BotLife.Activity.TOWN, 0.99));
+    }
 }

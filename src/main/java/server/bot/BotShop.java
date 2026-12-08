@@ -66,6 +66,8 @@ final class BotShop {
     private long weaponCheckAt;
     private Point spot;
     private volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
+    private volatile boolean visit; // chill time in town: the next tick starts a gear visit (trade, wear, scroll), potions or not
+    private boolean scrolls; // this run is a gear visit: only then does he scroll, never between kills
     private Shop shop;
     private int hpDrunk;
     private int mpDrunk;
@@ -109,7 +111,14 @@ final class BotShop {
             phase = 0;
             acts.clear();
         }
-        if (phase == 0) {
+        if (phase == 0 && visit && bot.getMap().isTown()) {
+            visit = false;
+            scrolls = start(bot, leader, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), false);
+            if (!scrolls) {
+                return null;
+            }
+        } else if (phase == 0) {
+            scrolls = false;
             boolean ask = asked;
             asked = false;
             Shop gear = null;
@@ -136,15 +145,17 @@ final class BotShop {
             return null;
         } else if (phase == 2 && now >= nextAt) {
             acts.clear();
-            acts.add(() -> trade(bot));
-            acts.add(() -> wear(bot, -1));
-            acts.add(() -> scroll(bot, -1));
+            for (Step st : steps(scrolls)) {
+                acts.add(st == Step.TRADE ? () -> trade(bot) : st == Step.WEAR ? () -> wear(bot, -1) : () -> scroll(bot, -1));
+            }
             phase = 3;
             nextAt = now;
         } else if (phase == 3 && now >= nextAt) {
             Runnable act = acts.poll();
             if (act == null) {
-                say(bot, leader, "Back with potions.");
+                if (!scrolls) {
+                    say(bot, leader, "Back with potions.");
+                }
                 phase = 0;
                 return null;
             }
@@ -195,6 +206,17 @@ final class BotShop {
     boolean restock(Character bot) {
         asked = phase == 0 && worth(bot);
         return asked || phase != 0;
+    }
+
+    /** Chill time in town: a gear visit once he stands in a town; off when the activity ends. */
+    void gearVisit(boolean on) {
+        visit = on;
+    }
+
+    enum Step {TRADE, WEAR, SCROLL}
+
+    static List<Step> steps(boolean gearVisit) {
+        return gearVisit ? List.of(Step.TRADE, Step.WEAR, Step.SCROLL) : List.of(Step.TRADE, Step.WEAR);
     }
 
     /** Holding less than one full stack of either potion kind (a stack of 0: he does not use that kind). */

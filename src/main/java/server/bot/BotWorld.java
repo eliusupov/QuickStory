@@ -493,6 +493,9 @@ final class BotWorld {
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
                 r.townMap = room > 0 ? room : fm ? MapId.FM_ENTRANCE : pickTown(c);
                 b.solo.off = true;
+                if (gearVisit(a, Bot.rng().nextDouble())) {
+                    b.shopper.gearVisit(true);
+                }
                 if (c.getMapId() != r.townMap) {
                     b.travel.to(r.townMap);
                 }
@@ -501,8 +504,16 @@ final class BotWorld {
         }
     }
 
+    static final double GEAR_CHANCE = 0.4; // behaviour: a town or AFK activity starts with a gear visit (trade, wear, scroll) this often
+
+    /** A town activity may open with a gear visit; training never does. */
+    static boolean gearVisit(BotLife.Activity a, double roll) {
+        return (a == BotLife.Activity.TOWN || a == BotLife.Activity.AFK || a == BotLife.Activity.FMSHOP) && roll < GEAR_CHANCE;
+    }
+
     /** Leaves the town activity (stands up when sitting) and gives him back to BotSolo. */
     private static void end(Bot b, Res r, Character c) {
+        b.shopper.gearVisit(false);
         if (c.getChair() >= 0) {
             CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
         }
