@@ -36,7 +36,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Magic attacks for wand / staff holders: the spell with the best expected damage per second (BotFight.magicLine, v84 client MDamage), sent through
+ * Magic attacks for wand / staff holders: the spell with the best expected damage per second (BotFightMagic.magicLine, v84 client MDamage), sent through
  * the real MAGIC_ATTACK handler. The wand swing is BotMelee's and only comes up when no spell is payable. Keydown spells (Big Bang 2121001 / 2221001 / 2321001,
  * Evan Ice / Fire Breath 22121000 / 22151001) are left to BotKeydown.
  */
@@ -70,14 +70,14 @@ final class BotMagic implements BotAttack {
         List<BotFight.Cand> cands = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         if (BotGate.can(BotGate.Action.SKILL, chr::hasDisease)) {
-            BotFight.Caster caster = caster(chr, wid);
+            BotFightMagic.Caster caster = caster(chr, wid);
             for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
                 StatEffect e = spell(chr, style, sk, skipped::add);
                 if (e == null) {
                     continue;
                 }
                 int id = sk.getId();
-                BotFight.MagicSkill data = data(chr, sk);
+                BotFightMagic.MagicSkill data = data(chr, sk);
                 BotTiming.Move mv = BotTiming.move(id, wid, chr.getLevel(), speed, false, 0);
                 int lines = Math.max(1, e.getAttackCount());
                 boolean boxed = e.getLt() != null;
@@ -100,14 +100,14 @@ final class BotMagic implements BotAttack {
     }
 
     /** Expected damage on the mobs (hit chance x mean line x lines, capped by each mob's HP), its time, and its MP in mesos. */
-    static BotFight.Cand cand(BotFight.Caster c, BotFight.MagicSkill s, List<Monster> mobs, int lines, int mp, double mesoPerMp, int totalMs) {
+    static BotFight.Cand cand(BotFightMagic.Caster c, BotFightMagic.MagicSkill s, List<Monster> mobs, int lines, int mp, double mesoPerMp, int totalMs) {
         double dmg = 0;
         double noise = 0;
         for (Monster m : mobs) {
-            BotFight.MagicMob mm = magicMob(m);
-            double p = BotFight.magicHitChance(c.intl(), c.luk(), Math.max(0, mm.level() - c.level()), mm.eva());
-            double lo = BotFight.magicLine(c, s, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, BotFight.ROLL - 1});
-            double hi = BotFight.magicLine(c, s, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL - 1, 0, BotFight.ROLL - 1});
+            BotFightMagic.MagicMob mm = magicMob(m);
+            double p = BotFightMagic.magicHitChance(c.intl(), c.luk(), Math.max(0, mm.level() - c.level()), mm.eva());
+            double lo = BotFightMagic.magicLine(c, s, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, BotFight.ROLL - 1});
+            double hi = BotFightMagic.magicLine(c, s, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL - 1, 0, BotFight.ROLL - 1});
             dmg += Math.min(p * (lo + hi) / 2 * lines, m.getHp());
             noise += hi + lo > 0 ? (hi - lo) / (hi + lo) / Math.sqrt(3) / mobs.size() : 0;
         }
@@ -158,11 +158,11 @@ final class BotMagic implements BotAttack {
     }
 
     /** Caster side of MDamage. UNCONFIRMED: the MAD buff percent is taken as 0 (the flat Meditation MAD is in getTotalMagic). */
-    static BotFight.Caster caster(Character c, int weaponId) {
+    static BotFightMagic.Caster caster(Character c, int weaponId) {
         Integer se = c.getBuffedValue(BuffStat.SHARP_EYES);
         int amp = ampSkill(c.getJob());
         int lv = amp == 0 ? 0 : c.getSkillLevel(amp);
-        return new BotFight.Caster(c.getLevel(), c.getTotalInt(), c.getTotalLuk(), c.getTotalMagic(), 0, lv > 0 ? SkillFactory.getSkill(amp).getEffect(lv).getY() : 100,
+        return new BotFightMagic.Caster(c.getLevel(), c.getTotalInt(), c.getTotalLuk(), c.getTotalMagic(), 0, lv > 0 ? SkillFactory.getSkill(amp).getEffect(lv).getY() : 100,
                 se == null ? 0 : se, rma(weaponId));
     }
 
@@ -180,11 +180,11 @@ final class BotMagic implements BotAttack {
     }
 
     /** Skill.wz level data for MDamage: `mad`, mastery (Evan reads Magic Mastery 22170001), Heal's `hp`, and the spell's element as the client's index. */
-    static BotFight.MagicSkill data(Character chr, Skill sk) {
+    static BotFightMagic.MagicSkill data(Character chr, Skill sk) {
         int id = sk.getId();
         int src = id / 1_000_000 == 22 ? EVAN_MAGIC_MASTERY : id;
         StatEffect e = sk.getEffect(chr.getSkillLevel(sk));
-        return new BotFight.MagicSkill(id, e.getMatk(), mastery(src, src == id ? chr.getSkillLevel(sk) : chr.getSkillLevel(src)), id == Cleric.HEAL ? e.getHp() : 0, 0, element(sk.getElement()), 0);
+        return new BotFightMagic.MagicSkill(id, e.getMatk(), mastery(src, src == id ? chr.getSkillLevel(sk) : chr.getSkillLevel(src)), id == Cleric.HEAL ? e.getHp() : 0, 0, element(sk.getElement()), 0);
     }
 
     private static int mastery(int id, int lv) {
@@ -209,14 +209,14 @@ final class BotMagic implements BotAttack {
     }
 
     /** The mob as MDamage reads it: its 8 element states by client index (0 normal, 1 immune, 2 strong, 3 weak), magic defense, avoid. */
-    static BotFight.MagicMob magicMob(Monster m) {
+    static BotFightMagic.MagicMob magicMob(Monster m) {
         Element[] byIndex = {Element.NEUTRAL, Element.ICE, Element.FIRE, Element.LIGHTING, Element.POISON, Element.HOLY, Element.DARKNESS};
         int[] elem = new int[8];
         for (int i = 0; i < byIndex.length; i++) {
             ElementalEffectiveness ee = m.getElementalEffectiveness(byIndex[i]);
             elem[i] = ee == ElementalEffectiveness.NEUTRAL ? 0 : ee.ordinal();
         }
-        return new BotFight.MagicMob(m.getLevel(), m.getStats().getMDDamage(), BotFight.mob(m.getId())[0], elem);
+        return new BotFightMagic.MagicMob(m.getLevel(), m.getStats().getMDDamage(), BotFight.mob(m.getId())[0], elem);
     }
 
     /** One cast through the real MAGIC_ATTACK handler: per mob and line the client's MDamage (a miss is 0); Darkness as in BotMelee. A wand swing goes to BotMelee. */
@@ -247,15 +247,15 @@ final class BotMagic implements BotAttack {
 
     /** One line of one mob through the client's MDamage; `charge` is the key-down hold of a keydown spell. */
     static BotKeydown.Line roll(Character bot, int wid, Swing sw, Random rng) {
-        BotFight.Caster caster = caster(bot, wid);
-        BotFight.MagicSkill data = data(bot, SkillFactory.getSkill(sw.skill()));
+        BotFightMagic.Caster caster = caster(bot, wid);
+        BotFightMagic.MagicSkill data = data(bot, SkillFactory.getSkill(sw.skill()));
         boolean dark = bot.hasDisease(Disease.DARKNESS);
         return (mob, line, charge) -> {
             if (dark && rng.nextDouble() >= Bot.lineChance(true, 1)) {
                 return 0;
             }
             // rolls in the client's draw order: immunity (unused), hit, stat, magic defense, crit; Darkness has settled the hit
-            return BotFight.magicLine(caster, data, magicMob(mob), 1, charge, new int[]{rng.nextInt(BotFight.ROLL), dark ? BotFight.ROLL - 1 : rng.nextInt(BotFight.ROLL),
+            return BotFightMagic.magicLine(caster, data, magicMob(mob), 1, charge, new int[]{rng.nextInt(BotFight.ROLL), dark ? BotFight.ROLL - 1 : rng.nextInt(BotFight.ROLL),
                     rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL), rng.nextInt(BotFight.ROLL)});
         };
     }

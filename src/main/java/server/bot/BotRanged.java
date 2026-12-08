@@ -249,7 +249,7 @@ final class BotRanged implements BotAttack {
         return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
     }
 
-    /** One shot through the real ranged handler: per line the real physical formula (BotFight.physLine) with the stack's attack, Darkness as in melee. Nothing is sent without a projectile. */
+    /** One shot through the real ranged handler: per line the real physical formula (BotFightPhys.physLine) with the stack's attack, Darkness as in melee. Nothing is sent without a projectile. */
     @Override
     public void send(Bot b, Swing sw) {
         Character bot = b.bot;
@@ -304,20 +304,20 @@ final class BotRanged implements BotAttack {
     /** One line of one mob: the real physical formula with the stack's attack; Darkness lets only part of the lines land, as in melee. */
     static BotKeydown.Line roll(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag) {
         StatEffect fx = sw.fx();
-        int watk = BotFight.rangedWatk(bot.getTotalWatk() - BotAmmo.pad(BotAmmo.counted(wid, bag)), BotAmmo.pad(used), 0);
-        BotFight.Striker st = new BotFight.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
+        int watk = BotFightPhys.rangedWatk(bot.getTotalWatk() - BotAmmo.pad(BotAmmo.counted(wid, bag)), BotAmmo.pad(used), 0);
+        BotFightPhys.Striker st = new BotFightPhys.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
                 watk, att.step(), att.acc(), wid, used == null ? 0 : used.itemId());
-        BotFight.Move move = new BotFight.Move(sw.skill(), mv.code(), true, fx == null ? 100 : fx.getDamage(), 0, 0, 0); // element 0: mob resist not mapped to the client's index
-        int critSkill = BotFight.weaponCritSkill(BotFight.weaponType(wid), true);
+        BotFightPhys.Move move = new BotFightPhys.Move(sw.skill(), mv.code(), true, fx == null ? 100 : fx.getDamage(), 0, 0, 0); // element 0: mob resist not mapped to the client's index
+        int critSkill = BotFightPhys.weaponCritSkill(BotFight.weaponType(wid), true);
         int critLv = critSkill == 0 ? 0 : bot.getSkillLevel(critSkill);
-        BotFight.Crit crit = new BotFight.Crit(critLv, levelInt(critSkill, critLv, "prop"), levelInt(critSkill, critLv, "damage"),
+        BotFightPhys.Crit crit = new BotFightPhys.Crit(critLv, levelInt(critSkill, critLv, "prop"), levelInt(critSkill, critLv, "damage"),
                 bot.getBuffedValue(BuffStat.SHARP_EYES) == null ? 0 : bot.getBuffedValue(BuffStat.SHARP_EYES), false, 0, 0);
         boolean dark = bot.hasDisease(Disease.DARKNESS);
         return (mob, line, charge) -> {
             double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
-            BotFight.PhysMob pm = new BotFight.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
+            BotFightPhys.PhysMob pm = new BotFightPhys.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
             boolean lands = !dark || Bot.rng().nextDouble() < Bot.lineChance(true, chance);
-            return lands ? BotFight.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
+            return lands ? BotFightPhys.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
         };
     }
 

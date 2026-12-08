@@ -82,7 +82,7 @@ final class BotKeydown {
     private BotKeydown() {
     }
 
-    /** One line of `mob`: damage 0 = miss. Magic families pass `charge` to BotFight.magicLine; physical charge scaling is applied here. */
+    /** One line of `mob`: damage 0 = miss. Magic families pass `charge` to BotFightMagic.magicLine; physical charge scaling is applied here. */
     interface Line {
         int roll(Monster mob, int line, int charge);
     }

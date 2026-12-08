@@ -202,12 +202,12 @@ final class BotGear {
         for (Mob m : me.mobs()) {
             int gap = m.level() - me.level();
             if (a == null) {
-                var c = new BotFight.Caster(me.level(), t.intl(), t.luk(), t.matk(), 0, 100, 0, BotMagic.rma(me.weaponId()));
-                var sk = new BotFight.MagicSkill(0, 100, me.step(), 0, 0, 0, 0);
-                var mm = new BotFight.MagicMob(m.level(), m.mdd(), m.avoid(), new int[8]);
-                double lo = BotFight.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, 0});
-                double hi = BotFight.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL - 1, 0, 0});
-                sum += BotFight.magicHitChance(t.intl(), t.luk(), Math.max(0, gap), m.avoid()) * (lo + hi) / 2;
+                var c = new BotFightMagic.Caster(me.level(), t.intl(), t.luk(), t.matk(), 0, 100, 0, BotMagic.rma(me.weaponId()));
+                var sk = new BotFightMagic.MagicSkill(0, 100, me.step(), 0, 0, 0, 0);
+                var mm = new BotFightMagic.MagicMob(m.level(), m.mdd(), m.avoid(), new int[8]);
+                double lo = BotFightMagic.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, 0});
+                double hi = BotFightMagic.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL - 1, 0, 0});
+                sum += BotFightMagic.magicHitChance(t.intl(), t.luk(), Math.max(0, gap), m.avoid()) * (lo + hi) / 2;
             } else {
                 double lo = BotFight.damage(a, mult, gap, m.pdd(), 0, 0, BotFight.ROLL - 1);
                 double hi = BotFight.damage(a, mult, gap, m.pdd(), 0, BotFight.ROLL - 1, 0);

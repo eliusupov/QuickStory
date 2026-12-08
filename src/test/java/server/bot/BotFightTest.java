@@ -142,31 +142,31 @@ class BotFightTest {
     @Test
     void magicLineEqualsTheClientFunction() {
         // rows from the emulated client MDamage 0x7b5da8 with the same rolls
-        assertEquals(361, BotFight.magicLine(new BotFight.Caster(144, 340, 43, 255, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 44, 4, 0, 0, 0, 0), new BotFight.MagicMob(85, 209, 8, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{7589669, 9391422, 7812311, 7580488, 8520162}), "generic");
-        assertEquals(76, BotFight.magicLine(new BotFight.Caster(97, 472, 98, 258, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 14, 4, 0, 0, 0, 0), new BotFight.MagicMob(129, 169, 16, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{3098086, 8588401, 7981982, 3123476, 1579129}), "level gap");
-        assertEquals(1, BotFight.magicLine(new BotFight.Caster(50, 50, 20, 30, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 11, 1, 0, 0, 0, 0), new BotFight.MagicMob(50, 900, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{2378927, 1521199, 9037777, 702635, 9989766}), "min clamp");
-        assertEquals(0, BotFight.magicLine(new BotFight.Caster(70, 200, 60, 220, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 30, 5, 0, 0, 0, 0), new BotFight.MagicMob(95, 40, 15, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{2642312, 251670, 8864766, 1059731, 999101}), "miss");
-        assertEquals(1, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 1, 0, 0, 0, 0, 0}), 1, 0, new int[]{4059130, 504702, 7783528, 5474294, 7390885}), "immune");
-        assertEquals(202, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 2, 0, 0, 0, 0, 0}), 1, 0, new int[]{8709457, 3919923, 4935044, 8384802, 77070}), "strong");
-        assertEquals(869, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 3, 0, 0, 0, 0, 0}), 1, 0, new int[]{4666799, 6824614, 9248737, 1395922, 4261324}), "weak");
-        assertEquals(432, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 140, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 40, 4, 0, 0, 0, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{8604776, 4849285, 499154, 1178154, 9447959}), "amplification");
-        assertEquals(607, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 125, 100, 100, 100}), new BotFight.MagicSkill(2201004, 40, 4, 0, 0, 1, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{1808635, 4880540, 6484621, 1121162, 283375}), "wand ice 125");
-        assertEquals(593, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 3980, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 40, 4, 0, 0, 0, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{9499960, 3330111, 4526083, 5652123, 1462037}), "sharp eyes crit");
-        assertEquals(150, BotFight.magicLine(new BotFight.Caster(120, 300, 66, 347, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2301002, 0, 0, 100, 0, 0, 0), new BotFight.MagicMob(107, 59, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 5, 0, new int[]{254166, 6879512, 1979571, 2258154, 4133703}), "heal 5 targets");
-        assertEquals(777, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 170, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2001005, 0, 0, 0, 777, 0, 0), new BotFight.MagicMob(100, 100, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{1004844, 7800396, 8167539, 2980944, 9383415}), "fixed damage");
-        assertEquals(540, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2111006, 60, 4, 0, 0, 0, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 3, 0, 2, 0, 0, 0}), 1, 0, new int[]{8537345, 3199153, 2197263, 7033520, 6438286}), "composition");
-        assertEquals(361, BotFight.magicLine(new BotFight.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFight.MagicSkill(2121001, 60, 4, 0, 0, 2, 0), new BotFight.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 800, new int[]{7059107, 3571293, 7900, 4526408, 9944537}), "charge");
-        assertEquals(0.88187, BotFight.magicHitChance(200, 60, 25, 15), 1e-4);
-        assertEquals(1, BotFight.magicHitChance(200, 60, 0, 0));
-        assertEquals(0, BotFight.magicHitChance(10, 10, 0, 999));
+        assertEquals(361, BotFightMagic.magicLine(new BotFightMagic.Caster(144, 340, 43, 255, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 44, 4, 0, 0, 0, 0), new BotFightMagic.MagicMob(85, 209, 8, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{7589669, 9391422, 7812311, 7580488, 8520162}), "generic");
+        assertEquals(76, BotFightMagic.magicLine(new BotFightMagic.Caster(97, 472, 98, 258, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 14, 4, 0, 0, 0, 0), new BotFightMagic.MagicMob(129, 169, 16, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{3098086, 8588401, 7981982, 3123476, 1579129}), "level gap");
+        assertEquals(1, BotFightMagic.magicLine(new BotFightMagic.Caster(50, 50, 20, 30, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 11, 1, 0, 0, 0, 0), new BotFightMagic.MagicMob(50, 900, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{2378927, 1521199, 9037777, 702635, 9989766}), "min clamp");
+        assertEquals(0, BotFightMagic.magicLine(new BotFightMagic.Caster(70, 200, 60, 220, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 30, 5, 0, 0, 0, 0), new BotFightMagic.MagicMob(95, 40, 15, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{2642312, 251670, 8864766, 1059731, 999101}), "miss");
+        assertEquals(1, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 1, 0, 0, 0, 0, 0}), 1, 0, new int[]{4059130, 504702, 7783528, 5474294, 7390885}), "immune");
+        assertEquals(202, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 2, 0, 0, 0, 0, 0}), 1, 0, new int[]{8709457, 3919923, 4935044, 8384802, 77070}), "strong");
+        assertEquals(869, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2101004, 40, 4, 0, 0, 2, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 3, 0, 0, 0, 0, 0}), 1, 0, new int[]{4666799, 6824614, 9248737, 1395922, 4261324}), "weak");
+        assertEquals(432, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 140, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 40, 4, 0, 0, 0, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{8604776, 4849285, 499154, 1178154, 9447959}), "amplification");
+        assertEquals(607, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 125, 100, 100, 100}), new BotFightMagic.MagicSkill(2201004, 40, 4, 0, 0, 1, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{1808635, 4880540, 6484621, 1121162, 283375}), "wand ice 125");
+        assertEquals(593, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 3980, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 40, 4, 0, 0, 0, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{9499960, 3330111, 4526083, 5652123, 1462037}), "sharp eyes crit");
+        assertEquals(150, BotFightMagic.magicLine(new BotFightMagic.Caster(120, 300, 66, 347, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2301002, 0, 0, 100, 0, 0, 0), new BotFightMagic.MagicMob(107, 59, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 5, 0, new int[]{254166, 6879512, 1979571, 2258154, 4133703}), "heal 5 targets");
+        assertEquals(777, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 170, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2001005, 0, 0, 0, 777, 0, 0), new BotFightMagic.MagicMob(100, 100, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 0, new int[]{1004844, 7800396, 8167539, 2980944, 9383415}), "fixed damage");
+        assertEquals(540, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2111006, 60, 4, 0, 0, 0, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 3, 0, 2, 0, 0, 0}), 1, 0, new int[]{8537345, 3199153, 2197263, 7033520, 6438286}), "composition");
+        assertEquals(361, BotFightMagic.magicLine(new BotFightMagic.Caster(100, 300, 80, 320, 0, 100, 0, new int[]{100, 100, 100, 100, 100}), new BotFightMagic.MagicSkill(2121001, 60, 4, 0, 0, 2, 0), new BotFightMagic.MagicMob(100, 50, 0, new int[]{0, 0, 0, 0, 0, 0, 0, 0}), 1, 800, new int[]{7059107, 3571293, 7900, 4526408, 9944537}), "charge");
+        assertEquals(0.88187, BotFightMagic.magicHitChance(200, 60, 25, 15), 1e-4);
+        assertEquals(1, BotFightMagic.magicHitChance(200, 60, 0, 0));
+        assertEquals(0, BotFightMagic.magicHitChance(10, 10, 0, 999));
     }
 
-    private static BotFight.Striker striker(int weaponId, int job, int step, int bullet, int watk) {
-        return new BotFight.Striker(job, 100, 300, 200, 100, 150, watk, step, 999, weaponId, bullet);
+    private static BotFightPhys.Striker striker(int weaponId, int job, int step, int bullet, int watk) {
+        return new BotFightPhys.Striker(job, 100, 300, 200, 100, 150, watk, step, 999, weaponId, bullet);
     }
 
-    private static BotFight.PhysMob mob(int level, int pdd, int... elem) {
-        return new BotFight.PhysMob(level, pdd, 0, java.util.Arrays.copyOf(elem, 8));
+    private static BotFightPhys.PhysMob mob(int level, int pdd, int... elem) {
+        return new BotFightPhys.PhysMob(level, pdd, 0, java.util.Arrays.copyOf(elem, 8));
     }
 
     private static int[] ring(int rs, int rp, int rc) {
@@ -174,18 +174,18 @@ class BotFightTest {
     }
 
     /** Lines of one attack with the client's roll ring of 7 values cycling over the draws. */
-    private static BotFight.Hit[] hits(BotFight.Striker s, BotFight.Move m, BotFight.PhysMob mob, BotFight.Charge c, BotFight.Crit k, int lines, int[] ring) {
+    private static BotFightPhys.Hit[] hits(BotFightPhys.Striker s, BotFightPhys.Move m, BotFightPhys.PhysMob mob, BotFightPhys.Charge c, BotFightPhys.Crit k, int lines, int[] ring) {
         int[] at = {0};
-        BotFight.Hit[] out = new BotFight.Hit[lines];
+        BotFightPhys.Hit[] out = new BotFightPhys.Hit[lines];
         for (int l = 0; l < lines; l++) {
-            out[l] = BotFight.physLine(s, m, mob, c, k, l, () -> ring[at[0]++ % ring.length]);
+            out[l] = BotFightPhys.physLine(s, m, mob, c, k, l, () -> ring[at[0]++ % ring.length]);
         }
         return out;
     }
 
     private static void checkRows(int[][] rows) {
         for (int[] r : rows) {
-            var move = new BotFight.Move(r[8], r[2], r[2] == 0x16, r[9], 100, 0, 0);
+            var move = new BotFightPhys.Move(r[8], r[2], r[2] == 0x16, r[9], 100, 0, 0);
             var h = hits(striker(r[0], r[1], r[3], r[10], 100), move, mob(r[7], r[6]), null, null, 1, ring(r[4], r[5], 0));
             assertEquals(r[11], h[0].damage(), java.util.Arrays.toString(r));
         }
@@ -239,9 +239,9 @@ class BotFightTest {
                 {1492000, 520, 22, 0, 5000000, 0, 0, 1, 5211004, 200, 2331000, 1384},
                 {1452000, 310, 22, 3, 5000000, 5000000, 300, 1, 3001004, 100, 0, 551},
         });
-        var barrage = hits(striker(1482000, 512, 0, 0, 100), new BotFight.Move(5121007, 5, false, 100, 100, 0, 0), mob(1, 0), null, null, 6, ring(5000000, 0, 0));
-        assertArrayEquals(new int[]{984, 329, 329, 329, 659, 1318}, java.util.Arrays.stream(barrage).mapToInt(BotFight.Hit::damage).toArray(), "Barrage: lines 5 and 6 doubled and x4");
-        var snipe = new BotFight.Move(3221007, 0x16, true, 100, 100, 0, 0);
+        var barrage = hits(striker(1482000, 512, 0, 0, 100), new BotFightPhys.Move(5121007, 5, false, 100, 100, 0, 0), mob(1, 0), null, null, 6, ring(5000000, 0, 0));
+        assertArrayEquals(new int[]{984, 329, 329, 329, 659, 1318}, java.util.Arrays.stream(barrage).mapToInt(BotFightPhys.Hit::damage).toArray(), "Barrage: lines 5 and 6 doubled and x4");
+        var snipe = new BotFightPhys.Move(3221007, 0x16, true, 100, 100, 0, 0);
         for (int[] r : new int[][]{{0, 199999}, {5000000, 194998}, {9999999, 189999}}) {
             assertEquals(r[1], hits(striker(1462000, 322, 0, 0, 100), snipe, mob(1, 0), null, null, 1, new int[]{0, r[0], 0, 0, 0, 0, 0})[0].damage(), "Snipe " + r[0]);
         }
@@ -251,11 +251,11 @@ class BotFightTest {
     @Test
     void rangedAttackIsTheClientsWatkGetter() {
         for (int[] r : new int[][]{{100, 0, 0, 670}, {100, 7, 0, 717}, {105, 7, 0, 751}, {100, 24, 0, 831}, {100, 24, 10, 912}, {110, 10, 20, 965}, {1990, 30, 0, 13405}, {0, 5, 0, 33}, {250, 0, 15, 1924}}) {
-            int w = BotFight.rangedWatk(r[0], r[1], r[2]);
-            assertEquals(r[3], hits(striker(1452000, 310, 0, 0, w), new BotFight.Move(0, 0x16, true, 0, 100, 0, 0), mob(1, 0), null, null, 1, ring(5000000, 0, 0))[0].damage(), java.util.Arrays.toString(r));
+            int w = BotFightPhys.rangedWatk(r[0], r[1], r[2]);
+            assertEquals(r[3], hits(striker(1452000, 310, 0, 0, w), new BotFightPhys.Move(0, 0x16, true, 0, 100, 0, 0), mob(1, 0), null, null, 1, ring(5000000, 0, 0))[0].damage(), java.util.Arrays.toString(r));
         }
-        assertEquals(1999, BotFight.rangedWatk(1990, 30, 0));
-        assertEquals(0, BotFight.rangedWatk(-5, 0, 10));
+        assertEquals(1999, BotFightPhys.rangedWatk(1990, 30, 0));
+        assertEquals(0, BotFightPhys.rangedWatk(-5, 0, 10));
     }
 
     /** Rows {weaponId, job, ranged, weapon crit skill rate, its damage %, Sharp Eyes word, rCrit, damage, crit}: stat roll 5000000, no skill. */
@@ -272,13 +272,13 @@ class BotFightTest {
                 {1482000, 510, 0, 30, 140, 0, 3000000, 984, 0},
                 {1302000, 110, 0, 0, 0, 3880, 1000000, 1195, 1},
         }) {
-            var crit = new BotFight.Crit(r[3] > 0 ? 10 : 0, r[3], r[4], r[5], false, 0, 0);
-            var h = hits(striker(r[0], r[1], 0, 0, 100), new BotFight.Move(0, r[2] == 1 ? 0x16 : 5, r[2] == 1, 0, 100, 0, 0), mob(1, 0), null, crit, 1, new int[]{0, 0, 5000000, 0, r[6], 0, 0})[0];
+            var crit = new BotFightPhys.Crit(r[3] > 0 ? 10 : 0, r[3], r[4], r[5], false, 0, 0);
+            var h = hits(striker(r[0], r[1], 0, 0, 100), new BotFightPhys.Move(0, r[2] == 1 ? 0x16 : 5, r[2] == 1, 0, 100, 0, 0), mob(1, 0), null, crit, 1, new int[]{0, 0, 5000000, 0, r[6], 0, 0})[0];
             assertEquals(r[7], h.damage(), java.util.Arrays.toString(r));
             assertEquals(r[8] == 1, h.crit(), java.util.Arrays.toString(r));
         }
-        assertEquals(3000001, BotFight.weaponCritSkill(45, true));
-        assertEquals(0, BotFight.weaponCritSkill(30, false));
+        assertEquals(3000001, BotFightPhys.weaponCritSkill(45, true));
+        assertEquals(0, BotFightPhys.weaponCritSkill(30, false));
     }
 
     /** Skill rows {client element index, mob state, skill %, damage}: bow skill 3001004; charge rows {charge skill, mob state, charge damage %, z, damage}: sword. */
@@ -295,7 +295,7 @@ class BotFightTest {
         }) {
             int[] elem = new int[8];
             elem[r[0]] = r[1];
-            var h = hits(striker(1452000, 310, 0, 0, 100), new BotFight.Move(3001004, 0x16, true, r[2], 100, r[0], 0), mob(1, 0, elem), null, null, 1, ring(5000000, 0, 0));
+            var h = hits(striker(1452000, 310, 0, 0, 100), new BotFightPhys.Move(3001004, 0x16, true, r[2], 100, r[0], 0), mob(1, 0, elem), null, null, 1, ring(5000000, 0, 0));
             assertEquals(r[3], h[0].damage(), java.util.Arrays.toString(r));
         }
         for (int[] r : new int[][]{
@@ -308,13 +308,13 @@ class BotFightTest {
                 {1211007, 2, 190, 75, 1014},
         }) {
             int[] elem = new int[8];
-            elem[BotFight.chargeElement(r[0])] = r[1];
-            var h = hits(striker(1302000, 110, 0, 0, 100), new BotFight.Move(0, 0, false, 0, 100, 0, 0), mob(1, 0, elem), new BotFight.Charge(r[0], r[2], r[3]), null, 1, ring(5000000, 0, 0));
+            elem[BotFightPhys.chargeElement(r[0])] = r[1];
+            var h = hits(striker(1302000, 110, 0, 0, 100), new BotFightPhys.Move(0, 0, false, 0, 100, 0, 0), mob(1, 0, elem), new BotFightPhys.Charge(r[0], r[2], r[3]), null, 1, ring(5000000, 0, 0));
             assertEquals(r[4], h[0].damage(), java.util.Arrays.toString(r));
         }
         int[] elem = new int[8];
         elem[2] = 2;
-        assertEquals(469, hits(striker(1452000, 310, 0, 0, 100), new BotFight.Move(3111003, 0x16, true, 100, 100, 2, 60), mob(1, 0, elem), null, null, 1, ring(5000000, 0, 0))[0].damage(), "Inferno x");
+        assertEquals(469, hits(striker(1452000, 310, 0, 0, 100), new BotFightPhys.Move(3111003, 0x16, true, 100, 100, 2, 60), mob(1, 0, elem), null, null, 1, ring(5000000, 0, 0))[0].damage(), "Inferno x");
     }
 
     @Test

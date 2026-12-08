@@ -154,8 +154,8 @@ class BotTrainingSpreadTest {
         BotFight.Attacker wand = new BotFight.Attacker(4, 4, 4.4, 26, 0, 20, 30, 1382004, 0, 0, 0);
         BotHit.Body body = new BotHit.Body(30, 220, 4, 4, 133, 34);
         BotTravel.Fighter melee = new BotTravel.Fighter(wand, 774, 82, 61, 75, body);
-        BotTravel.Fighter mage = new BotTravel.Fighter(wand, 774, 82, 61, 75, body, 100, new BotFight.Caster(30, 133, 34, 168, 0, 100, 0, new int[]{100, 100, 100, 100, 100}),
-                new BotFight.MagicSkill(2001005, 80, 10, 0, 0, 0, 0));
+        BotTravel.Fighter mage = new BotTravel.Fighter(wand, 774, 82, 61, 75, body, 100, new BotFightMagic.Caster(30, 133, 34, 168, 0, 100, 0, new int[]{100, 100, 100, 100, 100}),
+                new BotFightMagic.MagicSkill(2001005, 80, 10, 0, 0, 0, 0));
         int before = eligible(30, melee);
         int after = eligible(30, mage);
         System.out.println("MAGE30 maps " + before + " -> " + after);

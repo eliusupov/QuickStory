@@ -67,7 +67,7 @@ final class BotTravel {
      * The numbers of him a training-map choice needs: how he swings, how much he takes (worn defence, his stats for the damage formula) and his max HP.
      * `pct` is his best attack skill's damage percent over all its lines (100 = the basic attack); a caster has `caster` and his best bolt `spell` instead.
      */
-    record Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body, int pct, BotFight.Caster caster, BotFight.MagicSkill spell) {
+    record Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body, int pct, BotFightMagic.Caster caster, BotFightMagic.MagicSkill spell) {
         Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body) {
             this(att, maxHp, wdef, mdef, standardPdd, body, 100, null, null);
         }
@@ -91,7 +91,7 @@ final class BotTravel {
             boolean magic = BotAttack.family(c.getJob().getId(), wid) == BotMagic.INSTANCE;
             int wt = BotFight.weaponType(wid);
             int pct = 100;
-            BotFight.MagicSkill spell = null;
+            BotFightMagic.MagicSkill spell = null;
             for (Skill sk : magic ? List.<Skill>of() : c.getSkills().keySet()) {
                 int id = sk.getId();
                 StatEffect e = c.getSkillLevel(sk) > 0 && !BotRanged.SKIP.contains(id) && (BotFight.melee(id) || BotRanged.ranged(id, wt)) ? sk.getEffect(c.getSkillLevel(sk)) : null;
@@ -102,8 +102,8 @@ final class BotTravel {
             for (Skill sk : magic ? c.getSkills().keySet() : List.<Skill>of()) {
                 StatEffect e = c.getSkillLevel(sk) > 0 && BotMagic.attackShape(sk.getId()) ? sk.getEffect(c.getSkillLevel(sk)) : null;
                 if (e != null && e.getMatk() > 0 && e.getStatups().isEmpty() && (spell == null || e.getMatk() * BotRanged.lines(e) > spell.damage())) {
-                    BotFight.MagicSkill d = BotMagic.data(c, sk);
-                    spell = new BotFight.MagicSkill(d.id(), d.damage() * BotRanged.lines(e), d.mastery(), 0, 0, d.element(), 0);
+                    BotFightMagic.MagicSkill d = BotMagic.data(c, sk);
+                    spell = new BotFightMagic.MagicSkill(d.id(), d.damage() * BotRanged.lines(e), d.mastery(), 0, 0, d.element(), 0);
                 }
             }
             return new Fighter(a, c.getCurrentMaxHp(), wdef, mdef, BotHit.standardPdd(c.getJob().getId(), c.getLevel()),
@@ -416,9 +416,9 @@ final class BotTravel {
         int gap = m.level() - a.level();
         double dmg;
         if (f.caster() != null) { // the mob's magic defence is taken as its PDD
-            BotFight.Caster c = f.caster();
-            int hit = BotFight.magicLine(c, f.spell(), new BotFight.MagicMob(m.level(), m.pdd(), m.eva(), new int[8]), 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL / 2, BotFight.ROLL / 2, BotFight.ROLL - 1});
-            dmg = BotFight.magicHitChance(c.intl(), c.luk(), Math.max(0, gap), m.eva()) * hit;
+            BotFightMagic.Caster c = f.caster();
+            int hit = BotFightMagic.magicLine(c, f.spell(), new BotFightMagic.MagicMob(m.level(), m.pdd(), m.eva(), new int[8]), 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL / 2, BotFight.ROLL / 2, BotFight.ROLL - 1});
+            dmg = BotFightMagic.magicHitChance(c.intl(), c.luk(), Math.max(0, gap), m.eva()) * hit;
         } else {
             dmg = BotFight.hitChance(a.acc(), m.eva(), gap) * BotFight.damage(a, a.mult(), gap, m.pdd(), f.pct(), BotFight.ROLL / 2, BotFight.ROLL / 2);
         }
