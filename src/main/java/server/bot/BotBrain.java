@@ -42,7 +42,7 @@ public final class BotBrain {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     static final String URL = "http://localhost:1234/v1/chat/completions";
     static final String MODEL = "qwen3-8b";
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "give_item", "restock", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "free", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -163,6 +163,16 @@ public final class BotBrain {
                 }
             }
             case "leave" -> self.leave(speaker);
+            case "free" -> {
+                synchronized (Bot.class) { // released: back to his own life (training, town, shopping)
+                    self.stay = false;
+                    self.farmSpot = null;
+                    self.circuit.follow = false;
+                    if (speaker != null && self.leader == speaker) {
+                        self.leader = null;
+                    }
+                }
+            }
             case "give_item" -> say = give(bot, a);
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
@@ -330,10 +340,11 @@ public final class BotBrain {
                 + "go (arg = up|down|left|right|top|bottom: walk to the nearest platform that way, or the highest / lowest one, then carry on farming the map), "
                 + "go_platform (arg = P number from Platforms, walk there then carry on farming the map), go_to_map (arg = map name or number the owner said), "
                 + "leave (told to go away / leave / get lost / not here: you leave this map and anyone's party and play on your own), "
+                + "free (released: you're free / free to go / you can go now / do your thing / go play / that's all / dismissed: you stop following or waiting and go back to your own plans), "
                 + "give_item (arg = item name or id, qty), restock (owner asks anything about your potions or being stocked / ready for something big: answer from FACTS, and go buy if restock needed is yes), remember (arg = lesson to save), say (just chat).\n"
                 + "Rules: farm / farm the map / farm everywhere / clear the map / roam / use all the map / use all platforms / hunt around / keep farming = farm_map (NOT go_to_map, NOT farm_here); "
                 + "farm here / camp here / stay on this platform / stay here and fight / this spot = farm_here (stay is only for standing still, never for fighting on a platform); "
-                + "come / come here / come to my map / come back / come over / back to me / help me / lets go / follow me = follow. hold on / hold up / wait / stai (typo of stay) = stay. Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
+                + "come / come here / come to my map / come back / come over / back to me / help me / lets go / follow me = follow. hold on / hold up / wait / stai (typo of stay) = stay. you're free / free to go / you can go / do your own thing / go play / dismissed = free (not leave, not say). Any question about your potions or being stocked/ready is restock, not say; stay ONLY when told to stand still / wait / stop; chit-chat (brb, afk, ty, gg, thanks, questions) is say. "
                 + "go_to_map when the owner names a map (arg = the name or number exactly as the owner said it; the game looks the id up, never guess an id). "
                 + "give_item only when asked to hand over an item you have. Things with no action are say, never a fake action: "
                 + "looting (you pick up drops yourself while fighting), "
