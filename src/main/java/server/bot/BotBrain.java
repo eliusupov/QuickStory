@@ -163,9 +163,11 @@ public final class BotBrain {
                 Files.writeString(f, "- " + a.arg().replace('\n', ' ') + "\n", StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                 String all = Files.readString(f, StandardCharsets.UTF_8);
-                if (all.length() > NOTES_MAX_CHARS) {
-                    Files.writeString(f, ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
-                            all).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n", StandardCharsets.UTF_8);
+                if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it skips the summary and is put back
+                    String plan = all.lines().filter(l -> l.startsWith("plan:")).map(l -> l + "\n").findFirst().orElse("");
+                    String rest = all.lines().filter(l -> !l.startsWith("plan:")).collect(java.util.stream.Collectors.joining("\n"));
+                    Files.writeString(f, plan + ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
+                            rest).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n", StandardCharsets.UTF_8);
                 }
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
@@ -265,7 +267,7 @@ public final class BotBrain {
         }
     }
 
-    private static Path notes(Character bot) {
+    static Path notes(Character bot) {
         return Path.of("bots", bot.getName() + ".md");
     }
 

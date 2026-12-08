@@ -2,6 +2,9 @@ package server.bot;
 
 import client.Character;
 import client.Client;
+import client.inventory.Equip;
+import client.inventory.InventoryType;
+import client.inventory.Item;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
 import net.packet.ByteBufOutPacket;
@@ -34,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,7 +57,26 @@ final class BotTravel {
     record Node(List<Link> links, Set<Integer> npcs, List<Integer> mobs, boolean gotoOk) {
     }
 
-    record Mob(int level, boolean boss) {
+    /** A mob's Mob.wz numbers: what it gives (exp) and takes (hp, pdd, eva) and how hard it hits (pad / mad). */
+    record Mob(int level, int hp, int exp, int pad, int mad, int pdd, int eva) {
+    }
+
+    /** The numbers of him a training-map choice needs: how he swings, how much he takes (worn defence, his stats for the damage formula) and his max HP. */
+    record Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body) {
+        static Fighter of(Character c) {
+            int wdef = 0;
+            int mdef = 0;
+            for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+                if (it instanceof Equip e) {
+                    wdef += e.getWdef();
+                    mdef += e.getMdef();
+                }
+            }
+            Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+            BotFight.Attacker a = BotFight.attacker(c, w == null ? 0 : w.getItemId(), 0, 0, 0);
+            return new Fighter(a, c.getCurrentMaxHp(), wdef, mdef, BotHit.standardPdd(c.getJob().getId(), c.getLevel()),
+                    new BotHit.Body(c.getLevel(), c.getJob().getId(), c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk()));
+        }
     }
 
     /** scripts/npc/22000.js: Shanks at Southperry, level 7+, 150 mesos, one way to Lith Harbor. */
@@ -65,8 +89,8 @@ final class BotTravel {
     // Behaviour constants, not game formulas:
     static final int WALK_LEGS = 3; // a target this many portal legs away or fewer is walked to even when @goto is shorter
     static final int MAX_MAPS = 300; // a route search or training-map search visits at most this many maps
-    static final int WINDOW = 5; // he trains on mobs up to this many levels below his own, never above
-    static final int DANGER = 5; // a map with a boss or a mob more than this many levels above him is never picked
+    static final int KILL_HITS = 6; // a mob suits him when he kills it in at most this many swings
+    static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
     private static final int REACH_X = 40, REACH_Y = 100, MAX_TRIES = 5;
     private static final int EVENT_MAPS = 900000000; // instance / event maps: never walked into
     private static final Pattern WARP = Pattern.compile("functionenter\\(pi\\)\\{(?:pi\\.playPortalSound\\(\\);)?pi\\.warp\\((\\d+)(?:,[^)]*)?\\);returntrue;\\}");
@@ -264,16 +288,14 @@ final class BotTravel {
     }
 
     /**
-     * The map he should train on: among maps he can walk to (and the boat's when he can pay), the one with the highest sum of
-     * mob levels over its respawning spawn points whose mob is within [level - WINDOW, level] (more and stronger mobs = more
-     * EXP); a map with a boss or a mob more than DANGER levels above him is out; ties go to fewer hops. -1 when none has mobs
-     * for him (towns are never picked).
+     * The map he should train on: among maps he can walk to (and the boat's when he can pay) and not in `skip`, the one with the highest
+     * `score`; ties go to fewer hops. -1 when none has mobs for him (towns are never picked). Slow on a cold cache: not for the tick thread.
      */
-    static int trainingMap(int from, int level, long mesos) {
+    static int trainingMap(int from, Fighter f, boolean boat, IntPredicate skip) {
         int best = -1;
-        int bestScore = 0;
-        for (int m : reach(from, boat(level, mesos), true).keySet()) {
-            int s = score(node(m), level);
+        double bestScore = 0;
+        for (int m : reach(from, boat, true).keySet()) {
+            double s = skip.test(m) ? 0 : score(node(m), f, BotTravel::mob);
             if (s > bestScore) {
                 best = m;
                 bestScore = s;
@@ -282,25 +304,34 @@ final class BotTravel {
         return best;
     }
 
-    int trainingMap(Character bot) {
-        return trainingMap(bot.getMapId(), bot.getLevel(), bot.getMeso());
-    }
-
-    static int score(Node n, int level) {
-        int sum = 0;
+    /** Sum over the map's respawning spawn points of EXP per swing to kill (more EXP in less time) for the mobs he kills in KILL_HITS swings; 0 when he would not survive SURVIVE_HITS hits of any mob there. */
+    static double score(Node n, Fighter f, IntFunction<Mob> mobs) {
+        double sum = 0;
         for (int id : n.mobs()) {
-            Mob m = mob(id);
-            if (m == null) {
-                continue;
-            }
-            if (m.boss() || m.level() > level + DANGER) {
+            Mob m = mobs.apply(id);
+            if (!survives(f, m)) {
                 return 0;
             }
-            if (m.level() >= level - WINDOW && m.level() <= level) {
-                sum += m.level();
+            int swings = swings(f, m);
+            if (swings <= KILL_HITS) {
+                sum += (double) m.exp() / swings;
             }
         }
         return sum;
+    }
+
+    static boolean survives(Fighter f, Mob m) {
+        int hit = Math.max(BotPotion.reduced(m.pad(), f.wdef(), f.standardPdd(), m.level(), f.body(), false),
+                BotPotion.reduced(m.mad(), f.mdef(), f.standardPdd(), m.level(), f.body(), true));
+        return (long) hit * SURVIVE_HITS < f.maxHp();
+    }
+
+    /** Swings to kill the mob at his expected damage per swing (hit chance x a mid roll); MAX_VALUE when he cannot hurt it. */
+    static int swings(Fighter f, Mob m) {
+        BotFight.Attacker a = f.att();
+        int gap = m.level() - a.level();
+        double dmg = BotFight.hitChance(a.acc(), m.eva(), gap) * BotFight.damage(a, a.mult(), gap, m.pdd(), 100, BotFight.ROLL / 2, BotFight.ROLL / 2);
+        return dmg > 0 ? (int) Math.min(Integer.MAX_VALUE, Math.ceil(m.hp() / dmg)) : Integer.MAX_VALUE;
     }
 
     static Node node(int mapId) {
@@ -364,7 +395,9 @@ final class BotTravel {
         return MOBS.computeIfAbsent(id, i -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(i + ".img", '0', 11));
             Data info = d == null ? null : d.getChildByPath("info");
-            return info == null ? new Mob(Integer.MAX_VALUE, false) : new Mob(DataTool.getIntConvert("level", info, 0), DataTool.getIntConvert("boss", info, 0) == 1);
+            return info == null ? new Mob(Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 1999, 1999, 0, 0) // unknown mob: treated as unsurvivable
+                    : new Mob(DataTool.getIntConvert("level", info, 0), DataTool.getIntConvert("maxHP", info, 1), DataTool.getIntConvert("exp", info, 0),
+                    DataTool.getIntConvert("PADamage", info, 0), DataTool.getIntConvert("MADamage", info, 0), DataTool.getIntConvert("PDDamage", info, 0), DataTool.getIntConvert("eva", info, 0));
         });
     }
 }

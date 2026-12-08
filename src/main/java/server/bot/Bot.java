@@ -131,6 +131,7 @@ public final class Bot {
     private java.util.concurrent.CompletableFuture<Void> warm;
     int partyPlat = -1; // the platform he fights on while in a party
     private long rotateAt;
+    final BotSolo solo = new BotSolo(this);
     private volatile long ownerHitAt;
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
@@ -679,6 +680,9 @@ public final class Bot {
             }
             return;
         }
+        if (solo.tick(now)) {
+            return;
+        }
         if (followMap(lead, now)) {
             return;
         }
@@ -687,8 +691,7 @@ public final class Bot {
             return;
         }
         if (shyHere && lead == null && !travel.active() && now - arrivedAt >= SHY_IDLE_MS && shy(map, lead)) {
-            avoidMap(map, 0, now); // solo among strangers: he moves on
-            travel.to(map.getReturnMapId());
+            avoidMap(map, 0, now); // solo among strangers: BotSolo picks another map
         }
         if (travel.active() && warmed(map)) {
             Point to = travel.next(bot);
@@ -899,7 +902,6 @@ public final class Bot {
             }
             farmSpot = null;
             stay = false;
-            travel.to(map.getReturnMapId());
         }
     }
 
