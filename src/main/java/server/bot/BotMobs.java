@@ -91,9 +91,40 @@ public final class BotMobs {
         }
     }
 
+    /** A real (non-bot) living player on the map, or null. */
+    public static Character realPlayer(server.maps.MapleMap map) {
+        if (map == null) {
+            return null;
+        }
+        for (Character c : map.getAllPlayers()) {
+            if (!(c.getClient() instanceof BotClient) && c.isLoggedinWorld() && c.isAlive()) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static final Map<server.maps.MapleMap, long[]> watched = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** realPlayer != null, rechecked every 500 ms per map. */
+    private static boolean watched(server.maps.MapleMap map, long now) {
+        long[] w = watched.computeIfAbsent(map, k -> new long[]{Long.MIN_VALUE, 0});
+        if (now - w[0] >= 500) {
+            w[0] = now;
+            w[1] = realPlayer(map) != null ? 1 : 0;
+        }
+        return w[1] == 1;
+    }
+
     static void tick(Character bot, long now) {
         Set<Monster> mine = byBot.get(bot);
-        if (mine == null) {
+        if (mine == null || mine.isEmpty()) {
+            return;
+        }
+        if (watched(bot.getMap(), now)) { // a real player came: his client moves these mobs from now on
+            for (Monster m : mine) {
+                m.aggroRedirectController();
+            }
             return;
         }
         for (Monster m : mine) {

@@ -117,6 +117,8 @@ public final class Bot {
     private volatile boolean quit;
     final BotStats stats = new BotStats();
     private long navFail;
+    private int hitByOid;
+    private long hitAt;
     private int lastLevel, lastJob, lastHitBy, via; // via: how he reached the map he is on (BotEvents.Via)
     private long levelAt;
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
@@ -1238,8 +1240,8 @@ public final class Bot {
     private boolean farmable(Monster m) {
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
                 && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
-                && (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS)
-                && !claimed(m) && !m.damagedByOtherThan(this::ours);
+                && (m.getObjectId() == hitByOid && BotClock.now() - hitAt < 5000 // a mob hitting him he fights back, whoever's it is
+                    || (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
     }
 
     /** Him, his leader and his party: whose damage on a mob does not make it someone else's. */
@@ -1530,6 +1532,8 @@ public final class Bot {
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
         HURT.handlePacket(in(p), bot.getClient());
         lastHitBy = by.getId();
+        hitByOid = by.getObjectId();
+        hitAt = BotClock.now();
         if (!miss) {
             stats.taken += damage;
             if (damage * 10L >= bot.getCurrentMaxHp() * 3L) {
@@ -1835,7 +1839,7 @@ public final class Bot {
 
     /** Stands still, turning toward `toward` with a direction key when he faces the other way. */
     private void idle(MapleMap map, Point pos, Point toward) {
-        if (body != null && toward.x != pos.x && body.phys.facingRight() == toward.x < pos.x) {
+        if (body != null && body.phys.onGround() && toward.x != pos.x && body.phys.facingRight() == toward.x < pos.x) {
             keys |= toward.x < pos.x ? BotPhysics.LEFT : BotPhysics.RIGHT;
         }
     }

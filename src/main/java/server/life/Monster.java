@@ -2011,6 +2011,13 @@ public class Monster extends AbstractLoadedLife {
      */
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
         if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
+            Character real = server.bot.BotMobs.realPlayer(getMap());
+            if (real != null) { // a real player's client moves the mob, as without bots
+                if (getController() == null) {
+                    aggroSwitchController(real, false);
+                }
+                return;
+            }
             // a bot has no client: while it leads the aggro the server plays the controller (BotMobs)
             if (botDriven || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
                 return;

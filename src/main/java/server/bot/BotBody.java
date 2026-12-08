@@ -292,7 +292,12 @@ final class BotBody {
         }
         if (!phys.onGround()) {
             boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
-            return (grab ? UP : 0) | (Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0);
+            int steer = Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0;
+            double vx = phys.hspeedPxPerSec();
+            if (steer == LEFT && vx > 0 || steer == RIGHT && vx < 0) { // the opposite key turns him in mid-air: a player just lets go
+                steer = 0;
+            }
+            return (grab ? UP : 0) | steer;
         }
         int d = e.x() - x;
         boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;
