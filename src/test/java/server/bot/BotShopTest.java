@@ -1,9 +1,9 @@
 package server.bot;
 
 import org.junit.jupiter.api.Test;
-import server.bot.BotShop.Kind;
-import server.bot.BotShop.Option;
-import server.bot.BotShop.Use;
+import server.bot.BotShopData.Kind;
+import server.bot.BotShopData.Option;
+import server.bot.BotShopData.Use;
 
 import client.Character;
 import org.mockito.Mockito;
@@ -49,8 +49,8 @@ class BotShopTest {
     void picksBestRestorePerMeso() {
         Option small = new Option(0, 1, 50, 50);
         Option big = new Option(1, 2, 300, 600);
-        assertEquals(big, BotShop.best(List.of(small, big)));
-        assertEquals(null, BotShop.best(List.of(new Option(0, 1, 0, 50), new Option(1, 2, 10, 0))));
+        assertEquals(big, BotShopData.best(List.of(small, big)));
+        assertEquals(null, BotShopData.best(List.of(new Option(0, 1, 0, 50), new Option(1, 2, 10, 0))));
     }
 
     @Test
@@ -58,25 +58,25 @@ class BotShopTest {
         // restore already capped at max 500: the 1000-restore potion counts 500, so the cheaper 400-restore one wins
         Option cheap = new Option(0, 1, 100, 400);
         Option huge = new Option(1, 2, 400, 500);
-        assertEquals(cheap, BotShop.best(List.of(cheap, huge)));
+        assertEquals(cheap, BotShopData.best(List.of(cheap, huge)));
     }
 
     @Test
     void splitsMoneyByWhatHeDrank() {
-        assertEquals(0.75, BotShop.hpShare(30, 10, true, true, 0.5), 1e-9);
-        assertEquals(0.5, BotShop.hpShare(0, 0, true, true, 0.5), 1e-9);
-        assertEquals(0.3, BotShop.hpShare(0, 0, true, true, BotShop.hpShare(200)), 1e-9);
-        assertEquals(0.7, BotShop.hpShare(112), 1e-9);
-        assertEquals(1, BotShop.hpShare(0, 10, true, false, 0.5), 1e-9);
-        assertEquals(0, BotShop.hpShare(10, 0, false, true, 0.5), 1e-9);
+        assertEquals(0.75, BotShopData.hpShare(30, 10, true, true, 0.5), 1e-9);
+        assertEquals(0.5, BotShopData.hpShare(0, 0, true, true, 0.5), 1e-9);
+        assertEquals(0.3, BotShopData.hpShare(0, 0, true, true, BotShopData.hpShare(200)), 1e-9);
+        assertEquals(0.7, BotShopData.hpShare(112), 1e-9);
+        assertEquals(1, BotShopData.hpShare(0, 10, true, false, 0.5), 1e-9);
+        assertEquals(0, BotShopData.hpShare(10, 0, false, true, 0.5), 1e-9);
     }
 
     @Test
     void quantityIsLimitedByMesosAndSlots() {
         Option o = new Option(0, 1, 50, 100);
-        assertEquals(20, BotShop.quantity(o, 1000, 200));
-        assertEquals(200, BotShop.quantity(o, 100_000, 200));
-        assertEquals(0, BotShop.quantity(o, 49, 200));
+        assertEquals(20, BotShopData.quantity(o, 1000, 200));
+        assertEquals(200, BotShopData.quantity(o, 100_000, 200));
+        assertEquals(0, BotShopData.quantity(o, 49, 200));
     }
 
     @Test

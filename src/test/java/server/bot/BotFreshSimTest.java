@@ -37,16 +37,16 @@ class BotFreshSimTest {
     /** The potion shop sits in a building behind the Market, two portals from the town: only that NPC has a shop here. */
     @Test
     void freshBotBuysPotionsThenFights() throws Exception {
-        BotShop.SHOPS.clear();
+        BotShopData.SHOPS.clear();
         try (BotSim s = fresh(100000000)) {
             ShopFactory sf = ShopFactory.getInstance();
             Shop shop = sf.getShopForNPC(1);
             Mockito.when(sf.getShopForNPC(Mockito.anyInt())).thenReturn(null);
             Mockito.when(sf.getShopForNPC(1011100)).thenReturn(shop);
-            assertTrue(BotShop.npcs(s.map).stream().anyMatch(n -> n.getId() == 1011100), "the pharmacist is found behind the Market");
-            assertTrue(s.run(180_000, () -> BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP) > 0), "he buys HP potions in town");
+            assertTrue(BotShopData.npcs(s.map).stream().anyMatch(n -> n.getId() == 1011100), "the pharmacist is found behind the Market");
+            assertTrue(s.run(180_000, () -> BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP) > 0), "he buys HP potions in town");
             assertTrue(s.bot.getMeso() < 50_000);
-            BotShop.SHOPS.clear();
+            BotShopData.SHOPS.clear();
         }
         try (BotSim s = fresh(100020000)) {
             s.live(7);
@@ -120,7 +120,7 @@ class BotFreshSimTest {
     /** Twenty fresh residents over four towns: each buys potions, picks a training map and sets off, within three sim minutes. */
     @Test
     void freshResidentsOfFourTownsShopThenHeadOut() throws Exception {
-        BotShop.SHOPS.clear();
+        BotShopData.SHOPS.clear();
         int[] towns = {100000000, 103000000, 101000000, 102000000};
         try (BotSim s = fresh(100000000)) {
             ShopFactory sf = ShopFactory.getInstance();
@@ -148,14 +148,14 @@ class BotFreshSimTest {
             while (System.currentTimeMillis() < deadline && (shopped < 0 || bots.stream().anyMatch(b -> b.solo.map() < 0))) {
                 s.run(1000, () -> false);
                 Thread.sleep(30); // the training map is chosen on a real thread
-                if (shopped < 0 && bots.stream().allMatch(b -> BotShop.count(BotShop.uses(b.bot), BotShop.Kind.HP) > 0)) {
+                if (shopped < 0 && bots.stream().allMatch(b -> BotShopData.count(BotShopData.uses(b.bot), BotShopData.Kind.HP) > 0)) {
                     shopped = BotClock.now() - t0;
                 }
             }
             assertTrue(shopped >= 0 && shopped <= 180_000, "all shopped after " + shopped + " ms");
             for (Bot b : bots) {
                 String who = b.bot.getName() + " in " + b.bot.getMapId() + " mode " + b.mode();
-                assertTrue(BotShop.count(BotShop.uses(b.bot), BotShop.Kind.HP) > 0, "no potions: " + who);
+                assertTrue(BotShopData.count(BotShopData.uses(b.bot), BotShopData.Kind.HP) > 0, "no potions: " + who);
                 assertTrue(b.solo.map() >= 0, "no training map: " + who);
                 assertTrue(b.travel.active() || b.bot.getMapId() != towns[bots.indexOf(b) % towns.length], "did not set off: " + who);
             }

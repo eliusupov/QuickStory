@@ -22,8 +22,8 @@ final class BotStats {
 
     /** HP potions left in the high half, MP potions in the low half. */
     static int pots(Character c) {
-        var uses = BotShop.uses(c);
-        return Math.min(0x7fff, BotShop.count(uses, BotShop.Kind.HP)) << 16 | Math.min(0xffff, BotShop.count(uses, BotShop.Kind.MP));
+        var uses = BotShopData.uses(c);
+        return Math.min(0x7fff, BotShopData.count(uses, BotShopData.Kind.HP)) << 16 | Math.min(0xffff, BotShopData.count(uses, BotShopData.Kind.MP));
     }
 
     void skill(int skillId, int mp, int hits) {

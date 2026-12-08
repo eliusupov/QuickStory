@@ -58,7 +58,7 @@ final class BotMagic implements BotAttack {
     public Swing pick(Bot b, MapleMap map, Point pos, Boolean left) {
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
-        return pick(b.bot, b.style, pos, BotFight.weapon(wid), wid, b.attackSpeed(w), BotShop.mesoPerPoint(b.bot, BotShop.Kind.MP),
+        return pick(b.bot, b.style, pos, BotFight.weapon(wid), wid, b.attackSpeed(w), BotShopData.mesoPerPoint(b.bot, BotShopData.Kind.MP),
                 (box, cap) -> b.inBox(map, box, pos, cap), b.style.humanChance(), new Random(b.planSeed), left, why -> b.note("skill-skip", why),
                 () -> BotMelee.INSTANCE.pick(b, map, pos, left));
     }

@@ -238,16 +238,16 @@ public final class BotSeed {
         long cost = 0;
         for (boolean hp : new boolean[]{true, false}) {
             int max = hp ? chr.getCurrentMaxHp() : chr.getCurrentMaxMp();
-            List<BotShop.Option> options = new ArrayList<>();
+            List<BotShopData.Option> options = new ArrayList<>();
             for (Map.Entry<Integer, Integer> e : sold.entrySet()) {
-                StatEffect fx = e.getKey() / 10000 == 200 ? BotShop.effect(e.getKey()) : null;
+                StatEffect fx = e.getKey() / 10000 == 200 ? BotShopData.effect(e.getKey()) : null;
                 if (fx == null || (fx.getHp() > 0 || fx.getHpRate() > 0) != hp || (fx.getMp() > 0 || fx.getMpRate() > 0) == hp) {
                     continue;
                 }
                 long restore = hp ? Math.max(fx.getHp(), (long) (fx.getHpRate() * max / 100)) : Math.max(fx.getMp(), (long) (fx.getMpRate() * max / 100));
-                options.add(new BotShop.Option(0, e.getKey(), e.getValue(), Math.min(restore, max)));
+                options.add(new BotShopData.Option(0, e.getKey(), e.getValue(), Math.min(restore, max)));
             }
-            BotShop.Option best = BotShop.best(options);
+            BotShopData.Option best = BotShopData.best(options);
             if (best != null) {
                 short stack = ItemInformationProvider.getInstance().getSlotMax(chr.getClient(), best.itemId());
                 InventoryManipulator.addById(chr.getClient(), best.itemId(), stack);

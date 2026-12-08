@@ -46,7 +46,7 @@ class BotSeedTest {
             assertNotNull(weapon, "a weapon is worn");
             int type = weapon.getItemId() / 10000;
             assertTrue(java.util.Arrays.stream(BotBuild.GEAR.get(job.getId() / 10).weapons()).anyMatch(t -> t == type), "weapon type " + type + " is not his branch's");
-            assertTrue(BotProbe.hpPotions(s.bot) > 0 && BotShop.count(BotShop.uses(s.bot), BotShop.Kind.MP) > 0, "both potion kinds");
+            assertTrue(BotProbe.hpPotions(s.bot) > 0 && BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.MP) > 0, "both potion kinds");
             assertTrue(s.bot.getMeso() > 0);
             System.out.println("[seed] " + job + " L" + level + " weapon " + weapon.getItemId() + " hp " + s.bot.getCurrentMaxHp() + " mp " + s.bot.getCurrentMaxMp()
                     + " AP left " + s.bot.getRemainingAp() + " SP left " + s.bot.getRemainingSp() + " mesos " + s.bot.getMeso()

@@ -106,7 +106,7 @@ class BotFamilySimTest {
                 }
             }
             Mockito.when(ShopFactory.getInstance().getShopForNPC(npc.getId())).thenReturn(stars);
-            assertSame(stars, BotShop.ammoShop(s.bot), "the town's star seller, not a potion shop");
+            assertSame(stars, BotShopData.ammoShop(s.bot), "the town's star seller, not a potion shop");
         }
     }
 

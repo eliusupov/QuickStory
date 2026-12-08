@@ -48,14 +48,14 @@ class BotEvalRestock {
             }
             BotProbe p = BotEval.lastProbe = new BotProbe(s);
             double[] began = {-1};
-            int hp0 = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP);
+            int hp0 = BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP);
             boolean[] bought = {false};
             s.run(BotEval.RESTOCK_DONE_S_MAX * 1000L, () -> {
                 p.tick();
                 if (began[0] < 0 && s.self.shopper.running()) {
                     began[0] = p.seconds();
                 }
-                bought[0] = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP) > hp0;
+                bought[0] = BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP) > hp0;
                 return bought[0];
             });
             List<String> fails = new ArrayList<>();
@@ -66,10 +66,10 @@ class BotEvalRestock {
                 fails.add("potion run " + (began[0] < 0 ? "never started" : "started after " + began[0] + "s"));
             }
             if (!bought[0]) {
-                fails.add("not restocked within " + BotEval.RESTOCK_DONE_S_MAX + "s (HP potions " + hp0 + " -> " + BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP) + ")");
+                fails.add("not restocked within " + BotEval.RESTOCK_DONE_S_MAX + "s (HP potions " + hp0 + " -> " + BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP) + ")");
             }
             BotEval.record(c.toString(), fails, String.format("run started %.1fs, HP potions %d -> %d in %.1fs, plats %s", began[0], hp0,
-                    BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP), p.seconds(), p.platforms));
+                    BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP), p.seconds(), p.platforms));
         }
     }
 }

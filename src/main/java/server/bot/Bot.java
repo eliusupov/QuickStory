@@ -947,12 +947,12 @@ public final class Bot {
     /** Low on HP with no HP potion, or retreating from a map that beats him: he stays out of fights until regen lifts him over the line (RETREAT_HP when retreating). */
     boolean resting() {
         int max = bot.getCurrentMaxHp();
-        if (retreat && (bot.getHp() >= max * RETREAT_HP || BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) > 0 // potions: he drinks and goes on
+        if (retreat && (bot.getHp() >= max * RETREAT_HP || BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP) > 0 // potions: he drinks and goes on
                 || tired(BotClock.now()) && bot.getMap().getAllMonsters().isEmpty())) { // safe in town: he heals and shops from there
             retreat = false;
         }
         boolean low = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), max, 0);
-        boolean r = retreat && bot.getHp() < max * RETREAT_HP || low && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0;
+        boolean r = retreat && bot.getHp() < max * RETREAT_HP || low && BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP) == 0;
         restSince = r ? (restSince == 0 ? BotClock.now() : restSince) : 0;
         return r;
     }
@@ -1805,7 +1805,7 @@ public final class Bot {
         short limit = inv.getSlotLimit();
         for (short s = 1; s <= limit; s++) {
             Item it = inv.getItem(s);
-            StatEffect e = it == null ? null : BotShop.effect(it.getItemId());
+            StatEffect e = it == null ? null : BotShopData.effect(it.getItemId());
             if (e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0)) {
                 have.add(BotPotion.cand(s, e, maxHp, maxMp));
             }

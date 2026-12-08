@@ -111,8 +111,8 @@ class BotDaySimTest {
             s.bot.setPosition(BotEval.stand(s, home, home.cx()));
             s.self.leader = null;
             pin(s.self, map, s.bot.getLevel());
-            for (BotShop.Use u : BotShop.uses(s.bot)) { // few potions left: the shop run happens in the first minutes
-                if (u.kind() == BotShop.Kind.HP || u.kind() == BotShop.Kind.MP) {
+            for (BotShopData.Use u : BotShopData.uses(s.bot)) { // few potions left: the shop run happens in the first minutes
+                if (u.kind() == BotShopData.Kind.HP || u.kind() == BotShopData.Kind.MP) {
                     s.bot.getInventory(InventoryType.USE).getItem(u.slot()).setQuantity((short) 10);
                 }
             }
@@ -198,7 +198,7 @@ class BotDaySimTest {
                 }
             }
             out.append("\nseen: ").append(seen).append("\nmodes: ").append(modes).append("\nmaps: ").append(maps).append('\n');
-            out.append(String.format("mp potions %d, hp potions %d->%d (min %d), ammo %d->%d (min %d), free slots equip %d use %d etc %d setup %d, hp %d/%d mp %d/%d alive %s\n", BotShop.count(BotShop.uses(b), BotShop.Kind.MP), hp0, BotProbe.hpPotions(b), minHp[0], ammo0, ammo(b), minAmmo[0],
+            out.append(String.format("mp potions %d, hp potions %d->%d (min %d), ammo %d->%d (min %d), free slots equip %d use %d etc %d setup %d, hp %d/%d mp %d/%d alive %s\n", BotShopData.count(BotShopData.uses(b), BotShopData.Kind.MP), hp0, BotProbe.hpPotions(b), minHp[0], ammo0, ammo(b), minAmmo[0],
                     b.getInventory(InventoryType.EQUIP).getNumFreeSlot(), b.getInventory(InventoryType.USE).getNumFreeSlot(), b.getInventory(InventoryType.ETC).getNumFreeSlot(), b.getInventory(InventoryType.SETUP).getNumFreeSlot(),
                     b.getHp(), b.getCurrentMaxHp(), b.getMp(), b.getCurrentMaxMp(), b.isAlive()));
             out.append("autoban points ").append(autoban(b)).append(", banned ").append(b.isBanned()).append(", longest no-swing ").append(longestNoSwing[0] / 1000).append("s, idle stretches ").append(idles[0]).append('\n');

@@ -81,7 +81,7 @@ final class BotRanged implements BotAttack {
         Character bot = b.bot;
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
-        BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShop.mesoPerPoint(bot, BotShop.Kind.MP), BotShop.mesoPerPoint(bot, BotShop.Kind.HP));
+        BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShopData.mesoPerPoint(bot, BotShopData.Kind.MP), BotShopData.mesoPerPoint(bot, BotShopData.Kind.HP));
         return swing(bot, b.style, pos, Spacing.of(bot.getJob().getId()), wid, a, BotAmmo.bag(bot), (box, cap) -> b.inBox(map, box, pos, cap),
                 b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
     }

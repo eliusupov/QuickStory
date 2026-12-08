@@ -58,7 +58,7 @@ class BotShopVisitSimTest {
             better.setWatk((short) (worn.getWatk() + 20));
             s.bot.getInventory(InventoryType.EQUIP).addItem(better);
             s.bot.gainMeso(200_000, false);
-            int hpBefore = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP);
+            int hpBefore = BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP);
 
             BotShop shopper = s.self.shopper;
             assertTrue(shopper.start(s.bot, s.owner, BotClock.now(), shop, new Point(0, 0), false));
@@ -70,7 +70,7 @@ class BotShopVisitSimTest {
 
             assertFalse(shopper.running());
             assertEquals(0, s.bot.getInventory(InventoryType.ETC).countById(4000000), "junk sold");
-            assertTrue(BotShop.count(BotShop.uses(s.bot), BotShop.Kind.HP) > hpBefore, "potions bought");
+            assertTrue(BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP) > hpBefore, "potions bought");
             assertEquals(worn.getWatk() + 20, ((Equip) s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11)).getWatk(), "upgrade worn");
         }
     }

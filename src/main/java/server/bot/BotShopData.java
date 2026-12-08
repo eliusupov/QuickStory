@@ -1,0 +1,245 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import constants.inventory.ItemConstants;
+import server.ItemInformationProvider;
+import server.Shop;
+import server.ShopFactory;
+import server.ShopItem;
+import server.StatEffect;
+import server.life.NPC;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
+import server.maps.Portal;
+import server.maps.MapleMap;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+
+/** Pure shop lookups: potion kinds, best-value options, shop and NPC discovery, budget shares. */
+final class BotShopData {
+    enum Kind {HP, MP, MIXED, SCROLL, OTHER}
+
+    record Use(short slot, int qty, Kind kind) {
+    }
+    /** A shop potion: its slot in the shop, price, and what it restores (capped at his max). */
+    record Option(int index, int itemId, int price, long restore) {
+    }
+
+    static int count(List<Use> uses, Kind kind) {
+        return uses.stream().filter(u -> u.kind() == kind).mapToInt(Use::qty).sum();
+    }
+    private static final int[] AMMO_TOWNS = {100000000, 103000000, 120000000, 101000000, 102000000, 104000000, 200000000, 211000000, 220000000};
+
+    /** The first shop selling ammo his weapon takes: his own town's, else the Victoria / Ossyria towns' (arrows Henesys, stars Kerning, bullets Nautilus). */
+    static Shop ammoShop(Character bot) {
+        int wid = weaponId(bot);
+        List<MapleMap> towns = new ArrayList<>(List.of(bot.getMap().getReturnMap()));
+        for (int id : AMMO_TOWNS) {
+            towns.add(bot.getMap().getChannelServer().getMapFactory().getMap(id));
+        }
+        for (MapleMap town : towns) {
+            for (NPC npc : npcs(town)) {
+                Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
+                if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0 && BotAmmo.fits(wid, i.getItemId(), bot.getLevel()))) {
+                    return s;
+                }
+            }
+        }
+        return null;
+    }
+    static Shop potionShop(MapleMap town) {
+        for (NPC npc : npcs(town)) {
+            Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
+            if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0
+                    && (kind(i.getItemId()) == Kind.HP || kind(i.getItemId()) == Kind.MP))) {
+                return s;
+            }
+        }
+        return null;
+    }
+    /** The town's NPCs, then those of the maps its portals lead to, two hops, same town prefix, no field: Henesys sells potions in 100000102, behind the Market. */
+    static List<NPC> npcs(MapleMap town) {
+        List<NPC> out = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>(Set.of(town.getId()));
+        List<MapleMap> level = List.of(town);
+        for (int hop = 0; hop < 3 && !level.isEmpty(); hop++) {
+            List<MapleMap> next = new ArrayList<>();
+            for (MapleMap m : level) {
+                for (MapObject o : m.getMapObjects()) {
+                    if (o.getType() == MapObjectType.NPC && o instanceof NPC npc) {
+                        out.add(npc);
+                    }
+                }
+                for (Portal p : hop < 2 ? m.getPortals() : List.<Portal>of()) {
+                    int to = p.getTargetMapId();
+                    if (to / 1_000_000 == town.getId() / 1_000_000 && to % 10_000 != 0 && seen.add(to)) { // buildings, not the town's fields
+                        next.add(town.getChannelServer().getMapFactory().getMap(to));
+                    }
+                }
+            }
+            level = next;
+        }
+        return out;
+    }
+    /** Item effect, or null for an item without effect data (getItemEffect throws on those). */
+    static StatEffect effect(int itemId) {
+        return EFFECTS.computeIfAbsent(itemId, id -> { // the provider re-reads the item's WZ file under one lock on every miss
+            try {
+                return java.util.Optional.ofNullable(ItemInformationProvider.getInstance().getItemEffect(id));
+            } catch (RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        }).orElse(null);
+    }
+
+    private static final java.util.Map<Integer, java.util.Optional<StatEffect>> EFFECTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static Kind kind(int itemId) {
+        if (ItemConstants.getInventoryType(itemId) != InventoryType.USE) {
+            return Kind.OTHER;
+        }
+        if (itemId / 10000 == 204) {
+            return Kind.SCROLL;
+        }
+        StatEffect e = effect(itemId);
+        if (e != null) {
+            boolean hp = e.getHp() > 0 || e.getHpRate() > 0;
+            boolean mp = e.getMp() > 0 || e.getMpRate() > 0;
+            if (hp || mp) {
+                return hp != mp ? (hp ? Kind.HP : Kind.MP) : Kind.MIXED; // never sold
+            }
+        }
+        return Kind.OTHER;
+    }
+
+    static List<Use> uses(Character bot) {
+        List<Use> out = new ArrayList<>();
+        Inventory inv = bot.getInventory(InventoryType.USE);
+        short limit = inv.getSlotLimit();
+        for (short s = 1; s <= limit; s++) {
+            Item it = inv.getItem(s);
+            if (it != null) {
+                out.add(new Use(s, it.getQuantity(), kind(it.getItemId())));
+            }
+        }
+        return out;
+    }
+    private static long restore(StatEffect e, Kind kind, int max) {
+        long r = kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max / 100)) : Math.max(e.getMp(), (long) (e.getMpRate() * max / 100));
+        return Math.min(r, max); // overheal is waste
+    }
+
+    /** Most restored per meso; on a tie the bigger restore (fewer potions to drink). Null when none. */
+    static Option best(List<Option> options) {
+        Option best = null;
+        for (Option o : options) {
+            if (o.price() <= 0 || o.restore() <= 0) {
+                continue;
+            }
+            if (best == null) {
+                best = o;
+                continue;
+            }
+            long a = o.restore() * best.price();
+            long b = best.restore() * o.price();
+            if (a > b || a == b && o.restore() > best.restore()) {
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** Share of the mesos for HP when he drank none yet: mages live on MP, warriors on HP. */
+    static double hpShare(int job) {
+        return job % 1000 / 100 == 2 ? 0.3 : job % 1000 / 100 == 1 ? 0.7 : 0.5;
+    }
+
+    /** Share of the mesos for HP, 0..1: by potions drunk since the last run, else `byClass`. A kind the shop lacks gets nothing. */
+    static double hpShare(int hpDrunk, int mpDrunk, boolean hasHp, boolean hasMp, double byClass) {
+        if (!hasMp) {
+            return 1;
+        }
+        if (!hasHp) {
+            return 0;
+        }
+        return hpDrunk + mpDrunk == 0 ? byClass : hpDrunk / (double) (hpDrunk + mpDrunk);
+    }
+    // behaviour, not game data (owner): spend part of the meso and keep the rest; even a rich player holds 1k-3k of a potion
+    static final double BUDGET = 0.4;
+
+    static int room(Character bot, int itemId) {
+        int held = 1000 + Math.floorMod(bot.getId(), 3) * 1000;
+        return Math.max(0, held - bot.getItemQuantity(itemId, false));
+    }
+
+    /** How many to buy: what the mesos pay for, up to what the free slots hold. */
+    static int quantity(Option o, long mesos, int capacity) {
+        return (int) Math.max(0, Math.min(Math.min(mesos / o.price(), capacity), Short.MAX_VALUE));
+    }
+    static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
+
+    static Shop townShop(Character bot) {
+        MapleMap t = null;
+        try {
+            t = bot.getMap().getReturnMap();
+        } catch (RuntimeException e) {
+            // no channel (headless sim): no shop data
+        }
+        MapleMap town = t;
+        return town == null ? null : SHOPS.computeIfAbsent(town.getId(), id -> Optional.ofNullable(potionShop(town))).orElse(null);
+    }
+
+    /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */
+    static double mesoPerPoint(Character bot, Kind kind) {
+        Shop s = townShop(bot);
+        Option o = s == null ? null : best(bot, s, kind);
+        if (o == null) {
+            int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+            for (Use u : uses(bot)) {
+                int id = bot.getInventory(InventoryType.USE).getItem(u.slot()).getItemId();
+                StatEffect e = u.kind() == kind ? effect(id) : null;
+                int price = e == null ? -1 : ItemInformationProvider.getInstance().getPrice(id, 1);
+                if (price > 0 && restore(e, kind, max) > 0 && (o == null || price < o.price())) {
+                    o = new Option(0, id, price, restore(e, kind, max));
+                }
+            }
+        }
+        return o == null ? 0 : (double) o.price() / o.restore();
+    }
+    private record BestKey(Shop shop, Kind kind, int max) {
+    }
+
+    private static final Map<BestKey, Optional<Option>> BEST = new ConcurrentHashMap<>(); // a shop's stock never changes; asked on every swing choice
+
+    static Option best(Character bot, Shop shop, Kind kind) {
+        int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+        if (BEST.size() > 20_000) {
+            BEST.clear();
+        }
+        return BEST.computeIfAbsent(new BestKey(shop, kind, max), k -> Optional.ofNullable(best(shop, kind, max))).orElse(null);
+    }
+
+    private static Option best(Shop shop, Kind kind, int max) {
+        List<Option> options = new ArrayList<>();
+        for (int i = 0; i < shop.getItems().size(); i++) {
+            ShopItem it = shop.getItems().get(i);
+            StatEffect e = it.getPrice() > 0 && kind(it.getItemId()) == kind ? effect(it.getItemId()) : null;
+            if (e != null) {
+                options.add(new Option(i, it.getItemId(), it.getPrice(), restore(e, kind, max)));
+            }
+        }
+        return best(options);
+    }
+    static int weaponId(Character bot) {
+        Item w = bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        return w == null ? 0 : w.getItemId();
+    }
+}

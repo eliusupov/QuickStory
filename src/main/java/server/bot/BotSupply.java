@@ -49,7 +49,7 @@ final class BotSupply {
     }
 
     private static Set<Disease> flags(int itemId) {
-        StatEffect e = BotShop.effect(itemId);
+        StatEffect e = BotShopData.effect(itemId);
         if (e == null) {
             return Set.of();
         }
@@ -111,12 +111,12 @@ final class BotSupply {
 
     /** The offer with the most restore per meso over all shops, at his pool (percent items win on a big pool); null when none. */
     static Offer bestRestore(List<Offer> offers, int max) {
-        List<BotShop.Option> options = new ArrayList<>();
+        List<BotShopData.Option> options = new ArrayList<>();
         for (int i = 0; i < offers.size(); i++) {
             Offer o = offers.get(i);
-            options.add(new BotShop.Option(i, o.itemId(), o.price(), restore(o, max)));
+            options.add(new BotShopData.Option(i, o.itemId(), o.price(), restore(o, max)));
         }
-        BotShop.Option b = BotShop.best(options);
+        BotShopData.Option b = BotShopData.best(options);
         return b == null ? null : offers.get(b.index());
     }
 
@@ -163,7 +163,7 @@ final class BotSupply {
     }
 
     private static boolean restores(int itemId) {
-        StatEffect e = BotShop.effect(itemId);
+        StatEffect e = BotShopData.effect(itemId);
         return e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0);
     }
 

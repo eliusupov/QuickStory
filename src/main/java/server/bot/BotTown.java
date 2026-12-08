@@ -64,7 +64,7 @@ final class BotTown {
         this.errand = errand;
     }
 
-    /** The maps with an NPC shop behind the town's portals, two hops, same town prefix, no fields (BotShop.npcs' rule): Henesys sells potions in 100000102, behind the Market. */
+    /** The maps with an NPC shop behind the town's portals, two hops, same town prefix, no fields (BotShopData.npcs' rule): Henesys sells potions in 100000102, behind the Market. */
     static List<Integer> buildings(int town) {
         return BUILDINGS.computeIfAbsent(town, t -> {
             List<Integer> out = new ArrayList<>();
