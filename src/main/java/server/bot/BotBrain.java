@@ -293,13 +293,34 @@ public final class BotBrain {
             }
         }
         Path f = notes(bot);
-        return system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world(bot), inv.toString(),
-                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)", chat);
+        Character from = speaker;
+        boolean stranger = from != null && from != self.leader() && !bot.isPartyMember(from);
+        String world = world(bot);
+        int train = self.solo.map();
+        if (stranger && !self.mode().isEmpty()) {
+            world += "Right now (overrides Doing above): " + self.mode() + ".\n";
+        }
+        if (stranger && train >= 0) {
+            world += "You train at " + bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName() + ".\n";
+        }
+        return system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world, inv.toString(),
+                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)", chat, stranger);
     }
 
     static String system(String who, String world, String inv, String notes, Deque<String> chat) {
-        return "You are " + who + ", a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
-                + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. Never say boss, sir, master, chief, ack, understood, on it or roger, never narrate what you are doing, "
+        return system(who, world, inv, notes, chat, false);
+    }
+
+    /** `stranger`: the speaker is not his leader or party (a resident met in the world): a player persona, not a companion. */
+    static String system(String who, String world, String inv, String notes, Deque<String> chat, boolean stranger) {
+        String head = stranger
+                ? "You are " + who + ", a regular MapleStory player playing on your own. Another player (called the owner below) talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
+                + "usually 2-10 words, with your own mood. Greetings get a greeting back, often with a small question or remark. Questions about you get a real answer from FACTS (your class, level, map, what you are doing, where you train). "
+                + "Insults or rudeness (fu, noob, stfu, ugly) get a player's reaction in your own words (offended, teasing back, or asking what his problem is), never a greeting and never politeness. Never answer chit-chat with a bare k or ok; k / ok only to accept an order. "
+                + "Orders still use the actions below (come to my map = follow, go away = leave). "
+                : "You are " + who + ", a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
+                + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. ";
+        return head + "Never say boss, sir, master, chief, ack, understood, on it or roger, never narrate what you are doing, "
                 + "no assistant or servant phrasing, no emoji. Mention a concrete detail (HP, potions, mobs, map) only when asked, never recite stats, answer what he actually asked, and if you stand still do not say you are farming. Vary your wording. Never mention being an AI or bot. "
                 + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count, item, boss, place or mob count; name no boss, spot or number that FACTS does not list (no boss, no action spot, no big mobs unless FACTS says so); if asked something not there, say you do not know or dodge casually.\n"
                 + world + "Inventory: " + inv + "\n"

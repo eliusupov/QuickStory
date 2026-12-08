@@ -83,12 +83,21 @@ final class BotBody {
 
     /** `skill`: the Teleport skill, whose fragment (v84 0x995c92 adds type 4) comes before the absolute one at the landing. */
     void teleport(int x, int y, boolean skill) {
+        jumpTo(x, y, skill ? 4 : -1);
+    }
+
+    /** Rush's dash (v84 0x9a80e4 adds type 9), then the absolute fragment where it ends. */
+    void rush(int x, int y) {
+        jumpTo(x, y, 9);
+    }
+
+    private void jumpTo(int x, int y, int type) {
         phys.place(x, y);
         backing = false;
         int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
         int since = (int) Math.min(tickMs - emitMs, Short.MAX_VALUE);
-        if (skill) {
-            frags.add(new int[]{4, phys.xi(), phys.yi(), 0, 0, fh, s, since, 0});
+        if (type >= 0) {
+            frags.add(new int[]{type, phys.xi(), phys.yi(), 0, 0, fh, s, since, 0});
             since = 0;
         }
         frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, since, 0});

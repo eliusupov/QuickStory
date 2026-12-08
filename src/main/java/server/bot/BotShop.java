@@ -117,7 +117,7 @@ final class BotShop {
                 return null;
             }
             cooldownUntil = now + COOLDOWN_MS;
-            if (!start(bot, leader, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
+            if (!start(bot, leader, now, lowAmmo(bot) ? ammoShop(bot) : potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
                 brokeUntil = now + 1000;
                 return null;
             }
@@ -239,6 +239,26 @@ final class BotShop {
         } else if (leader != null) {
             leader.dropMessage(5, text);
         }
+    }
+
+    private static final int[] AMMO_TOWNS = {100000000, 103000000, 120000000, 101000000, 102000000, 104000000, 200000000, 211000000, 220000000};
+
+    /** The first shop selling ammo his weapon takes: his own town's, else the Victoria / Ossyria towns' (arrows Henesys, stars Kerning, bullets Nautilus). */
+    static Shop ammoShop(Character bot) {
+        int wid = weaponId(bot);
+        List<MapleMap> towns = new ArrayList<>(List.of(bot.getMap().getReturnMap()));
+        for (int id : AMMO_TOWNS) {
+            towns.add(bot.getMap().getChannelServer().getMapFactory().getMap(id));
+        }
+        for (MapleMap town : towns) {
+            for (MapObject o : town.getMapObjects()) {
+                Shop s = o instanceof NPC npc ? ShopFactory.getInstance().getShopForNPC(npc.getId()) : null;
+                if (s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 0 && BotAmmo.fits(wid, i.getItemId(), bot.getLevel()))) {
+                    return s;
+                }
+            }
+        }
+        return null;
     }
 
     private static Shop potionShop(MapleMap town) {

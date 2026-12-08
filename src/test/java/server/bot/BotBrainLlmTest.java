@@ -132,4 +132,23 @@ class BotBrainLlmTest {
         System.out.println("BotBrainLlmTest accuracy " + ok + "/" + total + (failed.isEmpty() ? "" : "\n  " + String.join("\n  ", failed)));
         assertTrue(ok * 100 >= total * 95, "accuracy " + ok + "/" + total + ":\n" + String.join("\n", failed));
     }
+    @Test
+    void residentTalksLikeAPlayerToStrangers() throws Exception {
+        assumeTrue(lmStudioUp(), "LM Studio not reachable");
+        String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD + "You train at Ant Tunnel 2.\n", "Red Potion x62, ", "(none)", new java.util.ArrayDeque<>(), true);
+        String[][] cases = {{"hey", "say", null}, {"fu", "say", "^(?!(?i)(yo|hi|hey|hello|sup)\\b)"}, {"what lvl r u", "say", "35"}, {"what class are you", "say", "(?i)fighter|warrior"},
+                {"come to my map", "follow", null}, {"go away", "leave", null}};
+        List<String> failed = new ArrayList<>();
+        for (String[] c : cases) {
+            BotBrain.Action a = BotBrain.parse(BotBrain.askValid(system, c[0], null, List.of()));
+            String spoken = a == null ? "" : a.say().strip();
+            boolean right = a != null && a.action().equals(c[1]) && !ADMITS_BOT.matcher(spoken).find() && !BAD_TONE.matcher(spoken).find()
+                    && (!c[1].equals("say") || !spoken.matches("(?i)k|ok|okay|kk")) && (c[2] == null || Pattern.compile(c[2]).matcher(spoken).find());
+            System.out.println("resident: \"" + c[0] + "\" -> " + (a == null ? "UNPARSED" : a.action() + " | " + spoken));
+            if (!right) {
+                failed.add(c[0] + " -> " + (a == null ? "UNPARSED" : a.action() + " | " + spoken));
+            }
+        }
+        assertTrue(failed.isEmpty(), "resident persona misses: " + failed);
+    }
 }

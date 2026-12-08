@@ -155,6 +155,7 @@ public final class Bot {
     private boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
     private int hopRollId; // the target the hop chance was rolled for
     private boolean hop;
+    boolean backstep; // a shooter steps back from a mob inside engage_min_px after this shot (BotRanged.away)
     private int engaged;
     private long followUntil;
     private long progressAt;
@@ -415,6 +416,11 @@ public final class Bot {
     public static void acceptPartyInvite(Character invited, int partyId) {
         InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, true);
         Party.joinParty(invited, partyId, false);
+        Party party = invited.getParty();
+        PartyCharacter lead = party == null ? null : party.getLeader();
+        if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
+            BotWorld.invitedBy(invited.getId(), lead.getId());
+        }
     }
 
     /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
@@ -468,6 +474,7 @@ public final class Bot {
                 BotWorld.answered(c.getId(), speaker.getId());
             }
             b.told.add(speaker.getId());
+            BotAlly.ask(b, speaker, text);
             b.brain.onChat(speaker, text, chat);
         }
     }
@@ -1042,6 +1049,9 @@ public final class Bot {
     /** The gm-2 warp-to-player command's function, no gm check: he appears on the speaker's map. */
     void bringTo(Character speaker) {
         synchronized (Bot.class) {
+            if (bot != null) {
+                BotWorld.invitedBy(bot.getId(), speaker.getId());
+            }
             if (bot != null && speaker.getMap() != bot.getMap() && ReachCommand.reach(bot, speaker)) {
                 bot.setMapTransitionComplete();
             }
@@ -1098,6 +1108,12 @@ public final class Bot {
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
+            Point away = backstep && body != null ? BotRanged.away(bot, BotNav.of(map), body.phys, pos, sw) : null;
+            backstep = away != null;
+            if (away != null && walk(map, pos, away, 5)) {
+                stuck(id, pos, away, true, now);
+                return;
+            }
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
                     && can(BotGate.Action.ATTACK);
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
@@ -1253,6 +1269,10 @@ public final class Bot {
         if (!msg.equals(notes.put(topic, msg))) {
             log.info("[bot] {}: {}", topic, msg);
         }
+    }
+
+    String mode() {
+        return notes.getOrDefault("mode", "");
     }
 
     int attackSpeed(Item w) {
