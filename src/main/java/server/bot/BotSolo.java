@@ -30,8 +30,6 @@ final class BotSolo {
     static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
     static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
     static final double MIN_WORTH = 0.01; // weight floor of a map worth little (or that he only survives), so it can still be drawn
-    static final double COMPANY = 0.5, COMPANY_MAX = 2; // weight bonus per bot of about his level already there, up to this many
-    static final int PEER_LEVELS = 5;
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
@@ -168,11 +166,11 @@ final class BotSolo {
             int current = leave ? -1 : choice;
             hopTo = 0;
             pending = CHOOSER.submit(() -> {
-                int m = choose(from, level, f, boat, skip, players, invited, load(ch), peers(ch), b.bot.getId() * 31L, current); // counted here, one choice at a time, so each sees the claims of those before it
+                int m = choose(from, level, f, boat, skip, players, invited, load(ch), b.bot.getId() * 31L, current); // counted here, one choice at a time, so each sees the claims of those before it
                 claim = m;
                 if (m < 0 && now >= hopAt) {
                     for (int o : BotWorld.channels()) {
-                        if (o != ch && choose(from, level, f, boat, skip, BotWorld.playerMaps(o), invited, load(o), peers(o), b.bot.getId() * 31L, -1) >= 0) {
+                        if (o != ch && choose(from, level, f, boat, skip, BotWorld.playerMaps(o), invited, load(o), b.bot.getId() * 31L, -1) >= 0) {
                             hopTo = o;
                             break;
                         }
@@ -215,18 +213,6 @@ final class BotSolo {
         return out;
     }
 
-    /** The levels of the bots on each training map. */
-    private Map<Integer, List<Integer>> peers(int ch) {
-        Map<Integer, List<Integer>> out = new HashMap<>();
-        for (Bot o : Bot.bots()) {
-            int m = o.solo == this || o.bot.getClient().getChannel() != ch ? -1 : o.solo.slot();
-            if (m >= 0) {
-                out.computeIfAbsent(m, k -> new ArrayList<>()).add(o.bot.getLevel());
-            }
-        }
-        return out;
-    }
-
     private int slot() {
         return off ? -1 : claim >= 0 ? claim : choice;
     }
@@ -238,12 +224,12 @@ final class BotSolo {
 
     /** `taste` is his own seed: it nudges the weight of every map the same way each time, so bots of one level and class do not all choose alike. */
     static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load, long taste) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, Map.of(), taste, -1);
+        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, -1);
     }
 
-    /** `peers` are the levels of the bots on each map; `current` the map he trains on now (-1 for none): he keeps it while it suits and is worth STAY_SHARE of the best. */
+    /** `load` counts the other bots per map; `current` is the map he trains on now (-1 for none): he keeps it while it suits, is worth STAY_SHARE of the best and has room for him (else he moves if a fitting map has room). */
     static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
-                      Map<Integer, List<Integer>> peers, long taste, int current) {
+                      long taste, int current) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
         List<Integer> open = BotTravel.reach(from, boat, true).keySet().stream()
                 .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravel.node(m).mobs()) && suits(m, level, f, tough))
@@ -255,12 +241,16 @@ final class BotSolo {
             worth.put(m, s);
             best = Math.max(best, s);
         }
-        if (current >= 0 && BotZones.fits(level, current) && worth.getOrDefault(current, 0.0) > 0 && worth.get(current) >= STAY_SHARE * best) {
+        boolean stays = current >= 0 && BotZones.fits(level, current) && worth.getOrDefault(current, 0.0) > 0 && worth.get(current) >= STAY_SHARE * best;
+        if (stays && load.getOrDefault(current, 0) < BotZones.capOf(current)) {
             return current;
         }
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravel.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
-        int m = draw(open, level, load, peers, worth, legs, taste); // none: every map is full and he does something else, then tries again
+        int m = draw(open, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
+        if (m < 0 && stays) {
+            return current;
+        }
         if (m >= 0) {
             for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
                 BotTravel.route(l.to(), m, boat);
@@ -281,17 +271,15 @@ final class BotSolo {
         return 0.5 + ((h ^ h >>> 32) & 0xFF) / 255.0;
     }
 
-    /** One map at random, weighted by its room (so maps fill in proportion to their spawns), its company and how near it is. */
-    private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load, Map<Integer, List<Integer>> peers, Map<Integer, Double> worth, Map<Integer, Integer> legs, long taste) {
+    /** One map at random, weighted by the square of its free share (the emptier the map the more likely, whatever its size) and by how near it is. */
+    static int draw(List<Integer> maps, Map<Integer, Integer> load, Map<Integer, Double> worth, Map<Integer, Integer> legs, long taste) {
         double[] w = new double[maps.size()];
         double total = 0;
         for (int i = 0; i < w.length; i++) {
             int m = maps.get(i);
-            int cap = BotZones.capOf(m);
-            double room = BotZones.room(load.getOrDefault(m, 0), cap);
-            long mates = room > 0 ? peers.getOrDefault(m, List.of()).stream().filter(l -> Math.abs(l - level) <= PEER_LEVELS).count() : 0;
+            double room = BotZones.room(load.getOrDefault(m, 0), BotZones.capOf(m));
             double near = 1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
-            w[i] = (worth.getOrDefault(m, 0.0) > 0 ? 1 : MIN_WORTH) * room * cap * (1 + COMPANY * Math.min(COMPANY_MAX, mates)) * near * taste(taste, m);
+            w[i] = (worth.getOrDefault(m, 0.0) > 0 ? 1 : MIN_WORTH) * room * room * near * taste(taste, m);
             total += w[i];
         }
         if (total <= 0) {

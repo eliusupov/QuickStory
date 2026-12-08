@@ -102,7 +102,7 @@ class BotTrainingSpreadTest {
     void aBotPastTheBandOfHisMapLeavesIt() {
         BotTravel.Fighter f = fighter(30);
         for (int i = 0; i < 20; i++) {
-            assertTrue(BotSolo.choose(100000000, 30, f, true, Set.of(), Set.of(), Set.of(), Map.of(), Map.of(), i * 31L, 104040000) != 104040000, "kept a map of the lower band");
+            assertTrue(BotSolo.choose(100000000, 30, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, 104040000) != 104040000, "kept a map of the lower band");
         }
     }
 
@@ -181,9 +181,9 @@ class BotTrainingSpreadTest {
                 .filter(m -> BotZones.trainable(m, BotTravel.node(m).mobs()) && BotSolo.suits(m, 21, f, tough)).findFirst().orElse(-1);
         assertTrue(best > 0, "a best map");
         for (int i = 0; i < 20; i++) {
-            assertEquals(best, BotSolo.choose(100000000, 21, f, true, Set.of(), Set.of(), Set.of(), Map.of(), Map.of(), i * 31L, best));
+            assertEquals(best, BotSolo.choose(100000000, 21, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, best));
         }
-        assertTrue(BotSolo.choose(100000000, 21, f, true, Set.of(best), Set.of(), Set.of(), Map.of(), Map.of(), 1, best) != best, "an avoided map is left");
+        assertTrue(BotSolo.choose(100000000, 21, f, true, Set.of(best), Set.of(), Set.of(), Map.of(), 1, best) != best, "an avoided map is left");
     }
 
     @Test

@@ -118,4 +118,22 @@ class BotSoloTest {
         }
         assertTrue(picked.size() >= 3, "picked " + picked);
     }
+
+    @Test
+    void theEmptierFittingMapIsPickedAndAnOverCapMapIsLeft() {
+        int a = 104040001, b = 104040002, level = 12;
+        assertTrue(BotZones.fits(level, a) && BotZones.fits(level, b));
+        BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
+        Map<Integer, Integer> load = Map.of(a, BotZones.capOf(a) * 9 / 10, b, BotZones.capOf(b) / 10);
+        int picksA = 0, picksB = 0;
+        for (int i = 0; i < 400; i++) {
+            int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            picksA += m == a ? 1 : 0;
+            picksB += m == b ? 1 : 0;
+        }
+        assertTrue(picksB > 3 * picksA, "crowded " + picksA + " empty " + picksB);
+        for (int i = 0; i < 20; i++) {
+            assertTrue(BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), Map.of(a, BotZones.capOf(a)), i * 31L, a) != a, "stayed on a map over its cap");
+        }
+    }
 }
