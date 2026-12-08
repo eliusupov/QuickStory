@@ -151,7 +151,7 @@ final class BotSupply {
         return out;
     }
 
-    private static int ammoGroup(Character chr) {
+    static int ammoGroup(Character chr) {
         Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
         BotBuild.Branch b = BotBuild.branch(chr.getJob().getId(), w == null ? 0 : w.getItemId() / 10000);
         for (Map.Entry<Integer, BotBuild.Branch> e : BotBuild.LINES.entrySet()) {

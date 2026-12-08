@@ -1260,6 +1260,13 @@ public final class Bot {
         if (now < drinkAt) {
             return;
         }
+        java.util.Set<Disease> ill = BotSupply.curable(bot);
+        BotSupply.Cure cure = ill.isEmpty() ? null : BotSupply.cure(ill, BotSupply.cures(bot));
+        if (cure != null) {
+            useItem(cure.slot(), cure.itemId());
+            drinkAt = now + BotPotion.cooldownMs(rng());
+            return;
+        }
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
         int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
@@ -1279,14 +1286,18 @@ public final class Bot {
         }
         BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - bot.getHp(), maxMp - bot.getMp());
         if (c != null) {
-            OutPacket o = new ByteBufOutPacket();
-            o.writeInt(0);
-            o.writeShort(c.slot());
-            o.writeInt(inv.getItem(c.slot()).getItemId());
-            USE_ITEM.handlePacket(in(o), bot.getClient());
+            useItem(c.slot(), inv.getItem(c.slot()).getItemId());
             shopper.drank(c.hp(), c.mp());
             drinkAt = now + BotPotion.cooldownMs(rng());
         }
+    }
+
+    private void useItem(short slot, int itemId) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(0);
+        o.writeShort(slot);
+        o.writeInt(itemId);
+        USE_ITEM.handlePacket(in(o), bot.getClient());
     }
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
