@@ -31,9 +31,11 @@ import net.packet.ByteBufInPacket;
 import server.StatEffect;
 import server.TimerManager;
 import server.life.Monster;
+import server.maps.FieldLimit;
 import server.maps.MapItem;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
+import server.maps.MiniDungeonInfo;
 import server.maps.MapleMap;
 import tools.DatabaseConnection;
 import tools.PacketCreator;
@@ -357,6 +359,39 @@ public final class Bot {
         }
     }
 
+    /** A player's channel change (Client.changeChannel, then PlayerLoggedinHandler on the other side) with no socket between; he stays where he stands. */
+    void changeChannel(int channel) {
+        synchronized (Bot.class) {
+            Character c = bot;
+            if (c == null || channel == c.getClient().getChannel() || Server.getInstance().getChannel(c.getWorld(), channel) == null || !c.isAlive()
+                    || FieldLimit.CANNOTMIGRATE.check(c.getMap().getFieldLimit()) || MiniDungeonInfo.isDungeonMap(c.getMapId())) {
+                return;
+            }
+            Point at = c.getPosition();
+            BotMobs.releaseAll(c);
+            c.closePlayerInteractions();
+            c.getMap().removePlayer(c);
+            c.getClient().getChannelServer().removePlayer(c);
+            c.saveCharToDB();
+            BotClient bc = new BotClient(c.getWorld(), channel);
+            bc.setAccID(accountId);
+            bc.setPlayer(c);
+            c.newClient(bc);
+            c.setPosition(at);
+            bc.getChannelServer().addPlayer(c);
+            bc.getWorldServer().addPlayer(c);
+            c.getMap().addPlayer(c);
+            bc.getWorldServer().loggedOn(c.getName(), c.getId(), channel, c.getBuddylist().getBuddyIds());
+            if (c.getParty() != null) {
+                PartyCharacter pc = c.getMPC();
+                pc.setChannel(channel);
+                pc.setMapId(c.getMapId());
+                bc.getWorldServer().updateParty(c.getParty().getId(), net.server.world.PartyOperation.LOG_ONOFF, pc);
+            }
+            keyMap = c.getMapId();
+        }
+    }
+
     public Character bot() {
         return bot;
     }
@@ -630,8 +665,12 @@ public final class Bot {
             return;
         }
         Character stored = leader;
-        if (stored != null && (!stored.isLoggedin() || stored.getClient().getChannel() != bot.getClient().getChannel())) {
+        if (stored != null && !stored.isLoggedin()) {
             leader = null; // he stays online and plays on his own
+        }
+        Character follow = leader();
+        if (follow != null && follow.getClient().getChannel() != bot.getClient().getChannel()) {
+            changeChannel(follow.getClient().getChannel()); // he follows his leader's channel
         }
         if (!bot.isLoggedin()) {
             quit = true; // tickAll stops him once the pool is done

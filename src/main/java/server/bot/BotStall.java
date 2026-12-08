@@ -78,14 +78,14 @@ final class BotStall {
     }
 
     /** A Free Market room with a free spot, or -1. */
-    static int room(Random rng) {
+    static int room(Random rng, int channel) {
         List<Integer> ids = new ArrayList<>();
         for (int id = FIRST_ROOM; id <= LAST_ROOM; id++) {
             ids.add(id);
         }
         Collections.shuffle(ids, rng);
         for (int id : ids) {
-            MapleMap m = Server.getInstance().getWorld(BotCreate.WORLD).getChannel(BotCreate.CHANNEL).getMapFactory().getMap(id);
+            MapleMap m = Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
             if (spot(m, new Point()) != null) {
                 return id;
             }

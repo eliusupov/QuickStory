@@ -50,7 +50,6 @@ public final class BotCreate {
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot1000; account names are never shown to players
     static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
     static final int WORLD = 0;
-    static final int CHANNEL = 1;
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
@@ -125,11 +124,11 @@ public final class BotCreate {
     public static void startResidents() {
         Thread t = new Thread(() -> {
             try {
-                for (int[] r : ensure(WORLD, CHANNEL)) {
+                for (int[] r : ensure(WORLD, BotWorld.lessCrowded())) {
                     if (r[2] == 0) {
                         continue;
                     }
-                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL); // like any character in the game
+                    String err = Bot.spawn(r[0], r[1], WORLD, BotWorld.lessCrowded()); // like any character in the game
                     if (err != null) {
                         log.warn("[bot {}] not started: {}", Character.getNameById(r[0]), err);
                         continue;
@@ -162,7 +161,7 @@ public final class BotCreate {
         int[] line = BRANCHES[r.nextInt(BRANCHES.length)];
         int second = line[1 + r.nextInt(line.length - 1)];
         String name = freshName();
-        int[] made = create(ACCOUNT + n, name, WORLD, CHANNEL);
+        int[] made = create(ACCOUNT + n, name, WORLD, BotWorld.lessCrowded());
         writePlan(made[0], new int[]{line[0], second, second + 1, second + 2});
         return made;
     }

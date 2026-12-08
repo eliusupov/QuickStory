@@ -41,4 +41,11 @@ class BotZonesTest {
             assertTrue(BotLife.pickTown(60, here, r) != BotZones.FREE_MARKET);
         }
     }
+
+    @Test
+    void loginChannelIsTheQuietestOfAnyNumberOfChannels() {
+        org.junit.jupiter.api.Assertions.assertEquals(2, BotWorld.quietest(java.util.Map.of(1, 5, 2, 3)));
+        org.junit.jupiter.api.Assertions.assertEquals(3, BotWorld.quietest(java.util.Map.of(1, 5, 2, 4, 3, 1)));
+        org.junit.jupiter.api.Assertions.assertEquals(1, BotWorld.quietest(java.util.Map.of(1, 0, 2, 0, 3, 0)));
+    }
 }

@@ -35,6 +35,7 @@ final class BotSolo {
     static final int PEER_LEVELS = 5;
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
+    static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
     static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
@@ -52,6 +53,8 @@ final class BotSolo {
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
     private long retryAt, boredAt;
+    private volatile long hopAt; // earliest next channel change (or check for room on the other channels)
+    private volatile int hopTo; // the channel his pending choice found room on, 0 for none
     private int ourDest = -1; // the trip he started himself; any other active trip is an order
     private int orderDest = -1;
     private int lastMap = -1;
@@ -137,6 +140,10 @@ final class BotSolo {
                 b.travel.cancel();
             } else {
                 retryAt = now + RETRY_MS;
+                if (hopTo > 0) { // every map of his channel is full: he changes channel like a player
+                    b.changeChannel(hopTo);
+                    retryAt = now;
+                }
             }
             claim = -1;
         }
@@ -154,14 +161,25 @@ final class BotSolo {
             BotTravel.Fighter f = BotTravel.Fighter.of(c);
             int from = c.getMapId();
             boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
-            Set<Integer> players = BotWorld.playerMaps();
+            int ch = c.getClient().getChannel();
+            Set<Integer> players = BotWorld.playerMaps(ch);
             Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
             int level = c.getLevel();
             int current = leave ? -1 : choice;
+            hopTo = 0;
             pending = CHOOSER.submit(() -> {
-                int m = choose(from, level, f, boat, skip, players, invited, load(), peers(), b.bot.getId() * 31L, current); // counted here, one choice at a time, so each sees the claims of those before it
+                int m = choose(from, level, f, boat, skip, players, invited, load(ch), peers(ch), b.bot.getId() * 31L, current); // counted here, one choice at a time, so each sees the claims of those before it
                 claim = m;
+                if (m < 0 && now >= hopAt) {
+                    for (int o : BotWorld.channels()) {
+                        if (o != ch && choose(from, level, f, boat, skip, BotWorld.playerMaps(o), invited, load(o), peers(o), b.bot.getId() * 31L, -1) >= 0) {
+                            hopTo = o;
+                            break;
+                        }
+                    }
+                    hopAt = now + (hopTo > 0 ? HOP_MS : 4 * RETRY_MS);
+                }
                 return m;
             });
         }
@@ -169,7 +187,7 @@ final class BotSolo {
 
     /** Maps he keeps out of on the way: a real player's and the ones he was sent away from. */
     private Set<Integer> blocked(long now) {
-        Set<Integer> out = new HashSet<>(BotWorld.playerMaps());
+        Set<Integer> out = new HashSet<>(BotWorld.playerMaps(b.bot.getClient().getChannel()));
         b.avoid.forEach((m, until) -> {
             if (until > now) {
                 out.add(m);
@@ -186,11 +204,11 @@ final class BotSolo {
         }
     }
 
-    /** The bots on each training map: where the others of his kind are headed or already are. */
-    private Map<Integer, Integer> load() {
+    /** The bots on each training map of this channel (the cap is per map instance): where the others of his kind are headed or already are. */
+    private Map<Integer, Integer> load(int ch) {
         Map<Integer, Integer> out = new HashMap<>();
         for (Bot o : Bot.bots()) {
-            int m = o.solo == this ? -1 : o.solo.slot();
+            int m = o.solo == this || o.bot.getClient().getChannel() != ch ? -1 : o.solo.slot();
             if (m >= 0) {
                 out.merge(m, 1, Integer::sum);
             }
@@ -199,10 +217,10 @@ final class BotSolo {
     }
 
     /** The levels of the bots on each training map. */
-    private Map<Integer, List<Integer>> peers() {
+    private Map<Integer, List<Integer>> peers(int ch) {
         Map<Integer, List<Integer>> out = new HashMap<>();
         for (Bot o : Bot.bots()) {
-            int m = o.solo == this ? -1 : o.solo.slot();
+            int m = o.solo == this || o.bot.getClient().getChannel() != ch ? -1 : o.solo.slot();
             if (m >= 0) {
                 out.computeIfAbsent(m, k -> new ArrayList<>()).add(o.bot.getLevel());
             }

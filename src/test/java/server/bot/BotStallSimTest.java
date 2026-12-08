@@ -53,7 +53,7 @@ class BotStallSimTest {
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070000, (short) 0, (short) 300));
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070001, (short) 0, (short) 300));
             assertTrue(BotStall.worthy(s.bot, V));
-            assertTrue(BotStall.room(Bot.rng()) > 0);
+            assertTrue(BotStall.room(Bot.rng(), s.bot.getClient().getChannel()) > 0);
 
             Point spot = BotStall.spot(s.map, s.bot.getPosition());
             assertNotNull(spot);
