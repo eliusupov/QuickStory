@@ -1249,6 +1249,7 @@ public final class Bot {
             lootId = id;
             goal = loot.getPosition();
             if (!walk(map, pos, goal, 10)) {
+                broadcastMove(body == null ? null : body.flush()); // viewers see him on the item when it flies to him
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
                     if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
@@ -1466,6 +1467,7 @@ public final class Bot {
         boolean knockedLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
+        broadcastMove(body == null ? null : body.flush()); // viewers see him where the mob hits him
         HURT.handlePacket(in(p), bot.getClient());
         lastHitBy = by.getId();
         if (!miss) {
