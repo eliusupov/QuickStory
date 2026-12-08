@@ -839,6 +839,34 @@ public final class Bot {
         }
     }
 
+    private static final long HANG_GRAB_MS = 20_000, NO_ROPE_MS = 120_000;
+    private BotNav.Edge hangEdge;
+    private int hangY;
+    private long hangSince;
+    private long noRopeUntil;
+
+    /** Hanging on a rope to rest, until HP is back or he can buy potions; then down again. True while it owns the tick. */
+    private boolean hang(MapleMap map, long now) {
+        BotNav nav = BotNav.of(map);
+        if (hangEdge == null || nav == null || body == null) {
+            return false;
+        }
+        boolean stay = resting() && !BotShop.affordable(bot) && !shopper.running() && leader() == null;
+        if (stay && !body.phys.climbing() && now - hangSince > HANG_GRAB_MS) { // the rope would not take him
+            hangEdge = null;
+            noRopeUntil = now + NO_ROPE_MS;
+            return false;
+        }
+        int k = route.hang(nav, body, hangEdge, hangY, stay);
+        if (k < 0) {
+            hangEdge = null;
+            return false;
+        }
+        note("mode", stay ? "rest: hanging on a rope" : "rest over: down the rope");
+        keys |= k;
+        return true;
+    }
+
     /** Low on HP with no HP potion: he stays out of fights until natural regen lifts him over the line. */
     boolean resting() {
         return bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0;
@@ -855,6 +883,9 @@ public final class Bot {
             queue.clear();
             returning = false;
             note("mode", "stay");
+            return;
+        }
+        if (hang(map, now)) {
             return;
         }
         Character lead = leader();
@@ -910,7 +941,13 @@ public final class Bot {
             BotNav nav = BotNav.of(map);
             int on = nav == null ? -1 : nav.platformAt(pos);
             Point haven = on < 0 ? null : nav.calmSpot(map, on, pos);
-            if (haven != null) {
+            BotNav.Edge rope = on < 0 || now < noRopeUntil ? null : nav.hangRope(on, pos);
+            if (rope != null && (haven == null || Math.abs(rope.x() - pos.x) < Math.abs(haven.x - pos.x) + Math.abs(haven.y - pos.y))) {
+                hangEdge = rope; // a rope nearer than any calm platform: hang out of the mobs' reach
+                hangY = BotNav.hangY(rope, nav.plats.get(on));
+                hangSince = now;
+                note("mode", "rest: to the rope");
+            } else if (haven != null) {
                 note("mode", "rest: low HP, no potions");
                 if (!inMotion()) {
                     go(map, pos, haven, 10);

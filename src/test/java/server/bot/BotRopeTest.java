@@ -75,6 +75,46 @@ class BotRopeTest {
         }
     }
 
+    /** A resting bot climbs to the height no floor mob reaches, holds there with no key, and comes back down to the same floor. */
+    @Test
+    void hangsOutOfTheMobsReachThenClimbsDown() {
+        int tried = 0;
+        for (int id : new int[]{HENESYS, 100010000, 101010100}) {
+            MapleMap map = BotMaps.real(id);
+            BotNav nav = BotNav.of(map);
+            for (BotNav.Edge e : ropesUp(nav)) {
+                BotBody body = startBeside(map, nav, e);
+                BotNav.Plat foot = nav.plats.get(e.from());
+                if (body == null || nav.hangRope(e.from(), new Point(e.x(), foot.y())) == null) {
+                    continue;
+                }
+                BotNav.Edge rope = nav.hangRope(e.from(), new Point(body.phys.xi(), body.phys.yi()));
+                int hangY = BotNav.hangY(rope, foot);
+                BotRoute route = new BotRoute();
+                long t = 0;
+                for (; t < 40_000 && !(body.phys.climbing() && body.phys.yi() <= hangY); t += 50) {
+                    body.advance(t + 50, Math.max(0, route.hang(nav, body, rope, hangY, true)));
+                }
+                String at = "map " + id + " rope " + rope + " at " + body.phys.xi() + "," + body.phys.yi() + " hangY " + hangY;
+                assertTrue(body.phys.climbing() && body.phys.yi() <= hangY, "never hung: " + at);
+                assertTrue(body.phys.yi() > hangY - 20 && body.phys.yi() >= rope.toY() + BotNav.HANG_BELOW_TOP - 20, "overshot: " + at);
+                int y = body.phys.yi();
+                for (long end = t + 3000; t < end; t += 50) {
+                    body.advance(t + 50, Math.max(0, route.hang(nav, body, rope, hangY, true)));
+                }
+                assertTrue(body.phys.climbing() && Math.abs(body.phys.yi() - y) <= 6, "did not hold: " + at);
+                int k = 0;
+                for (long end = t + 30_000; t < end && k >= 0; t += 50) {
+                    k = route.hang(nav, body, rope, hangY, false);
+                    body.advance(t + 50, Math.max(0, k));
+                }
+                assertTrue(k < 0 && body.phys.onGround() && nav.platformAt(new Point(body.phys.xi(), body.phys.yi())) == e.from(), "did not come down: " + at);
+                tried++;
+            }
+        }
+        assertTrue(tried > 0, "no rope with a hanging stretch");
+    }
+
     @Test
     void goPlatformUpARopeOnlyPathArrivesAndStopsBeingAway() {
         MapleMap map = BotMaps.real(HENESYS);

@@ -407,6 +407,27 @@ final class BotNav {
         return null;
     }
 
+    static final int HANG_ABOVE = 110; // a mob on the floor reaches about this far up
+    static final int HANG_BELOW_TOP = 30; // under the upper floor, mobs on it cannot touch him
+
+    /** The nearest rope or ladder up from platform `here` with a stretch out of every mob's reach, or null. */
+    Edge hangRope(int here, Point from) {
+        Plat p = plats.get(here);
+        Edge best = null;
+        for (Edge e : graph.getOrDefault(here, List.of())) {
+            if (p != null && (e.kind() == Kind.ROPE || e.kind() == Kind.LADDER) && e.toY() < p.y() && hangY(e, p) >= e.toY() + HANG_BELOW_TOP
+                    && (best == null || Math.abs(e.x() - from.x) < Math.abs(best.x() - from.x))) {
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    /** The lowest point of the rope that is out of reach of mobs on its foot platform. */
+    static int hangY(Edge e, Plat foot) {
+        return Math.min(e.grabY() - 5, foot.y() - HANG_ABOVE);
+    }
+
     /** Where `p` lies from `from`, in words: "above-left, 120px up". */
     static String relative(Plat p, Point from) {
         int dy = from.y - p.y();

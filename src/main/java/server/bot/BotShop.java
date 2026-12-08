@@ -85,7 +85,7 @@ final class BotShop {
         return heldHp < LOW && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos >= mp.price();
     }
 
-    private static boolean affordable(Character bot) {
+    static boolean affordable(Character bot) {
         Shop s = townShop(bot);
         List<Use> uses = uses(bot);
         return s != null && affordable(count(uses, Kind.HP), count(uses, Kind.MP), bot.getMeso(), best(bot, s, Kind.HP), best(bot, s, Kind.MP));
