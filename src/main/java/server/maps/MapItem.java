@@ -23,6 +23,7 @@ package server.maps;
 import client.Character;
 import client.Client;
 import client.inventory.Item;
+import server.bot.BotClock;
 import tools.PacketCreator;
 
 import java.awt.*;
@@ -129,7 +130,7 @@ public class MapItem extends AbstractMapObject {
     }
 
     public final boolean hasExpiredOwnershipTime() {
-        return System.currentTimeMillis() - dropTime >= SECONDS.toMillis(15);
+        return age() >= SECONDS.toMillis(15);
     }
 
     public final boolean canBePickedBy(Character chr) {
@@ -174,6 +175,11 @@ public class MapItem extends AbstractMapObject {
 
     public void setPickedUp(final boolean pickedUp) {
         this.pickedUp = pickedUp;
+    }
+
+    /** Ms since it dropped, on the bots' clock (the system clock, except in sims). */
+    public long age() {
+        return BotClock.now() - dropTime;
     }
 
     public long getDropTime() {

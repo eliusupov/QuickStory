@@ -1456,13 +1456,13 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && (grab || mob == null || lootMode(now, awayFrom(map, pos, mob) || System.currentTimeMillis() - loot.getDropTime() >= LOOT_LATE_MS || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
+        } else if (loot != null && (grab || mob == null || lootMode(now, awayFrom(map, pos, mob) || loot.age() >= LOOT_LATE_MS || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
             goal = loot.getPosition();
             boolean walking = go(map, pos, goal, 10);
-            if (System.currentTimeMillis() - loot.getDropTime() >= PICK_MS && (!walking || inPickupRange(pos, goal, loot))) {
+            if (loot.age() >= PICK_MS && (!walking || inPickupRange(pos, goal, loot))) {
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
                     if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
@@ -1517,7 +1517,7 @@ public final class Bot {
 
     /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; a drop is his to take only PICK_MS after it fell. */
     private static boolean inPickupRange(Point pos, Point at, MapItem loot) {
-        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && System.currentTimeMillis() - loot.getDropTime() >= PICK_MS;
+        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && loot.age() >= PICK_MS;
     }
 
     /** How near he walks before a swing should reach: shooters and casters stop at their reach, melee at the weapon's. */
@@ -2009,7 +2009,7 @@ public final class Bot {
         int bestCost = Integer.MAX_VALUE;
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS / 2
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && it.age() >= PICK_MS / 2
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
@@ -2017,7 +2017,7 @@ public final class Bot {
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
                 boolean prize = prized(it);
                 int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
-                if ((same || (hop || prize || System.currentTimeMillis() - it.getDropTime() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+                if ((same || (prize ? dx <= SCREEN_W / 2 && dy <= SCREEN_H / 2 && BotNav.of(map).bfs(here).containsKey(BotNav.of(map).platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
                     best = it;
                     bestCost = cost;
                 }
