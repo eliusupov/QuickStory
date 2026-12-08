@@ -383,6 +383,14 @@ final class BotShop {
         return hpDrunk + mpDrunk == 0 ? 0.5 : hpDrunk / (double) (hpDrunk + mpDrunk);
     }
 
+    // behaviour, not game data (owner): spend part of the meso and keep the rest; even a rich player holds 1k-3k of a potion
+    static final double BUDGET = 0.4;
+
+    static int room(Character bot, int itemId) {
+        int held = 1000 + Math.floorMod(bot.getId(), 3) * 1000;
+        return Math.max(0, held - bot.getItemQuantity(itemId, false));
+    }
+
     /** How many to buy: what the mesos pay for, up to what the free slots hold. */
     static int quantity(Option o, long mesos, int capacity) {
         return (int) Math.max(0, Math.min(Math.min(mesos / o.price(), capacity), Short.MAX_VALUE));
@@ -488,9 +496,9 @@ final class BotShop {
         }
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
-        long mesos = bot.getMeso();
-        int hpQty = hp == null ? 0 : quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null)), capacity(bot, hp.itemId()));
-        int mpQty = mp == null ? 0 : quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId()));
+        long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
+        int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null)), capacity(bot, hp.itemId())));
+        int mpQty = mp == null ? 0 : Math.min(room(bot, mp.itemId()), quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId())));
         List<BotSupply.Want> potions = new ArrayList<>();
         if (hp != null) {
             potions.add(new BotSupply.Want(shop.getId(), hp.index(), hp.itemId(), hp.price(), hpQty));
