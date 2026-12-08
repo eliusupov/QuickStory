@@ -21,7 +21,7 @@ class BotWalkSimTest {
     private static final int RUN_MS = 60_000;
     private static final int MIN_MOVE_PX = 3; // a walk fragment moves at least this far (a 125 px/s walk covers 16 px per 130 ms)
     private static final int WINDOW_MS = BotBody.SEND_MS;
-    private static final int MAX_FLIPS_PER_S = 3; // picking up piles on both sides of a kill turns him around once or twice a second; a dither is a flip every few ticks
+    private static final int MAX_FLIPS_PER_S = 4; // piles on both sides of a kill and the next mob turn him around a few times a second; a dither is a flip every few ticks
 
     @BeforeAll
     static void init() {
