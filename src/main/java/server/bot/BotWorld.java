@@ -55,6 +55,7 @@ final class BotWorld {
 
     private static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
     private static final BotSocial SOCIAL = new BotSocial();
+    private static final Map<Integer, Set<Integer>> INVITERS = new ConcurrentHashMap<>();
     private static final FaceExpressionHandler EMOTE = new FaceExpressionHandler();
     private static final CancelChairHandler CHAIR = new CancelChairHandler();
     private static volatile ScheduledFuture<?> task;
@@ -170,6 +171,22 @@ final class BotWorld {
         for (Character c : w == null ? List.<Character>of() : w.getPlayerStorage().getAllCharacters()) {
             if (!(c.getClient() instanceof BotClient) && c.isLoggedin()) {
                 out.add(c);
+            }
+        }
+        return out;
+    }
+
+    /** A real player who partied him or called him over: his map counts as an invitation (etiquette allows fighting there). */
+    static void invitedBy(int botId, int playerId) {
+        INVITERS.computeIfAbsent(botId, k -> ConcurrentHashMap.newKeySet()).add(playerId);
+    }
+
+    static Set<Integer> invitedMaps(int botId) {
+        Set<Integer> out = new HashSet<>();
+        Set<Integer> who = INVITERS.getOrDefault(botId, Set.of());
+        for (Character c : players()) {
+            if (who.contains(c.getId())) {
+                out.add(c.getMapId());
             }
         }
         return out;
@@ -301,6 +318,7 @@ final class BotWorld {
             r.job = c.getJob().getId();
         }
         r.on = false;
+        INVITERS.remove(r.charId);
         save(r);
         Bot.despawn(r.charId);
     }

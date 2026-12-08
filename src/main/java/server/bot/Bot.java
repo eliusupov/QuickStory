@@ -408,6 +408,11 @@ public final class Bot {
     public static void acceptPartyInvite(Character invited, int partyId) {
         InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, true);
         Party.joinParty(invited, partyId, false);
+        Party party = invited.getParty();
+        PartyCharacter lead = party == null ? null : party.getLeader();
+        if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
+            BotWorld.invitedBy(invited.getId(), lead.getId());
+        }
     }
 
     /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
@@ -953,6 +958,9 @@ public final class Bot {
     /** The gm-2 warp-to-player command's function, no gm check: he appears on the speaker's map. */
     void bringTo(Character speaker) {
         synchronized (Bot.class) {
+            if (bot != null) {
+                BotWorld.invitedBy(bot.getId(), speaker.getId());
+            }
             if (bot != null && speaker.getMap() != bot.getMap() && ReachCommand.reach(bot, speaker)) {
                 bot.setMapTransitionComplete();
             }

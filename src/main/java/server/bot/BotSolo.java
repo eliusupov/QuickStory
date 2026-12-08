@@ -136,8 +136,9 @@ final class BotSolo {
             int from = c.getMapId();
             boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
             Set<Integer> players = BotWorld.playerMaps();
+            Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
-            pending = CHOOSER.submit(() -> choose(from, f, boat, skip, players, Set.of()));
+            pending = CHOOSER.submit(() -> choose(from, f, boat, skip, players, invited));
         }
     }
 
