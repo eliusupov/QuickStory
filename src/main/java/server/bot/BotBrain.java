@@ -123,6 +123,7 @@ public final class BotBrain {
         }
         String say = a.say().strip();
         say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
+        say = noCodeNames(say);
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
         }
@@ -572,6 +573,12 @@ public final class BotBrain {
             }
         }
         return b.append('"').toString();
+    }
+
+    /** A player's line has no code names in it (farm_map, go_platform ...): they are cut out with the comma after them, and a line that was only that becomes "k". */
+    static String noCodeNames(String say) {
+        String out = say.replaceAll("\\b[A-Za-z]+(?:_[A-Za-z0-9]+)+\\b[,:;]?\\s*", "").strip();
+        return out.isEmpty() && !say.isBlank() ? "k" : out;
     }
 
     /** The LLM's reply -> a validated Action, or null when unusable. */

@@ -270,7 +270,7 @@ final class BotNav {
                     continue;
                 }
                 int h = y - footingY(up, x + dx);
-                if (h >= 1 && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) - 10 && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
+                if ((h >= 1 || dx != 0 && h >= -MAX_DOWN_JUMP) && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
                         && (dx != 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP))
                         && (dx == 0 || (dx < 0 ? span.get(from)[1] - x : x - span.get(from)[0]) >= RUN_ROOM)
                         && clearsFloors(x, y, dx, h, platformOf.get(up.getId()))) {
