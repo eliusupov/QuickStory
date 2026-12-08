@@ -219,7 +219,7 @@ class BotMobsTest {
     void groundMobWalksAtTheEngineSpeedInNinetyMsSteps() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
             Monster m = led(s, PIG, 40, 215);
-            BotMobs.Drive d = BotMobs.drive(m);
+            BotMobDrive d = BotMobs.drive(m);
             assertNotNull(d.vc);
             d.walking = true;
             d.until = Long.MAX_VALUE;
@@ -349,7 +349,7 @@ class BotMobsTest {
         m.aggroSwitchController(real, false);
         m.aggroMonsterDamage(s.bot, 10);
         BotMobs.tick(s.bot, BotClock.now());
-        BotMobs.Drive d = BotMobs.drive(m);
+        BotMobDrive d = BotMobs.drive(m);
         d.walking = true;
         d.until = Long.MAX_VALUE;
         return m;

@@ -1410,7 +1410,7 @@ public final class Bot {
                 return true;
             }
         }
-        BotMobs.Drive d = BotMobs.drive(m);
+        BotMobDrive d = BotMobs.drive(m);
         return d != null && d.by != null && d.by != bot;
     }
 
