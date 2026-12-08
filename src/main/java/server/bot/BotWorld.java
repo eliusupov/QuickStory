@@ -4,6 +4,7 @@ import client.Character;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import constants.game.ExpTable;
+import constants.id.MapId;
 import net.server.Server;
 import net.server.channel.handlers.CancelChairHandler;
 import net.server.channel.handlers.FaceExpressionHandler;
@@ -81,6 +82,7 @@ final class BotWorld {
         long actEnd;
         int townMap = -1;
         BotTown town;
+        BotStall stall;
         List<BotTown.Spot> favs = List.of();
         Point walkTo;
         long townAt;
@@ -416,6 +418,16 @@ final class BotWorld {
             }
             return false;
         }
+        if (r.stall != null) {
+            if (r.stall.tick(b, c, map, pos, now)) {
+                return true;
+            }
+            BotStall.close(c);
+            r.stall = null;
+            r.townMap = MapId.FM_ENTRANCE;
+            b.travel.to(r.townMap);
+            return false;
+        }
         return town(b, r, c, map, pos, now);
     }
 
@@ -427,13 +439,15 @@ final class BotWorld {
             Inventory inv = c.getInventory(t);
             sell |= inv.getNumFreeSlot() == 0;
         }
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, false), Bot.rng());
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
         r.act = a;
         r.actEnd = now + (BotLife.ACTIVITY_MIN_MIN + Bot.rng().nextInt(BotLife.ACTIVITY_MAX_MIN - BotLife.ACTIVITY_MIN_MIN + 1)) * MINUTE_MS;
         switch (a) {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
-                r.townMap = pickTown(c);
+                int room = a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng()) : -1;
+                r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
+                r.townMap = room > 0 ? room : a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : pickTown(c);
                 b.solo.off = true;
                 if (c.getMapId() != r.townMap) {
                     b.travel.to(r.townMap);
@@ -447,6 +461,10 @@ final class BotWorld {
     private static void end(Bot b, Res r, Character c) {
         if (c.getChair() >= 0) {
             CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+        }
+        if (r.stall != null) {
+            BotStall.close(c);
+            r.stall = null;
         }
         r.town = null;
         r.townMap = -1;
