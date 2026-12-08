@@ -90,6 +90,8 @@ class BotSoloTest {
             when(chr.getLevel()).thenReturn(10);
             when(chr.getName()).thenReturn("SoloTestBot");
             when(chr.getClient()).thenReturn(client);
+            when(client.getPlayer()).thenReturn(chr);
+            when(chr.getRemainingSps()).thenReturn(new int[10]);
             when(chr.getInventory(InventoryType.EQUIPPED)).thenReturn(mock(Inventory.class));
             doAnswer(i -> {
                 job[0] = i.getArgument(0);
