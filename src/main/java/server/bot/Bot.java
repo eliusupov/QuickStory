@@ -693,7 +693,8 @@ public final class Bot {
     }
 
     private static void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        Swing sw = BotFarm.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
+        Swing sw = BotFarm.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
         boolean acted = false;
         int id;
         Point goal;
