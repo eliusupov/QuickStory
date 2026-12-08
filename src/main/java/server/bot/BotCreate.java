@@ -30,6 +30,19 @@ import java.util.Random;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
+    /** Creation skins 0 light, 3 pale, 1 tan, 2 dark: most players picked light (owner: about 70%). */
+    static int skin(int roll) {
+        return roll < 70 ? 0 : roll < 80 ? 3 : roll < 90 ? 1 : 2;
+    }
+
+    /** Residents made before the skin weights: the same weights, fixed per character (as if he had visited the dermatologist). */
+    static void reskin(Character chr) {
+        int want = skin(Math.floorMod(chr.getId() * 37 + 11, 100));
+        if (chr.getSkinColor().getId() != want) {
+            chr.setSkinColor(client.SkinColor.getById(want));
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
     static final int RESIDENTS = 1000; // owner decision: how many bots live in the world
     static final int ONLINE_MAX = 1000; // all of them are online at all times
@@ -200,7 +213,7 @@ public final class BotCreate {
         Random r = new Random();
         int gender = r.nextInt(2);
         int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
-        int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], l[2], l[3], l[4], l[5], l[6], gender);
+        int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin(r.nextInt(100)), l[3], l[4], l[5], l[6], gender);
         if (status != 0) {
             throw new IllegalStateException("Character creation failed (" + status + ").");
         }
