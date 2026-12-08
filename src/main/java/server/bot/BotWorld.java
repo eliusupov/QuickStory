@@ -46,7 +46,6 @@ final class BotWorld {
     private static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
     private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
     private static final int SELL_COUNT = 10;
-    private static final int LOGINS_PER_MINUTE = 300; // the whole crowd comes online over a few minutes, not in one stall
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
@@ -276,7 +275,7 @@ final class BotWorld {
         for (Res r : RES.values()) {
             online += r.on ? 1 : 0;
         }
-        int need = Math.min(BotCreate.ONLINE_MAX - online, LOGINS_PER_MINUTE);
+        int need = BotCreate.ONLINE_MAX - online; // owner: everyone at once, no throttle
         if (need > 0) {
             Map<Integer, Double> left = new HashMap<>();
             for (Res r : RES.values()) {
