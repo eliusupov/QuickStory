@@ -110,7 +110,7 @@ public final class BotSeed {
         return new HashMap<>(BotValue.shopPrices()); // never the GM / 1-meso shops
     }
 
-    /** Takes away gear only a GM or 1-meso shop sells (no reachable shop, no drop), then dresses him again from the real shops. */
+    /** Takes away gear only a GM or 1-meso shop sells (no reachable shop, no drop) and what he cannot wear; he gets new gear by playing. */
     public static void clean(Character chr) {
         Map<Integer, Integer> sold = shopStock();
         Set<Integer> bad = new HashSet<>();
@@ -136,9 +136,7 @@ public final class BotSeed {
             }
         }
         if (worn) {
-            int job = chr.getJob().getId();
-            BotBuild.Gear gear = job == 0 ? null : BotBuild.GEAR.get(job % 100 == 0 ? job / 100 * 10 + 1 : job / 10);
-            wear(chr, sold, gear != null ? gear : new BotBuild.Gear(0, new int[]{130, 131, 132}, 0));
+            chr.equipChanged(); // no re-dressing: gear comes from drops and real purchases
         }
     }
 
