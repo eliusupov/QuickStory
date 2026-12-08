@@ -480,7 +480,7 @@ final class BotTravel {
         }
     }
 
-    private static Data map(int id) {
+    static Data map(int id) {
         return DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + StringUtil.getLeftPaddedStr(Integer.toString(id), '0', 9) + ".img");
     }
 
