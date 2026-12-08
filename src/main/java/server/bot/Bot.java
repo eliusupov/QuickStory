@@ -125,6 +125,7 @@ public final class Bot {
     private volatile boolean quit;
     final BotStats stats = new BotStats();
     private long navFail;
+    private boolean noWay; // the last go() found no route
     private int hitByOid;
     private long hitAt;
     private int lastLevel, lastJob, lastHitBy, via; // via: how he reached the map he is on (BotEvents.Via)
@@ -984,8 +985,12 @@ public final class Bot {
                 }
                 if (travel.enter(bot)) {
                     mapChanged();
+                    return;
                 }
-                return;
+                if (!noWay) {
+                    return;
+                }
+                travel.cancel(); // no way on foot to the portal: BotSolo avoids the target and picks again, meanwhile he fights here
             }
         }
         buff(now);
@@ -1895,6 +1900,7 @@ public final class Bot {
 
     /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
     boolean go(MapleMap map, Point pos, Point to, int stop) {
+        noWay = false;
         BotNav nav = BotNav.of(map);
         if (nav == null || body == null) {
             return false;
@@ -1910,6 +1916,7 @@ public final class Bot {
         }
         int k = route.toward(nav, body, from, dest, pos.x);
         if (k < 0) {
+            noWay = true;
             note("route", "no route from platform " + from + " to " + dest);
             if (navFail != from * 100_000L + dest) {
                 navFail = from * 100_000L + dest;

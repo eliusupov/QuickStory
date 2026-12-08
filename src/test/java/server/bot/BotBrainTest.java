@@ -7,6 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BotBrainTest {
     @Test
+    void chatLineHasNoCodeNames() {
+        assertEquals("no mobs around", BotBrain.noCodeNames("farm_map, no mobs around"));
+        assertEquals("k", BotBrain.noCodeNames("go_platform"));
+        assertEquals("level 12 bowman.", BotBrain.noCodeNames("level 12 bowman."));
+        assertEquals("", BotBrain.noCodeNames(""));
+    }
+
+    @Test
     void parsesAndValidatesReply() {
         BotBrain.Action a = BotBrain.parse("<think>hm</think>```json\n{\"action\": \"give_item\", \"arg\": \"Red Potion\", \"qty\": 5, \"say\": \"here\"}\n```");
         assertEquals(new BotBrain.Action("give_item", "Red Potion", 5, "here"), a);

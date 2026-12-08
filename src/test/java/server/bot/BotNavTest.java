@@ -25,6 +25,14 @@ class BotNavTest {
     }
 
     @Test
+    void westRockyMountainIsOneWalkableMap() {
+        BotNav nav = BotNav.of(BotMaps.real(102020000));
+        for (int[] pair : new int[][]{{111, 204}, {204, 111}, {139, 111}, {139, 204}}) { // east door, portal to the next map on the top ledge, the ground
+            assertTrue(BotNav.path(BotNav.bfs(nav.graph, pair[0]), pair[0], pair[1]) != null, pair[0] + " -> " + pair[1]);
+        }
+    }
+
+    @Test
     void describesAndPicksPlatformsRelativeToTheBot() {
         BotNav.Plat up = new BotNav.Plat(2, 0, 300, 150, 100);
         BotNav.Plat downLeft = new BotNav.Plat(3, -500, -200, -350, 400);

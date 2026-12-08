@@ -105,7 +105,7 @@ final class BotSolo {
             b.note("mode", "rest in town");
             return true;
         }
-        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.resting()) {
+        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.resting() && b.avoid.getOrDefault(choice, 0L) <= now) {
             t.to(choice, blocked(now));
             ourDest = choice;
             b.note("mode", "travel to training map " + choice);

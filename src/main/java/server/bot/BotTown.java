@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
@@ -77,7 +78,12 @@ final class BotTown {
 
     /** A spot anywhere in town: mostly beside a seat / NPC / portal (along its platform), else a random point on a platform; the first of a few tries `free` accepts, else the last. */
     static Spot spread(BotNav nav, List<Spot> all, Random r, Predicate<Point> free) {
-        List<BotNav.Plat> plats = nav.plats.values().stream().filter(p -> p.x2() - p.x1() >= MIN_PLAT_PX).toList();
+        return spread(nav, all, r, free, id -> id >= 0);
+    }
+
+    /** As above, on platforms `ok` accepts only (the ones he can walk to). */
+    static Spot spread(BotNav nav, List<Spot> all, Random r, Predicate<Point> free, IntPredicate ok) {
+        List<BotNav.Plat> plats = nav.plats.values().stream().filter(p -> p.x2() - p.x1() >= MIN_PLAT_PX && ok.test(p.id())).toList();
         int width = plats.stream().mapToInt(p -> p.x2() - p.x1()).sum();
         Spot last = null;
         for (int i = 0; i < SPREAD_TRIES && width > 0; i++) {
@@ -98,7 +104,7 @@ final class BotTown {
                     t -= p.x2() - p.x1();
                 }
             }
-            if (s != null && nav.platformAt(new Point(s.x(), s.y())) >= 0) {
+            if (s != null && ok.test(nav.platformAt(new Point(s.x(), s.y())))) {
                 last = s;
                 if (free.test(new Point(s.x(), s.y()))) {
                     return s;

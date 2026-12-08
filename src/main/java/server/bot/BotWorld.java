@@ -626,7 +626,15 @@ final class BotWorld {
     private static BotTown.Spot spread(Character c, Random rnd) {
         MapleMap map = c.getMap();
         BotNav nav = BotNav.of(map);
-        return nav == null ? null : BotTown.spread(nav, BotTown.spots(map.getId()), rnd, p -> free(map, c, p));
+        if (nav == null) {
+            return null;
+        }
+        int from = nav.platformAt(c.getPosition());
+        Set<Integer> reach = from < 0 ? null : new HashSet<>(nav.bfs(from).keySet());
+        if (reach != null) {
+            reach.add(from);
+        }
+        return BotTown.spread(nav, BotTown.spots(map.getId()), rnd, p -> free(map, c, p), id -> id >= 0 && (reach == null || reach.contains(id)));
     }
 
     /** No other player stands at p or is walking there. */
