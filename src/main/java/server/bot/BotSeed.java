@@ -128,7 +128,8 @@ public final class BotSeed {
         boolean worn = false;
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIPPED, InventoryType.EQUIP, InventoryType.USE}) {
             for (Item it : new ArrayList<>(chr.getInventory(t).list())) {
-                if (bad.contains(it.getItemId())) {
+                if (bad.contains(it.getItemId()) || t != InventoryType.USE && !BotGear.genderFits(it.getItemId(), chr.getGender())
+                        || t == InventoryType.EQUIPPED && !BotGear.canWear(chr, it.getItemId())) { // worn without the level, stats or job
                     chr.getInventory(t).removeItem(it.getPosition(), it.getQuantity(), false);
                     worn |= t == InventoryType.EQUIPPED;
                 }
@@ -200,7 +201,7 @@ public final class BotSeed {
         Map<Integer, Integer> vals = new java.util.TreeMap<>();
         for (int id : sold.keySet()) {
             Map<String, Integer> st = kind.test(id) ? ii.getEquipStats(id) : null;
-            if (st == null || st.get("cash") != 0 || st.get("reqLevel") > chr.getLevel() || st.get("reqPOP") > 0
+            if (st == null || st.get("cash") != 0 || !BotGear.genderFits(id, chr.getGender()) || st.get("reqLevel") > chr.getLevel() || st.get("reqPOP") > 0
                     || st.get("reqSTR") > chr.getStr() || st.get("reqDEX") > chr.getDex() || st.get("reqINT") > chr.getInt() || st.get("reqLUK") > chr.getLuk()
                     || st.get("reqJob") != 0 && (st.get("reqJob") & gear.reqJob()) == 0) {
                 continue;

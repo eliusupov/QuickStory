@@ -142,6 +142,8 @@ public final class Bot {
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
     private int lootId;
+    private final Map<String, Long> rejectAt = new java.util.HashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean ticking = new java.util.concurrent.atomic.AtomicBoolean();
     private boolean lootMode;
     private long lootModeAt;
     BotStyle style = BotStyle.DEFAULT; // read once per tick
@@ -262,7 +264,7 @@ public final class Bot {
                 BotBuild.spend(chr);
                 BotEvents.emit(chr, BotEvents.Kind.LOGIN, chr.getLevel(), chr.getJob().getId(), chr.getMeso(), chr.getCashShop().getCash(1));
                 if (task == null) {
-                    task = TimerManager.getInstance().register(Bot::tickAll, TICK_MS);
+                    task = TimerManager.getInstance().register(() -> tickAll(false), TICK_MS);
                 }
                 return null;
             } catch (Exception e) {
@@ -495,6 +497,7 @@ public final class Bot {
 
     private static long overAt; // last over-budget log, rate-limited
 
+    private static final Map<Integer, java.util.concurrent.Future<?>> RUNNING = new java.util.HashMap<>(); // map id -> its bots' last tick job
     private static final int POOL_THREADS = Math.max(2, Runtime.getRuntime().availableProcessors() - 2);
     private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(POOL_THREADS, r -> {
         Thread t = new Thread(r, "bot-tick");
@@ -504,6 +507,12 @@ public final class Bot {
 
     /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. */
     static void tickAll() {
+        tickAll(true);
+    }
+
+    /** `wait`: return only when every map's job is done (sims); live ticks never wait on a slow map. */
+    static void tickAll(boolean wait) {
+        List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
         synchronized (Bot.class) {
             long start = System.nanoTime();
             long[] worst = {0};
@@ -516,12 +525,23 @@ public final class Bot {
                     byMap.computeIfAbsent(c.getMapId(), k -> new ArrayList<>()).add(b);
                 }
             }
-            List<java.util.concurrent.Callable<Void>> jobs = new ArrayList<>();
-            for (List<Bot> group : byMap.values()) {
-                jobs.add(() -> {
+            for (Map.Entry<Integer, List<Bot>> e : byMap.entrySet()) {
+                java.util.concurrent.Future<?> running = RUNNING.get(e.getKey());
+                if (running != null && !running.isDone()) {
+                    continue; // a slow map (first-visit route build) skips a beat; the other maps go on
+                }
+                List<Bot> group = e.getValue();
+                java.util.concurrent.Future<?> job = POOL.submit(() -> {
                     for (Bot b : group) {
+                        if (!b.ticking.compareAndSet(false, true)) {
+                            continue; // still ticking on his old map's job
+                        }
                         long t = System.nanoTime();
-                        b.tick();
+                        try {
+                            b.tick();
+                        } finally {
+                            b.ticking.set(false);
+                        }
                         t = System.nanoTime() - t;
                         if (t > worst[0]) {
                             synchronized (worst) {
@@ -534,14 +554,23 @@ public final class Bot {
                     }
                     return null;
                 });
+                RUNNING.put(e.getKey(), job);
+                jobs.add(job);
             }
-            try {
-                POOL.invokeAll(jobs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            RUNNING.keySet().retainAll(byMap.keySet());
+            if (wait) {
+                for (java.util.concurrent.Future<?> j : jobs) {
+                    try {
+                        j.get();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    } catch (java.util.concurrent.ExecutionException ex) {
+                        log.error("[bot] tick job failed", ex);
+                    }
+                }
             }
             for (Bot b : all) {
-                if (b.quit) {
+                if (b.quit && b.ticking.compareAndSet(false, true)) {
                     b.stop();
                 }
             }
@@ -1295,7 +1324,10 @@ public final class Bot {
     void note(String topic, String msg) {
         if (!msg.equals(notes.put(topic, msg))) {
             log.info("[bot] {}: {}", topic, msg);
-            if (topic.equals("skill-skip") || topic.equals("buff")) {
+            Long last = rejectAt.get(msg);
+            long now = BotClock.now();
+            if ((topic.equals("skill-skip") || topic.equals("buff")) && (last == null || now - last >= 60_000 || now < last)) {
+                rejectAt.put(msg, now); // one row per reason a minute: the buff topic alternates between messages every tick
                 BotEvents.emit(bot, BotEvents.Kind.REJECT, 1, msg.contains("cooling") ? 1 : msg.contains("no MP") ? 2 : msg.contains("no HP") ? 3 : msg.contains("ammo") ? 4 : 5, 0, 0, msg);
                 if (msg.contains("no ammo")) {
                     BotEvents.emit(bot, BotEvents.Kind.OUT, 2, 0, 0, 0);

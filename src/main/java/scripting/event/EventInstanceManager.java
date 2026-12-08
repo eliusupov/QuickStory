@@ -226,7 +226,9 @@ public class EventInstanceManager {
 
     public Object invokeScriptFunction(String name, Object... args) throws ScriptException, NoSuchMethodException {
         if (!disposed) {
-            return em.getIv().invokeFunction(name, args);
+            synchronized (em.getIv()) { // a GraalJS context takes one thread at a time
+                return em.getIv().invokeFunction(name, args);
+            }
         } else {
             return null;
         }

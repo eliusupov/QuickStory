@@ -126,7 +126,7 @@ final class BotGear {
 
     static boolean canWear(Character c, int itemId) {
         Req r = Req.of(itemId);
-        return r != null && canWear(me(c, List.of()), r, itemId);
+        return r != null && genderFits(itemId, c.getGender()) && canWear(me(c, List.of()), r, itemId);
     }
 
     /** The server's own checks (level, total stats, fame) plus the job bit and, for a weapon, the types of his branch (BotBuild.GEAR). */
@@ -139,6 +139,12 @@ final class BotGear {
         return job && ownType && weaponFits(me.job(), type)
                 && r.level() <= me.level() && r.str() <= t.str() && r.dex() <= t.dex() && r.intl() <= t.intl() && r.luk() <= t.luk()
                 && (r.pop() <= 0 || r.pop() <= me.fame());
+    }
+
+    /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
+    static boolean genderFits(int itemId, int gender) {
+        int type = itemId / 10000, g = itemId / 1000 % 10;
+        return type < 100 || type > 108 || g > 1 || g == gender;
     }
 
     private static boolean weaponFits(int job, int type) {
@@ -464,16 +470,16 @@ final class BotGear {
         }
         List<Piece> offers = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIP)) {
-            offer(me, offers, (Equip) it, 0);
+            offer(me, offers, (Equip) it, 0, c.getGender());
         }
-        shop.forEach((id, price) -> offer(me, offers, (Equip) ItemInformationProvider.getInstance().getEquipById(id), price));
+        shop.forEach((id, price) -> offer(me, offers, (Equip) ItemInformationProvider.getInstance().getEquipById(id), price, c.getGender()));
         return best(me, worn, offers, c.getMeso(), c.getId());
     }
 
-    private static void offer(Me me, List<Piece> offers, Equip e, long price) {
+    private static void offer(Me me, List<Piece> offers, Equip e, long price, int gender) {
         int slot = slotOf(e.getItemId());
         Req r = slot == 0 ? null : Req.of(e.getItemId());
-        if (r != null && canWear(me, r, e.getItemId())) {
+        if (r != null && genderFits(e.getItemId(), gender) && canWear(me, r, e.getItemId())) {
             offers.add(piece(e, slot, me.job(), price, false));
         }
     }

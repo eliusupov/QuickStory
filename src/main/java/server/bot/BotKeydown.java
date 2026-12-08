@@ -424,17 +424,22 @@ final class BotKeydown {
     }
 
     /** Body hold after the key goes up: the keydownend animation when Skill.wz has one (Hurricane, Rapid Fire), else the attack animation. */
+    private static final java.util.Map<Integer, Integer> END = new java.util.concurrent.ConcurrentHashMap<>(); // skill -> keydownend ms, 0 = none
+
     private static int endMs(int skillId, BotTiming.Move mv) {
-        Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
-        Data end = job == null ? null : job.getChildByPath("skill/" + skillId + "/keydownend");
-        if (end == null) {
-            return mv.totalMs();
-        }
-        int ms = 0;
-        for (Data f : end) {
-            ms += DataTool.getIntConvert("delay", f, 0);
-        }
-        return Math.max(ms, 1);
+        int ms = END.computeIfAbsent(skillId, id -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            Data end = job == null ? null : job.getChildByPath("skill/" + id + "/keydownend");
+            if (end == null) {
+                return 0;
+            }
+            int sum = 0;
+            for (Data f : end) {
+                sum += DataTool.getIntConvert("delay", f, 0);
+            }
+            return Math.max(sum, 1);
+        });
+        return ms == 0 ? mv.totalMs() : ms;
     }
 
     /** Corkscrew Blow's lines for BotMelee: the same hit roll and damage as its swing (BotMelee.send), before the charge scaling that `send` adds. */

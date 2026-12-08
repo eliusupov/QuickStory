@@ -146,7 +146,13 @@ public final class BotMobs {
     }
 
     /** Mob.wz info/skill/N/action of the entry that is this skill (the animation skill<action>). */
+    private static final java.util.Map<String, Integer> MOB_SKILL_ACTION = new java.util.concurrent.ConcurrentHashMap<>();
+
     static int skillAction(int mobId, MobSkillId skill) {
+        return MOB_SKILL_ACTION.computeIfAbsent(mobId + "/" + skill.type().getId() + "/" + skill.level(), k -> readSkillAction(mobId, skill));
+    }
+
+    private static int readSkillAction(int mobId, MobSkillId skill) {
         Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(mobId + ".img", '0', 11));
         Data list = d == null ? null : d.getChildByPath("info/skill");
         for (int i = 0; list != null && list.getChildByPath(Integer.toString(i)) != null; i++) {

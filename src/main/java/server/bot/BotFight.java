@@ -585,13 +585,18 @@ final class BotFight {
     }
 
     /** {mastery step, accuracy} of the learned mastery skill for this weapon (Skill.wz level mastery / x), {0, 0} when none. */
+    private static final java.util.Map<Long, int[]> MASTERY_LV = new java.util.concurrent.ConcurrentHashMap<>();
+
     static int[] masterySkill(Character c, int weaponId) {
         for (int id : masterySkillIds(weaponId)) {
             int lv = c.getSkillLevel(id);
-            Data job = lv <= 0 ? null : DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
-            Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
-            if (node != null) {
-                return new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
+            int[] m = lv <= 0 ? null : MASTERY_LV.computeIfAbsent(id * 1000L + lv, k -> {
+                Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+                Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
+                return node == null ? new int[0] : new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
+            });
+            if (m != null && m.length == 2) {
+                return m.clone();
             }
         }
         return new int[2];

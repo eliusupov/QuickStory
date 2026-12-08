@@ -85,6 +85,9 @@ final class BotValue {
             query(con, "SELECT shopid, itemid, price FROM shopitems",
                     rs -> shops.computeIfAbsent(rs.getInt(1), k -> new ArrayList<>()).add(new int[]{rs.getInt(2), rs.getInt(3)}));
             query(con, "SELECT dropperid, itemid, chance, minimum_quantity, maximum_quantity FROM drop_data WHERE questid = 0 AND chance > 0", rs -> {
+                if (!java.nio.file.Files.exists(provider.wz.WZFiles.MOB.getFile().resolve(String.format("%07d.img.xml", rs.getInt(1))))) {
+                    return; // drop_data rows for mobs this client does not have
+                }
                 if (rs.getInt(2) == 0) {
                     meso.put(rs.getInt(1), new double[]{rs.getInt(3), (rs.getInt(4) + rs.getInt(5)) / 2.0});
                 } else {

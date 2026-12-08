@@ -93,7 +93,7 @@ final class BotRanged implements BotAttack {
         if (!shape) {
             return false;
         }
-        int need = weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000)).getChildByPath("skill/" + skillId));
+        int need = NEED.computeIfAbsent(skillId, id -> weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000)).getChildByPath("skill/" + id)));
         return need == 0 || need == weaponType;
     }
 
@@ -106,10 +106,15 @@ final class BotRanged implements BotAttack {
         return 0;
     }
 
+    private static final java.util.Map<Integer, Integer> NEED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Integer> LEVEL_INT = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static int levelInt(int skillId, int lv, String key) {
-        Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
-        Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
-        return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
+        return LEVEL_INT.computeIfAbsent(skillId + "/" + lv + "/" + key, k -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
+            Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
+            return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
+        });
     }
 
     /** The effect of `sk` when it is a ranged skill he can throw now (sealed, cooldown, MP, HP cost), else null; `why` hears the resource that is missing. */

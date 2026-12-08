@@ -109,7 +109,14 @@ final class BotTiming {
         return list[(int) (rnd * list.length)];
     }
 
+    private static final java.util.Map<String, List<String>> STANCES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Integer> FIRST = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static List<String> afterimageStances(String after) {
+        return STANCES.computeIfAbsent(after, BotTiming::readStances);
+    }
+
+    private static List<String> readStances(String after) {
         List<String> out = new ArrayList<>();
         Data lvl = after.isEmpty() ? null : DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Afterimage/" + after + ".img");
         lvl = lvl == null ? null : lvl.getChildByPath("0");
@@ -173,6 +180,10 @@ final class BotTiming {
 
     /** Frame the weapon swing starts on, from the afterimage (skill's own first, else the weapon's at char level / 10). */
     private static int firstFrame(int skillId, String after, String action, int charLevel) {
+        return FIRST.computeIfAbsent(skillId + "/" + after + "/" + action + "/" + charLevel / 10, k -> readFirstFrame(skillId, after, action, charLevel));
+    }
+
+    private static int readFirstFrame(int skillId, String after, String action, int charLevel) {
         DataProvider chr = DataProviderFactory.getDataProvider(WZFiles.CHARACTER);
         Data node = null;
         if (skillId > 0) {
