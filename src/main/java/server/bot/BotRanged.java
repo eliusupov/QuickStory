@@ -34,12 +34,16 @@ final class BotRanged implements BotAttack {
     static final BotRanged INSTANCE = new BotRanged();
     private static final RangedAttackHandler ATTACK = new RangedAttackHandler();
 
-    /** Vertical half band of the basic shot's reach; the client's own value is not reversed (unconfirmed). */
-    static final int BASIC_BAND_PX = 100;
+    /** v84 client (shot search rect, 0x98e526..0x98e6a4): a shot hits along a line this far above his feet, widened by LINE_GROW[skill] up and down; only LTRB skills use their own lt / rb. */
+    static final int LINE_PX = 28;
+    private static final Set<Integer> LTRB = Set.of(5221008, 3111004, 3211004, 5201001, 5211003, 5211004, 5211005, 13101005, 13111000, 14101006, 21120006);
+    private static final Map<Integer, Integer> LINE_GROW = Map.ofEntries(Map.entry(3121003, 20), Map.entry(3201005, 10), Map.entry(3221001, 20), Map.entry(3221003, 20),
+            Map.entry(4111005, 36), Map.entry(4121003, 10), Map.entry(4221003, 10), Map.entry(11101004, 60), Map.entry(13111006, 10), Map.entry(14111002, 36),
+            Map.entry(15111006, 150), Map.entry(15111007, 60), Map.entry(21100004, 60), Map.entry(21110004, 60));
     /** Ball travel per px of distance and its fit to the recorded Arrow Blow rows (bow only, 49 rows, rms 2.8 ms; other weapons unconfirmed). */
     static final double TRAVEL_MS_PER_PX = 1.4866;
-    /** Ms the ball adds to the hit frame before it travels: 423 fitted minus the bow shoot1 hit frame 375 at speed 5 (same rows; unconfirmed beyond them). */
-    static final int BALL_LEAD_MS = 48;
+    /** Ms the ball adds to the hit frame before it travels: 423 fitted minus the bow shoot1 hit frame 409 at speed 5 (same rows; unconfirmed beyond them). */
+    static final int BALL_LEAD_MS = 14;
     /** Bytes 32..37 of every recorded ranged head (constant over 57 rows); meaning unknown (unconfirmed). */
     static final byte[] HEAD_UNKNOWN = {(byte) 0x92, (byte) 0xB3, (byte) 0xB2, 0x39, (byte) 0xBB, 0x09};
     private static final int HEAD_BYTE_41 = 3; // constant in every recorded row (unconfirmed)
@@ -145,11 +149,13 @@ final class BotRanged implements BotAttack {
         return (bow ? 300 : weaponType == 47 || weaponType == 49 ? 200 : 0) + (passive == 0 ? 0 : levelInt(passive, chr.getSkillLevel(passive), "range"));
     }
 
-    /** Reach box of a shot facing left: the skill's lt / rb, else `range` px ahead (the skill's own range, else basicRangePx); the far edge scaled by engage_max_frac and capped by the server's reach. */
-    static Rectangle reach(Point pos, boolean left, StatEffect e, int range, Spacing sp) {
+    /** Reach box of a shot facing left: the skill's lt / rb when the client uses them, else the line range px ahead (the skill's own range, else basicRangePx); the far edge scaled by engage_max_frac and capped by the server's reach. */
+    static Rectangle reach(Point pos, boolean left, int skill, StatEffect e, int range, Spacing sp) {
         int cap = sp.rangedReachCapPx();
-        Point lt = e != null && e.getLt() != null ? e.getLt() : new Point(-range, -BASIC_BAND_PX);
-        Point rb = e != null && e.getLt() != null ? e.getRb() : new Point(0, BASIC_BAND_PX);
+        boolean own = e != null && e.getLt() != null && LTRB.contains(skill);
+        int grow = LINE_GROW.getOrDefault(skill, 0);
+        Point lt = own ? e.getLt() : new Point(-range, -LINE_PX - grow);
+        Point rb = own ? e.getRb() : new Point(0, -LINE_PX + 1 + grow);
         lt = new Point(Math.max(-cap, (int) (lt.x * sp.engageMaxFrac())), lt.y);
         return BotFight.box(pos, left, lt, rb);
     }
@@ -197,7 +203,7 @@ final class BotRanged implements BotAttack {
         int basicRange = basicRangePx(chr, wt);
         for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
             if (basic) {
-                List<Monster> hit = inBox.apply(reach(pos, left, null, basicRange, sp), 1);
+                List<Monster> hit = inBox.apply(reach(pos, left, 0, null, basicRange, sp), 1);
                 swings.add(new Swing(0, null, hit, left));
                 cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
             }
@@ -205,7 +211,7 @@ final class BotRanged implements BotAttack {
                 StatEffect e = fx.get(i);
                 int own = levelInt(ids.get(i), chr.getSkillLevel(ids.get(i)), "range");
                 int range = own > 0 ? own : basicRange;
-                List<Monster> hit = inBox.apply(reach(pos, left, e, range, sp), Math.max(1, e.getMobCount()));
+                List<Monster> hit = inBox.apply(reach(pos, left, ids.get(i), e, range, sp), Math.max(1, e.getMobCount()));
                 swings.add(new Swing(ids.get(i), e, hit, left));
                 BotFight.Cand c = BotFight.cand(a, hit, ids.get(i), e.getDamage(), lines(e), e.getMpCon(), e.getHpCon());
                 cands.add(new BotFight.Cand(c.damage(), c.ms() + BotKeydown.holdMs(ids.get(i)), c.mesos(), c.noise(), c.basic()));

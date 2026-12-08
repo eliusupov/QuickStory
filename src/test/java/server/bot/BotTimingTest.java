@@ -16,8 +16,8 @@ class BotTimingTest {
         assertEquals(4, BotTiming.speed(6, 2));
         assertEquals(2, BotTiming.speed(3, -2));
         assertEquals(6, BotTiming.speed(6, null));
-        assertEquals(1.1, BotTiming.rate(6), 1e-9);
-        assertEquals(1000, BotTiming.scale(1300, 4));
+        assertEquals(1.0, BotTiming.rate(6), 1e-9);
+        assertEquals(1000, BotTiming.scale(1000, 6));
         assertTrue(BotTiming.scale(1000, 2) < BotTiming.scale(1000, 9));
     }
 
@@ -70,5 +70,34 @@ class BotTimingTest {
     void castHoldsOnlyForSkillsWithAnAction() {
         assertEquals("alert2", BotTiming.cast(1101006, 1302000, 100, 4).action()); // Rage
         assertEquals(null, BotTiming.cast(1000000, 1302000, 100, 4)); // passive: no action
+    }
+
+    /** Shortest real gap between two consecutive recorded shots of one skill (client-truth.log, gaps under 1.5 s; the lower quartile skips receive jitter). */
+    private static int recordedGapMs(int skill) throws java.io.IOException {
+        java.nio.file.Path log = java.nio.file.Path.of("D:/games/MapleStory/Server/Cosmic/logs/client-truth.log");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.exists(log), "client-truth.log not on this machine");
+        java.util.List<Long> gaps = new java.util.ArrayList<>();
+        long prev = 0;
+        for (String line : java.nio.file.Files.readAllLines(log)) {
+            String[] p = line.split("	");
+            if (p.length < 4 || !p[1].equals("RANGED_ATTACK")) {
+                continue;
+            }
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(java.util.HexFormat.of().parseHex(p[3])).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            long ts = Long.parseLong(p[0]);
+            if (b.limit() > 22 && b.getInt(18) == skill && prev > 0 && ts - prev < 1500) {
+                gaps.add(ts - prev);
+            }
+            prev = b.limit() > 22 && b.getInt(18) == skill ? ts : 0;
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(gaps.size() >= 20, "no recorded shots of " + skill);
+        java.util.Collections.sort(gaps);
+        return (int) (long) gaps.get(gaps.size() / 4);
+    }
+
+    @Test
+    void botCadenceEqualsTheRecordedClientCadence() throws java.io.IOException {
+        assertEquals(recordedGapMs(3001004), BotTiming.move(3001004, 1452000, 31, 5, false, 0).totalMs(), 30, "bow Arrow Blow, attack speed 5");
+        assertEquals(recordedGapMs(5001003), BotTiming.move(5001003, 1492002, 31, 5, false, 0).totalMs(), 30, "gun 5001003, attack speed 5");
     }
 }
