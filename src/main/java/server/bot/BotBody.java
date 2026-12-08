@@ -79,11 +79,29 @@ final class BotBody {
 
     /** Intra-map portal: the client just puts the player at the target. */
     void teleport(int x, int y) {
+        teleport(x, y, false);
+    }
+
+    /** `skill`: the Teleport skill, whose fragment (v84 0x995c92 adds type 4) comes before the absolute one at the landing. */
+    void teleport(int x, int y, boolean skill) {
         phys.place(x, y);
         backing = false;
         int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
-        frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        int since = (int) Math.min(tickMs - emitMs, Short.MAX_VALUE);
+        if (skill) {
+            frags.add(new int[]{4, phys.xi(), phys.yi(), 0, 0, fh, s, since, 0});
+            since = 0;
+        }
+        frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, since, 0});
         sync(s, fh, vx, vy);
+    }
+
+    /** Flash Jump in the air (v84 0x9ab9d2): a relative type 6 fragment with the velocity he had, then the impulse (px/s). */
+    void flashJump(int ivx, int ivy) {
+        int s = stance(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        frags.add(new int[]{6, vx, vy, 0, 0, 0, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        phys.impulse(ivx, ivy);
+        sync(s, fhField(), vx, vy);
     }
 
     /** In the air or on a rope / ladder: keys come from the manoeuvre in progress, not from a new plan. */
@@ -163,16 +181,21 @@ final class BotBody {
         return phys.climbing() ? -phys.ladderSn() : phys.onGround() ? phys.foothold() : 0;
     }
 
-    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 / 2 relative (vx, vy, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
+    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 / 2 / 6 relative (vx, vy, stance, duration), type 3 / 4 / 7 / 8 / 9 / 11 (x, y, foothold, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
     static byte[] encode(List<int[]> frags) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(frags.size());
         for (int[] f : frags) {
             o.writeByte(f[0]);
             switch (f[0]) {
-                case 1, 2 -> {
+                case 1, 2, 6 -> {
                     o.writeShort(f[1]);
                     o.writeShort(f[2]);
+                }
+                case 3, 4, 7, 8, 9, 11 -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                    o.writeShort(f[5]);
                 }
                 case 14 -> {
                     o.writeShort(f[3]);
