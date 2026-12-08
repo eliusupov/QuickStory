@@ -56,6 +56,29 @@ class BotBodyTest {
         }
     }
 
+    /** The owner's packets: the standing time is a stand fragment before the walk one (dur 30), the walking time a walk fragment before the stand one. */
+    @Test
+    void aStanceChangeKeepsTheTimeBeforeItInTheOldStance() throws Exception {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 800, 0);
+        List<AbsoluteLifeMovement> out = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            t += 50;
+            byte[] mv = b.advance(t, i < 8 ? BotPhysics.RIGHT : 0);
+            if (mv != null) {
+                new Parse().parse(mv).forEach(f -> out.add((AbsoluteLifeMovement) f));
+            }
+        }
+        int walk = out.stream().filter(f -> f.getNewstate() == 2).mapToInt(f -> out.indexOf(f)).findFirst().getAsInt();
+        assertEquals(4, out.get(walk - 1).getNewstate());
+        assertTrue(out.get(walk - 1).getDuration() >= 700, "the standing time stays a stand fragment");
+        assertEquals(30, out.get(walk).getDuration());
+        int stop = out.stream().filter(f -> f.getNewstate() == 4).mapToInt(f -> out.indexOf(f)).filter(i -> i > walk).findFirst().getAsInt();
+        assertEquals(2, out.get(stop - 1).getNewstate());
+        assertTrue(out.get(stop - 1).getDuration() >= 300 && out.get(stop - 1).getPosition().x > 40, "the walk spans the whole walk");
+        assertEquals(30, out.get(stop).getDuration());
+    }
+
     @Test
     void aJumpPressShorterThanAPhysicsTickStillJumps() {
         BotBody b = body(new int[][]{{1, -500, 0, 500, 0, 0, 0}}, NO_LADDERS, 0, 0);

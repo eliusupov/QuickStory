@@ -690,6 +690,7 @@ public final class Bot {
     }
 
     void attack(BotAttack.Swing sw) {
+        broadcastMove(body == null ? null : body.flush()); // viewers see him where he swings from, not where he was up to 0.5 s ago
         long hp = 0;
         for (Monster m : sw.mobs()) {
             hp += m.getHp();
@@ -816,9 +817,7 @@ public final class Bot {
             bot.setStance(body.stance());
             map.movePlayer(bot, bodyAt);
         }
-        if (move != null) {
-            map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
-        }
+        broadcastMove(move);
         if (body.phys.fellOut()) { // like the client: back to the map's return point
             via = BotEvents.Via.WARP.ordinal();
             bot.changeMap(map.getReturnMap());
@@ -827,6 +826,12 @@ public final class Bot {
             if (lead != null) {
                 followMapChange(lead);
             }
+        }
+    }
+
+    private void broadcastMove(byte[] move) {
+        if (move != null) {
+            bot.getMap().broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
         }
     }
 
