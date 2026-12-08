@@ -46,6 +46,7 @@ final class BotWorld {
     private static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
     private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
     private static final int SELL_COUNT = 10;
+    private static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
@@ -483,9 +484,13 @@ final class BotWorld {
         switch (a) {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
-                int room = a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng(), c.getClient().getChannel()) : -1;
+                if (a == BotLife.Activity.FMSHOP) {
+                    b.changeChannel(FM_CHANNEL);
+                }
+                boolean fm = a == BotLife.Activity.FMSHOP && c.getClient().getChannel() == FM_CHANNEL;
+                int room = fm ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
-                r.townMap = room > 0 ? room : a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : pickTown(c);
+                r.townMap = room > 0 ? room : fm ? MapId.FM_ENTRANCE : pickTown(c);
                 b.solo.off = true;
                 if (c.getMapId() != r.townMap) {
                     b.travel.to(r.townMap);
@@ -518,6 +523,9 @@ final class BotWorld {
             if (oc != null) {
                 here.merge(oc.getMapId(), 1, Integer::sum);
             }
+        }
+        if (c.getClient().getChannel() != FM_CHANNEL) {
+            here.put(BotZones.FREE_MARKET, Integer.MAX_VALUE / 2);
         }
         return BotLife.pickTown(c.getLevel(), here, Bot.rng());
     }
