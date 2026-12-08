@@ -1,10 +1,12 @@
 package server.bot;
 
+import java.awt.Point;
 import java.util.function.BiConsumer;
 
 /** The hop across platforms in progress and the keys to hold for it. */
 final class BotRoute {
     BotNav.Edge plan;
+    BotNav.Edge rope; // the rope he climbs to a portal in mid air
     private final BiConsumer<String, String> note;
 
     BotRoute(BiConsumer<String, String> note) {
@@ -43,5 +45,11 @@ final class BotRoute {
             return body.phys.onGround() ? -1 : 0;
         }
         return body.keys(e, nav.plats.get(e.from()));
+    }
+
+    /** Keys to climb to `spot` on a rope from platform `here`, or -1 when no rope leads there. */
+    int toSpot(BotNav nav, BotBody body, int here, Point spot) {
+        rope = nav.ropeTo(here, spot);
+        return rope == null ? -1 : hang(nav, body, rope, spot.y, true);
     }
 }

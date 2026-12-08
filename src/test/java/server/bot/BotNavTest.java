@@ -50,6 +50,19 @@ class BotNavTest {
         assertTrue(reaches(103000000, 161, 162));
     }
 
+    /** Platform 1107 of map 101020000 floats beside the middle of a rope (x -98, y -3659..-2267) that only its foot platform 963 and a platform at its top reach: a player hops off sideways at its height. */
+    @Test
+    void ropeHopOffReachesAFloorBesideTheMiddleOfTheRope() {
+        BotNav nav = BotNav.of(BotMaps.real(101020000));
+        Map<Integer, List<BotNav.Edge>> classic = new java.util.HashMap<>();
+        nav.graph.forEach((k, es) -> classic.put(k, es.stream().filter(e -> e.hop() == 0).toList()));
+        assertNull(BotNav.path(BotNav.bfs(classic, 963), 963, 1107));
+        List<BotNav.Edge> path = BotNav.path(BotNav.bfs(nav.graph, 963), 963, 1107);
+        assertEquals(1, path.size());
+        assertEquals(BotNav.Kind.ROPE, path.get(0).kind());
+        assertEquals(1, path.get(0).hop());
+    }
+
     @Test
     void describesAndPicksPlatformsRelativeToTheBot() {
         BotNav.Plat up = new BotNav.Plat(2, 0, 300, 150, 100);

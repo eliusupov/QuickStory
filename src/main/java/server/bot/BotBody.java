@@ -288,10 +288,13 @@ final class BotBody {
         if (phys.climbing()) {
             // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off
             boolean up = e.toY() < (from != null ? from.y() : y);
+            if (e.hop() != 0) { // off sideways at the floor's height (a rope's top holds him, so there too)
+                return (up ? y <= e.toY() || phys.atTop() : y >= e.toY()) ? JUMP | (e.hop() < 0 ? LEFT : RIGHT) : up ? UP : DOWN;
+            }
             return up && phys.atTop() ? JUMP | phys.hopSide() : up ? UP : DOWN; // a rope holds him at its top: he hops off sideways
         }
         if (!phys.onGround()) {
-            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
+            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && (e.toY() < y || from != null && e.toY() >= from.y() && e.grabY() != Integer.MAX_VALUE) && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
             int steer = Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0;
             double vx = phys.hspeedPxPerSec();
             if (steer == LEFT && vx > 0 || steer == RIGHT && vx < 0) { // the opposite key turns him in mid-air: a player just lets go
@@ -332,7 +335,7 @@ final class BotBody {
                 if (!still) {
                     return 0;
                 }
-                return e.toY() < y ? UP | JUMP : DOWN;
+                return e.toY() < y || e.grabY() != Integer.MAX_VALUE ? UP | JUMP : DOWN;
             }
         }
     }

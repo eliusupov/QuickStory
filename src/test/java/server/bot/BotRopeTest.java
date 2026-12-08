@@ -129,6 +129,42 @@ class BotRopeTest {
         assertFalse(Bot.awayFromSpot(nav, new Point(body.phys.xi(), body.phys.yi()), spot), "arrived: farming the spot's platform, no travel");
     }
 
+    /** Henesys Hunting Ground I and II hang their portal to the next ground in the middle of a rope (in00): he climbs up to it from the floor, where the route used to end. */
+    @Test
+    void climbsToAPortalHangingInTheMiddleOfARope() {
+        for (int[] c : new int[][]{{104040000, 1625, 216, 958, -851}, {104040001, 1233, -26, 854, -1231}}) {
+            MapleMap map = BotMaps.real(c[0]);
+            BotNav nav = BotNav.of(map);
+            BotBody body = new BotBody(BotPhysics.forMap(map), c[1], BotNav.footingY(map.getFootholds().findBelow(new Point(c[1], c[2] - 30)), c[1]), 0);
+            Point spot = new Point(c[3], c[4]);
+            BotRoute route = new BotRoute();
+            boolean there = false;
+            for (long t = 0; t < 300_000 && !there; t += 50) {
+                Point p = new Point(body.phys.xi(), body.phys.yi());
+                int keys = 0;
+                if (body.busy() && route.rope != null) {
+                    there = body.phys.climbing() && p.y <= spot.y;
+                    keys = Math.max(0, route.hang(nav, body, route.rope, spot.y, true));
+                } else if (body.busy()) {
+                    keys = route.busy(nav, body);
+                } else {
+                    route.rope = null;
+                    int here = nav.platformOf(body.phys, p), dest = nav.platformAt(spot);
+                    if (here != dest) {
+                        keys = Math.max(0, route.toward(nav, body, here, dest, p.x));
+                    } else if (Math.abs(spot.x - p.x) > BotTravel.STOP) {
+                        keys = spot.x < p.x ? BotPhysics.LEFT : BotPhysics.RIGHT;
+                    } else {
+                        keys = Math.max(0, route.toSpot(nav, body, here, spot));
+                    }
+                }
+                body.advance(t + 50, keys);
+            }
+            Point p = new Point(body.phys.xi(), body.phys.yi());
+            assertTrue(there && Math.abs(p.x - spot.x) <= BotTravel.REACH_X && Math.abs(p.y - spot.y) <= BotTravel.REACH_Y, "map " + c[0] + " ended at " + p);
+        }
+    }
+
     @Test
     void platformLabelsMatchGeometry() {
         BotNav nav = BotNav.of(BotMaps.real(HENESYS));

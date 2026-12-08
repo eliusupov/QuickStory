@@ -124,7 +124,8 @@ final class BotTravel {
     static final int MAX_MAPS = 1000; // a route search or training-map search visits at most this many maps
     static final int KILL_HITS = 6; // a mob suits him when he kills it in at most this many swings
     static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
-    private static final int REACH_X = 40, REACH_Y = 100, MAX_TRIES = 5;
+    static final int REACH_X = 40, REACH_Y = 100;
+    private static final int MAX_TRIES = 5;
     private static final int MAINLAND = 100_000_000; // Maple Island (continent 0) has a one-way boat out: no @goto into it from the mainland
     private static final int EVENT_MAPS = 900000000; // instance / event maps: never walked into
     private static final Pattern WARP = Pattern.compile("functionenter\\(pi\\)\\{(?:pi\\.playPortalSound\\(\\);)?pi\\.warp\\((\\d+)(?:,[^)]*)?\\);returntrue;\\}");
