@@ -2075,8 +2075,8 @@ public class PacketCreator {
             p.writeByte(chr.getStance());
         }
 
-        Foothold fh = enteringField || chr.getMap() == null ? null : chr.getMap().getFootholds().findBelow(new Point(chr.getPosition().x, chr.getPosition().y - 3));
-        p.writeShort(fh == null ? 0 : fh.getId()); // the viewer's draw layer follows the foothold's page
+        Foothold fh = enteringField || chr.getMap() == null || !(chr.getClient() instanceof server.bot.BotClient) ? null : chr.getMap().getFootholds().findBelow(new Point(chr.getPosition().x, chr.getPosition().y - 3));
+        p.writeShort(fh == null ? 0 : fh.getId()); // bots only: a viewer's draw layer follows the foothold's page, and a standing bot sends no move
         p.writeByte(0);
         Pet[] pet = chr.getPets();
         for (int i = 0; i < 3; i++) {
