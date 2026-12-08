@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Server start: the missing resident bots are created (account insert, level-1 gm-0 Beginner with the server's defaults), a second start creates none. */
+@org.junit.jupiter.api.Tag("sim")
 class BotCreateTest {
     private final List<String> sqls = new ArrayList<>();
     private final Map<String, Integer> accounts = new HashMap<>();

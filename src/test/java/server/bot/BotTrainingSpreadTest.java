@@ -11,6 +11,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@org.junit.jupiter.api.Tag("sim")
 class BotTrainingSpreadTest {
     static BotTravel.Fighter fighter(int l) {
         return new BotTravel.Fighter(new BotFight.Attacker(3 * l + 10, l + 10, 4.0, 5 + 5 * l / 2, 3, 4 * l + 10, l, 1302000, 6, 0, 0),

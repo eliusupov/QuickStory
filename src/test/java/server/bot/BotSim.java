@@ -252,6 +252,7 @@ final class BotSim implements AutoCloseable {
         ch.setPosition(new Point(at));
         setField(ch, "loggedIn", true);
         setField(ch, "autoban", new client.autoban.AutobanManager(ch));
+        setField(ch, "cashshop", Mockito.mock(server.CashShop.class)); // a logged-in character always has one: portal and map changes ask it
         @SuppressWarnings("unchecked")
         Collection<Character> chars = (Collection<Character>) getField(map, "characters");
         chars.add(ch);
