@@ -23,6 +23,13 @@ class BotTownTest {
     }
 
     @Test
+    void townsHaveShopBuildingsOffTheirPortals() {
+        assertFalse(BotTown.buildings(HENESYS).isEmpty());
+        assertFalse(BotTown.buildings(220000000).isEmpty());
+        assertTrue(BotTown.buildings(910000000).isEmpty());
+    }
+
+    @Test
     @Tag("sim")
     void thirtyIdleBotsSpreadOverHenesys() throws Exception {
         try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
