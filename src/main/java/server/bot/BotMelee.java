@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 final class BotMelee implements BotAttack {
     static final BotMelee INSTANCE = new BotMelee();
     private static final CloseRangeDamageHandler ATTACK = new CloseRangeDamageHandler();
+    private static final java.util.Set<Integer> RUSH = java.util.Set.of(1121006, 1221007, 1321003); // ponytail: an attack with a dash fragment (client 0x9a80e4, type 9), not built: never picked
 
     private BotMelee() {
     }
@@ -38,7 +39,7 @@ final class BotMelee implements BotAttack {
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
     static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
-        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
+        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && !RUSH.contains(sk.getId()) && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
         }
@@ -82,6 +83,11 @@ final class BotMelee implements BotAttack {
                 swings.add(new Swing(ids.get(i), e, hit, left));
                 cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), e.getAttackCount(), e.getMpCon(), e.getHpCon()));
             }
+            BotKeydown.Meso meso = skills ? BotKeydown.meso(chr, style, pos, left, a, inBox, skipNote) : null;
+            if (meso != null) {
+                swings.add(meso.swing());
+                cands.add(meso.cand());
+            }
         }
         int pick = BotFight.pick(cands, human, rnd);
         return pick < 0 ? null : swings.get(pick);
@@ -90,6 +96,10 @@ final class BotMelee implements BotAttack {
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     @Override
     public void send(Bot b, Swing sw) {
+        if (BotKeydown.handles(sw.skill())) {
+            BotKeydown.send(b, sw, BotKeydown.meleeLine(b, sw));
+            return;
+        }
         Character bot = b.bot;
         if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
             return;

@@ -108,7 +108,7 @@ final class BotShop {
         if (phase == 0) {
             boolean ask = asked;
             asked = false;
-            if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)))) {
+            if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
                 return null;
             }
             if (!affordable(bot)) { // nothing to buy yet: keep farming for mesos, look again in a second
@@ -410,6 +410,17 @@ final class BotShop {
     }
 
     /** Sells the junk (never an upgrade he is about to wear), then buys what BotSupply.plan says for this shop (potions, ammo, shop gear). */
+    private static int weaponId(Character bot) {
+        Item w = bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        return w == null ? 0 : w.getItemId();
+    }
+
+    static boolean lowAmmo(Character bot) {
+        int wid = weaponId(bot);
+        return BotAttack.family(wid) == BotRanged.INSTANCE
+                && BotAmmo.low(BotAmmo.count(wid, bot.getLevel(), BotAmmo.bag(bot)), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
+    }
+
     private void trade(Character bot) {
         List<BotGear.Mob> mobs = mobs(bot);
         Set<Short> upgrades = new HashSet<>();
@@ -420,6 +431,9 @@ final class BotShop {
             if (it != null && !(s.type() == InventoryType.EQUIP && upgrades.contains(s.slot()))) {
                 SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(s.slot(), it.getItemId(), s.qty())), bot.getClient());
             }
+        }
+        if (BotAttack.family(weaponId(bot)) == BotRanged.INSTANCE) { // ponytail: only the potion shop's ammo rows; a dedicated ammo-shop trip when that town has none
+            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
         }
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
