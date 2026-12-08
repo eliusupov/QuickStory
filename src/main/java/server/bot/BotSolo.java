@@ -28,7 +28,6 @@ final class BotSolo {
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long JOB_CHECK_MS = 10_000;
     static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
-    static final int MOB_AHEAD = 8; // no map where many mobs are more than this many levels above him (mobAhead / overShare: fewer at the lowest levels)
     static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
     static final double MIN_WORTH = 0.01; // weight floor of a map worth little (or that he only survives), so it can still be drawn
     static final double COMPANY = 0.5, COMPANY_MAX = 2; // weight bonus per bot of about his level already there, up to this many
@@ -148,7 +147,7 @@ final class BotSolo {
             claim = -1;
         }
         boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || boredAt > 0 && now >= boredAt);
-        if (choice >= 0 && !leave && c.getLevel() != choiceLevel && BotZones.classic(c.getLevel(), choice)) {
+        if (choice >= 0 && !leave && c.getLevel() != choiceLevel && BotZones.fits(c.getLevel(), choice)) {
             choiceLevel = c.getLevel(); // still the right map for his level: stays, so level-ups do not send the crowd round again
         }
         if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave)) {
@@ -256,12 +255,12 @@ final class BotSolo {
             worth.put(m, s);
             best = Math.max(best, s);
         }
-        if (current >= 0 && worth.getOrDefault(current, 0.0) > 0 && worth.get(current) >= STAY_SHARE * best) {
+        if (current >= 0 && BotZones.fits(level, current) && worth.getOrDefault(current, 0.0) > 0 && worth.get(current) >= STAY_SHARE * best) {
             return current;
         }
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravel.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
-        int m = weighted(open, level, load, peers, worth, best, legs, taste);
+        int m = draw(open, level, load, peers, worth, legs, taste); // none: every map is full and he does something else, then tries again
         if (m >= 0) {
             for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
                 BotTravel.route(l.to(), m, boat);
@@ -270,23 +269,11 @@ final class BotSolo {
         return m;
     }
 
-    /** A map he can train on: mobs he kills (BotTravel.score), or on a classic map of his level, mobs he survives CLASSIC_HITS hits of. */
+    /** A map he can train on: his level is in its band (BotZones.fits) and he kills its mobs (BotTravel.score), or at least survives CLASSIC_HITS hits of the hardest. */
     static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough) {
         BotTravel.Node n = BotTravel.node(map);
-        if (n.mobs().isEmpty() || n.mobs().stream().filter(id -> BotTravel.mob(id).level() > level + mobAhead(level)).count() > n.mobs().size() * overShare(level)) {
-            return false;
-        }
-        return BotTravel.score(n, f, BotTravel::mob) > 0 || BotZones.classic(level, map) && n.mobs().stream().allMatch(id -> BotTravel.survives(tough, BotTravel.mob(id)));
-    }
-
-    /** How many levels above him the mobs of his map may be: a level 3 meets mobs up to level 7, from level 10 up to 8 levels above. */
-    static int mobAhead(int level) {
-        return Math.min(MOB_AHEAD, 3 + level / 2);
-    }
-
-    /** Share of a map's mobs allowed beyond mobAhead: none for a newcomer, a third from level 10. */
-    static double overShare(int level) {
-        return Math.min(1 / 3.0, level / 30.0);
+        return !n.mobs().isEmpty() && BotZones.fits(level, map)
+                && (BotTravel.score(n, f, BotTravel::mob) > 0 || n.mobs().stream().allMatch(id -> BotTravel.survives(tough, BotTravel.mob(id))));
     }
 
     private static double taste(long seed, int map) {
@@ -294,30 +281,17 @@ final class BotSolo {
         return 0.5 + ((h ^ h >>> 32) & 0xFF) / 255.0;
     }
 
-    private static double room(int map, Map<Integer, Integer> load) {
-        return BotZones.room(load.getOrDefault(map, 0), BotZones.capOf(map));
-    }
-
-    /** One map at random: mostly the classic maps for his level, else any other, each weighted by what it is worth to him, its room and company, and how near it is. */
-    private static int weighted(List<Integer> maps, int level, Map<Integer, Integer> load, Map<Integer, List<Integer>> peers, Map<Integer, Double> worth, double best, Map<Integer, Integer> legs, long taste) {
-        List<Integer> classic = maps.stream().filter(m -> BotZones.classic(level, m)).toList();
-        List<Integer> other = maps.stream().filter(m -> !BotZones.classic(level, m)).toList();
-        boolean first = Bot.rng().nextDouble() < BotZones.CLASSIC_SHARE;
-        int m = draw(first ? classic : other, level, load, peers, worth, best, legs, taste);
-        m = m >= 0 ? m : draw(first ? other : classic, level, load, peers, worth, best, legs, taste);
-        return m >= 0 ? m : draw(maps, level, load, peers, worth, best, legs, taste); // none: every map is full and he does something else, then tries again
-    }
-
-    private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load, Map<Integer, List<Integer>> peers, Map<Integer, Double> worth, double best, Map<Integer, Integer> legs, long taste) {
+    /** One map at random, weighted by its room (so maps fill in proportion to their spawns), its company and how near it is. */
+    private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load, Map<Integer, List<Integer>> peers, Map<Integer, Double> worth, Map<Integer, Integer> legs, long taste) {
         double[] w = new double[maps.size()];
         double total = 0;
         for (int i = 0; i < w.length; i++) {
             int m = maps.get(i);
-            double room = room(m, load);
+            int cap = BotZones.capOf(m);
+            double room = BotZones.room(load.getOrDefault(m, 0), cap);
             long mates = room > 0 ? peers.getOrDefault(m, List.of()).stream().filter(l -> Math.abs(l - level) <= PEER_LEVELS).count() : 0;
             double near = 1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
-            double rel = best > 0 ? worth.getOrDefault(m, 0.0) / best : 1;
-            w[i] = Math.max(MIN_WORTH, rel) / (1 + load.getOrDefault(m, 0)) * room * (1 + COMPANY * Math.min(COMPANY_MAX, mates)) * near * taste(taste, m);
+            w[i] = (worth.getOrDefault(m, 0.0) > 0 ? 1 : MIN_WORTH) * room * cap * (1 + COMPANY * Math.min(COMPANY_MAX, mates)) * near * taste(taste, m);
             total += w[i];
         }
         if (total <= 0) {

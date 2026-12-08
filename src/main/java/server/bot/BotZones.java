@@ -8,7 +8,6 @@ import server.maps.MiniDungeonInfo;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,33 +53,20 @@ final class BotZones {
     /** Towns every level visits, with their weight (before the level fit): the Free Market most, then Henesys and Kerning. */
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
-    static final double CLASSIC_SHARE = 0.9; // share of picks that go to the classic list (BotTrainingMaps); the rest roam the other trainable maps
-    static final int CAP_MIN = 3, CAP_MAX = 12, SPAWNS_PER_BOT = 5; // soft cap of bots per training map, by its spawn points
+    static final int CAP_MIN = 1, SPAWNS_PER_BOT = 2; // cap of bots per training map: one per this many of its spawn points, the same everywhere
 
-    private static final Map<Integer, int[]> CLASSIC = new HashMap<>();
     private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
     private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
             {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
     private static final int EVENT_AREA = 900;
     private static final Map<Integer, Boolean> WALKABLE = new ConcurrentHashMap<>();
 
-    static {
-        for (String l : BotTrainingMaps.TABLE.split("\n")) {
-            String[] p = l.trim().split("\\s+");
-            if (p.length >= 3) {
-                CLASSIC.put(Integer.parseInt(p[0]), new int[]{Integer.parseInt(p[1]), Integer.parseInt(p[2])});
-            }
-        }
-    }
+    static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
 
-    static Set<Integer> classic() {
-        return CLASSIC.keySet();
-    }
-
-    /** True when `map` is on the classic list and `level` is in its range. */
-    static boolean classic(int level, int map) {
-        int[] r = CLASSIC.get(map);
-        return r != null && level >= r[0] && level <= r[1];
+    /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
+    static boolean fits(int level, int map) {
+        double mean = BotTravel.node(map).mobs().stream().mapToInt(id -> BotTravel.mob(id).level()).average().orElse(Integer.MAX_VALUE);
+        return level >= mean - BAND_BELOW && (level <= mean + BAND_ABOVE || mean - BAND_BELOW >= OPEN_FROM);
     }
 
     /** False for maps nobody grinds on: event, PQ / instance, quest-only, mini dungeon, boss and job-test maps. `mobs` are the ids on its spawn list. */
@@ -110,17 +96,9 @@ final class BotZones {
         });
     }
 
-    /** Bots one training map takes before it is full: more for the bigger ones. */
-    static int cap(int spawns) {
-        return Math.max(CAP_MIN, Math.min(CAP_MAX, spawns / SPAWNS_PER_BOT));
-    }
-
-    /** A beginner map (no mob above level 10) takes a crowd, as snail maps do on a new server: one bot per 2 spawns, up to 30. */
+    /** Bots one training map takes before it is full: in proportion to its spawn points. */
     static int capOf(int map) {
-        BotTravel.Node n = BotTravel.node(map);
-        int spawns = n.mobs().size();
-        boolean beginner = !n.mobs().isEmpty() && n.mobs().stream().allMatch(id -> BotTravel.mob(id).level() <= 10);
-        return beginner ? Math.max(CAP_MIN, Math.min(30, spawns / 2)) : cap(spawns);
+        return Math.max(CAP_MIN, BotTravel.node(map).mobs().size() / SPAWNS_PER_BOT);
     }
 
     /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */

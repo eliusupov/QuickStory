@@ -2,7 +2,9 @@ package server.bot;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -10,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotTrainingSpreadTest {
-    private static BotTravel.Fighter fighter(int l) {
+    static BotTravel.Fighter fighter(int l) {
         return new BotTravel.Fighter(new BotFight.Attacker(3 * l + 10, l + 10, 4.0, 5 + 5 * l / 2, 3, 4 * l + 10, l, 1302000, 6, 0, 0),
                 100 * l + 50, 2 * l, l, l, new BotHit.Body(l, 110, 3 * l + 10, l + 10, 4, 4));
     }
@@ -20,8 +22,7 @@ class BotTrainingSpreadTest {
     void threeHundredResidentsSpreadOverTheClassicMaps() {
         int[] levels = {5, 12, 20, 28, 35, 45, 55, 65, 80, 100};
         Map<Integer, Integer> load = new HashMap<>();
-        int classic = 0, none = 0;
-        Map<Integer, Integer> byLevel = new HashMap<>();
+        int none = 0;
         for (int i = 0; i < 300; i++) {
             int level = levels[i % levels.length];
             int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load);
@@ -31,12 +32,9 @@ class BotTrainingSpreadTest {
             }
             load.merge(m, 1, Integer::sum);
             assertTrue(BotZones.trainable(m, BotTravel.node(m).mobs()), "an excluded map: " + m);
-            classic += BotZones.classic(level, m) ? 1 : 0;
-            byLevel.merge(level * 1000 + (BotZones.classic(level, m) ? 1 : 0), 1, Integer::sum);
         }
         load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));
         assertTrue(none <= 15, "no map for " + none);
-        assertTrue(classic >= 0.8 * (300 - none), "classic picks " + classic + " of " + (300 - none) + " " + new java.util.TreeMap<>(byLevel));
         assertTrue(load.size() >= 60, "only " + load.size() + " maps: " + load);
     }
 
@@ -58,6 +56,53 @@ class BotTrainingSpreadTest {
                 .sorted((x, y) -> y.getValue() - x.getValue()).limit(6).map(e -> e.getKey() + ":" + e.getValue() + "/" + BotZones.capOf(e.getKey())).toList());
         load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));
         assertTrue(1000 - none >= 0.9 * cap, "placed " + (1000 - none) + " of capacity " + cap);
+    }
+
+    /** 2000 residents on 2 channels, 1000 a channel: bots per spawn point on every map they use, and the Henesys Hunting Grounds among them. */
+    @Test
+    void residentsFillEveryFittingMapInProportionToItsSpawns() {
+        List<Integer> unused = new ArrayList<>();
+        for (int[] band : new int[][]{{1, 1}, {1, 4}, {5, 20}, {20, 45}}) {
+            Map<Integer, Integer> load = new HashMap<>();
+            int none = 0;
+            for (int i = 0; i < 1000; i++) {
+                int level = band[0] + i % (band[1] - band[0] + 1);
+                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                if (m < 0) {
+                    none++;
+                } else {
+                    load.merge(m, 1, Integer::sum);
+                }
+            }
+            double max = 0, min = 9;
+            for (Map.Entry<Integer, Integer> e : load.entrySet()) {
+                double r = (double) e.getValue() / BotTravel.node(e.getKey()).mobs().size();
+                max = Math.max(max, r);
+                min = Math.min(min, r);
+            }
+            System.out.println("SPREAD levels " + band[0] + ".." + band[1] + " none=" + none + " maps=" + load.size() + " bots/spawn " + String.format("%.2f..%.2f", min, max)
+                    + " HHG " + load.getOrDefault(104040000, 0) + "/" + BotTravel.node(104040000).mobs().size() + " " + load.getOrDefault(104040001, 0) + "/" + BotTravel.node(104040001).mobs().size()
+                    + " " + load.getOrDefault(104040002, 0) + "/" + BotTravel.node(104040002).mobs().size() + " " + new java.util.TreeMap<>(load));
+            load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));
+            if (band[1] <= 4) {
+                for (int hhg : new int[]{104040000, 104040001, 104040002}) {
+                    if (BotZones.fits(band[0], hhg) && BotZones.fits(band[1], hhg)) {
+                        if (load.getOrDefault(hhg, 0) == 0) {
+                            unused.add(hhg);
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(unused.isEmpty(), "Henesys Hunting Ground unused: " + unused);
+    }
+
+    @Test
+    void aBotPastTheBandOfHisMapLeavesIt() {
+        BotTravel.Fighter f = fighter(30);
+        for (int i = 0; i < 20; i++) {
+            assertTrue(BotSolo.choose(100000000, 30, f, true, Set.of(), Set.of(), Set.of(), Map.of(), Map.of(), i * 31L, 104040000) != 104040000, "kept a map of the lower band");
+        }
     }
 
     @Test
@@ -98,9 +143,8 @@ class BotTrainingSpreadTest {
     }
 
     private static int eligible(int level, BotTravel.Fighter f) {
-        BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS);
         return (int) BotTravel.reach(100000000, true, true).keySet().stream()
-                .filter(m -> BotZones.trainable(m, BotTravel.node(m).mobs()) && BotSolo.suits(m, level, f, tough)).count();
+                .filter(m -> BotZones.trainable(m, BotTravel.node(m).mobs()) && BotZones.fits(level, m) && BotTravel.score(BotTravel.node(m), f, BotTravel::mob) > 0).count();
     }
 
     /** A seeded level 30 Wizard (no GM hat): wand main stat is STR 4, so only his bolt tells what he can kill. */
@@ -114,7 +158,7 @@ class BotTrainingSpreadTest {
         int before = eligible(30, melee);
         int after = eligible(30, mage);
         System.out.println("MAGE30 maps " + before + " -> " + after);
-        assertTrue(after >= 150 && after >= 1.5 * before, before + " -> " + after);
+        assertTrue(after >= 50 && after >= 1.5 * before, before + " -> " + after);
     }
 
     @Test
@@ -125,20 +169,6 @@ class BotTrainingSpreadTest {
             int level = 1 + i % 15;
             int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 17L);
             assertTrue(m >= 100_000_000, "level " + level + " picked " + m);
-        }
-    }
-
-    @Test
-    void aNewcomerNeverTrainsAmongMobsFarAboveHim() {
-        for (int l = 1; l <= 3; l++) {
-            int level = l;
-            for (int i = 0; i < 100; i++) {
-                int m = BotSolo.choose(102000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L);
-                assertTrue(m >= 0, "no map for level " + level);
-                double avg = BotTravel.node(m).mobs().stream().mapToInt(id -> BotTravel.mob(id).level()).average().orElse(0);
-                long over = BotTravel.node(m).mobs().stream().filter(id -> BotTravel.mob(id).level() > level + 6).count();
-                assertTrue(avg <= level + 4 && over <= 0.1 * BotTravel.node(m).mobs().size(), "level " + level + " picked " + m + " mobs avg " + avg + " over " + over);
-            }
         }
     }
 
@@ -156,16 +186,15 @@ class BotTrainingSpreadTest {
     }
 
     @Test
-    void theClassicListHoldsNoExcludedMap() {
-        java.util.List<Integer> bad = new java.util.ArrayList<>();
-        for (int m : BotZones.classic()) {
-            if (!BotZones.trainable(m, BotTravel.node(m).mobs()) || BotTravel.node(m).mobs().isEmpty()) {
-                bad.add(m);
-            }
+    void henesysHuntingGroundsFitTheLowLevelsAndNoSpecialMapIsTrainable() {
+        for (int m : new int[]{104040000, 104040001, 104040002}) {
+            int lo = m == 104040000 ? 1 : 10;
+            BotTravel.Fighter f = fighter(lo);
+            assertTrue(BotZones.fits(lo, m) && BotZones.trainable(m, BotTravel.node(m).mobs()), "Henesys Hunting Ground " + m);
+            assertTrue(BotSolo.suits(m, lo, f, f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS)), "suits " + m);
         }
-        assertTrue(bad.isEmpty(), "excluded or empty classic maps: " + bad);
+        assertTrue(!BotZones.fits(40, 104040000) && !BotZones.fits(1, 103000103), "band edges");
         assertTrue(!BotZones.walkable(230000000), "Aquarium is a swim map");
-        assertTrue(BotZones.classic(10, 104040000), "Henesys Hunting Ground I");
         assertTrue(!BotZones.trainable(680010000, java.util.List.of()), "Amoria");
         assertTrue(!BotZones.trainable(910000000, java.util.List.of()), "Free Market");
     }
