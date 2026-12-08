@@ -260,7 +260,6 @@ public final class Bot {
                 chr.changeMap(own ? chr.getMap() : summoner.getMap(), own ? chr.getPosition() : summoner.getPosition());
                 b.keyMap = chr.getMapId();
                 chr.setMapTransitionComplete();
-                BotCreate.reskin(chr);
                 BotSeed.clean(chr);
                 BotChair.give(chr);
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
