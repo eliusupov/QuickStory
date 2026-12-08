@@ -43,7 +43,7 @@ class BotTrainSimTest {
     @Test
     void killsAndLootsWhatIsAround() throws Exception {
         int[] r = farm(104040000, Job.FIGHTER, 40);
-        assertTrue(r[0] >= 45, "BUG: only " + r[0] + " kills in 2 min");
+        assertTrue(r[0] >= 41, "BUG: only " + r[0] + " kills in 2 min"); // 45 at the old 666 ms swing, 45 * 666 / 727 at the recorded 727 ms
         assertTrue(r[2] <= 6, "BUG: " + r[2] + " drops of his left lying on the map");
     }
 }
