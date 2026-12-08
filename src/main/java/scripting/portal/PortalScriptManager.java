@@ -43,7 +43,7 @@ public class PortalScriptManager extends AbstractScriptManager {
         return instance;
     }
 
-    private PortalScript getPortalScript(String scriptName) throws ScriptException {
+    private synchronized PortalScript getPortalScript(String scriptName) throws ScriptException {
         String scriptPath = "portal/" + scriptName + ".js";
         PortalScript script = scripts.get(scriptPath);
         if (script != null) {
@@ -68,7 +68,9 @@ public class PortalScriptManager extends AbstractScriptManager {
         try {
             PortalScript script = getPortalScript(portal.getScriptName());
             if (script != null) {
-                return script.enter(new PortalPlayerInteraction(c, portal));
+                synchronized (script) { // a GraalJS context takes one thread at a time
+                    return script.enter(new PortalPlayerInteraction(c, portal));
+                }
             }
         } catch (Exception e) {
             log.warn("Portal script error in: {}", portal.getScriptName(), e);

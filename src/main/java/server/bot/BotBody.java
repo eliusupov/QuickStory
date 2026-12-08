@@ -1,0 +1,374 @@
+package server.bot;
+
+import net.packet.ByteBufOutPacket;
+import net.packet.OutPacket;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static server.bot.BotPhysics.DOWN;
+import static server.bot.BotPhysics.JUMP;
+import static server.bot.BotPhysics.LEFT;
+import static server.bot.BotPhysics.RIGHT;
+import static server.bot.BotPhysics.UP;
+
+/**
+ * One bot's body: BotPhysics (the client's CVecCtrlUser) driven by held keys, plus the client's movement sending: one 30 ms
+ * physics tick per step, a fragment whenever position or state changed, absolute fragments (command 0), stance byte = state
+ * (+1 facing left). Fragments follow the owner's recorded v84 packets (logs/client-truth.log): the x/y "last" shorts carry the speed in px/s, a
+ * fragment's duration is the time since the previous one, a fragment is cut when the stance or foothold changes or the velocity
+ * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a knockback with a type 2 one after the state he was in, a down-jump with a
+ * type 14 then type 15 fragments (they carry the foothold left), and a stand is the alert stance for 5 s after a swing.
+ * Packets go out every 510 ms (17 x 30 ms of key samples in the client's own).
+ */
+final class BotBody {
+    private static final int MAX_CATCHUP_MS = 200;
+    private static final int DOWN_TRIES = 8;
+    static final int ARRIVE = 8; // px from a takeoff point counted as there
+    private static final int STILL = 15; // px/s counted as standing
+    private static final int RUN_UP = 30;
+    private static final int LEAD = 4; // at a platform end waiting one more tick walks off: leave a little before the takeoff
+    private static final int FAST = 100; // px/s needed at a jump takeoff (walk is 125)
+    private static final int AIR_DEADBAND = 4;
+    private static final int ALERT_MS = 5000; // client-truth.log: stand turns 8/9 -> 4/5 5.0 - 5.5 s after the last attack
+    private static final int KEY_MS = 120; // client-truth.log: airborne fragments come 120 ms apart or more
+    private static final int VELOCITY_STEP = 2; // px/s: the client's own vx jitters 137 / 138
+    static final int SEND_MS = 510;
+
+    final BotPhysics phys;
+    private final List<int[]> frags = new ArrayList<>();
+    private long clock, sentTick;
+    int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
+    private long alertUntil, tickMs, emitMs, stepMs;
+    private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
+    private boolean backing;
+    private int downTicks;
+
+    BotBody(BotPhysics.Field field, int x, int y, long now) {
+        phys = new BotPhysics(field);
+        phys.place(x, y);
+        clock = now;
+        lastFh = -1; // a real client sends a first fragment on entering a map: it is what gives the viewers his foothold, hence his draw layer
+        lastStance = stance();
+    }
+
+    /** He just swung: standing is the alert stance for a while. */
+    void alert(long now) {
+        alertUntil = now + ALERT_MS;
+    }
+
+    /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
+    byte[] advance(long now, int keys) {
+        stepMs = Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
+        carry += (int) stepMs;
+        clock = now;
+        phys.step(0, keys); // a key press is an event in the client: one shorter than a 30 ms tick still counts
+        while (carry >= BotPhysics.TICK_MS) {
+            carry -= BotPhysics.TICK_MS;
+            phys.step(BotPhysics.TICK_MS, keys);
+            record();
+        }
+        return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
+    }
+
+    /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the window. */
+    private byte[] send() {
+        sentTick = tickMs;
+        int x = phys.xi(), y = phys.yi(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        if (tickMs > emitMs && (!frags.isEmpty() || vx != 0 || vy != 0 || x != lastX || y != lastY)) {
+            int s = stance(), fh = fhField();
+            frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), jdFh});
+            sync(s, fh, vx, vy);
+        }
+        int over = -sendGapMs;
+        for (int[] f : frags) {
+            over += f[7];
+        }
+        for (int[] f : frags) {
+            int cut = Math.max(0, Math.min(f[7], over));
+            f[7] -= cut;
+            over -= cut;
+        }
+        return flush();
+    }
+
+    private byte[] flush() {
+        if (frags.isEmpty()) {
+            return null;
+        }
+        byte[] out = encode(frags);
+        frags.clear();
+        return out;
+    }
+
+    void teleport(int x, int y) {
+        teleport(x, y, false);
+    }
+
+    /** `skill`: the Teleport skill, whose fragment (v84 0x995c92 adds type 4) comes before the absolute one at the landing. */
+    void teleport(int x, int y, boolean skill) {
+        jumpTo(x, y, skill ? 4 : -1);
+    }
+
+    /** Rush's dash (v84 0x9a80e4 adds type 9), then the absolute fragment where it ends. */
+    void rush(int x, int y) {
+        jumpTo(x, y, 9);
+    }
+
+    private void jumpTo(int x, int y, int type) {
+        phys.place(x, y);
+        backing = false;
+        int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        int since = (int) Math.min(tickMs - emitMs, Short.MAX_VALUE);
+        if (type >= 0) {
+            frags.add(new int[]{type, phys.xi(), phys.yi(), 0, 0, fh, s, since, 0});
+            since = 0;
+        }
+        frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, since, 0});
+        sync(s, fh, vx, vy);
+    }
+
+    /** Flash Jump in the air (v84 0x9ab9d2): a relative type 6 fragment with the velocity he had, then the impulse (px/s). */
+    void flashJump(int ivx, int ivy) {
+        int s = stance(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        frags.add(new int[]{6, vx, vy, 0, 0, 0, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        phys.impulse(ivx, ivy);
+        sync(s, fhField(), vx, vy);
+    }
+
+    /** In the air or on a rope / ladder: keys come from the manoeuvre in progress, not from a new plan. */
+    boolean busy() {
+        return !phys.onGround() || phys.climbing();
+    }
+
+    /** Stance byte of the movement packet: state + 1 when facing left. */
+    int stance() {
+        int s = switch (phys.state()) {
+            case BotPhysics.WALK -> 2;
+            case BotPhysics.STAND -> clock < alertUntil ? 8 : 4;
+            case BotPhysics.FALL -> 6;
+            case BotPhysics.PRONE -> 10;
+            case BotPhysics.SWIM -> 12;
+            case BotPhysics.LADDER -> 14;
+            case BotPhysics.ROPE -> 16;
+            default -> 4;
+        };
+        return phys.facingRight() ? s : s + 1;
+    }
+
+    private int jumpCount;
+
+    int takeJumps() {
+        int j = jumpCount;
+        jumpCount = 0;
+        return j;
+    }
+
+    private void record() {
+        cut();
+        prevX = phys.xi();
+        prevY = phys.yi();
+        prevVx = (int) phys.hspeedPxPerSec();
+        prevVy = (int) phys.vspeedPxPerSec();
+        prevFh = fhField();
+    }
+
+    private void cut() {
+        tickMs += BotPhysics.TICK_MS;
+        int x = phys.xi(), y = phys.yi(), s = stance(), fh = fhField();
+        int vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        int jump = phys.takeJump();
+        if (jump != 0) {
+            jumpCount++;
+            if (tickMs > emitMs) { // the relative fragment has no duration: the time before the jump is the old state's
+                frags.add(new int[]{0, prevX, prevY, prevVx, prevVy, prevFh, lastStance, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+            }
+            frags.add(new int[]{1, vx, jump, 0, 0, 0, s, 0, 0});
+            sync(s, fh, vx, vy);
+            return;
+        }
+        if (phys.takeDownJump() && jdFh == 0) {
+            jdFh = lastFh;
+            frags.add(new int[]{14, 0, 0, vx, vy, jdFh, lastStance, 0, 0});
+            frags.add(new int[]{15, x, y, vx, vy, jdFh, lastStance, 0, jdFh});
+        }
+        boolean air = !phys.onGround() && !phys.climbing();
+        long since = tickMs - emitMs;
+        boolean moved = Math.abs(vx - lastVx) >= VELOCITY_STEP || air && Math.abs(vy - lastVy) >= VELOCITY_STEP;
+        boolean due = s != lastStance || fh != lastFh || (air || phys.climbing() ? since >= KEY_MS : since >= BotPhysics.TICK_MS) && moved
+                || phys.climbing() && since >= KEY_MS && (vy != 0 || vx != 0);
+        if (!due) {
+            return;
+        }
+        if (s != lastStance && jdFh == 0 && since > BotPhysics.TICK_MS) { // the time before the change belongs to the old stance: a walk fragment spans a walk, a stand one a stand
+            frags.add(new int[]{0, prevX, prevY, prevVx, prevVy, prevFh, lastStance, (int) Math.min(since - BotPhysics.TICK_MS, Short.MAX_VALUE), 0});
+            since = BotPhysics.TICK_MS;
+        }
+        frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(since, Short.MAX_VALUE), jdFh});
+        if (jdFh != 0 && phys.onGround()) {
+            jdFh = 0;
+        }
+        sync(s, fh, vx, vy);
+    }
+
+    /** SetDamaged's knockback as the client sends it: the state he was in (type 0, duration since the last fragment), then a type 2 fragment (v84 0x53b018) with the velocity after the impulse. */
+    boolean knocked(double vxPxS, double vyPxS) {
+        int x = phys.xi(), y = phys.yi(), s0 = stance(), fh0 = fhField(), vx0 = (int) phys.hspeedPxPerSec(), vy0 = (int) phys.vspeedPxPerSec();
+        long since = tickMs - emitMs;
+        if (!phys.knockback(vxPxS, vyPxS)) {
+            return false;
+        }
+        int s = stance(), vx = (int) Math.round(phys.hspeedPxPerSec()), vy = (int) Math.round(phys.vspeedPxPerSec());
+        frags.add(new int[]{0, x, y, vx0, vy0, fh0, s0, (int) Math.min(since, Short.MAX_VALUE), 0});
+        frags.add(new int[]{2, vx, vy, 0, 0, 0, s, 0, 0});
+        sync(s, 0, vx, vy);
+        return true;
+    }
+
+    private void sync(int s, int fh, int vx, int vy) {
+        lastX = phys.xi();
+        lastY = phys.yi();
+        lastStance = s;
+        lastFh = fh;
+        lastVx = vx;
+        lastVy = vy;
+        emitMs = tickMs;
+    }
+
+    /** Foothold field of a fragment, as the client's CMovePath::AddNewElem (v84 0x6a1859) writes it: the foothold's id on the ground, minus the ladder's serial (the Map.wz ladderRope child name) on a rope / ladder, else 0. */
+    private int fhField() {
+        return phys.climbing() ? -phys.ladderSn() : phys.onGround() ? phys.foothold() : 0;
+    }
+
+    /** Count byte, then the fragments: type 0 / 15 absolute (x, y, vx, vy, foothold, [foothold left,] stance, duration), type 1 / 2 / 6 relative (vx, vy, stance, duration), type 3 / 4 / 7 / 8 / 9 / 11 (x, y, foothold, stance, duration), type 14 (vx, vy, foothold, stance, duration). */
+    static byte[] encode(List<int[]> frags) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(frags.size());
+        for (int[] f : frags) {
+            o.writeByte(f[0]);
+            switch (f[0]) {
+                case 1, 2, 6 -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                }
+                case 3, 4, 7, 8, 9, 11 -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                    o.writeShort(f[5]);
+                }
+                case 14 -> {
+                    o.writeShort(f[3]);
+                    o.writeShort(f[4]);
+                    o.writeShort(f[5]);
+                }
+                default -> {
+                    o.writeShort(f[1]);
+                    o.writeShort(f[2]);
+                    o.writeShort(f[3]);
+                    o.writeShort(f[4]);
+                    o.writeShort(f[5]);
+                    if (f[0] == 15) {
+                        o.writeShort(f[8]);
+                    }
+                }
+            }
+            o.writeByte(f[6]);
+            o.writeShort(f[7]);
+        }
+        return o.getBytes();
+    }
+
+    private static int side(int d) {
+        return d < 0 ? LEFT : d > 0 ? RIGHT : 0;
+    }
+
+    /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on; air steering is only what physics allows. */
+    int keys(BotNav.Edge e, BotNav.Plat from) {
+        int x = phys.xi(), y = phys.yi();
+        if (phys.climbing()) {
+            // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off
+            boolean up = e.toY() < (from != null ? from.y() : y);
+            return up && phys.atTop() ? JUMP | phys.hopSide() : up ? UP : DOWN; // a rope holds him at its top: he hops off sideways
+        }
+        if (!phys.onGround()) {
+            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < y && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
+            int steer = Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0;
+            double vx = phys.hspeedPxPerSec();
+            if (steer == LEFT && vx > 0 || steer == RIGHT && vx < 0) { // the opposite key turns him in mid-air: a player just lets go
+                steer = 0;
+            }
+            return (grab ? UP : 0) | steer;
+        }
+        int d = e.x() - x;
+        boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;
+        switch (e.kind()) {
+            case JUMP -> {
+                return jumpKeys(e, from, x, d, still);
+            }
+            case DROP -> {
+                if (e.landX() != e.x()) { // walk off the end
+                    return side(e.landX() - x);
+                }
+                if (Math.abs(d) > ARRIVE) {
+                    return approach(d);
+                }
+                if (Math.abs(phys.hspeedPxPerSec()) > 1) { // he must be at rest: a drift of a few px/s carries him off a narrow floor below
+                    downTicks = 0;
+                    return 0;
+                }
+                if (++downTicks > DOWN_TRIES) { // the engine refuses a down-jump on some columns: shift a hair and try again
+                    downTicks = 0;
+                    return d == 0 ? RIGHT : side(d);
+                }
+                return phys.state() == BotPhysics.PRONE && (downTicks & 1) == 0 ? DOWN | JUMP : DOWN; // JUMP must be pressed anew each try
+            }
+            case PORTAL -> { // Bot presses up once he stands on it
+                return Math.abs(d) > ARRIVE ? approach(d) : 0;
+            }
+            default -> { // rope, ladder
+                if (Math.abs(d) > ARRIVE) {
+                    return approach(d);
+                }
+                if (!still) {
+                    return 0;
+                }
+                return e.toY() < y ? UP | JUMP : DOWN;
+            }
+        }
+    }
+
+    /** Walk toward a spot, letting go early enough that friction brings him to rest on it. */
+    private int approach(int d) {
+        double v = phys.hspeedPxPerSec();
+        return v * d > 0 && v * v / (2 * BotPhysics.BRAKE_PX_S2) >= Math.abs(d) - ARRIVE ? 0 : side(d);
+    }
+
+    /** Run up from behind the takeoff so he leaves it at walking speed, which is what the platform graph assumed. */
+    private int jumpKeys(BotNav.Edge e, BotNav.Plat from, int x, int d, boolean still) {
+        int dir = Integer.signum(e.landX() - e.x());
+        if (dir == 0) {
+            return Math.abs(d) > ARRIVE ? approach(d) : still ? JUMP : 0;
+        }
+        int start = e.x() - dir * RUN_UP;
+        if (from != null) {
+            start = Math.max(from.x1() + ARRIVE, Math.min(from.x2() - ARRIVE, start));
+        }
+        int rel = (x - e.x()) * dir;
+        if (backing && rel > (start - e.x()) * dir + ARRIVE) {
+            return approach(start - x);
+        }
+        backing = false;
+        boolean atEnd = from != null && (dir > 0 ? from.x2() - e.x() : e.x() - from.x1()) <= ARRIVE;
+        if (rel < -(atEnd ? LEAD : 0)) { // the jump starts at his current x: leave late rather than early
+            return side(dir);
+        }
+        if (phys.hspeedPxPerSec() * dir >= FAST && rel <= 3 * ARRIVE) {
+            return JUMP | side(dir);
+        }
+        if (still && rel >= 0 && from != null && (dir < 0 ? x <= from.x1() + 2 : x >= from.x2() - 2)) {
+            return JUMP | side(dir); // a wall at the takeoff stops the run: jump off it and steer over in the air
+        }
+        backing = true;
+        return side(-dir);
+    }
+}

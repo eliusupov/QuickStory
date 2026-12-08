@@ -32,6 +32,7 @@ import client.command.commands.gm0.EquipLvCommand;
 import client.command.commands.gm0.GachaCommand;
 import client.command.commands.gm0.GmCommand;
 import client.command.commands.gm0.HelpCommand;
+import client.command.commands.gm0.JobAdvanceCommand;
 import client.command.commands.gm0.JoinEventCommand;
 import client.command.commands.gm0.LeaveEventCommand;
 import client.command.commands.gm0.MapOwnerClaimCommand;
@@ -56,6 +57,7 @@ import client.command.commands.gm1.MobHpCommand;
 import client.command.commands.gm1.WhatDropsFromCommand;
 import client.command.commands.gm1.WhoDropsCommand;
 import client.command.commands.gm2.AutoLootCommand;
+import client.command.commands.gm2.BotCommand;
 import client.command.commands.gm2.ApCommand;
 import client.command.commands.gm2.BombCommand;
 import client.command.commands.gm2.BuffCommand;
@@ -368,6 +370,7 @@ public class CommandsExecutor {
         addCommand("mylawn", MapOwnerClaimCommand.class);
         addCommand("bosshp", BossHpCommand.class);
         addCommand("mobhp", MobHpCommand.class);
+        addCommand("jobadvance", JobAdvanceCommand.class);
 
         commandsNameDesc.add(levelCommandsCursor);
     }
@@ -390,6 +393,7 @@ public class CommandsExecutor {
 
         addCommand("recharge", 3, RechargeCommand.class);
         addCommand("autoloot", 2, AutoLootCommand.class);
+        addCommand("bot", 2, BotCommand.class);
         addCommand("scrollshop", 2, ScrollShopCommand.class);
         addCommand("masteryshop", 2, MasteryShopCommand.class);
         addCommand("whereami", 2, WhereaMiCommand.class);

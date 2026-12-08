@@ -168,7 +168,9 @@ public class EventManager {
     public EventScheduledFuture schedule(final String methodName, final EventInstanceManager eim, long delay) {
         Runnable r = () -> {
             try {
-                iv.invokeFunction(methodName, eim);
+                synchronized (iv) {
+                    iv.invokeFunction(methodName, eim);
+                }
             } catch (ScriptException | NoSuchMethodException ex) {
                 log.error("Event script schedule", ex);
             }
@@ -183,7 +185,9 @@ public class EventManager {
     public EventScheduledFuture scheduleAtTimestamp(final String methodName, long timestamp) {
         Runnable r = () -> {
             try {
-                iv.invokeFunction(methodName, (Object) null);
+                synchronized (iv) {
+                    iv.invokeFunction(methodName, (Object) null);
+                }
             } catch (ScriptException | NoSuchMethodException ex) {
                 log.error("Event script scheduleAtTimestamp", ex);
             }

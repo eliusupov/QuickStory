@@ -341,6 +341,10 @@ public class Shop {
         return npcId;
     }
 
+    public List<ShopItem> getItems() {
+        return items;
+    }
+
     public int getId() {
         return id;
     }

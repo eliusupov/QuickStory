@@ -93,7 +93,7 @@ class EquipLevelExpCurveRealLoad {
         for (String path : List.of("Dragon/01942002.img", "Dragon/01952002.img",
                 "Dragon/01962002.img", "Dragon/01972002.img", "Cap/01002777.img")) {
             Data levelInfo = childByPath(
-                    DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData(path),
+                    testutil.Wz.provider(WZFiles.CHARACTER).getData(path),
                     "info/level/info");
             assertNotNull(levelInfo, path + " lost its info/level node");
             assertEquals(30, levelInfo.getChildren().size(), path + " level count");

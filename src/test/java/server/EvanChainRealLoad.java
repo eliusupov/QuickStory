@@ -416,7 +416,7 @@ class EvanChainRealLoad {
                         .contains("gainItem(4032455"),
                 "22510.js no longer grants 4032455; the item has no other source in v84 data");
 
-        Data grant = DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        Data grant = testutil.Wz.provider(WZFiles.QUEST)
                 .getData("Act.img").getChildByPath("22568/1/item");
         assertNotNull(grant, "Act.img/22568/1 lost its item block - the only source of 4032468");
         boolean grants4032468 = false;
@@ -431,7 +431,7 @@ class EvanChainRealLoad {
 
     /** True if {@code npcId} appears as a {@code type=\"n\"} life entry of {@code mapId}. */
     private static boolean npcIsInLifeOf(int mapId, int npcId) {
-        DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
+        DataProvider mapSource = testutil.Wz.provider(WZFiles.MAP);
         Data mapData = mapSource.getData("Map/Map" + (mapId / 100000000) + "/"
                 + String.format("%09d", mapId) + ".img");
         assertNotNull(mapData, "Map.wz has no image for map " + mapId);
@@ -452,7 +452,7 @@ class EvanChainRealLoad {
 
     /** One string node off {@code Quest.wz/QuestInfo.img/<id>}, "" when absent. */
     private static String questInfoText(int id, String node) {
-        return DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        return DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath(id + "/" + node), "");
     }
 

@@ -41,6 +41,9 @@ public class AutobanManager {
                 return;
             }
 
+            if (chr.getClient() instanceof server.bot.BotClient) {
+                server.bot.BotEvents.emit(chr, server.bot.BotEvents.Kind.AUTOBAN, fac.ordinal(), points.getOrDefault(fac, 0) + 1, 0, 0);
+            }
             if (lastTime.containsKey(fac)) {
                 if (lastTime.get(fac) < (Server.getInstance().getCurrentTime() - fac.getExpire())) {
                     points.put(fac, points.get(fac) / 2); //So the points are not completely gone.

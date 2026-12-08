@@ -215,7 +215,7 @@ class StumpSapDeepValleyRealLoad {
      */
     @Test
     void theSapIsFlaggedAQuestItemSoTheQuestidGateApplies() {
-        Data info = DataProviderFactory.getDataProvider(WZFiles.ITEM)
+        Data info = testutil.Wz.provider(WZFiles.ITEM)
                 .getData("Etc/0403.img").getChildByPath("04032460/info");
         assertNotNull(info, "Item.wz has no info node for 4032460");
         assertEquals(1, DataTool.getInt(info.getChildByPath("quest"), 0),
@@ -226,27 +226,27 @@ class StumpSapDeepValleyRealLoad {
     // ---------------------------------------------------------------- helpers
 
     private static Data questCheck(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static String questInfo(int id, String node) {
-        return DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        return DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath(id + "/" + node), "");
     }
 
     private static Data mobInfo(int mobId, String field) {
-        return DataProviderFactory.getDataProvider(WZFiles.MOB)
+        return testutil.Wz.provider(WZFiles.MOB)
                 .getData(String.format("%07d", mobId) + ".img").getChildByPath("info/" + field);
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     private static int lifeCount(int mapId, String type, int id) {
-        Data map = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map"
+        Data map = testutil.Wz.provider(WZFiles.MAP).getData("Map/Map"
                 + (mapId / 100000000) + "/" + String.format("%09d", mapId) + ".img");
         assertNotNull(map, "Map.wz has no image for map " + mapId);
         Data life = map.getChildByPath("life");

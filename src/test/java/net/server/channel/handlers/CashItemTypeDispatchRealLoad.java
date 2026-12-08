@@ -81,7 +81,7 @@ class CashItemTypeDispatchRealLoad {
     }
 
     private static DataProvider etc() {
-        return DataProviderFactory.getDataProvider(WZFiles.ETC);
+        return testutil.Wz.provider(WZFiles.ETC);
     }
 
     private static Set<Integer> dispatchedTypes() throws IOException {
@@ -162,7 +162,7 @@ class CashItemTypeDispatchRealLoad {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<String> broken = new ArrayList<>();
         int checked = 0;
-        for (Data item : DataProviderFactory.getDataProvider(WZFiles.ITEM)
+        for (Data item : testutil.Wz.provider(WZFiles.ITEM)
                 .getData("Cash/0553.img").getChildren()) {
             int itemId = Integer.parseInt(item.getName());
             Pair<Integer, List<RewardItem>> reward = ii.getItemReward(itemId);
@@ -189,7 +189,7 @@ class CashItemTypeDispatchRealLoad {
     void everyMasteryBookCarriesTheSkillNodesTheBookPathReads() {
         List<String> broken = new ArrayList<>();
         int checked = 0;
-        for (Data item : DataProviderFactory.getDataProvider(WZFiles.ITEM)
+        for (Data item : testutil.Wz.provider(WZFiles.ITEM)
                 .getData("Cash/0562.img").getChildren()) {
             String id = item.getName();
             Data info = item.getChildByPath("info");

@@ -335,7 +335,7 @@ class EarlyGamePlayOrderRealLoad {
      */
     @Test
     void theOnlyEarlyGameQuestsMissingADeclaredScriptAreTheKnownRetiredOnes() {
-        Data checkImg = DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img");
+        Data checkImg = testutil.Wz.provider(WZFiles.QUEST).getData("Check.img");
         List<Integer> missing = new ArrayList<>();
         int declared = 0;
         for (Data quest : checkImg.getChildren()) {
@@ -563,7 +563,7 @@ class EarlyGamePlayOrderRealLoad {
 
     /** Null when no String.wz image names the id, which is what "the item does not exist" looks like. */
     private static String itemName(int itemId) {
-        DataProvider strings = DataProviderFactory.getDataProvider(WZFiles.STRING);
+        DataProvider strings = testutil.Wz.provider(WZFiles.STRING);
         for (String[] img : new String[][]{
                 {"Consume.img", ""}, {"Etc.img", "Etc/"}, {"Ins.img", ""}, {"Cash.img", ""}}) {
             Data d = strings.getData(img[0]).getChildByPath(img[1] + itemId);
@@ -584,15 +584,15 @@ class EarlyGamePlayOrderRealLoad {
     }
 
     private static Data check(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static Data act(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
     }
 
     private static Data mapData(int mapId) {
-        return DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + (mapId / 100000000)
+        return testutil.Wz.provider(WZFiles.MAP).getData("Map/Map" + (mapId / 100000000)
                 + "/" + String.format("%09d", mapId) + ".img");
     }
 

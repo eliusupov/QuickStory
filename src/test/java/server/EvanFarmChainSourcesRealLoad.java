@@ -101,7 +101,7 @@ class EvanFarmChainSourcesRealLoad {
         assertEquals("Stump", stringName("Mob.img", String.valueOf(STUMP)));
 
         String objective = DataTool.getString(
-                DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("QuestInfo.img")
+                testutil.Wz.provider(WZFiles.QUEST).getData("QuestInfo.img")
                         .getChildByPath("22004/1"), "");
         assertTrue(objective.contains("#o0" + STUMP + "#"),
                 "QuestInfo 22004 no longer names mob " + STUMP + " as the source; it read: " + objective);
@@ -132,7 +132,7 @@ class EvanFarmChainSourcesRealLoad {
         assertEquals("Egg", stringName("Etc.img", "Etc/" + EGG));
 
         String objective = DataTool.getString(
-                DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("QuestInfo.img")
+                testutil.Wz.provider(WZFiles.QUEST).getData("QuestInfo.img")
                         .getChildByPath("22007/1"), "");
         assertTrue(objective.contains("#p" + HEN_NPC + "#"),
                 "QuestInfo 22007 no longer names npc " + HEN_NPC + " as the source; it read: " + objective);
@@ -169,7 +169,7 @@ class EvanFarmChainSourcesRealLoad {
         // QuestInfo 22005 sends the player to 900020100, and that map's onUserEnter is the one that
         // must arm the marker on the map the pig is actually grabbable on.
         String objective = DataTool.getString(
-                DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("QuestInfo.img")
+                testutil.Wz.provider(WZFiles.QUEST).getData("QuestInfo.img")
                         .getChildByPath("22005/1"), "");
         assertTrue(objective.contains("#m900020100#"),
                 "QuestInfo 22005 no longer sends the player to 900020100; it read: " + objective);
@@ -317,7 +317,7 @@ class EvanFarmChainSourcesRealLoad {
     }
 
     private static Data questAct(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
     }
 
     /** The item id quest {@code id} hands out on its start node, or -1 if it hands out nothing. */
@@ -341,13 +341,13 @@ class EvanFarmChainSourcesRealLoad {
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     private static Data mapData(int mapId) {
-        DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
+        DataProvider mapSource = testutil.Wz.provider(WZFiles.MAP);
         Data mapData = mapSource.getData("Map/Map" + (mapId / 100000000) + "/"
                 + String.format("%09d", mapId) + ".img");
         assertNotNull(mapData, "Map.wz has no image for map " + mapId);

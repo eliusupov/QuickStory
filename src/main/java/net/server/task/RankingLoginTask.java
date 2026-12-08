@@ -69,7 +69,8 @@ public class RankingLoginTask implements Runnable {
                     int rankMove = 0;
                     rank++;
 
-                    final long lastlogin = rs.getTimestamp("lastlogin").getTime();
+                    java.sql.Timestamp seen = rs.getTimestamp("lastlogin");
+                    final long lastlogin = seen == null ? 0 : seen.getTime(); // an account that never logged in (bot residents)
                     if (lastlogin < lastUpdate || rs.getInt("loggedin") > 0) {
                         rankMove = rs.getInt((job != -1 ? "jobRankMove" : "rankMove"));
                     }

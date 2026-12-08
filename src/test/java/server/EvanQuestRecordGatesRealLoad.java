@@ -159,7 +159,7 @@ class EvanQuestRecordGatesRealLoad {
             assertNull(questAct(String.valueOf(record)),
                     "record slot " + record + " has grown an Act.img entry, which would mean the WZ "
                             + "writes it after all");
-            assertNull(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+            assertNull(testutil.Wz.provider(WZFiles.QUEST)
                             .getData("QuestInfo.img").getChildByPath(String.valueOf(record)),
                     "record slot " + record + " has grown a QuestInfo.img entry");
         }
@@ -201,7 +201,7 @@ class EvanQuestRecordGatesRealLoad {
         assertEquals("Rocky Road I", mapNameString(101030300));
         assertEquals("East Rocky Mountain I", mapNameString(101030400));
 
-        assertNull(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        assertNull(testutil.Wz.provider(WZFiles.QUEST)
                         .getData("Say.img").getChildByPath("22530"),
                 "this tree's Say.img has grown Evan's 22530 lines - the click-on-them instruction is "
                         + "now assertable here and this test should pin it directly");
@@ -352,7 +352,7 @@ class EvanQuestRecordGatesRealLoad {
         assertEquals(4032473, DataTool.getInt(questAct("22588/0/item/0/id"), -1),
                 "22588 no longer grants 4032473 on accept, so nothing can be dropped on the altar");
 
-        Data reactor = DataProviderFactory.getDataProvider(WZFiles.REACTOR).getData("1409000.img");
+        Data reactor = testutil.Wz.provider(WZFiles.REACTOR).getData("1409000.img");
         assertNotNull(reactor, "Reactor.wz has no 1409000 image");
         assertEquals(100, DataTool.getInt(reactor.getChildByPath("0/event/0/type"), -1),
                 "reactor 1409000 is no longer a type-100 drop-item reactor, so searchItemReactors "
@@ -438,7 +438,7 @@ class EvanQuestRecordGatesRealLoad {
     @Test
     void thePuppetDoorIsTheOnlyScriptHookOnTheWholeGolemsTemplePath() {
         assertEquals("22556", DataTool.getString(
-                        DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("QuestInfo.img")
+                        testutil.Wz.provider(WZFiles.QUEST).getData("QuestInfo.img")
                                 .getChildByPath("22556/showLayerTag"), ""),
                 "22556 no longer carries the showLayerTag that ties it to the map object above the "
                         + "puppet door - the identification of this portal as the trigger rests on it");
@@ -745,15 +745,15 @@ class EvanQuestRecordGatesRealLoad {
     // ---------------------------------------------------------------- helpers
 
     private static Data questAct(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Act.img").getChildByPath(path);
     }
 
     private static Data questCheck(String path) {
-        return DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
+        return testutil.Wz.provider(WZFiles.QUEST).getData("Check.img").getChildByPath(path);
     }
 
     private static String questInfo(int id, String node) {
-        return DataTool.getString(DataProviderFactory.getDataProvider(WZFiles.QUEST)
+        return DataTool.getString(testutil.Wz.provider(WZFiles.QUEST)
                 .getData("QuestInfo.img").getChildByPath(id + "/" + node), "");
     }
 
@@ -778,7 +778,7 @@ class EvanQuestRecordGatesRealLoad {
 
     /** String.wz/Map.img groups maps by region ("maple", "victoria", "ossyria", ...), so walk them. */
     private static String mapNameString(int mapId) {
-        Data root = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
+        Data root = testutil.Wz.provider(WZFiles.STRING).getData("Map.img");
         for (Data region : root.getChildren()) {
             Data entry = region.getChildByPath(String.valueOf(mapId));
             if (entry != null) {
@@ -789,13 +789,13 @@ class EvanQuestRecordGatesRealLoad {
     }
 
     private static String stringName(String img, String path) {
-        Data d = DataProviderFactory.getDataProvider(WZFiles.STRING).getData(img).getChildByPath(path);
+        Data d = testutil.Wz.provider(WZFiles.STRING).getData(img).getChildByPath(path);
         assertNotNull(d, "String.wz/" + img + " has no node " + path);
         return DataTool.getString(d.getChildByPath("name"), "");
     }
 
     private static Data mapData(int mapId) {
-        Data map = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map"
+        Data map = testutil.Wz.provider(WZFiles.MAP).getData("Map/Map"
                 + (mapId / 100000000) + "/" + String.format("%09d", mapId) + ".img");
         assertNotNull(map, "Map.wz has no image for map " + mapId);
         return map;

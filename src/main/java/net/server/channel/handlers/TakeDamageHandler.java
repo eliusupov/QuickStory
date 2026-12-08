@@ -41,6 +41,7 @@ import net.packet.InPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.StatEffect;
+import server.bot.BotTruth;
 import server.life.LifeFactory.loseItem;
 import server.life.MobAttackInfo;
 import server.life.MobAttackInfoFactory;
@@ -187,6 +188,11 @@ public final class TakeDamageHandler extends AbstractPacketHandler {
                     }
                 }
             }
+        }
+
+        if (BotTruth.real(chr)) {
+            BotTruth.log("HURT", String.valueOf(monsteridfrom), String.valueOf(damagefrom), String.valueOf(damage), String.valueOf(damage <= 0 ? 1 : 0),
+                    chr.getLevel() + "," + BotTruth.defense(chr), BotTruth.buffs(chr));
         }
 
         if (damage == -1) {

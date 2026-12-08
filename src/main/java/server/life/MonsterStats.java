@@ -138,6 +138,11 @@ public class MonsterStats {
         return ret;
     }
 
+    /** Number of "hit*" nodes; the v84 client picks 6 + rand % this as the hit action (0x67eb9d), -1 when there are none. */
+    public int hitAnimations() {
+        return (int) animationTimes.keySet().stream().filter(n -> n.startsWith("hit")).count();
+    }
+
     public boolean isMobile() {
         return animationTimes.containsKey("move") || animationTimes.containsKey("fly");
     }

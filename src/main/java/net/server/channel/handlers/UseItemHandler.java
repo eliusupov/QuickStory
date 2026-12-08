@@ -33,6 +33,7 @@ import net.AbstractPacketHandler;
 import net.packet.InPacket;
 import server.ItemInformationProvider;
 import server.StatEffect;
+import server.bot.BotTruth;
 import tools.PacketCreator;
 
 /**
@@ -53,6 +54,9 @@ public final class UseItemHandler extends AbstractPacketHandler {
         int itemId = p.readInt();
         Item toUse = chr.getInventory(InventoryType.USE).getItem(slot);
         if (toUse != null && toUse.getQuantity() > 0 && toUse.getItemId() == itemId) {
+            if (BotTruth.real(chr)) {
+                BotTruth.log("ITEM", String.valueOf(itemId), chr.getHp() + "," + chr.getMp());
+            }
             if (itemId == ItemId.ALL_CURE_POTION) {
                 chr.dispelDebuffs();
                 remove(c, slot);

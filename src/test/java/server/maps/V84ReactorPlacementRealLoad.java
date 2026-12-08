@@ -174,7 +174,7 @@ class V84ReactorPlacementRealLoad {
     /** Walks the array by slot NAME 0..n-1, which is how a hole or a renumber shows up. */
     private static List<Placement> placementsOf(int mapid) {
         String path = "Map/Map" + (mapid / 100000000) + "/" + mapid + ".img";
-        Data map = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(path);
+        Data map = testutil.Wz.provider(WZFiles.MAP).getData(path);
         assertNotNull(map, "Map.wz/" + path + " is missing");
         Data reactors = map.getChildByPath("reactor");
         assertNotNull(reactors, mapid + " has no reactor array at all");

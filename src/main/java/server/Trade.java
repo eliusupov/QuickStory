@@ -107,6 +107,9 @@ public class Trade {
     private void lockTrade() {
         locked.set(true);
         partner.getChr().sendPacket(PacketCreator.getTradeConfirmation());
+        if (partner.getChr().getClient() instanceof server.bot.BotClient) {
+            server.bot.BotDeal.confirmed(partner.getChr(), chr);
+        }
     }
 
     private void fetchExchangedItems() {
@@ -173,7 +176,7 @@ public class Trade {
         return locked.get();
     }
 
-    private int getMeso() {
+    public int getMeso() {
         return meso;
     }
 
@@ -191,6 +194,9 @@ public class Trade {
             chr.sendPacket(PacketCreator.getTradeMesoSet((byte) 0, this.meso));
             if (partner != null) {
                 partner.getChr().sendPacket(PacketCreator.getTradeMesoSet((byte) 1, this.meso));
+                if (partner.getChr().getClient() instanceof server.bot.BotClient) {
+                    server.bot.BotDeal.changed(partner.getChr(), chr);
+                }
             }
         } else {
         }
@@ -217,6 +223,9 @@ public class Trade {
         chr.sendPacket(PacketCreator.getTradeChat(chr, message, true));
         if (partner != null) {
             partner.getChr().sendPacket(PacketCreator.getTradeChat(chr, message, false));
+            if (partner.getChr().getClient() instanceof server.bot.BotClient) {
+                server.bot.BotDeal.heard(partner.getChr(), chr, message);
+            }
         }
     }
 
@@ -352,6 +361,7 @@ public class Trade {
             }
 
             logTrade(local, partner);
+            server.bot.BotDeal.completed(local, partner);
             local.completeTrade();
             partner.completeTrade();
 
@@ -448,15 +458,16 @@ public class Trade {
     }
 
     public static void inviteTrade(Character c1, Character c2) {
+        boolean bots = c1.getClient() instanceof server.bot.BotClient || c2.getClient() instanceof server.bot.BotClient;
 
-        if ((c1.isGM() && !c2.isGM()) && c1.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
+        if (!bots && (c1.isGM() && !c2.isGM()) && c1.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
             c1.message("You cannot trade with non-GM characters.");
             log.info(String.format("GM %s blocked from trading with %s due to GM level.", c1.getName(), c2.getName()));
             cancelTrade(c1, TradeResult.NO_RESPONSE);
             return;
         }
 
-        if ((!c1.isGM() && c2.isGM()) && c2.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
+        if (!bots && (!c1.isGM() && c2.isGM()) && c2.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
             c1.message("You cannot trade with this GM character.");
             cancelTrade(c1, TradeResult.NO_RESPONSE);
             return;
@@ -482,7 +493,11 @@ public class Trade {
                 c1.getTrade().setPartner(c2.getTrade());
 
                 c1.sendPacket(PacketCreator.getTradeStart(c1.getClient(), c1.getTrade(), (byte) 0));
-                c2.sendPacket(PacketCreator.tradeInvite(c1));
+                if (c2.getClient() instanceof server.bot.BotClient) {
+                    server.bot.BotDeal.invited(c2, c1);
+                } else {
+                    c2.sendPacket(PacketCreator.tradeInvite(c1));
+                }
             } else {
                 c1.message("The other player is already trading with someone else.");
                 cancelTrade(c1, TradeResult.NO_RESPONSE);

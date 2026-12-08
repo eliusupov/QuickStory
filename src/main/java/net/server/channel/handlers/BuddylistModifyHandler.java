@@ -157,6 +157,12 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
                             }
                             buddylist.put(new BuddylistEntry(charWithId.getName(), group, otherCid, displayChannel, true));
                             c.sendPacket(PacketCreator.updateBuddylist(buddylist.getBuddies()));
+                            if (otherChar != null && otherChar.getClient() instanceof server.bot.BotClient) { // a bot's client would press accept
+                                net.packet.OutPacket accept = new net.packet.ByteBufOutPacket();
+                                accept.writeByte(2);
+                                accept.writeInt(player.getId());
+                                handlePacket(new net.packet.ByteBufInPacket(io.netty.buffer.Unpooled.wrappedBuffer(accept.getBytes())), otherChar.getClient());
+                            }
                         }
                     } else {
                         c.sendPacket(PacketCreator.serverNotice(1, "A character called \"" + addName + "\" does not exist"));
@@ -191,6 +197,9 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
                     }
                     if (otherName != null) {
                         buddylist.put(new BuddylistEntry(otherName, "Default Group", otherCid, channel, true));
+                        if (c instanceof server.bot.BotClient) {
+                            server.bot.BotEvents.emit(player, server.bot.BotEvents.Kind.BUDDY, 1, otherCid, 0, 0);
+                        }
                         c.sendPacket(PacketCreator.updateBuddylist(buddylist.getBuddies()));
                         notifyRemoteChannel(c, channel, otherCid, ADDED);
                     }

@@ -96,6 +96,7 @@ public class Monster extends AbstractLoadedLife {
     private int mp;
     private WeakReference<Character> controller = new WeakReference<>(null);
     private boolean controllerHasAggro, controllerKnowsAboutAggro, controllerHasPuppet;
+    private volatile boolean botDriven; // the bot leads the aggro: no player controller, server.bot.BotMobs moves it
     private final Collection<MonsterListener> listeners = new LinkedList<>();
     private final EnumMap<MonsterStatus, MonsterStatusEffect> stati = new EnumMap<>(MonsterStatus.class);
     private final ArrayList<MonsterStatus> alreadyBuffed = new ArrayList<>();
@@ -570,6 +571,21 @@ public class Monster extends AbstractLoadedLife {
 
     public boolean isAttackedBy(Character chr) {
         return takenDamage.containsKey(chr.getId());
+    }
+
+    /** True when someone whose character id fails `mine` has damaged it. */
+    public boolean damagedByOtherThan(java.util.function.IntPredicate mine) {
+        lockMonster();
+        try {
+            for (int id : takenDamage.keySet()) {
+                if (!mine.test(id)) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            unlockMonster();
+        }
     }
 
     private static boolean isWhiteExpGain(Character chr, Map<Integer, Float> personalRatio, double sdevRatio) {
@@ -1070,6 +1086,10 @@ public class Monster extends AbstractLoadedLife {
 
     public Character getController() {
         return controller.get();
+    }
+
+    public boolean isBotDriven() {
+        return botDriven;
     }
 
     private void setController(Character controller) {
@@ -1928,7 +1948,7 @@ public class Monster extends AbstractLoadedLife {
         Character newControllerWithPuppet = null;
 
         for (Character chr : getMap().getAllPlayers()) {
-            if (!chr.isHidden()) {
+            if (!chr.isHidden() && !(chr.getClient() instanceof server.bot.BotClient)) { // a bot has no client to run mob AI
                 int ctrlMonsSize = chr.getNumControlledMonsters();
 
                 if (isCharacterPuppetInVicinity(chr)) {
@@ -1966,6 +1986,10 @@ public class Monster extends AbstractLoadedLife {
 
         aggroUpdateLock.lock();
         try {
+            if (botDriven) {
+                botDriven = false;
+                server.bot.BotMobs.release(this);
+            }
             chrController = getActiveController();
             hadAggro = isControllerHasAggro();
 
@@ -1991,6 +2015,21 @@ public class Monster extends AbstractLoadedLife {
      * player controller.
      */
     public void aggroSwitchController(Character newController, boolean immediateAggro) {
+        if (newController != null && newController.getClient() instanceof server.bot.BotClient) {
+            // a bot has no client: while it leads the aggro the server plays the controller (BotMobs)
+            if (botDriven || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
+                return;
+            }
+            try {
+                aggroRemoveController();
+                botDriven = true;
+                setControllerHasAggro(true);
+            } finally {
+                aggroUpdateLock.unlock();
+            }
+            server.bot.BotMobs.take(this, newController);
+            return;
+        }
         if (aggroUpdateLock.tryLock()) {
             try {
                 Character prevController = getController();
@@ -2044,6 +2083,9 @@ public class Monster extends AbstractLoadedLife {
      * on the map it is from...
      */
     public void aggroUpdateController() {
+        if (botDriven) {
+            return;
+        }
         Character chrController = this.getActiveController();
         if (chrController != null && chrController.isAlive()) {
             return;
@@ -2142,6 +2184,9 @@ public class Monster extends AbstractLoadedLife {
      * there is already an active controller for this mob.
      */
     public void aggroAutoAggroUpdate(Character player) {
+        if (botDriven) {
+            return;
+        }
         Character chrController = this.getActiveController();
 
         if (chrController == null) {
@@ -2164,7 +2209,8 @@ public class Monster extends AbstractLoadedLife {
 
         Character chrController = this.getController();    // aggro based on DPS rather than first-come-first-served, now live after suggestions thanks to MedicOP, Thora, Vcoc
         if (chrController != attacker) {
-            if (this.getMapAggroCoordinator().isLeadingCharacterAggro(this, attacker)) {
+            boolean byBot = attacker.getClient() instanceof server.bot.BotClient;
+            if (byBot != botDriven || this.getMapAggroCoordinator().isLeadingCharacterAggro(this, attacker)) { // the attacker's own client knocks the mob back: its hit takes the control
                 this.aggroSwitchController(attacker, true);
             } else {
                 this.setControllerHasAggro(true);

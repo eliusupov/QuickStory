@@ -34,7 +34,7 @@ class EvanCriticalMagicRealLoad {
     }
 
     private static int wzValue(int level, String property) {
-        Data node = new XMLWZFile(Path.of("wz", "Skill.wz"))
+        Data node = testutil.Wz.provider(Path.of("wz", "Skill.wz"))
                 .getData("2214.img").getChildByPath("skill/22140000/level/" + level + "/" + property);
         return DataTool.getInt(node);
     }

@@ -50,7 +50,7 @@ class MasteryBookJobMatchRealLoad {
 
     /** itemid -> the book's skill list, in WZ order. */
     private static Map<Integer, List<Integer>> masteryBooks() {
-        DataProvider items = DataProviderFactory.getDataProvider(WZFiles.ITEM);
+        DataProvider items = testutil.Wz.provider(WZFiles.ITEM);
         Data img = items.getData("Consume/0229.img");
         Map<Integer, List<Integer>> ret = new LinkedHashMap<>();
         for (int itemId = FIRST_BOOK; itemId <= LAST_BOOK + 10; itemId++) {

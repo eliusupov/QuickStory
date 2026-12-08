@@ -166,7 +166,7 @@ class SpActionTest {
      */
     @Test
     void noQuestOutsideTheEvanChainCarriesAnSpNode() {
-        Data act = new XMLWZFile(Path.of("wz", "Quest.wz")).getData("Act.img");
+        Data act = testutil.Wz.provider(Path.of("wz", "Quest.wz")).getData("Act.img");
         int expNodes = 0;
         for (Data quest : act.getChildren()) {
             for (Data phase : quest.getChildren()) {

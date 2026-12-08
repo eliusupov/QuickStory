@@ -112,7 +112,7 @@ class MonsterCardStaleMobRealLoad {
 
     /** Item.wz ids are 8-digit zero-padded; normalise through int or the lookup silently misses. */
     private static Integer cardMob(int cardId) {
-        Data node = DataProviderFactory.getDataProvider(WZFiles.ITEM).getData("Consume/0238.img")
+        Data node = testutil.Wz.provider(WZFiles.ITEM).getData("Consume/0238.img")
                 .getChildByPath(String.format("%08d", cardId) + "/info/mob");
         return node == null ? null : DataTool.getInt(node, -1);
     }

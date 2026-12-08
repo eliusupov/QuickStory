@@ -1,0 +1,487 @@
+package server.bot;
+
+import client.Character;
+import client.Job;
+import client.Skill;
+import client.SkillFactory;
+import client.inventory.Equip;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import net.opcodes.SendOpcode;
+import net.packet.Packet;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import server.ItemInformationProvider;
+import server.Shop;
+import server.ShopFactory;
+import server.ShopItem;
+import server.ThreadManager;
+import server.TimerManager;
+import server.life.LifeFactory;
+import server.life.Monster;
+import server.maps.MapFactory;
+import server.maps.MapManager;
+import server.maps.MapleMap;
+import net.server.Server;
+import net.server.channel.Channel;
+import net.server.world.World;
+import tools.DatabaseConnection;
+
+import java.awt.Point;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Headless sim for the real Bot tick loop: real wz map, real mobs, real Character objects, real packet handlers.
+ * Only the DB and sockets are fake. Time is BotClock's manual clock, advanced STEP_MS per tick with no sleeping,
+ * so a sim runs as fast as the CPU allows and every wait ends early on success.
+ */
+final class BotSim implements AutoCloseable {
+    static final int STEP_MS = 16;
+
+    /** Packet capture: what the bot's client and the owner's client would have been sent. */
+    static final class CapClient extends BotClient {
+        final List<byte[]> got = new ArrayList<>();
+
+        CapClient() {
+            super(0, 1);
+        }
+
+        @Override
+        public synchronized void sendPacket(Packet p) {
+            got.add(p.getBytes());
+        }
+    }
+
+    final CapClient botClient = new CapClient();
+    final CapClient ownerClient = new CapClient();
+    final Character bot;
+    final Character owner;
+    final MapleMap map;
+    /** {mob id, x, y} of the mobs the map spawns by itself (removed from the sim; a scenario may re-place them). */
+    final List<int[]> natives = new ArrayList<>();
+    private final Map<Integer, MapleMap> maps = new java.util.HashMap<>();
+    private final MockedStatic<DatabaseConnection> db;
+    private MockedStatic<Server> server;
+    private MockedStatic<ShopFactory> shops;
+    final Bot self;
+    final List<Bot> extra = new ArrayList<>();
+    private final List<Monster> mobs = new ArrayList<>();
+    BotSimMobs live;
+    final List<Throwable> tickErrors = new ArrayList<>();
+    
+    static void initOnce() {
+        TimerManager.getInstance().start();
+        ThreadManager.getInstance().start();
+        SkillFactory.loadAllSkills();
+    }
+
+    BotSim(int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+        this(false, mapId, botAt, ownerAt, skillsAndLevels);
+    }
+
+    /** warps = true: the bot (a spy) and the owner can change maps in the sim (`warp`, `ownerWarp`); the real changeMap needs a channel server. */
+    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+        this(warps, mapId, botAt, ownerAt, null, 0, skillsAndLevels);
+    }
+
+    /** The bot is a real character of this job and level (BotSimBuild): its own stats, skills, HP/MP, gear and potions, no kit() or stats() needed. */
+    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level) throws Exception {
+        this(warps, mapId, botAt, ownerAt, job, level, new int[0]);
+    }
+
+    private BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level, int[] skillsAndLevels) throws Exception {
+        BotClock.useManual(System.currentTimeMillis());
+        db = Mockito.mockStatic(DatabaseConnection.class);
+        db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // every query: no rows
+        if (warps || job != null) { // levelUp needs a world; MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
+            server = Mockito.mockStatic(Server.class);
+            Server srv = Mockito.mock(Server.class);
+            World w = Mockito.mock(World.class);
+            Channel ch = Mockito.mock(Channel.class);
+            MapManager mm = Mockito.mock(MapManager.class);
+            server.when(Server::getInstance).thenReturn(srv);
+            Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
+            Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
+            Mockito.when(w.getExpRate()).thenReturn(1);
+            Mockito.when(w.getMesoRate()).thenReturn(1);
+            Mockito.when(w.getDropRate()).thenReturn(1);
+            Mockito.when(ch.getMapFactory()).thenReturn(mm);
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(Mockito.mock(net.server.services.task.channel.OverallService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(Mockito.mock(net.server.services.task.channel.MobClearSkillService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_STATUS)).thenReturn(Mockito.mock(net.server.services.task.channel.MobStatusService.class));
+            Mockito.when(mm.getMap(Mockito.anyInt())).thenAnswer(i -> mapOfUnchecked(i.getArgument(0)));
+            shops = Mockito.mockStatic(ShopFactory.class); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
+            ShopFactory sf = Mockito.mock(ShopFactory.class);
+            Shop shop = Mockito.mock(Shop.class);
+            List<ShopItem> stock = new ArrayList<>();
+            for (int id : new int[]{2000000, 2000001, 2000002, 2000003, 2000006}) {
+                stock.add(new ShopItem((short) 1000, id, ItemInformationProvider.getInstance().getPrice(id, 1), 0));
+            }
+            shops.when(ShopFactory::getInstance).thenReturn(sf);
+            Mockito.when(sf.getShopForNPC(Mockito.anyInt())).thenReturn(shop);
+            Mockito.when(shop.getItems()).thenReturn(stock);
+            Mockito.doAnswer(i -> {
+                client.Client c = i.getArgument(0);
+                ShopItem it = stock.get((short) i.getArgument(1));
+                int qty = (short) i.getArgument(3);
+                c.getPlayer().getInventory(InventoryType.USE).addItem(new Item(it.getItemId(), (short) 0, (short) qty));
+                c.getPlayer().gainMeso(-it.getPrice() * qty, false);
+                return null;
+            }).when(shop).buy(Mockito.any(client.Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
+        }
+        map = mapOf(mapId);
+        Character b = job == null ? fighter(botClient, 53, "SimBot", skillsAndLevels) : BotSimBuild.make(botClient, map, 53, "SimBot", job, level);
+        bot = warps ? Mockito.mock(Character.class, Mockito.withSettings().spiedInstance(b).defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly()) : b;
+        if (warps) {
+            Mockito.doAnswer(i -> {
+                warp(bot, i.getArgument(0), i.getArgument(1));
+                return null;
+            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(Point.class));
+            Mockito.doAnswer(i -> {
+                MapleMap to = i.getArgument(0);
+                server.maps.Portal pto = i.getArgument(1);
+                warp(bot, to, (pto != null ? pto : to.getPortal(0)).getPosition());
+                return null;
+            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(server.maps.Portal.class));
+            Mockito.doAnswer(i -> {
+                MapleMap to = mapOf(i.getArgument(0));
+                warp(bot, to, to.getRandomPlayerSpawnpoint().getPosition());
+                return null;
+            }).when(bot).changeMap(Mockito.anyInt());
+        }
+        owner = Character.getDefault(ownerClient);
+        setField(owner, "id", 1);
+        owner.setName("SimOwner");
+        join(owner, ownerAt);
+        join(bot, botAt);
+        botClient.setPlayer(bot);
+        ownerClient.setPlayer(owner);
+        Bot.rng = null;
+        self = new Bot();
+        self.bot = bot;
+        self.leader = owner;
+        self.planSeed = 0; // the sims' fixed first roll
+        Bot.register(self);
+    }
+
+    private MapleMap mapOfUnchecked(int id) {
+        try {
+            return mapOf(id);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The map loaded once per sim, without its own mobs (their {id, x, y} go to `natives` for the first map). */
+    MapleMap mapOf(int id) throws Exception {
+        MapleMap m = maps.get(id);
+        if (m == null) {
+            m = MapFactory.loadMapFromWz(id, 0, 1, null);
+            for (Monster mob : new ArrayList<>(m.getAllMonsters())) {
+                if (maps.isEmpty()) {
+                    natives.add(new int[]{mob.getId(), mob.getPosition().x, mob.getPosition().y});
+                }
+                m.removeMapObject(mob); // only the mobs a scenario places
+            }
+            maps.put(id, m);
+        }
+        return m;
+    }
+
+    /** What changeMapInternal ends up doing for the bot's logic: leave the old map, enter the new one, tell Bot. */
+    void warp(Character ch, MapleMap to, Point at) {
+        try {
+            @SuppressWarnings("unchecked")
+            Collection<Character> from = (Collection<Character>) getField(ch.getMap(), "characters");
+            from.remove(ch);
+            ch.setMap(to);
+            ch.setMapId(to.getId());
+            ch.setPosition(new Point(at));
+            @SuppressWarnings("unchecked")
+            Collection<Character> into = (Collection<Character>) getField(to, "characters");
+            into.add(ch);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        Bot.onMapChange(ch);
+    }
+
+    void ownerWarp(int mapId, Point at) throws Exception {
+        warp(owner, mapOf(mapId), at);
+    }
+
+    /** The owner's client sending one absolute movement fragment (what MovePlayerHandler hands Bot). */
+    void ownerMove(Point to, int stance) {
+        owner.setPosition(new Point(to));
+        owner.setStance(stance);
+        byte[] d = new byte[15];
+        d[0] = 1;
+        d[2] = (byte) to.x;
+        d[3] = (byte) (to.x >> 8);
+        d[4] = (byte) to.y;
+        d[5] = (byte) (to.y >> 8);
+        d[12] = (byte) stance;
+        d[13] = 100;
+        Bot.onPlayerMove(owner, d);
+    }
+
+    private Character fighter(CapClient c, int id, String name, int... skillsAndLevels) throws Exception {
+        Character ch = Character.getDefault(c);
+        setField(ch, "id", id);
+        ch.setName(name);
+        ch.setJob(Job.FIGHTER);
+        ch.setLevel(40);
+        setField(ch, "str", 120);
+        setField(ch, "dex", 50);
+        for (int i = 0; i < skillsAndLevels.length; i += 2) {
+            Skill sk = SkillFactory.getSkill(skillsAndLevels[i]);
+            ch.changeSkillLevel(sk, (byte) skillsAndLevels[i + 1], skillsAndLevels[i + 1], -1);
+        }
+        return ch;
+    }
+
+    /** Puts a character into the map the way addPlayer ends up (without the world server it needs). */
+    private void join(Character ch, Point at) throws Exception {
+        ch.setMap(map);
+        ch.setMapId(map.getId());
+        ch.setPosition(new Point(at));
+        setField(ch, "loggedIn", true);
+        setField(ch, "autoban", new client.autoban.AutobanManager(ch));
+        setField(ch, "cashshop", Mockito.mock(server.CashShop.class)); // a logged-in character always has one: portal and map changes ask it
+        @SuppressWarnings("unchecked")
+        Collection<Character> chars = (Collection<Character>) getField(map, "characters");
+        chars.add(ch);
+    }
+
+    /** A player with a real (non-bot) client on the map: the only kind that can control mobs. */
+    Character player(int id, Point at) throws Exception {
+        Character ch = Character.getDefault(Mockito.mock(client.Client.class));
+        setField(ch, "id", id);
+        ch.setName("Player" + id);
+        join(ch, at);
+        ((java.util.concurrent.atomic.AtomicBoolean) getField(ch, "awayFromWorld")).set(false);
+        return ch;
+    }
+
+    void stats(int str, int dex, int luk) throws Exception {
+        setField(bot, "str", str);
+        setField(bot, "dex", dex);
+        setField(bot, "luk", luk);
+    }
+
+    /** Equips a sword, gives max HP/MP and potions; call after construction. */
+    void kit(int hp, int mp, int hpPotions, int mpPotions) {
+        kit(bot, hp, mp, hpPotions, mpPotions);
+    }
+
+    void kit(Character bot, int hp, int mp, int hpPotions, int mpPotions) {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        Equip sword = (Equip) ii.getEquipById(1302000);
+        sword.setPosition((short) -11);
+        bot.getInventory(InventoryType.EQUIPPED).addItemFromDB(sword);
+        bot.updateMaxHpMaxMp(hp, mp);
+        bot.equipChanged();
+        bot.updateHpMp(bot.getCurrentMaxHp(), bot.getCurrentMaxMp());
+        if (hpPotions > 0) {
+            bot.getInventory(InventoryType.USE).addItem(new Item(2000002, (short) 0, (short) hpPotions));
+        }
+        if (mpPotions > 0) {
+            bot.getInventory(InventoryType.USE).addItem(new Item(2000003, (short) 0, (short) mpPotions));
+        }
+    }
+
+    /** Seeds the bot's RNG too, so a run replays. Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
+    BotSim live(long seed) {
+        live = new BotSimMobs(this, seed);
+        Bot.rng = new java.util.Random(seed);
+        return this;
+    }
+
+    Monster mob(int id, int x, int y) {
+        Monster m = LifeFactory.getMonster(id);
+        map.spawnMonsterOnGroundBelow(m, new Point(x, y));
+        if (live != null) {
+            live.add(m);
+        } else {
+            m.addHp(5_000_000); // the sim watches behaviour, not kills
+            mobs.add(m);
+        }
+        return m;
+    }
+
+    int platform() {
+        return BotNav.of(map).platformAt(bot.getPosition());
+    }
+
+    /** Ticks the real Bot loop until `until` holds or maxMs of sim time passed. */
+    boolean run(long maxMs, BooleanSupplier until) throws Exception {
+        long end = BotClock.now() + maxMs;
+        do {
+            for (Monster m : mobs) {
+                if (m.isAlive() && m.getHp() < 1_000_000) {
+                    m.addHp(5_000_000);
+                }
+            }
+            if (live != null) {
+                live.tick(BotClock.now(), STEP_MS);
+            } else {
+                BotMobs.releaseAll(); // mobs stand still unless the scenario asks for live ones
+            }
+            for (Bot b : tickOrder()) {
+                try {
+                    b.step();
+                } catch (Throwable e) {
+                    tickErrors.add(e); // Bot.tick would swallow and log this
+                }
+            }
+            if (until.getAsBoolean()) {
+                return true;
+            }
+            BotClock.advance(STEP_MS);
+        } while (BotClock.now() < end);
+        return until.getAsBoolean();
+    }
+
+    private List<Bot> tickOrder() {
+        List<Bot> all = new ArrayList<>(List.of(self));
+        all.addAll(extra);
+        return all;
+    }
+
+    /** A second bot on the same map, led by the owner; run() ticks it after the first. */
+    Bot addBot(int id, String name, Point at) throws Exception {
+        CapClient c = new CapClient();
+        return addBot(fighter(c, id, name), c, at, true);
+    }
+
+    /** Another bot of any job and level (BotSimBuild), same map, led by the owner. */
+    Bot addBot(int id, String name, Point at, Job job, int level) throws Exception {
+        CapClient c = new CapClient();
+        return addBot(BotSimBuild.make(c, map, id, name, job, level), c, at, false);
+    }
+
+    private Bot addBot(Character ch, CapClient c, Point at, boolean kit) throws Exception {
+        join(ch, at);
+        c.setPlayer(ch);
+        if (kit) {
+            kit(ch, 4000, 1500, 100, 100);
+        }
+        Bot b = new Bot();
+        b.bot = ch;
+        b.leader = owner;
+        b.planSeed = 0;
+        Bot.register(b);
+        extra.add(b);
+        return b;
+    }
+
+    /** Attacks the given character broadcast (skill ids, 0 = basic attack). */
+    List<Integer> attacksOf(Character who) {
+        List<Integer> out = new ArrayList<>();
+        synchronized (ownerClient) {
+            for (byte[] p : ownerClient.got) {
+                if (opcode(p) == SendOpcode.CLOSE_RANGE_ATTACK.getValue() && i32(p, 2) == who.getId()) {
+                    out.add(0);
+                }
+            }
+        }
+        return out;
+    }
+
+    // ---- packet decoding -------------------------------------------------------------------------------------
+
+    static int opcode(byte[] p) {
+        return (p[0] & 0xFF) | (p[1] & 0xFF) << 8;
+    }
+
+    private static int i32(byte[] p, int at) {
+        return (p[at] & 0xFF) | (p[at + 1] & 0xFF) << 8 | (p[at + 2] & 0xFF) << 16 | (p[at + 3] & 0xFF) << 24;
+    }
+
+    /** Skill ids of every melee attack the bot broadcast (0 = basic attack). */
+    List<Integer> attacks() {
+        List<Integer> out = new ArrayList<>();
+        synchronized (ownerClient) {
+            for (byte[] p : ownerClient.got) {
+                if (opcode(p) == SendOpcode.CLOSE_RANGE_ATTACK.getValue() && i32(p, 2) == bot.getId()) {
+                    int level = p[2 + 4 + 2] & 0xFF;
+                    out.add(level > 0 ? i32(p, 2 + 4 + 3) : 0);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Stance byte of every movement fragment the bot broadcast. */
+    List<Integer> stances() {
+        List<Integer> out = new ArrayList<>();
+        synchronized (ownerClient) {
+            for (byte[] p : ownerClient.got) {
+                if (opcode(p) == SendOpcode.MOVE_PLAYER.getValue() && i32(p, 2) == bot.getId()) {
+                    int n = p[10] & 0xFF;
+                    int at = 11;
+                    for (int f = 0; f < n; f++) {
+                        int cmd = p[at] & 0xFF;
+                        int stance = cmd == 1 ? 5 : cmd == 14 ? 7 : cmd == 15 ? 13 : 11;
+                        if (at + stance + 2 >= p.length) {
+                            break;
+                        }
+                        out.add(p[at + stance] & 0xFF);
+                        at += stance + 3;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static Object getField(Object o, String name) throws Exception {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException e) {
+                // next superclass
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    static void setField(Object o, String name, Object v) throws Exception {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(o, v);
+                return;
+            } catch (NoSuchFieldException e) {
+                // next superclass
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    @Override
+    public void close() throws Exception {
+        try {
+            Bot.unregister(self);
+            extra.forEach(Bot::unregister);
+            Bot.rng = null;
+        } finally {
+            BotClock.useSystem();
+            if (shops != null) {
+                shops.close();
+            }
+            if (server != null) {
+                server.close();
+            }
+            db.close();
+        }
+    }
+}

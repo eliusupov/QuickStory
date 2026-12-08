@@ -60,7 +60,9 @@ public class MapScriptManager extends AbstractScriptManager {
         Invocable iv = scripts.get(mapScriptPath);
         if (iv != null) {
             try {
-                iv.invokeFunction("start", new MapScriptMethods(c));
+                synchronized (iv) { // a GraalJS context takes one thread at a time
+                    iv.invokeFunction("start", new MapScriptMethods(c));
+                }
                 return true;
             } catch (final ScriptException | NoSuchMethodException e) {
                 e.printStackTrace();
@@ -74,7 +76,9 @@ public class MapScriptManager extends AbstractScriptManager {
             }
 
             scripts.put(mapScriptPath, iv);
-            iv.invokeFunction("start", new MapScriptMethods(c));
+            synchronized (iv) {
+                iv.invokeFunction("start", new MapScriptMethods(c));
+            }
             return true;
         } catch (final Exception e) {
             log.error("Error running map script {}", mapScriptPath, e);

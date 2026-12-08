@@ -51,6 +51,7 @@ import scripting.event.EventInstanceManager;
 import scripting.map.MapScriptManager;
 import server.ItemInformationProvider;
 import server.StatEffect;
+import server.bot.Bot;
 import server.TimerManager;
 import server.events.gm.Coconut;
 import server.events.gm.Fitness;
@@ -713,6 +714,80 @@ public class MapleMap {
         }
     }
 
+    /** Server drop-chance multiplier of an item (equips, scrolls, stars, etc, cards, mesos ...). */
+    public static float dropMultiplier(int itemId, boolean boss, boolean etcDropEnabled) {
+        float adjustedChanceMultiplier = 1f;
+
+        // equips drop rate
+        if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
+            adjustedChanceMultiplier = 6.0f;
+            if (boss) {
+                adjustedChanceMultiplier = 0.6f;
+            }
+        }
+
+        // etc drop rate
+        if (ItemConstants.getInventoryType(itemId) == InventoryType.ETC) {
+            if (etcDropEnabled) {
+                adjustedChanceMultiplier = 2f;
+            } else {
+                adjustedChanceMultiplier = 0.0f;
+            }
+        }
+
+        if (ItemConstants.isArrow(itemId)) {
+            adjustedChanceMultiplier = 0f;
+        }
+
+         // stars/bullets drop rate
+         if (ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId)) {
+            adjustedChanceMultiplier = 10.0f;
+
+            if (boss) {
+                adjustedChanceMultiplier = 1.0f;
+            }
+        }
+
+        // scroll drop rate
+        if (itemId > 2040000 && itemId < 2050000) {
+            if (itemId != constants.id.ItemId.CHAOS_SCROll_60) {
+                adjustedChanceMultiplier = 12.0f;
+                if (boss) {
+                    adjustedChanceMultiplier = 1.2f;
+                }
+            }
+        }
+
+        // mastery book drop rate
+        if (ItemConstants.isMasteryBook(itemId)) {
+            adjustedChanceMultiplier = 5.0f;
+
+            if (boss) {
+                adjustedChanceMultiplier = 1.0f;
+            }
+        }
+
+        // monster card drop rate
+        if (ItemConstants.isMonsterCard(itemId)) {
+            adjustedChanceMultiplier = 6.0f;
+
+            if (boss) {
+                adjustedChanceMultiplier = 1.0f;
+            }
+        }
+
+        // filter out items
+        if (ItemConstants.ITEMS_TO_FILTER_OUT.contains(itemId)) {
+            adjustedChanceMultiplier = 0f;
+        }
+
+        // mesos drop rate
+        if (itemId == 0) {
+            adjustedChanceMultiplier = 1.7f;
+        }
+        return adjustedChanceMultiplier;
+    }
+
     // real rate
     private byte dropItemsFromMonsterOnMap(List<MonsterDropEntry> dropEntry, Point pos, byte index, int chRate,
                                            byte droptype, int mobpos, Character chr, Monster mob, short delay) {
@@ -728,76 +803,7 @@ public class MapleMap {
         for (final MonsterDropEntry de : dropEntry) {
             float cardRate = chr.getCardRate(de.itemId);
 
-            float adjustedChanceMultiplier = 1f;
-
-            // equips drop rate
-            if (ItemConstants.getInventoryType(de.itemId) == InventoryType.EQUIP) {
-                adjustedChanceMultiplier = 6.0f;
-                if (mob.isBoss()) {
-                    adjustedChanceMultiplier = 0.6f;
-                }
-            }
-
-            // etc drop rate
-            if (ItemConstants.getInventoryType(de.itemId) == InventoryType.ETC) {
-                if (chr.isEtcDropEnabled()) {
-                    adjustedChanceMultiplier = 2f;
-                } else {
-                    adjustedChanceMultiplier = 0.0f;
-                }
-            }
-
-            if (ItemConstants.isArrow(de.itemId)) {
-                adjustedChanceMultiplier = 0f;
-            }
-
-             // stars/bullets drop rate
-             if (ItemConstants.isThrowingStar(de.itemId) || ItemConstants.isBullet(de.itemId)) {
-                adjustedChanceMultiplier = 10.0f;
-
-                if (mob.isBoss()) {
-                    adjustedChanceMultiplier = 1.0f;
-                }
-            }
-
-            // scroll drop rate
-            if (de.itemId > 2040000 && de.itemId < 2050000) {
-                if (de.itemId != constants.id.ItemId.CHAOS_SCROll_60) {
-                    adjustedChanceMultiplier = 12.0f;
-                    if (mob.isBoss()) {
-                        adjustedChanceMultiplier = 1.2f;
-                    }
-                }
-            }
-
-            // mastery book drop rate
-            if (ItemConstants.isMasteryBook(de.itemId)) {
-                adjustedChanceMultiplier = 5.0f;
-
-                if (mob.isBoss()) {
-                    adjustedChanceMultiplier = 1.0f;
-                }
-            }
-
-            // monster card drop rate
-            if (ItemConstants.isMonsterCard(de.itemId)) {
-                adjustedChanceMultiplier = 6.0f;
-
-                if (mob.isBoss()) {
-                    adjustedChanceMultiplier = 1.0f;
-                }
-            }
-
-            // filter out items
-            if (ItemConstants.ITEMS_TO_FILTER_OUT.contains(de.itemId)) {
-                adjustedChanceMultiplier = 0f;
-            }
-
-            // mesos drop rate
-            if (de.itemId == 0) {
-                adjustedChanceMultiplier = 1.7f;
-            }
-            
+            float adjustedChanceMultiplier = dropMultiplier(de.itemId, mob.isBoss(), chr.isEtcDropEnabled());
 
             int modifiedChance = (int) (de.chance * adjustedChanceMultiplier);
             
@@ -1320,9 +1326,16 @@ public class MapleMap {
     }
 
     public final List<Monster> getAllMonsters() {
-        List<Monster> list = new LinkedList<>();
-        for (MapObject mmo : getMonsters()) {
-            list.add((Monster) mmo);
+        List<Monster> list = new ArrayList<>();
+        objectRLock.lock();
+        try {
+            for (MapObject mmo : mapobjects.values()) {
+                if (mmo.getType() == MapObjectType.MONSTER) {
+                    list.add((Monster) mmo);
+                }
+            }
+        } finally {
+            objectRLock.unlock();
         }
 
         return list;
@@ -1410,6 +1423,7 @@ public class MapleMap {
      }
 
     public boolean damageMonster(final Character chr, final Monster monster, final int damage, short delay) {
+        Bot.onOwnerHit(chr);
         if (monster.getId() == MobId.ZAKUM_1) {
             for (MapObject object : chr.getMap().getMapObjects()) {
                 Monster mons = chr.getMap().getMonsterByOid(object.getObjectId());
@@ -2035,6 +2049,17 @@ public class MapleMap {
         synchronized (monsterSpawn) {
             return new ArrayList<>(monsterSpawn);
         }
+    }
+
+    /** Where regular (respawning, non-boss) monsters spawn on this map. */
+    public List<Point> getMonsterSpawnPoints() {
+        List<Point> out = new ArrayList<>();
+        for (SpawnPoint sp : getAllMonsterSpawn()) {
+            if (sp.getMobTime() >= 0 && !sp.isTimedBoss()) {
+                out.add(sp.getPosition());
+            }
+        }
+        return out;
     }
 
     private List<SpawnPoint> getAllMonsterSpawn() {
@@ -2770,11 +2795,9 @@ public class MapleMap {
         return null;
     }
 
-    /*
     public Collection<Portal> getPortals() {
         return Collections.unmodifiableCollection(portals.values());
     }
-    */
 
     public void addPlayerPuppet(Character player) {
         for (Monster mm : this.getAllMonsters()) {
@@ -4526,18 +4549,23 @@ public class MapleMap {
     }
 
     public void runCharacterStatUpdate() {
-        if (!statUpdateRunnables.isEmpty()) {
-            List<Runnable> toRun = new ArrayList<>(statUpdateRunnables);
-            statUpdateRunnables.clear();
-
-            for (Runnable r : toRun) {
-                r.run();
+        List<Runnable> toRun;
+        synchronized (statUpdateRunnables) { // registered from several bot-tick threads
+            if (statUpdateRunnables.isEmpty()) {
+                return;
             }
+            toRun = new ArrayList<>(statUpdateRunnables);
+            statUpdateRunnables.clear();
+        }
+        for (Runnable r : toRun) {
+            r.run();
         }
     }
 
     public void registerCharacterStatUpdate(Runnable r) {
-        statUpdateRunnables.add(r);
+        synchronized (statUpdateRunnables) {
+            statUpdateRunnables.add(r);
+        }
     }
 
     public void dispose() {

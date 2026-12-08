@@ -31,6 +31,8 @@ import net.server.world.World;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.ChatLogger;
+import server.bot.Bot;
+import server.bot.BotBrain;
 import tools.PacketCreator;
 
 public final class MultiChatHandler extends AbstractPacketHandler {
@@ -60,12 +62,15 @@ public final class MultiChatHandler extends AbstractPacketHandler {
         if (type == 0) {
             world.buddyChat(recipients, player.getId(), player.getName(), chattext);
             ChatLogger.log(c, "Buddy", chattext);
+            ownerChat(player, chattext, BotBrain.Chat.BUDDY);
         } else if (type == 1 && player.getParty() != null) {
             world.partyChat(player.getParty(), chattext, player.getName());
             ChatLogger.log(c, "Party", chattext);
+            ownerChat(player, chattext, BotBrain.Chat.PARTY);
         } else if (type == 2 && player.getGuildId() > 0) {
             Server.getInstance().guildChat(player.getGuildId(), player.getName(), player.getId(), chattext);
             ChatLogger.log(c, "Guild", chattext);
+            ownerChat(player, chattext, BotBrain.Chat.GUILD);
         } else if (type == 3 && player.getGuild() != null) {
             int allianceId = player.getGuild().getAllianceId();
             if (allianceId > 0) {
@@ -74,5 +79,9 @@ public final class MultiChatHandler extends AbstractPacketHandler {
             }
         }
         player.getAutobanManager().spam(7);
+    }
+
+    private static void ownerChat(Character player, String text, BotBrain.Chat chat) {
+        Bot.onChat(player, text, chat, null);
     }
 }

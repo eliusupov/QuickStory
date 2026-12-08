@@ -23,6 +23,7 @@ package net.server.channel.handlers;
 
 import client.Client;
 import net.packet.InPacket;
+import server.bot.Bot;
 import tools.PacketCreator;
 import tools.exceptions.EmptyMovementException;
 
@@ -50,6 +51,10 @@ public final class MovePlayerHandler extends AbstractMovementPacketHandler {
             p.seek(movementDataStart);
 
             c.getPlayer().getMap().movePlayer(c.getPlayer(), c.getPlayer().getPosition());
+            if (Bot.isLeader(c.getPlayer())) {
+                Bot.onPlayerMove(c.getPlayer(), p.readBytes((int) movementDataLength));
+                p.seek(movementDataStart);
+            }
             if (c.getPlayer().isHidden()) {
                 c.getPlayer().getMap().broadcastGMMessage(c.getPlayer(), PacketCreator.movePlayer(c.getPlayer().getId(), p, movementDataLength), false);
             } else {

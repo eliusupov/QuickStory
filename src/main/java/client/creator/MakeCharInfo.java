@@ -79,6 +79,16 @@ public class MakeCharInfo {
         }
     }
 
+    /** A look the verifiers accept: face, hair (colour added), skin, top, bottom, shoes, weapon. */
+    public int[] randomLook(java.util.Random r) {
+        return new int[]{pick(charFaces, r), pick(charHairs, r) + pick(charHairColors, r), pick(charSkins, r),
+                pick(charTops, r), pick(charBottoms, r), pick(charShoes, r), pick(charWeapons, r)};
+    }
+
+    private static int pick(Set<Integer> ids, java.util.Random r) {
+        return ids.stream().sorted().skip(r.nextInt(ids.size())).findFirst().orElseThrow();
+    }
+
     public boolean verifyFaceId(int id) {
         return this.charFaces.contains(id);
     }

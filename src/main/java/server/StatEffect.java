@@ -1230,13 +1230,13 @@ public class StatEffect {
         int affectedc = 1;
 
         if (isPartyBuff() && (applyfrom.getParty() != null || isGmBuff())) {
-            Rectangle bounds = (!useMaxRange) ? calculateBoundingBox(applyfrom.getPosition(), applyfrom.isFacingLeft()) : new Rectangle(Integer.MIN_VALUE / 2, Integer.MIN_VALUE / 2, Integer.MAX_VALUE, Integer.MAX_VALUE);
+            Rectangle bounds = (!useMaxRange && (isGmBuff() || isSoulStone())) ? calculateBoundingBox(applyfrom.getPosition(), applyfrom.isFacingLeft()) : new Rectangle(Integer.MIN_VALUE / 2, Integer.MIN_VALUE / 2, Integer.MAX_VALUE, Integer.MAX_VALUE);
             List<MapObject> affecteds = applyfrom.getMap().getMapObjectsInRect(bounds, Arrays.asList(MapObjectType.PLAYER));
             List<Character> affectedp = new ArrayList<>(affecteds.size());
             for (MapObject affectedmo : affecteds) {
                 Character affected = (Character) affectedmo;
                 if (affected != applyfrom && (isGmBuff() || applyfrom.getParty().equals(affected.getParty()))) {
-                    if (affected.isAlive()) {
+                    if (affected.isAlive() != isResurrection()) {
                         affectedp.add(affected);
                     }
                 }
@@ -1299,6 +1299,14 @@ public class StatEffect {
         }
         Rectangle bounds = new Rectangle(mylt.x, mylt.y, myrb.x - mylt.x, myrb.y - mylt.y);
         return bounds;
+    }
+
+    public Point getLt() {
+        return lt;
+    }
+
+    public Point getRb() {
+        return rb;
     }
 
     public int getBuffLocalDuration() {
@@ -1934,6 +1942,10 @@ public class StatEffect {
      */
     public short getHp() {
         return hp;
+    }
+
+    public List<Disease> getCureDebuffs() {
+        return cureDebuffs;
     }
 
     public short getMp() {

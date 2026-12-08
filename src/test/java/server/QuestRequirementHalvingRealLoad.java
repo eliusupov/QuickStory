@@ -161,7 +161,7 @@ class QuestRequirementHalvingRealLoad {
     @Test
     void noRequirementCountWasHalvedToZero() {
         assertTreeIsLoaded();
-        Data check = DataProviderFactory.getDataProvider(WZFiles.QUEST).getData("Check.img");
+        Data check = testutil.Wz.provider(WZFiles.QUEST).getData("Check.img");
         List<String> zeroes = new ArrayList<>();
         for (Data quest : check.getChildren()) {
             for (Data state : quest.getChildren()) {
