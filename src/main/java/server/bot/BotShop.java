@@ -1,6 +1,7 @@
 package server.bot;
 
 import client.Character;
+import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -255,12 +256,16 @@ final class BotShop {
 
     /** Item effect, or null for an item without effect data (getItemEffect throws on those). */
     static StatEffect effect(int itemId) {
-        try {
-            return ItemInformationProvider.getInstance().getItemEffect(itemId);
-        } catch (RuntimeException e) {
-            return null;
-        }
+        return EFFECTS.computeIfAbsent(itemId, id -> { // the provider re-reads the item's WZ file under one lock on every miss
+            try {
+                return java.util.Optional.ofNullable(ItemInformationProvider.getInstance().getItemEffect(id));
+            } catch (RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        }).orElse(null);
     }
+
+    private static final java.util.Map<Integer, java.util.Optional<StatEffect>> EFFECTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Kind kind(int itemId) {
         if (ItemConstants.getInventoryType(itemId) != InventoryType.USE) {
@@ -429,7 +434,9 @@ final class BotShop {
         for (BotSupply.Sale s : BotSupply.sellList(bot)) {
             Item it = bot.getInventory(s.type()).getItem(s.slot());
             if (it != null && !(s.type() == InventoryType.EQUIP && upgrades.contains(s.slot()))) {
+                long before = bot.getMeso();
                 SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(s.slot(), it.getItemId(), s.qty())), bot.getClient());
+                BotEvents.emit(bot, BotEvents.Kind.SELL, it.getItemId(), s.qty(), (int) (bot.getMeso() - before), 0);
             }
         }
         if (BotAttack.family(weaponId(bot)) == BotRanged.INSTANCE) { // ponytail: only the potion shop's ammo rows; a dedicated ammo-shop trip when that town has none
@@ -498,7 +505,9 @@ final class BotShop {
             Item it = bot.getInventory(InventoryType.USE).getItem(slot);
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(slot, it.getItemId(), it.getQuantity())), bot.getClient());
         }
+        long before = bot.getMeso();
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) w.index(), w.itemId(), (short) w.qty())), bot.getClient());
+        BotEvents.emit(bot, BotEvents.Kind.BUY, w.itemId(), w.qty(), (int) (before - bot.getMeso()), 0);
     }
 
     /** Wears the best of his EQUIP tab per slot, one move per step (left = moves still to do; -1 = count them now). */
@@ -510,6 +519,7 @@ final class BotShop {
         }
         Map.Entry<Integer, BotGear.Piece> e = pick.entrySet().iterator().next();
         MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), e.getValue().ref().getPosition(), e.getKey().shortValue(), false)), bot.getClient());
+        BotEvents.emit(bot, BotEvents.Kind.EQUIP, e.getValue().ref().getItemId(), 0, e.getKey(), 0);
         if (n > 1) {
             acts.addFirst(() -> wear(bot, n - 1));
         }
@@ -561,7 +571,14 @@ final class BotShop {
         }
         if (fetch(bot, stock, st.scroll())) {
             Item sc = bot.getInventory(InventoryType.USE).findById(st.scroll());
+            Item target = bot.getInventory(InventoryType.EQUIPPED).getItem((short) st.slot());
+            int level = target instanceof Equip te ? te.getLevel() : 0;
+            int targetId = target == null ? 0 : target.getItemId();
             SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), (short) st.slot(), st.white())), bot.getClient());
+            Item after = bot.getInventory(InventoryType.EQUIPPED).getItem((short) st.slot());
+            BotEvents.emit(bot, BotEvents.Kind.SCROLL, st.scroll(), targetId,
+                    after == null ? 2 : after instanceof Equip ae && ae.getLevel() > level ? 1 : 0,
+                    after instanceof Equip ae2 ? ae2.getUpgradeSlots() : 0);
             if (n > 1) {
                 acts.addFirst(() -> scroll(bot, n - 1));
             }

@@ -41,7 +41,7 @@ class BotCpuTest {
     }
 
     /** BotEval.hunt without its Mockito spy on the bot (every Character call through a spy costs reflection, which production never pays). */
-    private static BotSim hunt() throws Exception {
+    static BotSim hunt() throws Exception {
         BotSim s = new BotSim(false, 100020000, new Point(0, 0), new Point(0, 0), BotEval.SKILLS).live(100020000);
         s.stats(120, 90, 30);
         s.kit(4000, 1500, 100, 100);

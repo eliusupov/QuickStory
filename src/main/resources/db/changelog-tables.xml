@@ -101,4 +101,28 @@
         <sqlFile path="db/tables/024-duey.sql"/>
     </changeSet>
 
+    <changeSet id="bot-event-1" author="bots">
+        <createTable tableName="bot_event">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="char_id" type="INT"><constraints nullable="false"/></column>
+            <column name="at" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="kind" type="SMALLINT"><constraints nullable="false"/></column>
+            <column name="map" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="a" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="b" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="c" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="d" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="txt" type="VARCHAR(255)"/>
+        </createTable>
+        <createIndex tableName="bot_event" indexName="idx_bot_event_char_at">
+            <column name="char_id"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="bot_event" indexName="idx_bot_event_kind">
+            <column name="kind"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

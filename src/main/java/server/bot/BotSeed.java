@@ -11,6 +11,7 @@ import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import server.ItemInformationProvider;
 import server.StatEffect;
+import server.maps.MapleMap;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -79,6 +80,26 @@ public final class BotSeed {
         long mesos = stock(chr, sold);
         chr.gainMeso((int) Math.min(mesos, Integer.MAX_VALUE), false);
         look(chr, level);
+    }
+
+    /** A resident still on Maple Island goes to a town of Victoria Island (or beyond, by level) as players of his level scatter; below level 30 mostly to the town of the job he plans. BotSolo sends him training from there. */
+    static void place(Character chr, int firstJob) {
+        int level = chr.getLevel();
+        if (chr.getMapId() >= 100000000) {
+            return;
+        }
+        int home = switch (firstJob / 100) {
+            case 1 -> 102000000;
+            case 2 -> 101000000;
+            case 3 -> 100000000;
+            case 4 -> 103000000;
+            case 5 -> 120000000;
+            default -> 104000000;
+        };
+        int pick = level < 30 && Bot.rng().nextInt(10) < 6 ? home : BotLife.pickTown(level, List.of(), Map.of(), Bot.rng());
+        MapleMap town = chr.getClient().getChannelServer().getMapFactory().getMap(pick);
+        chr.changeMap(town, town.getRandomPlayerSpawnpoint());
+        chr.setMapTransitionComplete();
     }
 
     /** Veteran look for the level (NX budget -> pet, pet equips, cash-shop clothing): the money lead's function goes here. */

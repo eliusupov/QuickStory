@@ -37,16 +37,13 @@ final class BotLife {
     private static final int[][] SPLIT = {{40, 10, 40, 10}, {35, 25, 25, 15}, {30, 30, 15, 25}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
-    private static final double SHARE_NIGHT = 0.50, SHARE_DAY = 0.75, SHARE_EVENING = 1.0;
     private static final double FAVOURITE_ONLINE = 0.8;
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
-    private static final int TOWN_CAP = 6, FM_CAP = 8;
+    private static final int TOWN_CAP = 60, FM_CAP = 400; // for 1000 residents; the Free Market holds the most
     private static final double GRAVITATION = 0.4;
     private static final double OWNER_LOW_LEVELS_H = 4.0;
     private static final double OWNER_RAW_EXP_PER_H_31 = 260_000;
-    private static final int FREE_MARKET = 910000000;
-    private static final int[] MAIN_TOWNS = {100000000, 101000000, 102000000, 103000000, 104000000, 200000000, 220000000, FREE_MARKET};
 
     private BotLife() {}
 
@@ -175,11 +172,6 @@ final class BotLife {
         return (pick - w[2]) < 0 ? Activity.AFK : Activity.FMSHOP;
     }
 
-    static int target(int hour, int max) {
-        double share = hour >= 3 && hour < 11 ? SHARE_NIGHT : hour >= 11 && hour < 18 ? SHARE_DAY : SHARE_EVENING;
-        return (int) Math.round(max * share);
-    }
-
     static List<Integer> logins(Map<Integer, Double> budgetLeftH, int need, Random r) {
         List<Map.Entry<Integer, Double>> pool = new ArrayList<>();
         for (Map.Entry<Integer, Double> e : budgetLeftH.entrySet()) {
@@ -232,30 +224,43 @@ final class BotLife {
     }
 
     private static int cap(int map) {
-        return map == FREE_MARKET ? FM_CAP : TOWN_CAP;
+        return map == BotZones.FREE_MARKET ? FM_CAP : TOWN_CAP;
     }
 
-    static int pickTown(List<Integer> playerTowns, Map<Integer, Integer> botsHere, Random r) {
-        if (!playerTowns.isEmpty() && r.nextDouble() < GRAVITATION) {
-            int t = playerTowns.get(0);
-            if (botsHere.getOrDefault(t, 0) < cap(t)) {
-                return t;
+    private static boolean open(int town, Map<Integer, Integer> botsHere) {
+        return botsHere.getOrDefault(town, 0) < cap(town);
+    }
+
+    /** A town for a bot of `level` to hang out in: by BotZones' weights among the towns that are not full; sometimes the town a real player is in. */
+    static int pickTown(int level, List<Integer> playerTowns, Map<Integer, Integer> botsHere, Random r) {
+        if (!playerTowns.isEmpty() && r.nextDouble() < GRAVITATION && open(playerTowns.get(0), botsHere)) {
+            return playerTowns.get(0);
+        }
+        List<double[]> towns = BotZones.towns(level);
+        if (r.nextDouble() < BotZones.STRAY) {
+            List<double[]> free = towns.stream().filter(t -> open((int) t[0], botsHere)).toList();
+            if (!free.isEmpty()) {
+                return (int) free.get(r.nextInt(free.size()))[0];
             }
         }
-        int total = 0;
-        for (int m : MAIN_TOWNS) {
-            total += Math.max(0, cap(m) - botsHere.getOrDefault(m, 0));
+        double total = 0;
+        for (double[] t : towns) {
+            total += open((int) t[0], botsHere) ? t[1] : 0;
         }
-        if (total == 0) {
-            return Arrays.stream(MAIN_TOWNS).boxed().min(Comparator.comparingInt(m -> botsHere.getOrDefault(m, 0))).get();
+        if (total <= 0) {
+            return (int) towns.stream().min(Comparator.comparingInt(t -> botsHere.getOrDefault((int) t[0], 0))).get()[0];
         }
-        int x = r.nextInt(total);
-        for (int m : MAIN_TOWNS) {
-            x -= Math.max(0, cap(m) - botsHere.getOrDefault(m, 0));
-            if (x < 0) {
-                return m;
+        double x = r.nextDouble() * total;
+        int last = (int) towns.get(0)[0];
+        for (double[] t : towns) {
+            if (open((int) t[0], botsHere)) {
+                last = (int) t[0];
+                x -= t[1];
+                if (x < 0) {
+                    break;
+                }
             }
         }
-        throw new IllegalStateException();
+        return last;
     }
 }

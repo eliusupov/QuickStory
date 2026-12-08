@@ -24,7 +24,7 @@ class BotLogCheck {
     static final int FIGHT_GAP_MS = 6000;     // fighting logs a swing every second or so; this long with none is a visible freeze
     static final int FLIP_WINDOW_MS = 3000;   // 4 facing reversals inside this = flip-flop
     static final int TARGET_FLIP_MS = 5000;   // mob A -> B -> A inside this = target flip-flop
-    static final Pattern LINE = Pattern.compile("^(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3}) .*? - \\[bot\\] ([\\w-]+): (.*)$");
+    static final Pattern LINE = Pattern.compile("^(\\d\\d):(\\d\\d):(\\d\\d)\\.(\\d{3}) .*? - (?:\\[[^\\]]+\\] )?\\[bot\\] ([\\w-]+): (.*)$");
     static final Pattern TARGET = Pattern.compile("^mob \\d+ oid (\\d+) at ");
 
     record Ev(long t, String topic, String msg) {

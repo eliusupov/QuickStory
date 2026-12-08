@@ -25,7 +25,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -49,6 +48,7 @@ final class BotWorld {
     private static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
     private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
     private static final int SELL_COUNT = 10;
+    private static final int LOGINS_PER_MINUTE = 100; // the whole crowd comes online over a few minutes, not in one stall
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int NO_RETURN_MAP = 999999999;
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
@@ -69,9 +69,7 @@ final class BotWorld {
         int job;
         BotLife.Pace pace;
         volatile boolean on;
-        long sessionEnd, savedAt;
-        int sessions;
-        LocalDate sessionDay;
+        long savedAt;
         final Set<Integer> keepers = ConcurrentHashMap.newKeySet();
         final Set<Integer> partied = new HashSet<>();
         int lastLevel, lastExp;
@@ -105,10 +103,11 @@ final class BotWorld {
         try {
             load();
         } catch (SQLException e) {
-            log.error("[bot] residents not loaded", e);
+            log.error("bots: residents not loaded", e);
             return;
         }
         minuteAt = BotClock.now() - MINUTE_MS;
+        BotEvents.start();
         task = TimerManager.getInstance().register(BotWorld::run, TICK_MS);
     }
 
@@ -145,19 +144,12 @@ final class BotWorld {
             }
             favourites(players, now);
             LocalDate today = LocalDate.now();
-            for (Res r : RES.values()) {
-                Bot b = bots.get(r.charId);
-                if (r.on && b != null && !leashed(b) && r.keepers.isEmpty()
-                        && (now >= r.sessionEnd || todayH(r, today) >= BotLife.dailyBudgetH(r.type) || r.act == BotLife.Activity.OFFLINE)) {
-                    logout(r);
-                }
-            }
             if (now - minuteAt >= MINUTE_MS) {
                 minuteAt = now;
                 minute(now, today, players, bots);
             }
         } catch (Throwable e) {
-            log.error("[bot] world tick failed", e);
+            log.error("bots: world tick failed", e);
         }
     }
 
@@ -243,13 +235,12 @@ final class BotWorld {
         for (Res r : RES.values()) {
             online += r.on ? 1 : 0;
         }
-        int need = BotLife.target(LocalTime.now().getHour(), BotCreate.ONLINE_MAX) - online;
+        int need = Math.min(BotCreate.ONLINE_MAX - online, LOGINS_PER_MINUTE);
         if (need > 0) {
             Map<Integer, Double> left = new HashMap<>();
             for (Res r : RES.values()) {
-                double h = BotLife.dailyBudgetH(r.type) - todayH(r, today);
-                if (!r.on && BotAttack.playable(r.job) && sessionsToday(r, today) < BotLife.SESSIONS_PER_DAY[r.type.ordinal()]) {
-                    left.put(r.charId, h);
+                if (!r.on && BotAttack.playable(r.job)) {
+                    left.put(r.charId, 1.0);
                 }
             }
             for (int id : BotLife.logins(left, need, Bot.rng())) {
@@ -261,7 +252,7 @@ final class BotWorld {
                 BotCreate.newcomer();
                 load();
             } catch (SQLException | RuntimeException e) {
-                log.error("[bot] newcomer not created", e);
+                log.error("bots: newcomer not created", e);
             }
         }
     }
@@ -270,21 +261,16 @@ final class BotWorld {
         return today.equals(r.pace.day) ? r.pace.todayH : 0;
     }
 
-    private static int sessionsToday(Res r, LocalDate today) {
-        return today.equals(r.sessionDay) ? r.sessions : 0;
-    }
-
     private static void login(Res r, long now) {
         String err = Bot.spawn(r.charId, r.accId, BotCreate.WORLD, BotCreate.CHANNEL);
         Character c = err == null ? Bot.character(r.charId) : null;
         if (c == null) {
-            log.warn("[bot] resident {} not logged in: {}", r.name, err);
+            log.warn("[bot {}] not logged in: {}", r.name, err);
             return;
         }
-        LocalDate today = LocalDate.now();
-        r.sessions = sessionsToday(r, today) + 1;
-        r.sessionDay = today;
-        r.sessionEnd = now + (BotLife.SESSION_MIN_MIN + Bot.rng().nextInt(BotLife.SESSION_MAX_MIN - BotLife.SESSION_MIN_MIN + 1)) * MINUTE_MS;
+        synchronized (Bot.class) { // no tick while he is moved
+            BotSeed.place(c, BotSolo.plan(BotBrain.notes(c)).get(0));
+        }
         r.pace = BotLife.Pace.load(r.file);
         r.partied.clear();
         r.seen = new HashSet<>();
@@ -295,22 +281,12 @@ final class BotWorld {
         r.on = true;
     }
 
-    private static void logout(Res r) {
-        Character c = Bot.character(r.charId);
-        if (c != null) {
-            r.job = c.getJob().getId();
-        }
-        r.on = false;
-        save(r);
-        Bot.despawn(r.charId);
-    }
-
     private static void save(Res r) {
         r.savedAt = BotClock.now();
         try {
             r.pace.save(r.file);
         } catch (IOException e) {
-            log.warn("[bot] {} pace not saved: {}", r.name, e.toString());
+            log.warn("[bot {}] pace not saved: {}", r.name, e.toString());
         }
     }
 
@@ -370,6 +346,7 @@ final class BotWorld {
         }
         r.seen = near;
         if (say != null) {
+            BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             c.getMap().broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
         }
     }
@@ -428,6 +405,7 @@ final class BotWorld {
             sell |= inv.getNumFreeSlot() == 0;
         }
         BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, false), Bot.rng());
+        BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
         r.actEnd = now + (BotLife.ACTIVITY_MIN_MIN + Bot.rng().nextInt(BotLife.ACTIVITY_MAX_MIN - BotLife.ACTIVITY_MIN_MIN + 1)) * MINUTE_MS;
         switch (a) {
@@ -473,7 +451,7 @@ final class BotWorld {
                 here.merge(oc.getMapId(), 1, Integer::sum);
             }
         }
-        return BotLife.pickTown(towns, here, Bot.rng());
+        return BotLife.pickTown(c.getLevel(), towns, here, Bot.rng());
     }
 
     private static boolean town(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {

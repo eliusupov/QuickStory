@@ -77,7 +77,6 @@ final class BotBody {
         return out;
     }
 
-    /** Intra-map portal: the client just puts the player at the target. */
     void teleport(int x, int y) {
         teleport(x, y, false);
     }
@@ -124,12 +123,21 @@ final class BotBody {
         return phys.facingRight() ? s : s + 1;
     }
 
+    private int jumpCount;
+
+    int takeJumps() {
+        int j = jumpCount;
+        jumpCount = 0;
+        return j;
+    }
+
     private void record() {
         tickMs += BotPhysics.TICK_MS;
         int x = phys.xi(), y = phys.yi(), s = stance(), fh = fhField();
         int vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
         int jump = phys.takeJump();
         if (jump != 0) {
+            jumpCount++;
             frags.add(new int[]{1, vx, jump, 0, 0, 0, s, 0, 0});
             sync(s, fh, vx, vy);
             return;
@@ -258,14 +266,14 @@ final class BotBody {
                 }
                 return phys.state() == BotPhysics.PRONE && (downTicks & 1) == 0 ? DOWN | JUMP : DOWN; // JUMP must be pressed anew each try
             }
-            default -> { // rope, ladder, portal
+            default -> { // rope, ladder
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);
                 }
                 if (!still) {
                     return 0;
                 }
-                return e.kind() == BotNav.Kind.PORTAL ? UP : e.toY() < y ? UP | JUMP : DOWN;
+                return e.toY() < y ? UP | JUMP : DOWN;
             }
         }
     }

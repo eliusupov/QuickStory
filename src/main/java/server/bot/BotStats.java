@@ -1,0 +1,74 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.InventoryType;
+import server.bot.BotEvents.Kind;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** One bot's counters for the minute (farm, combat, skills, moves, tick time); flush() turns them into the summary rows. Touched by his tick only. */
+final class BotStats {
+    static final long MINUTE_MS = 60_000;
+    static final long SNAPSHOT_MS = 600_000;
+
+    long kills, mesos, items, dealt, taken, tickNs, worstNs;
+    int hpPots, mpPots, jumps, climbs, flips;
+    private final Map<Integer, int[]> skills = new HashMap<>(); // skill -> casts, mp spent, hits
+    private long minuteAt, snapshotAt;
+    private int lastExp;
+
+    /** HP potions left in the high half, MP potions in the low half. */
+    static int pots(Character c) {
+        var uses = BotShop.uses(c);
+        return Math.min(0x7fff, BotShop.count(uses, BotShop.Kind.HP)) << 16 | Math.min(0xffff, BotShop.count(uses, BotShop.Kind.MP));
+    }
+
+    void skill(int skillId, int mp, int hits) {
+        int[] s = skills.computeIfAbsent(skillId, k -> new int[3]);
+        s[0]++;
+        s[1] += mp;
+        s[2] += hits;
+    }
+
+    void tick(long ns) {
+        tickNs += ns;
+        worstNs = Math.max(worstNs, ns);
+    }
+
+    /** Called every tick: writes the rows when the minute (or ten minutes) is up. */
+    void flush(Character c, long now) {
+        if (minuteAt == 0) {
+            minuteAt = snapshotAt = now;
+            lastExp = c.getExp();
+            return;
+        }
+        if (now - minuteAt >= MINUTE_MS) {
+            minuteAt = now;
+            int gained = Math.max(0, c.getExp() - lastExp);
+            lastExp = c.getExp();
+            if (kills + items + mesos > 0) {
+                BotEvents.emit(c, Kind.FARM, (int) kills, gained, (int) mesos, (int) items);
+            }
+            if (dealt + taken + hpPots + mpPots > 0) {
+                BotEvents.emit(c, Kind.COMBAT, (int) Math.min(dealt, Integer.MAX_VALUE), (int) Math.min(taken, Integer.MAX_VALUE), hpPots, mpPots);
+            }
+            skills.forEach((id, s) -> BotEvents.emit(c, Kind.SKILL, id, s[0], s[1], s[2]));
+            if (jumps + climbs + flips > 0) {
+                BotEvents.emit(c, Kind.MOVE, jumps, climbs, flips, 0);
+            }
+            BotEvents.emit(c, Kind.PERF, (int) (tickNs / 1_000_000), (int) (worstNs / 1_000_000), 0, 0);
+            kills = mesos = items = dealt = taken = tickNs = worstNs = 0;
+            hpPots = mpPots = jumps = climbs = flips = 0;
+            skills.clear();
+        }
+        if (now - snapshotAt >= SNAPSHOT_MS) {
+            snapshotAt = now;
+            int free = 0;
+            for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+                free = free << 8 | Math.min(255, c.getInventory(t).getSlotLimit() - c.getInventory(t).list().size());
+            }
+            BotEvents.emit(c, Kind.SNAPSHOT, c.getLevel(), c.getMeso(), pots(c), free);
+        }
+    }
+}

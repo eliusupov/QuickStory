@@ -82,10 +82,15 @@ public final class BotBrain {
             }
             via = latest.via();
             speaker = latest.speaker();
+            Character me = self.bot();
+            org.slf4j.MDC.put("bot", me == null ? "" : me.getName());
             try {
+                BotEvents.emit(me, BotEvents.Kind.CHAT_IN, latest.speaker().getId(), latest.via().ordinal(), 0, 0, latest.text());
                 handle(latest.text());
             } catch (Exception e) {
                 reply("Something broke: " + e);
+            } finally {
+                org.slf4j.MDC.remove("bot");
             }
         });
     }
@@ -96,10 +101,13 @@ public final class BotBrain {
             return;
         }
         String content;
+        long asked = System.nanoTime();
         try {
             content = askValid(prompt(bot), text, bot, labels);
+            BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, content.isBlank() ? 0 : 1, 0);
         } catch (Exception e) {
-            log.info("[bot] chat: brain offline: {}", e.toString());
+            BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, 0, 0);
+            log.info("[bot {}] chat: brain offline: {}", bot.getName(), e.toString());
             reply("Brain offline.");
             return;
         }
@@ -109,7 +117,7 @@ public final class BotBrain {
         remember("owner: " + text);
         Action a = parse(content);
         if (a == null) {
-            log.info("[bot] chat: unusable LLM answer: {}", content.replaceAll("\\s+", " "));
+            log.info("[bot {}] chat: unusable LLM answer: {}", bot.getName(), content.replaceAll("\\s+", " "));
             reply("I did not get that.");
             return;
         }
@@ -172,7 +180,7 @@ public final class BotBrain {
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
-        log.info("[bot] chat: \"{}\" -> {} {} -> {}", text, a.action(), a.arg(), say);
+        log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
         reply(say);
     }
 
@@ -249,6 +257,7 @@ public final class BotBrain {
             return;
         }
         remember("me: " + text);
+        BotEvents.emit(self.bot(), BotEvents.Kind.CHAT_OUT, via == null ? 0 : via.ordinal(), 0, 0, 0, text);
         Character to = speaker;
         Character bot = self.bot();
         if (to == null || bot == null) {

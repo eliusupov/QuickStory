@@ -31,7 +31,7 @@ final class BotSolo {
     static final long RETRY_MS = 30_000; // wait before choosing again when no map suits him
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long JOB_CHECK_MS = 10_000;
-    static final int CANDIDATES = 5; // the best this many training maps are weighed against where the real players are
+    static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
 
@@ -117,6 +117,7 @@ final class BotSolo {
             pending = null;
             choiceLevel = pendingLevel;
             if (m >= 0) {
+                BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
                 choice = m;
                 ourDest = -1;
                 b.travel.cancel();
@@ -137,12 +138,13 @@ final class BotSolo {
             boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
             Set<Integer> players = BotWorld.playerMaps();
             pendingLevel = c.getLevel();
-            pending = CHOOSER.submit(() -> choose(from, f, boat, skip, players, Set.of()));
+            int level = c.getLevel();
+            pending = CHOOSER.submit(() -> choose(from, level, f, boat, skip, players, Set.of()));
         }
     }
 
     /** The map, with the route's maps parsed too so the tick thread never meets a cold one. */
-    static int choose(int from, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited) {
+    static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited) {
         List<Integer> ranked = BotTravel.trainingMaps(from, f, boat, skip::contains, CANDIDATES);
         Map<Integer, Integer> legs = new HashMap<>();
         for (int cand : ranked) {
@@ -153,13 +155,38 @@ final class BotSolo {
                 }
             }
         }
-        int m = BotLife.pickTraining(ranked, legs, playerMaps, invited);
+        List<Integer> open = ranked.stream().filter(c -> !playerMaps.contains(c) || invited.contains(c)).toList();
+        int m = !legs.isEmpty() ? BotLife.pickTraining(ranked, legs, playerMaps, invited) : weighted(open, level);
         if (m >= 0) {
             for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
                 BotTravel.route(l.to(), m, boat);
             }
         }
         return m;
+    }
+
+    /** One of the maps at random, by how well the level fits the crowd that trains there (BotZones). */
+    private static int weighted(List<Integer> maps, int level) {
+        if (maps.isEmpty()) {
+            return -1;
+        }
+        if (Bot.rng().nextDouble() < BotZones.STRAY) {
+            return maps.get(Bot.rng().nextInt(maps.size()));
+        }
+        double total = 0;
+        for (int m : maps) {
+            total += BotZones.training(level, m);
+        }
+        double x = Bot.rng().nextDouble() * total;
+        int last = -1;
+        for (int m : maps) {
+            last = m;
+            x -= BotZones.training(level, m);
+            if (x < 0) {
+                break;
+            }
+        }
+        return last;
     }
 
     /** Back from town life: forget the trips of the last activity and pick his training map afresh. */

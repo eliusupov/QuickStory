@@ -15,7 +15,7 @@ final class BotRoute {
         this((topic, msg) -> { });
     }
 
-    /** Keys for this tick toward platform `dest` from platform `from`, or -1 when no route exists. Portals teleport the body. */
+    /** Keys for this tick toward platform `dest` from platform `from`, or -1 when no route exists. */
     int toward(BotNav nav, BotBody body, int from, int dest, int x) {
         BotNav.Edge e = nav.step(from, dest, x);
         if (e == null) {
@@ -25,13 +25,7 @@ final class BotRoute {
             plan = e;
             note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
-        int k = body.keys(plan, nav.plats.get(plan.from()));
-        if (plan.kind() == BotNav.Kind.PORTAL && (k & BotPhysics.UP) != 0) {
-            body.teleport(plan.landX(), plan.toY());
-            plan = null;
-            return 0;
-        }
-        return k;
+        return body.keys(plan, nav.plats.get(plan.from()));
     }
 
     /** Keys while in the air or on a rope: the hop in progress, else straight up the rope. */
