@@ -4820,8 +4820,9 @@ public class Character extends AbstractCharacterObject {
     }
 
     public List<Ring> getCrushRings() {
-        Collections.sort(crushRings);
-        return crushRings;
+        List<Ring> sorted = new ArrayList<>(crushRings); // sorting in place broke when two threads drew the same character
+        Collections.sort(sorted);
+        return sorted;
     }
 
     public int getCurrentCI() {

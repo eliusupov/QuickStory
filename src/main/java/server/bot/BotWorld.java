@@ -603,7 +603,7 @@ final class BotWorld {
         BotNav nav = BotNav.of(map);
         List<BotHangout.Site> sites = nav == null ? List.of() : BotHangout.sites(map.getId(), nav, BotTown.spots(map.getId()));
         int from = nav == null ? -1 : nav.platformAt(c.getPosition());
-        Set<Integer> reach = from < 0 ? Set.of() : new HashSet<>(nav.bfs(from).keySet());
+        Set<Integer> reach = from < 0 ? new HashSet<>() : new HashSet<>(nav.bfs(from).keySet());
         reach.add(from);
         BotHangout.Seat seat = BotHangout.join(map.getId(), r.charId, Bot.rng(), sites, reach::contains);
         r.talk = new BotHangout.Talk(now, Bot.rng());
