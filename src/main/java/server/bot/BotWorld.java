@@ -52,6 +52,8 @@ final class BotWorld {
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
+    private static final int HANGOUT_PCT = 35, HANG_NEAR_PX = 8, HANG_NEAR_Y_PX = 60; // share of arrivals in a town that sit with a crowd; the same "near" as BotTown
+    private static final long HANG_WALK_MS = 180_000; // gives up on a seat he cannot reach
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
 
     private static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
@@ -88,6 +90,10 @@ final class BotWorld {
         int townNow = -1, fmRoll = -1; // the map r.town was made for; the map he last rolled the Free Market for
         int errandMap = -1, errandHome = -1; // a trip out of town (a shop, the Free Market, one of its rooms) and back
         long errandEnd;
+        BotHangout.Seat seat; // his place in a town hangout, while he has one
+        BotHangout.Talk talk;
+        long seatStart, seatEnd;
+        int hangRoll = -1; // the map he last rolled a hangout for
 
         Res(int charId, int accId, String name, int job) {
             this.charId = charId;
@@ -144,6 +150,7 @@ final class BotWorld {
             for (Res r : RES.values()) {
                 if (r.on && !bots.containsKey(r.charId)) {
                     r.on = false; // the bot stopped by himself
+                    BotHangout.leave(r.charId);
                     save(r);
                 }
             }
@@ -514,6 +521,9 @@ final class BotWorld {
         r.townMap = -1;
         r.walkTo = null;
         r.errandMap = -1;
+        r.seat = null;
+        r.hangRoll = -1;
+        BotHangout.leave(r.charId);
         b.solo.resume();
     }
 
@@ -538,7 +548,13 @@ final class BotWorld {
             r.town = new BotTown(r.favs, rnd -> spread(c, rnd), rnd -> errandFor(r, c, rnd));
             r.townAt = 0;
         }
-        if (now >= r.townAt) {
+        if (r.hangRoll != map.getId()) {
+            r.hangRoll = map.getId();
+            BotHangout.leave(r.charId);
+            r.seat = Bot.rng().nextInt(100) < HANGOUT_PCT ? join(r, c, map, now) : null;
+        }
+        boolean hung = r.seat != null && hangout(r, c, map, pos, now);
+        if (!hung && now >= r.townAt) {
             r.townAt = now + TICK_MS;
             BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, BotTown.spots(map.getId())), Bot.rng());
             r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
@@ -568,6 +584,51 @@ final class BotWorld {
             b.go(map, pos, r.walkTo, WALK_STOP_PX);
         }
         return true;
+    }
+
+    private static BotHangout.Seat join(Res r, Character c, MapleMap map, long now) {
+        BotNav nav = BotNav.of(map);
+        List<BotHangout.Site> sites = nav == null ? List.of() : BotHangout.sites(map.getId(), nav, BotTown.spots(map.getId()));
+        int from = nav == null ? -1 : nav.platformAt(c.getPosition());
+        Set<Integer> reach = from < 0 ? Set.of() : new HashSet<>(nav.bfs(from).keySet());
+        reach.add(from);
+        BotHangout.Seat seat = BotHangout.join(map.getId(), r.charId, Bot.rng(), sites, reach::contains);
+        r.talk = new BotHangout.Talk(now, Bot.rng());
+        r.seatStart = now;
+        r.seatEnd = now + BotHangout.stay(Bot.rng());
+        return seat;
+    }
+
+    /** Walks him to his hangout seat, sits him on the Relaxer, and lets him chat and emote; false once he has left (the town life goes on). */
+    private static boolean hangout(Res r, Character c, MapleMap map, Point pos, long now) {
+        Point to = r.seat.at();
+        boolean there = Math.abs(pos.x - to.x) <= HANG_NEAR_PX && Math.abs(pos.y - to.y) <= HANG_NEAR_Y_PX;
+        if (now >= r.seatEnd || (!there && now - r.seatStart > HANG_WALK_MS) || (there && c.getChair() < 0 && !sitDown(c))) {
+            BotChair.stand(c);
+            BotHangout.leave(r.charId);
+            r.seat = null;
+            r.walkTo = null;
+            r.townAt = 0;
+            return false;
+        }
+        r.walkTo = there ? null : to;
+        if (there) {
+            String say = r.talk.chat(now, Bot.rng());
+            if (say != null) {
+                BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
+                map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            }
+            int face = r.talk.emote(now, Bot.rng());
+            if (face > 0) {
+                EMOTE.handlePacket(Bot.in(BotActs.emote(face)), c.getClient());
+            }
+        }
+        return true;
+    }
+
+    private static boolean sitDown(Character c) {
+        BotChair.sit(c);
+        return c.getChair() >= 0;
     }
 
     /** A bot with no training map waiting in a town (BotSolo retries every 30 s): he lives the town life where he is instead of standing on the arrival point. */
