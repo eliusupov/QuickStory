@@ -1006,6 +1006,18 @@ public final class Bot {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
+        if (route.rope != null && (!travel.active() || body == null || !body.busy())) {
+            route.rope = null; // on a floor again: the travel step below picks the rope anew
+        }
+        Point ropeSpot = route.rope == null ? null : travel.next(bot); // a portal in mid-rope: up to it, then press up
+        if (ropeSpot != null) {
+            if (body.phys.climbing() && pos.y <= ropeSpot.y && travel.enter(bot)) {
+                mapChanged();
+                return;
+            }
+            keys |= route.hang(BotNav.of(map), body, route.rope, ropeSpot.y, true);
+            return;
+        }
         if (inMotion()) {
             return;
         }
@@ -1024,10 +1036,21 @@ public final class Bot {
                     mapChanged();
                     return;
                 }
+                BotNav nav = BotNav.of(map);
+                int up = noWay || body == null ? -1 : route.toSpot(nav, body, nav.platformOf(body.phys, pos), to);
+                if (up >= 0) {
+                    keys |= up;
+                    return;
+                }
                 if (!noWay) {
                     return;
                 }
-                travel.cancel(); // no way on foot to the portal: BotSolo avoids the target and picks again, meanwhile he fights here
+                int dest = travel.dest(); // owner: no way on foot is an edge case to fix: he warps there and the case is logged (NAV_FAIL c=1)
+                BotEvents.emit(bot, BotEvents.Kind.NAV_FAIL, map.getId(), dest, 1, 0);
+                travel.cancel();
+                bot.changeMap(dest);
+                mapChanged();
+                return;
             }
         }
         buff(now);
