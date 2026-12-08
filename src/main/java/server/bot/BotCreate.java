@@ -180,6 +180,7 @@ public final class BotCreate {
                 String old = Character.getNameById(id);
                 BotClient bc = new BotClient(world, channel);
                 bc.setAccID(accId);
+                Server.getInstance().loadAccountCharacters(bc); // the server must know the account, as on a login
                 if (!bc.deleteCharacter(id, accId)) {
                     throw new IllegalStateException("fresh start: could not delete " + old);
                 }
