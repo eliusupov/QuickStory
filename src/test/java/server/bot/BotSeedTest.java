@@ -53,4 +53,20 @@ class BotSeedTest {
                     + " worn " + s.bot.getInventory(InventoryType.EQUIPPED).list().size());
         }
     }
+
+    @Test
+    void cleanStripsGearHeCannotWearAndDoesNotRedress() throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(-60, 215), new Point(150, 215), Job.FIGHTER, 35)) {
+            client.Character c = s.bot;
+            c.getInventory(InventoryType.EQUIPPED).removeItem((short) -11, (short) 1, false);
+            int bad = java.util.stream.IntStream.range(1302000, 1302200).filter(id -> server.ItemInformationProvider.getInstance().getEquipStats(id) != null && !BotGear.canWear(c, id)).findFirst().getAsInt();
+            Item w = server.ItemInformationProvider.getInstance().getEquipById(bad);
+            w.setPosition((short) -11);
+            c.getInventory(InventoryType.EQUIPPED).addItemFromDB(w);
+            int worn = c.getInventory(InventoryType.EQUIPPED).list().size();
+            BotSeed.clean(c);
+            assertEquals(null, c.getInventory(InventoryType.EQUIPPED).getItem((short) -11), "the unwearable weapon is gone and nothing replaced it for free");
+            assertEquals(worn - 1, c.getInventory(InventoryType.EQUIPPED).list().size());
+        }
+    }
 }
