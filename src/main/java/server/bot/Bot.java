@@ -1425,11 +1425,12 @@ public final class Bot {
         boolean acted = false;
         int id;
         Point goal;
-        if (sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !leaving) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
+        boolean grab = loot != null && prized(loot) && bot.getHp() >= BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
+        if (!grab && sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !leaving) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
             id = engaged;
             goal = mob.getPosition();
             idle(map, pos, goal);
-        } else if (sw != null) {
+        } else if (sw != null && !grab) {
             castMp = sw.fx() == null ? 0 : BotAttack.family(bot.getJob().getId(), weaponId()) == BotMagic.INSTANCE ? BotMagic.mpCost(bot, sw.fx()) : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
@@ -1451,7 +1452,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && (mob == null || lootMode(now, awayFrom(map, pos, mob) || System.currentTimeMillis() - loot.getDropTime() >= LOOT_LATE_MS || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
+        } else if (loot != null && (grab || mob == null || lootMode(now, awayFrom(map, pos, mob) || System.currentTimeMillis() - loot.getDropTime() >= LOOT_LATE_MS || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
@@ -1993,6 +1994,12 @@ public final class Bot {
         return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > SCREEN_W);
     }
 
+    /** Equips, scrolls and throwing stars. */
+    static boolean prized(MapItem it) {
+        int t = it.getItemId() / 10_000;
+        return it.getMeso() == 0 && (t / 100 == 1 || t == 204 || t == 207);
+    }
+
     private MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
         MapItem best = null;
         int bestCost = Integer.MAX_VALUE;
@@ -2004,8 +2011,9 @@ public final class Bot {
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
-                int cost = same ? dx : dx + dy + 150; // a drop on the next ledge is worth a hop, not a trek
-                if ((same || (hop || System.currentTimeMillis() - it.getDropTime() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+                boolean prize = prized(it);
+                int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
+                if ((same || (hop || prize || System.currentTimeMillis() - it.getDropTime() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
                     best = it;
                     bestCost = cost;
                 }
