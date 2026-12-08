@@ -10,8 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,6 +31,7 @@ final class BotSolo {
     static final long RETRY_MS = 30_000; // wait before choosing again when no map suits him
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long JOB_CHECK_MS = 10_000;
+    static final int CANDIDATES = 5; // the best this many training maps are weighed against where the real players are
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
 
@@ -50,6 +53,7 @@ final class BotSolo {
     private long restUntil;
     private long jobAt;
     private List<Integer> plan;
+    volatile boolean off; // BotWorld has him in town: he does not train
 
     BotSolo(Bot b) {
         this.b = b;
@@ -62,7 +66,7 @@ final class BotSolo {
         int was = lastMap;
         lastMap = map;
         BotTravel t = b.travel;
-        if (b.leader() != null || b.stay || b.farmSpot != null) {
+        if (b.leader() != null || b.stay || b.farmSpot != null || off) {
             lastMap = -1;
             return false;
         }
@@ -131,20 +135,45 @@ final class BotSolo {
             BotTravel.Fighter f = BotTravel.Fighter.of(c);
             int from = c.getMapId();
             boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
+            Set<Integer> players = BotWorld.playerMaps();
             pendingLevel = c.getLevel();
-            pending = CHOOSER.submit(() -> choose(from, f, boat, skip));
+            pending = CHOOSER.submit(() -> choose(from, f, boat, skip, players, Set.of()));
         }
     }
 
     /** The map, with the route's maps parsed too so the tick thread never meets a cold one. */
-    static int choose(int from, BotTravel.Fighter f, boolean boat, Set<Integer> skip) {
-        int m = BotTravel.trainingMap(from, f, boat, skip::contains);
+    static int choose(int from, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited) {
+        List<Integer> ranked = BotTravel.trainingMaps(from, f, boat, skip::contains, CANDIDATES);
+        Map<Integer, Integer> legs = new HashMap<>();
+        for (int cand : ranked) {
+            for (int pm : playerMaps) {
+                List<BotTravel.Link> r = BotTravel.route(cand, pm, boat);
+                if (r != null) {
+                    legs.merge(cand, r.size(), Math::min);
+                }
+            }
+        }
+        int m = BotLife.pickTraining(ranked, legs, playerMaps, invited);
         if (m >= 0) {
             for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
                 BotTravel.route(l.to(), m, boat);
             }
         }
         return m;
+    }
+
+    /** Back from town life: forget the trips of the last activity and pick his training map afresh. */
+    void resume() {
+        off = false;
+        choiceLevel = -1;
+        ourDest = -1;
+        orderDest = -1;
+        restUntil = 0;
+        lastMap = -1;
+    }
+
+    int map() {
+        return choice;
     }
 
     /** Takes the next job of his plan as soon as JobAdvance allows it, then spends the AP / SP it leaves. */
