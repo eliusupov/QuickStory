@@ -21,6 +21,7 @@ interface BotAttack {
 
     /** The family a weapon belongs to; every weapon is melee until ranged and magic exist. */
     static BotAttack family(int weaponId) {
-        return weaponId / 10000 == 137 || weaponId / 10000 == 138 ? BotMagic.INSTANCE : BotMelee.INSTANCE;
+        int t = weaponId / 10000;
+        return t == 137 || t == 138 ? BotMagic.INSTANCE : t == 145 || t == 146 || t == 147 || t == 149 ? BotRanged.INSTANCE : BotMelee.INSTANCE;
     }
 }
