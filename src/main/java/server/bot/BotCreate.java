@@ -35,8 +35,8 @@ public final class BotCreate {
     static final int ONLINE_MAX = 100; // how many of them are online at once (one bot step ~60 us: one tick thread carries ~300)
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot100; account names are never shown to players
     static Path notes = Path.of("bots"); // where each resident's notes file (with his plan) goes
-    private static final int WORLD = 0;
-    private static final int CHANNEL = 1;
+    static final int WORLD = 0;
+    static final int CHANNEL = 1;
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
@@ -75,41 +75,49 @@ public final class BotCreate {
         return new Plan(tier, level, new int[]{line[0], second, second + 1, second + 2});
     }
 
-    /** One call at the end of server start: makes the missing residents and logs the playable ones in, off the start-up thread. */
+    /** One call at the end of server start: makes the missing residents (a new one logs in once to be seeded), then BotWorld takes over who is online. */
     public static void startResidents() {
         Thread t = new Thread(() -> {
             try {
-                int online = 0;
                 for (int[] r : ensure(WORLD, CHANNEL)) {
-                    Plan plan = plan(r[3]);
-                    boolean live = online < ONLINE_MAX && BotAttack.playable(plan.job());
-                    if (!live && r[2] == 0) {
+                    if (r[2] == 0) {
                         continue;
                     }
-                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL); // a new one logs in once to be seeded, like any character in the game
+                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL); // like any character in the game
                     if (err != null) {
                         log.warn("[bot] resident {} not started: {}", r[0], err);
                         continue;
                     }
-                    if (r[2] > 0) {
-                        Character chr = Bot.character(r[0]);
-                        synchronized (Bot.class) { // no tick while he is set up
-                            BotSeed.seed(chr, plan.level(), plan.path());
-                            chr.saveCharToDB();
-                        }
+                    Plan plan = plan(r[3]);
+                    Character chr = Bot.character(r[0]);
+                    synchronized (Bot.class) { // no tick while he is set up
+                        BotSeed.seed(chr, plan.level(), plan.path());
+                        chr.saveCharToDB();
                     }
-                    if (live) {
-                        online++;
-                    } else {
-                        Bot.despawn(r[0]);
-                    }
+                    Bot.despawn(r[0]);
                 }
+                BotWorld.start();
             } catch (Throwable e) {
                 log.error("[bot] residents failed", e);
             }
         }, "bot-residents");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** A new resident: the next account bot<n>, a level-1 Beginner on a random branch path (no seeding). Returns {character id, account id}. */
+    static int[] newcomer() throws SQLException {
+        int n = RESIDENTS + 1;
+        while (scalar("SELECT id FROM accounts WHERE name = ?", ACCOUNT + n) >= 0) {
+            n++;
+        }
+        Random r = new Random();
+        int[] line = BRANCHES[r.nextInt(BRANCHES.length)];
+        int second = line[1 + r.nextInt(line.length - 1)];
+        String name = freshName();
+        int[] made = create(ACCOUNT + n, name, WORLD, CHANNEL);
+        writePlan(name, new int[]{line[0], second, second + 1, second + 2});
+        return made;
     }
 
     /** Creates the residents that do not exist yet. Returns {character id, account id, 1 when new else 0, resident number} for all of them. */

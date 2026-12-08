@@ -1,0 +1,519 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import constants.game.ExpTable;
+import net.server.Server;
+import net.server.channel.handlers.CancelChairHandler;
+import net.server.channel.handlers.FaceExpressionHandler;
+import net.server.world.Party;
+import net.server.world.World;
+import net.server.world.PartyCharacter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import server.TimerManager;
+import server.maps.MapleMap;
+import tools.DatabaseConnection;
+import tools.PacketCreator;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.regex.Pattern;
+
+/**
+ * The living world: who of the residents is online (daily budget, sessions, favourites of the real players, newcomers) and what each
+ * online one does (BotLife decides; training is BotSolo's, town life is run here).
+ */
+final class BotWorld {
+    private static final Logger log = LoggerFactory.getLogger(BotWorld.class);
+
+    // Behaviour constants, not game formulas:
+    private static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
+    private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
+    private static final int SELL_COUNT = 10;
+    private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
+    private static final int NO_RETURN_MAP = 999999999;
+    private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
+
+    private static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
+    private static final BotSocial SOCIAL = new BotSocial();
+    private static final FaceExpressionHandler EMOTE = new FaceExpressionHandler();
+    private static final CancelChairHandler CHAIR = new CancelChairHandler();
+    private static volatile ScheduledFuture<?> task;
+    private static long minuteAt;
+    private static Set<Integer> playerIds = new HashSet<>();
+
+    private static final class Res {
+        final int charId, accId;
+        final String name;
+        final BotLife.Type type;
+        final Path file;
+        int job;
+        BotLife.Pace pace;
+        volatile boolean on;
+        long sessionEnd, savedAt;
+        int sessions;
+        LocalDate sessionDay;
+        final Set<Integer> keepers = ConcurrentHashMap.newKeySet();
+        final Set<Integer> partied = new HashSet<>();
+        int lastLevel, lastExp;
+        Set<Integer> seen = new HashSet<>();
+        // the tick thread's
+        BotLife.Activity act;
+        long actEnd;
+        int townMap = -1;
+        BotTown town;
+        List<BotTown.Spot> favs = List.of();
+        Point walkTo;
+        long townAt;
+
+        Res(int charId, int accId, String name, int job) {
+            this.charId = charId;
+            this.accId = accId;
+            this.name = name;
+            this.job = job;
+            this.type = BotLife.type(charId);
+            this.file = BotCreate.notes.resolve(name + ".life");
+            this.pace = BotLife.Pace.load(file);
+        }
+    }
+
+    private BotWorld() {}
+
+    static synchronized void start() {
+        if (task != null) {
+            return;
+        }
+        try {
+            load();
+        } catch (SQLException e) {
+            log.error("[bot] residents not loaded", e);
+            return;
+        }
+        minuteAt = BotClock.now() - MINUTE_MS;
+        task = TimerManager.getInstance().register(BotWorld::run, TICK_MS);
+    }
+
+    private static void load() throws SQLException {
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job "
+                     + "FROM accounts a JOIN characters c ON c.accountid = a.id WHERE a.name LIKE 'bot%'");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                int cid = rs.getInt("cid");
+                if (RESIDENT.matcher(rs.getString("acname")).matches() && !RES.containsKey(cid)) {
+                    RES.put(cid, new Res(cid, rs.getInt("acc"), rs.getString("cname"), rs.getInt("job")));
+                }
+            }
+        }
+    }
+
+    private static void run() {
+        try {
+            long now = BotClock.now();
+            List<Character> players = players();
+            Map<Integer, Bot> bots = new HashMap<>();
+            for (Bot b : Bot.bots()) {
+                Character c = b.bot;
+                if (c != null) {
+                    bots.put(c.getId(), b);
+                }
+            }
+            for (Res r : RES.values()) {
+                if (r.on && !bots.containsKey(r.charId)) {
+                    r.on = false; // the bot stopped by himself
+                    save(r);
+                }
+            }
+            favourites(players, now);
+            LocalDate today = LocalDate.now();
+            for (Res r : RES.values()) {
+                Bot b = bots.get(r.charId);
+                if (r.on && b != null && !leashed(b) && r.keepers.isEmpty()
+                        && (now >= r.sessionEnd || todayH(r, today) >= BotLife.dailyBudgetH(r.type) || r.act == BotLife.Activity.OFFLINE)) {
+                    logout(r);
+                }
+            }
+            if (now - minuteAt >= MINUTE_MS) {
+                minuteAt = now;
+                minute(now, today, players, bots);
+            }
+        } catch (Throwable e) {
+            log.error("[bot] world tick failed", e);
+        }
+    }
+
+    private static List<Character> players() {
+        List<Character> out = new ArrayList<>();
+        if (task == null) { // no director (headless sim): no server to ask
+            return out;
+        }
+        World w = Server.getInstance().getWorld(BotCreate.WORLD);
+        for (Character c : w == null ? List.<Character>of() : w.getPlayerStorage().getAllCharacters()) {
+            if (!(c.getClient() instanceof BotClient) && c.isLoggedin()) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    static Set<Integer> playerMaps() {
+        Set<Integer> out = new HashSet<>();
+        for (Character c : players()) {
+            out.add(c.getMapId());
+        }
+        return out;
+    }
+
+    private static void favourites(List<Character> players, long now) {
+        Set<Integer> ids = new HashSet<>();
+        for (Character p : players) {
+            ids.add(p.getId());
+            if (playerIds.contains(p.getId())) {
+                continue;
+            }
+            Set<Integer> buddies = new HashSet<>();
+            for (int id : p.getBuddylist().getBuddyIds()) {
+                buddies.add(id);
+            }
+            for (Res r : RES.values()) {
+                if (BotLife.favourite(buddies.contains(r.charId), r.pace.parties.getOrDefault(p.getId(), 0)) && BotLife.favouriteOnline(Bot.rng())) {
+                    r.keepers.add(p.getId());
+                    if (!r.on && BotAttack.playable(r.job)) {
+                        login(r, now);
+                    }
+                }
+            }
+        }
+        playerIds = ids;
+        for (Res r : RES.values()) {
+            r.keepers.retainAll(ids);
+        }
+    }
+
+    private static void minute(long now, LocalDate today, List<Character> players, Map<Integer, Bot> bots) {
+        for (Res r : RES.values()) {
+            Bot b = bots.get(r.charId);
+            if (!r.on || b == null) {
+                continue;
+            }
+            Character c = b.bot;
+            if (c == null) {
+                continue;
+            }
+            r.pace.online(1.0 / 60, today);
+            r.pace.gained(c.getLevel(), gained(r.lastLevel, r.lastExp, c.getLevel(), c.getExp()));
+            r.lastLevel = c.getLevel();
+            r.lastExp = c.getExp();
+            Party party = c.getParty();
+            if (party != null) {
+                for (PartyCharacter pc : party.getMembers()) {
+                    Character m = pc.getPlayer();
+                    if (m != null && !(m.getClient() instanceof BotClient) && r.partied.add(m.getId())) {
+                        r.pace.parties.merge(m.getId(), 1, Integer::sum);
+                    }
+                }
+            }
+            if (now - r.savedAt >= SAVE_MS) {
+                save(r);
+            }
+            if (!leashed(b)) {
+                social(b, c, r, players, now);
+            }
+        }
+        int online = 0;
+        for (Res r : RES.values()) {
+            online += r.on ? 1 : 0;
+        }
+        int need = BotLife.target(LocalTime.now().getHour(), BotCreate.ONLINE_MAX) - online;
+        if (need > 0) {
+            Map<Integer, Double> left = new HashMap<>();
+            for (Res r : RES.values()) {
+                double h = BotLife.dailyBudgetH(r.type) - todayH(r, today);
+                if (!r.on && BotAttack.playable(r.job) && sessionsToday(r, today) < BotLife.SESSIONS_PER_DAY[r.type.ordinal()]) {
+                    left.put(r.charId, h);
+                }
+            }
+            for (int id : BotLife.logins(left, need, Bot.rng())) {
+                login(RES.get(id), now);
+            }
+        }
+        if (BotLife.newcomerDue(MINUTE_MS, Bot.rng())) {
+            try {
+                BotCreate.newcomer();
+                load();
+            } catch (SQLException | RuntimeException e) {
+                log.error("[bot] newcomer not created", e);
+            }
+        }
+    }
+
+    private static double todayH(Res r, LocalDate today) {
+        return today.equals(r.pace.day) ? r.pace.todayH : 0;
+    }
+
+    private static int sessionsToday(Res r, LocalDate today) {
+        return today.equals(r.sessionDay) ? r.sessions : 0;
+    }
+
+    private static void login(Res r, long now) {
+        String err = Bot.spawn(r.charId, r.accId, BotCreate.WORLD, BotCreate.CHANNEL);
+        Character c = err == null ? Bot.character(r.charId) : null;
+        if (c == null) {
+            log.warn("[bot] resident {} not logged in: {}", r.name, err);
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        r.sessions = sessionsToday(r, today) + 1;
+        r.sessionDay = today;
+        r.sessionEnd = now + (BotLife.SESSION_MIN_MIN + Bot.rng().nextInt(BotLife.SESSION_MAX_MIN - BotLife.SESSION_MIN_MIN + 1)) * MINUTE_MS;
+        r.pace = BotLife.Pace.load(r.file);
+        r.partied.clear();
+        r.seen = new HashSet<>();
+        r.lastLevel = c.getLevel();
+        r.lastExp = c.getExp();
+        r.savedAt = now;
+        r.act = null;
+        r.on = true;
+    }
+
+    private static void logout(Res r) {
+        Character c = Bot.character(r.charId);
+        if (c != null) {
+            r.job = c.getJob().getId();
+        }
+        r.on = false;
+        save(r);
+        Bot.despawn(r.charId);
+    }
+
+    private static void save(Res r) {
+        r.savedAt = BotClock.now();
+        try {
+            r.pace.save(r.file);
+        } catch (IOException e) {
+            log.warn("[bot] {} pace not saved: {}", r.name, e.toString());
+        }
+    }
+
+    /** EXP gained from (level0, exp0) to (level1, exp1); 0 when he lost some. */
+    static long gained(int level0, int exp0, int level1, int exp1) {
+        if (level1 < level0 || level1 == level0 && exp1 < exp0) {
+            return 0;
+        }
+        long d = (long) exp1 - exp0;
+        for (int l = level0; l < level1; l++) {
+            d += ExpTable.getExpNeededForLevel(l);
+        }
+        return d;
+    }
+
+    /** Leader, order or a party with a real player: his life is not the director's. */
+    private static boolean leashed(Bot b) {
+        Character c = b.bot;
+        if (c == null || b.leader() != null || b.stay || b.farmSpot != null) {
+            return true;
+        }
+        Party party = c.getParty();
+        if (party != null) {
+            for (PartyCharacter pc : party.getMembers()) {
+                Character m = pc.getPlayer();
+                if (m != null && m != c && !(m.getClient() instanceof BotClient)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ---- social ----
+
+    private static void social(Bot b, Character c, Res r, List<Character> players, long now) {
+        Set<Integer> near = new HashSet<>();
+        String say = null;
+        for (Character p : players) {
+            if (p.getMap() != c.getMap() || Math.abs(p.getPosition().x - c.getPosition().x) > SCREEN_W
+                    || Math.abs(p.getPosition().y - c.getPosition().y) > SCREEN_H) {
+                continue;
+            }
+            near.add(p.getId());
+            if (say != null) {
+                continue;
+            }
+            BotSocial.Context ctx = new BotSocial.Context(true, !r.seen.contains(p.getId()),
+                    r.act == BotLife.Activity.TRAIN && b.solo.map() == c.getMapId(), c.getLevel() - p.getLevel(), false);
+            BotSocial.Intent i;
+            synchronized (SOCIAL) {
+                i = SOCIAL.roll(c.getId(), p.getId(), now, ctx, Bot.rng());
+            }
+            if (i != null) {
+                say = BotSocial.text(i, Bot.rng());
+            }
+        }
+        r.seen = near;
+        if (say != null) {
+            c.getMap().broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+        }
+    }
+
+    static void answered(int botId, int playerId) {
+        synchronized (SOCIAL) {
+            SOCIAL.answered(botId, playerId);
+        }
+    }
+
+    // ---- activity (tick thread) ----
+
+    static void respawned(int charId) {
+        Res r = RES.get(charId);
+        if (r != null) {
+            r.act = null;
+        }
+    }
+
+    /** Called every bot tick before BotSolo; true while a town activity owns him. */
+    static boolean tick(Bot b, MapleMap map, Point pos, long now) {
+        Character c = b.bot;
+        Res r = RES.get(c.getId());
+        if (r == null || !r.on) {
+            return false;
+        }
+        if (leashed(b)) {
+            if (r.act != null) {
+                end(b, r, c);
+                r.act = null;
+            }
+            return false;
+        }
+        if (r.act == null || now >= r.actEnd) {
+            decide(b, r, c, now);
+        }
+        if (r.act != BotLife.Activity.TOWN && r.act != BotLife.Activity.AFK && r.act != BotLife.Activity.FMSHOP) {
+            return false;
+        }
+        if (map.getId() != r.townMap) {
+            if (!b.travel.active()) { // no way there: train instead
+                end(b, r, c);
+                r.act = BotLife.Activity.TRAIN;
+            }
+            return false;
+        }
+        return town(b, r, c, map, pos, now);
+    }
+
+    private static void decide(Bot b, Res r, Character c, long now) {
+        end(b, r, c);
+        LocalDate today = LocalDate.now();
+        boolean sell = BotSupply.sellList(c).size() >= SELL_COUNT;
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+            Inventory inv = c.getInventory(t);
+            sell |= inv.getNumFreeSlot() == 0;
+        }
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, false), Bot.rng());
+        r.act = a;
+        r.actEnd = now + (BotLife.ACTIVITY_MIN_MIN + Bot.rng().nextInt(BotLife.ACTIVITY_MAX_MIN - BotLife.ACTIVITY_MIN_MIN + 1)) * MINUTE_MS;
+        switch (a) {
+            case SHOP, SELL -> b.shopper.restock(c);
+            case TOWN, AFK, FMSHOP -> {
+                r.townMap = pickTown(c);
+                b.solo.off = true;
+                if (c.getMapId() != r.townMap) {
+                    b.travel.to(r.townMap);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    /** Leaves the town activity (stands up when sitting) and gives him back to BotSolo. */
+    private static void end(Bot b, Res r, Character c) {
+        if (c.getChair() >= 0) {
+            CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+        }
+        r.town = null;
+        r.townMap = -1;
+        r.walkTo = null;
+        b.solo.resume();
+    }
+
+    private static int pickTown(Character c) {
+        boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
+        Map<Integer, Integer> legs = new HashMap<>();
+        for (Character p : players()) {
+            int town = p.getMap().getReturnMapId();
+            if (town != NO_RETURN_MAP) {
+                List<BotTravel.Link> route = BotTravel.route(c.getMapId(), town, boat);
+                legs.merge(town, route == null ? Integer.MAX_VALUE : route.size(), Math::min);
+            }
+        }
+        List<Integer> towns = new ArrayList<>(legs.keySet());
+        towns.sort(Comparator.comparingInt(legs::get));
+        Map<Integer, Integer> here = new HashMap<>();
+        for (Bot o : Bot.bots()) {
+            Character oc = o.bot;
+            if (oc != null) {
+                here.merge(oc.getMapId(), 1, Integer::sum);
+            }
+        }
+        return BotLife.pickTown(towns, here, Bot.rng());
+    }
+
+    private static boolean town(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {
+        if (r.town == null) {
+            r.favs = BotTown.favourites(c.getId(), BotTown.spots(map.getId()));
+            r.town = new BotTown(r.favs);
+            r.townAt = 0;
+        }
+        if (now >= r.townAt) {
+            r.townAt = now + TICK_MS;
+            BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, r.favs), Bot.rng());
+            r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
+            switch (a.kind()) {
+                case HOP -> b.jump();
+                case EMOTE -> EMOTE.handlePacket(Bot.in(BotActs.emote(a.arg())), c.getClient());
+                case SIT -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(a.arg())), c.getClient());
+                case STAND_UP -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+                default -> { }
+            }
+        }
+        b.note("mode", "town");
+        if (r.walkTo != null) {
+            if (b.inMotion()) {
+                return true;
+            }
+            b.go(map, pos, r.walkTo, WALK_STOP_PX);
+        }
+        return true;
+    }
+
+    private static boolean seatTaken(MapleMap map, Character self, List<BotTown.Spot> favs) {
+        for (Character o : map.getAllPlayers()) {
+            if (o != self && o.getChair() >= 0) {
+                for (BotTown.Spot s : favs) {
+                    if (s.kind() == BotTown.Kind.SEAT && s.seat() == o.getChair()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+}

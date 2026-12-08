@@ -292,16 +292,20 @@ final class BotTravel {
      * `score`; ties go to fewer hops. -1 when none has mobs for him (towns are never picked). Slow on a cold cache: not for the tick thread.
      */
     static int trainingMap(int from, Fighter f, boolean boat, IntPredicate skip) {
-        int best = -1;
-        double bestScore = 0;
+        List<Integer> best = trainingMaps(from, f, boat, skip, 1);
+        return best.isEmpty() ? -1 : best.get(0);
+    }
+
+    /** The `n` best training maps, best first (same ranking as trainingMap). */
+    static List<Integer> trainingMaps(int from, Fighter f, boolean boat, IntPredicate skip, int n) {
+        Map<Integer, Double> scored = new LinkedHashMap<>();
         for (int m : reach(from, boat, true).keySet()) {
             double s = skip.test(m) ? 0 : score(node(m), f, BotTravel::mob);
-            if (s > bestScore) {
-                best = m;
-                bestScore = s;
+            if (s > 0) {
+                scored.put(m, s);
             }
         }
-        return best;
+        return scored.entrySet().stream().sorted(Map.Entry.<Integer, Double>comparingByValue().reversed()).limit(n).map(Map.Entry::getKey).toList();
     }
 
     /** Sum over the map's respawning spawn points of EXP per swing to kill (more EXP in less time) for the mobs he kills in KILL_HITS swings; 0 when he would not survive SURVIVE_HITS hits of any mob there. */
@@ -377,6 +381,9 @@ final class BotTravel {
 
     /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */
     private static int warpOf(String script) {
+        if (script.matches("market\\d+")) { // scripts/portal/marketNN.js: saveLocation then warp(910000000), the Free Market entrance
+            return 910000000;
+        }
         try {
             String src = Files.readString(Path.of("scripts", "portal", script + ".js"))
                     .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "").replaceAll("\\s+", "");
