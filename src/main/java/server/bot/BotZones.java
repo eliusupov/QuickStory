@@ -53,7 +53,7 @@ final class BotZones {
     /** Towns every level visits, with their weight (before the level fit): the Free Market most, then Henesys and Kerning. */
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
-    static final int CAP_MIN = 1, SPAWNS_PER_BOT = 2; // cap of bots per training map: one per this many of its spawn points, the same everywhere
+    static final int CAP_MIN = 3, CAP_MAX = 12, SPAWNS_PER_BOT = 5; // cap of bots per training map: one per this many of its spawn points, the same everywhere
 
     private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
     private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
@@ -98,7 +98,7 @@ final class BotZones {
 
     /** Bots one training map takes before it is full: in proportion to its spawn points. */
     static int capOf(int map) {
-        return Math.max(CAP_MIN, BotTravel.node(map).mobs().size() / SPAWNS_PER_BOT);
+        return Math.max(CAP_MIN, Math.min(CAP_MAX, BotTravel.node(map).mobs().size() / SPAWNS_PER_BOT));
     }
 
     /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */
