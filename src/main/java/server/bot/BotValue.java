@@ -1,0 +1,338 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.Equip;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import config.YamlConfig;
+import constants.inventory.ItemConstants;
+import net.server.channel.handlers.ScrollHandler;
+import provider.wz.WZFiles;
+import server.ItemInformationProvider;
+import server.life.MonsterInformationProvider;
+import server.maps.MapleMap;
+import tools.DatabaseConnection;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/** What an item is worth to a bot, from the server's own data (shop prices, drop_data rarity x drop multipliers x rates, NPC sell price). */
+final class BotValue {
+    /** What a bot does with an item on a town visit. */
+    enum Fate { USE, KEEP, SELL }
+
+    // Behaviour constants, not game data.
+    /** A shop price above this many times the item's median shop price is a data outlier (Bronze Arrow 2800 vs 10). */
+    static final double OUTLIER = 5;
+    /** Rarity value never exceeds this: the dearest item a player-reachable shop sells (Inkwell Pendant of the Spirit 1122017). */
+    static final long CAP = 100_000_000L;
+    /** Equip quality weights: attack first, then the class main stat, then the secondary. */
+    static final double W_ATT = 3;
+    static final double W_MAIN = 2;
+    static final double W_SEC = 1;
+    /** An equip is worth value x (1 + QUALITY_WEIGHT x quality). */
+    static final double QUALITY_WEIGHT = 0.5;
+    /** An item worth at least this many mesos is kept to sell to players instead of an NPC. */
+    static final long VALUABLE_MIN = 50_000;
+
+    private static final int SCROLL_SHOP = 1052104;
+    private static final int ROLL_MAX = 999999;
+    private static final Pattern NPC_TYPE_FIRST = Pattern.compile("name=\"type\" value=\"n\"/>\\s*<string name=\"id\" value=\"(\\d+)\"");
+    private static final Pattern NPC_ID_FIRST = Pattern.compile("name=\"id\" value=\"(\\d+)\"/>\\s*<string name=\"type\" value=\"n\"");
+
+    /** Drop-table row of one item: dropper mob and its chance (out of 999999). */
+    record Drop(int mob, int chance) {
+    }
+
+    /** Everything read from the DB and WZ once. */
+    private record Index(Map<Integer, Integer> shopPrice, Set<Integer> scrollShop, Map<Integer, List<Drop>> drops,
+                         Map<Integer, Double> mesosPerKill, double avgMesosPerKill, List<Drop> global) {
+    }
+
+    private static Index index;
+    private static Set<Integer> placed;
+
+    private BotValue() {
+    }
+
+    private static synchronized Index index() {
+        if (index != null) {
+            return index;
+        }
+        Map<Integer, List<int[]>> shops = new HashMap<>();
+        Map<Integer, Integer> npcOf = new HashMap<>();
+        Map<Integer, List<Drop>> drops = new HashMap<>();
+        Map<Integer, double[]> meso = new HashMap<>(); // mob -> chance, avg
+        List<Drop> global = new ArrayList<>();
+        try (Connection con = DatabaseConnection.getConnection()) {
+            query(con, "SELECT shopid, npcid FROM shops", rs -> npcOf.put(rs.getInt(1), rs.getInt(2)));
+            query(con, "SELECT shopid, itemid, price FROM shopitems",
+                    rs -> shops.computeIfAbsent(rs.getInt(1), k -> new ArrayList<>()).add(new int[]{rs.getInt(2), rs.getInt(3)}));
+            query(con, "SELECT dropperid, itemid, chance, minimum_quantity, maximum_quantity FROM drop_data WHERE questid = 0 AND chance > 0", rs -> {
+                if (rs.getInt(2) == 0) {
+                    meso.put(rs.getInt(1), new double[]{rs.getInt(3), (rs.getInt(4) + rs.getInt(5)) / 2.0});
+                } else {
+                    drops.computeIfAbsent(rs.getInt(2), k -> new ArrayList<>()).add(new Drop(rs.getInt(1), rs.getInt(3)));
+                }
+            });
+            query(con, "SELECT itemid, chance FROM drop_data_global WHERE chance > 0 AND questid = 0", rs -> global.add(new Drop(rs.getInt(1), rs.getInt(2))));
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+        Map<Integer, Double> perKill = new HashMap<>();
+        double total = 0;
+        for (Map.Entry<Integer, double[]> m : meso.entrySet()) {
+            double v = mesosPerKill(m.getValue()[0], m.getKey(), m.getValue()[1]);
+            perKill.put(m.getKey(), v);
+            total += v;
+        }
+        List<int[]> scrolls = shops.get(SCROLL_SHOP);
+        Set<Integer> scrollIds = new HashSet<>();
+        if (scrolls != null) {
+            scrolls.forEach(r -> scrollIds.add(r[0]));
+        }
+        index = new Index(shopPrices(shops, npcOf, placedNpcs()), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
+        return index;
+    }
+
+    private interface Row {
+        void read(ResultSet rs) throws SQLException;
+    }
+
+    private static void query(Connection con, String sql, Row row) throws SQLException {
+        try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                row.read(rs);
+            }
+        }
+    }
+
+    /** Ids of the NPCs that stand in some map (Map.wz life type n). */
+    static synchronized Set<Integer> placedNpcs() {
+        if (placed != null) {
+            return placed;
+        }
+        Set<Integer> out = new HashSet<>();
+        try (Stream<Path> files = Files.walk(WZFiles.MAP.getFile().resolve("Map"))) {
+            for (Path f : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".img.xml"))::iterator) {
+                String xml = Files.readString(f);
+                for (Pattern p : new Pattern[]{NPC_TYPE_FIRST, NPC_ID_FIRST}) {
+                    Matcher m = p.matcher(xml);
+                    while (m.find()) {
+                        out.add(Integer.parseInt(m.group(1)));
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        placed = out;
+        return out;
+    }
+
+    /**
+     * Cheapest price per item over the shops a player can reach: NPC placed in a map and not an all-price-1 (GM) shop; a price above OUTLIER x the item's median
+     * shop price is dropped. Rechargeables (stars, bullets) are priced per full stack, as stored in shopitems (Shop.buy charges that flat price).
+     */
+    static Map<Integer, Integer> shopPrices(Map<Integer, List<int[]>> shops, Map<Integer, Integer> npcOf, Set<Integer> placedNpcs) {
+        Map<Integer, List<Integer>> prices = new HashMap<>();
+        for (Map.Entry<Integer, List<int[]>> s : shops.entrySet()) {
+            boolean gm = s.getValue().stream().allMatch(r -> r[1] <= 1);
+            if (gm || !placedNpcs.contains(npcOf.getOrDefault(s.getKey(), s.getKey()))) {
+                continue;
+            }
+            for (int[] r : s.getValue()) {
+                if (r[1] > 0) {
+                    prices.computeIfAbsent(r[0], k -> new ArrayList<>()).add(r[1]);
+                }
+            }
+        }
+        Map<Integer, Integer> out = new HashMap<>();
+        for (Map.Entry<Integer, List<Integer>> e : prices.entrySet()) {
+            List<Integer> p = e.getValue();
+            Collections.sort(p);
+            double median = p.size() % 2 == 1 ? p.get(p.size() / 2) : (p.get(p.size() / 2 - 1) + p.get(p.size() / 2)) / 2.0;
+            out.put(e.getKey(), p.stream().filter(v -> v <= OUTLIER * median).findFirst().orElse(p.get(0)));
+        }
+        return out;
+    }
+
+    /** Cheapest price among shops a real player can reach (per full stack for stars and bullets), outliers ignored; -1 when no such shop sells it. */
+    static int shopPrice(int itemId) {
+        return index().shopPrice().getOrDefault(itemId, -1);
+    }
+
+    private static double dropRate(boolean boss) {
+        var w = YamlConfig.config.worlds.get(0);
+        return boss ? w.boss_drop_rate : w.drop_rate;
+    }
+
+    private static double mesosPerKill(double chance, int mob, double avg) {
+        boolean boss = MonsterInformationProvider.getInstance().isBoss(mob);
+        double p = Math.min(1, chance * MapleMap.dropMultiplier(0, boss, true) * dropRate(boss) / ROLL_MAX);
+        return p * avg * YamlConfig.config.worlds.get(0).meso_rate;
+    }
+
+    /** Mesos a bot spends farming one such item: kills needed (1 / p) x mesos each kill pays, never below the NPC price, capped at CAP. No usable source: the NPC price. */
+    static long rarityValue(double pPerKill, double mesosPerKill, long npcPrice) {
+        if (pPerKill <= 0 || mesosPerKill <= 0) {
+            return npcPrice;
+        }
+        return Math.min(CAP, Math.max(npcPrice, Math.round(mesosPerKill / Math.min(1, pPerKill))));
+    }
+
+    /** Unit value in mesos of a fresh item (base stats). */
+    static long value(int itemId) {
+        int shop = shopPrice(itemId);
+        if (shop > 0) {
+            return shop;
+        }
+        long npc = Math.max(0, ItemInformationProvider.getInstance().getPrice(itemId, 1));
+        Index ix = index();
+        MonsterInformationProvider mip = MonsterInformationProvider.getInstance();
+        long best = -1;
+        for (Drop d : ix.drops().getOrDefault(itemId, List.of())) {
+            boolean boss = mip.isBoss(d.mob());
+            double p = d.chance() * MapleMap.dropMultiplier(itemId, boss, true) * dropRate(boss) / ROLL_MAX;
+            double mesos = ix.mesosPerKill().getOrDefault(d.mob(), 0.0);
+            if (p > 0 && mesos > 0) {
+                long v = rarityValue(p, mesos, npc);
+                best = best < 0 ? v : Math.min(best, v);
+            }
+        }
+        for (Drop g : ix.global()) {
+            if (g.mob() == itemId) { // global rows reuse Drop: mob = item id
+                long v = rarityValue(g.chance() * dropRate(false) / ROLL_MAX, ix.avgMesosPerKill(), npc);
+                best = best < 0 ? v : Math.min(best, v);
+            }
+        }
+        return best < 0 ? npc : best;
+    }
+
+    /** Unit value of this item for a buyer of the given job: equips add roll quality and scroll gains. */
+    static long value(Item item, int job) {
+        long v = value(item.getItemId());
+        if (item instanceof Equip e) {
+            return Math.max(0, Math.round(v * (1 + QUALITY_WEIGHT * rollQuality(e, job))));
+        }
+        return v;
+    }
+
+    private static short stat(Equip e, String key) {
+        return switch (key) {
+            case "STR" -> e.getStr();
+            case "DEX" -> e.getDex();
+            case "INT" -> e.getInt();
+            case "LUK" -> e.getLuk();
+            case "PAD" -> e.getWatk();
+            case "MAD" -> e.getMatk();
+            default -> 0;
+        };
+    }
+
+    /** BotBuild AP code (STR 64, DEX 128, INT 256, LUK 512) as the Item.wz stat name. */
+    private static String apName(int ap) {
+        return switch (ap) {
+            case 64 -> "STR";
+            case 128 -> "DEX";
+            case 256 -> "INT";
+            case 512 -> "LUK";
+            default -> null;
+        };
+    }
+
+    /**
+     * How far the equip sits above its base in the stats that matter for the job, -1..1 for a plain drop (+- one roll range), more when scrolled (0 = average roll).
+     * Base +- min(ceil(10% of base), 5) per stat (ItemInformationProvider.getRandStat); stats the item has neither at base nor now are ignored.
+     */
+    static double rollQuality(Equip e, int job) {
+        Map<String, Integer> base = ItemInformationProvider.getInstance().getEquipStats(e.getItemId());
+        if (base == null) {
+            return 0;
+        }
+        BotBuild.Branch b = BotBuild.branch(job, e.getItemId() / 10000);
+        String[] keys = {b != null && b.main() == 256 ? "MAD" : "PAD", b == null ? null : apName(b.main()), b == null ? null : apName(b.sec())};
+        double[] weights = {W_ATT, W_MAIN, W_SEC};
+        double sum = 0;
+        double wsum = 0;
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i] == null) {
+                continue;
+            }
+            int bs = base.getOrDefault(keys[i], 0);
+            int now = stat(e, keys[i]);
+            if (bs == 0 && now == 0) {
+                continue;
+            }
+            double range = Math.max(1, Math.min(Math.ceil(bs * 0.1), 5));
+            sum += weights[i] * (now - bs) / range;
+            wsum += weights[i];
+        }
+        return wsum == 0 ? 0 : sum / wsum;
+    }
+
+    /** Worth keeping to sell to players instead of an NPC. */
+    static boolean valuable(int itemId) {
+        return ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId) || index().scrollShop().contains(itemId) || value(itemId) >= VALUABLE_MIN;
+    }
+
+    private static boolean fitsWorn(Character c, int scrollId) {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        List<Integer> reqs = ii.getScrollReqs(scrollId);
+        for (Item w : c.getInventory(InventoryType.EQUIPPED)) {
+            if (w instanceof Equip e && e.getUpgradeSlots() > 0 && ScrollHandler.canScroll(scrollId, e.getItemId())
+                    && (reqs.isEmpty() || reqs.contains(e.getItemId()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** His own ammo type: the Gear of the branch whose weapon he wields (USE item id / 1000). */
+    private static int ammo(Character c) {
+        Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        if (w == null) {
+            return 0;
+        }
+        int type = w.getItemId() / 10000;
+        for (BotBuild.Gear g : BotBuild.GEAR.values()) {
+            for (int t : g.weapons()) {
+                if (t == type) {
+                    return g.ammo();
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** USE (fits his own gear), KEEP (valuable), SELL. */
+    static Fate fate(Character c, Item item) {
+        int id = item.getItemId();
+        int cls = id / 10000;
+        boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);
+        if (scroll && fitsWorn(c, id)) {
+            return Fate.USE;
+        }
+        // potions and food (200-202), cures (2050), his ammo
+        if (cls >= 200 && cls <= 202 || id / 1000 == 2050 || ammo(c) != 0 && id / 1000 == ammo(c)) {
+            return Fate.USE;
+        }
+        return valuable(id) || value(item, c.getJob().getId()) >= VALUABLE_MIN ? Fate.KEEP : Fate.SELL;
+    }
+}

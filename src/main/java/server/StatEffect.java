@@ -1944,6 +1944,10 @@ public class StatEffect {
         return hp;
     }
 
+    public List<Disease> getCureDebuffs() {
+        return cureDebuffs;
+    }
+
     public short getMp() {
         return mp;
     }
