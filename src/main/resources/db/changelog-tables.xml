@@ -139,4 +139,8 @@
         </sql>
     </changeSet>
 
+    <changeSet id="character-fame-100" author="owner">
+        <sql>ALTER TABLE characters ALTER COLUMN fame SET DEFAULT 100</sql>
+    </changeSet>
+
 </databaseChangeLog>
