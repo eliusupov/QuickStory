@@ -259,7 +259,7 @@ public final class BotCreate {
         bc.setAccountName(account);
         Server.getInstance().loadAccountCharacters(bc); // what a login does: the server learns the account
         Random r = new Random();
-        int gender = r.nextInt(2);
+        int gender = 0; // new residents are male: the first 1000 came out about half female
         int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
         int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin(r.nextInt(100)), l[3], l[4], l[5], l[6], gender);
         if (status != 0) {
