@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import net.opcodes.SendOpcode;
+
 import java.awt.Point;
 import java.util.List;
 
@@ -56,6 +58,31 @@ class BotSimTest {
     private static String stat(List<Integer> attacks) {
         long skill = attacks.stream().filter(a -> a != 0).count();
         return attacks.size() + " attacks, " + skill + " with a skill " + attacks.stream().filter(a -> a != 0).distinct().toList();
+    }
+
+    @Test
+    void missesOpenTheInvincibilityWindowToo() throws Exception {
+        java.util.Random always = new java.util.Random(1) {
+            @Override
+            public double nextDouble() {
+                return 0; // every dodge roll is a miss
+            }
+        };
+        try (BotSim s = sim(new Point(250, 215), new Point(150, 215))) {
+            Bot.rng = always;
+            try {
+                s.mob(PIG, 250, 215);
+                s.run(6000, () -> false);
+            } finally {
+                Bot.rng = null;
+            }
+            long hurts;
+            synchronized (s.ownerClient) {
+                hurts = s.ownerClient.got.stream().filter(p -> BotSim.opcode(p) == SendOpcode.DAMAGE_PLAYER.getValue() && (p[2] & 0xFF | (p[3] & 0xFF) << 8 | (p[4] & 0xFF) << 16 | (p[5] & 0xFF) << 24) == s.bot.getId()).count();
+            }
+            assertNoTickErrors(s);
+            assertTrue(hurts >= 1 && hurts <= 6000 / 1500 + 1, "a client reports once per 1500 ms window, a miss included; got " + hurts + " in 6 s");
+        }
     }
 
     @Test

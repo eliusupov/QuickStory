@@ -79,7 +79,7 @@ public final class Bot {
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
-    private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage
+    private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage, -0x5dc after a miss
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
@@ -1403,10 +1403,10 @@ public final class Bot {
                 BotEvents.emit(bot, BotEvents.Kind.BIG_HIT, by.getId(), damage, (int) (damage * 100L / bot.getCurrentMaxHp()), 0);
             }
         }
+        invincibleUntil = now + INVINCIBLE_MS; // SetDamaged 0x9973a4: a miss opens the same 1500 ms window (counter -1500, counts up to 0)
         if (miss) {
             return;
         }
-        invincibleUntil = now + INVINCIBLE_MS;
         if (body != null && !standsFirm()) {
             int v = bot.getBuffedValue(BuffStat.POWERGUARD) != null ? 200 : 270;
             body.knocked(knockedLeft ? -v : v, -v);
