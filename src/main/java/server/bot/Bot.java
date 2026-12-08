@@ -1125,7 +1125,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && lootMode(now, lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId))) {
+        } else if (loot != null && (mob == null || lootMode(now, lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
