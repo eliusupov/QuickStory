@@ -115,6 +115,14 @@ final class BotZones {
         return Math.max(CAP_MIN, Math.min(CAP_MAX, spawns / SPAWNS_PER_BOT));
     }
 
+    /** A beginner map (no mob above level 10) takes a crowd, as snail maps do on a new server: one bot per 2 spawns, up to 30. */
+    static int capOf(int map) {
+        BotTravel.Node n = BotTravel.node(map);
+        int spawns = n.mobs().size();
+        boolean beginner = !n.mobs().isEmpty() && n.mobs().stream().allMatch(id -> BotTravel.mob(id).level() <= 10);
+        return beginner ? Math.max(CAP_MIN, Math.min(30, spawns / 2)) : cap(spawns);
+    }
+
     /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */
     static double room(int bots, int cap) {
         return Math.max(0, 1 - (double) bots / cap);

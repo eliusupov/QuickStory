@@ -295,7 +295,7 @@ final class BotSolo {
     }
 
     private static double room(int map, Map<Integer, Integer> load) {
-        return BotZones.room(load.getOrDefault(map, 0), BotZones.cap(BotTravel.node(map).mobs().size()));
+        return BotZones.room(load.getOrDefault(map, 0), BotZones.capOf(map));
     }
 
     /** One map at random: mostly the classic maps for his level, else any other, each weighted by what it is worth to him, its room and company, and how near it is. */
