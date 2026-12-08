@@ -246,7 +246,7 @@ final class BotTravel {
     }
 
     /** The client pressing up at a portal. */
-    private static void changeMap(Character bot, String portal) {
+    static void changeMap(Character bot, String portal) {
         OutPacket o = new ByteBufOutPacket();
         o.writeByte(0);
         o.writeInt(-1);

@@ -32,6 +32,24 @@ class BotNavTest {
         }
     }
 
+    private static boolean reaches(int map, int from, int to) {
+        BotNav nav = BotNav.of(BotMaps.real(map));
+        return BotNav.path(BotNav.bfs(nav.graph, from), from, to) != null;
+    }
+
+    /** A full jump rises 77 px: the 76 px floor over the stair step is reachable, and he drops from it onto the step. */
+    @Test
+    void fullHeightJumpReachesTheFloorAbove() {
+        assertTrue(reaches(101000001, 18, 17));
+    }
+
+    /** Free Market and Kerning stairs are portals whose target is on the same map: a platform 270 px up is reached by walking into one. */
+    @Test
+    void sameMapPortalLinksPlatforms() {
+        assertTrue(reaches(910000000, 49, 28));
+        assertTrue(reaches(103000000, 161, 162));
+    }
+
     @Test
     void describesAndPicksPlatformsRelativeToTheBot() {
         BotNav.Plat up = new BotNav.Plat(2, 0, 300, 150, 100);
