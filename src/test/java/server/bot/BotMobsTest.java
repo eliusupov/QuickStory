@@ -332,4 +332,71 @@ class BotMobsTest {
             }
         }
     }
+
+    /** The end of the last MOVE_MONSTER the client got: where it last saw the mob (fragment y is the mob y + 2). */
+    private static Point told(Character player, Point none) {
+        List<byte[]> all = toPlayer(player);
+        if (all.isEmpty()) {
+            return none;
+        }
+        byte[] p = all.get(all.size() - 1);
+        int at = 26 + 14 * (p[25] - 1);
+        return new Point((short) ((p[at + 1] & 0xFF) | p[at + 2] << 8), (short) ((p[at + 3] & 0xFF) | p[at + 4] << 8) - 2);
+    }
+
+    private static Monster walker(BotSim s, Character real, int x) throws Exception {
+        Monster m = s.mob(PIG, x, 215);
+        m.aggroSwitchController(real, false);
+        m.aggroMonsterDamage(s.bot, 10);
+        BotMobs.tick(s.bot, BotClock.now());
+        BotMobs.Drive d = BotMobs.drive(m);
+        d.walking = true;
+        d.until = Long.MAX_VALUE;
+        return m;
+    }
+
+    @Test
+    void controlLeavingTheBotStartsWhereTheClientLastSawTheMob() throws Exception {
+        int[] phases = {5, 12, 20, 28, 35};
+        int worst = 0, left = 0;
+        for (int phase : phases) {
+            try (BotSim s = new BotSim(true, MAP, new Point(-300, 215), new Point(150, 215))) {
+                Character real = s.player(2, new Point(150, 215));
+                Monster m = walker(s, real, 40);
+                ticks(s, 3 * BotMobs.REPORT_MS / BotMobs.STEP_MS + phase);
+                Point seen = told(real, m.getPosition());
+                int gap = Math.abs(m.getPosition().x - seen.x);
+                m.aggroMonsterDamage(real, 1);
+                assertSame(real, m.getController());
+                Point after = told(real, m.getPosition());
+                System.out.println("handover bot->real phase " + phase + " ticks: client saw x " + seen.x + ", server x " + m.getPosition().x + ", gap " + gap + " px, after " + Math.abs(m.getPosition().x - after.x) + " px");
+                worst = Math.max(worst, gap);
+                left = Math.max(left, Math.abs(m.getPosition().x - after.x));
+            }
+        }
+        System.out.println("handover bot->real worst gap before the handover " + worst + " px, left after " + left + " px");
+        assertEquals(0, left, "the client's last path ends where the server has the mob");
+    }
+
+    @Test
+    void botAttackGapToWhatTheClientWasToldStaysWithinOneReportLikeARealController() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(-300, 215), new Point(150, 215))) {
+            Character real = s.player(2, new Point(150, 215));
+            Monster m = walker(s, real, 40);
+            double sum = 0;
+            int max = 0, n = 0;
+            for (int i = 0; i < 6 * BotMobs.REPORT_MS / BotMobs.STEP_MS; i++) {
+                ticks(s, 1);
+                if (i < BotMobs.REPORT_MS / BotMobs.STEP_MS) {
+                    continue;
+                }
+                int gap = Math.abs(m.getPosition().x - told(real, m.getPosition()).x);
+                sum += gap;
+                max = Math.max(max, gap);
+                n++;
+            }
+            System.out.println("attack gap (server vs last told) mean " + Math.round(sum / n) + " px, max " + max + " px over " + n + " samples");
+            assertTrue(max <= BotPhysics.WALK_PX_S * BotMobs.REPORT_MS / 1000.0 + 15);
+        }
+    }
 }

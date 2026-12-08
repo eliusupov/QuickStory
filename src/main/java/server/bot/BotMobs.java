@@ -71,9 +71,12 @@ public final class BotMobs {
         }
     }
 
-    /** The mob has another controller (or none) now. */
+    /** The mob has another controller (or none) now: the path the client has not been told yet goes out first, so the new controller starts from where it last saw the mob. */
     public static void release(Monster m) {
-        driven.remove(m);
+        Drive d = driven.remove(m);
+        if (d != null && d.server && m.isAlive() && m.getMap() != null) {
+            d.settle();
+        }
     }
 
     /** Every bot gone: all driven mobs go back to a real controller. */
@@ -254,7 +257,7 @@ public final class BotMobs {
             }
         }
 
-        void advance(Character bot, long now) {
+        synchronized void advance(Character bot, long now) {
             if (acc < 0) {
                 clock = now;
                 acc = 0;
@@ -472,7 +475,7 @@ public final class BotMobs {
             }
         }
 
-        void hit(int action, int attackerX, int damage, int kind, long t) {
+        synchronized void hit(int action, int attackerX, int damage, int kind, long t) {
             if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
                 return;
             }
@@ -528,6 +531,13 @@ public final class BotMobs {
                 kbMs = 0;
             }
             return 0;
+        }
+
+        synchronized void settle() {
+            if (segMs > 0) {
+                emit();
+            }
+            flush(-1);
         }
 
         private void emit() {
