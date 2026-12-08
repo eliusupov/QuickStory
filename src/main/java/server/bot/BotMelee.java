@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 final class BotMelee implements BotAttack {
     static final BotMelee INSTANCE = new BotMelee();
     private static final CloseRangeDamageHandler ATTACK = new CloseRangeDamageHandler();
-    private static final java.util.Set<Integer> RUSH = java.util.Set.of(1121006, 1221007, 1321003); // ponytail: an attack with a dash fragment (client 0x9a80e4, type 9), not built: never picked
+    private static final java.util.Set<Integer> RUSH = java.util.Set.of(1121006, 1221007, 1321003);
 
     private BotMelee() {
     }
@@ -39,7 +39,7 @@ final class BotMelee implements BotAttack {
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
     static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
-        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && !RUSH.contains(sk.getId()) && BotFight.melee(sk.getId()) ? sk.getEffect(lv) : null;
+        StatEffect e = lv > 0 && !style.excludes(chr, sk.getId()) && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId())) ? sk.getEffect(lv) : null; // Rush has no hit node
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
         }
@@ -93,6 +93,22 @@ final class BotMelee implements BotAttack {
         return pick < 0 ? null : swings.get(pick);
     }
 
+    /** Rush's dash to the far edge of its box, kept on his platform. ponytail: dash length UNCONFIRMED (box edge), mobs are not pushed along. */
+    private static void rush(Bot b, int ltX, boolean left) {
+        BotNav nav = BotNav.of(b.bot.getMap());
+        Point at = new Point(b.body.phys.xi(), b.body.phys.yi());
+        int k = nav == null ? -1 : nav.platformOf(b.body.phys, at);
+        if (k < 0) {
+            return;
+        }
+        BotNav.Plat pl = nav.plats.get(k);
+        int x = Math.max(pl.x1() + 10, Math.min(pl.x2() - 10, at.x + (left ? ltX : -ltX)));
+        Point to = nav.groundNear(x, at.y, 80);
+        if (to != null) {
+            b.body.rush(to.x, to.y);
+        }
+    }
+
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     @Override
     public void send(Bot b, Swing sw) {
@@ -144,6 +160,9 @@ final class BotMelee implements BotAttack {
             }
         }
         b.swingUntil = now + mv.totalMs();
+        if (b.body != null && fx != null && fx.getLt() != null && RUSH.contains(sw.skill())) {
+            rush(b, fx.getLt().x, sw.left());
+        }
         if (b.body != null) {
             b.body.alert(now);
         }

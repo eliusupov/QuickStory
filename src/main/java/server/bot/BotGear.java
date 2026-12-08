@@ -134,7 +134,9 @@ final class BotGear {
         int g = me.job() / 100 % 10;
         boolean job = r.job() == 0 || (r.job() == -1 ? g == 0 : g >= 1 && g <= 5 && (r.job() & 1 << g - 1) != 0);
         Stats t = me.total();
-        return job && weaponFits(me.job(), itemId / 10000)
+        int worn = me.weaponId() / 10000, type = itemId / 10000;
+        boolean ownType = type < 130 || type > 149 || worn == type || !(worn >= 130 && worn <= 149 && weaponFits(me.job(), worn)); // a weapon upgrade keeps the type he wields
+        return job && ownType && weaponFits(me.job(), type)
                 && r.level() <= me.level() && r.str() <= t.str() && r.dex() <= t.dex() && r.intl() <= t.intl() && r.luk() <= t.luk()
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }
@@ -245,6 +247,8 @@ final class BotGear {
         return score(me.swap(out, in));
     }
 
+    private static final double NEAR_TIE = 0.01;
+
     /** Damage first; equal damage: less damage taken. */
     static boolean better(Score a, Score b) {
         double eps = 1e-9 * Math.max(1, Math.max(a.damage(), b.damage()));
@@ -263,6 +267,11 @@ final class BotGear {
 
     /** Per slot, the offer (his EQUIP inventory at price 0, shop items with their price) that beats what he wears; shop items must also be worth their price and fit his mesos. */
     static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos) {
+        return best(me, worn, offers, mesos, 0);
+    }
+
+    /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. */
+    static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed) {
         Map<Integer, Piece> out = new LinkedHashMap<>();
         Score now = score(me);
         Set<Integer> slots = new TreeSet<>();
@@ -282,7 +291,16 @@ final class BotGear {
                 }
             }
             if (pick != null) {
-                out.put(slot, pick);
+                Score t = top;
+                List<Piece> near = new ArrayList<>();
+                for (Piece o : offers) {
+                    Score s = o.slot() != slot || o.price() > mesos ? null : score(me, on, o);
+                    if (s != null && better(s, now) && (o.price() == 0 || worth(now, s) > o.price())
+                            && s.damage() >= t.damage() - NEAR_TIE * Math.abs(t.damage()) && s.taken() <= t.taken() + NEAR_TIE * Math.abs(t.taken())) {
+                        near.add(o);
+                    }
+                }
+                out.put(slot, near.size() > 1 ? near.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(near.size())) : pick);
             }
         }
         return out;
@@ -449,7 +467,7 @@ final class BotGear {
             offer(me, offers, (Equip) it, 0);
         }
         shop.forEach((id, price) -> offer(me, offers, (Equip) ItemInformationProvider.getInstance().getEquipById(id), price));
-        return best(me, worn, offers, c.getMeso());
+        return best(me, worn, offers, c.getMeso(), c.getId());
     }
 
     private static void offer(Me me, List<Piece> offers, Equip e, long price) {

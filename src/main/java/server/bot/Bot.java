@@ -150,6 +150,7 @@ public final class Bot {
     private boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
     private int hopRollId; // the target the hop chance was rolled for
     private boolean hop;
+    boolean backstep; // a shooter steps back from a mob inside engage_min_px after this shot (BotRanged.away)
     private int engaged;
     private long followUntil;
     private long progressAt;
@@ -467,6 +468,7 @@ public final class Bot {
                 BotWorld.answered(c.getId(), speaker.getId());
             }
             b.told.add(speaker.getId());
+            BotAlly.ask(b, speaker, text);
             b.brain.onChat(speaker, text, chat);
         }
     }
@@ -1021,6 +1023,12 @@ public final class Bot {
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
+            Point away = backstep && body != null ? BotRanged.away(bot, BotNav.of(map), body.phys, pos, sw) : null;
+            backstep = away != null;
+            if (away != null && walk(map, pos, away, 5)) {
+                stuck(id, pos, away, true, now);
+                return;
+            }
             boolean facing = body != null && body.phys.state() == BotPhysics.STAND && body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
                     && can(BotGate.Action.ATTACK);
             idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));

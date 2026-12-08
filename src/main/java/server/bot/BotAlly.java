@@ -40,6 +40,8 @@ final class BotAlly {
     private static final Map<Long, Long> dispelSeen = new ConcurrentHashMap<>();
     private static final Map<Long, Long> deadSeen = new ConcurrentHashMap<>();
     private static final Map<Long, Long> retryAt = new ConcurrentHashMap<>();
+    private static final Map<Integer, int[]> asked = new ConcurrentHashMap<>(); // bot id -> {asker id, skill}, cast on his next tick
+    private static final Map<String, String> SHORT = Map.of("hs", "holy symbol", "se", "sharp eyes", "hb", "hyper body", "mw", "maple warrior", "res", "resurrection", "rez", "resurrection");
 
     private BotAlly() {
     }
@@ -85,8 +87,45 @@ final class BotAlly {
         if (me == null || !b.can(BotGate.Action.SKILL)) {
             return false;
         }
+        int[] a = asked.remove(me.getId());
+        Character asker = a == null ? null : me.getMap().getCharacterById(a[0]);
+        if (asker != null && request(b, asker, a[1])) {
+            return true;
+        }
         Pick p = pick(me, Role.of(me.getJob().getId()), now);
         return p != null && cast(b, p, now);
+    }
+
+    /** A chat line naming one of his party skills ("holy symbol", "hs", "heal", "bless me"), or "buff" for the first one the asker lacks: queued for his next tick. */
+    static boolean ask(Bot b, Character asker, String text) {
+        Character me = b.bot();
+        if (me == null) {
+            return false;
+        }
+        String t = " " + text.toLowerCase().replaceAll("[^a-z]+", " ") + " ";
+        for (Map.Entry<String, String> e : SHORT.entrySet()) {
+            t = t.replace(" " + e.getKey() + " ", " " + e.getValue() + " ");
+        }
+        Role r = Role.of(me.getJob().getId());
+        List<Integer> ids = new ArrayList<>(r.partyBuffs());
+        if (r.healPartyHpPct() > 0) {
+            ids.addAll(List.of(Cleric.HEAL, Priest.DISPEL, Bishop.RESURRECTION));
+        }
+        Integer pick = null;
+        for (int id : ids) {
+            String n = SkillFactory.getSkillName(id);
+            if (me.getSkillLevel(id) > 0 && n != null && t.contains(" " + n.toLowerCase().replaceAll("[^a-z]+", " ").trim() + " ")) {
+                pick = id;
+                break;
+            }
+        }
+        if (pick == null && t.contains(" buff")) {
+            pick = r.partyBuffs().stream().filter(id -> me.getSkillLevel(id) > 0 && !asker.hasBuffFromSourceid(id)).findFirst().orElse(null);
+        }
+        if (pick != null) {
+            asked.put(me.getId(), new int[]{asker.getId(), pick});
+        }
+        return pick != null;
     }
 
     /** A buff or heal an ally asked for ("bless me"): cast when learned, payable and the asker is a living party member in reach (a dead one only for Resurrection). */
