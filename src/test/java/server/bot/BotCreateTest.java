@@ -148,7 +148,7 @@ class BotCreateTest {
         }
         assertEquals(25, cells.size());
         assertEquals(1, BotCreate.plan(0).level());
-        assertEquals(199, BotCreate.plan(24 + 75).level()); // last resident: 4th job, top of the seed range (below the level-200 broadcast)
+        assertEquals(199, BotCreate.plan(BotCreate.RESIDENTS - 1).level()); // last resident: 4th job, top of the seed range (below the level-200 broadcast)
         assertEquals(0, BotCreate.plan(0).job());
     }
 }

@@ -113,6 +113,11 @@ public final class Bot {
     int accountId;
     final Queue<Move> queue = new ConcurrentLinkedQueue<>();
     volatile Character bot;
+    private volatile boolean quit;
+    final BotStats stats = new BotStats();
+    private long navFail;
+    private int lastLevel, lastJob, lastHitBy, via; // via: how he reached the map he is on (BotEvents.Via)
+    private long levelAt;
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
     volatile Character leader;
     /** Default true: he farms the map himself. */
@@ -255,8 +260,8 @@ public final class Bot {
                     chr.updateCouponRates();
                 }
                 BotBuild.spend(chr);
+                BotEvents.emit(chr, BotEvents.Kind.LOGIN, chr.getLevel(), chr.getJob().getId(), chr.getMeso(), chr.getCashShop().getCash(1));
                 if (task == null) {
-                    // ponytail: one thread ticks every bot in turn; a per-bot executor if many bots make a tick overrun 16 ms
                     task = TimerManager.getInstance().register(Bot::tickAll, TICK_MS);
                 }
                 return null;
@@ -290,6 +295,7 @@ public final class Bot {
                 task = null;
             }
             if (b != null) {
+                BotEvents.emit(b, BotEvents.Kind.LOGOUT, 0, 0, 0, 0);
                 BotMobs.releaseAll(b);
             }
             bot = null;
@@ -488,36 +494,81 @@ public final class Bot {
 
     private static long overAt; // last over-budget log, rate-limited
 
-    private static void tickAll() {
+    private static final int POOL_THREADS = Math.max(2, Runtime.getRuntime().availableProcessors() - 2);
+    private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(POOL_THREADS, r -> {
+        Thread t = new Thread(r, "bot-tick");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. */
+    static void tickAll() {
         synchronized (Bot.class) {
-            long start = System.nanoTime(), worst = 0;
-            Bot slow = null;
+            long start = System.nanoTime();
+            long[] worst = {0};
+            Bot[] slow = {null};
             List<Bot> all = bots();
+            Map<Integer, List<Bot>> byMap = new java.util.HashMap<>();
             for (Bot b : all) {
-                long t = System.nanoTime();
-                b.tick();
-                if (System.nanoTime() - t > worst) {
-                    worst = System.nanoTime() - t;
-                    slow = b;
+                Character c = b.bot;
+                if (c != null) {
+                    byMap.computeIfAbsent(c.getMapId(), k -> new ArrayList<>()).add(b);
+                }
+            }
+            List<java.util.concurrent.Callable<Void>> jobs = new ArrayList<>();
+            for (List<Bot> group : byMap.values()) {
+                jobs.add(() -> {
+                    for (Bot b : group) {
+                        long t = System.nanoTime();
+                        b.tick();
+                        t = System.nanoTime() - t;
+                        if (t > worst[0]) {
+                            synchronized (worst) {
+                                if (t > worst[0]) {
+                                    worst[0] = t;
+                                    slow[0] = b;
+                                }
+                            }
+                        }
+                    }
+                    return null;
+                });
+            }
+            try {
+                POOL.invokeAll(jobs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            for (Bot b : all) {
+                if (b.quit) {
+                    b.stop();
                 }
             }
             long ms = (System.nanoTime() - start) / 1_000_000;
             if (ms > TICK_MS && System.currentTimeMillis() - overAt > 60_000) {
                 overAt = System.currentTimeMillis();
-                Character c = slow == null ? null : slow.bot;
-                log.warn("[bot] tick over budget: {} ms for {} bots, worst {} {} ms", ms, all.size(), c == null ? "?" : c.getName(), worst / 1_000_000);
+                Character c = slow[0] == null ? null : slow[0].bot;
+                log.warn("[bot] tick over budget: {} ms for {} bots on {} threads, worst {} {} ms", ms, all.size(), POOL_THREADS, c == null ? "?" : c.getName(), worst[0] / 1_000_000);
             }
         }
     }
 
     private void tick() {
+        Character c = bot;
+        org.slf4j.MDC.put("bot", c == null ? "" : c.getName());
+        long t0 = System.nanoTime();
         try {
             step();
         } catch (Exception e) {
             if (!String.valueOf(e).equals(lastError)) {
                 lastError = String.valueOf(e);
+                StackTraceElement at = e.getStackTrace().length > 0 ? e.getStackTrace()[0] : null;
+                BotEvents.emit(c, BotEvents.Kind.ERROR, 0, 0, 0, 0, e.getClass().getSimpleName() + ":" + (at == null ? "?" : at.getClassName() + "." + at.getLineNumber()));
                 log.error("Bot tick failed", e);
             }
+        } finally {
+            stats.tick(System.nanoTime() - t0);
+            org.slf4j.MDC.remove("bot");
         }
     }
 
@@ -530,14 +581,31 @@ public final class Bot {
             leader = null; // he stays online and plays on his own
         }
         if (!bot.isLoggedin()) {
-            stop();
+            quit = true; // tickAll stops him once the pool is done
             return;
         }
         style = BotStyle.of(bot);
         long now = BotClock.now();
+        stats.jumps += body == null ? 0 : body.takeJumps();
+        stats.flush(bot, now);
+        if (bot.getLevel() != lastLevel || bot.getJob().getId() != lastJob) {
+            if (lastLevel > 0) {
+                if (bot.getJob().getId() != lastJob) {
+                    BotEvents.emit(bot, BotEvents.Kind.JOB, bot.getJob().getId(), 0, 0, 0);
+                }
+                if (bot.getLevel() != lastLevel) {
+                    int mins = (int) ((now - levelAt) / 60_000);
+                    BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, 0, 0);
+                }
+            }
+            lastLevel = bot.getLevel();
+            lastJob = bot.getJob().getId();
+            levelAt = now;
+        }
         if (!bot.isAlive()) {
             if (deadAt == 0) {
                 deadAt = now;
+                BotEvents.emit(bot, BotEvents.Kind.DEATH, lastHitBy, bot.getCurrentMaxHp(), BotStats.pots(bot) >> 16, BotStats.pots(bot) & 0xffff);
                 BotMobs.releaseAll(bot);
                 Character lead = leader();
                 if (lead != null) {
@@ -585,7 +653,19 @@ public final class Bot {
     }
 
     void attack(BotAttack.Swing sw) {
+        long hp = 0;
+        for (Monster m : sw.mobs()) {
+            hp += m.getHp();
+        }
         BotAttack.family(weaponId()).send(this, sw);
+        for (Monster m : sw.mobs()) {
+            hp -= m.getHp();
+            if (!m.isAlive()) {
+                stats.kills++;
+            }
+        }
+        stats.dealt += hp;
+        stats.skill(sw.skill(), sw.fx() == null ? 0 : sw.fx().getMpCon(), sw.mobs().size());
     }
 
     boolean can(BotGate.Action a) {
@@ -601,6 +681,7 @@ public final class Bot {
         o.writeByte(0);
         o.writeByte(0);
         o.writeByte(0);
+        via = BotEvents.Via.DEATH.ordinal();
         CHANGE_MAP.handlePacket(in(o), bot.getClient());
         bot.setMapTransitionComplete();
         deadAt = 0;
@@ -696,6 +777,7 @@ public final class Bot {
             map.broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
         }
         if (body.phys.fellOut()) { // like the client: back to the map's return point
+            via = BotEvents.Via.WARP.ordinal();
             bot.changeMap(map.getReturnMap());
             bot.setMapTransitionComplete();
             Character lead = leader();
@@ -820,7 +902,7 @@ public final class Bot {
             return;
         }
         returning = false;
-        note("mode", farmSpot != null ? "hold farm spot" : "follow leader");
+        note("mode", farmSpot != null ? "hold farm spot" : lead != null ? "follow leader" : "idle");
         if (farmSpot != null) {
             queue.clear();
             returning = BotNav.of(map) != null && BotNav.of(map).platformAt(pos) != BotNav.of(map).platformAt(farmSpot);
@@ -862,6 +944,7 @@ public final class Bot {
         replayAt = now;
         MapleMap dest = lead != null && lead.getMap().getId() == m.mapId() ? lead.getMap()
                 : bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
+        via = BotEvents.Via.FOLLOW.ordinal();
         bot.changeMap(dest, m.pos());
         bot.setMapTransitionComplete();
         travel.cancel();
@@ -891,6 +974,8 @@ public final class Bot {
     }
 
     private void arrive(MapleMap map, long now) {
+        BotEvents.emit(bot, BotEvents.Kind.MAP, arrivedMap, via, 0, 0);
+        via = BotEvents.Via.PORTAL.ordinal();
         arrivedMap = map.getId();
         arrivedAt = now;
         told.clear();
@@ -1047,6 +1132,16 @@ public final class Bot {
             goal = loot.getPosition();
             if (!walk(map, pos, goal, 10)) {
                 bot.pickupItem(loot);
+                if (loot.isPickedUp()) {
+                    if (loot.getMeso() > 0) {
+                        stats.mesos += loot.getMeso();
+                    } else {
+                        stats.items++;
+                        if (loot.getItemId() / 1_000_000 == 1) {
+                            BotEvents.emit(bot, BotEvents.Kind.LOOT_RARE, loot.getItemId(), 1, 0, 0);
+                        }
+                    }
+                }
                 acted = true;
                 if (!loot.isPickedUp()) { // refused (just dropped, not his): the mobs and the other piles first
                     ignored.put(id, now + 3000);
@@ -1140,6 +1235,7 @@ public final class Bot {
         o.writeByte(lv);
         CAST.handlePacket(in(o), bot.getClient());
         boolean up = bot.hasBuffFromSourceid(sk.getId());
+        stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
         log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
         if (!up) {
             buffRetryAt.put(sk.getId(), now + 30_000);
@@ -1235,6 +1331,13 @@ public final class Bot {
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
         HURT.handlePacket(in(p), bot.getClient());
+        lastHitBy = by.getId();
+        if (!miss) {
+            stats.taken += damage;
+            if (damage * 10L >= bot.getCurrentMaxHp() * 3L) {
+                BotEvents.emit(bot, BotEvents.Kind.BIG_HIT, by.getId(), damage, (int) (damage * 100L / bot.getCurrentMaxHp()), 0);
+            }
+        }
         if (miss) {
             return;
         }
@@ -1329,6 +1432,8 @@ public final class Bot {
         BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - bot.getHp(), maxMp - bot.getMp());
         if (c != null) {
             useItem(c.slot(), inv.getItem(c.slot()).getItemId());
+            stats.hpPots += c.hp() > 0 ? 1 : 0;
+            stats.mpPots += c.mp() > 0 ? 1 : 0;
             shopper.drank(c.hp(), c.mp());
             drinkAt = now + BotPotion.cooldownMs(rng());
         }
@@ -1510,6 +1615,10 @@ public final class Bot {
         int k = route.toward(nav, body, from, dest, pos.x);
         if (k < 0) {
             note("route", "no route from platform " + from + " to " + dest);
+            if (navFail != from * 100_000L + dest) {
+                navFail = from * 100_000L + dest;
+                BotEvents.emit(bot, BotEvents.Kind.NAV_FAIL, from, dest, 0, 0);
+            }
             return false;
         }
         keys |= k;

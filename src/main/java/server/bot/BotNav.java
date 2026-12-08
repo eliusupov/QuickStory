@@ -36,7 +36,7 @@ final class BotNav {
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
-    enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL }
+    enum Kind { DROP, JUMP, ROPE, LADDER } // no intra-map portals: a walker never warps
 
     /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. A rope is only grabbed from grabY up: a stub rope below it would catch him first. */
     record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY) {
@@ -142,14 +142,6 @@ final class BotNav {
             int x = Math.max(Math.min(at.getX1(), at.getX2()), Math.min(cx, Math.max(at.getX1(), at.getX2())));
             plats.put(id, new Plat(id, s[0], s[1], x, footingY(at, x)));
         });
-        for (Portal p : map.getPortals()) { // intra-map portals: the client puts the player at the target portal
-            Portal t = p.getScriptName() == null && p.getTargetMapId() == map.getId() ? map.getPortal(p.getTarget()) : null;
-            Foothold at = t == null ? null : tree.findBelow(new Point(t.getPosition().x, t.getPosition().y - 30));
-            int a = platformAt(p.getPosition());
-            if (at != null && a >= 0 && platformOf.containsKey(at.getId()) && platformOf.get(at.getId()) != a) {
-                add(new Edge(a, platformOf.get(at.getId()), Kind.PORTAL, p.getPosition().x, t.getPosition().x, footingY(at, t.getPosition().x)));
-            }
-        }
         Data ropes = img.getChildByPath("ladderRope");
         if (ropes != null) {
             for (Data r : ropes) {
@@ -157,7 +149,7 @@ final class BotNav {
                         DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
             }
         }
-        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || e.kind() != Kind.PORTAL && !carries(e)));
+        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || !carries(e)));
     }
 
     /** The floor of platform `p` at x whose height is nearest `y`, or null. */
@@ -445,8 +437,11 @@ final class BotNav {
         return phys.onGround() ? platformOf.getOrDefault(phys.foothold(), platformAt(p)) : platformAt(p);
     }
 
+    private final Map<Integer, Map<Integer, Edge>> reachCache = new java.util.concurrent.ConcurrentHashMap<>(); // the graph never changes after construction
+
+    /** Read-only: shared by every caller. */
     Map<Integer, Edge> bfs(int from) {
-        return bfs(graph, from);
+        return reachCache.computeIfAbsent(from, f -> bfs(graph, f));
     }
 
     /** Edge used to first reach each platform (from itself is absent). */

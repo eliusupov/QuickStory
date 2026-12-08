@@ -31,9 +31,9 @@ import java.util.Random;
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
-    static final int RESIDENTS = 100; // owner decision: how many bots live in the world
-    static final int ONLINE_MAX = 100; // how many of them are online at once (one bot step ~60 us: one tick thread carries ~300)
-    static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot100; account names are never shown to players
+    static final int RESIDENTS = 1000; // owner decision: how many bots live in the world
+    static final int ONLINE_MAX = 1000; // all of them are online at all times
+    static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot1000; account names are never shown to players
     static Path notes = Path.of("bots"); // where each resident's notes file (with his plan) goes
     static final int WORLD = 0;
     static final int CHANNEL = 1;
@@ -85,20 +85,21 @@ public final class BotCreate {
                     }
                     String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL); // like any character in the game
                     if (err != null) {
-                        log.warn("[bot] resident {} not started: {}", r[0], err);
+                        log.warn("[bot {}] not started: {}", Character.getNameById(r[0]), err);
                         continue;
                     }
                     Plan plan = plan(r[3]);
                     Character chr = Bot.character(r[0]);
                     synchronized (Bot.class) { // no tick while he is set up
                         BotSeed.seed(chr, plan.level(), plan.path());
+                        BotSeed.place(chr, plan.path()[0]);
                         chr.saveCharToDB();
                     }
                     Bot.despawn(r[0]);
                 }
                 BotWorld.start();
             } catch (Throwable e) {
-                log.error("[bot] residents failed", e);
+                log.error("bots: residents failed", e);
             }
         }, "bot-residents");
         t.setDaemon(true);
@@ -148,7 +149,7 @@ public final class BotCreate {
             }
             Files.writeString(notes.resolve(name + ".md"), b.append('\n').toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            log.warn("[bot] plan of {} not written: {}", name, e.toString());
+            log.warn("[bot {}] plan not written: {}", name, e.toString());
         }
     }
 

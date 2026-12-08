@@ -106,4 +106,13 @@ class BotSoloTest {
             Files.deleteIfExists(notes);
         }
     }
+
+    @Test
+    void residentsWithNobodyAroundScatterOverTheBestMaps() {
+        java.util.Set<Integer> picked = new java.util.HashSet<>();
+        for (int i = 0; i < 60; i++) {
+            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Set.of(), Set.of()));
+        }
+        assertTrue(picked.size() >= 3, "picked " + picked);
+    }
 }
