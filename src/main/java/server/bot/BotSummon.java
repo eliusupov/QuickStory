@@ -88,9 +88,15 @@ final class BotSummon {
                 atk == null ? 0 : DataTool.getIntConvert("info/attackAfter", atk, 0), anim, atk == null ? 0 : DataTool.getIntConvert("info/mobCount", atk, 0));
     }
 
-    private static Data level(int id, int lv) {
-        Data sk = skill(id);
-        return sk == null ? null : sk.getChildByPath("level/" + lv);
+    private static final Map<Long, int[]> LEVEL = new ConcurrentHashMap<>();
+
+    /** Skill.wz level node, read once: itemCon, itemConNo, mastery (0 when absent). */
+    private static int[] level(int id, int lv) {
+        return LEVEL.computeIfAbsent((long) id << 32 | lv & 0xFFFFFFFFL, k -> {
+            Data sk = skill(id);
+            Data lvl = sk == null ? null : sk.getChildByPath("level/" + lv);
+            return lvl == null ? new int[3] : new int[]{DataTool.getIntConvert("itemCon", lvl, 0), DataTool.getIntConvert("itemConNo", lvl, 0), DataTool.getIntConvert("mastery", lvl, 0)};
+        });
     }
 
     /** One summon step of a bot: upkeep casts (true: the tick is spent on a cast) and the attacks of the summons he has out. */
@@ -150,9 +156,9 @@ final class BotSummon {
     }
 
     private static boolean hasReagent(Character bot, int id, int lv) {
-        Data lvl = level(id, lv);
-        int item = lvl == null ? 0 : DataTool.getIntConvert("itemCon", lvl, 0);
-        int count = lvl == null ? 0 : DataTool.getIntConvert("itemConNo", lvl, 0);
+        int[] lvl = level(id, lv);
+        int item = lvl[0];
+        int count = lvl[1];
         return count == 0 || bot.getInventory(ItemConstants.getInventoryType(item)).countById(item) >= count;
     }
 
@@ -219,7 +225,7 @@ final class BotSummon {
         boolean left = mobs.get(0).getPosition().x < at.x;
         StatEffect fx = effect(s);
         boolean magic = MAGIC.contains(s.getSkill());
-        Data lvl = level(s.getSkill(), s.getSkillLevel());
+        int mastery = level(s.getSkill(), s.getSkillLevel())[2];
         Item w = b.weapon();
         List<Target> targets = new ArrayList<>();
         for (Monster mob : mobs) {
@@ -228,7 +234,7 @@ final class BotSummon {
             int state = eff == ElementalEffectiveness.IMMUNE ? 1 : eff == ElementalEffectiveness.STRONG ? 2 : eff == ElementalEffectiveness.WEAK ? 3 : 0;
             int eva = BotFight.mob(mob.getId())[0];
             int dmg = magic
-                    ? magic(bot.getLevel(), bot.getTotalInt(), bot.getTotalLuk(), bot.getTotalMagic(), lvl == null ? 0 : DataTool.getIntConvert("mastery", lvl, 0), fx.getMatk(), mob.getLevel(), eva, state, r)
+                    ? magic(bot.getLevel(), bot.getTotalInt(), bot.getTotalLuk(), bot.getTotalMagic(), mastery, fx.getMatk(), mob.getLevel(), eva, state, r)
                     : physical(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalLuk(), BotFight.accuracy(bot, BotFight.masterySkill(bot, w == null ? 0 : w.getItemId())[1]), fx.getWatk(), mob.getLevel(), eva, state, r);
             int n = mob.getStats().hitAnimations();
             targets.add(new Target(mob.getObjectId(), mob.getId(), mob.getPosition(), in.attackAfter(), dmg, n <= 0 ? 0xFF : 6 + Bot.rng().nextInt(n),
