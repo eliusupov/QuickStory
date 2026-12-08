@@ -62,8 +62,13 @@ final class BotProbe {
     BotProbe(BotSim s) {
         this.s = s;
         startAt = new Point(s.bot.getPosition());
-        hpPots0 = potions(s.bot, 2000002);
-        mpPots0 = potions(s.bot, 2000003);
+        hpPots0 = hpPotions(s.bot);
+        mpPots0 = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.MP);
+    }
+
+    /** HP potions of any kind in the bag. */
+    static int hpPotions(Character c) {
+        return BotShop.count(BotShop.uses(c), BotShop.Kind.HP);
     }
 
     static int potions(Character c, int id) {
