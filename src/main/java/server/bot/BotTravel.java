@@ -2,6 +2,7 @@ package server.bot;
 
 import client.Character;
 import client.Client;
+import client.Skill;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -16,6 +17,7 @@ import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
 import scripting.npc.NPCScriptManager;
+import server.StatEffect;
 import server.life.NPC;
 import server.maps.FieldLimit;
 import server.maps.MapleMap;
@@ -61,8 +63,19 @@ final class BotTravel {
     record Mob(int level, int hp, int exp, int pad, int mad, int pdd, int eva) {
     }
 
-    /** The numbers of him a training-map choice needs: how he swings, how much he takes (worn defence, his stats for the damage formula) and his max HP. */
-    record Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body) {
+    /**
+     * The numbers of him a training-map choice needs: how he swings, how much he takes (worn defence, his stats for the damage formula) and his max HP.
+     * `pct` is his best attack skill's damage percent over all its lines (100 = the basic attack); a caster has `caster` and his best bolt `spell` instead.
+     */
+    record Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body, int pct, BotFight.Caster caster, BotFight.MagicSkill spell) {
+        Fighter(BotFight.Attacker att, int maxHp, int wdef, int mdef, int standardPdd, BotHit.Body body) {
+            this(att, maxHp, wdef, mdef, standardPdd, body, 100, null, null);
+        }
+
+        Fighter withMaxHp(int hp) {
+            return new Fighter(att, hp, wdef, mdef, standardPdd, body, pct, caster, spell);
+        }
+
         static Fighter of(Character c) {
             int wdef = 0;
             int mdef = 0;
@@ -73,9 +86,29 @@ final class BotTravel {
                 }
             }
             Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
-            BotFight.Attacker a = BotFight.attacker(c, w == null ? 0 : w.getItemId(), 0, 0, 0);
+            int wid = w == null ? 0 : w.getItemId();
+            BotFight.Attacker a = BotFight.attacker(c, wid, 0, 0, 0); // getTotalWatk already counts the ammo he carries
+            boolean magic = BotAttack.family(c.getJob().getId(), wid) == BotMagic.INSTANCE;
+            int wt = BotFight.weaponType(wid);
+            int pct = 100;
+            BotFight.MagicSkill spell = null;
+            for (Skill sk : magic ? List.<Skill>of() : c.getSkills().keySet()) {
+                int id = sk.getId();
+                StatEffect e = c.getSkillLevel(sk) > 0 && !BotRanged.SKIP.contains(id) && (BotFight.melee(id) || BotRanged.ranged(id, wt)) ? sk.getEffect(c.getSkillLevel(sk)) : null;
+                if (e != null && e.getDamage() > 0 && e.getStatups().isEmpty() && e.getHp() == 0) {
+                    pct = Math.max(pct, e.getDamage() * BotRanged.lines(e));
+                }
+            }
+            for (Skill sk : magic ? c.getSkills().keySet() : List.<Skill>of()) {
+                StatEffect e = c.getSkillLevel(sk) > 0 && BotMagic.attackShape(sk.getId()) ? sk.getEffect(c.getSkillLevel(sk)) : null;
+                if (e != null && e.getMatk() > 0 && e.getStatups().isEmpty() && (spell == null || e.getMatk() * BotRanged.lines(e) > spell.damage())) {
+                    BotFight.MagicSkill d = BotMagic.data(c, sk);
+                    spell = new BotFight.MagicSkill(d.id(), d.damage() * BotRanged.lines(e), d.mastery(), 0, 0, d.element(), 0);
+                }
+            }
             return new Fighter(a, c.getCurrentMaxHp(), wdef, mdef, BotHit.standardPdd(c.getJob().getId(), c.getLevel()),
-                    new BotHit.Body(c.getLevel(), c.getJob().getId(), c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk()));
+                    new BotHit.Body(c.getLevel(), c.getJob().getId(), c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk()),
+                    pct, spell == null ? null : BotMagic.caster(c, wid), spell);
         }
     }
 
@@ -92,6 +125,7 @@ final class BotTravel {
     static final int KILL_HITS = 6; // a mob suits him when he kills it in at most this many swings
     static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
     private static final int REACH_X = 40, REACH_Y = 100, MAX_TRIES = 5;
+    private static final int MAINLAND = 100_000_000; // Maple Island (continent 0) has a one-way boat out: no @goto into it from the mainland
     private static final int EVENT_MAPS = 900000000; // instance / event maps: never walked into
     private static final Pattern WARP = Pattern.compile("functionenter\\(pi\\)\\{(?:pi\\.playPortalSound\\(\\);)?pi\\.warp\\((\\d+)(?:,[^)]*)?\\);returntrue;\\}");
     private static final List<Integer> GOTO_TOWNS = GameConstants.GOTO_TOWNS.values().stream().distinct().sorted().toList();
@@ -324,7 +358,7 @@ final class BotTravel {
         Node n = node(map);
         List<Link> out = new ArrayList<>(n.links());
         if (warp && n.gotoOk()) {
-            GOTO_TOWNS.stream().filter(t -> t != map).forEach(t -> out.add(new Link(t, Kind.GOTO, null)));
+            GOTO_TOWNS.stream().filter(t -> t != map && (t >= MAINLAND || map < MAINLAND)).forEach(t -> out.add(new Link(t, Kind.GOTO, null)));
         }
         if (boat && n.npcs().contains(SHANKS.npc())) {
             out.add(new Link(SHANKS.dest(), Kind.BOAT, null));
@@ -379,7 +413,14 @@ final class BotTravel {
     static int swings(Fighter f, Mob m) {
         BotFight.Attacker a = f.att();
         int gap = m.level() - a.level();
-        double dmg = BotFight.hitChance(a.acc(), m.eva(), gap) * BotFight.damage(a, a.mult(), gap, m.pdd(), 100, BotFight.ROLL / 2, BotFight.ROLL / 2);
+        double dmg;
+        if (f.caster() != null) { // the mob's magic defence is taken as its PDD
+            BotFight.Caster c = f.caster();
+            int hit = BotFight.magicLine(c, f.spell(), new BotFight.MagicMob(m.level(), m.pdd(), m.eva(), new int[8]), 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL / 2, BotFight.ROLL / 2, BotFight.ROLL - 1});
+            dmg = BotFight.magicHitChance(c.intl(), c.luk(), Math.max(0, gap), m.eva()) * hit;
+        } else {
+            dmg = BotFight.hitChance(a.acc(), m.eva(), gap) * BotFight.damage(a, a.mult(), gap, m.pdd(), f.pct(), BotFight.ROLL / 2, BotFight.ROLL / 2);
+        }
         return dmg > 0 ? (int) Math.min(Integer.MAX_VALUE, Math.ceil(m.hp() / dmg)) : Integer.MAX_VALUE;
     }
 

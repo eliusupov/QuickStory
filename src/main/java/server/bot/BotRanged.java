@@ -83,7 +83,7 @@ final class BotRanged implements BotAttack {
     }
 
     /** Skill.wz says this is a projectile skill: damage by ball or bullets, not held, not a bow swing (afterimage). `weapon` node = the weapon type it needs. */
-    private static boolean ranged(int skillId, int weaponType) {
+    static boolean ranged(int skillId, int weaponType) {
         boolean shape = KIND.computeIfAbsent(skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
