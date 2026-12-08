@@ -27,7 +27,11 @@ class BotTimingTest {
         assertEquals(2, BotTiming.code("stand1"));
         assertEquals(5, BotTiming.code("swingO1"));
         assertEquals(16, BotTiming.code("stabO1"));
-        assertEquals(25, BotTiming.code("proneStab"));
+        assertEquals(32, BotTiming.code("proneStab"));
+        assertEquals(22, BotTiming.code("shoot1")); // recorded bow Arrow Blow
+        assertEquals(11, BotTiming.code("swingT3")); // recorded melee
+        assertEquals(86, BotTiming.code("doublefire")); // recorded gun 5001003
+        assertEquals(86, BotTiming.move(5001003, 1492002, 30, 5, false, 0).code());
         assertEquals(-1, BotTiming.code("noSuchAction"));
     }
 
