@@ -6,6 +6,7 @@ import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import config.YamlConfig;
+import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import net.server.channel.handlers.ScrollHandler;
 import provider.wz.WZFiles;
@@ -333,6 +334,9 @@ final class BotValue {
     static Fate fate(Character c, Item item) {
         int id = item.getItemId();
         int cls = id / 10000;
+        if (id == ItemId.RELAXER) {
+            return Fate.KEEP;
+        }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);
         if (scroll && fitsWorn(c, id)) {
             return Fate.USE;

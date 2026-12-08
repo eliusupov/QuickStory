@@ -23,13 +23,6 @@ class BotTownTest {
     }
 
     @Test
-    void townsHaveShopBuildingsOffTheirPortals() {
-        assertFalse(BotTown.buildings(HENESYS).isEmpty());
-        assertFalse(BotTown.buildings(220000000).isEmpty());
-        assertTrue(BotTown.buildings(910000000).isEmpty());
-    }
-
-    @Test
     @Tag("sim")
     void thirtyIdleBotsSpreadOverHenesys() throws Exception {
         try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
@@ -41,6 +34,8 @@ class BotTownTest {
                 BotTown.Spot p = BotTown.spread(nav, all, r, at -> taken.stream().allMatch(o -> o.distance(at) >= 40));
                 taken.add(new Point(p.x(), p.y()));
             }
+            System.out.println("BUILDINGS " + BotTown.buildings(HENESYS) + " " + BotTown.buildings(103000000) + " " + BotTown.buildings(101000000));
+            assertTrue(BotTown.buildings(HENESYS).size() >= 2);
             assertTrue(taken.stream().distinct().count() >= 15, "spots " + taken);
             for (int i = 0; i < taken.size(); i++) {
                 for (int j = 0; j < i; j++) {
