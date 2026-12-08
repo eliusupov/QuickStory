@@ -100,6 +100,8 @@ public final class Bot {
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
+    private static final int STUCK_LEAVE = 5; // this many dropped targets within STUCK_LEAVE_MS: he cannot work this map
+    private static final long STUCK_LEAVE_MS = 60_000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int REPLAY_QUIET_MS = 300; // after a replayed leader move the body stays out of the way
     private static final int SHY_IDLE_MS = 5000; // behaviour: arriving among strangers he waits this long, then moves on
@@ -187,6 +189,8 @@ public final class Bot {
     private int engaged;
     private long followUntil;
     private long progressAt;
+    private long stuckFrom;
+    private int stuckDrops;
     private long stuckSince, idleSince, idleLast, outAt;
     private int progressId;
     private int bestDist;
@@ -746,6 +750,9 @@ public final class Bot {
         }
         keys = 0;
         think(map, pos, now);
+        if (bot.getMap() != map) { // think warped him: the old body would overwrite his new position with the old map's
+            return;
+        }
         if (keys != 0) {
             BotChair.stand(bot);
         }
@@ -962,7 +969,7 @@ public final class Bot {
         if (windowAt > 0 && farmSpot == null && leader() == null && !stay && drunk - windowPots >= LOSE_POTS
                 && (stats.killsEver - windowKills < LOSE_KILLS || winTaken > LOSE_RATIO * winDealt)) {
             retreat = true;
-            solo.leave(now);
+            solo.lost(now);
         }
         winDealt = winTaken = 0;
         windowAt = now;
@@ -1567,6 +1574,14 @@ public final class Bot {
             BotEvents.emit(bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - progressAt), plat);
             ignored.put(id, now + 30_000);
             progressAt = now;
+            if (now - stuckFrom > STUCK_LEAVE_MS) {
+                stuckFrom = now;
+                stuckDrops = 0;
+            }
+            if (++stuckDrops >= STUCK_LEAVE && leader() == null && farmSpot == null && !stay) {
+                stuckDrops = 0;
+                solo.lost(now);
+            }
         }
     }
 

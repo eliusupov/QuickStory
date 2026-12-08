@@ -136,4 +136,16 @@ class BotSoloTest {
             assertTrue(BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), Map.of(a, BotZones.capOf(a)), i * 31L, a) != a, "stayed on a map over its cap");
         }
     }
+
+    @Test
+    void aMapThatBeatHimIsSkippedForHalfAnHourAndANormalLeaveDoesNotShortenIt() throws Exception {
+        Bot b = new Bot();
+        java.lang.reflect.Field f = BotSolo.class.getDeclaredField("choice");
+        f.setAccessible(true);
+        f.setInt(b.solo, 103000101);
+        b.solo.lost(1000);
+        assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
+        b.solo.leave(2000);
+        assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
+    }
 }

@@ -26,6 +26,7 @@ final class BotSolo {
     static final long REST_MS = 60_000;
     static final long RETRY_MS = 30_000; // wait before choosing again when no map suits him
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
+    static final long LOST_MS = 1_800_000; // a map that beat him (potions burning, no kills, stuck over and over) is skipped this long
     static final long JOB_CHECK_MS = 10_000;
     static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
     static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
@@ -212,8 +213,17 @@ final class BotSolo {
 
     /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */
     void leave(long now) {
+        leave(now, AVOID_MS);
+    }
+
+    /** As `leave` for a map he cannot work: he does not come back to it soon. */
+    void lost(long now) {
+        leave(now, LOST_MS);
+    }
+
+    private void leave(long now, long ms) {
         if (!off && choice >= 0 && orderDest < 0) {
-            b.avoid.put(choice, now + AVOID_MS);
+            b.avoid.put(choice, Math.max(b.avoid.getOrDefault(choice, 0L), now + ms));
         }
     }
 
