@@ -88,6 +88,7 @@ public final class Bot {
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
     static final int CLOSE_PX = 80;
+    static final int LOOT_HOP_PX = 300;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
@@ -987,7 +988,7 @@ public final class Bot {
             }
         }
         Monster mob = recent ? target(map, pos) : null;
-        MapItem loot = recent && fighting ? nearestLoot(map, pos) : null;
+        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null) : null;
         if (recent && farmSpot == null && mob == null && loot == null && circuit.active()) { // circuit: nothing to fight here yet
             Point trip = circuit.travel();
             BotAttack.Swing onTheWay = trip == null || circuit.leaving() ? null : swing(map, pos, null);
@@ -1321,7 +1322,7 @@ public final class Bot {
             note("target", "loot " + id);
             lootId = id;
             goal = loot.getPosition();
-            boolean walking = walk(map, pos, goal, 10);
+            boolean walking = go(map, pos, goal, 10);
             if (!walking || inPickupRange(pos, goal, loot)) {
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
@@ -1793,16 +1794,22 @@ public final class Bot {
         return dest >= 0 && dest != here && nav.bfs(here).containsKey(dest);
     }
 
-    private MapItem nearestLoot(MapleMap map, Point pos) {
+    private MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
         MapItem best = null;
+        int bestCost = Integer.MAX_VALUE;
+        int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId())) // never another player's drop, owned or not
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
-                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))
-                    && (best == null || Math.abs(it.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))
-                    && BotNav.of(map).platformAt(pos) == BotNav.of(map).platformAt(it.getPosition())) {
-                best = it;
+                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
+                boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
+                int cost = same ? dx : dx + dy + 150; // a drop on the next ledge is worth a hop, not a trek
+                if ((same || hop && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge only once nothing is left to fight
+                    best = it;
+                    bestCost = cost;
+                }
             }
         }
         return best;
