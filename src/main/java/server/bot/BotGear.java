@@ -147,7 +147,7 @@ final class BotGear {
         return type < 100 || type > 108 || g > 1 || g == gender;
     }
 
-    private static boolean weaponFits(int job, int type) {
+    static boolean weaponFits(int job, int type) {
         int g = job / 100 % 10;
         if (type < 130 || type > 149 || g == 0) {
             return true;
@@ -202,7 +202,7 @@ final class BotGear {
         for (Mob m : me.mobs()) {
             int gap = m.level() - me.level();
             if (a == null) {
-                var c = new BotFight.Caster(me.level(), t.intl(), t.luk(), t.matk(), 0, 100, 0, null);
+                var c = new BotFight.Caster(me.level(), t.intl(), t.luk(), t.matk(), 0, 100, 0, BotMagic.rma(me.weaponId()));
                 var sk = new BotFight.MagicSkill(0, 100, me.step(), 0, 0, 0, 0);
                 var mm = new BotFight.MagicMob(m.level(), m.mdd(), m.avoid(), new int[8]);
                 double lo = BotFight.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, 0});

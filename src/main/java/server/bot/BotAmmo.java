@@ -142,6 +142,9 @@ final class BotAmmo {
     record Step(Act act, short slot, int index, int itemId, int qty, long cost) {
     }
 
+    /** A thief or gunslinger carries this many full stacks of stars / bullets. */
+    static final int STAR_SETS = 4;
+
     /** How much to hold after a run: whole stacks, enough that `restockAt` is not already hit. */
     static int carry(int restockAt, int slotMax) {
         return (restockAt / Math.max(1, slotMax) + 1) * Math.max(1, slotMax);
@@ -175,11 +178,12 @@ final class BotAmmo {
                 best = r;
             }
         }
-        if (best == null || !own.isEmpty() && have >= carry(restockAt, info.apply(best.itemId()).slotMax())) {
+        Info bi = best == null ? null : info.apply(best.itemId());
+        int target = best == null ? 0 : ItemConstants.isRechargeable(best.itemId()) ? Math.max(carry(restockAt, bi.slotMax()), STAR_SETS * bi.slotMax()) : carry(restockAt, bi.slotMax());
+        if (best == null || !own.isEmpty() && have >= target) {
             return out;
         }
-        Info bi = info.apply(best.itemId());
-        int want = carry(restockAt, bi.slotMax()) - have;
+        int want = target - have;
         if (ItemConstants.isRechargeable(best.itemId())) {
             for (int stacks = (want + bi.slotMax() - 1) / bi.slotMax(); stacks > 0 && best.price() <= left; stacks--) {
                 out.add(new Step(Act.BUY, (short) -1, best.index(), best.itemId(), bi.slotMax(), best.price()));
@@ -205,14 +209,14 @@ final class BotAmmo {
     }
 
     /** Runs the plan against an open shop through the shop's own recharge / buy. */
-    static void run(Character bot, Shop shop, int restockAt) {
+    static void run(Character bot, Shop shop, int restockAt, long mesos) {
         List<Row> rows = new ArrayList<>();
         List<ShopItem> items = shop.getItems();
         for (int i = 0; i < items.size(); i++) {
             rows.add(new Row(i, items.get(i).getItemId(), items.get(i).getPrice()));
         }
         Client c = bot.getClient();
-        for (Step s : plan(bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), bot.getLevel(), bot.getMeso(), restockAt, bag(bot), rows, info(c))) {
+        for (Step s : plan(bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), bot.getLevel(), mesos, restockAt, bag(bot), rows, info(c))) {
             if (s.act() == Act.RECHARGE) {
                 shop.recharge(c, s.slot());
             } else {

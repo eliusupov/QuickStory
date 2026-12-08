@@ -74,4 +74,41 @@ class BotShopVisitSimTest {
             assertEquals(worn.getWatk() + 20, ((Equip) s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11)).getWatk(), "upgrade worn");
         }
     }
+
+    @Test
+    void aFreshMagicianBuysAndWearsAWandInsteadOfTheBeginnersSword() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.MAGICIAN, 8)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            int wand = 1372005;
+            Mockito.when(shop.getItems()).thenReturn(java.util.List.of(new server.ShopItem((short) 1000, wand, 2000, 0)));
+            Mockito.doAnswer(i -> {
+                s.bot.getInventory(InventoryType.EQUIP).addItem(ii.getEquipById(wand));
+                s.bot.gainMeso(-2000, false);
+                return null;
+            }).when(shop).buy(Mockito.any(Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
+            int[] n = s.natives.get(0);
+            s.mob(n[0], n[1], n[2]);
+            s.bot.getInventory(InventoryType.EQUIPPED).removeSlot((short) -11);
+            for (short slot = 1; slot <= 96; slot++) {
+                s.bot.getInventory(InventoryType.EQUIP).removeSlot(slot);
+            }
+            Equip sword = (Equip) ii.getEquipById(1302000);
+            sword.setPosition((short) -11);
+            s.bot.getInventory(InventoryType.EQUIPPED).addItemFromDB(sword);
+            s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
+
+            BotShop shopper = s.self.shopper;
+            for (int i = 0; i < 600 && (i == 0 || shopper.running()); i++) {
+                BotClock.advance(100);
+                shopper.tick(s.bot, s.owner, BotClock.now());
+                shopper.arrived(BotClock.now());
+            }
+
+            assertFalse(shopper.running());
+            assertEquals(wand, s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), "wand worn");
+            assertEquals(48_000, s.bot.getMeso());
+        }
+    }
 }

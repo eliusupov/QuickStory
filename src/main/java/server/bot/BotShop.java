@@ -41,6 +41,7 @@ import java.util.Set;
 final class BotShop {
     static final int LOW = 20;
     private static final int COOLDOWN_MS = 300_000;
+    private static final int WEAPON_CHECK_MS = 60_000;
     private static final int WALK_MS = 60_000;
     private static final int SHOP_MIN_MS = 3000;
     private static final int SHOP_MAX_MS = 5000;
@@ -62,6 +63,7 @@ final class BotShop {
     private int[] fought = {};
     private long cooldownUntil;
     private long brokeUntil;
+    private long weaponCheckAt;
     private Point spot;
     private volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
     private Shop shop;
@@ -110,15 +112,22 @@ final class BotShop {
         if (phase == 0) {
             boolean ask = asked;
             asked = false;
-            if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
-                return null;
+            Shop gear = null;
+            if (!ask && now >= cooldownUntil && now >= weaponCheckAt) {
+                weaponCheckAt = now + WEAPON_CHECK_MS;
+                gear = weaponShop(bot);
             }
-            if (!affordable(bot)) { // nothing to buy yet: keep farming for mesos, look again in a second
-                brokeUntil = now + 1000;
-                return null;
+            if (gear == null) {
+                if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
+                    return null;
+                }
+                if (!affordable(bot) && !(lowAmmo(bot) && bot.getMeso() > 0)) { // nothing to buy yet: keep farming for mesos, look again in a second
+                    brokeUntil = now + 1000;
+                    return null;
+                }
             }
-            cooldownUntil = now + COOLDOWN_MS;
-            if (!start(bot, leader, now, lowAmmo(bot) ? ammoShop(bot) : potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
+            cooldownUntil = gear != null ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
+            if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask && gear == null)) {
                 brokeUntil = now + 1000;
                 return null;
             }
@@ -262,6 +271,33 @@ final class BotShop {
         return null;
     }
 
+    /** The equips a shop sells that his gear share of the mesos pays (BUDGET is the potions'): item id -> price. */
+    private static Map<Integer, Long> equips(Character bot, Shop shop) {
+        Map<Integer, Long> out = new HashMap<>();
+        shop.getItems().stream().filter(i -> i.getPrice() > 0 && i.getPrice() <= bot.getMeso() * (1 - BUDGET) && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
+                .forEach(i -> out.put(i.getItemId(), (long) i.getPrice()));
+        return out;
+    }
+
+    /** The first shop of his town (and its buildings) with a weapon BotGear would buy and wear: the Beginner's sword after a Magician advance, or any upgrade. */
+    private Shop weaponShop(Character bot) {
+        MapleMap town;
+        try {
+            town = bot.getMap().getReturnMap();
+        } catch (RuntimeException e) {
+            return null; // no channel (headless sim): no shop data
+        }
+        List<BotGear.Mob> mobs = mobs(bot);
+        for (NPC npc : npcs(town)) {
+            Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
+            Map<Integer, Long> equips = s == null ? Map.of() : equips(bot, s);
+            if (!equips.isEmpty() && BotGear.best(bot, mobs, equips).containsKey(-11)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
     private static Shop potionShop(MapleMap town) {
         for (NPC npc : npcs(town)) {
             Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
@@ -372,15 +408,20 @@ final class BotShop {
         return best;
     }
 
-    /** Share of the mesos for HP, 0..1: by potions drunk since the last run; even when he drank none. A kind the shop lacks gets nothing. */
-    static double hpShare(int hpDrunk, int mpDrunk, boolean hasHp, boolean hasMp) {
+    /** Share of the mesos for HP when he drank none yet: mages live on MP, warriors on HP. */
+    static double hpShare(int job) {
+        return job % 1000 / 100 == 2 ? 0.3 : job % 1000 / 100 == 1 ? 0.7 : 0.5;
+    }
+
+    /** Share of the mesos for HP, 0..1: by potions drunk since the last run, else `byClass`. A kind the shop lacks gets nothing. */
+    static double hpShare(int hpDrunk, int mpDrunk, boolean hasHp, boolean hasMp, double byClass) {
         if (!hasMp) {
             return 1;
         }
         if (!hasHp) {
             return 0;
         }
-        return hpDrunk + mpDrunk == 0 ? 0.5 : hpDrunk / (double) (hpDrunk + mpDrunk);
+        return hpDrunk + mpDrunk == 0 ? byClass : hpDrunk / (double) (hpDrunk + mpDrunk);
     }
 
     // behaviour, not game data (owner): spend part of the meso and keep the rest; even a rich player holds 1k-3k of a potion
@@ -474,7 +515,7 @@ final class BotShop {
 
     static boolean lowAmmo(Character bot) {
         int wid = weaponId(bot);
-        return BotAttack.family(wid) == BotRanged.INSTANCE
+        return BotAttack.family(bot.getJob().getId(), wid) == BotRanged.INSTANCE
                 && BotAmmo.low(BotAmmo.count(wid, bot.getLevel(), BotAmmo.bag(bot)), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
     }
 
@@ -491,13 +532,13 @@ final class BotShop {
                 BotEvents.emit(bot, BotEvents.Kind.SELL, it.getItemId(), s.qty(), (int) (bot.getMeso() - before), 0);
             }
         }
-        if (BotAttack.family(weaponId(bot)) == BotRanged.INSTANCE) { // ponytail: only the potion shop's ammo rows; a dedicated ammo-shop trip when that town has none
-            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
+        if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) { // ponytail: only the potion shop's ammo rows; a dedicated ammo-shop trip when that town has none
+            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
         }
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
-        int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null)), capacity(bot, hp.itemId())));
+        int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), capacity(bot, hp.itemId())));
         int mpQty = mp == null ? 0 : Math.min(room(bot, mp.itemId()), quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId())));
         List<BotSupply.Want> potions = new ArrayList<>();
         if (hp != null) {
@@ -509,9 +550,7 @@ final class BotShop {
         hpDrunk = 0;
         mpDrunk = 0;
         List<BotSupply.Want> gear = new ArrayList<>();
-        Map<Integer, Long> equips = new HashMap<>();
-        shop.getItems().stream().filter(i -> i.getPrice() > 0 && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
-                .forEach(i -> equips.put(i.getItemId(), (long) i.getPrice()));
+        Map<Integer, Long> equips = equips(bot, shop);
         if (!equips.isEmpty()) {
             BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
                     .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));

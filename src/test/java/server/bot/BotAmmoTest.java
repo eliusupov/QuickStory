@@ -90,10 +90,12 @@ class BotAmmoTest {
     void shopRunRechargesStarsAndSkipsWhatTheLevelForbids() {
         List<BotAmmo.Row> rows = List.of(new BotAmmo.Row(0, STAR, 500), new BotAmmo.Row(1, HWABI, 900));
         List<BotAmmo.Step> plan = BotAmmo.plan(CLAW, 31, 5000, 600, List.of(new BotAmmo.Stack((short) 3, STAR, 100)), rows, INFO);
-        assertEquals(1, plan.size());
+        assertEquals(4, plan.size());
         assertEquals(BotAmmo.Act.RECHARGE, plan.get(0).act());
         assertEquals(3, plan.get(0).slot());
         assertEquals(700, plan.get(0).cost());
+        assertEquals(BotAmmo.Act.BUY, plan.get(1).act());
+        assertEquals(3, BotAmmo.plan(CLAW, 31, 5000, 600, List.of(new BotAmmo.Stack((short) 3, STAR, 800)), rows, INFO).size(), "full stack: three more sets of four");
         List<BotAmmo.Step> fresh = BotAmmo.plan(CLAW, 31, 5000, 600, List.of(), rows, INFO);
         assertEquals(STAR, fresh.get(0).itemId(), "Hwabi needs level 70");
         assertEquals(BotAmmo.Act.BUY, fresh.get(0).act());

@@ -702,7 +702,7 @@ public final class Bot {
     }
 
     private BotAttack.Swing swing(MapleMap map, Point pos, Boolean left) {
-        return BotAttack.family(weaponId()).pick(this, map, pos, left);
+        return BotAttack.family(bot.getJob().getId(), weaponId()).pick(this, map, pos, left);
     }
 
     void attack(BotAttack.Swing sw) {
@@ -715,7 +715,7 @@ public final class Bot {
                 BotEvents.emit(bot, BotEvents.Kind.KS, m.getId(), 0, 0, 0);
             }
         }
-        BotAttack.family(weaponId()).send(this, sw);
+        BotAttack.family(bot.getJob().getId(), weaponId()).send(this, sw);
         for (Monster m : sw.mobs()) {
             hp -= m.getHp();
             if (!m.isAlive()) {
@@ -1294,7 +1294,7 @@ public final class Bot {
         int id;
         Point goal;
         if (sw != null) {
-            castMp = sw.fx() == null ? 0 : BotAttack.family(weaponId()) == BotMagic.INSTANCE ? BotMagic.mpCost(bot, sw.fx()) : sw.fx().getMpCon();
+            castMp = sw.fx() == null ? 0 : BotAttack.family(bot.getJob().getId(), weaponId()) == BotMagic.INSTANCE ? BotMagic.mpCost(bot, sw.fx()) : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
@@ -1376,7 +1376,7 @@ public final class Bot {
 
     /** How near he walks before a swing should reach: shooters and casters stop at their reach, melee at the weapon's. */
     private int standOff(int wid) { // ponytail: no back-off under engageMinPx yet
-        BotAttack fam = BotAttack.family(wid);
+        BotAttack fam = BotAttack.family(bot.getJob().getId(), wid);
         BotRanged.Spacing sp = BotRanged.Spacing.of(bot.getJob().getId());
         return fam == BotRanged.INSTANCE ? (int) (sp.rangedReachCapPx() * sp.engageMaxFrac()) - 20
                 : fam == BotMagic.INSTANCE ? BotMagic.BOLT_REACH_PX - 40 : Math.max(20, -BotFight.weapon(wid)[1] - 20);
