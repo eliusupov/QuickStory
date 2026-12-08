@@ -64,7 +64,8 @@ public final class BotEvents {
         WANT, // a item, b price, c mesos
         OUT, // a kind (0 hp pots, 1 mp pots, 2 ammo, 3 space)
         LLM, // a latency ms, b retries, c usable
-        PERF // per minute: a tick ms total, b worst tick ms
+        PERF, // per minute: a tick ms total, b worst tick ms
+        ERRAND // a 0 gacha / 1 taxi / 2 pet, b item or map, c cost, d npc
     }
 
     enum Via { PORTAL, GOTO, BOAT, FOLLOW, DEATH, WARP }

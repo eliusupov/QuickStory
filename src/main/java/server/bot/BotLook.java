@@ -26,6 +26,7 @@ final class BotLook {
     private static final int MAGNET = 1812000;
     private static final int POUCH = 1812001;
     private static final int PERMIT = 5140000;
+    static final int TICKET = 5220000;
     // behaviour, not game data: evolving eggs (CashOperation/pet rules make them awkward as a first pet)
     private static final Set<Integer> NOT_FIRST_PET = Set.of(5000028, 5000047);
     // behaviour, not game data: equip type (itemId / 10000) of the slots a bot dresses: hat, top, overall, bottom, shoes, glove, cape, eye, face, earring
@@ -81,6 +82,12 @@ final class BotLook {
             }
         }
         return -1;
+    }
+
+    /** The Gachapon ticket's sn when he can pay it with his NX, or -1. */
+    static int ticket(int nx) {
+        Offer o = cheapest(catalog(), x -> x.itemId() == TICKET);
+        return o == null ? -1 : pay(o, nx);
     }
 
     /** The cheapest player-shop permit on sale he can pay with his NX, or -1. */
@@ -156,7 +163,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == PERMIT) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == PERMIT || id == TICKET) {
             return true;
         }
         for (int s : SLOTS) {

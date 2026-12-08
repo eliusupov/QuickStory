@@ -289,7 +289,7 @@ final class BotTravel {
         bot.setMapTransitionComplete();
     }
 
-    private static NPC npc(Character bot, int id) {
+    static NPC npc(Character bot, int id) {
         for (MapObject o : bot.getMap().getMapObjects()) {
             if (o.getType() == MapObjectType.NPC && o instanceof NPC n && n.getId() == id) {
                 return n;

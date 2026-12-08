@@ -467,6 +467,7 @@ final class BotWorld {
             b.travel.to(r.townMap);
             return false;
         }
+        r.townMap = BotErrand.run(b, c, map, r.townMap);
         return town(b, r, c, map, pos, now);
     }
 
@@ -485,6 +486,7 @@ final class BotWorld {
         switch (a) {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
+                BotErrand.begin(c, a);
                 if (a == BotLife.Activity.FMSHOP) {
                     b.changeChannel(FM_CHANNEL);
                 }
