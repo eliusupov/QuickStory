@@ -33,6 +33,7 @@ final class BotNav {
     private static final int[] RUN_OFFSETS = {-310, -190, -110, -37, 0, 37, 110, 190, 310}; // where the engine check starts, from the takeoff (uneven, so bumpy floors vary the phase)
     private static final long CARRY_MS = 8000;
     private static final int SETTLE_MS = 800;
+    private static final int NARROW = 2 * OVERSHOOT; // a ledge this narrow cannot hold the overshoot margins on both sides: only the engine check decides
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
     private static final int MAX_JUMP_UP = (int) (JUMP_SPEED * JUMP_SPEED / (2 * GRAVITY)); // the apex of a full jump
     private static final double HOP_VY = JUMP_SPEED * 0.5; // JustJump on a rope (0x9f902e): half the jump's vy, 1.3 x walk speed sideways
@@ -171,7 +172,7 @@ final class BotNav {
                 }
             }
         }
-        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || e.kind() != Kind.PORTAL && !carries(e)));
+        graph.values().forEach(this::keepCarried);
     }
 
     /** The floor of platform `p` at x whose height is nearest `y`, or null. */
@@ -198,11 +199,33 @@ final class BotNav {
         return out;
     }
 
-    /** Whether the engine takes a body across `e`: a short run of the real body, from behind the takeoff and from on it, that must land on the target platform. */
-    private boolean carries(Edge e) {
+    /** Drops the edges the engine does not take a body across: every check run must land on the target platform. A jump onto a ledge too narrow for that keeps the takeoffs where most runs land, if at least half of them do (he tries again from the floor below). */
+    private void keepCarried(List<Edge> es) {
+        es.removeIf(e -> !plats.containsKey(e.to()));
+        Map<Edge, Integer> landed = new HashMap<>();
+        Map<Integer, Integer> best = new HashMap<>();
+        for (Edge e : es) {
+            if (e.kind() != Kind.PORTAL) {
+                int n = carried(e);
+                landed.put(e, n);
+                if (hitOrMiss(e)) {
+                    best.merge(e.to(), n, Math::max);
+                }
+            }
+        }
+        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < 2 * RUN_OFFSETS.length));
+    }
+
+    private boolean hitOrMiss(Edge e) {
+        return e.kind() == Kind.JUMP && narrow(e.to());
+    }
+
+    /** How many of the check runs end on the target platform. */
+    int carried(Edge e) {
         Plat from = plats.get(e.from());
         Foothold at = floorAt(e.from(), e.x(), from.y());
         int refY = at == null ? from.y() : footingY(at, e.x());
+        int landed = 0;
         for (int[] run : starts(e, from)) {
             int sx = run[0];
             Foothold f = floorAt(e.from(), sx, refY);
@@ -226,11 +249,11 @@ final class BotNav {
                     break;
                 }
             }
-            if (!ok) {
-                return false;
+            if (ok) {
+                landed++;
             }
         }
-        return true;
+        return landed;
     }
 
     /** `f` links to `o` but `o` does not link back and continues elsewhere on the side `f` touches: `f` branches off there as its own tier. */
@@ -283,7 +306,8 @@ final class BotNav {
         int from = platformOf.get(f.getId());
         int lo = Math.min(f.getX1(), f.getX2());
         int hi = Math.max(f.getX1(), f.getX2());
-        for (int x = lo; ; x = Math.min(x + 20, hi)) {
+        int step = narrow(from) ? BotBody.ARRIVE / 2 : 20;
+        for (int x = lo; ; x = Math.min(x + step, hi)) {
             int y = footingY(f, x);
             Foothold below = tree.findBelow(new Point(x, y + 5));
             if (field.reaches(x) && downJumps(f, x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
@@ -296,9 +320,10 @@ final class BotNav {
                     continue;
                 }
                 int h = y - footingY(up, x + dx);
-                if ((h >= 1 || dx != 0 && h >= -MAX_DOWN_JUMP) && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) && under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
-                        && (dx != 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP))
-                        && (dx == 0 || (dx < 0 ? span.get(from)[1] - x : x - span.get(from)[0]) >= RUN_ROOM)
+                if ((h >= 1 || dx != 0 && h >= -MAX_DOWN_JUMP) && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h)
+                        && (narrow(platformOf.get(up.getId())) || under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
+                        && (dx != 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP)))
+                        && (dx == 0 || narrow(from) || (dx < 0 ? span.get(from)[1] - x : x - span.get(from)[0]) >= RUN_ROOM)
                         && clearsFloors(x, y, dx, h, platformOf.get(up.getId()))) {
                     add(new Edge(from, platformOf.get(up.getId()), Kind.JUMP, x, x + dx, y - h));
                 }
@@ -328,6 +353,11 @@ final class BotNav {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, end[0], end[0] + end[1], footingY(below, end[0] + end[1])));
             }
         }
+    }
+
+    private boolean narrow(int platform) {
+        int[] s = span.get(platform);
+        return s[1] - s[0] <= NARROW;
     }
 
     /** Whether the falling half of a jump (rise h, then drop to the same height, dx across) clears every floor above the target: one in the way catches him short. */

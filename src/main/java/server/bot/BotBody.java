@@ -27,7 +27,8 @@ final class BotBody {
     static final int ARRIVE = 8; // px from a takeoff point counted as there
     private static final int STILL = 15; // px/s counted as standing
     private static final int RUN_UP = 30;
-    private static final int LEAD = 4; // at a platform end waiting one more tick walks off: leave a little before the takeoff
+    private static final int UNDER = 2; // px from a straight-up takeoff at a platform end counted as under the ledge
+    private static final int LEAD = 4; // at a platform end waiting one more tick walks off: leave a little before the takeoff, at least the way one tick carries him
     private static final int FAST = 100; // px/s needed at a jump takeoff (walk is 125)
     private static final int AIR_DEADBAND = 4;
     private static final int ALERT_MS = 5000; // client-truth.log: stand turns 8/9 -> 4/5 5.0 - 5.5 s after the last attack
@@ -341,7 +342,7 @@ final class BotBody {
     }
 
     /** Walk toward a spot, letting go early enough that friction brings him to rest on it. */
-    private int approach(int d) {
+    int approach(int d) {
         double v = phys.hspeedPxPerSec();
         return v * d > 0 && v * v / (2 * BotPhysics.BRAKE_PX_S2) >= Math.abs(d) - ARRIVE ? 0 : side(d);
     }
@@ -350,7 +351,14 @@ final class BotBody {
     private int jumpKeys(BotNav.Edge e, BotNav.Plat from, int x, int d, boolean still) {
         int dir = Integer.signum(e.landX() - e.x());
         if (dir == 0) {
-            return Math.abs(d) > ARRIVE ? approach(d) : still ? JUMP : 0;
+            if (Math.abs(d) > ARRIVE) {
+                return approach(d);
+            }
+            boolean atEnd = from != null && Math.min(e.x() - from.x1(), from.x2() - e.x()) <= ARRIVE;
+            if (atEnd && still && Math.abs(d) > UNDER) { // a ledge beside the end is only a few px wide: go all the way under it
+                return side(d);
+            }
+            return still ? JUMP : 0;
         }
         int start = e.x() - dir * RUN_UP;
         if (from != null) {
@@ -362,7 +370,7 @@ final class BotBody {
         }
         backing = false;
         boolean atEnd = from != null && (dir > 0 ? from.x2() - e.x() : e.x() - from.x1()) <= ARRIVE;
-        if (rel < -(atEnd ? LEAD : 0)) { // the jump starts at his current x: leave late rather than early
+        if (rel < -(atEnd ? Math.max(LEAD, (int) Math.ceil(Math.abs(phys.hspeedPxPerSec()) * stepMs / 1000)) : 0)) { // the jump starts at his current x: leave late rather than early
             return side(dir);
         }
         if (phys.hspeedPxPerSec() * dir >= FAST && rel <= 3 * ARRIVE) {

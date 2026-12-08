@@ -48,6 +48,16 @@ final class BotMaps {
         return out;
     }
 
+    /** Where the map's portal of that name stands. */
+    static Point portal(int id, String name) {
+        for (Data p : img(id).getChildByPath("portal")) {
+            if (name.equals(DataTool.getString(p.getChildByPath("pn"), ""))) {
+                return new Point(DataTool.getInt(p.getChildByPath("x")), DataTool.getInt(p.getChildByPath("y")));
+            }
+        }
+        throw new IllegalStateException(name);
+    }
+
     private static Data img(int id) {
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
         String link = DataTool.getString(img.getChildByPath("info/link"), "");

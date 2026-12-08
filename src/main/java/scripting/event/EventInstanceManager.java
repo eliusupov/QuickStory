@@ -1251,7 +1251,15 @@ public class EventInstanceManager {
         showWrongEffect(getLeader().getMapId());
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger wrongEffects = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** How many times the wrong-answer effect played: what a party sees on the map after a failed check. */
+    public final int wrongEffects() {
+        return wrongEffects.get();
+    }
+
     public final void showWrongEffect(int mapId) {
+        wrongEffects.incrementAndGet();
         MapleMap map = getMapInstance(mapId);
         map.broadcastMessage(PacketCreator.showEffect("quest/party/wrong_kor"));
         map.broadcastMessage(PacketCreator.playSound("Party1/Failed"));

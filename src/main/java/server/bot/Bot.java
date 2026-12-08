@@ -984,6 +984,10 @@ public final class Bot {
             note("mode", "stay");
             return;
         }
+        if (BotKpqPuzzle.tick(this, map, pos)) {
+            note("mode", "kerning PQ puzzle");
+            return;
+        }
         if (hang(map, now)) {
             return;
         }
@@ -2043,6 +2047,17 @@ public final class Bot {
         }
         keys |= route.busy(BotNav.of(bot.getMap()), body) | passKeys;
         return true;
+    }
+
+    /** The KPQ puzzle's walk or climb toward `spot` (null: down off the rope he hangs on); false when there is no way. */
+    boolean reachSpot(MapleMap map, Point pos, Point spot, boolean rope) {
+        BotNav nav = BotNav.of(map);
+        if (nav == null || body == null) {
+            return false;
+        }
+        int k = BotKpqPuzzle.step(nav, body, route, pos, spot, rope);
+        keys |= Math.max(0, k);
+        return k >= 0;
     }
 
     /** Holds a direction key toward `to`; false when already within `stop` px (or no body). */
