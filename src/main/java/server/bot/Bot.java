@@ -1413,7 +1413,7 @@ public final class Bot {
         if (acted || dist < bestDist - 5) {
             bestDist = Math.min(bestDist, dist);
             progressAt = stuckSince = now;
-        } else if (now - stuckSince > STUCK_FOLLOW_MS) {
+        } else if (now - stuckSince > STUCK_FOLLOW_MS && leader() != null) { // a solo bot has no one to follow: he only drops the target
             BotEvents.emit(bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - stuckSince), plat);
             followUntil = now + 60_000;
             progressAt = stuckSince = now;
