@@ -82,6 +82,7 @@ public final class Bot {
     private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage, -0x5dc after a miss
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
+    static final int PICK_MS = 1500;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
@@ -1352,9 +1353,9 @@ public final class Bot {
         stuck(id, pos, goal, acted, now);
     }
 
-    /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; the server refuses a drop younger than 400 ms. */
+    /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; a drop is his to take only PICK_MS after it fell. */
     private static boolean inPickupRange(Point pos, Point at, MapItem loot) {
-        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && System.currentTimeMillis() - loot.getDropTime() >= 400;
+        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && System.currentTimeMillis() - loot.getDropTime() >= PICK_MS;
     }
 
     /** How near he walks before a swing should reach: shooters and casters stop at their reach, melee at the weapon's. */
@@ -1751,7 +1752,7 @@ public final class Bot {
     private MapItem nearestLoot(MapleMap map, Point pos) {
         MapItem best = null;
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot)
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId())) // never another player's drop, owned or not
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))
