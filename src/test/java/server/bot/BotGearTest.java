@@ -55,21 +55,21 @@ class BotGearTest {
         assertTrue(BotGear.best(me, List.of(hat), List.of(plain), 0).isEmpty());
     }
 
-    private static BotGear.Market market(Map<Integer, Integer> owned) {
-        Map<Integer, BotGear.Scroll> info = Map.of(
-                GLOVE_ATT, new BotGear.Scroll(GLOVE_ATT, 100, 0, false, s(0, 2, 0)),
-                DARK_GLOVE, new BotGear.Scroll(DARK_GLOVE, 30, 50, false, s(0, 5, 0)),
-                CHAOS, new BotGear.Scroll(CHAOS, 60, 0, true, Z));
-        return new BotGear.Market(owned, Map.of(), 0, 5, info::get, (sc, eq) -> true);
+    private static BotScrolls.Market market(Map<Integer, Integer> owned) {
+        Map<Integer, BotScrolls.Scroll> info = Map.of(
+                GLOVE_ATT, new BotScrolls.Scroll(GLOVE_ATT, 100, 0, false, s(0, 2, 0)),
+                DARK_GLOVE, new BotScrolls.Scroll(DARK_GLOVE, 30, 50, false, s(0, 5, 0)),
+                CHAOS, new BotScrolls.Scroll(CHAOS, 60, 0, true, Z));
+        return new BotScrolls.Market(owned, Map.of(), 0, 5, info::get, (sc, eq) -> true);
     }
 
     @Test
     void attackScrollComesBeforeChaosOnAGloveWithNoAttack() {
         var me = thief();
         var glove = piece(1082002, -8, Z, 2, 1000);
-        var both = BotGear.plan(me, List.of(glove), market(Map.of(GLOVE_ATT, 1, CHAOS, 1)), BotGear.Play.AGGRESSIVE);
-        assertEquals(List.of(new BotGear.Step(GLOVE_ATT, -8, false), new BotGear.Step(CHAOS, -8, false)), both);
-        assertTrue(BotGear.plan(me, List.of(glove), market(Map.of(CHAOS, 1)), BotGear.Play.AGGRESSIVE).isEmpty(), "chaos cannot raise a 0 stat");
+        var both = BotScrolls.plan(me, List.of(glove), market(Map.of(GLOVE_ATT, 1, CHAOS, 1)), BotGear.Play.AGGRESSIVE);
+        assertEquals(List.of(new BotScrolls.Step(GLOVE_ATT, -8, false), new BotScrolls.Step(CHAOS, -8, false)), both);
+        assertTrue(BotScrolls.plan(me, List.of(glove), market(Map.of(CHAOS, 1)), BotGear.Play.AGGRESSIVE).isEmpty(), "chaos cannot raise a 0 stat");
     }
 
     @Test
@@ -77,7 +77,7 @@ class BotGearTest {
         var me = thief();
         var glove = piece(1082002, -8, s(0, 3, 0), 1, 1000);
         var mk = market(Map.of(DARK_GLOVE, 1));
-        assertTrue(BotGear.plan(me, List.of(glove), mk, BotGear.Play.CAREFUL).isEmpty());
-        assertEquals(List.of(new BotGear.Step(DARK_GLOVE, -8, false)), BotGear.plan(me, List.of(glove), mk, BotGear.Play.AGGRESSIVE));
+        assertTrue(BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.CAREFUL).isEmpty());
+        assertEquals(List.of(new BotScrolls.Step(DARK_GLOVE, -8, false)), BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.AGGRESSIVE));
     }
 }

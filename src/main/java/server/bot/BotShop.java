@@ -470,12 +470,12 @@ final class BotShop {
         Map<Integer, Long> prices = new HashMap<>();
         stock.forEach((id, st) -> prices.put(id, st.price()));
         BotGear.Play play = BotGear.Play.valueOf(BotLife.type(bot.getId()).name());
-        List<BotGear.Step> steps = BotGear.plan(bot, mobs(bot), play, prices, Set.of());
+        List<BotScrolls.Step> steps = BotScrolls.plan(bot, mobs(bot), play, prices, Set.of());
         int n = left < 0 ? steps.size() : left;
         if (n == 0 || steps.isEmpty()) {
             return;
         }
-        BotGear.Step st = steps.get(0);
+        BotScrolls.Step st = steps.get(0);
         if (st.white()) {
             fetch(bot, stock, ItemId.WHITE_SCROLL);
         }

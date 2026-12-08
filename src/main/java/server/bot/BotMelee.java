@@ -84,7 +84,7 @@ final class BotMelee implements BotAttack {
                 swings.add(new Swing(ids.get(i), e, hit, left));
                 cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), e.getAttackCount(), e.getMpCon(), e.getHpCon()));
             }
-            BotKeydown.Meso meso = skills ? BotKeydown.meso(chr, style, pos, left, a, inBox, skipNote) : null;
+            BotMesoExplosion.Meso meso = skills ? BotMesoExplosion.meso(chr, style, pos, left, a, inBox, skipNote) : null;
             if (meso != null) {
                 swings.add(meso.swing());
                 cands.add(meso.cand());

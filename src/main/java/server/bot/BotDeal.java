@@ -71,12 +71,12 @@ public final class BotDeal {
             }
             BotWorld.answered(bot.getId(), player.getId());
             if (d.agreed) {
-                if (BotTrade.readKeywords(text) == BotTrade.In.CANCEL) {
+                if (BotTradeText.readKeywords(text) == BotTrade.In.CANCEL) {
                     exit(d);
                 }
                 return;
             }
-            BotTrade.Move m = withItem(d, BotTrade.read(text), text);
+            BotTrade.Move m = withItem(d, BotTradeText.read(text), text);
             BotTrade.Reply r = d.talk.move(m);
             switch (r.kind()) {
                 case ACCEPT -> {
@@ -99,7 +99,7 @@ public final class BotDeal {
                 default -> {
                 }
             }
-            feed(bot, BotActs.tradeChat(BotTrade.say(r, d.talk.t, text)));
+            feed(bot, BotActs.tradeChat(BotTradeText.say(r, d.talk.t, text)));
             MEM.put(key(bot, player), d.talk.mem);
             if (m.kind() == BotTrade.In.CANCEL || r.kind() == BotTrade.Out.DECLINE && d.talk.done) {
                 exit(d);

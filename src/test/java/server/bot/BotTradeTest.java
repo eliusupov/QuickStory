@@ -156,7 +156,7 @@ class BotTradeTest {
         Reply list = talk(Trader.FAIR, Memory.NONE).move(Move.of(In.WANT_OFFERS));
         assertEquals(Out.OFFER_LIST, list.kind());
         assertEquals(List.of(RARE), list.items().stream().map(p -> p.item().getItemId()).toList().subList(0, 1), "dearest first; scrolls fit by weapon type");
-        assertEquals(30_000L, BotTrade.mesosIn("how about 30k?"));
-        assertEquals(In.OFFER, BotTrade.readKeywords("i offer 5000"));
+        assertEquals(30_000L, BotTradeText.mesosIn("how about 30k?"));
+        assertEquals(In.OFFER, BotTradeText.readKeywords("i offer 5000"));
     }
 }

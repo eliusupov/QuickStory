@@ -99,7 +99,7 @@ class BotKeydownTest {
     @Test
     void mesoExplosionPacketRoundTrips() {
         BotPackets.Attack a = new BotPackets.Attack(ChiefBandit.MESO_EXPLOSION, 0, 0, 5, false, 4, 1, List.of(hit(7, 11, 22, 33), hit(8, 44)));
-        AbstractDealDamageHandler.AttackInfo r = parse(BotKeydown.meso(a, List.of(1001, 1002, 1003), 540), ChiefBandit.MESO_EXPLOSION, false, false);
+        AbstractDealDamageHandler.AttackInfo r = parse(BotMesoExplosion.meso(a, List.of(1001, 1002, 1003), 540), ChiefBandit.MESO_EXPLOSION, false, false);
         assertEquals(2, r.numAttacked);
         assertEquals(List.of(11, 22, 33), r.targets.get(7).damageLines());
         assertEquals(List.of(44), r.targets.get(8).damageLines());
@@ -109,8 +109,8 @@ class BotKeydownTest {
 
     @Test
     void mesoLineFollowsTheClientFormula() {
-        assertEquals((int) (500 * 50 * 0.5 * 50000.0 / 55250.0), BotKeydown.mesoLine(500, 50000, 0)); // meso > 1000: m / (m + 5250)
-        assertEquals((int) (1000 * 50 * 0.5 * (0.82 * 100 + 28) / 5300.0), BotKeydown.mesoLine(1000, 100, 0));
+        assertEquals((int) (500 * 50 * 0.5 * 50000.0 / 55250.0), BotMesoExplosion.mesoLine(500, 50000, 0)); // meso > 1000: m / (m + 5250)
+        assertEquals((int) (1000 * 50 * 0.5 * (0.82 * 100 + 28) / 5300.0), BotMesoExplosion.mesoLine(1000, 100, 0));
     }
 
     private static MapItem pile(int meso, int x) {
@@ -129,7 +129,7 @@ class BotKeydownTest {
         MapleMap map = Mockito.mock(MapleMap.class);
         List<MapItem> all = List.of(pile(900, 250), pile(300, 40), pile(700, 10));
         Mockito.when(map.getMapObjectsInRect(any(), any())).thenReturn(new java.util.ArrayList<>(all));
-        List<MapItem> got = BotKeydown.piles(map, new Point(0, 0), true, fx);
+        List<MapItem> got = BotMesoExplosion.piles(map, new Point(0, 0), true, fx);
         assertEquals(List.of(700, 300), got.stream().map(MapItem::getMeso).toList().reversed());
     }
 }
