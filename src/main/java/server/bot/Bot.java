@@ -354,7 +354,7 @@ public final class Bot {
         BOTS.values().remove(b);
     }
 
-    private static List<Bot> bots() {
+    static List<Bot> bots() {
         return new ArrayList<>(BOTS.values());
     }
 
@@ -456,6 +456,10 @@ public final class Bot {
             }
         }
         for (Bot b : to) {
+            Character c = b.bot;
+            if (c != null) {
+                BotWorld.answered(c.getId(), speaker.getId());
+            }
             b.told.add(speaker.getId());
             b.brain.onChat(speaker, text, chat);
         }
@@ -594,6 +598,7 @@ public final class Bot {
         deadAt = 0;
         invincibleUntil = 0;
         swipes.clear();
+        BotWorld.respawned(bot.getId());
         Character lead = leader();
         if (lead != null) {
             followMapChange(lead);
@@ -715,6 +720,9 @@ public final class Bot {
                 shopper.arrived(now);
                 idle(map, pos, shopSpot);
             }
+            return;
+        }
+        if (BotWorld.tick(this, map, pos, now)) {
             return;
         }
         if (solo.tick(now)) {
@@ -1405,7 +1413,7 @@ public final class Bot {
     }
 
     /** Holds the keys of the hop in progress while he is in the air or on a rope; true when that took this tick. */
-    private boolean inMotion() {
+    boolean inMotion() {
         if (body == null || !body.busy()) {
             airSwing = false;
             if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
@@ -1437,7 +1445,7 @@ public final class Bot {
     }
 
     /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
-    private boolean go(MapleMap map, Point pos, Point to, int stop) {
+    boolean go(MapleMap map, Point pos, Point to, int stop) {
         BotNav nav = BotNav.of(map);
         if (nav == null || body == null) {
             return false;
@@ -1460,7 +1468,7 @@ public final class Bot {
         return true;
     }
 
-    private void jump() {
+    void jump() {
         keys |= BotPhysics.JUMP;
         route.plan = null;
     }
@@ -1476,7 +1484,7 @@ public final class Bot {
         return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
     }
 
-    private static InPacket in(OutPacket o) {
+    static InPacket in(OutPacket o) {
         return in(o.getBytes());
     }
 }
