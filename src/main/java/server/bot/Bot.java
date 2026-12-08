@@ -1422,7 +1422,7 @@ public final class Bot {
     private int standOff(int wid) { // ponytail: no back-off under engageMinPx yet
         BotAttack fam = BotAttack.family(bot.getJob().getId(), wid);
         BotRanged.Spacing sp = BotRanged.Spacing.of(bot.getJob().getId());
-        return fam == BotRanged.INSTANCE ? (int) (sp.rangedReachCapPx() * sp.engageMaxFrac()) - 20
+        return fam == BotRanged.INSTANCE ? Math.max(20, (int) (BotRanged.basicRangePx(bot, BotFight.weaponType(wid)) * sp.engageMaxFrac()) - 20)
                 : fam == BotMagic.INSTANCE ? BotMagic.BOLT_REACH_PX - 40 : Math.max(20, -BotFight.weapon(wid)[1] - 20);
     }
 

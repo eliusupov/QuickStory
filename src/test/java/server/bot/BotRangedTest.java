@@ -252,4 +252,16 @@ class BotRangedTest {
         assertEquals(0.35, BotRanged.Spacing.of(412).jumpAttackRate());
         assertEquals(BotRanged.Spacing.DEFAULTS, BotRanged.Spacing.of(0));
     }
+
+    @Test
+    void basicRangeIsTheWeaponBaseAndGrowsWithTheLearnedRangePassive() {
+        Character chr = shooter(BOW, 31).chr();
+        assertEquals(300, BotRanged.basicRangePx(chr, 45));
+        chr.changeSkillLevel(SkillFactory.getSkill(3000002), (byte) 8, 8, -1);
+        assertEquals(420, BotRanged.basicRangePx(chr, 45));
+        assertEquals(200, BotRanged.basicRangePx(chr, 49));
+        chr.changeSkillLevel(SkillFactory.getSkill(4000001), (byte) 8, 8, -1);
+        assertEquals(400, BotRanged.basicRangePx(chr, 47));
+        assertEquals(0, BotRanged.basicRangePx(chr, 30));
+    }
 }

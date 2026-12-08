@@ -137,10 +137,18 @@ final class BotRanged implements BotAttack {
         return e;
     }
 
-    /** Reach box of a shot facing left: the skill's lt / rb, else its `range`, else the basic reach; the far edge scaled by engage_max_frac and capped by the server's reach. */
+    /** The v84 client's shot range with no skill range (range getter 0x783b52): bow / crossbow 300, claw 200, gun 200, plus the learned Eye of Amazon (bow, crossbow) / Keen Eyes (claw) `range`; Cygnus ids when job / 1000 is 1. */
+    static int basicRangePx(Character chr, int weaponType) {
+        boolean bow = weaponType == 45 || weaponType == 46;
+        boolean cygnus = chr.getJob().getId() / 1000 == 1;
+        int passive = bow ? cygnus ? 13000001 : 3000002 : weaponType == 47 ? cygnus ? 14000001 : 4000001 : 0;
+        return (bow ? 300 : weaponType == 47 || weaponType == 49 ? 200 : 0) + (passive == 0 ? 0 : levelInt(passive, chr.getSkillLevel(passive), "range"));
+    }
+
+    /** Reach box of a shot facing left: the skill's lt / rb, else `range` px ahead (the skill's own range, else basicRangePx); the far edge scaled by engage_max_frac and capped by the server's reach. */
     static Rectangle reach(Point pos, boolean left, StatEffect e, int range, Spacing sp) {
         int cap = sp.rangedReachCapPx();
-        Point lt = e != null && e.getLt() != null ? e.getLt() : new Point(-(range > 0 ? range : cap), -BASIC_BAND_PX);
+        Point lt = e != null && e.getLt() != null ? e.getLt() : new Point(-range, -BASIC_BAND_PX);
         Point rb = e != null && e.getLt() != null ? e.getRb() : new Point(0, BASIC_BAND_PX);
         lt = new Point(Math.max(-cap, (int) (lt.x * sp.engageMaxFrac())), lt.y);
         return BotFight.box(pos, left, lt, rb);
@@ -186,15 +194,17 @@ final class BotRanged implements BotAttack {
         List<Swing> swings = new ArrayList<>();
         List<BotFight.Cand> cands = new ArrayList<>();
         boolean basic = BotAmmo.canShoot(chr, weaponId, bag, 0, null);
+        int basicRange = basicRangePx(chr, wt);
         for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
             if (basic) {
-                List<Monster> hit = inBox.apply(reach(pos, left, null, 0, sp), 1);
+                List<Monster> hit = inBox.apply(reach(pos, left, null, basicRange, sp), 1);
                 swings.add(new Swing(0, null, hit, left));
                 cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
             }
             for (int i = 0; i < fx.size(); i++) {
                 StatEffect e = fx.get(i);
-                int range = levelInt(ids.get(i), chr.getSkillLevel(ids.get(i)), "range");
+                int own = levelInt(ids.get(i), chr.getSkillLevel(ids.get(i)), "range");
+                int range = own > 0 ? own : basicRange;
                 List<Monster> hit = inBox.apply(reach(pos, left, e, range, sp), Math.max(1, e.getMobCount()));
                 swings.add(new Swing(ids.get(i), e, hit, left));
                 BotFight.Cand c = BotFight.cand(a, hit, ids.get(i), e.getDamage(), lines(e), e.getMpCon(), e.getHpCon());
