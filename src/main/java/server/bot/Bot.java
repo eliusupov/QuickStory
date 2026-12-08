@@ -24,6 +24,7 @@ import net.server.coordinator.world.InviteCoordinator;
 import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
+import client.command.commands.gm2.ReachCommand;
 import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
@@ -82,9 +83,14 @@ public final class Bot {
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
+    private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int REPLAY_QUIET_MS = 300; // after a replayed leader move the body stays out of the way
+    private static final int SHY_IDLE_MS = 5000; // behaviour: arriving among strangers he waits this long, then moves on
+    private static final long AVOID_MS = 600_000; // behaviour: a map he was told to leave (or found crowded) is skipped this long
+    private static final long ROTATE_MS = 120_000; // behaviour: a party member thinks about changing platform this often
+    private static final double ROTATE_CHANCE = 0.3; // behaviour: and does so with this chance, when the map has room
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
     private static final UseItemHandler USE_ITEM = new UseItemHandler();
     private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
@@ -114,10 +120,25 @@ public final class Bot {
     final BotFarm circuit = new BotFarm();
     final BotShop shopper = new BotShop();
     final BotBrain brain = new BotBrain(this);
+    final BotTravel travel = new BotTravel();
+    /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
+    final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
+    private final Map<Integer, Integer> avoidBy = new ConcurrentHashMap<>(); // map id -> player who told him to leave it
+    private final java.util.Set<Integer> told = ConcurrentHashMap.newKeySet(); // real players who instructed him since he reached this map
+    private int arrivedMap;
+    private long arrivedAt;
+    private boolean shyHere; // he arrived among real players who had not asked for him
+    private String warmKey = "";
+    private java.util.concurrent.CompletableFuture<Void> warm;
+    int partyPlat = -1; // the platform he fights on while in a party
+    private long rotateAt;
+    final BotSolo solo = new BotSolo(this);
     private volatile long ownerHitAt;
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
     private int lootId;
+    private boolean lootMode;
+    private long lootModeAt;
     BotStyle style = BotStyle.DEFAULT; // read once per tick
     private boolean fighting;
     private boolean returning;
@@ -168,6 +189,15 @@ public final class Bot {
 
     /** The summoner is his first leader; he appears beside them. */
     public static String spawn(Character summoner, int charId, int accountId) {
+        return spawn(summoner, charId, accountId, -1, -1);
+    }
+
+    /** No summoner (a resident): he logs in where he was saved and plays on his own. */
+    public static String spawn(int charId, int accountId, int world, int channel) {
+        return spawn(null, charId, accountId, world, channel);
+    }
+
+    private static String spawn(Character summoner, int charId, int accountId, int world, int channel) {
         synchronized (Bot.class) {
             if (BOTS.containsKey(charId)) {
                 return "The bot is already running.";
@@ -183,11 +213,13 @@ public final class Bot {
                     }
                 }
 
-                BotClient bc = new BotClient(summoner.getClient().getWorld(), summoner.getClient().getChannel());
+                BotClient bc = summoner == null ? new BotClient(world, channel)
+                        : new BotClient(summoner.getClient().getWorld(), summoner.getClient().getChannel());
                 bc.setAccID(accountId);
                 Server.getInstance().loadAccountCharacters(bc);
                 Character chr = Character.loadCharFromDB(charId, bc, true);
                 b.bot = chr;
+                boolean own = summoner == null;
                 b.leader = summoner;
                 BOTS.put(charId, b);
                 bc.setPlayer(chr);
@@ -196,12 +228,30 @@ public final class Bot {
                 cserv.addPlayer(chr);
                 wserv.addPlayer(chr);
                 chr.setEnteredChannelWorld();
-                chr.changeMap(summoner.getMap(), summoner.getPosition());
+                chr.changeMap(own ? chr.getMap() : summoner.getMap(), own ? chr.getPosition() : summoner.getPosition());
                 b.keyMap = chr.getMapId();
                 chr.setMapTransitionComplete();
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
                 chr.diseaseExpireTask();
                 chr.skillCooldownTask();
+                wserv.loggedOn(chr.getName(), chr.getId(), bc.getChannel(), chr.getBuddylist().getBuddyIds()); // PlayerLoggedinHandler: buddies, party, rates
+                if (chr.getParty() != null) {
+                    net.server.world.PartyCharacter pc = chr.getMPC();
+                    pc.setChannel(bc.getChannel());
+                    pc.setMapId(chr.getMapId());
+                    pc.setOnline(true);
+                    wserv.updateParty(chr.getParty().getId(), net.server.world.PartyOperation.LOG_ONOFF, pc);
+                }
+                chr.resetPlayerRates();
+                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_LEVEL) {
+                    chr.setPlayerRates();
+                }
+                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_ELI) {
+                    chr.setPlayerExpRateByLevel();
+                } else {
+                    chr.setWorldRates();
+                    chr.updateCouponRates();
+                }
                 BotBuild.spend(chr);
                 if (task == null) {
                     // ponytail: one thread ticks every bot in turn; a per-bot executor if many bots make a tick overrun 16 ms
@@ -213,6 +263,11 @@ public final class Bot {
                 return "Bot spawn failed: " + e;
             }
         }
+    }
+
+    static Character character(int charId) {
+        Bot b = BOTS.get(charId);
+        return b == null ? null : b.bot;
     }
 
     /** Takes the bot with this character id offline; harmless when he is not running. */
@@ -237,6 +292,8 @@ public final class Bot {
             }
             bot = null;
             leader = null;
+            travel.cancel();
+            told.clear();
             fighting = false;
             returning = false;
             stay = false;
@@ -355,6 +412,9 @@ public final class Bot {
 
     /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
     public static void onChat(Character speaker, String text, BotBrain.Chat chat, Character target) {
+        if (speaker.getClient() instanceof BotClient) {
+            return;
+        }
         List<Bot> all = bots();
         List<Bot> to = new ArrayList<>();
         for (Bot b : all) {
@@ -396,6 +456,7 @@ public final class Bot {
             }
         }
         for (Bot b : to) {
+            b.told.add(speaker.getId());
             b.brain.onChat(speaker, text, chat);
         }
     }
@@ -413,10 +474,26 @@ public final class Bot {
         return cur * 100L < (long) max * pct;
     }
 
+    private static long overAt; // last over-budget log, rate-limited
+
     private static void tickAll() {
         synchronized (Bot.class) {
-            for (Bot b : bots()) {
+            long start = System.nanoTime(), worst = 0;
+            Bot slow = null;
+            List<Bot> all = bots();
+            for (Bot b : all) {
+                long t = System.nanoTime();
                 b.tick();
+                if (System.nanoTime() - t > worst) {
+                    worst = System.nanoTime() - t;
+                    slow = b;
+                }
+            }
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            if (ms > TICK_MS && System.currentTimeMillis() - overAt > 60_000) {
+                overAt = System.currentTimeMillis();
+                Character c = slow == null ? null : slow.bot;
+                log.warn("[bot] tick over budget: {} ms for {} bots, worst {} {} ms", ms, all.size(), c == null ? "?" : c.getName(), worst / 1_000_000);
             }
         }
     }
@@ -461,6 +538,12 @@ public final class Bot {
         }
         deadAt = 0;
         MapleMap map = bot.getMap();
+        if (map.getId() != arrivedMap) {
+            arrive(map, now);
+        }
+        if (!avoid.isEmpty()) {
+            pruneAvoid(now);
+        }
         BotMobs.tick(bot, now);
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
@@ -634,12 +717,31 @@ public final class Bot {
             }
             return;
         }
+        if (solo.tick(now)) {
+            return;
+        }
         if (followMap(lead, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
         if (inMotion()) {
             return;
+        }
+        if (shyHere && lead == null && !travel.active() && now - arrivedAt >= SHY_IDLE_MS && shy(map, lead)) {
+            avoidMap(map, 0, now); // solo among strangers: BotSolo picks another map
+        }
+        if (travel.active() && warmed(map)) {
+            Point to = travel.next(bot);
+            if (to != null) {
+                note("mode", "travel to map " + travel.dest());
+                if (go(map, pos, to, BotTravel.STOP)) {
+                    return;
+                }
+                if (travel.enter(bot)) {
+                    mapChanged();
+                }
+                return;
+            }
         }
         buff(now);
         if (bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0) {
@@ -650,7 +752,7 @@ public final class Bot {
         }
         boolean here = sameMap || farmSpot != null || lead == null;
         boolean ready = BotNav.of(map) != null && now >= followUntil;
-        boolean recent = ready && here && (farm || farmSpot != null || now - ownerHitAt < IDLE_MS);
+        boolean recent = ready && here && (farm || farmSpot != null || now - ownerHitAt < IDLE_MS) && !shy(map, lead);
         if (recent && awayFromSpot(BotNav.of(map), pos, farmSpot)) {
             note("mode", "travel to farm spot");
             if (go(map, pos, farmSpot, style.followDist())) {
@@ -743,13 +845,110 @@ public final class Bot {
                 : bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
         bot.changeMap(dest, m.pos());
         bot.setMapTransitionComplete();
+        travel.cancel();
+        mapChanged();
+        return true;
+    }
+
+    private void mapChanged() {
         farmSpot = null;
         boolean follow = circuit.follow;
         circuit.reset();
         circuit.follow = follow;
         fighting = false;
         returning = false;
-        return true;
+    }
+
+    /** The first route search parses many maps: it runs on another thread, and he goes on as before until it is done. */
+    private boolean warmed(MapleMap map) {
+        String key = map.getId() + ">" + travel.dest();
+        if (!key.equals(warmKey)) {
+            warmKey = key;
+            int from = map.getId(), to = travel.dest(), level = bot.getLevel();
+            long mesos = bot.getMeso();
+            warm = java.util.concurrent.CompletableFuture.runAsync(() -> BotTravel.route(from, to, BotTravel.boat(level, mesos)));
+        }
+        return warm.isDone();
+    }
+
+    private void arrive(MapleMap map, long now) {
+        arrivedMap = map.getId();
+        arrivedAt = now;
+        told.clear();
+        partyPlat = -1;
+        shyHere = !strangers(map, true).isEmpty();
+    }
+
+    /** Real players (not bots) on the map who are not his leader or party: with `consent` false also those who instructed him. */
+    private List<Character> strangers(MapleMap map, boolean consent) {
+        Character lead = leader();
+        List<Character> out = new ArrayList<>();
+        for (Character p : map.getAllPlayers()) {
+            if (p != bot && !(p.getClient() instanceof BotClient) && p != lead && !bot.isPartyMember(p) && !(consent && told.contains(p.getId()))) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /** He arrived among real players who have not asked for him, and they are still there: he does not fight (his leader on the map is who he plays for). */
+    private boolean shy(MapleMap map, Character lead) {
+        if (shyHere && strangers(map, true).isEmpty()) {
+            shyHere = false;
+        }
+        return shyHere && !(lead != null && lead.getMap() == map);
+    }
+
+    private void avoidMap(MapleMap map, int by, long now) {
+        avoid.put(map.getId(), now + AVOID_MS);
+        if (by != 0) {
+            avoidBy.put(map.getId(), by);
+        }
+        shyHere = false;
+    }
+
+    private void pruneAvoid(long now) {
+        avoid.entrySet().removeIf(e -> {
+            Integer by = avoidBy.get(e.getKey());
+            Character who = by == null ? null : bot.getClient().getWorldServer().getPlayerStorage().getCharacterById(by);
+            boolean done = e.getValue() <= now || by != null && (who == null || who.getMapId() != e.getKey());
+            if (done) {
+                avoidBy.remove(e.getKey());
+            }
+            return done;
+        });
+    }
+
+    /** "Go away": this map is off limits for a while, the speaker's party and lead are given up, and he walks to the return town. */
+    void leave(Character speaker) {
+        synchronized (Bot.class) {
+            if (bot == null) {
+                return;
+            }
+            MapleMap map = bot.getMap();
+            avoidMap(map, speaker == null ? 0 : speaker.getId(), BotClock.now());
+            Party party = bot.getParty();
+            if (party != null && speaker != null && speaker.getParty() != null && speaker.getParty().getId() == party.getId()) {
+                Party.leaveParty(party, bot.getClient());
+            }
+            if (speaker != null && leader == speaker) {
+                leader = null;
+            }
+            if (speaker != null) {
+                told.remove(speaker.getId());
+            }
+            farmSpot = null;
+            stay = false;
+        }
+    }
+
+    /** The gm-2 warp-to-player command's function, no gm check: he appears on the speaker's map. */
+    void bringTo(Character speaker) {
+        synchronized (Bot.class) {
+            if (bot != null && speaker.getMap() != bot.getMap() && ReachCommand.reach(bot, speaker)) {
+                bot.setMapTransitionComplete();
+            }
+        }
     }
 
     Item weapon() {
@@ -759,7 +958,25 @@ public final class Bot {
     private boolean farmable(Monster m) {
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
                 && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
-                && (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS);
+                && (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS)
+                && !claimed(m) && !m.damagedByOtherThan(this::ours);
+    }
+
+    /** Him, his leader and his party: whose damage on a mob does not make it someone else's. */
+    private boolean ours(int id) {
+        Character lead = leader();
+        return id == bot.getId() || lead != null && id == lead.getId() || bot.isPartyMember(id);
+    }
+
+    /** Another bot on this map fights it or drives its aggro. */
+    private boolean claimed(Monster m) {
+        for (Bot o : BOTS.values()) {
+            if (o != this && o.bot != null && o.bot.getMap() == bot.getMap() && o.fighting && o.targetId == m.getObjectId()) {
+                return true;
+            }
+        }
+        BotMobs.Drive d = BotMobs.drive(m);
+        return d != null && d.by != null && d.by != bot;
     }
 
     List<Monster> inBox(MapleMap map, Rectangle box, Point pos, int cap) {
@@ -774,7 +991,8 @@ public final class Bot {
     }
 
     private void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
+        BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
         boolean acted = false;
         int id;
         Point goal;
@@ -794,7 +1012,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)) {
+        } else if (loot != null && lootMode(now, lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
@@ -828,6 +1046,15 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** Loot or mob: a change of mind sticks for LOOT_MODE_MS, so a mob crossing the line does not turn him back and forth. */
+    private boolean lootMode(long now, boolean want) {
+        if (want != lootMode && (now - lootModeAt >= LOOT_MODE_MS || now < lootModeAt)) {
+            lootMode = want;
+            lootModeAt = now;
+        }
+        return lootMode;
     }
 
     /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */
@@ -1078,8 +1305,15 @@ public final class Bot {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
         }
+        for (Character p : strangers(map, false)) { // keeps off the platform another player stands on
+            byPlatform.remove(nav.platformAt(p.getPosition()));
+        }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
             return keep(nearest(style, byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId, lootId != 0));
+        }
+        if (bot.getParty() != null && !circuit.follow) { // in a party each member holds one platform
+            int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
+            return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId, lootId != 0));
         }
         int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         if (dest >= 0) {
@@ -1094,6 +1328,38 @@ public final class Bot {
             }
         }
         return keep(nearest(style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId, lootId != 0));
+    }
+
+    /** The nearest mob platform no other party member holds or stands on (shared when all are taken); now and then another free one when the map has room. */
+    private int partyPlatform(BotNav nav, MapleMap map, Point pos, Map<Integer, List<Monster>> byPlatform, long now) {
+        java.util.Set<Integer> held = new java.util.HashSet<>();
+        int others = 0;
+        for (PartyCharacter pc : bot.getParty().getMembers()) {
+            Character c = pc.getPlayer();
+            if (c != null && c != bot && c.getMap() == map) {
+                others++;
+                Bot b = BOTS.get(c.getId());
+                held.add(b != null && b.partyPlat >= 0 ? b.partyPlat : nav.platformAt(c.getPosition()));
+            }
+        }
+        List<Integer> free = new ArrayList<>(byPlatform.keySet());
+        free.removeAll(held);
+        Comparator<Integer> near = Comparator.comparingInt(p -> Math.abs(nav.plats.get(p).cx() - pos.x) + Math.abs(nav.plats.get(p).y() - pos.y));
+        free.sort(near);
+        if (byPlatform.containsKey(partyPlat)) {
+            if (now >= rotateAt && byPlatform.size() > others + 1 && !free.isEmpty()) {
+                rotateAt = now + ROTATE_MS;
+                if (rng().nextDouble() < ROTATE_CHANCE) {
+                    partyPlat = free.get(0);
+                }
+            }
+            return partyPlat;
+        }
+        List<Integer> all = new ArrayList<>(byPlatform.keySet());
+        all.sort(near);
+        partyPlat = free.isEmpty() ? all.isEmpty() ? -1 : all.get(0) : free.get(0);
+        rotateAt = now + ROTATE_MS;
+        return partyPlat;
     }
 
     private Monster keep(Monster m) {
@@ -1127,6 +1393,7 @@ public final class Bot {
         MapItem best = null;
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot)
+                    && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId())) // never another player's drop, owned or not
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))
                     && (best == null || Math.abs(it.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x))

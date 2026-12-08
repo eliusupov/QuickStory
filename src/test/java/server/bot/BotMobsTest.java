@@ -13,6 +13,7 @@ import server.life.LifeFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,7 +60,7 @@ class BotMobsTest {
             int steps = 0;
             double v = BotMobs.KB_VX;
             double expect = 0;
-            double decel = BotMobs.KB_PARAM / BotMobs.DECEL_DIV * BotMobs.STEP_MS / 1000.0;
+            double decel = BotMobs.KB_PARAM / 100.0 * BotMobs.STEP_MS / 1000.0;
             for (long left = anim; left > 0 && v > 0; left -= BotMobs.STEP_MS, steps++) {
                 double nv = Math.max(0, v - decel);
                 expect += (v + nv) * BotMobs.STEP_MS * 0.0005;
@@ -180,14 +181,38 @@ class BotMobsTest {
     }
 
     @Test
-    void walkSpeedIsTheClientPercentClampedAndFlyersUseFlySpeed() {
-        double unit = 0.001 * BotMobs.FORCE_TO_PX_S;
-        assertEquals(100 * unit, BotMobs.walkPxS(LifeFactory.getMonster(PIG)), 1e-9);
-        assertEquals(140 * unit, BotMobs.walkPxS(LifeFactory.getMonster(8120105)), 1e-9); // speed 400
-        assertEquals(20 * unit, BotMobs.walkPxS(LifeFactory.getMonster(9300367)), 1e-9); // speed -80
+    void walkSpeedIsTheClientSpeedSumClampedAndFlyersUseFlySpeed() {
+        assertEquals(100, BotMobs.speedSum(LifeFactory.getMonster(PIG)));
+        assertEquals(500, BotMobs.speedSum(LifeFactory.getMonster(8120105))); // speed 400, the engine clamps to 140
+        assertEquals(20, BotMobs.speedSum(LifeFactory.getMonster(9300367))); // speed -80
         Monster bat = LifeFactory.getMonster(2300100); // flySpeed 5, no speed
         assertTrue(BotMobs.flies(bat));
-        assertEquals(105 * unit, BotMobs.walkPxS(bat), 1e-9);
+        assertEquals(105, BotMobs.speedSum(bat));
+        assertEquals(1.05 * BotPhysics.WALK_PX_S, BotMobs.flyPxS(bat), 1e-9);
+        VecCtrlMob vc = new VecCtrlMob(BotPhysics.Field.of(new int[][]{{1, -500, 0, 500, 0, 0, 0}}, new int[0][], false, 1.0, null).space);
+        vc.setSpeed(500, true);
+        assertEquals(1.4, vc.shoe.walkSpeed, 1e-9);
+        vc.setSpeed(-5, true);
+        assertEquals(0.1, vc.shoe.walkSpeed, 1e-9);
+        vc.setSpeed(100, false);
+        assertEquals(0, vc.shoe.walkSpeed, 0);
+    }
+
+    @Test
+    void groundMobWalksAtTheEngineSpeedInNinetyMsSteps() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+            Monster m = led(s, PIG, 40, 215);
+            BotMobs.Drive d = BotMobs.drive(m);
+            assertNotNull(d.vc);
+            d.walking = true;
+            d.until = Long.MAX_VALUE;
+            double max = 0;
+            for (int i = 0; i < 40; i++) {
+                ticks(s, 1);
+                max = Math.max(max, Math.abs(d.vc.apVx));
+            }
+            assertEquals(BotPhysics.WALK_PX_S * Math.min(140, Math.max(10, BotMobs.speedSum(m))) / 100.0, max, 1.0);
+        }
     }
 
     @Test
@@ -204,7 +229,7 @@ class BotMobsTest {
             ticks(s, 20);
             Point to = m.getPosition();
             double flown = from.distance(to);
-            assertEquals(20 * BotMobs.STEP_MS / 1000.0 * BotMobs.walkPxS(m), flown, 2.0);
+            assertEquals(20 * BotMobs.STEP_MS / 1000.0 * BotMobs.flyPxS(m), flown, 2.0);
             assertTrue(to.x < from.x && to.y > from.y, "toward the bot, down and left: " + from + " -> " + to);
         }
     }

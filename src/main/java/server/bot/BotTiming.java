@@ -35,6 +35,7 @@ final class BotTiming {
     };
 
     private static final Map<String, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
+    private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
     private static volatile List<String> codes;
 
@@ -124,13 +125,16 @@ final class BotTiming {
     }
 
     private static String skillAction(int skillId, double rnd) {
-        Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
-        Data acts = job == null ? null : job.getChildByPath("skill/" + skillId + "/action");
-        if (acts == null || acts.getChildren().isEmpty()) {
-            return null;
-        }
-        List<Data> list = acts.getChildren();
-        return DataTool.getString(list.get((int) (rnd * list.size())), null);
+        List<String> list = ACTIONS.computeIfAbsent(skillId, id -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            Data acts = job == null ? null : job.getChildByPath("skill/" + id + "/action");
+            List<String> out = new ArrayList<>();
+            for (Data a : acts == null ? List.<Data>of() : acts.getChildren()) {
+                out.add(DataTool.getString(a, null));
+            }
+            return out;
+        });
+        return list.isEmpty() ? null : list.get((int) (rnd * list.size()));
     }
 
     /** {hitMs, totalMs} at playback rate 1 for a body action; skills with their own afterimage override the weapon's. */

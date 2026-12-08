@@ -179,8 +179,7 @@ class BotFallThroughTest {
                         counts.merge(bad + " after " + last, 1, Integer::sum);
                         if (samples.size() < 400 && !bad.equals("HOLE") && !last.equals("place-below")) {
                             samples.add(mapId + " min/max " + minX + "/" + maxX + " " + bad + " after " + last + " keys=" + keys + " prev(x,y,vx,vy,fh,st)=" + java.util.Arrays.toString(prev)
-                                    + " now=" + java.util.Arrays.toString(snap(body.phys)) + " segsAtX=" + segs.stream().filter(sg -> sg.covers(body.phys.x())).toList()
-                                    + " groundAtPrevFh=" + field.groundBelow((int) prev[4], prev[0]));
+                                    + " now=" + java.util.Arrays.toString(snap(body.phys)) + " segsAtX=" + segs.stream().filter(sg -> sg.covers(body.phys.x())).toList());
                         }
                         break;
                     }
@@ -201,8 +200,8 @@ class BotFallThroughTest {
             for (int[] p : portals(mapId)) {
                 BotPhysics ph = new BotPhysics(field);
                 ph.place(p[0], p[1]);
-                for (int t = 0; t < 1500; t += 8) {
-                    ph.step(8, 0);
+                for (int t = 0; t < 1500; t += TICK_MS) {
+                    ph.step(TICK_MS, 0);
                 }
                 if (ph.fellOut()) {
                     bad.add(mapId + " portal " + p[0] + "," + p[1]);

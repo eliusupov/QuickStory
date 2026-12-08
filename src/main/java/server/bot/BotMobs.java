@@ -14,7 +14,6 @@ import server.life.MobSkillType;
 import server.life.Monster;
 import server.life.MonsterInformationProvider;
 import server.maps.Foothold;
-import server.maps.MapleMap;
 import tools.PacketCreator;
 import tools.Pair;
 import tools.StringUtil;
@@ -31,13 +30,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * reports it (MOVE_LIFE), and the bot has none. Such a mob has no player controller (Monster.botDriven); this class walks it
  * and broadcasts MOVE_MONSTER the way a controller's reports arrive: one 14-byte type-0 fragment per ~90 ms of movement
  * (one for a still stretch), a report once the path is >= 1110 ms (client-truth.log median; CMovePath flush >= 1000 ms,
- * VA 0x6a1502). Physics runs in 30 ms chunks like the impulse function 0xa0340c. Knockback: bot-client-formulas.md G.
+ * VA 0x6a1502). Ground mobs move with VecCtrlMob (the client CVecCtrlMob: 90 ms walk steps, knockback in 30 ms chunks of the
+ * impulse function 0xa0340c); flying mobs keep a straight-line chase. Knockback: bot-client-formulas.md G.
  */
 public final class BotMobs {
     static final int STEP_MS = 30;
     static final int FRAG_MS = 90;
     static final int REPORT_MS = 1110;
-    static final double FORCE_TO_PX_S = 3.0 / (0.5 + 0.1) * 1000.0 / BotPhysics.TICK_MS; // HeavenClient Physics.cpp: force x GROUNDSLIP / (FRICTION + SLOPEFACTOR)
     static final int KB_VX = 130; // 0x681d41
     static final int KB_PARAM = 40000;
     static final int KB2_VX = 300; // kind 2, 0x681c61
@@ -46,7 +45,6 @@ public final class BotMobs {
     static final int SKILL_ACTION = 0x15; // Mob.wz info/skill/N/action + 0x15, 0x684c14
     static final int SPEED_MIN = 10; // 0x67a2aa..0x67a2b9
     static final int SPEED_MAX = 140;
-    static final double DECEL_DIV = 100.0; // [CMob+0x50c] physics factors, 0x67a1dd
     static final int HIT_STATE_MS = 1000; // 0x681a50
     static final int KB_MIN_ANIM_MS = 90; // 0x681bcb
     static final int STAND = 2; // action ids: stance byte = action << 1 | facing left (stand 4/5 = Cosmic's spawn stance; move is inferred)
@@ -137,10 +135,14 @@ public final class BotMobs {
         return m.getStats().animationTimes.containsKey("fly");
     }
 
-    /** The client's speed percent (0x67a2a2..0x67a2bf): (100 + Mob.wz speed, flySpeed for flyers) clamped 10..140, then x 0.01 into the walk force; HeavenClient force to px/s. */
-    static double walkPxS(Monster m) {
-        int base = flies(m) ? info(m.getId(), "flySpeed", info(m.getId(), "speed", 0)) : info(m.getId(), "speed", 0);
-        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, 100 + base)) * 0.001 * FORCE_TO_PX_S;
+    /** The client's speed sum (0x67a2a2..0x67a2bf): 100 + Mob.wz speed (flySpeed for flyers); the engine clamps it 10..140. */
+    static int speedSum(Monster m) {
+        return 100 + (flies(m) ? info(m.getId(), "flySpeed", info(m.getId(), "speed", 0)) : info(m.getId(), "speed", 0));
+    }
+
+    /** Flyers have no engine: the same speed factor on the walk speed, px/s. */
+    static double flyPxS(Monster m) {
+        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, speedSum(m))) * 0.01 * BotPhysics.WALK_PX_S;
     }
 
     /** Mob.wz info/skill/N/action of the entry that is this skill (the animation skill<action>). */
@@ -195,6 +197,8 @@ public final class BotMobs {
         boolean segMoving;
         double segVx;
         Point pathStart;
+        VecCtrlMob vc;
+        int engMs, lastMoving;
 
         Drive(Monster m, boolean server) {
             this.mob = m;
@@ -206,6 +210,17 @@ public final class BotMobs {
             dir = Bot.rng().nextBoolean() ? 1 : -1;
             walking = Bot.rng().nextBoolean();
             until = BotClock.now() + 500 + Bot.rng().nextInt(3000);
+            BotPhysics.Field field = m.getMap() == null || flies(m) ? null : BotPhysics.forMap(m.getMap());
+            if (field != null) {
+                int[] cy = new int[1];
+                VecSpace.Fh under = field.space.getFootholdUnderneath((int) fx, (int) fy - 3, cy, field.space.mbrBottom, 1);
+                if (under != null) {
+                    vc = new VecCtrlMob(field.space);
+                    vc.ability = 1;
+                    vc.setSpeed(speedSum(m), m.getStats().isMobile());
+                    vc.setActive(true, (int) fx, cy[0], 0, 0, 0, under);
+                }
+            }
         }
 
         void advance(Character bot, long now) {
@@ -229,9 +244,12 @@ public final class BotMobs {
             int moving = 0;
             if (knocked) {
                 moving = knock();
-            } else if (!attacking && !hurt) {
-                moving = think(bot, t);
-                attacking = t < attackUntil; // an attack that just began keeps its stance
+            } else {
+                if (!attacking && !hurt) {
+                    moving = think(bot, t);
+                    attacking = t < attackUntil; // an attack that just began keeps its stance
+                }
+                moving = run(attacking || hurt ? 0 : moving);
             }
             int action = attacking ? stance >> 1 : hurt || knocked ? hitAction : moving != 0 ? MOVE : STAND;
             stance = action << 1 | (left ? 1 : 0);
@@ -239,7 +257,7 @@ public final class BotMobs {
             if (!server || attacking) {
                 return;
             }
-            double vx = knocked ? kbV : moving * walkPxS(mob);
+            double vx = vc != null ? vc.apVx : knocked ? kbV : moving * flyPxS(mob);
             if (segMs > 0 && (stance != segStance || segMoving && segMs >= FRAG_MS)) {
                 emit();
             }
@@ -273,7 +291,7 @@ public final class BotMobs {
             if (server && bot.isAlive() && chases(bp)) {
                 dir = bp.x < fx ? -1 : 1;
                 left = dir < 0;
-                return walk(dir * walkPxS(mob) * STEP_MS / 1000.0, bp);
+                return isFlying() ? fly(dir * flyPxS(mob) * STEP_MS / 1000.0, bp) : dir;
             }
             if (t >= until) {
                 walking = !walking;
@@ -286,11 +304,26 @@ public final class BotMobs {
                 return 0;
             }
             left = dir < 0;
-            int w = walk(dir * walkPxS(mob) * STEP_MS / 1000.0, bp);
-            if (w == 0) {
-                dir = -dir;
+            return isFlying() ? fly(dir * flyPxS(mob) * STEP_MS / 1000.0, bp) : dir;
+        }
+
+        /** Ground mobs: the engine walks one 90 ms step per three 30 ms ticks; the walk direction in effect (0 = standing or blocked). */
+        private int run(int moving) {
+            if (vc == null) {
+                return moving;
             }
-            return w;
+            engMs += STEP_MS;
+            if (engMs >= VecCtrlMob.STEP_MS) {
+                engMs = 0;
+                vc.step(moving, false);
+                put(vc.apX, vc.apY - 1);
+                lastMoving = moving;
+                if (moving != 0 && vc.apVx == 0) { // an edge or wall stopped it
+                    lastMoving = 0;
+                    dir = -dir;
+                }
+            }
+            return moving == 0 ? 0 : lastMoving;
         }
 
         /** Ground mobs chase when the bot stands on their platform; flying mobs always. */
@@ -383,35 +416,16 @@ public final class BotMobs {
             flush(stance, skillId, skillLv);
         }
 
-        /** One 30 ms step along the ground (or through the air); 0 when it would leave the platform, else the direction. */
-        private int walk(double dx, Point bp) {
-            if (isFlying()) {
-                double dy = bp.y - 25 - fy;
-                double len = Math.hypot(bp.x - fx, dy);
-                if (len < 1) {
-                    return 0;
-                }
-                double s = Math.abs(dx) / len;
-                put(fx + (bp.x - fx) * s, fy + dy * s);
-                return dx < 0 ? -1 : 1;
+        /** One 30 ms step of a flyer toward the bot. */
+        private int fly(double dx, Point bp) {
+            double dy = bp.y - 25 - fy;
+            double len = Math.hypot(bp.x - fx, dy);
+            if (len < 1) {
+                return 0;
             }
-            return ground(fx + dx) ? (dx < 0 ? -1 : 1) : 0;
-        }
-
-        private boolean ground(double nx) {
-            MapleMap map = mob.getMap();
-            BotNav nav = BotNav.of(map);
-            Point p = mob.getPosition();
-            Foothold f = map.getFootholds().findBelow(new Point((int) Math.round(nx), p.y - 3));
-            if (f == null || nav == null) {
-                return false;
-            }
-            Point to = new Point((int) Math.round(nx), f.calculateFooting((int) Math.round(nx)) - 1);
-            if (nav.platformAt(to) != nav.platformAt(p)) {
-                return false;
-            }
-            put(nx, to.y);
-            return true;
+            double s = Math.abs(dx) / len;
+            put(fx + (bp.x - fx) * s, fy + dy * s);
+            return dx < 0 ? -1 : 1;
         }
 
         private void put(double x, double y) {
@@ -436,29 +450,33 @@ public final class BotMobs {
                 kbParam = kind == 2 ? KB2_PARAM : KB_PARAM;
                 kbV = mob.getPosition().x >= attackerX ? vx : -vx;
                 kbMs = anim;
+                if (vc != null) {
+                    vc.knockbackStart((int) kbV, 0);
+                    engMs = 0;
+                }
             }
             if (segMs > 0) {
                 emit();
             }
         }
 
-        /** One 30 ms chunk of the impulse: v' = max(0, v - param/100 dt), x += (v + v') dt / 2; an edge clamps x and keeps a third of v (0xb92600). */
+        /** One 30 ms chunk of the impulse (the engine's for ground mobs; a flyer decays and slides straight). */
         private int knock() {
-            double v = Math.abs(kbV);
-            double nv = Math.max(0, v - kbParam / DECEL_DIV * STEP_MS / 1000.0);
-            double dx = Math.signum(kbV) * (v + nv) * STEP_MS * 0.0005;
             kbMs -= STEP_MS;
-            kbV = Math.signum(kbV) * nv;
-            if (!isFlying() && !ground(fx + dx)) {
-                BotNav nav = BotNav.of(mob.getMap());
-                BotNav.Plat pl = nav == null ? null : nav.plats.get(nav.platformAt(mob.getPosition()));
-                if (pl != null) {
-                    ground(Math.max(pl.x1(), Math.min(pl.x2(), fx + dx)));
+            if (vc != null) {
+                vc.knockbackChunk(STEP_MS, kbParam);
+                put(vc.apX, vc.apY - 1);
+                if (vc.rpV == 0) {
+                    kbMs = 0;
                 }
-                kbV /= 3;
-            } else if (isFlying()) {
-                put(fx + dx, fy);
+                return 0;
             }
+            double v = Math.abs(kbV);
+            double nv = Math.max(0, v - kbParam / 100.0 * STEP_MS / 1000.0);
+            if (isFlying()) {
+                put(fx + Math.signum(kbV) * (v + nv) * STEP_MS * 0.0005, fy);
+            }
+            kbV = Math.signum(kbV) * nv;
             if (nv == 0) {
                 kbMs = 0;
             }

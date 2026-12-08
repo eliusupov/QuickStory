@@ -58,7 +58,7 @@ public final class JobAdvance {
         return id % 10 < 2 ? new int[]{id + 1} : new int[0];
     }
 
-    private static int levelNeeded(int from, int to) {
+    public static int levelNeeded(int from, int to) {
         if (from == 0) {
             return to == 200 ? 8 : 10;
         }

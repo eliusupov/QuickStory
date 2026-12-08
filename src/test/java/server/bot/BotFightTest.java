@@ -316,4 +316,21 @@ class BotFightTest {
         elem[2] = 2;
         assertEquals(469, hits(striker(1452000, 310, 0, 0, 100), new BotFight.Move(3111003, 0x16, true, 100, 100, 2, 60), mob(1, 0, elem), null, null, 1, ring(5000000, 0, 0))[0].damage(), "Inferno x");
     }
+
+    @Test
+    void explicitAttackerEqualsTheCharacterPath() {
+        client.Character c = org.mockito.Mockito.mock(client.Character.class);
+        org.mockito.Mockito.when(c.getJob()).thenReturn(client.Job.ASSASSIN);
+        org.mockito.Mockito.when(c.getTotalStr()).thenReturn(30);
+        org.mockito.Mockito.when(c.getTotalDex()).thenReturn(80);
+        org.mockito.Mockito.when(c.getTotalInt()).thenReturn(4);
+        org.mockito.Mockito.when(c.getTotalLuk()).thenReturn(120);
+        org.mockito.Mockito.when(c.getTotalWatk()).thenReturn(60);
+        org.mockito.Mockito.when(c.getLevel()).thenReturn(70);
+        var inv = org.mockito.Mockito.mock(client.inventory.Inventory.class);
+        org.mockito.Mockito.when(inv.iterator()).thenReturn(java.util.Collections.emptyIterator());
+        org.mockito.Mockito.when(c.getInventory(client.inventory.InventoryType.EQUIPPED)).thenReturn(inv);
+        int acc = BotFight.baseAccuracy(410, 80, 120);
+        assertEquals(BotFight.attacker(410, 1472000, 30, 80, 4, 120, 60, 0, acc, 70, 3, 1.5, 2.5), BotFight.attacker(c, 1472000, 3, 1.5, 2.5));
+    }
 }

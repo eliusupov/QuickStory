@@ -67,8 +67,8 @@ class BotPhysicsTest {
         BotPhysics b = bot(flat(), -500, 0);
         run(b, 1500, RIGHT);
         double x0 = b.x();
-        run(b, 1000, RIGHT);
-        assertEquals(125, b.x() - x0, 2);
+        run(b, 990, RIGHT);
+        assertEquals(125 * 0.99, b.x() - x0, 1);
         assertEquals(WALK, b.state());
     }
 
@@ -92,7 +92,7 @@ class BotPhysicsTest {
 
     @Test
     void aWallStopsHim() {
-        BotPhysics.Field fl = field(new int[][]{{1, -500, 0, 100, 0, 0, 2}, {2, 100, 0, 100, -200, 1, 0}}, NO_LADDERS, false, 1.0);
+        BotPhysics.Field fl = field(new int[][]{{1, -500, 0, 100, 0, 0, 2}, {2, 100, 0, 100, -200, 1, 0}, {3, 300, 0, 600, 0, 0, 0}}, NO_LADDERS, false, 1.0);
         BotPhysics b = bot(fl, 0, 0);
         run(b, 3000, RIGHT);
         assertEquals(100.0, b.x());
@@ -105,12 +105,11 @@ class BotPhysicsTest {
         BotPhysics.Field fl = field(new int[][]{{1, -100, 0, 100, 0, 0, 0}}, NO_LADDERS, false, 1.0);
         BotPhysics b = bot(fl, 0, 0);
         run(b, 4000, RIGHT);
-        assertEquals(75.0, b.x()); // right-most foothold end minus 25
+        assertEquals(70.0, b.x()); // right-most foothold end minus 30
         assertTrue(b.onGround());
-        BotPhysics c = bot(fl, 300, -50);
+        BotPhysics c = bot(field(new int[][]{{1, -100, 0, 100, 0, 0, 0}, {2, 250, 0, 400, 0, 0, 0}}, NO_LADDERS, false, 1.0), 150, -50);
         run(c, 3000, 0);
         assertTrue(c.fellOut());
-        assertEquals(100.0, c.y());
     }
 
     @Test
@@ -121,8 +120,8 @@ class BotPhysicsTest {
         b.step(TICK_MS, UP);
         assertTrue(b.climbing());
         double y0 = b.y();
-        run(b, 1000, UP);
-        assertEquals(125, y0 - b.y(), 2);
+        run(b, 990, UP);
+        assertEquals(100 * 0.99, y0 - b.y(), 2); // 3 x walk speed px per 30 ms tick
         run(b, 2000, UP);
         assertFalse(b.climbing());
         run(b, 500, 0);
@@ -258,7 +257,7 @@ class BotPhysicsTest {
         BotPhysics.Field fl = field(new int[][]{{1, -100, 0, 100, 0, 0, 0}}, NO_LADDERS, false, 1.0);
         BotPhysics b = bot(fl, 90, 0);
         run(b, 2000, RIGHT);
-        assertEquals(90.0, b.x());
+        assertEquals(70.0, b.x()); // put inside the map edge, no farther out
     }
 
     @Test

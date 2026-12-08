@@ -12,13 +12,13 @@ record BotStyle(double hopChance, int hopMinPx, int reactMinMs, int reactSpreadM
             160, // only worth a jump when the mob is this far away
             150, // human reaction time before the first swing at a new target
             150,
-            100, // another mob must be this much nearer before he switches
+            200, // another mob must be this much nearer before he switches (client mobs walk up to 175 px/s)
             300, // a target this close is kept whoever else is nearer (mobs mill about; swings at what is in reach happen anyway)
             300, // a mob this close is fought before loot off its path
             150, // ... and a pile he is already walking to is left for a mob this close
             60,
             BotFight.HUMAN_CHANCE,
-            Set.of());
+            BotFight.NOT_AUTO_BUFF);
 
     static BotStyle of(Character chr) {
         return DEFAULT;

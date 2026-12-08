@@ -57,6 +57,19 @@ class BotBodyTest {
     }
 
     @Test
+    void aJumpPressShorterThanAPhysicsTickStillJumps() {
+        BotBody b = body(new int[][]{{1, -500, 0, 500, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 150, 0); // 5 whole physics ticks, nothing carried
+        t += 16;
+        b.advance(t, BotPhysics.JUMP); // 16 ms bot tick, no 30 ms physics tick crossed
+        t += 16;
+        b.advance(t, 0);
+        t += 16;
+        b.advance(t, 0);
+        assertFalse(b.phys.onGround());
+    }
+
+    @Test
     void movementPacketRoundTripsThroughTheServersParser() throws Exception {
         BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
         assertNull(b.advance(50, 0), "nothing is sent while standing still");
@@ -232,7 +245,7 @@ class BotBodyTest {
         assertTrue(b.phys.climbing());
         int x = b.phys.xi();
         assertFalse(b.knocked(-270, -270));
-        hold(b, 200, 0);
+        hold(b, 150, 0); // 5 whole physics ticks, nothing carried
         assertTrue(b.phys.climbing() && b.phys.xi() == x);
         assertNull(b.advance(t + 50, 0), "no type 2 fragment either");
     }

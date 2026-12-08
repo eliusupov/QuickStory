@@ -448,15 +448,16 @@ public class Trade {
     }
 
     public static void inviteTrade(Character c1, Character c2) {
+        boolean bots = c1.getClient() instanceof server.bot.BotClient || c2.getClient() instanceof server.bot.BotClient;
 
-        if ((c1.isGM() && !c2.isGM()) && c1.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
+        if (!bots && (c1.isGM() && !c2.isGM()) && c1.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
             c1.message("You cannot trade with non-GM characters.");
             log.info(String.format("GM %s blocked from trading with %s due to GM level.", c1.getName(), c2.getName()));
             cancelTrade(c1, TradeResult.NO_RESPONSE);
             return;
         }
 
-        if ((!c1.isGM() && c2.isGM()) && c2.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
+        if (!bots && (!c1.isGM() && c2.isGM()) && c2.gmLevel() < YamlConfig.config.server.MINIMUM_GM_LEVEL_TO_TRADE) {
             c1.message("You cannot trade with this GM character.");
             cancelTrade(c1, TradeResult.NO_RESPONSE);
             return;

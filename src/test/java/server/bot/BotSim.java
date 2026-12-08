@@ -15,6 +15,7 @@ import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
 import server.ShopItem;
+import server.ThreadManager;
 import server.TimerManager;
 import server.life.LifeFactory;
 import server.life.Monster;
@@ -75,6 +76,7 @@ final class BotSim implements AutoCloseable {
     
     static void initOnce() {
         TimerManager.getInstance().start();
+        ThreadManager.getInstance().start();
         SkillFactory.loadAllSkills();
     }
 
@@ -84,10 +86,19 @@ final class BotSim implements AutoCloseable {
 
     /** warps = true: the bot (a spy) and the owner can change maps in the sim (`warp`, `ownerWarp`); the real changeMap needs a channel server. */
     BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+        this(warps, mapId, botAt, ownerAt, null, 0, skillsAndLevels);
+    }
+
+    /** The bot is a real character of this job and level (BotSimBuild): its own stats, skills, HP/MP, gear and potions, no kit() or stats() needed. */
+    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level) throws Exception {
+        this(warps, mapId, botAt, ownerAt, job, level, new int[0]);
+    }
+
+    private BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level, int[] skillsAndLevels) throws Exception {
         BotClock.useManual(System.currentTimeMillis());
         db = Mockito.mockStatic(DatabaseConnection.class);
         db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // every query: no rows
-        if (warps) { // MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
+        if (warps || job != null) { // levelUp needs a world; MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
             server = Mockito.mockStatic(Server.class);
             Server srv = Mockito.mock(Server.class);
             World w = Mockito.mock(World.class);
@@ -120,7 +131,7 @@ final class BotSim implements AutoCloseable {
             }).when(shop).buy(Mockito.any(client.Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
         }
         map = mapOf(mapId);
-        Character b = fighter(botClient, 53, "SimBot", skillsAndLevels);
+        Character b = job == null ? fighter(botClient, 53, "SimBot", skillsAndLevels) : BotSimBuild.make(botClient, map, 53, "SimBot", job, level);
         bot = warps ? Mockito.mock(Character.class, Mockito.withSettings().spiedInstance(b).defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly()) : b;
         if (warps) {
             Mockito.doAnswer(i -> {
@@ -340,10 +351,21 @@ final class BotSim implements AutoCloseable {
     /** A second bot on the same map, led by the owner; run() ticks it after the first. */
     Bot addBot(int id, String name, Point at) throws Exception {
         CapClient c = new CapClient();
-        Character ch = fighter(c, id, name);
+        return addBot(fighter(c, id, name), c, at, true);
+    }
+
+    /** Another bot of any job and level (BotSimBuild), same map, led by the owner. */
+    Bot addBot(int id, String name, Point at, Job job, int level) throws Exception {
+        CapClient c = new CapClient();
+        return addBot(BotSimBuild.make(c, map, id, name, job, level), c, at, false);
+    }
+
+    private Bot addBot(Character ch, CapClient c, Point at, boolean kit) throws Exception {
         join(ch, at);
         c.setPlayer(ch);
-        kit(ch, 4000, 1500, 100, 100);
+        if (kit) {
+            kit(ch, 4000, 1500, 100, 100);
+        }
         Bot b = new Bot();
         b.bot = ch;
         b.leader = owner;
@@ -426,7 +448,7 @@ final class BotSim implements AutoCloseable {
         throw new NoSuchFieldException(name);
     }
 
-    private static void setField(Object o, String name, Object v) throws Exception {
+    static void setField(Object o, String name, Object v) throws Exception {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);
