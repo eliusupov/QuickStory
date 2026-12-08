@@ -153,6 +153,9 @@ public final class Bot {
     private long engageAt;
     private int targetId; // the mob he is working on; kept until it is gone or clearly worse than another
     long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
+    private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
+    private long meetUntil;
+    private int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
     private boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
     private int hopRollId; // the target the hop chance was rolled for
@@ -872,6 +875,7 @@ public final class Bot {
             if (to != null) {
                 note("mode", "travel to map " + travel.dest());
                 if (go(map, pos, to, BotTravel.STOP)) {
+                    meet(map, pos, to, now);
                     return;
                 }
                 if (travel.enter(bot)) {
@@ -999,6 +1003,59 @@ public final class Bot {
         travel.cancel();
         mapChanged();
         return true;
+    }
+
+    /** A mob ahead on his walking line (same platform): per mob he jumps over it, stops and kills it, or walks into it; the trip goes on once it is behind him or dead. */
+    private void meet(MapleMap map, Point pos, Point to, long now) {
+        BotNav nav = BotNav.of(map);
+        int dir = (keys & BotPhysics.RIGHT) != 0 ? 1 : (keys & BotPhysics.LEFT) != 0 ? -1 : 0;
+        int plat = nav == null || body == null ? -1 : nav.platformOf(body.phys, pos);
+        if (plat < 0 || dir == 0 || !body.phys.onGround()) {
+            return;
+        }
+        Monster m = map.getMonsterByOid(travel.meetOid);
+        if (travel.meetPlan == BotTravel.Plan.KILL && m != null && m.isAlive() && now < meetUntil && nav.platformAt(m.getPosition()) == plat) {
+            keys = 0;
+            note("mode", "travel: kill the mob on the way");
+            fight(map, pos, now, m, null);
+            return;
+        }
+        boolean toHere = nav.platformAt(to) == plat;
+        int reach = toHere ? (to.x - pos.x) * dir + BotTravel.STOP : Integer.MAX_VALUE;
+        BotNav.Plat p = nav.plats.get(plat);
+        int room = toHere ? reach : dir > 0 ? p.x2() - pos.x : pos.x - p.x1();
+        Monster first = null;
+        Rectangle fb = null;
+        int near = 0, mobs = 0;
+        for (Monster c : map.getAllMonsters()) {
+            Rectangle b = c.isAlive() && c.getPADamage() > 0 && !c.getStats().isFriendly() ? BotHit.body(c) : null;
+            int ahead = (c.getPosition().x - pos.x) * dir;
+            int n = b == null ? 0 : dir > 0 ? b.x - pos.x : pos.x - (b.x + b.width);
+            if (b == null || ahead <= 0 || ahead > reach || n > 2 * BotTravel.AHEAD_PX || nav.platformAt(c.getPosition()) != plat) {
+                continue;
+            }
+            mobs++;
+            if (first == null || n < near) {
+                first = c;
+                fb = b;
+                near = n;
+            }
+        }
+        if (first == null || near > BotTravel.AHEAD_PX) {
+            return;
+        }
+        if (first.getObjectId() != travel.meetOid) {
+            int land = (dir > 0 ? fb.x + fb.width - pos.x : pos.x - fb.x) + LAND_PX;
+            double rise = BotNav.JUMP_SPEED * BotNav.JUMP_SPEED / (2 * BotNav.GRAVITY) - (pos.y - fb.y); // apex above the mob's top
+            boolean small = rise > 0 && 2 * Math.sqrt(2 * rise / BotNav.GRAVITY) * BotNav.WALK_SPEED * 1.3 >= fb.width + LAND_PX; // clears its width at 1.3 x walk speed in the air
+            travel.meetOid = first.getObjectId();
+            travel.meetPlan = BotTravel.pick(bot.getLevel(), first.getLevel(), mobs, small, land <= room && can(BotGate.Action.JUMP), farmable(first), rng().nextDouble());
+            meetUntil = now + MEET_KILL_MS;
+        }
+        if (travel.meetPlan == BotTravel.Plan.JUMP && near <= JUMP_AT_PX) {
+            passKeys = keys & (BotPhysics.LEFT | BotPhysics.RIGHT);
+            jump();
+        }
     }
 
     private void mapChanged() {
@@ -1639,6 +1696,7 @@ public final class Bot {
     boolean inMotion() {
         if (body == null || !body.busy()) {
             airSwing = false;
+            passKeys = 0;
             if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
                 aloft = false;
                 route.plan = null;
@@ -1653,7 +1711,7 @@ public final class Bot {
                 airSwing = false;
             }
         }
-        keys |= route.busy(BotNav.of(bot.getMap()), body);
+        keys |= route.busy(BotNav.of(bot.getMap()), body) | passKeys;
         return true;
     }
 
