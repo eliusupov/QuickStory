@@ -17,7 +17,7 @@ public class BotCommand extends Command {
             String err = Bot.spawn(c.getPlayer());
             c.getPlayer().yellowMessage(err != null ? err : "Bot is on.");
         } else {
-            Bot.despawn();
+            Bot.despawn(Bot.BOT_CHAR_ID);
             c.getPlayer().yellowMessage("Bot is off.");
         }
     }

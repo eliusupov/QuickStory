@@ -7,7 +7,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
-import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.Queue;
 
@@ -23,46 +22,51 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BotLifecycleTest {
+    private final Bot[] up = new Bot[1];
+
     @AfterEach
     void reset() {
-        Bot.despawn();
-    }
-
-    private static void running(Character bot, Character owner) throws Exception {
-        for (Object[] f : new Object[][]{{"bot", bot}, {"owner", owner}}) {
-            Field field = Bot.class.getDeclaredField((String) f[0]);
-            field.setAccessible(true);
-            field.set(null, f[1]);
+        if (up[0] != null) {
+            Bot.unregister(up[0]);
         }
     }
 
+    private Bot running(Character bot, Character leader) {
+        Bot b = new Bot();
+        b.bot = bot;
+        b.leader = leader;
+        Bot.register(b);
+        up[0] = b;
+        return b;
+    }
+
     @Test
-    void offResetsEverythingEvenWhenDisconnectThrows() throws Exception {
+    void offResetsEverythingEvenWhenDisconnectThrows() {
         Character bot = mock(Character.class);
         Client client = mock(Client.class);
         when(bot.getClient()).thenReturn(client);
         doThrow(new NullPointerException("account view")).when(client).forceDisconnect();
-        running(bot, mock(Character.class));
-        Bot.stay = true;
-        Bot.farmSpot = new Point(1, 2);
+        Bot b = running(bot, mock(Character.class));
+        b.stay = true;
+        b.farmSpot = new Point(1, 2);
 
-        assertDoesNotThrow(Bot::despawn);
+        assertDoesNotThrow(b::stop);
 
-        assertNull(Bot.bot());
-        assertNull(Bot.owner());
-        assertFalse(Bot.stay);
-        assertNull(Bot.farmSpot);
+        assertNull(b.bot());
+        assertNull(b.leader);
+        assertFalse(b.stay);
+        assertNull(b.farmSpot);
     }
 
     @Test
-    void offTwiceDisconnectsOnce() throws Exception {
+    void offTwiceDisconnectsOnce() {
         Character bot = mock(Character.class);
         Client client = mock(Client.class);
         when(bot.getClient()).thenReturn(client);
-        running(bot, mock(Character.class));
+        Bot b = running(bot, mock(Character.class));
 
-        Bot.despawn();
-        Bot.despawn();
+        b.stop();
+        b.stop();
 
         verify(client, times(1)).forceDisconnect();
     }
@@ -78,13 +82,38 @@ class BotLifecycleTest {
     }
 
     @Test
-    void onWhileRunningIsRefusedNotDoubled() throws Exception {
-        running(mock(Character.class), mock(Character.class));
+    void onWhileRunningIsRefusedNotDoubled() {
+        Character basher = mock(Character.class);
+        when(basher.getId()).thenReturn(Bot.BOT_CHAR_ID);
+        running(basher, mock(Character.class));
         Character gm = mock(Character.class);
         Client c = mock(Client.class);
         when(c.getPlayer()).thenReturn(gm);
         new BotCommand().execute(c, new String[]{"on"});
         verify(gm).yellowMessage("The bot is already running.");
+    }
+
+    @Test
+    void leaderLeavingKeepsHimOnlineOnHisOwn() {
+        Character bot = mock(Character.class);
+        Client client = mock(Client.class);
+        when(bot.getClient()).thenReturn(client);
+        when(bot.isLoggedin()).thenReturn(true);
+        when(bot.isAlive()).thenReturn(true);
+        Character leader = mock(Character.class);
+        Client lc = mock(Client.class);
+        when(leader.getClient()).thenReturn(lc);
+        when(lc.getChannel()).thenReturn(2);
+        when(client.getChannel()).thenReturn(1);
+        Bot b = running(bot, leader);
+        try {
+            b.step();
+        } catch (RuntimeException e) {
+            // the rest of the tick needs a real map
+        }
+        assertNull(b.leader);
+        assertSame(bot, b.bot());
+        verify(client, times(0)).forceDisconnect();
     }
 
     @Test

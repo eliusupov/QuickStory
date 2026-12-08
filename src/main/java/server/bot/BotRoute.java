@@ -1,8 +1,19 @@
 package server.bot;
 
+import java.util.function.BiConsumer;
+
 /** The hop across platforms in progress and the keys to hold for it. */
 final class BotRoute {
     BotNav.Edge plan;
+    private final BiConsumer<String, String> note;
+
+    BotRoute(BiConsumer<String, String> note) {
+        this.note = note;
+    }
+
+    BotRoute() {
+        this((topic, msg) -> { });
+    }
 
     /** Keys for this tick toward platform `dest` from platform `from`, or -1 when no route exists. Portals teleport the body. */
     int toward(BotNav nav, BotBody body, int from, int dest, int x) {
@@ -12,7 +23,7 @@ final class BotRoute {
         }
         if (plan == null || plan.from() != e.from() || plan.to() != e.to()) {
             plan = e;
-            Bot.note("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
+            note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
         int k = body.keys(plan, nav.plats.get(plan.from()));
         if (plan.kind() == BotNav.Kind.PORTAL && (k & BotPhysics.UP) != 0) {

@@ -82,8 +82,6 @@ public final class MultiChatHandler extends AbstractPacketHandler {
     }
 
     private static void ownerChat(Character player, String text, BotBrain.Chat chat) {
-        if (Bot.isOwner(player)) {
-            BotBrain.onOwnerChat(text, chat);
-        }
+        Bot.onChat(player, text, chat, null);
     }
 }

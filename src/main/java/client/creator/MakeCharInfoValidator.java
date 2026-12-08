@@ -43,6 +43,10 @@ public class MakeCharInfoValidator {
         };
     }
 
+    public static MakeCharInfo explorer(boolean male) {
+        return male ? charMale : charFemale;
+    }
+
     public static boolean isNewCharacterValid(Character character) {
         MakeCharInfo makeCharInfo = getMakeCharInfo(character);
         if (makeCharInfo == null) return false;

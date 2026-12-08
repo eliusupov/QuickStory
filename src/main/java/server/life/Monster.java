@@ -573,6 +573,16 @@ public class Monster extends AbstractLoadedLife {
         return takenDamage.containsKey(chr.getId());
     }
 
+    /** True when someone whose character id fails `mine` has damaged it. */
+    public boolean damagedByOtherThan(java.util.function.IntPredicate mine) {
+        lockMonster();
+        try {
+            return takenDamage.keySet().stream().anyMatch(id -> !mine.test(id));
+        } finally {
+            unlockMonster();
+        }
+    }
+
     private static boolean isWhiteExpGain(Character chr, Map<Integer, Float> personalRatio, double sdevRatio) {
         Float pr = personalRatio.get(chr.getId());
         if (pr == null) {
@@ -2012,7 +2022,7 @@ public class Monster extends AbstractLoadedLife {
             } finally {
                 aggroUpdateLock.unlock();
             }
-            server.bot.BotMobs.take(this);
+            server.bot.BotMobs.take(this, newController);
             return;
         }
         if (aggroUpdateLock.tryLock()) {

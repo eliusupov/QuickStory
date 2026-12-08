@@ -62,8 +62,13 @@ final class BotProbe {
     BotProbe(BotSim s) {
         this.s = s;
         startAt = new Point(s.bot.getPosition());
-        hpPots0 = potions(s.bot, 2000002);
-        mpPots0 = potions(s.bot, 2000003);
+        hpPots0 = hpPotions(s.bot);
+        mpPots0 = BotShop.count(BotShop.uses(s.bot), BotShop.Kind.MP);
+    }
+
+    /** HP potions of any kind in the bag. */
+    static int hpPotions(Character c) {
+        return BotShop.count(BotShop.uses(c), BotShop.Kind.HP);
     }
 
     static int potions(Character c, int id) {
@@ -78,18 +83,18 @@ final class BotProbe {
 
     // ---- the Bot's private state, read the way a debugger would ------------------------------------------------
 
-    private static Object get(String name) {
+    private Object get(String name) {
         try {
             Field f = Bot.class.getDeclaredField(name);
             f.setAccessible(true);
-            return f.get(null);
+            return f.get(s.self);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
     }
 
     /** The Bot's last decision per topic (mode, target, plan, route, ...), as logged at INFO. */
-    static String decisions() {
+    String decisions() {
         return String.valueOf(get("notes"));
     }
 
@@ -107,23 +112,23 @@ final class BotProbe {
         return b.toString();
     }
 
-    static int targetId() {
+    int targetId() {
         return (int) get("targetId");
     }
 
-    static long swingUntil() {
+    long swingUntil() {
         return (long) get("swingUntil");
     }
 
-    private static BotBody body() {
+    private BotBody body() {
         return (BotBody) get("body");
     }
 
-    private static boolean farmable(Monster m) {
+    private boolean farmable(Monster m) {
         try {
             Method f = Bot.class.getDeclaredMethod("farmable", Monster.class);
             f.setAccessible(true);
-            return (boolean) f.invoke(null, m);
+            return (boolean) f.invoke(s.self, m);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -182,7 +187,7 @@ final class BotProbe {
         boolean moving = Math.abs(old[1] - p.x) + Math.abs(old[2] - p.y) >= 3 || body != null && body.busy();
         boolean swinging = now < swingUntil();
         trackSwingGap(now, p, plat, nav);
-        if (mobReachable(plat) && !BotFarm.idling(now)) { // the circuit's deliberate pause is neither active nor a stall
+        if (mobReachable(plat) && !s.self.circuit.idling(now)) { // the circuit's deliberate pause is neither active nor a stall
             mobMs += dt;
             if (swinging || moving) {
                 activeMs += dt;
@@ -262,7 +267,7 @@ final class BotProbe {
     }
 
     private void trackSwingGap(long now, Point p, int plat, BotNav nav) {
-        if (plat < 0 || BotShop.running() || !nearMob(p, plat, nav)) {
+        if (plat < 0 || s.self.shopper.running() || !nearMob(p, plat, nav)) {
             nearSince = 0;
             gapCounted = false;
             return;
@@ -282,7 +287,7 @@ final class BotProbe {
         }
     }
 
-    /** A jump is explained by his current target being on another platform, or far enough on this one for an air swing (Bot.HOP_MIN_PX). */
+    /** A jump is explained by his current target being on another platform, or far enough on this one for an air swing (BotStyle.DEFAULT.hopMinPx()). */
     private boolean jumpTowardMob(BotNav nav, int plat, Point p) {
         int id = targetId();
         for (Monster m : s.bot.getMap().getAllMonsters()) {

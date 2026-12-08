@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
-import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -155,8 +154,8 @@ class BotSimTest {
             s.mob(PIG, 700, -175);
             s.mob(RIBBON_PIG, 800, -175);
             // BotBrain numbers platforms P1.. by its world() text; ask it the same way the prompt does
-            invokeWorld(s.bot);
-            List<Integer> labels = labels();
+            s.self.brain.world(s.bot);
+            List<Integer> labels = s.self.brain.labels;
             int i = labels.indexOf(top);
             assertTrue(i >= 0, "setup: platform " + top + " is in the prompt's platform list " + labels);
             invokeGoTo("go_platform", "P" + (i + 1), s);
@@ -206,7 +205,7 @@ class BotSimTest {
     void farmsTheWholeMapAndNeverStandsAround() throws Exception {
         try (BotSim s = sim(new Point(-60, 215), new Point(-60, 215))) {
             List<Integer> circuit = populate(s);
-            BotFarm.dwellMs = 6000; // the sim's mobs never die, so the dwell cap is what moves him on
+            s.self.circuit.dwellMs = 6000; // the sim's mobs never die, so the dwell cap is what moves him on
             java.util.Set<Integer> seen = new java.util.HashSet<>();
             long[] last = {BotClock.now(), 0, 0}; // sample time, last move, last attack
             int[] seenAttacks = {0};
@@ -248,10 +247,10 @@ class BotSimTest {
                     s.mob(PIG, nav.plats.get(p).cx(), nav.plats.get(p).y() - 30);
                 }
             }
-            Bot.farmSpot = new Point(s.bot.getPosition());
+            s.self.farmSpot = new Point(s.bot.getPosition());
             s.run(8000, () -> s.platform() != home);
             assertTrue(s.platform() == home, "BUG: pinned (farm_here) but left his platform for " + s.platform());
-            Bot.farmSpot = null;
+            s.self.farmSpot = null;
             assertTrue(s.run(40_000, () -> s.platform() != home && !climbing(s)), "BUG: unpinned (farm_map) but never left platform " + home);
             assertNoTickErrors(s);
         }
@@ -271,24 +270,8 @@ class BotSimTest {
         return n;
     }
 
-    // BotBrain's action executor and prompt-label bookkeeping are private; the LLM call sits above them in handle()
-    private static void invokeGoTo(String action, String arg, BotSim s) throws Exception {
-        Method m = BotBrain.class.getDeclaredMethod("goTo", Character.class, BotBrain.Action.class, String.class);
-        m.setAccessible(true);
-        Object said = m.invoke(null, s.bot, new BotBrain.Action(action, arg, 1, "ok"), "ok");
+    private static void invokeGoTo(String action, String arg, BotSim s) {
+        String said = s.self.brain.goTo(s.bot, new BotBrain.Action(action, arg, 1, "ok"), "ok");
         assertTrue("ok".equals(said), "setup: BotBrain.goTo(" + action + " " + arg + ") answered: " + said);
-    }
-
-    private static void invokeWorld(Character bot) throws Exception {
-        Method m = BotBrain.class.getDeclaredMethod("world", Character.class);
-        m.setAccessible(true);
-        m.invoke(null, bot);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Integer> labels() throws Exception {
-        java.lang.reflect.Field f = BotBrain.class.getDeclaredField("labels");
-        f.setAccessible(true);
-        return (List<Integer>) f.get(null);
     }
 }
