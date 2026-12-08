@@ -457,7 +457,7 @@ final class BotTrade {
                 + "ASK_PRICE (asks the price), OFFER (offers an amount of mesos), COUNTER (answers your price with a different amount), ACCEPT (agrees to your price), REJECT (refuses, no amount), "
                 + "ADD_ITEM (wants another item added), SWAP (offers their item for yours), ASK_GIFT (asks politely for a free item), WANT_OFFERS (asks what you have for them), CANCEL (leaves the deal), CHAT (anything else).";
         for (int i = 0; i < 2; i++) {
-            In in = parseMove(BotBrain.ask(system, text));
+            In in = parseMove(BotBrainLlm.ask(system, text));
             if (in != null) {
                 return in;
             }
@@ -506,7 +506,7 @@ final class BotTrade {
             String system = "You are a Maple Story player with a " + t.name().toLowerCase() + " trading style, chatting casually in one short line (max 12 words), no emoji. "
                     + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Never mention being an AI or bot. Output only the line.";
             String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just chat back, no prices");
-            String out = BotBrain.ask(system, user).replaceAll("(?s)<think>.*?</think>", "").trim();
+            String out = BotBrainLlm.ask(system, user).replaceAll("(?s)<think>.*?</think>", "").trim();
             if (!out.isEmpty() && numbersOk(out, r)) {
                 return out;
             }

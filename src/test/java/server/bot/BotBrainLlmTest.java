@@ -91,7 +91,7 @@ class BotBrainLlmTest {
         try {
             HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:1234/v1/models"))
                     .timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
-            return r.statusCode() == 200 && r.body().contains(BotBrain.MODEL);
+            return r.statusCode() == 200 && r.body().contains(BotBrainLlm.MODEL);
         } catch (Exception e) {
             return false;
         }
@@ -102,14 +102,14 @@ class BotBrainLlmTest {
     @Test
     void naturalPhrasingsMapToRealActions() throws Exception {
         assumeTrue(lmStudioUp(), "LM Studio not reachable");
-        String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)", new java.util.ArrayDeque<>());
+        String system = BotBrainLlm.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)", new java.util.ArrayDeque<>());
         List<String> failed = new ArrayList<>();
         List<String> samples = new ArrayList<>();
         int ok = 0;
         for (Case c : CASES) {
             for (int run = 0; run < RUNS; run++) {
-                String raw = BotBrain.askValid(system, c.phrase(), null, List.of());
-                BotBrain.Action a = BotBrain.parse(raw);
+                String raw = BotBrainLlm.askValid(system, c.phrase(), null, List.of());
+                BotBrain.Action a = BotBrainLlm.parse(raw);
                 String got = a == null ? "UNPARSED" : a.arg().isBlank() || a.action().equals("say") ? a.action() : a.action() + ":" + a.arg().trim();
                 String spoken = a == null ? "" : a.action().equals("say") && !a.arg().isBlank() ? a.arg() : a.say();
                 boolean right = List.of(c.exp()).stream().anyMatch(e -> e.equalsIgnoreCase(got) || (a != null && e.equalsIgnoreCase(a.action())));
@@ -135,12 +135,12 @@ class BotBrainLlmTest {
     @Test
     void residentTalksLikeAPlayerToStrangers() throws Exception {
         assumeTrue(lmStudioUp(), "LM Studio not reachable");
-        String system = BotBrain.system("Fighterbot, a level 35 FIGHTER", WORLD + "You train at Ant Tunnel 2.\n", "Red Potion x62, ", "(none)", new java.util.ArrayDeque<>(), true);
+        String system = BotBrainLlm.system("Fighterbot, a level 35 FIGHTER", WORLD + "You train at Ant Tunnel 2.\n", "Red Potion x62, ", "(none)", new java.util.ArrayDeque<>(), true);
         String[][] cases = {{"hey", "say", null}, {"fu", "say", "^(?!(?i)(yo|hi|hey|hello|sup)\\b)"}, {"what lvl r u", "say", "35"}, {"what class are you", "say", "(?i)fighter|warrior"},
                 {"come to my map", "follow", null}, {"go away", "leave", null}};
         List<String> failed = new ArrayList<>();
         for (String[] c : cases) {
-            BotBrain.Action a = BotBrain.parse(BotBrain.askValid(system, c[0], null, List.of()));
+            BotBrain.Action a = BotBrainLlm.parse(BotBrainLlm.askValid(system, c[0], null, List.of()));
             String spoken = a == null ? "" : a.say().strip();
             boolean right = a != null && a.action().equals(c[1]) && !ADMITS_BOT.matcher(spoken).find() && !BAD_TONE.matcher(spoken).find()
                     && (!c[1].equals("say") || !spoken.matches("(?i)k|ok|okay|kk")) && (c[2] == null || Pattern.compile(c[2]).matcher(spoken).find());

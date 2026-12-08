@@ -140,7 +140,7 @@ final class BotEvalInstructions {
         try {
             HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:1234/v1/models"))
                     .timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
-            return r.statusCode() == 200 && r.body().contains(BotBrain.MODEL);
+            return r.statusCode() == 200 && r.body().contains(BotBrainLlm.MODEL);
         } catch (Exception e) {
             return false;
         }
