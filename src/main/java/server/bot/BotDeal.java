@@ -179,6 +179,27 @@ public final class BotDeal {
         }));
     }
 
+    /** Called by Trade just before the swap: one TRADE row per bot side. */
+    public static void completed(Trade a, Trade b) {
+        for (Trade[] s : new Trade[][]{{a, b}, {b, a}}) {
+            Character bot = s[0].getChr();
+            if (!(bot.getClient() instanceof BotClient)) {
+                continue;
+            }
+            List<Item> items = s[0].getItems().isEmpty() ? s[1].getItems() : s[0].getItems();
+            Item it = items.isEmpty() ? null : items.get(0);
+            Deal d = DEALS.get(bot.getId());
+            String haggle = d == null ? null : "rounds=" + d.talk.rounds + " ask=" + d.talk.ask + " price=" + d.price + (d.gift ? " gift" : "");
+            BotEvents.emit(bot, BotEvents.Kind.TRADE, s[1].getChr().getId(), it == null ? 0 : it.getItemId(), it == null ? 0 : it.getQuantity(), s[1].getMeso() - s[0].getMeso(), haggle);
+        }
+    }
+
+    public static void sold(Character owner, int buyer, int item, int qty, int price) {
+        if (owner.getClient() instanceof BotClient) {
+            BotEvents.emit(owner, BotEvents.Kind.SHOP_SALE, buyer, item, qty, price);
+        }
+    }
+
     static BotTrade.Talk talkOf(Character bot) {
         Deal d = DEALS.get(bot.getId());
         return d == null ? null : d.talk;

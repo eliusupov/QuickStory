@@ -20,9 +20,9 @@ import java.util.function.Consumer;
  * What the residents do, one row per rare thing and one summary row per minute, in the bot_event table. Ticks only enqueue; a timer
  * writes the queue in multi-row inserts. The meaning of a, b, c, d is per kind (see the comment on each).
  */
-final class BotEvents {
+public final class BotEvents {
     /** Append only: the table stores the ordinal. */
-    enum Kind {
+    public enum Kind {
         LOGIN, // a level, b job, c mesos, d nx
         LOGOUT, // a reason
         ACTIVITY, // a from, b to, c reason, d pace x1000
@@ -95,11 +95,11 @@ final class BotEvents {
         on = out != null;
     }
 
-    static void emit(Character c, Kind k, int a, int b, int c2, int d) {
+    public static void emit(Character c, Kind k, int a, int b, int c2, int d) {
         emit(c, k, a, b, c2, d, null);
     }
 
-    static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
+    public static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
         if (!on || c == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }

@@ -86,8 +86,8 @@ final class BotSocial {
         return pick;
     }
 
-    void answered(int botId, int playerId) {
-        pending.remove(key(botId, playerId));
+    boolean answered(int botId, int playerId) {
+        return pending.remove(key(botId, playerId)) != null;
     }
 
     static String text(Intent i, Random r) {

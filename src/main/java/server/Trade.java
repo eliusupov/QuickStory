@@ -361,6 +361,7 @@ public class Trade {
             }
 
             logTrade(local, partner);
+            server.bot.BotDeal.completed(local, partner);
             local.completeTrade();
             partner.completeTrade();
 

@@ -528,6 +528,10 @@ final class BotShop {
         long before = bot.getMeso();
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) w.index(), w.itemId(), (short) w.qty())), bot.getClient());
         BotEvents.emit(bot, BotEvents.Kind.BUY, w.itemId(), w.qty(), (int) (before - bot.getMeso()), 0);
+        if (before == bot.getMeso()) {
+            BotEvents.emit(bot, BotEvents.Kind.REJECT, 2, 1, 0, 0);
+            BotEvents.emit(bot, BotEvents.Kind.WANT, w.itemId(), w.price(), (int) bot.getMeso(), 0);
+        }
     }
 
     /** Wears the best of his EQUIP tab per slot, one move per step (left = moves still to do; -1 = count them now). */

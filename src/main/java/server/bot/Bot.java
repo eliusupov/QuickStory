@@ -159,7 +159,7 @@ public final class Bot {
     private int engaged;
     private long followUntil;
     private long progressAt;
-    private long stuckSince;
+    private long stuckSince, idleSince, idleLast, outAt;
     private int progressId;
     private int bestDist;
     private int lastPlatform;
@@ -418,6 +418,7 @@ public final class Bot {
         Party.joinParty(invited, partyId, false);
         Party party = invited.getParty();
         PartyCharacter lead = party == null ? null : party.getLeader();
+        BotEvents.emit(invited, BotEvents.Kind.PARTY, 1, lead == null ? 0 : lead.getId(), 0, 0);
         if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
             BotWorld.invitedBy(invited.getId(), lead.getId());
         }
@@ -657,11 +658,17 @@ public final class Bot {
         for (Monster m : sw.mobs()) {
             hp += m.getHp();
         }
+        for (Monster m : sw.mobs()) {
+            if (m.damagedByOtherThan(id -> id == bot.getId() || bot.isPartyMember(id) || bot.getMap().getCharacterById(id) instanceof Character o && o.getClient() instanceof BotClient)) {
+                BotEvents.emit(bot, BotEvents.Kind.KS, m.getId(), 0, 0, 0);
+            }
+        }
         BotAttack.family(weaponId()).send(this, sw);
         for (Monster m : sw.mobs()) {
             hp -= m.getHp();
             if (!m.isAlive()) {
                 stats.kills++;
+                stats.killsEver++;
             }
         }
         stats.dealt += hp;
@@ -903,6 +910,16 @@ public final class Bot {
         }
         returning = false;
         note("mode", farmSpot != null ? "hold farm spot" : lead != null ? "follow leader" : "idle");
+        if (farmSpot == null && lead == null) {
+            if (now - idleLast > 2000) {
+                idleSince = now;
+            }
+            idleLast = now;
+            if (now - idleSince > 10_000) {
+                BotEvents.emit(bot, BotEvents.Kind.IDLE, (int) (now - idleSince), 0, 0, 0);
+                idleSince = now;
+            }
+        }
         if (farmSpot != null) {
             queue.clear();
             returning = BotNav.of(map) != null && BotNav.of(map).platformAt(pos) != BotNav.of(map).platformAt(farmSpot);
@@ -1033,6 +1050,7 @@ public final class Bot {
             avoidMap(map, speaker == null ? 0 : speaker.getId(), BotClock.now());
             Party party = bot.getParty();
             if (party != null && speaker != null && speaker.getParty() != null && speaker.getParty().getId() == party.getId()) {
+                BotEvents.emit(bot, BotEvents.Kind.PARTY, 0, party.getLeaderId(), 0, 0);
                 Party.leaveParty(party, bot.getClient());
             }
             if (speaker != null && leader == speaker) {
@@ -1133,6 +1151,9 @@ public final class Bot {
             if (!walk(map, pos, goal, 10)) {
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
+                    if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
+                        BotEvents.emit(bot, BotEvents.Kind.KS, loot.getItemId(), loot.getOwnerId(), 0, 0);
+                    }
                     if (loot.getMeso() > 0) {
                         stats.mesos += loot.getMeso();
                     } else {
@@ -1143,6 +1164,10 @@ public final class Bot {
                     }
                 }
                 acted = true;
+                if (!loot.isPickedUp() && loot.getMeso() == 0 && !bot.canHold(loot.getItemId()) && now - outAt > 60_000) {
+                    outAt = now;
+                    BotEvents.emit(bot, BotEvents.Kind.OUT, 3, 0, 0, 0);
+                }
                 if (!loot.isPickedUp()) { // refused (just dropped, not his): the mobs and the other piles first
                     ignored.put(id, now + 3000);
                 }
@@ -1211,9 +1236,11 @@ public final class Bot {
             bestDist = Math.min(bestDist, dist);
             progressAt = stuckSince = now;
         } else if (now - stuckSince > STUCK_FOLLOW_MS) {
+            BotEvents.emit(bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - stuckSince), plat);
             followUntil = now + 60_000;
             progressAt = stuckSince = now;
         } else if (now - progressAt > STUCK_TARGET_MS) {
+            BotEvents.emit(bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - progressAt), plat);
             ignored.put(id, now + 30_000);
             progressAt = now;
         }
@@ -1268,6 +1295,12 @@ public final class Bot {
     void note(String topic, String msg) {
         if (!msg.equals(notes.put(topic, msg))) {
             log.info("[bot] {}: {}", topic, msg);
+            if (topic.equals("skill-skip") || topic.equals("buff")) {
+                BotEvents.emit(bot, BotEvents.Kind.REJECT, 1, msg.contains("cooling") ? 1 : msg.contains("no MP") ? 2 : msg.contains("no HP") ? 3 : msg.contains("ammo") ? 4 : 5, 0, 0, msg);
+                if (msg.contains("no ammo")) {
+                    BotEvents.emit(bot, BotEvents.Kind.OUT, 2, 0, 0, 0);
+                }
+            }
         }
     }
 
@@ -1430,6 +1463,10 @@ public final class Bot {
             }
         }
         BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - bot.getHp(), maxMp - bot.getMp());
+        if (c == null && now - outAt > 60_000) {
+            outAt = now;
+            BotEvents.emit(bot, BotEvents.Kind.OUT, needHp ? 0 : 1, 0, 0, 0);
+        }
         if (c != null) {
             useItem(c.slot(), inv.getItem(c.slot()).getItemId());
             stats.hpPots += c.hp() > 0 ? 1 : 0;

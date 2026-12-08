@@ -76,6 +76,7 @@ final class BotWorld {
         final Set<Integer> partied = new HashSet<>();
         int lastLevel, lastExp;
         Set<Integer> seen = new HashSet<>();
+        final Map<Integer, long[]> metAt = new HashMap<>(); // player -> first seen ms, map, kills then
         // the tick thread's
         BotLife.Activity act;
         long actEnd;
@@ -352,6 +353,7 @@ final class BotWorld {
                 continue;
             }
             near.add(p.getId());
+            r.metAt.putIfAbsent(p.getId(), new long[]{now, c.getMapId(), b.stats.killsEver});
             if (say != null) {
                 continue;
             }
@@ -364,7 +366,15 @@ final class BotWorld {
             }
             if (i != null) {
                 say = BotSocial.text(i, Bot.rng());
+                BotEvents.emit(c, BotEvents.Kind.SOCIAL, p.getId(), i.ordinal(), 0, 0);
                 offerTo = i == BotSocial.Intent.OFFER_TRADE ? p : null;
+            }
+        }
+        for (int id : r.seen) {
+            long[] m = r.metAt.get(id);
+            if (!near.contains(id) && m != null) {
+                r.metAt.remove(id);
+                BotEvents.emit(c, BotEvents.Kind.NEAR, id, (int) m[1], (int) ((now - m[0]) / 60_000), b.stats.killsEver > m[2] ? 1 : 0);
             }
         }
         r.seen = near;
@@ -378,9 +388,12 @@ final class BotWorld {
     }
 
     static void answered(int botId, int playerId) {
+        boolean was;
         synchronized (SOCIAL) {
-            SOCIAL.answered(botId, playerId);
+            was = SOCIAL.answered(botId, playerId);
         }
+        Character c = was ? Server.getInstance().getWorld(BotCreate.WORLD).getPlayerStorage().getCharacterById(botId) : null;
+        BotEvents.emit(c, BotEvents.Kind.SOCIAL, playerId, -1, 1, 0);
     }
 
     // ---- activity (tick thread) ----
