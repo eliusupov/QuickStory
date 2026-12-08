@@ -4,6 +4,7 @@ import client.Job;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -20,6 +21,21 @@ class BotSeedTest {
         BotSim.initOnce();
     }
 
+    @Test
+    void fightersOfOneLevelDressDifferently() throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(-60, 215), new Point(150, 215), Job.FIGHTER, 35)) {
+            java.util.Set<Integer> types = new java.util.HashSet<>();
+            java.util.Set<java.util.List<Integer>> outfits = new java.util.HashSet<>();
+            for (int id = 60; id < 66; id++) {
+                client.Character c = s.addBot(id, "F" + id, new Point(-60, 215), Job.FIGHTER, 35).bot();
+                types.add(c.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId() / 10000);
+                outfits.add(c.getInventory(InventoryType.EQUIPPED).list().stream().map(Item::getItemId).sorted().toList());
+            }
+            System.out.println("[variety] weapon types " + types + ", " + outfits.size() + " outfits of 6");
+            assertTrue(types.size() > 1 && outfits.size() > 3, "BUG: six Fighters L35 look alike: types " + types + ", outfits " + outfits.size());
+        }
+    }
+
     @ParameterizedTest(name = "{0} L{1}")
     @CsvSource({"FIGHTER,35,130", "ASSASSIN,40,147", "PRIEST,75,137"}) // weapon item type: sword, claw, wand (the 2H sword and the staff also count)
     void seededCharacterHasJobLevelGearAndStock(Job job, int level, int weaponType) throws Exception {
@@ -29,7 +45,7 @@ class BotSeedTest {
             Item weapon = s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
             assertNotNull(weapon, "a weapon is worn");
             int type = weapon.getItemId() / 10000;
-            assertTrue(type == weaponType || type == weaponType + 10, "weapon type " + type);
+            assertTrue(java.util.Arrays.stream(BotBuild.GEAR.get(job.getId() / 10).weapons()).anyMatch(t -> t == type), "weapon type " + type + " is not his branch's");
             assertTrue(BotProbe.hpPotions(s.bot) > 0 && BotShop.count(BotShop.uses(s.bot), BotShop.Kind.MP) > 0, "both potion kinds");
             assertTrue(s.bot.getMeso() > 0);
             System.out.println("[seed] " + job + " L" + level + " weapon " + weapon.getItemId() + " hp " + s.bot.getCurrentMaxHp() + " mp " + s.bot.getCurrentMaxMp()

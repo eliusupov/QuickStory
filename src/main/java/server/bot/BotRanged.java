@@ -98,7 +98,12 @@ final class BotRanged implements BotAttack {
     }
 
     private static int weapon(Data sk) {
-        return DataTool.getIntConvert("weapon", sk, DataTool.getIntConvert("weapon ", sk, 0)); // 5001003 spells the key with a trailing space
+        for (Data d : sk.getChildren()) { // 5001003 spells the key "weapon " (trailing space): no path lookup, the XML provider rejects that name
+            if (d.getName().trim().equals("weapon")) {
+                return DataTool.getIntConvert(d);
+            }
+        }
+        return 0;
     }
 
     private static int levelInt(int skillId, int lv, String key) {
@@ -134,6 +139,19 @@ final class BotRanged implements BotAttack {
         Point rb = e != null && e.getLt() != null ? e.getRb() : new Point(0, BASIC_BAND_PX);
         lt = new Point(Math.max(-cap, (int) (lt.x * sp.engageMaxFrac())), lt.y);
         return BotFight.box(pos, left, lt, rb);
+    }
+
+    /** Where to step back to after a shot when the target is inside engage_min_px: away from it, on his platform; null when it is not that close or there is no room. ponytail: no ledge hop yet. */
+    static Point away(Character chr, BotNav nav, BotPhysics phys, Point pos, Swing sw) {
+        Spacing sp = Spacing.of(chr.getJob().getId());
+        Point m = sw.mobs().get(0).getPosition();
+        int k = nav == null ? -1 : nav.platformOf(phys, pos);
+        if (k < 0 || Math.abs(m.x - pos.x) >= sp.engageMinPx()) {
+            return null;
+        }
+        BotNav.Plat pl = nav.plats.get(k);
+        int x = Math.max(pl.x1() + 10, Math.min(pl.x2() - 10, m.x + (m.x < pos.x ? sp.engageMinPx() : -sp.engageMinPx())));
+        return Math.abs(x - pos.x) < 20 ? null : new Point(x, pos.y);
     }
 
     /** Best shot from here by expected value; no ammo, no candidate. */
@@ -249,6 +267,7 @@ final class BotRanged implements BotAttack {
             }
         }
         b.swingUntil = now + mv.totalMs();
+        b.backstep = Bot.rng().nextDouble() < Spacing.of(bot.getJob().getId()).backstepAfterAttack();
         if (b.body != null) {
             b.body.alert(now);
         }

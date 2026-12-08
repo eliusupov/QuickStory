@@ -120,9 +120,20 @@ public final class BotSeed {
         }
     }
 
+    /** His own weapon type first (from his id: 1H / 2H sword or axe, wand or staff, ...), then the branch's others; at 1st job only types that lead to the branch. */
+    private static final double NEAR_BEST = 0.85;
+
     private static int bestWeapon(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
-        for (int type : gear.weapons()) {
-            int id = best(chr, sold, gear, i -> i / 10000 == type, "PAD", "MAD");
+        int[] ws = gear.weapons();
+        int job = chr.getJob().getId();
+        Integer line = BotBuild.GEAR.entrySet().stream().filter(e -> e.getValue() == gear).map(Map.Entry::getKey).findFirst().orElse(null);
+        int own = new java.util.Random(chr.getId() * 0x9E3779B97F4A7C15L).nextInt(ws.length);
+        for (int i = 0; i < ws.length; i++) {
+            int type = ws[(own + i) % ws.length];
+            if (line != null && job % 100 == 0 && job != 200 && BotBuild.branch(job, type) != BotBuild.LINES.get(line)) {
+                continue;
+            }
+            int id = best(chr, sold, gear, t -> t / 10000 == type, "PAD", "MAD");
             if (id != 0) {
                 return id;
             }
@@ -133,11 +144,13 @@ public final class BotSeed {
     private static void wear(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
         int weapon = bestWeapon(chr, sold, gear);
         put(chr, weapon, -11);
+        java.util.Random rnd = new java.util.Random(chr.getId() * 0x9E3779B97F4A7C15L);
+        boolean overall = rnd.nextBoolean() && best(chr, sold, gear, id -> id / 10000 == 105, "PDD", "MDD") != 0; // his taste: an overall or a top and bottom
         for (short slot : BotBuild.SLOTS) {
             int type = switch (slot) {
                 case -1 -> 100;
-                case -5 -> 104;
-                case -6 -> 106;
+                case -5 -> overall ? 105 : 104;
+                case -6 -> overall ? 0 : 106;
                 case -7 -> 107;
                 case -8 -> 108;
                 case -9 -> 110;
@@ -160,11 +173,10 @@ public final class BotSeed {
         chr.updateHpMp(chr.getCurrentMaxHp(), chr.getCurrentMaxMp());
     }
 
-    /** The highest-scoring wearable item among the shop's, 0 for none; the lowest id on a tie so every seeding picks the same. */
+    /** A wearable item among the shop's scoring within NEAR_BEST of the best, chosen by his id (bots of one class and level dress differently), 0 for none. */
     private static int best(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear, IntPredicate kind, String... score) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
-        int best = 0;
-        int top = -1;
+        Map<Integer, Integer> vals = new java.util.TreeMap<>();
         for (int id : sold.keySet()) {
             Map<String, Integer> st = kind.test(id) ? ii.getEquipStats(id) : null;
             if (st == null || st.get("cash") != 0 || st.get("reqLevel") > chr.getLevel() || st.get("reqPOP") > 0
@@ -176,12 +188,11 @@ public final class BotSeed {
             for (String k : score) {
                 v += st.getOrDefault(k, 0);
             }
-            if (v > top || v == top && id < best) {
-                top = v;
-                best = id;
-            }
+            vals.put(id, v);
         }
-        return best;
+        int top = vals.values().stream().max(Integer::compare).orElse(0);
+        List<Integer> near = vals.keySet().stream().filter(id -> vals.get(id) >= top * NEAR_BEST).toList();
+        return near.isEmpty() ? 0 : near.get(new java.util.Random((chr.getId() * 31L + near.get(0)) * 0x9E3779B97F4A7C15L).nextInt(near.size()));
     }
 
     private static void put(Character chr, int itemId, int slot) {
