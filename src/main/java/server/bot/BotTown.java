@@ -15,12 +15,13 @@ import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), STAND_UP = cancelChair(-1), EMOTE = emote(id)). */
 final class BotTown {
     enum Kind {SEAT, NPC, PORTAL, SPAWN}
 
-    enum Do {WALK, STAND, HOP, EMOTE, SIT, STAND_UP, AFK}
+    enum Do {WALK, STAND, HOP, EMOTE, SIT, STAND_UP, AFK, ERRAND}
 
     record Spot(int x, int y, Kind kind, int seat) {
     }
@@ -30,7 +31,7 @@ final class BotTown {
 
     // Behaviour constants, not game formulas:
     private static final int NEAR_PX = 8, NEAR_Y_PX = 60;
-    private static final long STAND_MIN_MS = 60_000, STAND_MAX_MS = 300_000;
+    private static final long STAND_MIN_MS = 20_000, STAND_MAX_MS = 150_000;
     private static final long AFK_MIN_MS = 120_000, AFK_MAX_MS = 600_000;
     private static final long EMOTE_GAP_MS = 60_000, WALK_GIVE_UP_MS = 180_000;
     private static final int HOP_ONE_IN = 25, EMOTE_ONE_IN = 40, AFK_ONE_IN = 600;
@@ -38,22 +39,40 @@ final class BotTown {
     private static final int SPREAD_TRIES = 8, INTEREST_PCT = 60, JITTER_PX = 150, MIN_PLAT_PX = 60, GROUND_TOL = 40;
 
     private static final Map<Integer, List<Spot>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<Integer, List<Integer>> BUILDINGS = new ConcurrentHashMap<>();
 
     private final List<Spot> favs;
     private final Function<Random, Spot> pick;
+    private final ToIntFunction<Random> errand;
     private Spot cur;
     private int idx;
     private boolean walking = true, afk, sat;
     private long until, walkStart = -1, lastEmote = -EMOTE_GAP_MS;
 
     BotTown(List<Spot> favs) {
-        this(favs, null);
+        this(favs, null, null);
     }
 
-    /** `pick` chooses each next spot over the whole town (null: none found, or the favourites in turn). */
-    BotTown(List<Spot> favs, Function<Random, Spot> pick) {
+    /** `pick` chooses each next spot over the whole town (null: none found, or the favourites in turn); `errand` is the map of a trip to take instead of the next spot, 0 for none (the caller walks him there and back). */
+    BotTown(List<Spot> favs, Function<Random, Spot> pick, ToIntFunction<Random> errand) {
         this.favs = favs;
         this.pick = pick;
+        this.errand = errand;
+    }
+
+    /** The NPC shops behind a town's portals: maps one portal off `mapId` with an NPC, no mobs and no way on. */
+    static List<Integer> buildings(int mapId) {
+        return BUILDINGS.computeIfAbsent(mapId, m -> {
+            List<Integer> out = new ArrayList<>();
+            for (BotTravel.Link l : BotTravel.node(m).links()) {
+                BotTravel.Node n = BotTravel.node(l.to());
+                if (l.kind() == BotTravel.Kind.PORTAL && !out.contains(l.to()) && n.mobs().isEmpty() && !n.links().isEmpty()
+                        && n.links().stream().allMatch(k -> k.to() == m) && !n.npcs().isEmpty()) {
+                    out.add(l.to());
+                }
+            }
+            return List.copyOf(out);
+        });
     }
 
     /** A spot anywhere in town: mostly beside a seat / NPC / portal (along its platform), else a random point on a platform; the first of a few tries `free` accepts, else the last. */
@@ -156,6 +175,11 @@ final class BotTown {
         afk = false;
         walking = true;
         walkStart = -1;
+        int trip = errand == null ? 0 : errand.applyAsInt(r);
+        if (trip > 0) {
+            sat = false;
+            return new Act(Do.ERRAND, null, trip);
+        }
         Spot next = pick == null ? null : pick.apply(r);
         if (next != null) {
             cur = next;

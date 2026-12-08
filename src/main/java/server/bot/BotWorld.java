@@ -48,6 +48,8 @@ final class BotWorld {
     private static final int SELL_COUNT = 10;
     private static final int LOGINS_PER_MINUTE = 100; // the whole crowd comes online over a few minutes, not in one stall
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
+    private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
+    private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
 
@@ -82,6 +84,9 @@ final class BotWorld {
         List<BotTown.Spot> favs = List.of();
         Point walkTo;
         long townAt;
+        int townNow = -1, fmRoll = -1; // the map r.town was made for; the map he last rolled the Free Market for
+        int errandMap = -1, errandHome = -1; // a trip out of town (a shop, the Free Market, one of its rooms) and back
+        long errandEnd;
 
         Res(int charId, int accId, String name, int job) {
             this.charId = charId;
@@ -416,6 +421,14 @@ final class BotWorld {
         if (r.act != BotLife.Activity.TOWN && r.act != BotLife.Activity.AFK && r.act != BotLife.Activity.FMSHOP) {
             return false;
         }
+        if (r.errandMap >= 0) {
+            if (b.travel.active()) {
+                return false;
+            }
+            if (errand(b, r, c, map, pos, now)) {
+                return true;
+            }
+        }
         if (map.getId() != r.townMap) {
             if (!b.travel.active()) { // no way there: train instead
                 end(b, r, c);
@@ -475,6 +488,7 @@ final class BotWorld {
         r.town = null;
         r.townMap = -1;
         r.walkTo = null;
+        r.errandMap = -1;
         b.solo.resume();
     }
 
@@ -490,9 +504,10 @@ final class BotWorld {
     }
 
     private static boolean town(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {
-        if (r.town == null) {
+        if (r.town == null || r.townNow != map.getId()) {
+            r.townNow = map.getId();
             r.favs = BotTown.favourites(c.getId(), BotTown.spots(map.getId()));
-            r.town = new BotTown(r.favs, rnd -> spread(c, rnd));
+            r.town = new BotTown(r.favs, rnd -> spread(c, rnd), rnd -> errandFor(r, c, rnd));
             r.townAt = 0;
         }
         if (now >= r.townAt) {
@@ -504,6 +519,17 @@ final class BotWorld {
                 case EMOTE -> EMOTE.handlePacket(Bot.in(BotActs.emote(a.arg())), c.getClient());
                 case SIT -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(a.arg())), c.getClient());
                 case STAND_UP -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+                case ERRAND -> {
+                    if (c.getChair() >= 0) {
+                        CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+                    }
+                    r.errandHome = map.getId();
+                    r.errandMap = a.arg();
+                    r.errandEnd = 0;
+                    r.walkTo = null;
+                    trip(b, a.arg());
+                    return true;
+                }
                 default -> { }
             }
         }
@@ -521,18 +547,60 @@ final class BotWorld {
     static boolean idleTown(Bot b, MapleMap map, Point pos, long now) {
         Character c = b.bot;
         Res r = RES.get(c.getId());
-        if (r == null || !r.on || !map.isTown()) {
+        if (r == null || !r.on) {
             return false;
         }
-        if (r.town == null || r.townMap != map.getId()) {
-            r.town = null;
-            r.townMap = map.getId();
+        if (r.errandMap >= 0 && errand(b, r, c, map, pos, now)) {
+            return true;
+        }
+        if (!map.isTown()) {
+            return false;
+        }
+        if (r.fmRoll != map.getId()) {
+            r.fmRoll = map.getId();
             if (map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT) {
                 b.solo.toTown(MapId.FM_ENTRANCE);
                 return false;
             }
         }
         return town(b, r, c, map, pos, now);
+    }
+
+    /** On his trip out of town (no trip of his is walking): he lives the life of the place he came to for a while, then sets off home. False when the trip is over. */
+    private static boolean errand(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {
+        if (map.getId() == r.errandMap) {
+            if (r.errandEnd == 0) {
+                long stay = r.errandMap == MapId.FM_ENTRANCE ? FM_STAY_MS : SHOP_STAY_MS;
+                r.errandEnd = now + stay / 2 + (long) (Bot.rng().nextDouble() * stay);
+            }
+            if (now < r.errandEnd) {
+                return town(b, r, c, map, pos, now);
+            }
+            trip(b, r.errandHome);
+        }
+        r.errandMap = -1;
+        return false;
+    }
+
+    private static void trip(Bot b, int dest) {
+        if (b.solo.off) {
+            b.travel.to(dest);
+        } else {
+            b.solo.toTown(dest);
+        }
+    }
+
+    /** The map of a trip out of this town, or 0: a shop building, or the Free Market (BotTravel finds the way); he takes one now and then, some often, some rarely. */
+    private static int errandFor(Res r, Character c, Random rnd) {
+        MapleMap map = c.getMap();
+        if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT)) {
+            return 0;
+        }
+        List<Integer> in = BotTown.buildings(map.getId());
+        if (map.getId() != MapId.FM_ENTRANCE && (in.isEmpty() || rnd.nextInt(3) == 0)) {
+            return MapId.FM_ENTRANCE;
+        }
+        return in.isEmpty() ? 0 : in.get(rnd.nextInt(in.size()));
     }
 
     private static BotTown.Spot spread(Character c, Random rnd) {
