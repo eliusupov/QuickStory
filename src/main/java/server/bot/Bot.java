@@ -287,7 +287,11 @@ public final class Bot {
     public static void despawn(int charId) {
         Bot b = BOTS.get(charId);
         if (b != null) {
-            b.stop();
+            if (b.ticking.compareAndSet(false, true)) {
+                b.stop();
+            } else {
+                b.quit = true; // mid-tick on a pool thread: tickAll stops him when the tick ends
+            }
         }
     }
 
