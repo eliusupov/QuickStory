@@ -43,6 +43,7 @@ public final class BotCreate {
         }
     }
 
+    static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
     static final int RESIDENTS = 1000; // owner decision: how many bots live in the world
     static final int ONLINE_MAX = 1000; // all of them are online at all times
@@ -54,10 +55,42 @@ public final class BotCreate {
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
     private static final int TIERS = 5; // beginner, 1st, 2nd, 3rd, 4th job
-    // behaviour data, not game values: syllables for player-like names
-    private static final String[] FIRST = {"Dark", "Mist", "Luna", "Kiri", "Sora", "Rex", "Nova", "Zed", "Bako", "Mimi", "Tao", "Jin", "Ravi",
-            "Soda", "Pip", "Kuro", "Hana", "Orin", "Bolt", "Fenn", "Neko", "Aki", "Momo", "Toby", "Lola", "Gus"};
-    private static final String[] SECOND = {"wolf", "fox", "kun", "chan", "ix", "ley", "man", "star", "bee", "joy", "fin", "moo", "rin", "bear", "ton", "x", "o", "z"};
+    // behaviour data, not game values: words and habits of 2000s-era player names
+    private static final String[] ADJ = {"Dark", "Silent", "Shadow", "Crimson", "Lazy", "Sleepy", "Pink", "Tiny", "Mad", "Holy", "Frozen", "Lucky",
+            "Fluffy", "Evil", "Sweet", "Wild", "Lost", "Cute", "Angry", "Blue", "Golden", "Hidden", "Crazy", "Lone", "Silver", "Sugar", "Mystic",
+            "Toxic", "Epic", "Fallen", "Royal", "Kawaii", "Noob", "Pro", "Iron", "Rogue", "Storm", "Fire", "Ice", "Moon", "Sky", "Night", "Star"};
+    private static final String[] NOUN = {"Blade", "Wolf", "Fox", "Angel", "Ninja", "Bunny", "Dragon", "Knight", "Panda", "Cookie", "Kitty", "Ghost",
+            "Mage", "Archer", "Slime", "Mushroom", "Pig", "Snail", "Tiger", "Hunter", "Reaper", "Rose", "Princess", "Prince", "Muffin", "Pudding",
+            "Sniper", "Thief", "Assassin", "Warrior", "Lord", "Queen", "King", "Demon", "Spirit", "Hero", "Dream", "Soul", "Petal", "Mochi", "Boba",
+            "Taco", "Noodle", "Pickle", "Squid", "Owl", "Raven", "Phoenix", "Kirin", "Yeti", "Stump", "Bear", "Cat"};
+    private static final String[] GIVEN = {"Kevin", "Jenny", "Danny", "Mike", "Sarah", "Alex", "Tommy", "Jess", "Ryan", "Amy", "Eric", "Kim", "Vicky",
+            "Jason", "Steph", "Andy", "Nina", "Brian", "Tina", "Leo", "Mia", "Josh", "Lily", "Max", "Kyle", "Emily", "Justin", "Cindy", "Bao",
+            "Minh", "Jae", "Hiro", "Yuki", "Mei", "Ana", "Diego", "Luis", "Tran", "Kai", "Nico", "Zoe"};
+    private static final String[] CUTE = {"chan", "kun", "xD", "ie", "y", "z", "x", "oo", "ii", "zz", "kins", "pie"};
+
+    private static String nameIdea(Random r) {
+        String a = ADJ[r.nextInt(ADJ.length)], n = NOUN[r.nextInt(NOUN.length)], g = GIVEN[r.nextInt(GIVEN.length)];
+        String num = String.valueOf(r.nextInt(4) == 0 ? 80 + r.nextInt(20) : r.nextInt(r.nextBoolean() ? 10 : 1000));
+        String s = switch (r.nextInt(14)) {
+            case 0, 1 -> a + n;
+            case 2 -> a + n + num;
+            case 3 -> "xX" + n + "Xx";
+            case 4 -> "xX" + a + n + "Xx";
+            case 5 -> g + num;
+            case 6 -> g + CUTE[r.nextInt(CUTE.length)];
+            case 7 -> (r.nextBoolean() ? "Its" : r.nextBoolean() ? "Im" : "iAm") + n;
+            case 8 -> (r.nextBoolean() ? "Mr" : r.nextBoolean() ? "Lil" : "Sir") + n;
+            case 9 -> (a + n).toLowerCase();
+            case 10 -> n + n.charAt(n.length() - 1) + n.charAt(n.length() - 1) + (r.nextBoolean() ? "" : num);
+            case 11 -> g + n;
+            case 12 -> a.toLowerCase() + g.toLowerCase();
+            default -> n + CUTE[r.nextInt(CUTE.length)] + (r.nextInt(3) == 0 ? num : "");
+        };
+        if (r.nextInt(8) == 0) {
+            s = s.replace('o', '0').replace('e', '3');
+        }
+        return s;
+    }
 
     /** What resident number `i` (0-based) is meant to become: a tier (0 = beginner .. 4 = 4th job), a level in it and the job ids from first job to 4th job. */
     record Plan(int tier, int level, int[] path) {
@@ -104,7 +137,7 @@ public final class BotCreate {
                     Plan plan = plan(r[3]);
                     Character chr = Bot.character(r[0]);
                     synchronized (Bot.class) { // no tick while he is set up
-                        BotSeed.seed(chr, plan.level(), plan.path());
+                        chr.gainMeso(START_MESO, false); // a new player: level 1, starter clothes, some meso for potions
                         BotSeed.place(chr, plan.path()[0]);
                         chr.saveCharToDB();
                     }
@@ -137,10 +170,26 @@ public final class BotCreate {
     /** Creates the residents that do not exist yet. Returns {character id, account id, 1 when new else 0, resident number} for all of them. */
     static List<int[]> ensure(int world, int channel) throws SQLException {
         List<int[]> out = new ArrayList<>();
+        Path fresh = notes.resolve(".fresh-start-1");
+        boolean restart = !Files.exists(fresh); // owner: every resident starts over once as a new level-1 Beginner
         for (int i = 0; i < RESIDENTS; i++) {
             String account = ACCOUNT + (i + 1);
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
             int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ?", accId);
+            if (id >= 0 && restart) {
+                String old = Character.getNameById(id);
+                BotClient bc = new BotClient(world, channel);
+                bc.setAccID(accId);
+                if (!bc.deleteCharacter(id, accId)) {
+                    throw new IllegalStateException("fresh start: could not delete " + old);
+                }
+                try {
+                    Files.deleteIfExists(notes.resolve(old + ".md"));
+                } catch (IOException e) {
+                    log.warn("[bot {}] old notes not deleted: {}", old, e.toString());
+                }
+                id = -1;
+            }
             if (id >= 0) {
                 out.add(new int[]{id, accId, 0, i});
                 continue;
@@ -149,6 +198,14 @@ public final class BotCreate {
             int[] made = create(account, name, world, channel);
             writePlan(name, plan(i).path());
             out.add(new int[]{made[0], made[1], 1, i});
+        }
+        if (restart) {
+            try {
+                Files.createDirectories(notes);
+                Files.writeString(fresh, "done", StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
         }
         return out;
     }
@@ -179,8 +236,8 @@ public final class BotCreate {
     private static String freshName() {
         Random r = new Random();
         for (int i = 0; i < 500; i++) {
-            String n = FIRST[r.nextInt(FIRST.length)] + SECOND[r.nextInt(SECOND.length)] + (r.nextInt(3) == 0 ? String.valueOf(r.nextInt(100)) : "");
-            if (n.length() <= 12 && Character.canCreateChar(n)) {
+            String n = nameIdea(r);
+            if (n.length() >= 4 && n.length() <= 12 && Character.canCreateChar(n)) {
                 return n;
             }
         }

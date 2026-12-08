@@ -21,6 +21,8 @@ import tools.StringUtil;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,17 +54,21 @@ public final class BotMobs {
     static final int ATTACK1 = 12; // MOVE_LIFE raw activity 24..41 (MoveLifeHandler)
 
     private static final Map<Monster, Drive> driven = new ConcurrentHashMap<>();
+    private static final Map<Character, Set<Monster>> byBot = Collections.synchronizedMap(new java.util.WeakHashMap<>()); // ponytail: may hold stale mobs, tick() drops them
 
     private BotMobs() {
     }
 
     /** `by` (a bot) leads this mob: the server drives it from now on, ticked with that bot only. */
     public static void take(Monster m, Character by) {
-        driven.computeIfAbsent(m, k -> {
-            Drive d = new Drive(k, true);
-            d.by = by;
-            return d;
+        Drive d = driven.computeIfAbsent(m, k -> {
+            Drive n = new Drive(k, true);
+            n.by = by;
+            return n;
         });
+        if (d.by == by) {
+            byBot.computeIfAbsent(by, b -> ConcurrentHashMap.newKeySet()).add(m);
+        }
     }
 
     /** The mob has another controller (or none) now. */
@@ -86,17 +92,23 @@ public final class BotMobs {
     }
 
     static void tick(Character bot, long now) {
-        for (Map.Entry<Monster, Drive> e : driven.entrySet()) {
-            Monster m = e.getKey();
-            if (e.getValue().by != bot) {
+        Set<Monster> mine = byBot.get(bot);
+        if (mine == null) {
+            return;
+        }
+        for (Monster m : mine) {
+            Drive d = driven.get(m);
+            if (d == null || d.by != bot) {
+                mine.remove(m);
                 continue;
             }
             if (!m.isAlive() || m.getMap() == null) {
                 driven.remove(m);
+                mine.remove(m);
             } else if (m.getMap() != bot.getMap()) {
                 m.aggroRedirectController();
             } else {
-                e.getValue().advance(bot, now);
+                d.advance(bot, now);
             }
         }
     }
