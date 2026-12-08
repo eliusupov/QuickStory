@@ -40,7 +40,7 @@ final class BotBody {
     private long clock, sentAt;
     int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
     private long alertUntil, tickMs, emitMs, stepMs;
-    private int carry, lastFh, lastStance, lastVx, lastVy, jdFh;
+    private int carry, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
     private int downTicks;
 
@@ -68,10 +68,15 @@ final class BotBody {
             phys.step(BotPhysics.TICK_MS, keys);
             record();
         }
-        if (frags.isEmpty() || now - sentAt < sendGapMs) {
+        return now - sentAt < sendGapMs ? null : flush();
+    }
+
+    /** The fragments recorded so far, now, instead of at the next packet time; null when there are none. */
+    byte[] flush() {
+        if (frags.isEmpty()) {
             return null;
         }
-        sentAt = now;
+        sentAt = clock;
         byte[] out = encode(frags);
         frags.clear();
         return out;
@@ -141,6 +146,15 @@ final class BotBody {
     }
 
     private void record() {
+        cut();
+        prevX = phys.xi();
+        prevY = phys.yi();
+        prevVx = (int) phys.hspeedPxPerSec();
+        prevVy = (int) phys.vspeedPxPerSec();
+        prevFh = fhField();
+    }
+
+    private void cut() {
         tickMs += BotPhysics.TICK_MS;
         int x = phys.xi(), y = phys.yi(), s = stance(), fh = fhField();
         int vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
@@ -163,6 +177,10 @@ final class BotBody {
                 || phys.climbing() && since >= KEY_MS && (vy != 0 || vx != 0);
         if (!due) {
             return;
+        }
+        if (s != lastStance && jdFh == 0 && since > BotPhysics.TICK_MS) { // the time before the change belongs to the old stance: a walk fragment spans a walk, a stand one a stand
+            frags.add(new int[]{0, prevX, prevY, prevVx, prevVy, prevFh, lastStance, (int) Math.min(since - BotPhysics.TICK_MS, Short.MAX_VALUE), 0});
+            since = BotPhysics.TICK_MS;
         }
         frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(since, Short.MAX_VALUE), jdFh});
         if (jdFh != 0 && phys.onGround()) {
