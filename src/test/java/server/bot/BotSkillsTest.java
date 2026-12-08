@@ -301,12 +301,12 @@ class BotSkillsTest {
     @Test
     void heKeepsHisTargetUntilAnotherIsClearlyNearer() {
         Monster a = mobAt(5, 100), b = mobAt(27, 90);
-        assertEquals(5, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 5, false).getObjectId(), "10 px nearer is not clearly better");
-        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 0, false).getObjectId(), "no current target: the nearest");
+        assertEquals(5, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 5).getObjectId(), "10 px nearer is not clearly better");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(a, b), new Point(0, 0), 0).getObjectId(), "no current target: the nearest");
         Monster far = mobAt(5, 400);
-        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(far, b), new Point(0, 0), 5, false).getObjectId(), "clearly nearer: switch");
-        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(b), new Point(0, 0), 5, false).getObjectId(), "current one gone");
-        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(mobAt(5, 280), mobAt(27, 20)), new Point(0, 0), 5, false).getObjectId(), "a far target is dropped for the one next to him");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(far, b), new Point(0, 0), 5).getObjectId(), "clearly nearer: switch");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(b), new Point(0, 0), 5).getObjectId(), "current one gone");
+        assertEquals(27, Bot.nearest(BotStyle.DEFAULT, List.of(mobAt(5, 280), mobAt(27, 20)), new Point(0, 0), 5).getObjectId(), "a far target is dropped for the one next to him");
     }
 
     @Test

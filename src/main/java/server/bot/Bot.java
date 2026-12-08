@@ -1027,7 +1027,7 @@ public final class Bot {
             }
         }
         Monster mob = recent ? target(map, pos) : null;
-        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null) : null;
+        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob)) : null;
         if (recent && farmSpot == null && mob == null && loot == null && circuit.active()) { // circuit: nothing to fight here yet
             Point trip = circuit.travel();
             BotAttack.Swing onTheWay = trip == null || circuit.leaving() ? null : swing(map, pos, null);
@@ -1334,6 +1334,10 @@ public final class Bot {
     private void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
         // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
         BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        if (sw == null && mob != null && !circuit.leaving()) { // a mob on his platform in reach on the other side is killed before he walks on
+            BotAttack.Swing behind = swing(map, pos, null);
+            sw = behind != null && !awayFrom(map, pos, behind.mobs().get(0)) ? behind : null;
+        }
         boolean acted = false;
         int id;
         Point goal;
@@ -1359,7 +1363,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && (mob == null || lootMode(now, lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
+        } else if (loot != null && (mob == null || lootMode(now, awayFrom(map, pos, mob) || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
@@ -1752,21 +1756,23 @@ public final class Bot {
             }
         }
         if (farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
-            return keep(nearest(style, byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId, lootId != 0));
+            return keep(nearest(style, byPlatform.getOrDefault(nav.platformAt(farmSpot), List.of()), pos, targetId));
         }
         if (bot.getParty() != null && !circuit.follow) { // in a party each member holds one platform
             int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
-            return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId, lootId != 0));
+            return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId));
         }
         int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
-        Monster close = dest == here ? null : nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId, lootId != 0);
+        Monster close = dest == here ? null : nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
         if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
             return keep(close);
         }
         if (dest >= 0) {
-            return keep(nearest(style, byPlatform.getOrDefault(dest, List.of()), pos, targetId, lootId != 0));
+            return keep(nearest(style, byPlatform.getOrDefault(dest, List.of()), pos, targetId));
         }
-        if (!byPlatform.containsKey(farmPlatform)) {
+        if (byPlatform.containsKey(here)) { // what is on his own platform first, then the busiest
+            farmPlatform = here;
+        } else if (!byPlatform.containsKey(farmPlatform)) {
             farmPlatform = -1;
             for (int p : byPlatform.keySet()) {
                 if (farmPlatform < 0 || byPlatform.get(p).size() > byPlatform.get(farmPlatform).size()) {
@@ -1774,7 +1780,7 @@ public final class Bot {
                 }
             }
         }
-        return keep(nearest(style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId, lootId != 0));
+        return keep(nearest(style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
     }
 
     /** The nearest mob platform no other party member holds or stands on (shared when all are taken); now and then another free one when the map has room. */
@@ -1814,8 +1820,8 @@ public final class Bot {
         return m;
     }
 
-    /** The nearest mob, but the current one (`keep` = its object id) stays while it chases him, while he loots, or while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest. */
-    static Monster nearest(BotStyle st, List<Monster> ms, Point pos, int keep, boolean looting) {
+    /** The nearest mob by walk (all of `ms` share a platform), but the current one (`keep` = its object id) stays while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest: one that walked off is dropped for the nearer. */
+    static Monster nearest(BotStyle st, List<Monster> ms, Point pos, int keep) {
         Monster best = null;
         Monster current = null;
         for (Monster m : ms) {
@@ -1826,7 +1832,12 @@ public final class Bot {
                 current = m;
             }
         }
-        return current != null && (current.isBotDriven() || looting || Math.abs(current.getPosition().x - pos.x) <= Math.max(st.keepNearPx(), Math.abs(best.getPosition().x - pos.x) + st.keepTargetPx())) ? current : best;
+        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.max(st.keepNearPx(), Math.abs(best.getPosition().x - pos.x) + st.keepTargetPx()) ? current : best;
+    }
+
+    /** The mob is on another platform: nothing left to fight here, so his loot comes first. */
+    private static boolean awayFrom(MapleMap map, Point pos, Monster mob) {
+        return BotNav.of(map).platformAt(mob.getPosition()) != BotNav.of(map).platformAt(pos);
     }
 
     /** A farm spot on another platform that he can reach: he goes there before fighting anything. */
@@ -1848,7 +1859,7 @@ public final class Bot {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
                 int cost = same ? dx : dx + dy + 150; // a drop on the next ledge is worth a hop, not a trek
-                if ((same || hop && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge only once nothing is left to fight
+                if ((same || hop && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
                     best = it;
                     bestCost = cost;
                 }
