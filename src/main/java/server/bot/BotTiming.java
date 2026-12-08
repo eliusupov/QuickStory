@@ -37,7 +37,21 @@ final class BotTiming {
     private static final Map<String, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
     private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
-    private static volatile List<String> codes;
+    private static final List<String> CODES = List.of((
+            "walk1 walk2 stand1 stand2 alert swingO1 swingO2 swingO3 swingOF swingT1 swingT2 swingT3 swingTF swingP1 swingP2 swingPF "
+            + "stabO1 stabO2 stabOF stabT1 stabT2 stabTF shoot1 shoot2 swingO1 swingO2 swingO3 shootF swingO1 swingO3 stabO1 heal "
+            + "proneStab prone fly jump ladder rope dead sit tired alert2 alert3 alert4 alert5 alert6 ladder2 rope2 shoot6 magic1 "
+            + "magic2 magic3 magic5 burster1 burster2 savage avenger assaulter prone2 assassination assassinationS rush rush2 "
+            + "brandish1 brandish2 sanctuary meteor paralyze blizzard genesis ninjastorm blast holyshield showdown resurrection "
+            + "chainlightning smokeshell handgun somersault straight eburster backspin eorb screw doubleupper dragonstrike doublefire "
+            + "triplefire fake airstrike edrain octopus backstep shot recovery fireburner coolingeffect fist timeleap rapidfire homing "
+            + "ghostwalk ghoststand ghostjump ghostproneStab ghostfly ghostladder ghostrope ghostsit cannon torpedo darksight bamboo "
+            + "pyramid wave blade souldriver firestrike flamegear stormbreak vampire float swingT2PoleArm swingP1PoleArm swingP2PoleArm "
+            + "doubleSwing tripleSwing fullSwingDouble fullSwingTriple overSwingDouble overSwingTriple rollingSpin comboSmash comboFenrir "
+            + "comboTempest finalCharge combatStep finalBlow finalToss magicmissile lightingBolt dragonBreathe breathe_prepare "
+            + "dragonIceBreathe icebreathe_prepare blaze fireCircle illusion magicFlare elementalReset magicRegistance recoveryAura "
+            + "magicBooster magicShield flameWheel killingWing OnixBlessing Earthquake soulStone dragonThrust ghostLettering darkFog slow "
+            + "mapleHero Awakening shockwave demolition snatch windspear windshot fly2 fly2Move fly2Skill").split(" "));
 
     private BotTiming() {
     }
@@ -60,21 +74,9 @@ final class BotTiming {
         return (int) weapon(weaponId)[0];
     }
 
-    /** Wire action code: position of the action in Character.wz 00002000.img, counted from walk1 (same order as the client's table, 0..33 match it exactly), -1 if unknown. */
+    /** Wire action code: index in the client's own hard-coded action table (v84 binary, 0x4a8b24), the first slot holding the name; -1 if unknown. */
     static int code(String action) {
-        if (codes == null) {
-            List<String> names = new ArrayList<>();
-            Data body = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img");
-            boolean on = false;
-            for (Data d : body) {
-                on |= d.getName().equals("walk1");
-                if (on) {
-                    names.add(d.getName());
-                }
-            }
-            codes = names;
-        }
-        return codes.indexOf(action);
+        return CODES.indexOf(action);
     }
 
     /**
