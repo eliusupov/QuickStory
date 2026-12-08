@@ -62,6 +62,22 @@ class BotTradeTest {
     }
 
     @Test
+    void pricesAreRoundAndDesperateBotTakesHalf() {
+        assertEquals(120_000, BotTrade.roundDown(123_457));
+        assertEquals(130_000, BotTrade.roundUp(123_457));
+        assertEquals(15_000, BotTrade.roundDown(15_230));
+        for (Trader t : Trader.values()) {
+            Talk talk = talk(t, Memory.NONE);
+            talk.desperate = true;
+            Reply q = talk.move(Move.item(In.ASK_PRICE, item(RARE)));
+            assertEquals(q.price(), BotTrade.roundDown(q.price()));
+            assertEquals(BotTrade.roundUp(q.price() / 2), talk.floor);
+            assertEquals(Out.COUNTER, talk.move(Move.offer(q.price() / 2 - 1)).kind());
+            assertEquals(BotTrade.roundDown(talk.ask), talk.ask);
+        }
+    }
+
+    @Test
     void shopSoldItemIsAlwaysUnderShopPriceAndNoLowballIsAccepted() {
         for (Trader t : Trader.values()) {
             Talk talk = talk(t, Memory.NONE);

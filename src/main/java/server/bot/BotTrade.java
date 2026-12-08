@@ -140,6 +140,32 @@ final class BotTrade {
         return r < 2 ? Trader.GENEROUS : r < 8 ? Trader.FAIR : Trader.GREEDY;
     }
 
+    /** Two significant digits like a player would say it: 123,457 -> 120,000, 47 -> 40. Never rounds below 1. */
+    static long roundDown(long p) {
+        long step = step(p);
+        return Math.max(1, p / step * step);
+    }
+
+    static long roundUp(long p) {
+        long step = step(p);
+        return Math.max(1, (p + step - 1) / step * step);
+    }
+
+    private static long step(long p) {
+        long step = 1;
+        while (p / step >= 100) {
+            step *= 10;
+        }
+        return step;
+    }
+
+    /** A modest chance he needs the mesos now (more when he is broke) and takes up to this share off his asking price. */
+    static boolean desperate(Random rng, long botMesos) {
+        return rng.nextDouble() < (botMesos < 100_000 ? 0.25 : 0.08);
+    }
+
+    static final double DESPERATE_FLOOR = 0.5;
+
     record Band(long floor, long ceil) {
     }
 
@@ -160,7 +186,7 @@ final class BotTrade {
 
     static long ask(Trader t, Values v, Memory m, Item it, int job) {
         Band b = band(t, v, it, job);
-        return Math.max(b.floor(), Math.round(b.ceil() * (1 - regularDiscount(t, m))));
+        return Math.max(roundUp(b.floor()), roundDown(Math.round(b.ceil() * (1 - regularDiscount(t, m)))));
     }
 
     static boolean shouldOpenShop(long spareValue, Trader t) {
@@ -181,7 +207,8 @@ final class BotTrade {
             } else {
                 p = Math.round(b.floor() / t.floor * (1 + rng.nextDouble() * (t.ceil - 1)));
             }
-            out.add(new Priced(it, Math.max(b.floor(), p)));
+            long r = roundDown(p);
+            out.add(new Priced(it, r >= b.floor() ? r : roundUp(b.floor())));
         }
         return out;
     }
@@ -197,7 +224,7 @@ final class BotTrade {
         Memory mem;
         long ask, floor;
         int rounds;
-        boolean done;
+        boolean done, desperate;
 
         Talk(Trader t, Values v, Memory mem, int botJob, Asker asker, List<Item> keep, List<Item> stock) {
             this.t = t;
@@ -259,8 +286,11 @@ final class BotTrade {
                 askSum += ask(t, v, mem, it, asker.job());
                 floorSum += band(t, v, it, asker.job()).floor();
             }
-            floor = floorSum;
-            ask = bundle.size() > 1 ? Math.max(floor, Math.round(askSum * (1 - BUNDLE_DISCOUNT))) : askSum;
+            floor = roundUp(floorSum);
+            ask = bundle.size() > 1 ? Math.max(floor, roundDown(Math.round(askSum * (1 - BUNDLE_DISCOUNT)))) : Math.max(floor, roundDown(askSum));
+            if (desperate) {
+                floor = Math.min(floor, roundUp(Math.round(ask * DESPERATE_FLOOR)));
+            }
             rounds = 0;
             done = false;
         }
@@ -286,7 +316,7 @@ final class BotTrade {
             double share = t.concede * (m >= floor ? 1 : LOWBALL_STEP);
             long next = ask - Math.round(share * (ask - (m >= floor ? m : floor)));
             next = Math.max(next, Math.max(floor, m + 1));
-            ask = Math.min(ask, next);
+            ask = Math.min(ask, roundUp(next));
             return Reply.of(Out.COUNTER, ask);
         }
 
@@ -300,8 +330,8 @@ final class BotTrade {
             if (worth >= need) {
                 return close(0);
             }
-            ask = (long) Math.ceil(need - worth);
-            floor = Math.max(1, Math.round(t.floor * ask));
+            ask = roundUp((long) Math.ceil(need - worth));
+            floor = desperate ? roundUp(Math.round(ask * DESPERATE_FLOOR)) : roundUp(Math.max(1, Math.round(t.floor * ask)));
             rounds = 0;
             done = false;
             return Reply.of(Out.COUNTER, ask);
@@ -474,7 +504,7 @@ final class BotTrade {
         }
         try {
             String system = "You are a Maple Story player with a " + t.name().toLowerCase() + " trading style, chatting casually in one short line (max 12 words), no emoji. "
-                    + "State your move exactly as given and use ONLY the numbers given. Never mention being an AI or bot. Output only the line.";
+                    + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Never mention being an AI or bot. Output only the line.";
             String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just chat back, no prices");
             String out = BotBrain.ask(system, user).replaceAll("(?s)<think>.*?</think>", "").trim();
             if (!out.isEmpty() && numbersOk(out, r)) {

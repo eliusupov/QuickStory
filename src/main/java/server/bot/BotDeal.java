@@ -317,7 +317,9 @@ public final class BotDeal {
         boolean buddy = bot.getBuddylist().containsVisible(player.getId());
         boolean party = bot.getParty() != null && bot.getParty().getMemberById(player.getId()) != null;
         m = new BotTrade.Memory(m.deals(), m.mesos(), m.lastPrice(), m.gifted(), buddy, party);
-        return new BotTrade.Talk(BotTrade.trader(bot.getId()), BotTrade.REAL, m, bot.getJob().getId(),
+        BotTrade.Talk t = new BotTrade.Talk(BotTrade.trader(bot.getId()), BotTrade.REAL, m, bot.getJob().getId(),
                 new BotTrade.Asker(player.getJob().getId(), player.getLevel(), worn), keep, stock);
+        t.desperate = BotTrade.desperate(new java.util.Random(), bot.getMeso());
+        return t;
     }
 }
