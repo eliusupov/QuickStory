@@ -95,6 +95,8 @@ public final class Bot {
     private static final long NO_SPOT_MS = 5000; // after finding no free stretch he roams this long before looking again
     private static final int BODY_PX = 10; // BotFight.box margin: a mob this close is inside the swing box on either side
     static final int LOOT_HOP_PX = 300;
+    static final long LOOT_SWEEP_MS = 10_000; // behaviour: after the last swing he still collects for this long
+    static final long LOOT_LATE_MS = 8000; // behaviour: a drop this old is taken before the next mob, on any ledge in hop
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
@@ -188,6 +190,7 @@ public final class Bot {
     private int progressId;
     private int bestDist;
     private int lastPlatform;
+    private long lastFightAt;
     private final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private long invincibleUntil;
     private int hazardX, hazardY;
@@ -1099,7 +1102,7 @@ public final class Bot {
             }
         }
         Monster mob = recent ? target(map, pos) : null;
-        MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob) || spot != null && Math.abs(mob.getPosition().x - pos.x) > style.lootWaitsPx() && BotNav.of(map).platformAt(pos) == spot.plat()) : null;
+        MapItem loot = recent && (fighting || now - lastFightAt < LOOT_SWEEP_MS) ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob) || spot != null && Math.abs(mob.getPosition().x - pos.x) > style.lootWaitsPx() && BotNav.of(map).platformAt(pos) == spot.plat()) : null;
         if (recent && farmSpot == null && mob == null && loot == null && (circuit.active() || spotBack != null)) { // circuit: nothing to fight here yet
             Point trip = circuit.active() ? circuit.travel() : spotBack;
             BotAttack.Swing onTheWay = trip == null || circuit.leaving() ? null : swing(map, pos, null);
@@ -1119,6 +1122,7 @@ public final class Bot {
                 progressAt = stuckSince = now;
             }
             fighting = true;
+            lastFightAt = now;
             note("mode", "fight");
             queue.removeIf(m -> m.data() != null); // owner's walking is not replayed after a fight
             fight(map, pos, now, mob, loot);
@@ -1440,13 +1444,13 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && (mob == null || lootMode(now, awayFrom(map, pos, mob) || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
+        } else if (loot != null && (mob == null || lootMode(now, awayFrom(map, pos, mob) || System.currentTimeMillis() - loot.getDropTime() >= LOOT_LATE_MS || lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
             goal = loot.getPosition();
             boolean walking = go(map, pos, goal, 10);
-            if (!walking || inPickupRange(pos, goal, loot)) {
+            if (System.currentTimeMillis() - loot.getDropTime() >= PICK_MS && (!walking || inPickupRange(pos, goal, loot))) {
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
                     if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
@@ -1987,14 +1991,14 @@ public final class Bot {
         int bestCost = Integer.MAX_VALUE;
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS / 2
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
                 int cost = same ? dx : dx + dy + 150; // a drop on the next ledge is worth a hop, not a trek
-                if ((same || hop && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+                if ((same || (hop || System.currentTimeMillis() - it.getDropTime() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
                     best = it;
                     bestCost = cost;
                 }
