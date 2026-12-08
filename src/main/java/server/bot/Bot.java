@@ -1381,16 +1381,17 @@ public final class Bot {
     }
 
     private void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
+        boolean leaving = circuit.leaving() && (mob == null || !onTop(pos, mob.getPosition())); // a mob on top of him is hit, whatever the platform he is leaving
         // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
-        BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
-        if (sw == null && mob != null && !circuit.leaving()) { // a mob on his platform in reach on the other side is killed before he walks on
+        BotAttack.Swing sw = leaving ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        if (sw == null && mob != null && !leaving) { // a mob on his platform in reach on the other side is killed before he walks on
             BotAttack.Swing behind = swing(map, pos, null);
             sw = behind != null && !awayFrom(map, pos, behind.mobs().get(0)) ? behind : null;
         }
         boolean acted = false;
         int id;
         Point goal;
-        if (sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !circuit.leaving()) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
+        if (sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !leaving) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
             id = engaged;
             goal = mob.getPosition();
             idle(map, pos, goal);
@@ -1468,6 +1469,11 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** A mob inside the swing box's body margin (BotFight.box): hit from either side, even while he walks off a platform. */
+    static boolean onTop(Point pos, Point mob) {
+        return Math.abs(mob.x - pos.x) <= BODY_PX && Math.abs(mob.y - pos.y) <= BODY_PX;
     }
 
     /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; a drop is his to take only PICK_MS after it fell. */

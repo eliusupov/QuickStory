@@ -333,4 +333,15 @@ class BotFightTest {
         int acc = BotFight.baseAccuracy(410, 80, 120);
         assertEquals(BotFight.attacker(410, 1472000, 30, 80, 4, 120, 60, 0, acc, 70, 3, 1.5, 2.5), BotFight.attacker(c, 1472000, 3, 1.5, 2.5));
     }
+
+    @Test
+    void aMobOnTopOfHimIsInTheBoxEitherWayAndHitWhileLeaving() {
+        Point lt = new Point(-60, -40), rb = new Point(-10, 0);
+        for (int dx = -5; dx <= 5; dx++) {
+            Point mob = new Point(500 + dx, 98);
+            assertTrue(BotFight.box(new Point(500, 100), true, lt, rb).contains(mob) && BotFight.box(new Point(500, 100), false, lt, rb).contains(mob), "dx " + dx);
+            assertTrue(Bot.onTop(new Point(500, 100), mob), "dx " + dx);
+        }
+        assertFalse(Bot.onTop(new Point(500, 100), new Point(520, 100)));
+    }
 }
