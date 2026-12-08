@@ -48,7 +48,7 @@ final class BotBody {
         phys = new BotPhysics(field);
         phys.place(x, y);
         clock = now;
-        lastFh = fhField();
+        lastFh = -1; // a real client sends a first fragment on entering a map: it is what gives the viewers his foothold, hence his draw layer
         lastStance = stance();
     }
 

@@ -98,6 +98,7 @@ import server.maps.AbstractMapObject;
 import server.maps.Door;
 import server.maps.DoorObject;
 import server.maps.Dragon;
+import server.maps.Foothold;
 import server.maps.HiredMerchant;
 import server.maps.MapItem;
 import server.maps.MapleMap;
@@ -2074,7 +2075,8 @@ public class PacketCreator {
             p.writeByte(chr.getStance());
         }
 
-        p.writeShort(0);//chr.getFh()
+        Foothold fh = enteringField || chr.getMap() == null ? null : chr.getMap().getFootholds().findBelow(new Point(chr.getPosition().x, chr.getPosition().y - 3));
+        p.writeShort(fh == null ? 0 : fh.getId()); // the viewer's draw layer follows the foothold's page
         p.writeByte(0);
         Pet[] pet = chr.getPets();
         for (int i = 0; i < 3; i++) {

@@ -70,9 +70,19 @@ class BotBodyTest {
     }
 
     @Test
+    void aBodyStandingFromTheStartStillReportsItsFootholdOnce() throws Exception {
+        BotBody b = body(new int[][]{{7, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        List<LifeMovementFragment> frags = new Parse().parse(b.advance(50, 0));
+        assertEquals(1, frags.size());
+        assertEquals(7, ((AbsoluteLifeMovement) frags.get(0)).getFh());
+        assertNull(b.advance(100, 0));
+    }
+
+    @Test
     void movementPacketRoundTripsThroughTheServersParser() throws Exception {
         BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
-        assertNull(b.advance(50, 0), "nothing is sent while standing still");
+        b.advance(50, 0);
+        assertNull(b.advance(100, 0), "nothing more is sent while standing still");
         byte[] mv = b.advance(350, BotPhysics.RIGHT | BotPhysics.JUMP);
         List<LifeMovementFragment> frags = new Parse().parse(mv);
         assertTrue(frags.size() >= 2);
