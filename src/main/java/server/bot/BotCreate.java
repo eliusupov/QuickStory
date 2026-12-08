@@ -32,12 +32,12 @@ import java.util.Random;
 public final class BotCreate {
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
     static final int RESIDENTS = 100; // owner decision: how many bots live in the world
-    static final int ONLINE_MAX = 20; // how many of them are online at once
+    static final int ONLINE_MAX = 100; // how many of them are online at once (one bot step ~60 us: one tick thread carries ~300)
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot100; account names are never shown to players
     static Path notes = Path.of("bots"); // where each resident's notes file (with his plan) goes
     private static final int WORLD = 0;
     private static final int CHANNEL = 1;
-    private static final int MAX_LEVEL = 200; // explorer level cap
+    private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
     private static final int TIERS = 5; // beginner, 1st, 2nd, 3rd, 4th job
@@ -81,23 +81,27 @@ public final class BotCreate {
             try {
                 int online = 0;
                 for (int[] r : ensure(WORLD, CHANNEL)) {
-                    if (online >= ONLINE_MAX) {
-                        break;
-                    }
                     Plan plan = plan(r[3]);
-                    if (!BotAttack.playable(plan.job())) {
+                    boolean live = online < ONLINE_MAX && BotAttack.playable(plan.job());
+                    if (!live && r[2] == 0) {
                         continue;
                     }
-                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL);
+                    String err = Bot.spawn(r[0], r[1], WORLD, CHANNEL); // a new one logs in once to be seeded, like any character in the game
                     if (err != null) {
                         log.warn("[bot] resident {} not started: {}", r[0], err);
                         continue;
                     }
-                    online++;
                     if (r[2] > 0) {
                         Character chr = Bot.character(r[0]);
-                        seed(chr, plan.level(), plan.path());
-                        chr.saveCharToDB();
+                        synchronized (Bot.class) { // no tick while he is set up
+                            BotSeed.seed(chr, plan.level(), plan.path());
+                            chr.saveCharToDB();
+                        }
+                    }
+                    if (live) {
+                        online++;
+                    } else {
+                        Bot.despawn(r[0]);
                     }
                 }
             } catch (Throwable e) {
@@ -125,10 +129,6 @@ public final class BotCreate {
             out.add(new int[]{made[0], made[1], 1, i});
         }
         return out;
-    }
-
-    /** Sets a new resident up to `level` on `path` (a separate worker's seeding goes here). */
-    private static void seed(Character chr, int level, int[] path) {
     }
 
     private static void writePlan(String name, int[] path) {

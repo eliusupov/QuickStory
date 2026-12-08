@@ -231,6 +231,24 @@ public final class Bot {
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
                 chr.diseaseExpireTask();
                 chr.skillCooldownTask();
+                wserv.loggedOn(chr.getName(), chr.getId(), bc.getChannel(), chr.getBuddylist().getBuddyIds()); // PlayerLoggedinHandler: buddies, party, rates
+                if (chr.getParty() != null) {
+                    net.server.world.PartyCharacter pc = chr.getMPC();
+                    pc.setChannel(bc.getChannel());
+                    pc.setMapId(chr.getMapId());
+                    pc.setOnline(true);
+                    wserv.updateParty(chr.getParty().getId(), net.server.world.PartyOperation.LOG_ONOFF, pc);
+                }
+                chr.resetPlayerRates();
+                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_LEVEL) {
+                    chr.setPlayerRates();
+                }
+                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_ELI) {
+                    chr.setPlayerExpRateByLevel();
+                } else {
+                    chr.setWorldRates();
+                    chr.updateCouponRates();
+                }
                 BotBuild.spend(chr);
                 if (task == null) {
                     // ponytail: one thread ticks every bot in turn; a per-bot executor if many bots make a tick overrun 16 ms
@@ -453,10 +471,26 @@ public final class Bot {
         return cur * 100L < (long) max * pct;
     }
 
+    private static long overAt; // last over-budget log, rate-limited
+
     private static void tickAll() {
         synchronized (Bot.class) {
-            for (Bot b : bots()) {
+            long start = System.nanoTime(), worst = 0;
+            Bot slow = null;
+            List<Bot> all = bots();
+            for (Bot b : all) {
+                long t = System.nanoTime();
                 b.tick();
+                if (System.nanoTime() - t > worst) {
+                    worst = System.nanoTime() - t;
+                    slow = b;
+                }
+            }
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            if (ms > TICK_MS && System.currentTimeMillis() - overAt > 60_000) {
+                overAt = System.currentTimeMillis();
+                Character c = slow == null ? null : slow.bot;
+                log.warn("[bot] tick over budget: {} ms for {} bots, worst {} {} ms", ms, all.size(), c == null ? "?" : c.getName(), worst / 1_000_000);
             }
         }
     }

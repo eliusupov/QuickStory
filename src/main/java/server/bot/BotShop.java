@@ -91,7 +91,7 @@ final class BotShop {
         if (phase == 0) {
             boolean ask = asked;
             asked = false;
-            if (!ask && (now < cooldownUntil || now < brokeUntil || !needed(uses(bot)))) {
+            if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)))) {
                 return null;
             }
             if (!affordable(bot)) { // nothing to buy yet: keep farming for mesos, look again in a second
@@ -100,6 +100,7 @@ final class BotShop {
             }
             cooldownUntil = now + COOLDOWN_MS;
             if (!start(bot, leader, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask)) {
+                brokeUntil = now + 1000;
                 return null;
             }
         } else if (phase == 1 && now >= nextAt) {
@@ -112,6 +113,22 @@ final class BotShop {
             return null;
         }
         return spot;
+    }
+
+    /** Owner rule "out means go refill": no MP potion left and MP under the cheapest attack skill he knows, so the run cooldown does not hold him. */
+    static boolean outOfMp(Character bot) {
+        if (count(uses(bot), Kind.MP) > 0) {
+            return false;
+        }
+        int cheapest = Integer.MAX_VALUE;
+        for (client.Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
+            int lv = bot.getSkillLevel(sk);
+            StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
+            if (e != null && e.getDamage() > 0 && e.getAttackCount() > 0 && e.getMpCon() > 0) {
+                cheapest = Math.min(cheapest, e.getMpCon());
+            }
+        }
+        return bot.getMp() < cheapest && cheapest != Integer.MAX_VALUE;
     }
 
     /** Begins a run to the spot; false when there is no shop or no safe spot. The owner's own question is answered in chat, so no announcement then. */

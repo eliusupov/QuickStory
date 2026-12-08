@@ -26,7 +26,7 @@ class BotAutobanSimTest {
     void gmZeroBotEarnsNoAutobanPoints() throws Exception {
         boolean was = YamlConfig.config.server.USE_AUTOBAN;
         YamlConfig.config.server.USE_AUTOBAN = true;
-        try (BotSim s = BotEval.hunt(100020000, true, 7)) {
+        try (BotSim s = BotEval.hunt(new BotEval.Case("autoban", BotEval.CLASSES.get(0), 100020000, 7))) {
             s.bot.setGMLevel(0);
             assertFalse(s.bot.isGM());
             s.run(60_000, () -> false);

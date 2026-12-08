@@ -18,7 +18,7 @@ record BotStyle(double hopChance, int hopMinPx, int reactMinMs, int reactSpreadM
             150, // ... and a pile he is already walking to is left for a mob this close
             60,
             BotFight.HUMAN_CHANCE,
-            Set.of());
+            BotFight.NOT_AUTO_BUFF);
 
     static BotStyle of(Character chr) {
         return DEFAULT;
