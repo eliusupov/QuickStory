@@ -1889,13 +1889,19 @@ public final class Bot {
         return dest >= 0 && dest != here && nav.bfs(here).containsKey(dest);
     }
 
+    /** Another player's drop that is free for all and whose owner is not within a screen of it: left behind, a real player takes it. */
+    private static boolean abandoned(MapleMap map, MapItem it) {
+        Character owner = map.getCharacterById(it.getOwnerId());
+        return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > SCREEN_W);
+    }
+
     private MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
         MapItem best = null;
         int bestCost = Integer.MAX_VALUE;
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(bot) && System.currentTimeMillis() - it.getDropTime() >= PICK_MS
-                    && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId())) // never another player's drop, owned or not
+                    && (it.getOwnerId() <= 0 || it.getOwnerId() == bot.getId() || bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);

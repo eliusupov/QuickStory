@@ -58,7 +58,7 @@ class BotEtiquetteTest {
             org.mockito.Mockito.when(player.getClient().getPlayer()).thenReturn(player);
             Monster theirs = s.mob(PIG, ps.get(1).cx(), ps.get(1).y() - 5);
             theirs.damage(player, 10, true);
-            s.map.spawnItemDrop(theirs, player, new Item(BotSimMobs.ETC_ITEM, (short) 0, (short) 1), ps.get(0).centre(), (byte) 0, false);
+            s.map.spawnItemDrop(theirs, player, new Item(BotSimMobs.ETC_ITEM, (short) 0, (short) 1), ps.get(1).centre(), (byte) 0, false); // at his feet: he is still there for it
             List<MapItem> theirDrops = new ArrayList<>();
             for (MapObject o : s.map.getMapObjectsInRange(new Point(0, 0), Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
                 if (((MapItem) o).getOwnerId() == player.getId()) {
