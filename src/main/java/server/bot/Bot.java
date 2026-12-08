@@ -259,6 +259,7 @@ public final class Bot {
                 chr.setMapTransitionComplete();
                 BotCreate.reskin(chr);
                 BotSeed.clean(chr);
+                BotChair.give(chr);
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
                 chr.diseaseExpireTask();
                 chr.skillCooldownTask();
@@ -732,6 +733,9 @@ public final class Bot {
         }
         keys = 0;
         think(map, pos, now);
+        if (keys != 0) {
+            BotChair.stand(bot);
+        }
         drive(map, now);
         hazards(map, now);
         regen(map, now);
@@ -813,7 +817,7 @@ public final class Bot {
         int mp = 0;
         if (hpRegenMs >= BotRegen.hpInterval(lvl)) {
             hpRegenMs = 0;
-            hp = BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery());
+            hp = Math.max(BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery()), BotChair.recovery(bot));
         }
         if (mpRegenMs >= BotRegen.INTERVAL_MS) {
             mpRegenMs = 0;
@@ -1006,8 +1010,8 @@ public final class Bot {
                 note("mode", "rest: to the rope");
             } else if (haven != null) {
                 note("mode", "rest: low HP, no potions");
-                if (!inMotion()) {
-                    go(map, pos, haven, 10);
+                if (!inMotion() && !go(map, pos, haven, 10)) {
+                    BotChair.rest(bot);
                 }
             } else {
                 note("mode", "rest: no calm platform");

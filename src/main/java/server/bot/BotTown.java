@@ -5,23 +5,26 @@ import provider.DataProvider;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
+import server.ShopFactory;
 
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
-/** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), STAND_UP = cancelChair(-1), EMOTE = emote(id)). */
+/** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), CHAIR = BotChair.sit, STAND_UP = cancelChair(-1), EMOTE = emote(id)). */
 final class BotTown {
     enum Kind {SEAT, NPC, PORTAL, SPAWN}
 
-    enum Do {WALK, STAND, HOP, EMOTE, SIT, STAND_UP, AFK, ERRAND}
+    enum Do {WALK, STAND, HOP, EMOTE, SIT, CHAIR, STAND_UP, AFK, ERRAND}
 
     record Spot(int x, int y, Kind kind, int seat) {
     }
@@ -34,9 +37,9 @@ final class BotTown {
     private static final long STAND_MIN_MS = 20_000, STAND_MAX_MS = 150_000;
     private static final long AFK_MIN_MS = 120_000, AFK_MAX_MS = 600_000;
     private static final long EMOTE_GAP_MS = 60_000, WALK_GIVE_UP_MS = 180_000;
-    private static final int HOP_ONE_IN = 25, EMOTE_ONE_IN = 40, AFK_ONE_IN = 600;
+    private static final int HOP_ONE_IN = 25, CHAIR_ONE_IN = 400, EMOTE_ONE_IN = 40, AFK_ONE_IN = 600;
     private static final int FAVOURITES_MIN = 2, FAVOURITES_MAX = 3;
-    private static final int SPREAD_TRIES = 8, INTEREST_PCT = 60, JITTER_PX = 150, MIN_PLAT_PX = 60, GROUND_TOL = 40;
+    private static final int SPREAD_TRIES = 8, INTEREST_PCT = 60, SHOP_PCT = 30, JITTER_PX = 150, SHOP_JITTER_PX = 60, MIN_PLAT_PX = 60, GROUND_TOL = 40;
 
     private static final Map<Integer, List<Spot>> CACHE = new ConcurrentHashMap<>();
     private static final Map<Integer, List<Integer>> BUILDINGS = new ConcurrentHashMap<>();
@@ -60,16 +63,26 @@ final class BotTown {
         this.errand = errand;
     }
 
-    /** The NPC shops behind a town's portals: maps one portal off `mapId` with an NPC, no mobs and no way on. */
-    static List<Integer> buildings(int mapId) {
-        return BUILDINGS.computeIfAbsent(mapId, m -> {
+    /** The maps with an NPC shop behind the town's portals, two hops, same town prefix, no fields (BotShop.npcs' rule): Henesys sells potions in 100000102, behind the Market. */
+    static List<Integer> buildings(int town) {
+        return BUILDINGS.computeIfAbsent(town, t -> {
             List<Integer> out = new ArrayList<>();
-            for (BotTravel.Link l : BotTravel.node(m).links()) {
-                BotTravel.Node n = BotTravel.node(l.to());
-                if (l.kind() == BotTravel.Kind.PORTAL && !out.contains(l.to()) && n.mobs().isEmpty() && !n.links().isEmpty()
-                        && n.links().stream().allMatch(k -> k.to() == m) && !n.npcs().isEmpty()) {
-                    out.add(l.to());
+            Set<Integer> seen = new HashSet<>(Set.of(t));
+            List<Integer> level = List.of(t);
+            for (int hop = 0; hop < 2; hop++) {
+                List<Integer> next = new ArrayList<>();
+                for (int m : level) {
+                    for (BotTravel.Link l : BotTravel.node(m).links()) {
+                        BotTravel.Node n = BotTravel.node(l.to());
+                        if (l.kind() == BotTravel.Kind.PORTAL && l.to() / 1_000_000 == t / 1_000_000 && l.to() % 10_000 != 0 && n.mobs().isEmpty() && seen.add(l.to())) {
+                            next.add(l.to());
+                            if (n.npcs().stream().anyMatch(id -> ShopFactory.getInstance().getShopForNPC(id) != null)) {
+                                out.add(l.to());
+                            }
+                        }
+                    }
                 }
+                level = next;
             }
             return List.copyOf(out);
         });
@@ -83,8 +96,10 @@ final class BotTown {
         for (int i = 0; i < SPREAD_TRIES && width > 0; i++) {
             Spot s = null;
             if (!all.isEmpty() && r.nextInt(100) < INTEREST_PCT) {
-                Spot b = all.get(r.nextInt(all.size()));
-                int jitter = b.kind() == Kind.SEAT ? 0 : r.nextInt(2 * JITTER_PX + 1) - JITTER_PX;
+                List<Spot> shops = all.stream().filter(BotTown::shop).toList();
+                Spot b = !shops.isEmpty() && r.nextInt(100) < SHOP_PCT ? shops.get(r.nextInt(shops.size())) : all.get(r.nextInt(all.size()));
+                int reach = shop(b) ? SHOP_JITTER_PX : JITTER_PX;
+                int jitter = b.kind() == Kind.SEAT ? 0 : r.nextInt(2 * reach + 1) - reach;
                 Point g = nav.groundNear(b.x() + jitter, b.y(), GROUND_TOL);
                 s = g == null ? null : new Spot(g.x, g.y, jitter == 0 ? b.kind() : Kind.SPAWN, jitter == 0 ? b.seat() : -1);
             } else {
@@ -106,6 +121,11 @@ final class BotTown {
             }
         }
         return last;
+    }
+
+    /** An NPC who runs a shop (the NPC spot's `seat` holds his id): he is walked up to and browsed at. */
+    private static boolean shop(Spot s) {
+        return s.kind() == Kind.NPC && ShopFactory.getInstance().getShopForNPC(s.seat()) != null;
     }
 
     private Spot spot(Random r) {
@@ -155,6 +175,10 @@ final class BotTown {
         if (s.kind() == Kind.SEAT && !sat && !seatTaken && near(pos, to)) {
             sat = true;
             return new Act(Do.SIT, null, s.seat());
+        }
+        if (!sat && r.nextInt(CHAIR_ONE_IN) == 0) {
+            sat = true;
+            return new Act(Do.CHAIR, null, 0);
         }
         if (r.nextInt(AFK_ONE_IN) == 0) {
             afk = true;
@@ -221,7 +245,7 @@ final class BotTown {
             for (Data d : life) {
                 if ("n".equals(DataTool.getString(d.getChildByPath("type"))) && DataTool.getInt("hide", d, 0) == 0) {
                     int y = d.getChildByPath("cy") != null ? DataTool.getInt(d.getChildByPath("cy")) : DataTool.getInt(d.getChildByPath("y"));
-                    out.add(new Spot(DataTool.getInt(d.getChildByPath("x")), y, Kind.NPC, -1));
+                    out.add(new Spot(DataTool.getInt(d.getChildByPath("x")), y, Kind.NPC, Integer.parseInt(DataTool.getString(d.getChildByPath("id")))));
                 }
             }
         }

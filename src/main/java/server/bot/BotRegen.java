@@ -51,7 +51,7 @@ final class BotRegen {
         return sum;
     }
 
-    /** HP per tick: (10 + skill bonus) x the map's recovery rate (v84 client, E). The chair x1.5 is not modelled, the bot never sits. */
+    /** HP per tick: (10 + skill bonus) x the map's recovery rate (v84 client, E). On the Relaxer the chair's own recoveryHP replaces it (BotChair.recovery, Item.wz; the client's chair path is not pinned beyond that). */
     static int hp(int bonus, float mapRecovery) {
         return (int) ((BASE_HP + bonus) * mapRecovery);
     }

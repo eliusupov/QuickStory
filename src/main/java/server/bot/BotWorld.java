@@ -538,11 +538,10 @@ final class BotWorld {
                 case HOP -> b.jump();
                 case EMOTE -> EMOTE.handlePacket(Bot.in(BotActs.emote(a.arg())), c.getClient());
                 case SIT -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(a.arg())), c.getClient());
-                case STAND_UP -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+                case CHAIR -> BotChair.sit(c);
+                case STAND_UP -> BotChair.stand(c);
                 case ERRAND -> {
-                    if (c.getChair() >= 0) {
-                        CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
-                    }
+                    BotChair.stand(c);
                     r.errandHome = map.getId();
                     r.errandMap = a.arg();
                     r.errandEnd = 0;
