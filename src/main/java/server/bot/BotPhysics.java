@@ -274,6 +274,12 @@ final class BotPhysics {
         return true;
     }
 
+    /** A skill's impulse in px/s through the client's Impact (Flash Jump); unlike a knockback it is no hurt state. */
+    void impulse(double vxPxS, double vyPxS) {
+        u.setImpactNext(vxPxS, vyPxS);
+        u.impact();
+    }
+
     /** Ms spent at terminal fall speed before the last landing on a foothold (0 if none); cleared by the call. */
     int takeFallMs() {
         int ms = u.landedFallMs;

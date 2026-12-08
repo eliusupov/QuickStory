@@ -412,6 +412,12 @@ final class BotNav {
         return best;
     }
 
+    /** The floor point under (x, y - tol) if it is at most tol below y (the client's Teleport lands within 80 px, v84 0x995fe0), else null. */
+    Point groundNear(int x, int y, int tol) {
+        Foothold f = tree.findBelow(new Point(x, y - tol));
+        return f == null || f.isWall() || footingY(f, x) > y + tol ? null : new Point(x, footingY(f, x));
+    }
+
     /** Platform id under p, or -1. */
     int platformAt(Point p) {
         long key = ((long) p.x << 32) ^ (p.y & 0xffffffffL);

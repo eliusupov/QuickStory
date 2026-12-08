@@ -1236,7 +1236,7 @@ public class StatEffect {
             for (MapObject affectedmo : affecteds) {
                 Character affected = (Character) affectedmo;
                 if (affected != applyfrom && (isGmBuff() || applyfrom.getParty().equals(affected.getParty()))) {
-                    if (affected.isAlive()) {
+                    if (affected.isAlive() != isResurrection()) {
                         affectedp.add(affected);
                     }
                 }

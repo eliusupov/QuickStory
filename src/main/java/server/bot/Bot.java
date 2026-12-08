@@ -753,6 +753,9 @@ public final class Bot {
             }
         }
         buff(now);
+        if (BotAlly.tick(this, now) || BotSummon.tick(this, now)) {
+            return;
+        }
         if (bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotShop.count(BotShop.uses(bot), BotShop.Kind.HP) == 0) {
             queue.removeIf(m -> m.data() != null); // out of HP potions and low: stand still and let the natural regen work
             returning = false;
@@ -1006,7 +1009,7 @@ public final class Bot {
         int id;
         Point goal;
         if (sw != null) {
-            castMp = sw.fx() == null ? 0 : sw.fx().getMpCon();
+            castMp = sw.fx() == null ? 0 : BotAttack.family(weaponId()) == BotMagic.INSTANCE ? BotMagic.mpCost(bot, sw.fx()) : sw.fx().getMpCon();
             id = sw.mobs().get(0).getObjectId();
             note("plan", (sw.skill() == 0 ? "basic attack" : "skill " + sw.skill()) + " on " + sw.mobs().size() + " mob(s), facing " + (sw.left() ? "left" : "right"));
             goal = sw.mobs().get(0).getPosition();
@@ -1043,7 +1046,7 @@ public final class Bot {
                 hopRollId = id;
                 hop = rng().nextDouble() < style.hopChance();
             }
-            if (!go(map, pos, goal, Math.max(20, -BotFight.weapon(w == null ? 0 : w.getItemId())[1] - 20))) {
+            if (!go(map, pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
                 // no swing reaches it from here (sw is null): on his own platform, close in until one does (mob on a lower step, body out of the box)
                 if (!(BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && walk(map, pos, goal, ARRIVE_PX))) {
                     idle(map, pos, goal);
@@ -1055,6 +1058,14 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** How near he walks before a swing should reach: shooters and casters stop at their reach, melee at the weapon's. */
+    private int standOff(int wid) { // ponytail: no back-off under engageMinPx yet
+        BotAttack fam = BotAttack.family(wid);
+        BotRanged.Spacing sp = BotRanged.Spacing.of(bot.getJob().getId());
+        return fam == BotRanged.INSTANCE ? (int) (sp.rangedReachCapPx() * sp.engageMaxFrac()) - 20
+                : fam == BotMagic.INSTANCE ? BotMagic.BOLT_REACH_PX - 40 : Math.max(20, -BotFight.weapon(wid)[1] - 20);
     }
 
     /** Loot or mob: a change of mind sticks for LOOT_MODE_MS, so a mob crossing the line does not turn him back and forth. */
@@ -1127,7 +1138,7 @@ public final class Bot {
         for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
             int lv = chr.getSkillLevel(sk);
             StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
-            if (e == null || st.excludes(chr, sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
+            if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
                     || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId())
                     || chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;
@@ -1279,8 +1290,10 @@ public final class Bot {
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
         int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
-        boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, hit);
-        boolean needMp = bot.getMp() < BotPotion.mpLine(castMp, maxMp);
+        Integer guard = bot.getBuffedValue(BuffStat.MAGIC_GUARD);
+        BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, bot.getMp());
+        boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, g.hp());
+        boolean needMp = bot.getMp() < Math.min(maxMp, BotPotion.mpLine(castMp, maxMp) + g.mp());
         if (!needHp && !needMp) {
             return;
         }
@@ -1451,6 +1464,9 @@ public final class Bot {
         int dx = to.x - pos.x;
         if (body == null || Math.abs(dx) <= stop) {
             return false;
+        }
+        if (BotSkillMove.tryTeleport(bot, body, BotNav.of(map), to, castMp) || BotSkillMove.tryFlashJump(bot, body, to, castMp)) {
+            return true;
         }
         keys |= dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
         return true;

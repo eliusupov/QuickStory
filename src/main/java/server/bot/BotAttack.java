@@ -19,13 +19,14 @@ interface BotAttack {
     /** Sends the swing the way the real client does and holds the body for its animation. */
     void send(Bot b, Swing sw);
 
-    /** Jobs a bot can play today: Beginners (starter-weapon melee) and the Warrior line. The one place to extend when a family is wired. */
+    /** Jobs a bot can play today: Beginners and every Explorer line (melee, ranged, magic families wired). */
     static boolean playable(int jobId) {
-        return jobId == 0 || jobId / 100 == 1;
+        return jobId >= 0 && jobId < 600;
     }
 
-    /** The family a weapon belongs to; every weapon is melee until ranged and magic exist. */
+    /** The family a weapon belongs to: wand / staff magic, bow / crossbow / claw / gun ranged, the rest melee. */
     static BotAttack family(int weaponId) {
-        return BotMelee.INSTANCE;
+        int t = weaponId / 10000;
+        return t == 137 || t == 138 ? BotMagic.INSTANCE : t == 145 || t == 146 || t == 147 || t == 149 ? BotRanged.INSTANCE : BotMelee.INSTANCE;
     }
 }

@@ -1,0 +1,303 @@
+package server.bot;
+
+import client.BuffStat;
+import client.Character;
+import client.Disease;
+import client.Skill;
+import client.inventory.Item;
+import io.netty.buffer.Unpooled;
+import net.packet.ByteBufInPacket;
+import net.packet.InPacket;
+import net.server.channel.handlers.RangedAttackHandler;
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import server.StatEffect;
+import server.life.Monster;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+
+/** Bow, crossbow, claw and gun attacks: the basic shot and ranged skills, sent through the real RangedAttackHandler, spending real ammo. */
+final class BotRanged implements BotAttack {
+    static final BotRanged INSTANCE = new BotRanged();
+    private static final RangedAttackHandler ATTACK = new RangedAttackHandler();
+
+    /** Vertical half band of the basic shot's reach; the client's own value is not reversed (unconfirmed). */
+    static final int BASIC_BAND_PX = 100;
+    /** Ball travel per px of distance and its fit to the recorded Arrow Blow rows (bow only, 49 rows, rms 2.8 ms; other weapons unconfirmed). */
+    static final double TRAVEL_MS_PER_PX = 1.4866;
+    /** Ms the ball adds to the hit frame before it travels: 423 fitted minus the bow shoot1 hit frame 375 at speed 5 (same rows; unconfirmed beyond them). */
+    static final int BALL_LEAD_MS = 48;
+    /** Bytes 32..37 of every recorded ranged head (constant over 57 rows); meaning unknown (unconfirmed). */
+    static final byte[] HEAD_UNKNOWN = {(byte) 0x92, (byte) 0xB3, (byte) 0xB2, 0x39, (byte) 0xBB, 0x09};
+    private static final int HEAD_BYTE_41 = 3; // constant in every recorded row (unconfirmed)
+    private static final int TAIL_RISE_PX = 28; // recorded tail: player (x, y) twice, the second 28 px higher
+
+    /** Skills left out of the ranged pick: mount or mark mechanics, other workers' escape skills, no damage field. */
+    static final Set<Integer> SKIP = Set.of(
+            5201006, 5211006, 5220011, 5221007, 5221008, 5221003, // Recoil Shot (escape), Homing Beacon, Bullseye, Battleship Cannon / Torpedo, Aerial Strike
+            4111004, 14101006, 4121004, 3101005); // Shadow Meso, Vampire, Ninja Ambush, Arrow Bomb
+
+    private static final Map<Integer, Boolean> KIND = new ConcurrentHashMap<>();
+
+    private BotRanged() {
+    }
+
+    /** Spacing habits of the ranged branches (bot-playstyles.md, careful column); BotStyle will carry them per personality. */
+    record Spacing(double engageMaxFrac, int engageMinPx, double backstepAfterAttack, double ledgeSnipeRate, int ledgeMinHeightPx, int ledgeEdgeMarginPx,
+                   double jumpAttackRate, int jumpAttackIfTargetAbovePx, int rangedReachCapPx, int restockAtAmmo) {
+        static final Spacing DEFAULTS = new Spacing(0.9, 0, 0, 0, 100, 30, 0.10, 40, 775, 0);
+
+        static Spacing of(int job) {
+            Spacing d = DEFAULTS;
+            return switch (job) {
+                case 300, 310, 311, 312 -> new Spacing(d.engageMaxFrac, 120, 0.25, 0.6, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.10, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
+                case 320, 321, 322 -> new Spacing(d.engageMaxFrac, 140, 0.2, 0.7, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.08, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
+                case 400, 410, 411, 412 -> new Spacing(d.engageMaxFrac, 100, 0.1, 0.2, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.35, 40, d.rangedReachCapPx, 600);
+                case 500, 520, 521, 522 -> new Spacing(d.engageMaxFrac, 110, 0.2, 0.5, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.30, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 600);
+                default -> d;
+            };
+        }
+    }
+
+    @Override
+    public Swing pick(Bot b, MapleMap map, Point pos, Boolean left) {
+        Character bot = b.bot;
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShop.mesoPerPoint(bot, BotShop.Kind.MP), BotShop.mesoPerPoint(bot, BotShop.Kind.HP));
+        return swing(bot, b.style, pos, Spacing.of(bot.getJob().getId()), wid, a, BotAmmo.bag(bot), (box, cap) -> b.inBox(map, box, pos, cap),
+                b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
+    }
+
+    /** Skill.wz says this is a projectile skill: damage by ball or bullets, not held, not a bow swing (afterimage). `weapon` node = the weapon type it needs. */
+    private static boolean ranged(int skillId, int weaponType) {
+        boolean shape = KIND.computeIfAbsent(skillId, id -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            Data sk = job == null ? null : job.getChildByPath("skill/" + id);
+            return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
+                    && (sk.getChildByPath("ball") != null || sk.getChildByPath("level/1/bulletCount") != null || weapon(sk) != 0);
+        });
+        if (!shape) {
+            return false;
+        }
+        int need = weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000)).getChildByPath("skill/" + skillId));
+        return need == 0 || need == weaponType;
+    }
+
+    private static int weapon(Data sk) {
+        return DataTool.getIntConvert("weapon", sk, DataTool.getIntConvert("weapon ", sk, 0)); // 5001003 spells the key with a trailing space
+    }
+
+    private static int levelInt(int skillId, int lv, String key) {
+        Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
+        Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
+        return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
+    }
+
+    /** The effect of `sk` when it is a ranged skill he can throw now (sealed, cooldown, MP, HP cost), else null; `why` hears the resource that is missing. */
+    static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, int weaponType, Consumer<String> why) {
+        int lv = chr.getSkillLevel(sk);
+        if (lv <= 0 || SKIP.contains(sk.getId()) || style.excludes(chr, sk.getId()) || !ranged(sk.getId(), weaponType)) {
+            return null;
+        }
+        StatEffect e = sk.getEffect(lv);
+        if (e == null || e.getDamage() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
+            return null;
+        }
+        String no = chr.hasDisease(Disease.SEAL) ? "sealed" : chr.skillIsCooling(sk.getId()) ? "cooling down"
+                : chr.getMp() < e.getMpCon() ? "no MP (need " + e.getMpCon() + ", have " + chr.getMp() + ")"
+                : e.getHpCon() > 0 && Bot.low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 30) ? "no HP (cost " + e.getHpCon() + ")" : null;
+        if (no != null) {
+            why.accept("skill " + sk.getId() + " skipped: " + no);
+            return null;
+        }
+        return e;
+    }
+
+    /** Reach box of a shot facing left: the skill's lt / rb, else its `range`, else the basic reach; the far edge scaled by engage_max_frac and capped by the server's reach. */
+    static Rectangle reach(Point pos, boolean left, StatEffect e, int range, Spacing sp) {
+        int cap = sp.rangedReachCapPx();
+        Point lt = e != null && e.getLt() != null ? e.getLt() : new Point(-(range > 0 ? range : cap), -BASIC_BAND_PX);
+        Point rb = e != null && e.getLt() != null ? e.getRb() : new Point(0, BASIC_BAND_PX);
+        lt = new Point(Math.max(-cap, (int) (lt.x * sp.engageMaxFrac())), lt.y);
+        return BotFight.box(pos, left, lt, rb);
+    }
+
+    /** Best shot from here by expected value; no ammo, no candidate. */
+    static Swing swing(Character chr, BotStyle style, Point pos, Spacing sp, int weaponId, BotFight.Attacker a, List<BotAmmo.Stack> bag,
+                       BiFunction<Rectangle, Integer, List<Monster>> inBox, double human, java.util.Random rnd, Boolean side, Consumer<String> skipNote) {
+        int wt = BotFight.weaponType(weaponId);
+        List<StatEffect> fx = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        boolean skills = BotGate.can(BotGate.Action.SKILL, chr::hasDisease);
+        for (Skill sk : skills ? new ArrayList<>(chr.getSkills().keySet()) : List.<Skill>of()) {
+            StatEffect e = attackEffect(chr, style, sk, wt, skipped::add);
+            if (e == null) {
+                continue;
+            }
+            int capsule = levelInt(sk.getId(), chr.getSkillLevel(sk), "itemConsume");
+            if (!BotAmmo.canShoot(chr, weaponId, bag, sk.getId(), e) || capsule > 0 && bag.stream().noneMatch(s -> s.itemId() == capsule && s.qty() > 0)) {
+                skipped.add("skill " + sk.getId() + " skipped: no ammo");
+                continue;
+            }
+            fx.add(e);
+            ids.add(sk.getId());
+        }
+        if (!skipped.isEmpty()) {
+            skipNote.accept(String.join("; ", skipped));
+        }
+        List<Swing> swings = new ArrayList<>();
+        List<BotFight.Cand> cands = new ArrayList<>();
+        boolean basic = BotAmmo.canShoot(chr, weaponId, bag, 0, null);
+        for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
+            if (basic) {
+                List<Monster> hit = inBox.apply(reach(pos, left, null, 0, sp), 1);
+                swings.add(new Swing(0, null, hit, left));
+                cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
+            }
+            for (int i = 0; i < fx.size(); i++) {
+                StatEffect e = fx.get(i);
+                int range = levelInt(ids.get(i), chr.getSkillLevel(ids.get(i)), "range");
+                List<Monster> hit = inBox.apply(reach(pos, left, e, range, sp), Math.max(1, e.getMobCount()));
+                swings.add(new Swing(ids.get(i), e, hit, left));
+                BotFight.Cand c = BotFight.cand(a, hit, ids.get(i), e.getDamage(), lines(e), e.getMpCon(), e.getHpCon());
+                cands.add(new BotFight.Cand(c.damage(), c.ms() + BotKeydown.holdMs(ids.get(i)), c.mesos(), c.noise(), c.basic()));
+            }
+        }
+        int pick = BotFight.pick(cands, human, rnd);
+        return pick < 0 ? null : swings.get(pick);
+    }
+
+    /** Damage lines of one attack before Shadow Partner: the server's own cap, max(bulletCount, attackCount). */
+    static int lines(StatEffect fx) {
+        return fx == null ? 1 : Math.max(1, Math.max(fx.getBulletCount(), fx.getAttackCount()));
+    }
+
+    /** The real client's ranged head bytes the builder leaves blank, and the 8-byte tail (player x, y, x, y - 28) the real packets end with. */
+    static byte[] finish(byte[] raw, int tick, int slot, Point player) {
+        ByteBuffer t = ByteBuffer.allocate(raw.length + 8).order(ByteOrder.LITTLE_ENDIAN);
+        t.put(raw);
+        t.position(32);
+        t.put(HEAD_UNKNOWN);
+        t.put(41, (byte) HEAD_BYTE_41);
+        t.putInt(43, tick); // client tick; rangedirection (byte 44) is read for key-held skills only
+        t.putShort(47, (short) slot); // USE slot of the projectile stack: fits both recorded values (23, 6), unconfirmed
+        t.position(raw.length);
+        t.putShort((short) player.x).putShort((short) player.y).putShort((short) player.x).putShort((short) (player.y - TAIL_RISE_PX));
+        return t.array();
+    }
+
+    static InPacket wrap(byte[] b) {
+        return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
+    }
+
+    /** One shot through the real ranged handler: per line the real physical formula (BotFight.physLine) with the stack's attack, Darkness as in melee. Nothing is sent without a projectile. */
+    @Override
+    public void send(Bot b, Swing sw) {
+        Character bot = b.bot;
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        if (BotKeydown.handles(sw.skill())) {
+            List<BotAmmo.Stack> bag = BotAmmo.bag(bot);
+            int speed = b.attackSpeed(w);
+            BotKeydown.send(b, sw, roll(bot, sw, wid, BotAmmo.stack(wid, bot.getLevel(), bag, BotAmmo.bullets(sw.fx(), false)), BotFight.attacker(bot, wid, speed, 0, 0),
+                    BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, 0), bag));
+            return;
+        }
+        if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+            return;
+        }
+        StatEffect fx = sw.fx();
+        boolean partner = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null;
+        List<BotAmmo.Stack> bag = BotAmmo.bag(bot);
+        BotAmmo.Stack used = BotAmmo.stack(wid, bot.getLevel(), bag, BotAmmo.bullets(fx, partner));
+        if (used == null && !BotAmmo.free(bot, sw.skill())) {
+            return;
+        }
+        int speed = b.attackSpeed(w);
+        BotFight.Attacker att = BotFight.attacker(bot, wid, speed, 0, 0);
+        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+        if (mv.code() < 0) {
+            b.note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
+            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+        }
+        List<BotPackets.Hit> hits = hits(bot, sw, wid, used, att, mv, bag, partner);
+        int option = partner ? 8 : 0;
+        List<Monster> led = sw.mobs().stream().filter(BotMobs::drives).toList();
+        byte[] raw = BotPackets.ranged(new BotPackets.Attack(sw.skill(), 0, option, mv.code(), sw.left(), speed, b.fieldKey(), hits)).getBytes();
+        ATTACK.handlePacket(wrap(finish(raw, (int) BotClock.now(), used == null ? 0 : used.slot(), bot.getPosition())), bot.getClient());
+        long now = BotClock.now();
+        for (BotPackets.Hit h : hits) {
+            Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
+            if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
+                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(),
+                        BotMobs.kind(sw.skill(), wid, Bot.rng()), now);
+            }
+        }
+        b.swingUntil = now + mv.totalMs();
+        if (b.body != null) {
+            b.body.alert(now);
+        }
+        b.planSeed = Bot.rng().nextLong();
+        Bot.log.info("[bot] ranged: {} on {} mob(s), facing {}, {} ms", sw.skill() == 0 ? "basic shot" : "skill " + sw.skill(), sw.mobs().size(), sw.left() ? "left" : "right", mv.totalMs());
+    }
+
+    /** One line of one mob: the real physical formula with the stack's attack; Darkness lets only part of the lines land, as in melee. */
+    static BotKeydown.Line roll(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag) {
+        StatEffect fx = sw.fx();
+        int watk = BotFight.rangedWatk(bot.getTotalWatk() - BotAmmo.pad(BotAmmo.counted(wid, bag)), BotAmmo.pad(used), 0);
+        BotFight.Striker st = new BotFight.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
+                watk, att.step(), att.acc(), wid, used == null ? 0 : used.itemId());
+        BotFight.Move move = new BotFight.Move(sw.skill(), mv.code(), true, fx == null ? 100 : fx.getDamage(), 0, 0, 0); // element 0: mob resist not mapped to the client's index
+        int critSkill = BotFight.weaponCritSkill(BotFight.weaponType(wid), true);
+        int critLv = critSkill == 0 ? 0 : bot.getSkillLevel(critSkill);
+        BotFight.Crit crit = new BotFight.Crit(critLv, levelInt(critSkill, critLv, "prop"), levelInt(critSkill, critLv, "damage"),
+                bot.getBuffedValue(BuffStat.SHARP_EYES) == null ? 0 : bot.getBuffedValue(BuffStat.SHARP_EYES), false, 0, 0);
+        boolean dark = bot.hasDisease(Disease.DARKNESS);
+        return (mob, line, charge) -> {
+            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
+            BotFight.PhysMob pm = new BotFight.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
+            boolean lands = !dark || Bot.rng().nextDouble() < Bot.lineChance(true, chance);
+            return lands ? BotFight.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
+        };
+    }
+
+    /** The mob blocks of one shot: per line `roll` (Shadow Partner doubles the lines, the clone's lines are a share of the first ones). */
+    static List<BotPackets.Hit> hits(Character bot, Swing sw, int wid, BotAmmo.Stack used, BotFight.Attacker att, BotTiming.Move mv, List<BotAmmo.Stack> bag, boolean partner) {
+        StatEffect fx = sw.fx();
+        int base = lines(fx);
+        int total = Math.min(15, partner ? base * 2 : base);
+        BotKeydown.Line roll = roll(bot, sw, wid, used, att, mv, bag);
+        int mirror = !partner || bot.getBuffEffect(BuffStat.SHADOWPARTNER) == null ? 100
+                : sw.skill() == 0 ? bot.getBuffEffect(BuffStat.SHADOWPARTNER).getX() : bot.getBuffEffect(BuffStat.SHADOWPARTNER).getY(); // clone's share: x / y unproven
+        List<BotPackets.Hit> hits = new ArrayList<>();
+        for (Monster mob : sw.mobs()) {
+            int[] damage = new int[total];
+            for (int i = 0; i < total; i++) {
+                int line = partner ? i % base : i;
+                int d = roll.roll(mob, line, 0);
+                damage[i] = partner && i >= base ? (damage[i - base] > 0 ? Math.max(1, damage[i - base] * mirror / 100) : 0) : d;
+            }
+            int n = mob.getStats().hitAnimations();
+            int dx = Math.abs(mob.getPosition().x - bot.getPosition().x);
+            int delay = Math.min(Short.MAX_VALUE, mv.hitMs() + BALL_LEAD_MS + (int) Math.round(TRAVEL_MS_PER_PX * dx));
+            hits.add(new BotPackets.Hit(mob.getObjectId(), mob.getPosition(), delay, damage, n <= 0 ? 0xFF : 6 + Bot.rng().nextInt(n),
+                    BotPackets.foreAction(mob.getStance(), mob.getStats().getFixedStance() != 0), 0, 1)); // frame 0 unconfirmed, stat 1 in all 49 recorded rows
+        }
+        return hits;
+    }
+}
