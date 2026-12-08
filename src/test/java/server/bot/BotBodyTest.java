@@ -77,13 +77,50 @@ class BotBodyTest {
         }
         assertTrue(got.size() >= 6, "a walk of 4 s sends about every 510 ms");
         for (int i = 0; i < got.size(); i++) {
-            assertEquals(510, got.get(i)[1], 16, "durations of packet " + i);
-            assertTrue(got.get(i)[2] <= 510);
+            assertTrue(got.get(i)[1] >= 510 - 16 && got.get(i)[1] <= 510 + BotBody.PAD_MS + 1, "durations of packet " + i + ": " + got.get(i)[1]);
+            assertTrue(got.get(i)[2] <= 510 + BotBody.PAD_MS);
             if (i > 0 && got.get(i)[0] - got.get(i - 1)[0] < 1000) {
                 assertEquals(510, got.get(i)[0] - got.get(i - 1)[0], 32);
             }
         }
         assertTrue(got.stream().anyMatch(g -> g[2] >= 500), "a steady walk is one long fragment");
+    }
+
+    /**
+     * The viewer's CMovePath (v84 0x6a1aa0 / 0x6a203f) plays the queued fragments back to back and stands still when the queue
+     * runs dry; it plays 10% fast once 550 ms are queued on a foothold. A walk whose packet is delivered late must not run it dry,
+     * and no packet of a held walk may carry a stand frame.
+     */
+    @Test
+    void aLatePacketDoesNotStallAWalkAndNoStandFrameIsInIt() throws Exception {
+        BotBody b = body(new int[][]{{1, -9000, 0, 9000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 600, 0);
+        b.sendGapMs = BotBody.SEND_MS;
+        double queued = 0, stalled = 0, lastAt = -1;
+        int packet = 0;
+        boolean walking = false;
+        for (int i = 0; i < 8000 / 16; i++) {
+            t += 16;
+            byte[] mv = b.advance(t, BotPhysics.RIGHT);
+            if (mv == null) {
+                continue;
+            }
+            double at = t + (++packet == 9 ? BotBody.PAD_MS - 5 : 0); // one delivery 25 ms late
+            if (lastAt >= 0) {
+                stalled += Math.max(0, (at - lastAt) - queued);
+                queued = Math.max(0, queued - (at - lastAt));
+            }
+            lastAt = at;
+            for (LifeMovementFragment f : new Parse().parse(mv)) {
+                AbsoluteLifeMovement a = (AbsoluteLifeMovement) f;
+                queued += a.getDuration();
+                walking |= a.getNewstate() == 2 && a.getDuration() >= 60;
+                assertFalse(walking && (a.getNewstate() & ~1) != 2, "stand frame in a held walk at " + t + " ms: stance " + a.getNewstate());
+            }
+            assertTrue(queued < 1.1 * 500, "the viewer would play 10% fast: " + queued);
+        }
+        assertTrue(packet > 12);
+        assertEquals(0, stalled, 0.5, "ms the viewer stood still waiting for a packet");
     }
 
     /** The owner's packets: the standing time is a stand fragment before the walk one (dur 30), the walking time a walk fragment before the stand one. */

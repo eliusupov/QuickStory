@@ -113,12 +113,12 @@ class BotWalkSimTest {
                         int sum = 0;
                         for (int[] f : fragments(p)) {
                             sum += f[3];
-                            if (f[3] > WINDOW_MS) {
+                            if (f[3] > WINDOW_MS + BotBody.PAD_MS) {
                                 longFrag[0]++;
                             }
                         }
                         packets[0]++;
-                        if (Math.abs(sum - WINDOW_MS) > 16) {
+                        if (sum < WINDOW_MS - 16 || sum > WINDOW_MS + BotBody.PAD_MS + 1) {
                             badSum[0]++;
                             if (bad.size() < 6) {
                                 bad.add(String.format("%.1fs durations sum %d", (now - t0) / 1000.0, sum));

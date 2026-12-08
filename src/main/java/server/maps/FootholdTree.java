@@ -22,6 +22,7 @@
 package server.maps;
 
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
@@ -95,7 +96,7 @@ public class FootholdTree {
     }
 
     private List<Foothold> getRelevants(Point p) {
-        return getRelevants(p, new LinkedList<>());
+        return getRelevants(p, new ArrayList<>());
     }
 
     private List<Foothold> getRelevants(Point p, List<Foothold> list) {
@@ -158,7 +159,7 @@ public class FootholdTree {
 
     public Foothold findBelow(Point p) {
         List<Foothold> relevants = getRelevants(p);
-        List<Foothold> xMatches = new LinkedList<>();
+        List<Foothold> xMatches = new ArrayList<>();
         for (Foothold fh : relevants) {
             if (fh.getX1() <= p.x && fh.getX2() >= p.x) {
                 xMatches.add(fh);

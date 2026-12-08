@@ -35,12 +35,15 @@ final class BotBody {
     private static final int KEY_MS = 120; // client-truth.log: airborne fragments come 120 ms apart or more
     private static final int VELOCITY_STEP = 2; // px/s: the client's own vx jitters 137 / 138
     static final int SEND_MS = 510;
+    /** The viewer's path queue (CMovePath 0x6a203f) plays 10% fast once 500 x 1.1 = 550 ms are queued on a foothold: 510 + one 30 ms step stays under it and rides out a late packet. */
+    static final int PAD_MS = BotPhysics.TICK_MS;
+    private static final int STRETCH_MS = 15; // most a moving fragment is lengthened per packet to refill the queue
 
     final BotPhysics phys;
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentTick;
     int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
-    private long alertUntil, tickMs, emitMs, stepMs;
+    private long alertUntil, tickMs, emitMs, stepMs, playEnd;
     private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
     private int downTicks;
@@ -90,7 +93,29 @@ final class BotBody {
             f[7] -= cut;
             over -= cut;
         }
+        pad();
         return flush();
+    }
+
+    /** The viewer plays packets back to back and stands still when its queue runs dry, so a late packet is a visible stall. Hold the queue at SEND_MS + PAD_MS on arrival: the standing time before a walk grows, a walk fragment stretches or shrinks a little. */
+    private void pad() {
+        int[] longest = null;
+        int sum = 0;
+        for (int[] f : frags) {
+            sum += f[7];
+            if (longest == null || f[7] > longest[7]) {
+                longest = f;
+            }
+        }
+        if (longest == null) {
+            return;
+        }
+        long queued = Math.max(0, playEnd - clock);
+        boolean still = longest[3] == 0 && longest[4] == 0;
+        int extra = !still && longest[7] < SEND_MS / 2 ? 0 : (int) Math.max(-STRETCH_MS, Math.min(SEND_MS + PAD_MS - queued - sum, still ? PAD_MS : STRETCH_MS));
+        extra = Math.max(extra, -longest[7]);
+        longest[7] += extra;
+        playEnd = Math.max(playEnd, clock) + sum + extra;
     }
 
     private byte[] flush() {

@@ -22,7 +22,6 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.Collections;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +53,7 @@ public final class BotMobs {
     static final int ATTACK1 = 12; // MOVE_LIFE raw activity 24..41 (MoveLifeHandler)
 
     private static final Map<Monster, Drive> driven = new ConcurrentHashMap<>();
-    private static final Map<Character, Set<Monster>> byBot = Collections.synchronizedMap(new java.util.WeakHashMap<>()); // ponytail: may hold stale mobs, tick() drops them
+    private static final Map<Character, Set<Monster>> byBot = new ConcurrentHashMap<>(); // may hold stale mobs, tick() drops them; a global lock here made every bot's tick wait on the others
 
     private BotMobs() {
     }
@@ -86,6 +85,11 @@ public final class BotMobs {
 
     /** Bot gone, dead or off: every mob he drives goes back to a real controller. */
     static void releaseAll(Character bot) {
+        if (bot == null) {
+            byBot.clear();
+        } else {
+            byBot.remove(bot);
+        }
         for (Map.Entry<Monster, Drive> e : new ArrayList<>(driven.entrySet())) {
             if (bot == null || e.getValue().by == bot) {
                 e.getKey().aggroRedirectController();
