@@ -19,8 +19,6 @@ import tools.DatabaseConnection;
 import tools.PacketCreator;
 
 import java.awt.Point;
-import java.io.IOException;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -65,7 +63,6 @@ final class BotWorld {
         final int charId, accId;
         final String name;
         final BotLife.Type type;
-        final Path file;
         int job;
         BotLife.Pace pace;
         volatile boolean on;
@@ -91,8 +88,7 @@ final class BotWorld {
             this.name = name;
             this.job = job;
             this.type = BotLife.type(charId);
-            this.file = BotCreate.notes.resolve(name + ".life");
-            this.pace = BotLife.Pace.load(file);
+            this.pace = BotLife.Pace.load(BotData.life(charId));
         }
     }
 
@@ -288,9 +284,9 @@ final class BotWorld {
             return;
         }
         synchronized (Bot.class) { // no tick while he is moved
-            BotSeed.place(c, BotSolo.plan(BotBrain.notes(c)).get(0));
+            BotSeed.place(c, BotSolo.plan(c.getId()).get(0));
         }
-        r.pace = BotLife.Pace.load(r.file);
+        r.pace = BotLife.Pace.load(BotData.life(r.charId));
         r.partied.clear();
         r.seen = new HashSet<>();
         r.lastLevel = c.getLevel();
@@ -302,11 +298,7 @@ final class BotWorld {
 
     private static void save(Res r) {
         r.savedAt = BotClock.now();
-        try {
-            r.pace.save(r.file);
-        } catch (IOException e) {
-            log.warn("[bot {}] pace not saved: {}", r.name, e.toString());
-        }
+        BotData.life(r.charId, r.pace.text());
     }
 
     /** EXP gained from (level0, exp0) to (level1, exp1); 0 when he lost some. */

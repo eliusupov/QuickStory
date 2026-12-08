@@ -44,21 +44,19 @@ class BotLifeTest {
     }
 
     @Test
-    void paceLifeFileRoundTrips(@TempDir Path dir) throws IOException {
+    void paceLifeTextRoundTrips() {
         BotLife.Pace p = new BotLife.Pace();
         p.online(1.5, LocalDate.of(2026, 12, 8));
         p.ownerH = 0.3;
         p.parties.put(59, 3);
         p.parties.put(53, 1);
-        Path f = dir.resolve("bots").resolve("Ann.life");
-        p.save(f);
-        BotLife.Pace q = BotLife.Pace.load(f);
+        BotLife.Pace q = BotLife.Pace.load(p.text());
         assertEquals(1.5, q.onlineH);
         assertEquals(0.3, q.ownerH);
         assertEquals(LocalDate.of(2026, 12, 8), q.day);
         assertEquals(1.5, q.todayH);
         assertEquals(Map.of(59, 3, 53, 1), q.parties);
-        assertEquals(0, BotLife.Pace.load(dir.resolve("none.life")).ratio());
+        assertEquals(0, BotLife.Pace.load(null).ratio());
         q.online(0.5, LocalDate.of(2026, 12, 9));
         assertEquals(0.5, q.todayH);
         assertEquals(2.0, q.onlineH);

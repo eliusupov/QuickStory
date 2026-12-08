@@ -125,4 +125,18 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="bot-data-1" author="bots">
+        <sql>
+            CREATE TABLE bot_data
+            (
+                char_id INT       NOT NULL,
+                notes   TEXT      NULL,
+                life    TEXT      NULL,
+                updated TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (char_id),
+                CONSTRAINT fk_bot_data_char FOREIGN KEY (char_id) REFERENCES characters (id) ON DELETE CASCADE
+            )
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

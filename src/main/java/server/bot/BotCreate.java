@@ -48,7 +48,7 @@ public final class BotCreate {
     static final int RESIDENTS = 1000; // owner decision: how many bots live in the world
     static final int ONLINE_MAX = 1000; // all of them are online at all times
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot1000; account names are never shown to players
-    static Path notes = Path.of("bots"); // where each resident's notes file (with his plan) goes
+    static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
     static final int WORLD = 0;
     static final int CHANNEL = 1;
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
@@ -163,13 +163,14 @@ public final class BotCreate {
         int second = line[1 + r.nextInt(line.length - 1)];
         String name = freshName();
         int[] made = create(ACCOUNT + n, name, WORLD, CHANNEL);
-        writePlan(name, new int[]{line[0], second, second + 1, second + 2});
+        writePlan(made[0], new int[]{line[0], second, second + 1, second + 2});
         return made;
     }
 
     /** Creates the residents that do not exist yet. Returns {character id, account id, 1 when new else 0, resident number} for all of them. */
     static List<int[]> ensure(int world, int channel) throws SQLException {
         List<int[]> out = new ArrayList<>();
+        BotData.importFiles(notes);
         Path fresh = notes.resolve(".fresh-start-1");
         boolean restart = !Files.exists(fresh); // owner: every resident starts over once as a new level-1 Beginner
         for (int i = 0; i < RESIDENTS; i++) {
@@ -184,11 +185,6 @@ public final class BotCreate {
                 if (!bc.deleteCharacter(id, accId)) {
                     throw new IllegalStateException("fresh start: could not delete " + old);
                 }
-                try {
-                    Files.deleteIfExists(notes.resolve(old + ".md"));
-                } catch (IOException e) {
-                    log.warn("[bot {}] old notes not deleted: {}", old, e.toString());
-                }
                 id = -1;
             }
             if (id >= 0) {
@@ -197,7 +193,7 @@ public final class BotCreate {
             }
             String name = freshName();
             int[] made = create(account, name, world, channel);
-            writePlan(name, plan(i).path());
+            writePlan(made[0], plan(i).path());
             out.add(new int[]{made[0], made[1], 1, i});
         }
         if (restart) {
@@ -211,17 +207,12 @@ public final class BotCreate {
         return out;
     }
 
-    private static void writePlan(String name, int[] path) {
-        try {
-            Files.createDirectories(notes);
-            StringBuilder b = new StringBuilder("plan:");
-            for (int j : path) {
-                b.append(' ').append(j);
-            }
-            Files.writeString(notes.resolve(name + ".md"), b.append('\n').toString(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            log.warn("[bot {}] plan not written: {}", name, e.toString());
+    private static void writePlan(int charId, int[] path) {
+        StringBuilder b = new StringBuilder("plan:");
+        for (int j : path) {
+            b.append(' ').append(j);
         }
+        BotData.notes(charId, b.append('\n').toString());
     }
 
     private static int scalar(String sql, Object arg) throws SQLException {

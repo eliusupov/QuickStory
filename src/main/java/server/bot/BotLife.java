@@ -3,9 +3,6 @@ package server.bot;
 import constants.game.ExpTable;
 import constants.game.GameConstants;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -97,13 +94,13 @@ final class BotLife {
             return onlineH > 0 ? ownerH / onlineH : 0;
         }
 
-        static Pace load(Path file) {
+        static Pace load(String text) {
             Pace p = new Pace();
-            if (!Files.isRegularFile(file)) {
+            if (text == null) {
                 return p;
             }
             try {
-                for (String kv : Files.readString(file).trim().split("\\s+")) {
+                for (String kv : text.trim().split("\\s+")) {
                     int eq = kv.indexOf('=');
                     if (eq < 0) {
                         continue;
@@ -125,21 +122,17 @@ final class BotLife {
                         default -> { }
                     }
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 return new Pace();
             }
             return p;
         }
 
-        void save(Path file) throws IOException {
+        String text() {
             StringBuilder party = new StringBuilder();
             parties.forEach((id, n) -> party.append(party.length() > 0 ? "," : "").append(id).append(':').append(n));
-            String line = "online=" + onlineH + " owner=" + ownerH + " day=" + (day == null ? "" : day)
-                    + " today=" + todayH + " party=" + party;
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
-            }
-            Files.writeString(file, line + System.lineSeparator());
+            return "online=" + onlineH + " owner=" + ownerH + " day=" + (day == null ? "" : day)
+                    + " today=" + todayH + " party=" + party + "\n";
         }
     }
 

@@ -126,7 +126,10 @@ class BotCreateTest {
                 for (InventoryType t : List.of(InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC, InventoryType.CASH)) {
                     assertEquals(96, c.getInventory(t).getSlotLimit(), t.name());
                 }
-                assertTrue(java.nio.file.Files.readString(dir.resolve(c.getName() + ".md")).startsWith("plan: "), "plan noted");
+            }
+
+            for (int[] r : first) {
+                assertTrue(BotData.notes(r[0]).startsWith("plan: "), "plan noted");
             }
 
             List<int[]> second = BotCreate.ensure(0, 1);
