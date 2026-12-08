@@ -21,10 +21,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -176,16 +172,14 @@ public final class BotBrain {
             case "give_item" -> say = give(bot, a);
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
-                Path f = notes(bot);
-                Files.createDirectories(f.getParent());
-                Files.writeString(f, "- " + a.arg().replace('\n', ' ') + "\n", StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                String all = Files.readString(f, StandardCharsets.UTF_8);
+                String old = BotData.notes(bot.getId());
+                String all = (old == null ? "" : old) + "- " + a.arg().replace('\n', ' ') + "\n";
+                BotData.notes(bot.getId(), all);
                 if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it skips the summary and is put back
                     String plan = all.lines().filter(l -> l.startsWith("plan:")).map(l -> l + "\n").collect(java.util.stream.Collectors.joining());
                     String rest = all.lines().filter(l -> !l.startsWith("plan:")).collect(java.util.stream.Collectors.joining("\n"));
-                    Files.writeString(f, plan + ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
-                            rest).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n", StandardCharsets.UTF_8);
+                    BotData.notes(bot.getId(), plan + ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
+                            rest).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n");
                 }
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
@@ -286,10 +280,6 @@ public final class BotBrain {
         }
     }
 
-    static Path notes(Character bot) {
-        return Path.of("bots", bot.getName() + ".md");
-    }
-
     private String prompt(Character bot) throws Exception {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
@@ -302,7 +292,7 @@ public final class BotBrain {
                 }
             }
         }
-        Path f = notes(bot);
+        String notes = BotData.notes(bot.getId());
         Character from = speaker;
         boolean stranger = from != null && from != self.leader() && !bot.isPartyMember(from);
         String world = world(bot);
@@ -314,7 +304,7 @@ public final class BotBrain {
             world += "You train at " + bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName() + ".\n";
         }
         return system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world, inv.toString(),
-                Files.exists(f) ? Files.readString(f, StandardCharsets.UTF_8) : "(none)", chat, stranger);
+                notes == null ? "(none)" : notes, chat, stranger);
     }
 
     static String system(String who, String world, String inv, String notes, Deque<String> chat) {

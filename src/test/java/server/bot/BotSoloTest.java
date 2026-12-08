@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import scripting.AbstractPlayerInteraction;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,9 +76,9 @@ class BotSoloTest {
 
     @Test
     void beginnerAtTenBecomesWarriorPerHisPlanLineThenSpends() throws Exception {
-        Path notes = Path.of("bots", "SoloTestBot.md");
-        Files.deleteIfExists(notes);
-        try {
+        BotData.CACHE.clear();
+        try (var db = org.mockito.Mockito.mockStatic(tools.DatabaseConnection.class)) {
+            db.when(tools.DatabaseConnection::getConnection).thenReturn(mock(java.sql.Connection.class, org.mockito.Answers.RETURNS_DEEP_STUBS));
             AbstractPlayerInteraction pi = mock(AbstractPlayerInteraction.class);
             when(pi.canGetFirstJob(anyInt())).thenReturn(true);
             when(pi.canHoldAll(anyList(), anyList())).thenReturn(true);
@@ -101,12 +99,12 @@ class BotSoloTest {
             b.solo.job(chr, 0);
             verify(chr).changeJob(Job.WARRIOR);
             verify(chr).getRemainingAp(); // BotBuild.spend ran as a Warrior
-            assertEquals("plan: 100 110 111 112\n", Files.readString(notes));
-            assertEquals(List.of(100, 110, 111, 112), BotSolo.plan(notes));
-            Files.writeString(notes, "plan: 100 120\n");
-            assertEquals(List.of(100, 120), BotSolo.plan(notes));
+            assertEquals("plan: 100 110 111 112\n", BotData.notes(0));
+            assertEquals(List.of(100, 110, 111, 112), BotSolo.plan(0));
+            BotData.notes(0, "plan: 100 120\n");
+            assertEquals(List.of(100, 120), BotSolo.plan(0));
         } finally {
-            Files.deleteIfExists(notes);
+            BotData.CACHE.clear();
         }
     }
 

@@ -4,11 +4,6 @@ import client.Character;
 import client.Job;
 import client.JobAdvance;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -274,7 +269,7 @@ final class BotSolo {
             return;
         }
         if (plan == null) {
-            plan = plan(BotBrain.notes(c));
+            plan = plan(c.getId());
         }
         int i = job == 0 ? 0 : plan.indexOf(job) + 1;
         if (i == 0 && job != 0 || i >= plan.size()) {
@@ -293,23 +288,22 @@ final class BotSolo {
         choiceLevel = -1; // new job, new numbers
     }
 
-    /** The `plan: 100 110 111 112` line of his notes file (job ids); written with the default when missing. */
-    static List<Integer> plan(Path notes) {
+    /** The `plan: 100 110 111 112` line of his notes (job ids); written with the default when missing. */
+    static List<Integer> plan(int charId) {
+        String notes = BotData.notes(charId);
         try {
-            if (Files.exists(notes)) {
-                for (String l : Files.readAllLines(notes, StandardCharsets.UTF_8)) {
+            if (notes != null) {
+                for (String l : notes.split("\n")) {
                     if (l.startsWith("plan:")) {
                         return Arrays.stream(l.substring(5).trim().split("\\s+")).map(Integer::valueOf).toList();
                     }
                 }
-            } else {
-                Files.createDirectories(notes.toAbsolutePath().getParent());
             }
-            Files.writeString(notes, "plan: " + String.join(" ", DEFAULT_PLAN.stream().map(String::valueOf).toList()) + "\n", StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException | NumberFormatException e) {
+        } catch (NumberFormatException e) {
             Bot.log.error("[bot] plan line unreadable, using the default", e);
+            return DEFAULT_PLAN;
         }
+        BotData.notes(charId, (notes == null ? "" : notes) + "plan: " + String.join(" ", DEFAULT_PLAN.stream().map(String::valueOf).toList()) + "\n");
         return DEFAULT_PLAN;
     }
 }
