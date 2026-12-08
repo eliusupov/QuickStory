@@ -458,8 +458,9 @@ public final class Bot {
     }
 
     public static void onOwnerHit(Character chr) {
-        for (Bot b : bots()) {
-            if (b.leader() == chr) {
+        boolean party = chr.getParty() != null; // only then can he lead a bot that did not take him as leader
+        for (Bot b : BOTS.values()) {
+            if ((party || b.leader == chr) && b.leader() == chr) {
                 b.ownerHitAt = BotClock.now();
             }
         }
@@ -1720,8 +1721,10 @@ public final class Bot {
         }
         int maxHp = bot.getCurrentMaxHp();
         int maxMp = bot.getCurrentMaxMp();
-        int hit = BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
         Integer guard = bot.getBuffedValue(BuffStat.MAGIC_GUARD);
+        // without Magic Guard the hit only moves the HP line between the class floor and his max HP
+        boolean hitMatters = guard != null || bot.getHp() >= BotPotion.hpLine(bot.getJob().getId(), maxHp, 0) && bot.getHp() < maxHp;
+        int hit = !hitMatters ? 0 : BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
         BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, bot.getMp());
         boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, g.hp());
         boolean needMp = bot.getMp() < Math.min(maxMp, BotPotion.mpLine(castMp, maxMp) + g.mp());
@@ -1730,7 +1733,8 @@ public final class Bot {
         }
         Inventory inv = bot.getInventory(InventoryType.USE);
         List<BotPotion.Cand> have = new ArrayList<>();
-        for (short s = 1; s <= inv.getSlotLimit(); s++) {
+        short limit = inv.getSlotLimit();
+        for (short s = 1; s <= limit; s++) {
             Item it = inv.getItem(s);
             StatEffect e = it == null ? null : BotShop.effect(it.getItemId());
             if (e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0)) {

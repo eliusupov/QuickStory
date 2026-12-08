@@ -1326,9 +1326,16 @@ public class MapleMap {
     }
 
     public final List<Monster> getAllMonsters() {
-        List<Monster> list = new LinkedList<>();
-        for (MapObject mmo : getMonsters()) {
-            list.add((Monster) mmo);
+        List<Monster> list = new ArrayList<>();
+        objectRLock.lock();
+        try {
+            for (MapObject mmo : mapobjects.values()) {
+                if (mmo.getType() == MapObjectType.MONSTER) {
+                    list.add((Monster) mmo);
+                }
+            }
+        } finally {
+            objectRLock.unlock();
         }
 
         return list;
