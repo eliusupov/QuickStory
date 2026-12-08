@@ -377,6 +377,36 @@ final class BotNav {
         return out;
     }
 
+    private volatile java.util.Set<Integer> spawnPlats;
+
+    /** Platforms a mob can be on: one with a spawn point of the map (a walker never leaves its platform) or with a mob standing on it now. */
+    java.util.Set<Integer> mobPlatforms(MapleMap map) {
+        java.util.Set<Integer> spawns = spawnPlats;
+        if (spawns == null) {
+            spawns = new java.util.HashSet<>();
+            for (java.awt.Point sp : map.getMonsterSpawnPoints()) {
+                spawns.add(platformAt(sp));
+            }
+            spawnPlats = spawns;
+        }
+        java.util.Set<Integer> out = new java.util.HashSet<>(spawns);
+        for (server.life.Monster m : map.getAllMonsters()) {
+            out.add(platformAt(m.getPosition()));
+        }
+        return out;
+    }
+
+    /** Centre of the nearest reachable platform no mob can be on (his own first, then by distance), or null. */
+    Point calmSpot(MapleMap map, int here, Point from) {
+        java.util.Set<Integer> mobs = mobPlatforms(map);
+        for (Plat p : near(here, from, Integer.MAX_VALUE)) {
+            if (!mobs.contains(p.id())) {
+                return p.id() == here ? from : p.centre();
+            }
+        }
+        return null;
+    }
+
     /** Where `p` lies from `from`, in words: "above-left, 120px up". */
     static String relative(Plat p, Point from) {
         int dy = from.y - p.y();

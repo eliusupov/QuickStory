@@ -58,6 +58,9 @@ public final class BotBrain {
     Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
     Character speaker; // who he answers; only touched on the bot-brain thread
     final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
+    static final long ORDER_MS = 180_000; // an order from a stranger holds this long after his last chat
+    private volatile Character orderBy; // the stranger whose order holds (null: none, or the order is a party member's or buddy's)
+    private volatile long orderAt;
 
     /** The kind of chat spoken in; the bot answers in the same one. */
     public enum Chat { MAP, PARTY, BUDDY, GUILD, WHISPER }
@@ -74,6 +77,7 @@ public final class BotBrain {
     }
 
     void onChat(Character from, String text, Chat chat) {
+        spoke(from);
         pending.set(new Message(text, chat, from)); // a message still waiting while the LLM is busy is replaced by the newer one
         POOL.execute(() -> {
             Message latest = pending.getAndSet(null);
@@ -129,6 +133,7 @@ public final class BotBrain {
         if (!Set.of("say", "give_item", "restock", "remember", "leave", "go_to_map").contains(a.action())) {
             self.travel.cancel(); // an order that is not a trip ends the trip
         }
+        ordered(a.action(), speaker);
         switch (a.action()) {
             case "follow" -> {
                 self.farmSpot = null;
@@ -163,16 +168,7 @@ public final class BotBrain {
                 }
             }
             case "leave" -> self.leave(speaker);
-            case "free" -> {
-                synchronized (Bot.class) { // released: back to his own life (training, town, shopping)
-                    self.stay = false;
-                    self.farmSpot = null;
-                    self.circuit.follow = false;
-                    if (speaker != null && self.leader == speaker) {
-                        self.leader = null;
-                    }
-                }
-            }
+            case "free" -> release(speaker);
             case "give_item" -> say = give(bot, a);
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
@@ -192,6 +188,52 @@ public final class BotBrain {
         }
         log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
         reply(say);
+    }
+
+    void spoke(Character from) {
+        if (from == orderBy) {
+            orderAt = BotClock.now();
+        }
+    }
+
+    /** An action of `who`: a lasting order of a stranger starts the ORDER_MS clock, any other order (or `say`-less change) forgets it. */
+    void ordered(String action, Character who) {
+        if (Set.of("say", "give_item", "restock", "remember").contains(action)) {
+            return;
+        }
+        boolean lasting = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map").contains(action);
+        orderBy = lasting && who != null && stranger(self.bot(), who) ? who : null;
+        orderAt = BotClock.now();
+    }
+
+    /** Released: back to his own life (training, town, shopping). */
+    private void release(Character who) {
+        synchronized (Bot.class) {
+            self.stay = false;
+            self.farmSpot = null;
+            self.circuit.follow = false;
+            if (who != null && self.leader == who) {
+                self.leader = null;
+            }
+        }
+    }
+
+    /** Neither in his party nor on his buddy list, and not the owner he already leads. */
+    private boolean stranger(Character bot, Character who) {
+        if (self.leader == who && orderBy != who) {
+            return false;
+        }
+        boolean party = bot.getParty() != null && who.getParty() != null && bot.getParty().getId() == who.getParty().getId();
+        return !party && !bot.getBuddylist().containsVisible(who.getId());
+    }
+
+    /** Tick thread: an order a stranger gave ends when he leaves the map (a follow order goes with him) or after ORDER_MS without chat from him. */
+    void expire(long now) {
+        Character who = orderBy;
+        if (who != null && (now - orderAt > ORDER_MS || self.leader != who && who.getMap() != self.bot().getMap())) {
+            orderBy = null;
+            release(who);
+        }
     }
 
     /** Walks to a platform (a Pn label or a direction) and farms it. */
