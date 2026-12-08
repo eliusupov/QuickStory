@@ -23,8 +23,8 @@ final class BotHazard {
     private static final int KNOCK = 270, TRAP_KNOCK = 400;
     // CVecCtrl body rect 0xb424f8 = (-22, -65, 22, 0) around the feet
     private static final int BODY_HALF_WIDTH = 22, BODY_HEIGHT = 65;
-    private static final int CLIENT_TICK_MS = 30;
-    // client: S_NFREEFALLTICK = ftol(600000 / fallSpeed / 30), the same 600 px of terminal-speed fall; its tick is 30 ms, ours 8 ms (BotPhysics.TICK_MS)
+    private static final int CLIENT_TICK_MS = BotPhysics.TICK_MS;
+    // client: S_NFREEFALLTICK = ftol(600000 / fallSpeed / 30), the same 600 px of terminal-speed fall; the engine tick is 30 ms too
     static final int FREE_FALL_TICKS = (int) (600000.0 / BotPhysics.FALL_PX_S / CLIENT_TICK_MS);
     private static final ConcurrentHashMap<Integer, Boolean> FALL_FREE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Integer, List<Obstacle>> CACHE = new ConcurrentHashMap<>();

@@ -83,6 +83,7 @@ public final class Bot {
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
+    private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int REPLAY_QUIET_MS = 300; // after a replayed leader move the body stays out of the way
@@ -136,6 +137,8 @@ public final class Bot {
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
     private int lootId;
+    private boolean lootMode;
+    private long lootModeAt;
     BotStyle style = BotStyle.DEFAULT; // read once per tick
     private boolean fighting;
     private boolean returning;
@@ -988,7 +991,8 @@ public final class Bot {
     }
 
     private void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
-        BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 2 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
+        // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
+        BotAttack.Swing sw = circuit.leaving() ? null : swing(map, pos, mob == null || body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !body.phys.facingRight() : mob.getPosition().x < pos.x);
         boolean acted = false;
         int id;
         Point goal;
@@ -1008,7 +1012,7 @@ public final class Bot {
                 attack(sw);
                 acted = true;
             }
-        } else if (loot != null && lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId)) {
+        } else if (loot != null && lootMode(now, lootFirst(style, pos, mob, loot.getPosition(), loot.getObjectId() == lootId))) {
             id = loot.getObjectId();
             note("target", "loot " + id);
             lootId = id;
@@ -1042,6 +1046,15 @@ public final class Bot {
             }
         }
         stuck(id, pos, goal, acted, now);
+    }
+
+    /** Loot or mob: a change of mind sticks for LOOT_MODE_MS, so a mob crossing the line does not turn him back and forth. */
+    private boolean lootMode(long now, boolean want) {
+        if (want != lootMode && (now - lootModeAt >= LOOT_MODE_MS || now < lootModeAt)) {
+            lootMode = want;
+            lootModeAt = now;
+        }
+        return lootMode;
     }
 
     /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */

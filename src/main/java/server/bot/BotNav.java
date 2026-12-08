@@ -26,10 +26,13 @@ final class BotNav {
     static final double WALK_SPEED = BotPhysics.WALK_PX_S;
     static final double JUMP_SPEED = BotPhysics.JUMP_PX_S;
     static final double GRAVITY = BotPhysics.GRAVITY_PX_S2;
-    private static final int MAX_DOWN_JUMP = 600; // the client disables down-jump when the floor below is this far or more (BotPhysics.updateFh)
+    private static final int MAX_DOWN_JUMP = VecCtrlUser.DOWN_JUMP_RANGE; // the client refuses a down-jump when the floor below is this far or more
     private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
     private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
     private static final int CLIFF_OUT = 40;
+    private static final int[] RUN_OFFSETS = {-310, -190, -110, -37, 0, 37, 110, 190, 310}; // where the engine check starts, from the takeoff (uneven, so bumpy floors vary the phase)
+    private static final long CARRY_MS = 8000;
+    private static final int SETTLE_MS = 800;
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
     private static final int MAX_JUMP_UP = 70; // jumpSpeed^2 / (2 * gravity) = 77 px, minus a margin
 
@@ -54,6 +57,9 @@ final class BotNav {
 
     private final FootholdTree tree;
     private final BotPhysics.Field field;
+    private final Map<Long, Integer> platformAtCache = new java.util.concurrent.ConcurrentHashMap<>(); // findBelow sorts a list per call; bots stand on the same few points
+    private static final int PLATFORM_CACHE_MAX = 50_000;
+    private final List<Foothold> floorList = new ArrayList<>();
     private final Map<Integer, Foothold> wall = new HashMap<>(); // vertical footholds
     private final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     final Map<Integer, List<Edge>> graph = new HashMap<>();
@@ -116,6 +122,7 @@ final class BotNav {
         for (int id : parent.keySet()) {
             platformOf.put(id, root(parent, id));
         }
+        floorList.addAll(floors);
         for (Foothold f : floors) {
             int[] s = span.computeIfAbsent(platformOf.get(f.getId()), k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
             s[0] = Math.min(s[0], Math.min(f.getX1(), f.getX2()));
@@ -150,6 +157,62 @@ final class BotNav {
                         DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
             }
         }
+        graph.values().forEach(es -> es.removeIf(e -> !plats.containsKey(e.to()) || e.kind() != Kind.PORTAL && !carries(e)));
+    }
+
+    /** The floor of platform `p` at x whose height is nearest `y`, or null. */
+    private Foothold floorAt(int p, int x, int y) {
+        Foothold best = null;
+        for (Foothold f : floorList) {
+            if (platformOf.get(f.getId()) == p && Math.min(f.getX1(), f.getX2()) <= x && x <= Math.max(f.getX1(), f.getX2())
+                    && (best == null || Math.abs(footingY(f, x) - y) < Math.abs(footingY(best, x) - y))) {
+                best = f;
+            }
+        }
+        return best;
+    }
+
+    /** Start x and tick ms of the check runs: from both sides of the takeoff, near and far, at the sweep's 16 ms tick and the bot's 50 ms. */
+    private static int[][] starts(Edge e, Plat from) {
+        int[][] out = new int[2 * RUN_OFFSETS.length][];
+        int i = 0;
+        for (int ms : new int[]{16, 50}) {
+            for (int d : RUN_OFFSETS) {
+                out[i++] = new int[]{Math.max(from.x1() + BotBody.ARRIVE, Math.min(from.x2() - BotBody.ARRIVE, e.x() + d)), ms};
+            }
+        }
+        return out;
+    }
+
+    /** Whether the engine takes a body across `e`: a short run of the real body, from behind the takeoff and from on it, that must land on the target platform. */
+    private boolean carries(Edge e) {
+        Plat from = plats.get(e.from());
+        Foothold at = floorAt(e.from(), e.x(), from.y());
+        int refY = at == null ? from.y() : footingY(at, e.x());
+        for (int[] run : starts(e, from)) {
+            int sx = run[0];
+            Foothold f = floorAt(e.from(), sx, refY);
+            if (f == null) {
+                continue;
+            }
+            BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
+            boolean left = false, ok = false;
+            for (long t = run[1]; t <= CARRY_MS; t += run[1]) {
+                b.advance(t, b.keys(e, from));
+                left |= b.busy();
+                if (left && !b.busy()) {
+                    for (int i = 0; i < SETTLE_MS; i += 50) { // a steep landing slides him off
+                        b.advance(t + i + 50, 0);
+                    }
+                    ok = !b.busy() && platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi())) == e.to();
+                    break;
+                }
+            }
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** `f` links to `o` but `o` does not link back and continues elsewhere on the side `f` touches: `f` branches off there as its own tier. */
@@ -185,6 +248,18 @@ final class BotNav {
         graph.computeIfAbsent(e.from(), k -> new ArrayList<>()).add(e);
     }
 
+    /** The client refuses some down-jump columns (a same-level floor beside), so every column he may stand on at the spot must work. */
+    private boolean downJumps(Foothold f, int x) {
+        for (int dx = -BotBody.ARRIVE; dx <= BotBody.ARRIVE; dx += BotBody.ARRIVE) {
+            int px = Math.max(Math.min(f.getX1(), f.getX2()), Math.min(Math.max(f.getX1(), f.getX2()), x + dx));
+            int py = footingY(f, px);
+            if (!VecCtrlUser.downJumpFloor(field.space, field.space.getFoothold(f.getId()), px, py) || field.space.getLadderOrRope(px, py, px, py + 10) != null) { // DOWN beside a rope grabs it
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ponytail: samples every 20 px; jump arcs ignore ceilings and walls
     private void addMoves(Foothold f) {
         int from = platformOf.get(f.getId());
@@ -193,7 +268,7 @@ final class BotNav {
         for (int x = lo; ; x = Math.min(x + 20, hi)) {
             int y = footingY(f, x);
             Foothold below = tree.findBelow(new Point(x, y + 5));
-            if (field.reaches(x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
+            if (field.reaches(x) && downJumps(f, x) && below != null && platformOf.get(below.getId()) != from && footingY(below, x) - y < MAX_DOWN_JUMP
                     && under(below, x - BotBody.ARRIVE, y + 5) && under(below, x + BotBody.ARRIVE, y + 5)) {
                 add(new Edge(from, platformOf.get(below.getId()), Kind.DROP, x, x, footingY(below, x)));
             }
@@ -339,6 +414,19 @@ final class BotNav {
 
     /** Platform id under p, or -1. */
     int platformAt(Point p) {
+        long key = ((long) p.x << 32) ^ (p.y & 0xffffffffL);
+        Integer hit = platformAtCache.get(key);
+        if (hit == null) {
+            if (platformAtCache.size() > PLATFORM_CACHE_MAX) {
+                platformAtCache.clear();
+            }
+            hit = lookupPlatform(p);
+            platformAtCache.put(key, hit);
+        }
+        return hit;
+    }
+
+    private int lookupPlatform(Point p) {
         Foothold f = tree.findBelow(new Point(p.x, p.y - 3));
         if (f == null) {
             f = tree.findBelow(new Point(p.x, p.y - 30));
