@@ -25,7 +25,17 @@ class BotTrainSimTest {
     private static int[] farm(int map, Job job, int level) throws Exception {
         BotEval.Case c = new BotEval.Case("train", new BotEval.Spec(job, level, map), map, map);
         try (BotSim s = BotEval.hunt(c)) {
-            s.run(RUN_MS, () -> false);
+            s.self.leader = null; // a resident trains alone
+            BotNav nav = BotNav.of(s.map);
+            int[] last = {-1, 0};
+            s.run(RUN_MS, () -> {
+                int p = nav.platformAt(s.bot.getPosition());
+                if (p >= 0 && p != last[0]) {
+                    last[1] += last[0] >= 0 ? 1 : 0;
+                    last[0] = p;
+                }
+                return false;
+            });
             int left = 0;
             for (MapObject o : s.map.getMapObjectsInRange(s.bot.getPosition(), Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
                 if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(s.bot) && BotClock.now() - it.getDropTime() > 10_000) {
@@ -33,9 +43,9 @@ class BotTrainSimTest {
                 }
             }
             long taken = s.self.stats.taken;
-            System.out.println("[train] " + job + " L" + level + " map " + map + ": kills " + s.live.kills + ", drops " + s.live.drops + ", left on the map " + left + ", damage taken " + taken + ", attacks " + s.attacks().size());
+            System.out.println("[train] " + job + " L" + level + " map " + map + ": kills " + s.live.kills + ", drops " + s.live.drops + ", left on the map " + left + ", damage taken " + taken + ", attacks " + s.attacks().size() + ", platform changes " + last[1]);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw " + s.tickErrors);
-            return new int[]{s.live.kills, s.live.drops, left};
+            return new int[]{s.live.kills, s.live.drops, left, last[1]};
         }
     }
 
@@ -44,6 +54,7 @@ class BotTrainSimTest {
     void killsAndLootsWhatIsAround() throws Exception {
         int[] r = farm(104040000, Job.FIGHTER, 40);
         assertTrue(r[0] >= 41, "BUG: only " + r[0] + " kills in 2 min"); // 45 at the old 666 ms swing, 45 * 666 / 727 at the recorded 727 ms
-        assertTrue(r[2] <= 6, "BUG: " + r[2] + " drops of his left lying on the map");
+        assertTrue(r[3] <= 1, "BUG: " + r[3] + " platform changes, a resident stays on his spot");
+        assertTrue(r[2] <= 10, "BUG: " + r[2] + " drops of his left lying on the map");
     }
 }

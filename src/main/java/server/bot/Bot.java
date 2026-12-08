@@ -89,6 +89,7 @@ public final class Bot {
     private static final long REST_MAX_MS = 30_000; // behaviour: resting on a rope or platform lasts this long, then he heals in town
     private static final int LOSE_RATIO = 3; // behaviour: potions burning while he takes this many times the damage he deals is a lost map whatever the kills
     private static final double RETREAT_HP = 0.8; // he goes back to fighting at this share of his HP
+    private static final long SPOT_EMPTY_MS = 120_000; // behaviour: no mob on his farming platform this long, he picks another spot (a real player waits for the spawns)
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
     static final int CLOSE_PX = 80;
@@ -199,6 +200,9 @@ public final class Bot {
     private int castMp; // MP cost of the last attack he chose
     private String lastError;
     private int farmPlatform = -1;
+    private int spotMap, spotPlat = -1; // the platform he farms and stays on while he plays alone
+    private long spotEmptyAt;
+    private Point spotBack; // the way back to it when he is off it and it has no mob
     BotBody body; // null on maps the physics cannot simulate: he only replays the leader's moves
     private MapleMap bodyMap;
     private Point bodyAt;
@@ -340,6 +344,7 @@ public final class Bot {
             bodyMap = null;
             route.plan = null;
             farmPlatform = -1;
+            spotPlat = -1;
             airSwing = false;
             circuit.reset();
             swingUntil = 0;
@@ -1071,8 +1076,8 @@ public final class Bot {
         }
         Monster mob = recent ? target(map, pos) : null;
         MapItem loot = recent && fighting ? nearestLoot(map, pos, mob == null || awayFrom(map, pos, mob)) : null;
-        if (recent && farmSpot == null && mob == null && loot == null && circuit.active()) { // circuit: nothing to fight here yet
-            Point trip = circuit.travel();
+        if (recent && farmSpot == null && mob == null && loot == null && (circuit.active() || spotBack != null)) { // circuit: nothing to fight here yet
+            Point trip = circuit.active() ? circuit.travel() : spotBack;
             BotAttack.Swing onTheWay = trip == null || circuit.leaving() ? null : swing(map, pos, null);
             if (onTheWay != null) {
                 mob = onTheWay.mobs().get(0);
@@ -1804,6 +1809,9 @@ public final class Bot {
             int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
             return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId));
         }
+        if (leader() == null && !circuit.follow && !circuit.ordered()) {
+            return alone(nav, map, pos, here, reach, byPlatform);
+        }
         int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         Monster close = dest == here ? null : nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
         if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
@@ -1823,6 +1831,44 @@ public final class Bot {
             }
         }
         return keep(nearest(style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
+    }
+
+    /** The owner sent him to this platform: it is his spot once he is there. */
+    void settleOn(int map, int platform) {
+        spotMap = map;
+        spotPlat = platform;
+        spotEmptyAt = 0;
+    }
+
+    /** Playing alone he picks one platform by its spawn points and stays on it, killing what spawns and walks in; only a long empty spell sends him to another. */
+    private Monster alone(BotNav nav, MapleMap map, Point pos, int here, Map<Integer, BotNav.Edge> reach, Map<Integer, List<Monster>> byPlatform) {
+        long now = BotClock.now();
+        spotBack = null;
+        if (spotMap != map.getId() || spotPlat < 0 || spotPlat != here && !reach.containsKey(spotPlat)) {
+            spotMap = map.getId();
+            spotPlat = BotFarm.spot(nav, map, here, reach, -1);
+            spotEmptyAt = 0;
+        }
+        Monster mob = nearest(style, byPlatform.getOrDefault(spotPlat, List.of()), pos, targetId);
+        if (mob == null) { // none at his spot: what is under his feet first
+            mob = nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
+        }
+        if (mob == null && here == spotPlat) { // a mob on another platform within his swing's reach counts
+            BotAttack.Swing sw = swing(map, pos, null);
+            mob = sw == null ? null : sw.mobs().get(0);
+        }
+        if (mob != null) {
+            spotEmptyAt = 0;
+        } else if (spotEmptyAt == 0) {
+            spotEmptyAt = now;
+        } else if (now - spotEmptyAt >= SPOT_EMPTY_MS) {
+            spotPlat = BotFarm.spot(nav, map, here, reach, spotPlat);
+            spotEmptyAt = 0;
+        }
+        if (mob == null && here != spotPlat) {
+            spotBack = nav.plats.get(spotPlat).centre();
+        }
+        return keep(mob);
     }
 
     /** The nearest mob platform no other party member holds or stands on (shared when all are taken); now and then another free one when the map has room. */

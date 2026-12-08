@@ -34,6 +34,7 @@ final class BotFarm {
     volatile boolean follow; // owner said follow: the old behavior (busiest platform, back to the owner when empty)
 
     private static final Map<Integer, List<List<Integer>>> CIRCUITS = new ConcurrentHashMap<>();
+    private static final Map<Integer, Map<Integer, Integer>> SPAWNS = new ConcurrentHashMap<>();
     private int mapId;
     private List<Integer> group;
     private int cur = -1;
@@ -71,6 +72,35 @@ final class BotFarm {
             log.info("[bot] farm: circuits for map {}: platforms {}", id, c);
             return c;
         });
+    }
+
+    /** The platform in reach (`here` or in `reach`) with the most spawn points, other than `not`; the nearest on a tie. A bot farms there and stays. */
+    static int spot(BotNav nav, MapleMap map, int here, Map<Integer, BotNav.Edge> reach, int not) {
+        Map<Integer, Integer> spawns = SPAWNS.computeIfAbsent(map.getId(), id -> {
+            Map<Integer, Integer> n = new HashMap<>();
+            for (Point p : map.getMonsterSpawnPoints()) {
+                int pl = nav.platformAt(p);
+                if (pl >= 0) {
+                    n.merge(pl, 1, Integer::sum);
+                }
+            }
+            return n;
+        });
+        int best = -1;
+        for (Map.Entry<Integer, Integer> e : spawns.entrySet()) {
+            int p = e.getKey();
+            if (p == not || p != here && !reach.containsKey(p) || !nav.plats.containsKey(p)) {
+                continue;
+            }
+            if (best < 0 || e.getValue() > spawns.get(best) || e.getValue().equals(spawns.get(best)) && gap(nav, here, p) < gap(nav, here, best)) {
+                best = p;
+            }
+        }
+        return best >= 0 ? best : not >= 0 ? not : here;
+    }
+
+    private static int gap(BotNav nav, int a, int b) {
+        return Math.abs(nav.plats.get(a).cx() - nav.plats.get(b).cx()) + Math.abs(nav.plats.get(a).y() - nav.plats.get(b).y());
     }
 
     /** Pure builder: spawn platforms grouped by mutual reachability, each group ordered nearest-neighbour from its leftmost platform. */
@@ -137,6 +167,11 @@ final class BotFarm {
         legAt = BotClock.now();
         arrivedAt = -1;
         log.info("[bot] farm: sent to platform {} by the owner", platform);
+    }
+
+    /** True while he walks to a platform the owner sent him to. */
+    boolean ordered() {
+        return sent;
     }
 
     void off() {
