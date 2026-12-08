@@ -55,7 +55,7 @@ final class BotZones {
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
     static final double CLASSIC_SHARE = 0.9; // share of picks that go to the classic list (BotTrainingMaps); the rest roam the other trainable maps
-    static final int CAP_MIN = 4, CAP_MAX = 20, SPAWNS_PER_BOT = 3; // soft cap of bots per training map, by its spawn points
+    static final int CAP_MIN = 3, CAP_MAX = 12, SPAWNS_PER_BOT = 5; // soft cap of bots per training map, by its spawn points
 
     private static final Map<Integer, int[]> CLASSIC = new HashMap<>();
     private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
