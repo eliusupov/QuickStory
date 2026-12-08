@@ -33,6 +33,14 @@ not call it a v84 parity gap. The owner: *"i want feature parity to v84 only."*
 Exception, and it is labelled as one: a handful of v83-legacy defects are ticketed at the owner's
 request. They are marked `v83 legacy` and must never be relabelled as parity gaps.
 
+## Bots: every number comes from the real client
+
+Bots must be indistinguishable from a real v84 client. Every number that shapes what a bot does or
+sends - attack speed and delays, animations and stances, range and hit boxes, movement and jump
+physics, packet cadence, reactions - comes from the v84 client binary, the WZ data, or the owner's
+recorded real-client packets (`logs/client-truth.log`). Never a guess, a round number or a tuning
+knob. Each such number gets a test against recorded client data. The owner: *"This is a given."*
+
 ## Where the state lives — read these, do not re-derive them
 
 | file | what it answers |
