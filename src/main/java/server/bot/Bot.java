@@ -87,7 +87,7 @@ public final class Bot {
     private static final double RETREAT_HP = 0.8; // he goes back to fighting at this share of his HP
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
-    static final int CLOSE_PX = 200;
+    static final int CLOSE_PX = 80;
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
     private static final int LOOT_MODE_MS = 800;
     private static final int STUCK_TARGET_MS = 5000;
@@ -1714,11 +1714,11 @@ public final class Bot {
             int plat = partyPlatform(nav, map, pos, byPlatform, BotClock.now());
             return keep(nearest(style, byPlatform.getOrDefault(plat, List.of()), pos, targetId, lootId != 0));
         }
-        Monster close = nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId, lootId != 0);
-        if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // what is next to him first, never walked through
+        int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
+        Monster close = dest == here ? null : nearest(style, byPlatform.getOrDefault(here, List.of()), pos, targetId, lootId != 0);
+        if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
             return keep(close);
         }
-        int dest = circuit.follow ? -1 : circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         if (dest >= 0) {
             return keep(nearest(style, byPlatform.getOrDefault(dest, List.of()), pos, targetId, lootId != 0));
         }

@@ -38,9 +38,7 @@ class BotTwoBotsTest {
     @Test
     void aDrivenMobMovesOnlyWithItsLeadersTick() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
-            Character owner = s.player(2, new Point(150, 215));
             Monster m = s.mob(PIG, 40, 215);
-            m.aggroSwitchController(owner, false);
             m.aggroMonsterDamage(s.bot, 10);
             BotMobs.tick(s.bot, BotClock.now());
             Character other = Mockito.mock(Character.class);

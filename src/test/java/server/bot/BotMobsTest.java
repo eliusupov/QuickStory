@@ -44,10 +44,7 @@ class BotMobsTest {
     @Test
     void botLedMobIsServerDrivenAndKnockedBackTheClientDistance() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
-            Character owner = s.player(2, new Point(150, 215));
-            Monster m = s.mob(PIG, 40, 215);
-            m.aggroSwitchController(owner, false);
-            assertSame(owner, m.getController());
+            Monster m = s.mob(PIG, 40, 215); // no real player on the map: the server drives what a bot leads
             m.aggroMonsterDamage(s.bot, 10);
             assertNull(m.getController());
             assertTrue(m.isBotDriven());
@@ -98,15 +95,12 @@ class BotMobsTest {
     }
 
     @Test
-    void controlReturnsToARealPlayerWhenTheBotLetsGo() throws Exception {
+    void aRealPlayerOnTheMapKeepsControlWhenABotLeads() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
             Character owner = s.player(2, new Point(150, 215));
             Monster m = s.mob(PIG, 40, 215);
             m.aggroSwitchController(owner, false);
             m.aggroMonsterDamage(s.bot, 10);
-            assertTrue(BotMobs.drives(m));
-
-            BotMobs.releaseAll();
 
             assertFalse(m.isBotDriven());
             assertFalse(BotMobs.drives(m));
@@ -115,9 +109,7 @@ class BotMobsTest {
     }
 
     private static Monster led(BotSim s, int id, int x, int y) throws Exception {
-        Character owner = s.player(2, new Point(150, 215));
         Monster m = s.mob(id, x, y);
-        m.aggroSwitchController(owner, false);
         m.aggroMonsterDamage(s.bot, 10);
         assertTrue(BotMobs.drives(m));
         BotMobs.tick(s.bot, BotClock.now());
@@ -218,10 +210,8 @@ class BotMobsTest {
     @Test
     void flyerClosesInOnTheBotInBothAxesAtItsFlySpeed() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
-            Character owner = s.player(2, new Point(150, 215));
             Monster m = s.mob(2300100, 300, 215);
             s.map.moveMonster(m, new Point(300, 60));
-            m.aggroSwitchController(owner, false);
             m.aggroMonsterDamage(s.bot, 10);
             assertTrue(BotMobs.drives(m));
             BotMobs.tick(s.bot, BotClock.now());
