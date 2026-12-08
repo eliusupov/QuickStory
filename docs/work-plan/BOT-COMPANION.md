@@ -8,16 +8,16 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
 ## Working rules (owner)
 
 - First rule: everything is as in the real v84 client — movement, physics, damage, hits, knockback, timing, packets, mob behaviour. Source = the decrypted v84 client code, the game data (WZ) or the owner's recorded packets; never a guess or an approximation from another project. What can't be confirmed is listed as unconfirmed, not invented.
-- Branch `bot-companion`, never master. Tickets 101-111 in `TICKET-LEDGER.tsv` / `tickets/`.
+- `bot-companion` was merged into `master` on 2026-12-08; work continues on `master` in the main folder. Tickets 101-111 in `TICKET-LEDGER.tsv` / `tickets/`.
 - Claude plans, writes tickets, reviews against MapleStory knowledge; Sonnet agents do all work
   (`gp-sonnet-high` for judgment, `gp-sonnet-medium` for mechanical). Parallel agents in
   worktrees (they start from master: first `git reset --hard bot-companion`), touching separate
-  files; Claude merges.
+  files; Claude merges. Owner: one folder; a worktree only for a parallel agent, removed as soon as it is merged.
 - Minimal work that is still faithful. Reuse server code and game data; never invent values.
 - Restart the server without asking once reviewed and the full offline suite is green (agent:
   stop java, `./mvnw -o -q package -DskipTests` (tests already ran green), `launch.bat`). Never
   launch a game client.
-- Fast check: `./mvnw -o test -Dtest='Bot*'` (seconds; `sim`-tagged slow tests excluded). Slow sims
+- Fast check: `./mvnw -o -q test` (whole project, about 2.5-5 min, `sim`/`eval` excluded by the pom). Never run the sims by default: with `-Dsurefire.excludedGroups=` the bot suite takes about 30 min (owner: "crazy"). Slow sims
   (BotSim, nav/route sweeps with 5 samples per map, live LLM) only when changing movement/fight/chat:
   `./mvnw -o test -Dtest='Bot*' -Dsurefire.excludedGroups= -Dgroups=sim` (~1m45 wall; was 5m15 in real time);
   add `-Dbot.sweep=full` for the full sweeps. Bot code reads time through `BotClock.now()`; BotSim installs a
@@ -195,3 +195,20 @@ Owner goals: a world nobody can tell from real players. 1000 resident bots onlin
 - **Open**: `BotRangedTest.theBallDelayFollowsTheRecordedRowsWithinAFewMs` (884 vs 862 ms on a new recorded row); bots' notes/life files moving to a DB table (branch from an agent, merge after the owner's playtest); bug-hunt leftovers (shop run spends all meso; cheap skill picked when it one-shots; 15-56 s fight-mode gaps without a swing).
 - **Later on 2026-12-08** (merged on `bot-companion`, not yet run live): movement packets follow the client's 510 ms cadence, each closed at send time (the cause of laggy walking, moonwalking, early-looking loot and swings; analysis script `an.py` over `logs/client-truth.log`); loot picked up while walking through (client pickup box 25 px each side, 50 px above, 10 px below); potion shops found in buildings behind town portals (fresh bots never bought potions and stood among mobs); low HP with no potions: hang on a rope, else a platform with no mob spawn, else town; orders from strangers expire (3 min or when he leaves); every resident gets a training map (least crowded when all are full); a restock spends at most 40% of the meso and holds at most 1k-3k of a potion; notes/life in table `bot_data`; ranking task tolerates accounts without lastlogin. Next: run it live and watch `bot_event` (IDLE, OUT, STUCK), then the CPU candidates above.
 - **Open (end of 2026-12-08):** `BotMagicTest.aCastGoesThroughTheRealMagicHandlerAndTheServerTakesTheMp` errors only in the full `Bot*Test` run (passes alone): the server's DAMAGE_HACK alert fires (damage > 1.5x its max) and NPEs on the test character's null name. Check whether bot magic damage can exceed the server cap live (autoban risk) or whether an earlier test leaks state. The build at da5b5b753 is packaged in `target/Cosmic.jar`; copy it to `Cosmic-live.jar` and start to run today's fixes live.
+
+## State 2026-12-09 (on `master`)
+
+What changed since the 1000-resident start, and what we learned. Details in `git log`.
+
+- **Population**: 2000 residents (`RESIDENTS`/`ONLINE_MAX`), logins 500 per minute. Residents after the first 1000 are male, skin 80% light / 20% pale, over all 12 second-job lines. `reskin` is gone (skins are persisted). New characters (players and bots) start with 100 fame (DB default, changeSet `character-fame-100`). 3 channels (`config.yaml`); the Free Market, its shops and trading live on channel 1 (`BotWorld.FM_CHANNEL`).
+- **Startup**: new residents are created and seeded before `BotWorld.start()`, so a start that adds 500 bots waits about 4-5 min before logins begin. Restarts without new bots log in at once.
+- **CPU**: 2000 bots use about 5 of 16 cores live. Stop the server while agents run tests (it competes for cores).
+- **Combat parity**: attack cadence from the recordings (`BotTiming.rate` = 1.6 - speed/10, speed 6 = 1.0); action codes from the client's own action table at 0x4a8b24, not WZ order (doublefire 86); the basic shot hits a 1 px line 28 px above the feet; ranged reach from the weapon base plus the range passive.
+- **Mob control**: a bot's damaging hit takes control of the mob even with a real player on the map (in v84 only the controller's client knocks a mob back); a real player's hit takes it back. The hit stance is reported at once like a real controller (it used to wait up to 1.1 s), and control leaving a bot flushes the unsent path (no snap at the handover). The remaining up-to-1.1 s lag is what a real controller shows too.
+- **Targeting and loot**: nearest-first targets, kill mobs in reach behind, a mob overlapping the body is hit even while leaving a platform; FFA drops whose owner is not within a screen are taken; pickup waits 1.5 s after the drop.
+- **Map choice**: the band comes from the map's own mob levels (-8..+12 around their mean); the weight is free share squared × nearness × taste (the emptiest fitting map wins); a bot leaves a map over its cap. Caps: one bot per 5 spawns, 3 to 12, the same on every map (owner rejected the bigger beginner caps: "breaks immersion"). Below half the cap bots roam; from half the cap each claims its own stretch of platform (1600/800/400 px as more join); with none free he tries the same map on another channel, then another map.
+- **Lesson (owner)**: everyone camping the busiest platform looked fake (a row of bots waiting); it was reverted. Real players roam when a map is empty and claim a spot only when it is crowded.
+- **Town life**: behind their leveling pace bots still take a town break one activity in four (before, nobody idled); 40% of town breaks open with a gear visit (trade, wear, scroll); scrolling never happens while training; hangouts (`BotHangout`: 2-6 bots on chairs by town NPCs, rare chat, real emotes); errands (`BotErrand`: Gachapon, taxi between towns, pets out). The owner said no minigames.
+- **Paths**: same-map portals are nav edges (FM, Kerning stairs); jump apex 77 px from the client constants; NAV_FAIL routable 142 -> 399 of 504.
+- **Tests**: slow sims are tagged `sim`; the default run is the fast set. Measure behaviour live through `bot_event` instead of long sims.
+- **Open**: ropes and ladders only link top and bottom (Henesys Hunting Ground II/III were picked dozens of times but never reached); bots don't loot everything; caps should follow mob density; Double Stab (4001334) shows no animation to the owner; bots stay on beginner maps after they could move up; Monster Book goal (stay on a map until each of its mobs' cards is 5/5, give up after 20-30 min once outleveled; one goal among others); pets with their equips should loot later. A `ConcurrentModificationException` in a bot tick was seen once (Ericzz).
