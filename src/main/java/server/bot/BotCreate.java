@@ -30,16 +30,16 @@ import java.util.Random;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
-    /** Creation skins 0 light, 3 pale: residents after the first 1000 are light, about 1 in 5 pale (owner). */
+    /** Creation skins 0 light, 3 pale: residents after the first 1000 are male and light, about 1 in 5 pale (owner). */
     static int skin(int roll) {
         return roll < 80 ? 0 : 3;
     }
 
     static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
-    static final int RESIDENTS = 1500; // owner decision: how many bots live in the world
-    static final int ONLINE_MAX = 1500; // all of them are online at all times
-    static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot1500; account names are never shown to players
+    static final int RESIDENTS = 2000; // owner decision: how many bots live in the world
+    static final int ONLINE_MAX = 2000; // all of them are online at all times
+    static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
     static final int WORLD = 0;
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
