@@ -10,12 +10,14 @@ import java.util.Map;
 /** One bot's counters for the minute (farm, combat, skills, moves, tick time); flush() turns them into the summary rows. Touched by his tick only. */
 final class BotStats {
     static final long MINUTE_MS = 60_000;
+    static final long PERF_MS = 300_000;
     static final long SNAPSHOT_MS = 600_000;
 
+    long killsEver;
     long kills, mesos, items, dealt, taken, tickNs, worstNs;
     int hpPots, mpPots, jumps, climbs, flips;
     private final Map<Integer, int[]> skills = new HashMap<>(); // skill -> casts, mp spent, hits
-    private long minuteAt, snapshotAt;
+    private long minuteAt, snapshotAt, perfAt;
     private int lastExp;
 
     /** HP potions left in the high half, MP potions in the low half. */
@@ -39,7 +41,7 @@ final class BotStats {
     /** Called every tick: writes the rows when the minute (or ten minutes) is up. */
     void flush(Character c, long now) {
         if (minuteAt == 0) {
-            minuteAt = snapshotAt = now;
+            minuteAt = snapshotAt = perfAt = now;
             lastExp = c.getExp();
             return;
         }
@@ -54,13 +56,18 @@ final class BotStats {
                 BotEvents.emit(c, Kind.COMBAT, (int) Math.min(dealt, Integer.MAX_VALUE), (int) Math.min(taken, Integer.MAX_VALUE), hpPots, mpPots);
             }
             skills.forEach((id, s) -> BotEvents.emit(c, Kind.SKILL, id, s[0], s[1], s[2]));
+            kills = mesos = items = dealt = taken = 0;
+            hpPots = mpPots = 0;
+            skills.clear();
+        }
+        if (now - perfAt >= PERF_MS) {
+            perfAt = now;
             if (jumps + climbs + flips > 0) {
                 BotEvents.emit(c, Kind.MOVE, jumps, climbs, flips, 0);
             }
             BotEvents.emit(c, Kind.PERF, (int) (tickNs / 1_000_000), (int) (worstNs / 1_000_000), 0, 0);
-            kills = mesos = items = dealt = taken = tickNs = worstNs = 0;
-            hpPots = mpPots = jumps = climbs = flips = 0;
-            skills.clear();
+            tickNs = worstNs = 0;
+            jumps = climbs = flips = 0;
         }
         if (now - snapshotAt >= SNAPSHOT_MS) {
             snapshotAt = now;

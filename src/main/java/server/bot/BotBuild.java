@@ -334,7 +334,9 @@ public final class BotBuild {
         }
         Client c = chr.getClient();
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
-            AssignAPProcessor.APAssignAction(c, nextAp(b, stat(chr, b.main()), stat(chr, b.sec())));
+            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
+            AssignAPProcessor.APAssignAction(c, pick);
+            BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
         }
         Set<Integer> stuck = new HashSet<>();
         for (int sp = chr.getRemainingSp(); sp > 0; ) {
@@ -346,6 +348,7 @@ public final class BotBuild {
             AssignSPProcessor.SPAssignAction(c, skill);
             if (chr.getSkillLevel(skill) > before) {
                 sp--;
+                BotEvents.emit(chr, BotEvents.Kind.SP, skill, chr.getSkillLevel(skill), 0, 0);
             } else {
                 stuck.add(skill);
             }

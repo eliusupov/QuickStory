@@ -103,6 +103,7 @@ final class BotLook {
             cs.gainCash(CashShop.NX_CREDIT, ci.getPrice());
             return null;
         }
+        BotEvents.emit(chr, BotEvents.Kind.CASH_BUY, ci.getItemId(), ci.getPrice(), 0, 0);
         return item;
     }
 

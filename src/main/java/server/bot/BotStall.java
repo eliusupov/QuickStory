@@ -169,6 +169,7 @@ final class BotStall {
             close(c);
             return false;
         }
+        BotEvents.emit(c, BotEvents.Kind.SHOP_OPEN, 0, 0, 0, 0);
         return true;
     }
 

@@ -197,6 +197,9 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
                     }
                     if (otherName != null) {
                         buddylist.put(new BuddylistEntry(otherName, "Default Group", otherCid, channel, true));
+                        if (c instanceof server.bot.BotClient) {
+                            server.bot.BotEvents.emit(player, server.bot.BotEvents.Kind.BUDDY, 1, otherCid, 0, 0);
+                        }
                         c.sendPacket(PacketCreator.updateBuddylist(buddylist.getBuddies()));
                         notifyRemoteChannel(c, channel, otherCid, ADDED);
                     }
