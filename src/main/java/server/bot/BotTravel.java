@@ -317,7 +317,7 @@ final class BotTravel {
                 return 0;
             }
             int swings = swings(f, m);
-            if (swings <= KILL_HITS) {
+            if (swings <= KILL_HITS && m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
                 sum += (double) m.exp() / swings;
             }
         }

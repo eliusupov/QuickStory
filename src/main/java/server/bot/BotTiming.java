@@ -35,6 +35,7 @@ final class BotTiming {
     };
 
     private static final Map<String, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
+    private static final Map<String, List<String>> STANCES = new ConcurrentHashMap<>(); // afterimage name -> its swing / stab stances
     private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
     private static volatile List<String> codes;
@@ -110,18 +111,20 @@ final class BotTiming {
     }
 
     private static List<String> afterimageStances(String after) {
-        List<String> out = new ArrayList<>();
-        Data lvl = after.isEmpty() ? null : DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Afterimage/" + after + ".img");
-        lvl = lvl == null ? null : lvl.getChildByPath("0");
-        if (lvl != null) {
-            for (Data s : lvl) {
-                String n = s.getName();
-                if ((n.startsWith("swing") || n.startsWith("stab")) && !n.endsWith("F")) {
-                    out.add(n);
+        return STANCES.computeIfAbsent(after, a -> {
+            List<String> out = new ArrayList<>();
+            Data lvl = a.isEmpty() ? null : DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Afterimage/" + a + ".img");
+            lvl = lvl == null ? null : lvl.getChildByPath("0");
+            if (lvl != null) {
+                for (Data s : lvl) {
+                    String n = s.getName();
+                    if ((n.startsWith("swing") || n.startsWith("stab")) && !n.endsWith("F")) {
+                        out.add(n);
+                    }
                 }
             }
-        }
-        return out;
+            return out;
+        });
     }
 
     private static String skillAction(int skillId, double rnd) {

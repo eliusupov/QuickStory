@@ -107,9 +107,13 @@ final class BotSim implements AutoCloseable {
             server.when(Server::getInstance).thenReturn(srv);
             Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
             Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
+            Mockito.when(w.getExpRate()).thenReturn(1);
+            Mockito.when(w.getMesoRate()).thenReturn(1);
+            Mockito.when(w.getDropRate()).thenReturn(1);
             Mockito.when(ch.getMapFactory()).thenReturn(mm);
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(Mockito.mock(net.server.services.task.channel.OverallService.class));
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(Mockito.mock(net.server.services.task.channel.MobClearSkillService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_STATUS)).thenReturn(Mockito.mock(net.server.services.task.channel.MobStatusService.class));
             Mockito.when(mm.getMap(Mockito.anyInt())).thenAnswer(i -> mapOfUnchecked(i.getArgument(0)));
             shops = Mockito.mockStatic(ShopFactory.class); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
             ShopFactory sf = Mockito.mock(ShopFactory.class);

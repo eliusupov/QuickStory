@@ -41,6 +41,7 @@ final class BotFight {
     private static final Map<Integer, int[]> WEAPONS = new ConcurrentHashMap<>(); // {attackSpeed, lt.x, lt.y, rb.x, rb.y}
     private BotFight() {
     }
+    private static final Map<String, int[]> MASTERY = new ConcurrentHashMap<>(); // skill/level -> {mastery, accuracy}
     private static final Map<Integer, Boolean> MELEE = new ConcurrentHashMap<>();
 
     /** Timed Explorer skills a bot never casts as an upkeep buff. */
@@ -588,10 +589,16 @@ final class BotFight {
     static int[] masterySkill(Character c, int weaponId) {
         for (int id : masterySkillIds(weaponId)) {
             int lv = c.getSkillLevel(id);
-            Data job = lv <= 0 ? null : DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
-            Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
-            if (node != null) {
-                return new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
+            if (lv <= 0) {
+                continue;
+            }
+            int[] m = MASTERY.computeIfAbsent(id + "/" + lv, k -> {
+                Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+                Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
+                return node == null ? null : new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
+            });
+            if (m != null) {
+                return m;
             }
         }
         return new int[2];

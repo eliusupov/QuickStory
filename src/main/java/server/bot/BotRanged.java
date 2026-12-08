@@ -50,7 +50,8 @@ final class BotRanged implements BotAttack {
             5201006, 5211006, 5220011, 5221007, 5221008, 5221003, // Recoil Shot (escape), Homing Beacon, Bullseye, Battleship Cannon / Torpedo, Aerial Strike
             4111004, 14101006, 4121004, 3101005); // Shadow Meso, Vampire, Ninja Ambush, Arrow Bomb
 
-    private static final Map<Integer, Boolean> KIND = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> KIND = new ConcurrentHashMap<>(); // skill id -> the weapon type it needs (0 any), -1 when not a ranged shape
+    private static final Map<String, Integer> LEVEL = new ConcurrentHashMap<>();
 
     private BotRanged() {
     }
@@ -84,17 +85,14 @@ final class BotRanged implements BotAttack {
 
     /** Skill.wz says this is a projectile skill: damage by ball or bullets, not held, not a bow swing (afterimage). `weapon` node = the weapon type it needs. */
     private static boolean ranged(int skillId, int weaponType) {
-        boolean shape = KIND.computeIfAbsent(skillId, id -> {
+        int need = KIND.computeIfAbsent(skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
-            return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
+            boolean shape = sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
                     && (sk.getChildByPath("ball") != null || sk.getChildByPath("level/1/bulletCount") != null || weapon(sk) != 0);
+            return shape ? weapon(sk) : -1;
         });
-        if (!shape) {
-            return false;
-        }
-        int need = weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000)).getChildByPath("skill/" + skillId));
-        return need == 0 || need == weaponType;
+        return need >= 0 && (need == 0 || need == weaponType);
     }
 
     private static int weapon(Data sk) {
@@ -107,9 +105,11 @@ final class BotRanged implements BotAttack {
     }
 
     private static int levelInt(int skillId, int lv, String key) {
-        Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
-        Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
-        return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
+        return LEVEL.computeIfAbsent(skillId + "/" + lv + "/" + key, k -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
+            Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
+            return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
+        });
     }
 
     /** The effect of `sk` when it is a ranged skill he can throw now (sealed, cooldown, MP, HP cost), else null; `why` hears the resource that is missing. */
