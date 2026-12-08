@@ -8,6 +8,8 @@ import server.maps.MiniDungeonInfo;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,13 +55,18 @@ final class BotZones {
     /** Towns every level visits, with their weight (before the level fit): the Free Market most, then Henesys and Kerning. */
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
-    static final int CAP_MIN = 3, CAP_MAX = 12, SPAWNS_PER_BOT = 5; // cap of bots per training map: one per this many of its spawn points, the same everywhere
+    static final int CAP_MIN = 3, CAP_MAX = 12;
+    static final double MOBS_PER_BOT = 4; // mobs standing on the map for each bot, so every bot always has one in reach
+    static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
+    static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay
+    static final double MIN_RESPAWN_S = 5; // Cosmic's delay at mobTime 0 (MapleMap.mobInterval); mobTime N > 0 is N seconds; mobRate is not used by the server
 
     private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
     private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
             {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
     private static final int EVENT_AREA = 900;
     private static final Map<Integer, Boolean> WALKABLE = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
 
     static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
 
@@ -96,9 +103,38 @@ final class BotZones {
         });
     }
 
-    /** Bots one training map takes before it is full: in proportion to its spawn points. */
+    /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
     static int capOf(int map) {
-        return Math.max(CAP_MIN, Math.min(CAP_MAX, BotTravel.node(map).mobs().size() / SPAWNS_PER_BOT));
+        return CAPS.computeIfAbsent(map, id -> {
+            Data img = BotTravel.map(id);
+            String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
+            Data m = link.isEmpty() ? img : BotTravel.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
+            if (m == null || m.getChildByPath("life") == null || m.getChildByPath("foothold") == null) {
+                return CAP_MIN;
+            }
+            Map<Integer, String> groupOf = new HashMap<>();
+            Map<String, Integer> length = new HashMap<>();
+            for (Data layer : m.getChildByPath("foothold")) {
+                for (Data group : layer) {
+                    for (Data fh : group) {
+                        String key = layer.getName() + "/" + group.getName();
+                        groupOf.put(Integer.parseInt(fh.getName()), key);
+                        length.merge(key, Math.abs(DataTool.getInt("x2", fh, 0) - DataTool.getInt("x1", fh, 0)), Integer::sum);
+                    }
+                }
+            }
+            double standing = 0;
+            Set<String> used = new HashSet<>();
+            for (Data l : m.getChildByPath("life")) {
+                int mobTime = DataTool.getInt("mobTime", l, 0);
+                if ("m".equals(DataTool.getString(l.getChildByPath("type"))) && mobTime != -1) {
+                    standing += KILL_S / (KILL_S + Math.max(mobTime, MIN_RESPAWN_S));
+                    used.add(groupOf.get(DataTool.getInt("fh", l, 0)));
+                }
+            }
+            double px = used.stream().filter(length::containsKey).mapToInt(length::get).sum();
+            return Math.max(CAP_MIN, Math.min(CAP_MAX, (int) Math.round(Math.min(standing / MOBS_PER_BOT, px / PX_PER_BOT))));
+        });
     }
 
     /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */
