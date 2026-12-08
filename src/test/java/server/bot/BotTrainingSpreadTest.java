@@ -1,0 +1,74 @@
+package server.bot;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BotTrainingSpreadTest {
+    private static BotTravel.Fighter fighter(int l) {
+        return new BotTravel.Fighter(new BotFight.Attacker(3 * l + 10, l + 10, 4.0, 5 + 5 * l / 2, 3, 4 * l + 10, l, 1302000, 6, 0, 0),
+                100 * l + 50, 2 * l, l, l, new BotHit.Body(l, 110, 3 * l + 10, l + 10, 4, 4));
+    }
+
+    /** Real Map.wz / Mob.wz: ~300 residents of mixed levels pick their training map one after the other, each seeing the load of the ones before. */
+    @Test
+    void threeHundredResidentsSpreadOverTheClassicMaps() {
+        int[] levels = {5, 12, 20, 28, 35, 45, 55, 65, 80, 100};
+        Map<Integer, Integer> load = new HashMap<>();
+        int classic = 0, none = 0;
+        Map<Integer, Integer> byLevel = new HashMap<>();
+        for (int i = 0; i < 300; i++) {
+            int level = levels[i % levels.length];
+            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load);
+            if (m < 0) {
+                none++;
+                continue;
+            }
+            load.merge(m, 1, Integer::sum);
+            assertTrue(BotZones.trainable(m, BotTravel.node(m).mobs()), "an excluded map: " + m);
+            classic += BotZones.classic(level, m) ? 1 : 0;
+            byLevel.merge(level * 1000 + (BotZones.classic(level, m) ? 1 : 0), 1, Integer::sum);
+        }
+        load.forEach((m, n) -> assertTrue(n <= BotZones.cap(BotTravel.node(m).mobs().size()), "map " + m + " has " + n));
+        assertTrue(none <= 15, "no map for " + none);
+        assertTrue(classic >= 0.8 * (300 - none), "classic picks " + classic + " of " + (300 - none) + " " + new java.util.TreeMap<>(byLevel));
+        assertTrue(load.size() >= 60, "only " + load.size() + " maps: " + load);
+    }
+
+    @Test
+    void highLevelsTrainWhereTheyBelongNotOnVictoriaIsland() {
+        int[] levels = {100, 110, 120, 135, 150, 170};
+        Map<Integer, Integer> load = new HashMap<>();
+        int victoria = 0, picked = 0;
+        for (int i = 0; i < 300; i++) {
+            int level = levels[i % levels.length];
+            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load);
+            if (m >= 0) {
+                load.merge(m, 1, Integer::sum);
+                picked++;
+                victoria += m / 10_000_000 == 10 ? 1 : 0;
+            }
+        }
+        assertTrue(picked >= 270, "picked " + picked);
+        assertTrue(victoria <= 0.05 * picked + 1, "Victoria picks " + victoria + " of " + picked + " " + load);
+    }
+
+    @Test
+    void theClassicListHoldsNoExcludedMap() {
+        java.util.List<Integer> bad = new java.util.ArrayList<>();
+        for (int m : BotZones.classic()) {
+            if (!BotZones.trainable(m, BotTravel.node(m).mobs()) || BotTravel.node(m).mobs().isEmpty()) {
+                bad.add(m);
+            }
+        }
+        assertTrue(bad.isEmpty(), "excluded or empty classic maps: " + bad);
+        assertTrue(!BotZones.walkable(230000000), "Aquarium is a swim map");
+        assertTrue(BotZones.classic(10, 104040000), "Henesys Hunting Ground I");
+        assertTrue(!BotZones.trainable(680010000, java.util.List.of()), "Amoria");
+        assertTrue(!BotZones.trainable(910000000, java.util.List.of()), "Free Market");
+    }
+}

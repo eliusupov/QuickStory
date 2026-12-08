@@ -41,7 +41,6 @@ final class BotLife {
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
     private static final int TOWN_CAP = 60, FM_CAP = 400; // for 1000 residents; the Free Market holds the most
-    private static final double GRAVITATION = 0.4;
     private static final double OWNER_LOW_LEVELS_H = 4.0;
     private static final double OWNER_RAW_EXP_PER_H_31 = 260_000;
 
@@ -207,22 +206,6 @@ final class BotLife {
         return r.nextDouble() < (double) elapsedMs / NEWCOMER_PERIOD_MS;
     }
 
-    static int pickTraining(List<Integer> candidates, Map<Integer, Integer> legsToPlayer, Set<Integer> playerMaps, Set<Integer> invited) {
-        int best = -1;
-        int bestLegs = Integer.MAX_VALUE;
-        for (int map : candidates) {
-            if (playerMaps.contains(map) && !invited.contains(map)) {
-                continue;
-            }
-            int legs = legsToPlayer.getOrDefault(map, Integer.MAX_VALUE);
-            if (best == -1 || legs < bestLegs) {
-                best = map;
-                bestLegs = legs;
-            }
-        }
-        return best;
-    }
-
     private static int cap(int map) {
         return map == BotZones.FREE_MARKET ? FM_CAP : TOWN_CAP;
     }
@@ -231,11 +214,8 @@ final class BotLife {
         return botsHere.getOrDefault(town, 0) < cap(town);
     }
 
-    /** A town for a bot of `level` to hang out in: by BotZones' weights among the towns that are not full; sometimes the town a real player is in. */
-    static int pickTown(int level, List<Integer> playerTowns, Map<Integer, Integer> botsHere, Random r) {
-        if (!playerTowns.isEmpty() && r.nextDouble() < GRAVITATION && open(playerTowns.get(0), botsHere)) {
-            return playerTowns.get(0);
-        }
+    /** A town for a bot of `level` to hang out in: by BotZones' weights among the towns that are not full. */
+    static int pickTown(int level, Map<Integer, Integer> botsHere, Random r) {
         List<double[]> towns = BotZones.towns(level);
         if (r.nextDouble() < BotZones.STRAY) {
             List<double[]> free = towns.stream().filter(t -> open((int) t[0], botsHere)).toList();

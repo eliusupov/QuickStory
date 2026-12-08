@@ -65,17 +65,6 @@ class BotLifeTest {
     }
 
     @Test
-    void pickTrainingSkipsPlayerMapsAndPrefersFewerLegs() {
-        List<Integer> c = List.of(10, 20, 30, 40);
-        Map<Integer, Integer> legs = Map.of(20, 3, 30, 1);
-        assertEquals(30, BotLife.pickTraining(c, legs, Set.of(10), Set.of()));
-        assertEquals(30, BotLife.pickTraining(c, legs, Set.of(30), Set.of(30)));
-        assertEquals(20, BotLife.pickTraining(c, legs, Set.of(30), Set.of()));
-        assertEquals(10, BotLife.pickTraining(c, Map.of(), Set.of(), Set.of()));
-        assertEquals(-1, BotLife.pickTraining(List.of(10), legs, Set.of(10), Set.of()));
-    }
-
-    @Test
     void favouriteOnlineIsAboutEightyPercent() {
         Random r = new Random(5);
         int yes = 0;

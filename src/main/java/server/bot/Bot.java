@@ -88,7 +88,7 @@ public final class Bot {
     private static final int STUCK_FOLLOW_MS = 20_000;
     private static final int REPLAY_QUIET_MS = 300; // after a replayed leader move the body stays out of the way
     private static final int SHY_IDLE_MS = 5000; // behaviour: arriving among strangers he waits this long, then moves on
-    private static final long AVOID_MS = 600_000; // behaviour: a map he was told to leave (or found crowded) is skipped this long
+    private static final long AVOID_MS = 1_800_000; // behaviour: a map he was told to leave (or found crowded) is skipped this long
     private static final long ROTATE_MS = 120_000; // behaviour: a party member thinks about changing platform this often
     private static final double ROTATE_CHANCE = 0.3; // behaviour: and does so with this chance, when the map has room
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
