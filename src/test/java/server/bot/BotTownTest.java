@@ -1,5 +1,8 @@
 package server.bot;
 
+import client.Job;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
@@ -13,6 +16,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotTownTest {
     private static final int HENESYS = 100000000;
+
+    @BeforeAll
+    static void init() {
+        BotSim.initOnce();
+    }
+
+    @Test
+    @Tag("sim")
+    void thirtyIdleBotsSpreadOverHenesys() throws Exception {
+        try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+            BotNav nav = BotNav.of(s.mapOf(HENESYS));
+            List<BotTown.Spot> all = BotTown.spots(HENESYS);
+            Random r = new Random(3);
+            List<Point> taken = new ArrayList<>();
+            for (int i = 0; i < 30; i++) {
+                BotTown.Spot p = BotTown.spread(nav, all, r, at -> taken.stream().allMatch(o -> o.distance(at) >= 40));
+                taken.add(new Point(p.x(), p.y()));
+            }
+            assertTrue(taken.stream().distinct().count() >= 15, "spots " + taken);
+            for (int i = 0; i < taken.size(); i++) {
+                for (int j = 0; j < i; j++) {
+                    assertTrue(taken.get(i).distance(taken.get(j)) >= 40, taken.get(i) + " near " + taken.get(j));
+                }
+            }
+        }
+    }
 
     @Test
     void henesysSpotsComeFromMapWz() {

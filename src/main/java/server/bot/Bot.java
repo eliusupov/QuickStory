@@ -1027,6 +1027,9 @@ public final class Bot {
             return;
         }
         returning = false;
+        if (lead == null && farmSpot == null && !travel.active() && solo.map() < 0 && BotWorld.idleTown(this, map, pos, now)) {
+            return;
+        }
         note("mode", farmSpot != null ? "hold farm spot" : lead != null ? "follow leader" : "idle");
         if (farmSpot == null && lead == null) {
             if (now - idleLast > 2000) {
