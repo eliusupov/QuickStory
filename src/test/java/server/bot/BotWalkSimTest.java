@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotWalkSimTest {
     private static final int RUN_MS = 60_000;
     private static final int MIN_MOVE_PX = 3; // a walk fragment moves at least this far (a 125 px/s walk covers 16 px per 130 ms)
+    private static final int WINDOW_MS = BotBody.SEND_MS;
     private static final int MAX_FLIPS_PER_S = 3; // picking up piles on both sides of a kill turns him around once or twice a second; a dither is a flip every few ticks
 
     @BeforeAll
@@ -73,6 +74,7 @@ class BotWalkSimTest {
         assertTrue(fails.isEmpty(), String.join("\n", fails));
     }
 
+    @SuppressWarnings("unchecked")
     private static void check(int map, Job job, int level, List<String> fails) throws Exception {
         BotEval.Case c = new BotEval.Case("walk", new BotEval.Spec(job, level, map), map, map);
         try (BotSim s = BotEval.hunt(c)) {
@@ -85,6 +87,11 @@ class BotWalkSimTest {
             long t0 = BotClock.now();
             List<Long> flipAt = new ArrayList<>();
             List<String> bad = new ArrayList<>();
+            List<Object[]> pending = new ArrayList<>();
+            long[] lastPacket = {-1};
+            int[] packets = {0}, badSum = {0}, longFrag = {0}, pickups = {0}, pickupsMoving = {0};
+            long[] gapSum = {0};
+            int[] gaps = {0}, badGap = {0};
             List<Point> mobsBefore = new ArrayList<>(); // the swing's mob may be dead by the time the packet is seen
             s.run(RUN_MS, () -> {
                 long now = BotClock.now();
@@ -103,6 +110,28 @@ class BotWalkSimTest {
                     byte[] p = got.get(seen[0]);
                     int op = BotSim.opcode(p);
                     if (op == SendOpcode.MOVE_PLAYER.getValue() && i32(p, 2) == s.bot.getId()) {
+                        int sum = 0;
+                        for (int[] f : fragments(p)) {
+                            sum += f[3];
+                            if (f[3] > WINDOW_MS) {
+                                longFrag[0]++;
+                            }
+                        }
+                        packets[0]++;
+                        if (Math.abs(sum - WINDOW_MS) > 16) {
+                            badSum[0]++;
+                            if (bad.size() < 6) {
+                                bad.add(String.format("%.1fs durations sum %d", (now - t0) / 1000.0, sum));
+                            }
+                        }
+                        if (lastPacket[0] >= 0 && now - lastPacket[0] < 1000) {
+                            gaps[0]++;
+                            gapSum[0] += now - lastPacket[0];
+                            if (now - lastPacket[0] < WINDOW_MS - 40 || now - lastPacket[0] > WINDOW_MS + 40) {
+                                badGap[0]++;
+                            }
+                        }
+                        lastPacket[0] = now;
                         for (int[] f : fragments(p)) {
                             if (f[4] != 0 && f[4] != 15) {
                                 continue;
@@ -120,13 +149,24 @@ class BotWalkSimTest {
                             view[0] = f[0];
                             view[1] = f[1];
                         }
+                        for (Object[] a : pending) { // he is between the two packets' positions when he swings: out of reach only if neither end reaches
+                            if (!reaches((List<Point>) a[0], new Point(view[0], view[1]), (boolean) a[1], (int[]) a[2])) {
+                                outOfReach[0]++;
+                            }
+                        }
+                        pending.clear();
+                    } else if (op == SendOpcode.REMOVE_ITEM_FROM_MAP.getValue() && p[2] == 2 && i32(p, 7) == s.bot.getId()) {
+                        pickups[0]++;
+                        if (heldDir(kf, s.self) != 0) {
+                            pickupsMoving[0]++;
+                        }
                     } else if (op == SendOpcode.CLOSE_RANGE_ATTACK.getValue() && i32(p, 2) == s.bot.getId()) {
                         attacks[0]++;
                         int[] wp = BotFight.weapon(s.self.weapon() == null ? 0 : s.self.weapon().getItemId());
                         boolean left = !s.self.body.phys.facingRight();
                         boolean atServer = reaches(mobsBefore, s.bot.getPosition(), left, wp);
                         if (atServer && !reaches(mobsBefore, new Point(view[0], view[1]), left, wp)) {
-                            outOfReach[0]++;
+                            pending.add(new Object[]{new ArrayList<>(mobsBefore), left, wp});
                         }
                         if (!atServer) {
                             outOfReachSrv[0]++;
@@ -141,9 +181,19 @@ class BotWalkSimTest {
             });
             String what = job + " L" + level + " map " + map;
             System.out.println("[walk] " + what + ": walk frags " + walkFrags[0] + ", walking in place " + stillWalk[0] + " " + bad + ", flips " + flips[0] + " (max " + maxFlipsS[0] + "/s), attacks " + attacks[0]
-                    + ", out of reach of the viewers' position " + outOfReach[0] + ", of the server's " + outOfReachSrv[0] + ", kills " + s.live.kills);
+                    + ", out of reach of the viewers' position " + outOfReach[0] + ", of the server's " + outOfReachSrv[0] + ", kills " + s.live.kills
+                    + ", packets " + packets[0] + " bad sum " + badSum[0] + ", frags over the window " + longFrag[0] + ", mean gap " + (gaps[0] == 0 ? 0 : gapSum[0] / gaps[0]) + " (off " + badGap[0] + "/" + gaps[0] + "), pickups " + pickups[0] + " while walking " + pickupsMoving[0]);
             if (!s.tickErrors.isEmpty()) {
                 fails.add(what + ": Bot.tick threw " + s.tickErrors.get(0));
+            }
+            if (badSum[0] > 0 || longFrag[0] > 0) {
+                fails.add(what + ": " + badSum[0] + " packets whose durations do not sum to " + WINDOW_MS + " ms, " + longFrag[0] + " fragments longer: " + bad);
+            }
+            if (gaps[0] > 0 && (Math.abs(gapSum[0] / gaps[0] - WINDOW_MS) > 8 || badGap[0] > gaps[0] / 20)) {
+                fails.add(what + ": packet gaps average " + gapSum[0] / gaps[0] + " ms, " + badGap[0] + " of " + gaps[0] + " off by more than 40 ms");
+            }
+            if (pickups[0] >= 5 && pickupsMoving[0] * 2 < pickups[0]) {
+                fails.add(what + ": " + (pickups[0] - pickupsMoving[0]) + " of " + pickups[0] + " pickups made him stand first");
             }
             if (attacks[0] <= 5) {
                 fails.add(what + ": barely attacked");

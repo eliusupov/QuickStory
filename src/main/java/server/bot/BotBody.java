@@ -37,10 +37,10 @@ final class BotBody {
 
     final BotPhysics phys;
     private final List<int[]> frags = new ArrayList<>();
-    private long clock, sentAt;
+    private long clock, sentTick;
     int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
     private long alertUntil, tickMs, emitMs, stepMs;
-    private int carry, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
+    private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
     private int downTicks;
 
@@ -68,15 +68,34 @@ final class BotBody {
             phys.step(BotPhysics.TICK_MS, keys);
             record();
         }
-        return now - sentAt < sendGapMs ? null : flush();
+        return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
     }
 
-    /** The fragments recorded so far, now, instead of at the next packet time; null when there are none. */
-    byte[] flush() {
+    /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the window. */
+    private byte[] send() {
+        sentTick = tickMs;
+        int x = phys.xi(), y = phys.yi(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        if (tickMs > emitMs && (!frags.isEmpty() || vx != 0 || vy != 0 || x != lastX || y != lastY)) {
+            int s = stance(), fh = fhField();
+            frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), jdFh});
+            sync(s, fh, vx, vy);
+        }
+        int over = -sendGapMs;
+        for (int[] f : frags) {
+            over += f[7];
+        }
+        for (int[] f : frags) {
+            int cut = Math.max(0, Math.min(f[7], over));
+            f[7] -= cut;
+            over -= cut;
+        }
+        return flush();
+    }
+
+    private byte[] flush() {
         if (frags.isEmpty()) {
             return null;
         }
-        sentAt = clock;
         byte[] out = encode(frags);
         frags.clear();
         return out;
@@ -161,6 +180,9 @@ final class BotBody {
         int jump = phys.takeJump();
         if (jump != 0) {
             jumpCount++;
+            if (tickMs > emitMs) { // the relative fragment has no duration: the time before the jump is the old state's
+                frags.add(new int[]{0, prevX, prevY, prevVx, prevVy, prevFh, lastStance, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+            }
             frags.add(new int[]{1, vx, jump, 0, 0, 0, s, 0, 0});
             sync(s, fh, vx, vy);
             return;
@@ -204,6 +226,8 @@ final class BotBody {
     }
 
     private void sync(int s, int fh, int vx, int vy) {
+        lastX = phys.xi();
+        lastY = phys.yi();
         lastStance = s;
         lastFh = fh;
         lastVx = vx;

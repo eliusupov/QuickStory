@@ -56,6 +56,36 @@ class BotBodyTest {
         }
     }
 
+    /** The client's cadence: a packet every 510 ms whose durations sum to 510, a steady walk included. */
+    @Test
+    void everyPacketIsClosedAtTheSendTimeAndSumsToTheWindow() throws Exception {
+        BotBody b = body(new int[][]{{1, -3000, 0, 3000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        b.sendGapMs = BotBody.SEND_MS;
+        List<long[]> got = new ArrayList<>();
+        for (int i = 0; i < 6000 / 16; i++) {
+            t += 16;
+            byte[] mv = b.advance(t, i * 16 < 600 || i * 16 >= 4500 ? 0 : BotPhysics.RIGHT);
+            if (mv != null) {
+                long sum = 0, max = 0;
+                for (LifeMovementFragment f : new Parse().parse(mv)) {
+                    long d = ((AbsoluteLifeMovement) f).getDuration();
+                    sum += d;
+                    max = Math.max(max, d);
+                }
+                got.add(new long[]{t, sum, max});
+            }
+        }
+        assertTrue(got.size() >= 6, "a walk of 4 s sends about every 510 ms");
+        for (int i = 0; i < got.size(); i++) {
+            assertEquals(510, got.get(i)[1], 16, "durations of packet " + i);
+            assertTrue(got.get(i)[2] <= 510);
+            if (i > 0 && got.get(i)[0] - got.get(i - 1)[0] < 1000) {
+                assertEquals(510, got.get(i)[0] - got.get(i - 1)[0], 32);
+            }
+        }
+        assertTrue(got.stream().anyMatch(g -> g[2] >= 500), "a steady walk is one long fragment");
+    }
+
     /** The owner's packets: the standing time is a stand fragment before the walk one (dur 30), the walking time a walk fragment before the stand one. */
     @Test
     void aStanceChangeKeepsTheTimeBeforeItInTheOldStance() throws Exception {
@@ -109,7 +139,7 @@ class BotBodyTest {
         byte[] mv = b.advance(350, BotPhysics.RIGHT | BotPhysics.JUMP);
         List<LifeMovementFragment> frags = new Parse().parse(mv);
         assertTrue(frags.size() >= 2);
-        assertTrue(frags.get(0) instanceof RelativeLifeMovement, "a jump opens with a relative fragment");
+        assertTrue(frags.get(0) instanceof AbsoluteLifeMovement && frags.get(1) instanceof RelativeLifeMovement, "the time before a jump is a fragment of the old state, then the relative one (the owner's packets never open with it)");
         AbsoluteLifeMovement last = (AbsoluteLifeMovement) frags.get(frags.size() - 1);
         assertEquals(0, last.getType());
         assertTrue(last.getPosition().y < 0 && last.getPosition().y >= b.phys.yi(), "a keyframe on the way up");
