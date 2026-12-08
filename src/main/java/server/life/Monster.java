@@ -577,7 +577,12 @@ public class Monster extends AbstractLoadedLife {
     public boolean damagedByOtherThan(java.util.function.IntPredicate mine) {
         lockMonster();
         try {
-            return takenDamage.keySet().stream().anyMatch(id -> !mine.test(id));
+            for (int id : takenDamage.keySet()) {
+                if (!mine.test(id)) {
+                    return true;
+                }
+            }
+            return false;
         } finally {
             unlockMonster();
         }

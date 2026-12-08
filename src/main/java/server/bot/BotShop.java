@@ -368,7 +368,8 @@ final class BotShop {
     static List<Use> uses(Character bot) {
         List<Use> out = new ArrayList<>();
         Inventory inv = bot.getInventory(InventoryType.USE);
-        for (short s = 1; s <= inv.getSlotLimit(); s++) {
+        short limit = inv.getSlotLimit();
+        for (short s = 1; s <= limit; s++) {
             Item it = inv.getItem(s);
             if (it != null) {
                 out.add(new Use(s, it.getQuantity(), kind(it.getItemId())));
@@ -472,8 +473,20 @@ final class BotShop {
         return best(bot, shop, kind);
     }
 
+    private record BestKey(Shop shop, Kind kind, int max) {
+    }
+
+    private static final Map<BestKey, Optional<Option>> BEST = new ConcurrentHashMap<>(); // a shop's stock never changes; asked on every swing choice
+
     private static Option best(Character bot, Shop shop, Kind kind) {
         int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();
+        if (BEST.size() > 20_000) {
+            BEST.clear();
+        }
+        return BEST.computeIfAbsent(new BestKey(shop, kind, max), k -> Optional.ofNullable(best(shop, kind, max))).orElse(null);
+    }
+
+    private static Option best(Shop shop, Kind kind, int max) {
         List<Option> options = new ArrayList<>();
         for (int i = 0; i < shop.getItems().size(); i++) {
             ShopItem it = shop.getItems().get(i);
