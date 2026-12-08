@@ -143,4 +143,8 @@
         <sql>ALTER TABLE characters ALTER COLUMN fame SET DEFAULT 100</sql>
     </changeSet>
 
+    <changeSet id="xpower-out-of-ellinia-field" author="owner">
+        <sql>UPDATE characters SET map = 101000003, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
+    </changeSet>
+
 </databaseChangeLog>
