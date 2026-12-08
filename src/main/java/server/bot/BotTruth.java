@@ -22,6 +22,11 @@ public final class BotTruth {
     public static final Path PACKETS = Path.of("logs", "client-truth.log");
     private static final Map<Integer, Long> LAST_HEAL = new ConcurrentHashMap<>();
 
+    private static final java.util.Set<Integer> WHOLE = java.util.stream.Stream.of(RecvOpcode.ITEM_MOVE, RecvOpcode.USE_UPGRADE_SCROLL,
+            RecvOpcode.NPC_SHOP, RecvOpcode.PLAYER_INTERACTION, RecvOpcode.USE_CHAIR, RecvOpcode.CANCEL_CHAIR, RecvOpcode.FACE_EXPRESSION,
+            RecvOpcode.SPAWN_PET, RecvOpcode.MOVE_PET, RecvOpcode.PET_LOOT, RecvOpcode.PET_FOOD, RecvOpcode.PET_AUTO_POT,
+            RecvOpcode.CASHSHOP_OPERATION).map(RecvOpcode::getValue).collect(java.util.stream.Collectors.toSet());
+
     private BotTruth() {
     }
 
@@ -41,7 +46,8 @@ public final class BotTruth {
         }
         StringBuilder hex = new StringBuilder();
         boolean whole = opcode == RecvOpcode.MOVE_PLAYER.getValue() || opcode == RecvOpcode.CLOSE_RANGE_ATTACK.getValue()
-                || opcode == RecvOpcode.RANGED_ATTACK.getValue() || opcode == RecvOpcode.MAGIC_ATTACK.getValue();
+                || opcode == RecvOpcode.RANGED_ATTACK.getValue() || opcode == RecvOpcode.MAGIC_ATTACK.getValue()
+                || WHOLE.contains(opcode);
         int shown = whole ? payload.length : Math.min(32, payload.length);
         for (int i = 0; i < shown; i++) {
             hex.append(String.format("%02X", payload[i]));
