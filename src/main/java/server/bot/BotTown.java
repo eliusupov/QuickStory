@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), STAND_UP = cancelChair(-1), EMOTE = emote(id)). */
 final class BotTown {
@@ -28,21 +30,70 @@ final class BotTown {
 
     // Behaviour constants, not game formulas:
     private static final int NEAR_PX = 8, NEAR_Y_PX = 60;
-    private static final long STAND_MIN_MS = 20_000, STAND_MAX_MS = 90_000;
+    private static final long STAND_MIN_MS = 60_000, STAND_MAX_MS = 300_000;
     private static final long AFK_MIN_MS = 120_000, AFK_MAX_MS = 600_000;
     private static final long EMOTE_GAP_MS = 60_000, WALK_GIVE_UP_MS = 180_000;
     private static final int HOP_ONE_IN = 25, EMOTE_ONE_IN = 40, AFK_ONE_IN = 600;
     private static final int FAVOURITES_MIN = 2, FAVOURITES_MAX = 3;
+    private static final int SPREAD_TRIES = 8, INTEREST_PCT = 60, JITTER_PX = 150, MIN_PLAT_PX = 60, GROUND_TOL = 40;
 
     private static final Map<Integer, List<Spot>> CACHE = new ConcurrentHashMap<>();
 
     private final List<Spot> favs;
+    private final Function<Random, Spot> pick;
+    private Spot cur;
     private int idx;
     private boolean walking = true, afk, sat;
     private long until, walkStart = -1, lastEmote = -EMOTE_GAP_MS;
 
     BotTown(List<Spot> favs) {
+        this(favs, null);
+    }
+
+    /** `pick` chooses each next spot over the whole town (null: none found, or the favourites in turn). */
+    BotTown(List<Spot> favs, Function<Random, Spot> pick) {
         this.favs = favs;
+        this.pick = pick;
+    }
+
+    /** A spot anywhere in town: mostly beside a seat / NPC / portal (along its platform), else a random point on a platform; the first of a few tries `free` accepts, else the last. */
+    static Spot spread(BotNav nav, List<Spot> all, Random r, Predicate<Point> free) {
+        List<BotNav.Plat> plats = nav.plats.values().stream().filter(p -> p.x2() - p.x1() >= MIN_PLAT_PX).toList();
+        int width = plats.stream().mapToInt(p -> p.x2() - p.x1()).sum();
+        Spot last = null;
+        for (int i = 0; i < SPREAD_TRIES && width > 0; i++) {
+            Spot s = null;
+            if (!all.isEmpty() && r.nextInt(100) < INTEREST_PCT) {
+                Spot b = all.get(r.nextInt(all.size()));
+                int jitter = b.kind() == Kind.SEAT ? 0 : r.nextInt(2 * JITTER_PX + 1) - JITTER_PX;
+                Point g = nav.groundNear(b.x() + jitter, b.y(), GROUND_TOL);
+                s = g == null ? null : new Spot(g.x, g.y, jitter == 0 ? b.kind() : Kind.SPAWN, jitter == 0 ? b.seat() : -1);
+            } else {
+                int t = r.nextInt(width);
+                for (BotNav.Plat p : plats) {
+                    if (t < p.x2() - p.x1()) {
+                        Point g = nav.groundNear(p.x1() + t, p.y(), GROUND_TOL);
+                        s = g == null ? null : new Spot(g.x, g.y, Kind.SPAWN, -1);
+                        break;
+                    }
+                    t -= p.x2() - p.x1();
+                }
+            }
+            if (s != null && nav.platformAt(new Point(s.x(), s.y())) >= 0) {
+                last = s;
+                if (free.test(new Point(s.x(), s.y()))) {
+                    return s;
+                }
+            }
+        }
+        return last;
+    }
+
+    private Spot spot(Random r) {
+        if (cur == null && pick != null) {
+            cur = pick.apply(r);
+        }
+        return cur != null ? cur : favs.isEmpty() ? null : favs.get(idx);
     }
 
     static List<Spot> spots(int mapId) {
@@ -58,13 +109,13 @@ final class BotTown {
     }
 
     Act tick(long now, Point pos, boolean seatTaken, Random r) {
-        if (favs.isEmpty()) {
+        Spot s = spot(r);
+        if (s == null) {
             return new Act(Do.STAND, null, 0);
         }
-        Spot s = favs.get(idx);
         Point to = new Point(s.x(), s.y());
         if (afk) {
-            return now < until ? new Act(Do.AFK, null, 0) : depart();
+            return now < until ? new Act(Do.AFK, null, 0) : depart(r);
         }
         if (walking) {
             if (walkStart < 0) {
@@ -74,13 +125,13 @@ final class BotTown {
                 walking = false;
                 until = now + range(r, STAND_MIN_MS, STAND_MAX_MS);
             } else if (now - walkStart > WALK_GIVE_UP_MS) {
-                return depart();
+                return depart(r);
             } else {
                 return new Act(Do.WALK, to, 0);
             }
         }
         if (now >= until) {
-            return depart();
+            return depart(r);
         }
         if (s.kind() == Kind.SEAT && !sat && !seatTaken && near(pos, to)) {
             sat = true;
@@ -101,16 +152,21 @@ final class BotTown {
         return new Act(Do.STAND, null, 0);
     }
 
-    private Act depart() {
+    private Act depart(Random r) {
         afk = false;
         walking = true;
         walkStart = -1;
-        idx = (idx + 1) % favs.size();
+        Spot next = pick == null ? null : pick.apply(r);
+        if (next != null) {
+            cur = next;
+        } else if (pick == null) {
+            idx = (idx + 1) % favs.size();
+        }
         if (sat) {
             sat = false;
             return new Act(Do.STAND_UP, null, 0);
         }
-        Spot s = favs.get(idx);
+        Spot s = spot(r);
         return new Act(Do.WALK, new Point(s.x(), s.y()), 0);
     }
 

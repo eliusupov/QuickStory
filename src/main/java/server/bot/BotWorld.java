@@ -48,6 +48,7 @@ final class BotWorld {
     private static final int SELL_COUNT = 10;
     private static final int LOGINS_PER_MINUTE = 100; // the whole crowd comes online over a few minutes, not in one stall
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
+    private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
 
     private static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
@@ -491,12 +492,12 @@ final class BotWorld {
     private static boolean town(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {
         if (r.town == null) {
             r.favs = BotTown.favourites(c.getId(), BotTown.spots(map.getId()));
-            r.town = new BotTown(r.favs);
+            r.town = new BotTown(r.favs, rnd -> spread(c, rnd));
             r.townAt = 0;
         }
         if (now >= r.townAt) {
             r.townAt = now + TICK_MS;
-            BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, r.favs), Bot.rng());
+            BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, BotTown.spots(map.getId())), Bot.rng());
             r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
             switch (a.kind()) {
                 case HOP -> b.jump();
@@ -512,6 +513,43 @@ final class BotWorld {
                 return true;
             }
             b.go(map, pos, r.walkTo, WALK_STOP_PX);
+        }
+        return true;
+    }
+
+    /** A bot with no training map waiting in a town (BotSolo retries every 30 s): he lives the town life where he is instead of standing on the arrival point. */
+    static boolean idleTown(Bot b, MapleMap map, Point pos, long now) {
+        Character c = b.bot;
+        Res r = RES.get(c.getId());
+        if (r == null || !r.on || !map.isTown()) {
+            return false;
+        }
+        if (r.town == null || r.townMap != map.getId()) {
+            r.town = null;
+            r.townMap = map.getId();
+            if (map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT) {
+                b.solo.toTown(MapId.FM_ENTRANCE);
+                return false;
+            }
+        }
+        return town(b, r, c, map, pos, now);
+    }
+
+    private static BotTown.Spot spread(Character c, Random rnd) {
+        MapleMap map = c.getMap();
+        BotNav nav = BotNav.of(map);
+        return nav == null ? null : BotTown.spread(nav, BotTown.spots(map.getId()), rnd, p -> free(map, c, p));
+    }
+
+    /** No other player stands at p or is walking there. */
+    private static boolean free(MapleMap map, Character self, Point p) {
+        long now = BotClock.now();
+        for (Character o : map.getAllPlayers()) {
+            Res or = o == self ? null : RES.get(o.getId());
+            Point at = or != null && or.walkTo != null && or.townAt > now - TICK_MS ? or.walkTo : o.getPosition();
+            if (o != self && at.distance(p) < TOWN_GAP_PX) {
+                return false;
+            }
         }
         return true;
     }
