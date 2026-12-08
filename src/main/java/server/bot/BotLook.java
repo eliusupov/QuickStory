@@ -83,6 +83,12 @@ final class BotLook {
         return -1;
     }
 
+    /** The cheapest player-shop permit on sale he can pay with his NX, or -1. */
+    static int permit(int nx, int level) {
+        Offer o = cheapest(catalog(), x -> ItemConstants.isPlayerShop(x.itemId()) && levelOk(x.itemId(), level));
+        return o == null ? -1 : pay(o, nx);
+    }
+
     /** The handler's own buy sequence without packets; the new item goes straight into the bot's inventory (as taking it out of the cash inventory does). Null when refused. */
     static Item buy(Character chr, int sn) {
         CashItem ci = CashItemFactory.getItem(sn);
