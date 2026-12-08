@@ -32,4 +32,16 @@ final class BotRoute {
     int busy(BotNav nav, BotBody body) {
         return plan != null ? body.keys(plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
     }
+
+    /** Keys to hang on the rope of `e` at hangY: walk to it, grab it, climb up to hangY and let go of the keys. With `stay` false: climb down and off; -1 once he stands on a floor again. */
+    int hang(BotNav nav, BotBody body, BotNav.Edge e, int hangY, boolean stay) {
+        plan = null;
+        if (body.phys.climbing()) {
+            return !stay ? BotPhysics.DOWN : body.phys.yi() > hangY ? BotPhysics.UP : 0;
+        }
+        if (!stay) {
+            return body.phys.onGround() ? -1 : 0;
+        }
+        return body.keys(e, nav.plats.get(e.from()));
+    }
 }

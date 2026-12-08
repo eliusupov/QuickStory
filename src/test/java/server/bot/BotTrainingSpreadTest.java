@@ -39,6 +39,23 @@ class BotTrainingSpreadTest {
         assertTrue(load.size() >= 60, "only " + load.size() + " maps: " + load);
     }
 
+    /** A thousand fresh residents of level 1 all find a map: the cap is soft, a full list overflows onto the least loaded map. */
+    @Test
+    void aThousandLevelOneResidentsAllGetAMap() {
+        Map<Integer, Integer> load = new HashMap<>();
+        int none = 0;
+        for (int i = 0; i < 1000; i++) {
+            int m = BotSolo.choose(100000000, 1, fighter(1), true, Set.of(), Set.of(), Set.of(), load);
+            if (m < 0) {
+                none++;
+            } else {
+                load.merge(m, 1, Integer::sum);
+            }
+        }
+        System.out.println("LEVEL1 none=" + none + " maps=" + load.size());
+        assertTrue(none == 0, "no map for " + none + " of 1000 level-1 residents; maps used " + load.size());
+    }
+
     @Test
     void highLevelsTrainWhereTheyBelongNotOnVictoriaIsland() {
         int[] levels = {100, 110, 120, 135, 150, 170};

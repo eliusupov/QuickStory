@@ -224,7 +224,12 @@ final class BotSolo {
         }
         boolean first = Bot.rng().nextDouble() < BotZones.CLASSIC_SHARE;
         int m = draw(first ? classic : other, level, load);
-        return m >= 0 ? m : draw(first ? other : classic, level, load);
+        m = m >= 0 ? m : draw(first ? other : classic, level, load);
+        if (m < 0) { // every suitable map is at its cap: the least crowded one takes him, he does not stand in town
+            List<Integer> pool = classic.isEmpty() ? maps : classic;
+            m = pool.stream().min(java.util.Comparator.comparingDouble(x -> (double) load.getOrDefault(x, 0) / BotZones.cap(BotTravel.node(x).mobs().size()))).orElse(-1);
+        }
+        return m;
     }
 
     private static int draw(List<Integer> maps, int level, Map<Integer, Integer> load) {
