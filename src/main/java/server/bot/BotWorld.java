@@ -27,7 +27,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,7 +50,6 @@ final class BotWorld {
     private static final int SELL_COUNT = 10;
     private static final int LOGINS_PER_MINUTE = 100; // the whole crowd comes online over a few minutes, not in one stall
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
-    private static final int NO_RETURN_MAP = 999999999;
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
 
     private static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
@@ -488,17 +486,6 @@ final class BotWorld {
     }
 
     private static int pickTown(Character c) {
-        boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
-        Map<Integer, Integer> legs = new HashMap<>();
-        for (Character p : players()) {
-            int town = p.getMap().getReturnMapId();
-            if (town != NO_RETURN_MAP) {
-                List<BotTravel.Link> route = BotTravel.route(c.getMapId(), town, boat);
-                legs.merge(town, route == null ? Integer.MAX_VALUE : route.size(), Math::min);
-            }
-        }
-        List<Integer> towns = new ArrayList<>(legs.keySet());
-        towns.sort(Comparator.comparingInt(legs::get));
         Map<Integer, Integer> here = new HashMap<>();
         for (Bot o : Bot.bots()) {
             Character oc = o.bot;
@@ -506,7 +493,7 @@ final class BotWorld {
                 here.merge(oc.getMapId(), 1, Integer::sum);
             }
         }
-        return BotLife.pickTown(c.getLevel(), towns, here, Bot.rng());
+        return BotLife.pickTown(c.getLevel(), here, Bot.rng());
     }
 
     private static boolean town(Bot b, Res r, Character c, MapleMap map, Point pos, long now) {

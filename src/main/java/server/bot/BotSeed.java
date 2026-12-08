@@ -96,7 +96,7 @@ public final class BotSeed {
             case 5 -> 120000000;
             default -> 104000000;
         };
-        int pick = level < 30 && Bot.rng().nextInt(10) < 6 ? home : BotLife.pickTown(level, List.of(), Map.of(), Bot.rng());
+        int pick = level < 30 && Bot.rng().nextInt(10) < 6 ? home : BotLife.pickTown(level, Map.of(), Bot.rng());
         MapleMap town = chr.getClient().getChannelServer().getMapFactory().getMap(pick);
         chr.changeMap(town, town.getRandomPlayerSpawnpoint());
         chr.setMapTransitionComplete();

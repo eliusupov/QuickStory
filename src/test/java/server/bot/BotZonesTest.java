@@ -25,7 +25,7 @@ class BotZonesTest {
         Random r = new Random(1);
         Map<Integer, Integer> picks = new HashMap<>();
         for (int i = 0; i < 20_000; i++) {
-            picks.merge(BotLife.pickTown(40, List.of(), Map.of(), r), 1, Integer::sum);
+            picks.merge(BotLife.pickTown(40, Map.of(), r), 1, Integer::sum);
         }
         int fm = picks.get(BotZones.FREE_MARKET), henesys = picks.get(BotZones.HENESYS), ludi = picks.get(220000000);
         assertTrue(fm > henesys && henesys > ludi, picks.toString());
@@ -38,7 +38,7 @@ class BotZonesTest {
         Random r = new Random(2);
         Map<Integer, Integer> here = Map.of(BotZones.FREE_MARKET, 400);
         for (int i = 0; i < 2000; i++) {
-            assertTrue(BotLife.pickTown(60, List.of(), here, r) != BotZones.FREE_MARKET);
+            assertTrue(BotLife.pickTown(60, here, r) != BotZones.FREE_MARKET);
         }
     }
 }

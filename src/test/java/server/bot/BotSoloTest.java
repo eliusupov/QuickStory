@@ -12,6 +12,7 @@ import scripting.AbstractPlayerInteraction;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -111,7 +112,7 @@ class BotSoloTest {
     void residentsWithNobodyAroundScatterOverTheBestMaps() {
         java.util.Set<Integer> picked = new java.util.HashSet<>();
         for (int i = 0; i < 60; i++) {
-            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Set.of(), Set.of()));
+            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Set.of(), Set.of(), Map.of()));
         }
         assertTrue(picked.size() >= 3, "picked " + picked);
     }

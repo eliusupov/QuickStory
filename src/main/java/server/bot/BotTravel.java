@@ -88,7 +88,7 @@ final class BotTravel {
     static final int STOP = 20;
     // Behaviour constants, not game formulas:
     static final int WALK_LEGS = 3; // a target this many portal legs away or fewer is walked to even when @goto is shorter
-    static final int MAX_MAPS = 300; // a route search or training-map search visits at most this many maps
+    static final int MAX_MAPS = 1000; // a route search or training-map search visits at most this many maps
     static final int KILL_HITS = 6; // a mob suits him when he kills it in at most this many swings
     static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
     private static final int REACH_X = 40, REACH_Y = 100, MAX_TRIES = 5;
@@ -103,9 +103,16 @@ final class BotTravel {
     private int routeMap = -1;
     private List<Link> route;
     private int tries;
+    private Set<Integer> blocked = Set.of();
 
     /** Start (or redirect) a trip to map `mapId`. */
     void to(int mapId) {
+        to(mapId, Set.of());
+    }
+
+    /** As `to`, but through none of the `blocked` maps (a real player's, one he was told to leave) unless there is no other way. */
+    void to(int mapId, Set<Integer> blocked) {
+        this.blocked = blocked;
         dest = mapId;
         routeMap = -1;
         tries = 0;
@@ -135,7 +142,7 @@ final class BotTravel {
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
-            route = route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()));
+            route = route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked);
         }
         if (route == null || route.isEmpty()) {
             dest = -1;
@@ -245,13 +252,17 @@ final class BotTravel {
 
     /** Maps in the order a breadth-first walk from `from` meets them, with the leg that first led to each. */
     static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp) {
+        return reach(from, boat, warp, Set.of());
+    }
+
+    static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp, Set<Integer> blocked) {
         Map<Integer, List<Link>> seen = new LinkedHashMap<>();
         seen.put(from, List.of());
         ArrayDeque<Integer> q = new ArrayDeque<>(List.of(from));
         while (!q.isEmpty() && seen.size() < MAX_MAPS) {
             int m = q.poll();
             for (Link l : links(m, boat, warp)) {
-                if (seen.size() < MAX_MAPS && !seen.containsKey(l.to())) {
+                if (seen.size() < MAX_MAPS && !seen.containsKey(l.to()) && !blocked.contains(l.to())) {
                     List<Link> path = new ArrayList<>(seen.get(m));
                     path.add(l);
                     seen.put(l.to(), path);
@@ -267,11 +278,25 @@ final class BotTravel {
      * is walked to; otherwise the fewest legs win, where @goto to any town counts as one: so he gotos the town nearest the target by hops, then walks.
      */
     static List<Link> route(int from, int to, boolean boat) {
-        List<Link> walk = reach(from, boat, false).get(to);
+        return route(from, to, boat, Set.of());
+    }
+
+    static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked) {
+        if (!blocked.isEmpty()) {
+            List<Link> clear = search(from, to, boat, blocked);
+            if (clear != null) {
+                return clear;
+            }
+        }
+        return search(from, to, boat, Set.of());
+    }
+
+    private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked) {
+        List<Link> walk = reach(from, boat, false, blocked).get(to);
         if (walk != null && walk.size() <= WALK_LEGS) {
             return walk;
         }
-        List<Link> any = reach(from, boat, true).get(to);
+        List<Link> any = reach(from, boat, true, blocked).get(to);
         return any != null ? any : walk;
     }
 
@@ -398,7 +423,7 @@ final class BotTravel {
         return DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + StringUtil.getLeftPaddedStr(Integer.toString(id), '0', 9) + ".img");
     }
 
-    private static Mob mob(int id) {
+    static Mob mob(int id) {
         return MOBS.computeIfAbsent(id, i -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(i + ".img", '0', 11));
             Data info = d == null ? null : d.getChildByPath("info");
