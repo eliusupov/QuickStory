@@ -159,4 +159,29 @@ class BotTradeTest {
         assertEquals(30_000L, BotTradeText.mesosIn("how about 30k?"));
         assertEquals(In.OFFER, BotTradeText.readKeywords("i offer 5000"));
     }
+
+    @Test
+    void bidNeverAboveLimitAndEndsByMaxRounds() {
+        for (Trader t : Trader.values()) {
+            Talk talk = talk(t, Memory.NONE);
+            talk.buy(80_000, 100_000);
+            assertEquals(80_000, talk.ask);
+            Reply r = null;
+            int n = 0;
+            while (!talk.done) {
+                r = talk.move(Move.offer(150_000));
+                assertTrue(talk.ask <= 100_000, t + " bid " + talk.ask);
+                n++;
+            }
+            assertEquals(Out.DECLINE, r.kind(), t + ": the seller never came under his limit");
+            assertEquals(t.maxRounds, n);
+
+            talk = talk(t, Memory.NONE);
+            talk.buy(80_000, 100_000);
+            assertEquals(Out.COUNTER, talk.move(Move.of(In.REJECT)).kind());
+            assertTrue(talk.ask > 80_000 && talk.ask <= 100_000);
+            assertEquals(Out.ACCEPT, talk.move(Move.offer(talk.ask)).kind(), "the seller meets his bid");
+            assertEquals(Out.SMALLTALK, talk.move(Move.offer(1)).kind(), "done");
+        }
+    }
 }
