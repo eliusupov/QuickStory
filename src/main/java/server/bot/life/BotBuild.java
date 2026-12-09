@@ -3,7 +3,9 @@ package server.bot.life;
 import server.bot.BotEvents;
 
 import client.Character;
+import client.Skill;
 import client.SkillFactory;
+import constants.game.GameConstants;
 import client.Client;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -340,6 +342,32 @@ public final class BotBuild {
         return 0;
     }
 
+    /** An Explorer job skill the branch's tables never list: SP put there when he built for another branch. */
+    static boolean misspent(Branch b, int skill) {
+        if (skill < 1000000 || skill / 10000 > 522) {
+            return false;
+        }
+        for (int[][] t : new int[][][]{b.sp(), b.spAlt() == null ? new int[0][] : b.spAlt()}) {
+            for (int[] row : t) {
+                if (row[0] == skill) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Takes back the SP of misspent skills, like an SP reset; spend then puts it where the plan wants it. */
+    private static void refund(Character chr, Branch b) {
+        for (Map.Entry<Skill, Character.SkillEntry> e : new ArrayList<>(chr.getSkills().entrySet())) {
+            int level = e.getValue().skillevel;
+            if (level > 0 && misspent(b, e.getKey().getId())) {
+                chr.changeSkillLevel(e.getKey(), (byte) 0, e.getValue().masterlevel, e.getValue().expiration);
+                chr.gainSp(level, GameConstants.getSkillBook(e.getKey().getId() / 10000), false);
+            }
+        }
+    }
+
     private static int stat(Character c, int code) {
         return switch (code) {
             case STR -> c.getStr();
@@ -390,6 +418,7 @@ public final class BotBuild {
         if (b == null) {
             return;
         }
+        refund(chr, b);
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
             int pick = b.main() == STR && missesHunt(chr) ? DEX : nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
             AssignAPProcessor.APAssignAction(c, pick);
