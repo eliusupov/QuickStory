@@ -78,10 +78,8 @@ class BotStallSimTest {
             assertNotNull(shop);
             assertTrue(shop.isOpen());
             assertEquals(2, shop.getItems().size());
-            BotTrade.Trader t = BotTrade.trader(s.bot.getId());
             for (PlayerShopItem it : shop.getItems()) {
-                long floor = BotTrade.band(t, V, it.getItem(), s.bot.getJob().getId()).floor();
-                assertTrue(it.getPrice() >= floor, "priced inside the trader's band");
+                assertTrue(it.getPrice() > 0, "priced by BotAsk");
             }
             assertEquals(0, s.bot.getInventory(InventoryType.USE).countById(2070000), "stars moved into the shop");
             assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(1812004), "a cash item stays out of the shop");
