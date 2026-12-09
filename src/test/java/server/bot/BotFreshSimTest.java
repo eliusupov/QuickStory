@@ -86,6 +86,28 @@ class BotFreshSimTest {
         }
     }
 
+    /** A death respawn (50 HP, no potion): the trip to his training map stops, he does not walk into the mobs again. */
+    @Test
+    void lowHpWithoutPotionsDropsHisTripToTheTrainingMap() throws Exception {
+        try (BotSim s = fresh(100000000)) {
+            s.live(5);
+            s.bot.gainMeso(-s.bot.getMeso(), false);
+            s.bot.updateMaxHpMaxMp(500, 100);
+            s.bot.updateHpMp(5, 100);
+            s.self.solo.off = false;
+            java.lang.reflect.Field choice = BotSolo.class.getDeclaredField("choice"), ourDest = BotSolo.class.getDeclaredField("ourDest");
+            choice.setAccessible(true);
+            ourDest.setAccessible(true);
+            choice.setInt(s.self.solo, 100010000);
+            ourDest.setInt(s.self.solo, 100010000);
+            s.self.travel.to(100010000);
+            assertTrue(s.self.rest.resting());
+            s.run(5_000, () -> false);
+            assertFalse(s.self.travel.active(), "no trip while he is low with no potion; mode " + s.self.mode());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
     @Test
     void aStrangersOrderEndsByItselfPartyAndBuddiesKeepTheirs() throws Exception {
         try (BotSim s = fresh(100000000)) {
