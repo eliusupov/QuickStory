@@ -23,19 +23,71 @@ class BotBuildTest {
     private static final int INT = 256;
     private static final int LUK = 512;
 
+    private static void rows(BotBuild.Branch b, java.util.function.Consumer<int[]> each) {
+        for (var stages : new int[][][][][]{b.sp(), b.spAlt() == null ? new int[0][][][] : b.spAlt()}) {
+            for (var variants : stages) {
+                for (var rows : variants) {
+                    for (int[] row : rows) {
+                        each.accept(row);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
-    void apKeepsTheSecondaryAtQuarterOfTheMainUntilItsCap() {
+    void apFollowsAyumiLovesRuleOfEachClass() {
         var fighter = BotBuild.branch(110, 0);
-        assertEquals(DEX, BotBuild.nextAp(fighter, 40, 4));
-        assertEquals(STR, BotBuild.nextAp(fighter, 40, 10));
-        assertEquals(DEX, BotBuild.nextAp(fighter, 400, 80), "the fighter has no cap");
-        assertEquals(LUK, BotBuild.nextAp(BotBuild.branch(212, 0), 100, 10));
-        assertEquals(INT, BotBuild.nextAp(BotBuild.branch(212, 0), 100, 25));
-        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(312, 0), 100, 10));
-        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(422, 0), 300, 40));
-        assertEquals(LUK, BotBuild.nextAp(BotBuild.branch(422, 0), 300, 70), "thief DEX stops at 70");
-        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(511, 0), 100, 70));
-        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(521, 0), 100, 70));
+        assertEquals(STR, BotBuild.nextAp(fighter, 35, 4, 30, 100));
+        assertEquals(DEX, BotBuild.nextAp(fighter, 38, 4, 30, 100));
+        assertEquals(STR, BotBuild.nextAp(fighter, 400, 100, 100, 100), "normal build stops DEX at 100");
+        assertEquals(STR, BotBuild.nextAp(fighter, 400, 50, 100, 50), "low-DEX build stops at 50");
+        assertEquals(DEX, BotBuild.nextAp(fighter, 400, 60, 100, 100));
+        var mage = BotBuild.branch(212, 0);
+        assertEquals(LUK, BotBuild.nextAp(mage, 100, 32, 30, 0), "LUK = level + 3");
+        assertEquals(INT, BotBuild.nextAp(mage, 100, 33, 30, 0));
+        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(312, 0), 100, 34, 30, 0), "Hunter STR = level + 5");
+        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(312, 0), 100, 35, 30, 0));
+        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(322, 0), 100, 29, 30, 0), "Crossbowman STR = level");
+        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(322, 0), 100, 30, 30, 0));
+        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(511, 0), 100, 34, 30, 0), "Infighter DEX = level + 5");
+        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(511, 0), 100, 35, 30, 0));
+        assertEquals(STR, BotBuild.nextAp(BotBuild.branch(521, 0), 100, 29, 30, 0), "Gunslinger STR = level");
+        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(521, 0), 100, 30, 30, 0));
+        assertEquals(DEX, BotBuild.nextAp(BotBuild.branch(422, 0), 300, 40, 70, 70));
+        assertEquals(LUK, BotBuild.nextAp(BotBuild.branch(422, 0), 300, 70, 70, 70), "thief DEX stops at 70");
+    }
+
+    @Test
+    void everyBuildVariationIsFollowedAndValidAndTheRecommendedOneIsTheMostCommon() {
+        BotBuild.LINES.forEach((line, b) -> {
+            for (var stages : new int[][][][][]{b.sp(), b.spAlt() == null ? new int[0][][][] : b.spAlt()}) {
+                for (int st = 0; st < stages.length; st++) {
+                    int n = stages[st].length;
+                    int[] seen = new int[n];
+                    for (int id = 1; id <= 1000; id++) {
+                        seen[BotBuild.variant(id, st, n)]++;
+                    }
+                    for (int v = 1; v < n; v++) {
+                        assertTrue(seen[v] > 0 && seen[0] > seen[v], "line " + line + " stage " + st + " variant " + v + " " + java.util.Arrays.toString(seen));
+                    }
+                }
+            }
+            for (int id = 1; id <= 50; id++) {
+                assertTrue(BotBuild.table(b, 0, id).length > 20, "line " + line + " id " + id);
+            }
+        });
+        int str = 35;
+        int dex = 4;
+        var fighter = BotBuild.branch(110, 0);
+        for (int ap = 0; ap < 100; ap++) {
+            if (BotBuild.nextAp(fighter, str, dex, 40, 100) == DEX) {
+                dex++;
+            } else {
+                str++;
+            }
+        }
+        assertTrue(Math.abs((dex - 4) - 40) <= 1 && Math.abs((str - 35) - 60) <= 1, "3 STR : 2 DEX, got " + (str - 35) + " : " + (dex - 4));
     }
 
     @Test
@@ -62,16 +114,16 @@ class BotBuildTest {
         assertSame(BotBuild.LINES.get(32), BotBuild.branch(300, 146));
         assertNull(BotBuild.branch(0, 0));
         assertNull(BotBuild.branch(1100, 0));
-        assertNotSame(BotBuild.table(BotBuild.branch(110, 0), 130), BotBuild.table(BotBuild.branch(110, 0), 131));
-        assertNotSame(BotBuild.table(BotBuild.branch(120, 0), 130), BotBuild.table(BotBuild.branch(120, 0), 132));
-        assertNotSame(BotBuild.table(BotBuild.branch(130, 0), 143), BotBuild.table(BotBuild.branch(130, 0), 144));
+        assertNotSame(BotBuild.table(BotBuild.branch(110, 0), 130, 1), BotBuild.table(BotBuild.branch(110, 0), 131, 1));
+        assertNotSame(BotBuild.table(BotBuild.branch(120, 0), 130, 1), BotBuild.table(BotBuild.branch(120, 0), 132, 1));
+        assertNotSame(BotBuild.table(BotBuild.branch(130, 0), 143, 1), BotBuild.table(BotBuild.branch(130, 0), 144, 1));
     }
 
     @Test
     void fighterSkillOrderRespectsJobAndTargets() {
         Map<Integer, Integer> lv = new HashMap<>();
-        var sword = BotBuild.table(BotBuild.branch(110, 0), 130);
-        var axe = BotBuild.table(BotBuild.branch(110, 0), 131);
+        var sword = BotBuild.table(BotBuild.branch(110, 0), 130, 1);
+        var axe = BotBuild.table(BotBuild.branch(110, 0), 131, 1);
         assertEquals(1000000, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
         lv.put(1000000, 5);
         assertEquals(1000001, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
@@ -89,7 +141,7 @@ class BotBuildTest {
 
     @Test
     void secondJobThiefStartsAtTheFirstRowThenTheJobsOwnSkills() {
-        var claw = BotBuild.table(BotBuild.branch(410, 147), 147);
+        var claw = BotBuild.table(BotBuild.branch(410, 147), 147, 1);
         Map<Integer, Integer> lv = new HashMap<>();
         assertEquals(4001344, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 410, claw, s -> false)); // Lucky Seven
         for (int[] row : claw) {
@@ -98,7 +150,7 @@ class BotBuildTest {
             }
         }
         assertEquals(4100000, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 410, claw, s -> false)); // Claw Mastery
-        assertEquals(4001334, BotBuild.nextSkill(s -> 0, 420, BotBuild.table(BotBuild.branch(420, 133), 133), s -> false)); // Bandit: Double Stab
+        assertEquals(4001334, BotBuild.nextSkill(s -> 0, 420, BotBuild.table(BotBuild.branch(420, 133), 133, 1), s -> false)); // Bandit: Double Stab
     }
 
     @Test
@@ -114,15 +166,13 @@ class BotBuildTest {
         assertFalse(BotBuild.misspent(41, 1002), "beginner skills are never refunded");
         assertFalse(BotBuild.misspent(31, 4001334), "another class's skill is not a sibling's");
         for (int line : BotBuild.LINES.keySet()) {
-            for (int[] row : BotBuild.LINES.get(line).sp()) {
-                assertFalse(BotBuild.misspent(line, row[0]), "own row " + row[0]);
-            }
+            rows(BotBuild.LINES.get(line), row -> assertFalse(BotBuild.misspent(line, row[0]), "own row " + row[0]));
         }
     }
 
     @Test
     void spendEndsWhenNothingIsAssignable() {
-        var table = BotBuild.table(BotBuild.branch(412, 147), 147);
+        var table = BotBuild.table(BotBuild.branch(412, 147), 147, 1);
         assertEquals(0, BotBuild.nextSkill(s -> 99, 412, table, s -> false), "every row at its target");
         assertEquals(0, BotBuild.nextSkill(s -> 0, 412, table, s -> true), "every row skipped (no book, no points): spend adds a failed skill to the skip set and moves on");
         int first = BotBuild.nextSkill(s -> 0, 412, table, s -> false);
@@ -133,15 +183,13 @@ class BotBuildTest {
     void everyTableRowIsAV84SkillOfItsLineWithinItsMaxLevel() {
         var skills = DataProviderFactory.getDataProvider(WZFiles.SKILL);
         BotBuild.LINES.forEach((line, b) -> {
-            for (int[][] table : b.spAlt() == null ? new int[][][]{b.sp()} : new int[][][]{b.sp(), b.spAlt()}) {
-                for (int[] row : table) {
-                    Data job = skills.getData(String.format("%03d.img", row[0] / 10000));
-                    Data level = job == null ? null : job.getChildByPath("skill/" + row[0] + "/level");
-                    assertNotNull(level, "line " + line + " skill " + row[0] + " is not in Skill.wz");
-                    assertTrue(row[1] > 0 && row[1] <= level.getChildren().size(), "line " + line + " skill " + row[0] + " target " + row[1]);
-                    assertTrue(GameConstants.isInJobTree(row[0], line * 10 + 2), "line " + line + " skill " + row[0] + " is outside the job tree");
-                }
-            }
+            rows(b, row -> {
+                Data job = skills.getData(String.format("%03d.img", row[0] / 10000));
+                Data level = job == null ? null : job.getChildByPath("skill/" + row[0] + "/level");
+                assertNotNull(level, "line " + line + " skill " + row[0] + " is not in Skill.wz");
+                assertTrue(row[1] > 0 && row[1] <= level.getChildren().size(), "line " + line + " skill " + row[0] + " target " + row[1]);
+                assertTrue(GameConstants.isInJobTree(row[0], line * 10 + 2), "line " + line + " skill " + row[0] + " is outside the job tree");
+            });
         });
     }
 
