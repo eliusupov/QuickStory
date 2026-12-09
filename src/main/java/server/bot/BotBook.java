@@ -42,7 +42,7 @@ final class BotBook {
 
     /** The card each distinct mob of the map drops, from the drop table the server itself rolls. */
     static int[] cards(int map) {
-        return CARDS.computeIfAbsent(map, m -> BotTravel.node(m).mobs().stream().distinct().flatMap(mob ->
+        return CARDS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().distinct().flatMap(mob ->
                 MonsterInformationProvider.getInstance().retrieveDrop(mob).stream().map(e -> e.itemId).filter(id -> id / 10000 == 238)).distinct()
                 .mapToInt(Integer::intValue).toArray());
     }

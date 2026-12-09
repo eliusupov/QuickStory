@@ -20,16 +20,16 @@ class BotTravelTest {
     @Tag("sim") // first call parses ~300 maps (~40 s)
     @Test
     void findsTheRoute() {
-        assertEquals(List.of(BotTravel.Kind.GOTO, BotTravel.Kind.PORTAL), kinds(BotTravel.route(MUSHROOM_TOWN, SNAIL_FIELD, false))); // 4 portal legs: @goto amherst, walk west
-        assertEquals(List.of(20000, 30000, 40000), BotTravel.route(MUSHROOM_TOWN, 40000, false).stream().map(BotTravel.Link::to).toList()); // 3 legs: walked
-        assertTrue(BotTravel.node(40000).mobs().size() > 0 && BotTravel.node(MUSHROOM_TOWN).mobs().isEmpty());
-        assertEquals(BotTravel.Kind.GOTO, BotTravel.route(MUSHROOM_TOWN, 100000000, false).get(0).kind()); // leaves the island by @goto
+        assertEquals(List.of(BotTravel.Kind.GOTO, BotTravel.Kind.PORTAL), kinds(BotTravelMap.route(MUSHROOM_TOWN, SNAIL_FIELD, false))); // 4 portal legs: @goto amherst, walk west
+        assertEquals(List.of(20000, 30000, 40000), BotTravelMap.route(MUSHROOM_TOWN, 40000, false).stream().map(BotTravel.Link::to).toList()); // 3 legs: walked
+        assertTrue(BotTravelMap.node(40000).mobs().size() > 0 && BotTravelMap.node(MUSHROOM_TOWN).mobs().isEmpty());
+        assertEquals(BotTravel.Kind.GOTO, BotTravelMap.route(MUSHROOM_TOWN, 100000000, false).get(0).kind()); // leaves the island by @goto
     }
 
     @Test
     void shanksIsAnEdgeFromSouthperryOnlyWhenHeCanPay() {
-        assertEquals(List.of(new BotTravel.Link(BotTravel.SHANKS.dest(), BotTravel.Kind.BOAT, null)), BotTravel.reach(SOUTHPERRY, true, false).get(BotTravel.SHANKS.dest()));
-        assertNull(BotTravel.reach(SOUTHPERRY, false, false).get(BotTravel.SHANKS.dest()));
+        assertEquals(List.of(new BotTravel.Link(BotTravel.SHANKS.dest(), BotTravel.Kind.BOAT, null)), BotTravelMap.reach(SOUTHPERRY, true, false).get(BotTravel.SHANKS.dest()));
+        assertNull(BotTravelMap.reach(SOUTHPERRY, false, false).get(BotTravel.SHANKS.dest()));
         assertFalse(BotTravel.boat(6, 5000));
         assertTrue(BotTravel.boat(7, 150));
     }

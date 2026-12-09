@@ -73,8 +73,8 @@ final class BotTown {
             for (int hop = 0; hop < 2; hop++) {
                 List<Integer> next = new ArrayList<>();
                 for (int m : level) {
-                    for (BotTravel.Link l : BotTravel.node(m).links()) {
-                        BotTravel.Node n = BotTravel.node(l.to());
+                    for (BotTravel.Link l : BotTravelMap.node(m).links()) {
+                        BotTravel.Node n = BotTravelMap.node(l.to());
                         if (l.kind() == BotTravel.Kind.PORTAL && l.to() / 1_000_000 == t / 1_000_000 && l.to() % 10_000 != 0 && n.mobs().isEmpty() && seen.add(l.to())) {
                             next.add(l.to());
                             if (n.npcs().stream().anyMatch(id -> ShopFactory.getInstance().getShopForNPC(id) != null)) {

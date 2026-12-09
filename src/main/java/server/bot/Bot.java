@@ -1159,7 +1159,7 @@ public final class Bot {
             return;
         }
         returning = false;
-        if (lead == null && farmSpot == null && !travel.active() && solo.map() < 0 && BotWorld.idleTown(this, map, pos, now)) {
+        if (lead == null && farmSpot == null && !travel.active() && solo.map() < 0 && BotWorldTown.idleTown(this, map, pos, now)) {
             return;
         }
         note("mode", farmSpot != null ? "hold farm spot" : lead != null ? "follow leader" : "idle");
@@ -1291,7 +1291,7 @@ public final class Bot {
             warmKey = key;
             int from = map.getId(), to = travel.dest(), level = bot.getLevel();
             long mesos = bot.getMeso();
-            warm = java.util.concurrent.CompletableFuture.runAsync(() -> BotTravel.route(from, to, BotTravel.boat(level, mesos)));
+            warm = java.util.concurrent.CompletableFuture.runAsync(() -> BotTravelMap.route(from, to, BotTravel.boat(level, mesos)));
         }
         return warm.isDone();
     }

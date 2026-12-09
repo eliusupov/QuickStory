@@ -34,7 +34,7 @@ class BotSoloTest {
 
     private static double score(BotTravel.Fighter f, Integer... mobs) {
         List<BotTravel.Mob> all = List.of(SNAIL, TOUGH, DEADLY, HIGH);
-        return BotTravel.score(new BotTravel.Node(List.of(), Set.of(), List.of(mobs), false), f, all::get);
+        return BotTravelMap.score(new BotTravel.Node(List.of(), Set.of(), List.of(mobs), false), f, all::get);
     }
 
     @Test
@@ -51,13 +51,13 @@ class BotSoloTest {
     @Tag("sim")
     @Test
     void chosenMapFollowsHisDamageRange() {
-        int weak = BotTravel.trainingMap(10000, BEGINNER, false, m -> false);
+        int weak = BotTravelMap.trainingMap(10000, BEGINNER, false, m -> false);
         assertTrue(weak > 0, "a map");
-        assertTrue(BotTravel.node(weak).mobs().stream().allMatch(id -> BotTravel.survives(BEGINNER, mob(id))));
+        assertTrue(BotTravelMap.node(weak).mobs().stream().allMatch(id -> BotTravelMap.survives(BEGINNER, mob(id))));
         assertTrue(maxLevel(weak) <= 2, "level 1-2 mobs, got " + maxLevel(weak));
-        int strong = BotTravel.trainingMap(10000, WARRIOR, false, m -> false);
+        int strong = BotTravelMap.trainingMap(10000, WARRIOR, false, m -> false);
         assertTrue(maxLevel(strong) > maxLevel(weak), "stronger fighter, harder map: " + strong + " vs " + weak);
-        assertTrue(BotTravel.trainingMap(10000, BEGINNER, false, m -> m == weak) != weak, "avoided map is skipped");
+        assertTrue(BotTravelMap.trainingMap(10000, BEGINNER, false, m -> m == weak) != weak, "avoided map is skipped");
     }
 
     private static BotTravel.Mob mob(int id) {
@@ -71,7 +71,7 @@ class BotSoloTest {
     }
 
     private static int maxLevel(int map) {
-        return BotTravel.node(map).mobs().stream().mapToInt(id -> mob(id).level()).max().orElse(0);
+        return BotTravelMap.node(map).mobs().stream().mapToInt(id -> mob(id).level()).max().orElse(0);
     }
 
     @Test

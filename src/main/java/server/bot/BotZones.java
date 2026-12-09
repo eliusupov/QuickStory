@@ -72,7 +72,7 @@ final class BotZones {
 
     /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
     static boolean fits(int level, int map) {
-        double mean = BotTravel.node(map).mobs().stream().mapToInt(id -> BotTravel.mob(id).level()).average().orElse(Integer.MAX_VALUE);
+        double mean = BotTravelMap.node(map).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE);
         return level >= mean - BAND_BELOW && (level <= mean + BAND_ABOVE || mean - BAND_BELOW >= OPEN_FROM);
     }
 
@@ -106,9 +106,9 @@ final class BotZones {
     /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
     static int capOf(int map) {
         return CAPS.computeIfAbsent(map, id -> {
-            Data img = BotTravel.map(id);
+            Data img = BotTravelMap.map(id);
             String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
-            Data m = link.isEmpty() ? img : BotTravel.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
+            Data m = link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
             if (m == null || m.getChildByPath("life") == null || m.getChildByPath("foothold") == null) {
                 return CAP_MIN;
             }

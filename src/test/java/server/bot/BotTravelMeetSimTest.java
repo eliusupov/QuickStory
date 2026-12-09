@@ -31,7 +31,7 @@ class BotTravelMeetSimTest {
                 s.kit(4000, 1500, 100, 100);
                 s.bot.setMapTransitionComplete();
                 BotNav nav = BotNav.of(s.map);
-                BotTravel.Link link = BotTravel.node(MAP).links().stream()
+                BotTravel.Link link = BotTravelMap.node(MAP).links().stream()
                         .filter(l -> nav.platformAt(s.map.getPortal(l.portal()).getPosition()) == s.platform()).findFirst().orElseThrow();
                 Point portal = s.map.getPortal(link.portal()).getPosition();
                 int mid = (START.x + portal.x) / 2;
@@ -40,7 +40,7 @@ class BotTravelMeetSimTest {
                 if (i % 3 == 0) {
                     s.mob(id, mid + 60, 215);
                 }
-                BotTravel.route(MAP, link.to(), false); // the route search parses maps: done before the sim clock runs
+                BotTravelMap.route(MAP, link.to(), false); // the route search parses maps: done before the sim clock runs
                 s.self.travel.to(link.to());
                 int[] last = {0};
                 s.run(90_000, () -> {

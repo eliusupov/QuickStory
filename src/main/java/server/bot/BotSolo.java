@@ -17,7 +17,7 @@ import java.util.concurrent.Future;
 
 /**
  * Solo life: with no leader and no order he decides where he is, nothing else (fighting is the farm-map code). He trains on the map
- * BotTravel.trainingMap picks for his numbers (chosen on a background thread), walks there, takes his job when it is due, and after a
+ * BotTravelMap.trainingMap picks for his numbers (chosen on a background thread), walks there, takes his job when it is due, and after a
  * death in town sometimes rests a while before he trains again.
  */
 final class BotSolo {
@@ -279,17 +279,17 @@ final class BotSolo {
     static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
-        List<Integer> open = BotTravel.reach(from, boat, true).keySet().stream()
-                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravel.node(m).mobs()) && suits(m, level, f, tough))
+        List<Integer> open = BotTravelMap.reach(from, boat, true).keySet().stream()
+                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && suits(m, level, f, tough))
                 .toList();
         Map<Integer, Double> worth = new HashMap<>();
         double best = 0;
         for (int m : open) {
-            double s = BotTravel.score(BotTravel.node(m), f, BotTravel::mob) / BotTravel.node(m).mobs().size(); // exp per swing of one spawn: a big map is not worth more per bot
+            double s = BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) / BotTravelMap.node(m).mobs().size(); // exp per swing of one spawn: a big map is not worth more per bot
             worth.put(m, s);
             best = Math.max(best, s);
         }
-        double here = current < 0 ? 0 : BotTravel.score(BotTravel.node(current), f, BotTravel::mob) / BotTravel.node(current).mobs().size(); // not in `open` once his level is past its band
+        double here = current < 0 ? 0 : BotTravelMap.score(BotTravelMap.node(current), f, BotTravelMap::mob) / BotTravelMap.node(current).mobs().size(); // not in `open` once his level is past its band
         boolean outleveled = current >= 0 && here < STAY_SHARE * best;
         boolean allowed = current >= 0 && !skip.contains(current) && (!playerMaps.contains(current) || invited.contains(current));
         boolean stays = allowed && here > 0 && (BotZones.fits(level, current) && !outleveled || book != null && book.missing(current) > 0);
@@ -300,7 +300,7 @@ final class BotSolo {
             return current;
         }
         Map<Integer, Integer> legs = new HashMap<>();
-        BotTravel.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
+        BotTravelMap.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
         double floor = STAY_SHARE * best;
         List<Integer> fresh = open.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0).toList();
         List<Integer> wanted = book == null ? List.of() : fresh.stream().filter(x -> book.missing(x) > 0).toList();
@@ -311,18 +311,18 @@ final class BotSolo {
             return current;
         }
         if (m >= 0) {
-            for (BotTravel.Link l : BotTravel.route(from, m, boat)) {
-                BotTravel.route(l.to(), m, boat);
+            for (BotTravel.Link l : BotTravelMap.route(from, m, boat)) {
+                BotTravelMap.route(l.to(), m, boat);
             }
         }
         return m;
     }
 
-    /** A map he can train on: his level is in its band (BotZones.fits) and he kills its mobs (BotTravel.score), or at least survives CLASSIC_HITS hits of the hardest. */
+    /** A map he can train on: his level is in its band (BotZones.fits) and he kills its mobs (BotTravelMap.score), or at least survives CLASSIC_HITS hits of the hardest. */
     static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough) {
-        BotTravel.Node n = BotTravel.node(map);
+        BotTravel.Node n = BotTravelMap.node(map);
         return !n.mobs().isEmpty() && BotZones.fits(level, map)
-                && (BotTravel.score(n, f, BotTravel::mob) > 0 || n.mobs().stream().allMatch(id -> BotTravel.survives(tough, BotTravel.mob(id))));
+                && (BotTravelMap.score(n, f, BotTravelMap::mob) > 0 || n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id))));
     }
 
     private static double taste(long seed, int map) {

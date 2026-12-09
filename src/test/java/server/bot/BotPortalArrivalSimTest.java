@@ -28,7 +28,7 @@ class BotPortalArrivalSimTest {
                 org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
                 s.self.leader = null;
                 s.bot.setMapTransitionComplete();
-                BotTravel.route(103000000, 103000100, false);
+                BotTravelMap.route(103000000, 103000100, false);
                 s.self.travel.to(103000100);
                 assertTrue(s.run(60_000, () -> s.bot.getMapId() == 103000100), "never reached the booth, at " + s.bot.getPosition());
                 Point arrived = new Point(s.bot.getPosition());
