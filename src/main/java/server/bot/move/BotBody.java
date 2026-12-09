@@ -406,6 +406,9 @@ public final class BotBody {
         if (still && rel >= 0 && from != null && (dir < 0 ? x <= from.x1() + 2 : x >= from.x2() - 2)) {
             return JUMP | side(dir); // a wall at the takeoff stops the run: jump off it and steer over in the air
         }
+        if (rel <= (start - e.x()) * dir + ARRIVE) { // the ledge ends behind the takeoff: no room to back into, he runs up from here
+            return side(dir);
+        }
         backing = true;
         return side(-dir);
     }

@@ -44,6 +44,7 @@ import java.util.function.BooleanSupplier;
  */
 public final class BotSim implements AutoCloseable {
     public static final int STEP_MS = 16;
+    public int stepMs = STEP_MS; // sim time per Bot tick
 
     /** Packet capture: what the bot's client and the owner's client would have been sent. */
     public static final class CapClient extends BotClient {
@@ -331,7 +332,7 @@ public final class BotSim implements AutoCloseable {
             if (until.getAsBoolean()) {
                 return true;
             }
-            BotClock.advance(STEP_MS);
+            BotClock.advance(stepMs);
         } while (BotClock.now() < end);
         return until.getAsBoolean();
     }

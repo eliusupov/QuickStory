@@ -10,6 +10,9 @@ public final class BotRoute {
     public BotNav.Edge plan;
     public BotNav.Edge rope; // the rope he climbs to a portal in mid air
     private final BiConsumer<String, String> note;
+    private final java.util.Set<BotNav.Edge> failed = new java.util.HashSet<>();
+    private BotNav failedOn;
+    private BotNav.Edge flying; // the hop he is in the air or on a rope for
 
     public BotRoute(BiConsumer<String, String> note) {
         this.note = note;
@@ -21,7 +24,15 @@ public final class BotRoute {
 
     /** Keys for this tick toward platform `dest` from platform `from`, or -1 when no route exists. */
     public int toward(BotNav nav, BotBody body, int from, int dest, int x) {
-        BotNav.Edge e = nav.step(from, dest, x);
+        if (failedOn != nav) {
+            failed.clear();
+            failedOn = nav;
+        }
+        BotNav.Edge e = nav.step(from, dest, x, failed);
+        if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
+            failed.clear();
+            e = nav.step(from, dest, x, failed);
+        }
         if (e == null) {
             return -1;
         }
@@ -34,7 +45,16 @@ public final class BotRoute {
 
     /** Keys while in the air or on a rope: the hop in progress, else straight up the rope. */
     public int busy(BotNav nav, BotBody body) {
+        flying = plan != null ? plan : flying;
         return plan != null ? body.keys(plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+    }
+
+    /** On his feet on platform `on`: a hop that put him anywhere but its target is not taken again while another way is left. */
+    public void landed(int on) {
+        if (flying != null && on != flying.to()) {
+            failed.add(flying);
+        }
+        flying = null;
     }
 
     /** Keys to hang on the rope of `e` at hangY: walk to it, grab it, climb up to hangY and let go of the keys. With `stay` false: climb down and off; -1 once he stands on a floor again. */

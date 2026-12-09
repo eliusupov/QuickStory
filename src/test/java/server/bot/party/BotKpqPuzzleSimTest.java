@@ -34,10 +34,25 @@ class BotKpqPuzzleSimTest {
 
     @Test
     void theBotsFindTheRopesAndLeaveThemAfterTheClear() throws Exception {
-        Stage st = BotKpqPuzzle.ROPES;
+        solve(BotKpqPuzzle.ROPES, BotSim.STEP_MS);
+    }
+
+    @Test
+    void theBotsFindThePlatforms() throws Exception {
+        solve(BotKpqPuzzle.PLATFORMS, BotSim.STEP_MS);
+    }
+
+    /** At the coarse tick of a loaded server (live rounds logged 18 to 618 ms) a bot used to walk off a barrel at a takeoff on its end, forever. */
+    @Test
+    void theBotsFindTheBarrelsOnACoarseTick() throws Exception {
+        solve(BotKpqPuzzle.BARRELS, 60);
+    }
+
+    private static void solve(Stage st, int stepMs) throws Exception {
         Point door = BotMaps.portal(st.map, "st00");
         int[] answer = st.combos.get(st.combos.size() - 1);
         try (BotSim s = new BotSim(st.map, new Point(door), new Point(door))) {
+            s.stepMs = stepMs;
             s.kit(4000, 1500, 0, 0);
             Bot b2 = s.addBot(54, "SimBot2", new Point(door));
             Bot b3 = s.addBot(55, "SimBot3", new Point(door));
@@ -64,7 +79,7 @@ class BotKpqPuzzleSimTest {
                 boolean three = Arrays.stream(now).sum() == 3;
                 if (!three || last[0] != null && !Arrays.equals(last[0], now)) {
                     stable[0] = 0;
-                } else if ((stable[0] += BotSim.STEP_MS) >= 2000) {
+                } else if ((stable[0] += stepMs) >= 2000) {
                     stable[0] = Long.MIN_VALUE / 2;
                     if (Arrays.equals(now, answer)) {
                         props.put(st.cleared(), "true");
@@ -78,7 +93,7 @@ class BotKpqPuzzleSimTest {
             });
             assertTrue(cleared, "no clear; tried " + tried);
             assertEquals(st.combos.size() - 1, tried.size());
-            assertTrue(s.run(60_000, () -> party.subList(1, 4).stream().allMatch(c -> st.area(c.getPosition()) < 0)), "still on the ropes");
+            assertTrue(!st.rope || s.run(60_000, () -> party.subList(1, 4).stream().allMatch(c -> st.area(c.getPosition()) < 0)), "still on the ropes");
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }

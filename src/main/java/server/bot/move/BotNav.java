@@ -220,15 +220,22 @@ public final class BotNav extends BotNavGraph {
         return new ArrayList<>(out);
     }
 
-    /** Next move on the way from `from` to `to`: the takeoff of that hop nearest to x. */
-    Edge step(int from, int to, int x) {
-        List<Edge> route = path(bfs(from), from, to);
+    /** Next move on the way from `from` to `to` without the edges in `avoid`: the takeoff of that hop nearest to x. */
+    Edge step(int from, int to, int x, java.util.Set<Edge> avoid) {
+        Map<Integer, List<Edge>> g = graph;
+        if (!avoid.isEmpty()) {
+            g = new HashMap<>();
+            for (Map.Entry<Integer, List<Edge>> en : graph.entrySet()) {
+                g.put(en.getKey(), en.getValue().stream().filter(e -> !avoid.contains(e)).toList());
+            }
+        }
+        List<Edge> route = path(avoid.isEmpty() ? bfs(from) : bfs(g, from), from, to);
         if (route == null || route.isEmpty()) {
             return null;
         }
         int next = route.get(0).to();
         Edge best = null;
-        for (Edge e : graph.get(from)) {
+        for (Edge e : g.get(from)) {
             if (e.to() == next && (best == null || Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
                 best = e;
             }

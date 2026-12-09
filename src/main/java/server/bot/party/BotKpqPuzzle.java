@@ -322,6 +322,7 @@ public final class BotKpqPuzzle {
         if (here < 0 || dest < 0) {
             return -1;
         }
+        route.landed(here);
         if (here != dest) {
             return route.toward(nav, body, here, dest, pos.x);
         }
