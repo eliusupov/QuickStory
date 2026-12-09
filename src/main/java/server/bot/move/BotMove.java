@@ -42,11 +42,18 @@ public final class BotMove {
         }
         Integer speed = b.bot.getBuffedValue(BuffStat.SPEED);
         Integer jump = b.bot.getBuffedValue(BuffStat.JUMP);
-        int pct = 100 + (speed == null ? 0 : speed);
+        int gearSpeed = 0, gearJump = 0; // the client's speed / jump: 100 + equipped + buffs, capped in setStats
+        for (client.inventory.Item it : b.bot.getInventory(client.inventory.InventoryType.EQUIPPED)) {
+            if (it instanceof client.inventory.Equip eq) {
+                gearSpeed += eq.getSpeed();
+                gearJump += eq.getJump();
+            }
+        }
+        int pct = 100 + gearSpeed + (speed == null ? 0 : speed);
         if (b.bot.hasDisease(Disease.SLOW)) { // MobSkill.img slow: x is the speed percent he keeps
             pct = Math.min(pct, b.bot.getAllDiseases().get(Disease.SLOW).getRight().getX());
         }
-        b.body.phys.setStats(pct, 100 + (jump == null ? 0 : jump));
+        b.body.phys.setStats(pct, 100 + gearJump + (jump == null ? 0 : jump));
         b.body.phys.setImmobile(!b.can(BotGate.Action.MOVE));
         keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, b.bot.hasDisease(Disease.CONFUSE));
         if (!b.can(BotGate.Action.JUMP)) {

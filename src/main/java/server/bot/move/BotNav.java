@@ -220,7 +220,18 @@ public final class BotNav extends BotNavGraph {
         return new ArrayList<>(out);
     }
 
-    /** Next move on the way from `from` to `to` without the edges in `avoid`: the takeoff of that hop nearest to x. */
+    /** Missed hops of the same kind as `e`: same platforms, same way across (running left, straight up, running right). */
+    private static int alike(Edge e, java.util.Set<Edge> avoid) {
+        int n = 0;
+        for (Edge f : avoid) {
+            if (f.from() == e.from() && f.to() == e.to() && f.kind() == e.kind() && Integer.signum(f.landX() - f.x()) == Integer.signum(e.landX() - e.x())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Next move on the way from `from` to `to` without the edges in `avoid`: after a miss another way across (a straight-up jump for a running one, the other side), else the takeoff nearest to x. Once every hop onto that platform missed, the route goes round by another. */
     Edge step(int from, int to, int x, java.util.Set<Edge> avoid) {
         Map<Integer, List<Edge>> g = graph;
         if (!avoid.isEmpty()) {
@@ -236,7 +247,8 @@ public final class BotNav extends BotNavGraph {
         int next = route.get(0).to();
         Edge best = null;
         for (Edge e : g.get(from)) {
-            if (e.to() == next && (best == null || Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
+            if (e.to() == next && (best == null || alike(e, avoid) < alike(best, avoid)
+                    || alike(e, avoid) == alike(best, avoid) && Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
                 best = e;
             }
         }
