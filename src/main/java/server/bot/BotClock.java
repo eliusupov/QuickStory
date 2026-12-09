@@ -13,7 +13,7 @@ public final class BotClock {
     }
 
     public static void useManual(long start) {
-        t = start;
+        t = Math.max(start, t); // never back: static bot timers (heal gap, retry) keep earlier sims' stamps
         manual = true;
     }
 
