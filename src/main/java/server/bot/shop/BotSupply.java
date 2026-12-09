@@ -10,11 +10,13 @@ import server.bot.life.BotBuild;
 import server.StatEffect;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToLongFunction;
 
 /** What the bot drinks against debuffs, which buff pills pay, which shop potion is best, and what he buys with his mesos in which order. */
 public final class BotSupply {
@@ -171,14 +173,65 @@ public final class BotSupply {
     // behaviour, not game data: this many items to sell, or a full bag, and he goes to a shop
     static final int SELL_COUNT = 10;
 
-    /** Enough to sell, or a bag with no free slot. */
+    // behaviour: scrolls of one kind kept for the stall
+    static final int FEW_SCROLLS = 5;
+
+    // behaviour: a tab with fewer free slots than this is tight: junk stays on the floor and a shop visit is due
+    public static final int TIGHT = 5;
+
+    /** Enough to sell, or a tight tab with something to sell in it. */
     public static boolean sellDue(Character chr) {
+        List<Sale> sales = sellList(chr);
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
-            if (chr.getInventory(t).getNumFreeSlot() == 0) {
+            if (chr.getInventory(t).getNumFreeSlot() < TIGHT && (least(chr, t, Set.of()) != null || sales.stream().anyMatch(s -> s.type() == t))) {
                 return true;
             }
         }
-        return sellList(chr).size() >= SELL_COUNT;
+        return sales.size() >= SELL_COUNT || BotValue.shortOfMesos(chr) && !sales.isEmpty();
+    }
+
+    // behaviour: the most he pays for a stall's stars, times what the same stack is worth
+    static final int STAR_PRICE_X = 2;
+
+    /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is fair and within his gear share of the mesos. */
+    public static boolean fairStar(Character chr, Item stack, long price) {
+        int id = stack.getItemId();
+        int wid = BotShopData.weaponId(chr);
+        server.ItemInformationProvider ii = server.ItemInformationProvider.getInstance();
+        if (!ItemConstants.isThrowingStar(id) || !server.bot.fight.BotAmmo.fits(wid, id, chr.getLevel())) {
+            return false;
+        }
+        int own = 0;
+        for (Item it : chr.getInventory(InventoryType.USE)) {
+            if (ItemConstants.isThrowingStar(it.getItemId()) && server.bot.fight.BotAmmo.fits(wid, it.getItemId(), chr.getLevel())) {
+                own = Math.max(own, ii.getWatkForProjectile(it.getItemId()));
+            }
+        }
+        long fair = BotValue.value(id) * stack.getQuantity() / Math.max(1, ii.getSlotMax(chr.getClient(), id)) * STAR_PRICE_X;
+        return (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(chr)) && price <= fair && price <= chr.getMeso() * (1 - BotShopData.BUDGET);
+    }
+
+    /** A drop he would only sell, while its tab is tight: left lying, as a player ignores junk. */
+    public static boolean junk(Character chr, Item it) {
+        InventoryType t = ItemConstants.getInventoryType(it.getItemId());
+        return chr.getInventory(t).getNumFreeSlot() < TIGHT && BotValue.fate(chr, it) == BotValue.Fate.SELL;
+    }
+
+    /** What of the stacks of one potion kind exceeds `carry`: the weakest stacks go first, the last one partly. */
+    static List<Sale> excess(List<Item> stacks, int carry, ToLongFunction<Item> weight) {
+        List<Item> order = new ArrayList<>(stacks);
+        order.sort(Comparator.comparingLong(weight).thenComparingInt(Item::getItemId).thenComparingInt(Item::getPosition));
+        int over = order.stream().mapToInt(Item::getQuantity).sum() - carry;
+        List<Sale> out = new ArrayList<>();
+        for (Item it : order) {
+            if (over <= 0) {
+                break;
+            }
+            short take = (short) Math.min(it.getQuantity(), over);
+            out.add(new Sale(InventoryType.USE, it.getPosition(), take));
+            over -= take;
+        }
+        return out;
     }
 
     // behaviour: a shop visit sells the least valuable items of a tab until this many slots are free, so loot never stops for a full bag
@@ -191,12 +244,18 @@ public final class BotSupply {
         long lowest = 0;
         for (Item it : chr.getInventory(t)) {
             long v = BotValue.value(it, chr.getJob().getId()) * it.getQuantity();
-            if (!keep.contains(it.getPosition()) && !kept(t, it, ammo) && (least == null || v < lowest)) {
+            if (!keep.contains(it.getPosition()) && !kept(t, it, ammo) && (least == null || v < lowest) && !wanted(chr, t, it)) {
                 least = it;
                 lowest = v;
             }
         }
         return least;
+    }
+
+    /** What he uses or plans to wear, and the quest and party quest items of the ETC tab: not sold even to make room. */
+    private static boolean wanted(Character chr, InventoryType t, Item it) {
+        BotValue.Fate f = BotValue.fate(chr, it);
+        return f == BotValue.Fate.USE || t == InventoryType.ETC && f == BotValue.Fate.KEEP;
     }
 
     /** Potions and his ammo are never sold, not even to make room. */
@@ -212,13 +271,22 @@ public final class BotSupply {
             Inventory inv = chr.getInventory(t);
             for (short s = 1; s <= inv.getSlotLimit(); s++) {
                 Item it = inv.getItem(s);
-                if (it == null || BotValue.fate(chr, it) != BotValue.Fate.SELL) {
-                    continue;
-                }
-                if (!kept(t, it, ammo)) {
+                BotValue.Fate f = it == null ? null : BotValue.fate(chr, it);
+                if (f == BotValue.Fate.KEEP && it.getItemId() / 10000 == 204 && it.getQuantity() > FEW_SCROLLS) { // a few scrolls for the stall, the rest to the NPC
+                    out.add(new Sale(t, s, (short) (it.getQuantity() - FEW_SCROLLS)));
+                } else if (f == BotValue.Fate.SELL && !kept(t, it, ammo)) {
                     out.add(new Sale(t, s, it.getQuantity()));
                 }
             }
+        }
+        for (BotShopData.Kind k : new BotShopData.Kind[]{BotShopData.Kind.HP, BotShopData.Kind.MP, BotShopData.Kind.MIXED}) {
+            List<Item> stacks = new ArrayList<>();
+            for (Item it : chr.getInventory(InventoryType.USE)) {
+                if (BotShopData.kind(it.getItemId()) == k) {
+                    stacks.add(it);
+                }
+            }
+            out.addAll(excess(stacks, BotShopData.carry(chr), it -> BotValue.value(it.getItemId())));
         }
         return out;
     }

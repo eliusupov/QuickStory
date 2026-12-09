@@ -9,6 +9,7 @@ import client.inventory.manipulator.InventoryManipulator;
 import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import net.server.Server;
+import net.server.channel.handlers.InventoryMergeHandler;
 import net.server.channel.handlers.ItemMoveHandler;
 import net.server.channel.handlers.NPCShopHandler;
 import net.server.channel.handlers.ScrollHandler;
@@ -59,6 +60,7 @@ public final class BotShop {
     private static final NPCShopHandler SHOP_PACKETS = new NPCShopHandler();
     private static final ItemMoveHandler MOVE = new ItemMoveHandler();
     private static final ScrollHandler SCROLL = new ScrollHandler();
+    private static final InventoryMergeHandler MERGE = new InventoryMergeHandler();
 
 
     private final Bot b;
@@ -474,6 +476,9 @@ public final class BotShop {
         Set<Short> upgrades = new HashSet<>();
         BotGear.best(bot, mobs, Map.of()).values().forEach(p -> upgrades.add(p.ref().getPosition()));
         bot.setShop(shop);
+        for (InventoryType t : new InventoryType[]{InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+            MERGE.handlePacket(BotPackets.in(BotActs.merge(tick(), t.getType())), bot.getClient());
+        }
         for (BotSupply.Sale s : BotSupply.sellList(bot)) {
             Item it = bot.getInventory(s.type()).getItem(s.slot());
             if (it != null && !(s.type() == InventoryType.EQUIP && upgrades.contains(s.slot()))) {

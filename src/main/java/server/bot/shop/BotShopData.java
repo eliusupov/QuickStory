@@ -216,8 +216,11 @@ public final class BotShopData {
 
     /** A player carries a few hundred of a potion, not a bag full. */
     static int room(Character bot, int itemId) {
-        int held = 200 + Math.floorMod(bot.getId(), 3) * 100;
-        return Math.max(0, held - bot.getItemQuantity(itemId, false));
+        return Math.max(0, carry(bot) - bot.getItemQuantity(itemId, false));
+    }
+
+    static int carry(Character bot) {
+        return 200 + Math.floorMod(bot.getId(), 3) * 100;
     }
 
     /** How many to buy: what the mesos pay for, up to what the free slots hold. */
