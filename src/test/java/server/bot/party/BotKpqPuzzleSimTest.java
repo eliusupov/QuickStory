@@ -9,6 +9,7 @@ import scripting.event.EventInstanceManager;
 import server.bot.Bot;
 import server.bot.BotMaps;
 import server.bot.BotSim;
+import server.bot.move.BotNavGraph;
 import server.bot.party.BotKpqPuzzle.Stage;
 
 import java.awt.Point;
@@ -46,6 +47,37 @@ class BotKpqPuzzleSimTest {
     @Test
     void theBotsFindTheBarrelsOnACoarseTick() throws Exception {
         solve(BotKpqPuzzle.BARRELS, 60);
+    }
+
+    /** Live: a bot kept missing the jump from the floor onto barrel 116 at the same takeoff and took it again and again. Here that takeoff always misses (a hit throws him back): he must change his approach. */
+    @Test
+    void aBotThatKeepsMissingABarrelTriesAnotherWay() throws Exception {
+        Stage st = BotKpqPuzzle.BARRELS;
+        Point door = BotMaps.portal(st.map, "st00");
+        try (BotSim s = new BotSim(false, st.map, new Point(800, -75), new Point(door), client.Job.MAGICIAN, 24)) {
+            Bot b2 = s.addBot(54, "SimBot2", new Point(929, -130), client.Job.THIEF, 21);
+            Bot b3 = s.addBot(55, "SimBot3", new Point(999, -130), client.Job.BOWMAN, 22);
+            Character leader = s.player(60, new Point(door));
+            List<Character> party = List.of(leader, s.bot, b2.bot, b3.bot);
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.getPlayers()).thenReturn(party);
+            for (Character c : party) {
+                BotSim.setField(c, "eventInstance", eim);
+            }
+            server.bot.move.BotNav.Edge[] missed = {null};
+            int[] misses = {0};
+            boolean on = s.run(60_000, () -> {
+                var phys = s.self.body.phys;
+                var plan = s.self.move.route.plan;
+                if (!phys.onGround() && phys.vspeedPxPerSec() < 0 && plan != null && plan.to() == 116 && (missed[0] == null || missed[0] == plan) && phys.hspeedPxPerSec() > 0) {
+                    missed[0] = plan;
+                    misses[0]++;
+                    s.self.body.knocked(-BotNavGraph.WALK_SPEED, 0);
+                }
+                return Arrays.equals(st.placement(party.subList(1, 4).stream().map(Character::getPosition).toList()), st.combos.get(0)) && phys.onGround();
+            });
+            assertTrue(on, "not on barrel 116 after " + misses[0] + " misses of " + missed[0] + ": " + s.self.bot.getPosition());
+        }
     }
 
     private static void solve(Stage st, int stepMs) throws Exception {

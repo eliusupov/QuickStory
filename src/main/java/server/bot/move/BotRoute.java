@@ -53,6 +53,9 @@ public final class BotRoute {
     public void landed(int on) {
         if (flying != null && on != flying.to()) {
             failed.add(flying);
+            if (flying == plan) { // back on the platform he left: the plan would take the same hop again
+                plan = null;
+            }
         }
         flying = null;
     }
