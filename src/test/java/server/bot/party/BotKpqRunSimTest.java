@@ -61,7 +61,7 @@ class BotKpqRunSimTest {
                     }
                     s.self.farmSpot = nav.plats.get(p).centre();
                     if (!s.run(60_000, () -> s.platform() == p)) {
-                        fails.add(job + " tick " + tick + " walked but never reached " + nav.plats.get(p) + ", at " + s.bot.getPosition());
+                        fails.add(job + " tick " + tick + " walked but never reached " + nav.plats.get(p) + ", at " + s.bot.getPosition() + " climbing " + s.self.body.phys.climbing() + " ground " + s.self.body.phys.onGround() + " mode " + s.self.mode() + " plan " + s.self.move.route.plan);
                     }
                 }
             }

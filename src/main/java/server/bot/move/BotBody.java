@@ -67,17 +67,22 @@ public final class BotBody {
         alertUntil = now + ALERT_MS;
     }
 
+    public java.util.function.IntSupplier steer; // this tick's keys come from a hop: re-read per physics step
+
     /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
     public byte[] advance(long now, int keys) {
         stepMs = Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
         carry += (int) stepMs;
         clock = now;
         phys.step(0, keys); // a key press is an event in the client: one shorter than a 30 ms tick still counts
+        boolean first = true;
         while (carry >= BotPhysics.TICK_MS) {
             carry -= BotPhysics.TICK_MS;
-            phys.step(BotPhysics.TICK_MS, keys);
+            phys.step(BotPhysics.TICK_MS, first || steer == null ? keys : steer.getAsInt()); // a late tick: a hop's keys follow the body each physics step, as a player's hands do
+            first = false;
             record();
         }
+        steer = null;
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
     }
 
@@ -400,7 +405,14 @@ public final class BotBody {
                 if (!still) {
                     return 0;
                 }
-                return e.toY() < y || e.grabY() != Integer.MAX_VALUE ? UP | JUMP : DOWN;
+                if (e.toY() < y || e.grabY() != Integer.MAX_VALUE) {
+                    return UP | JUMP;
+                }
+                if (d != 0 && ++downTicks > DOWN_TRIES) { // DOWN grabs a rope's top only from at or above it: on a slope a step off its x can stand just under it
+                    downTicks = 0;
+                    return side(d);
+                }
+                return DOWN;
             }
         }
     }

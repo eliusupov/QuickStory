@@ -40,13 +40,18 @@ public final class BotRoute {
             plan = e;
             note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
-        return body.keys(plan, nav.plats.get(plan.from()));
+        return steer(body, plan, nav.plats.get(plan.from()));
+    }
+
+    private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from) {
+        body.steer = () -> body.keys(e, from);
+        return body.keys(e, from);
     }
 
     /** Keys while in the air or on a rope: the hop in progress, else straight up the rope. */
     public int busy(BotNav nav, BotBody body) {
         flying = plan != null ? plan : flying;
-        return plan != null ? body.keys(plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+        return plan != null ? steer(body, plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
     }
 
     /** On his feet on platform `on`: a hop that put him anywhere but its target is not taken again while another way is left. */

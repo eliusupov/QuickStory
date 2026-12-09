@@ -38,6 +38,9 @@ public final class BotMove {
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
     public void drive(MapleMap map, long now) {
         if (b.bot == null || b.body == null || now - b.follow.replayAt < BotFollow.REPLAY_QUIET_MS) {
+            if (b.body != null) {
+                b.body.steer = null;
+            }
             return;
         }
         Integer speed = b.bot.getBuffedValue(BuffStat.SPEED);
@@ -58,6 +61,14 @@ public final class BotMove {
         keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, b.bot.hasDisease(Disease.CONFUSE));
         if (!b.can(BotGate.Action.JUMP)) {
             keys &= ~BotPhysics.JUMP;
+        }
+        java.util.function.IntSupplier hop = b.body.steer;
+        if (hop != null) { // the same gates on every physics step's keys
+            boolean confused = b.bot.hasDisease(Disease.CONFUSE), jumps = b.can(BotGate.Action.JUMP);
+            b.body.steer = () -> {
+                int k = BotGate.keys(hop.getAsInt(), BotPhysics.LEFT, BotPhysics.RIGHT, confused);
+                return jumps ? k : k & ~BotPhysics.JUMP;
+            };
         }
         byte[] move = b.body.advance(now, keys);
         Point at = new Point(b.body.phys.xi(), b.body.phys.yi());
