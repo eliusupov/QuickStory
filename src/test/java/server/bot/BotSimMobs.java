@@ -39,6 +39,10 @@ final class BotSimMobs {
     private final Random rnd;
     private final List<Life> lives = new ArrayList<>();
     int kills, drops;
+    /** false: a kill drops only what the map's own drop path rolls (real drop rows in MonsterInformationProvider). */
+    boolean fakeDrops = true;
+    /** false: a dead mob stays dead, like the Kerning stage 5 mobs (mobTime -1). */
+    boolean respawn = true;
 
     BotSimMobs(BotSim s, long seed) {
         this.s = s;
@@ -71,8 +75,11 @@ final class BotSimMobs {
     }
 
     private void died(Life l, long now) {
-        l.respawnAt = now + RESPAWN_MS;
+        l.respawnAt = respawn ? now + RESPAWN_MS : Long.MAX_VALUE;
         kills++;
+        if (!fakeDrops) {
+            return;
+        }
         Character bot = s.bot;
         Point at = l.mob.getPosition();
         int level = Math.max(1, l.mob.getLevel());

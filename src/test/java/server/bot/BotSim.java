@@ -110,6 +110,7 @@ final class BotSim implements AutoCloseable {
             Mockito.when(w.getExpRate()).thenReturn(1);
             Mockito.when(w.getMesoRate()).thenReturn(1);
             Mockito.when(w.getDropRate()).thenReturn(1);
+            Mockito.when(w.getBossDropRate()).thenReturn(1);
             Mockito.when(ch.getMapFactory()).thenReturn(mm);
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(Mockito.mock(net.server.services.task.channel.OverallService.class));
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(Mockito.mock(net.server.services.task.channel.MobClearSkillService.class));

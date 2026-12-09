@@ -17,11 +17,18 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import scripting.event.EventInstanceManager;
+import server.life.MonsterDropEntry;
+import server.life.MonsterInformationProvider;
 import server.maps.MapItem;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
 
 import java.awt.Point;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -165,8 +172,7 @@ class BotKpqTest {
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
             s.bot.setMapTransitionComplete();
-            Character lead = s.player(7, new Point(420, 106));
-            s.self.leader = lead;
+            Character lead = leader(s, new Point(420, 106));
 
             Map<Integer, Integer> grid = new HashMap<>();
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
@@ -203,14 +209,226 @@ class BotKpqTest {
             s.bot.setMapTransitionComplete();
             Point ground = new Point(s.map.getPortal("st00").getPosition());
             s.bot.setPosition(ground);
-            Character lead = s.player(7, new Point(ground.x + 100, ground.y));
-            s.self.leader = lead;
+            Character lead = leader(s, new Point(ground.x + 100, ground.y));
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.doReturn(eim).when(s.bot).getEventInstance();
             s.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 2));
             assertTrue(s.run(30_000, () -> s.bot.getItemQuantity(BotKpq.PASS, false) == 0), "the passes go down " + s.tickErrors + " bot " + s.bot.getPosition() + " lead " + lead.getPosition() + " plat " + BotNav.of(s.map).platformAt(s.bot.getPosition()) + "/" + BotNav.of(s.map).platformAt(lead.getPosition()) + " body " + (s.self.body != null));
             assertEquals(2, onFloor(s, BotKpq.PASS));
             assertTrue(Math.abs(floor(s, BotKpq.PASS).getPosition().x - lead.getPosition().x) <= 30);
+        }
+    }
+
+    /** The drop rows the database is seeded with (152-drop-data.sql) for these mobs, put where the real drop path reads them. */
+    @SuppressWarnings("unchecked")
+    private static void realDrops(int... mobIds) throws Exception {
+        String sql = Files.readString(Path.of("src", "main", "resources", "db", "data", "152-drop-data.sql"));
+        Matcher m = Pattern.compile("\\((\\d+), (\\d+), (\\d+), (\\d+), (\\d+), (\\d+)\\)").matcher(sql);
+        Map<Integer, List<MonsterDropEntry>> cache = (Map<Integer, List<MonsterDropEntry>>) field(MonsterInformationProvider.getInstance(), "drops");
+        for (int id : mobIds) {
+            cache.put(id, new LinkedList<>());
+        }
+        while (m.find()) {
+            int dropper = Integer.parseInt(m.group(1));
+            if (cache.containsKey(dropper) && java.util.Arrays.stream(mobIds).anyMatch(i -> i == dropper)) {
+                cache.get(dropper).add(new MonsterDropEntry(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(6)), Integer.parseInt(m.group(3)),
+                        Integer.parseInt(m.group(4)), Short.parseShort(m.group(5))));
+            }
+        }
+    }
+
+    private static Object field(Object o, String name) throws Exception {
+        for (Class<?> c = o.getClass(); ; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException e) {
+                if (c.getSuperclass() == null) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** Hunts the real stage's Ligators; the coupons come only from their real drop rows; he hands Cloto exactly what his question asks. */
+    @Test
+    void stageOneHuntsTheCouponsFromTheLigators() throws Exception {
+        try (BotSim s = new BotSim(true, STAGE1, new Point(21, -875), new Point(0, 0), Job.FIGHTER, 70)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            s.bot.setMapTransitionComplete();
+            Character lead = leader(s, new Point(97, -864));
+            online(s.bot);
+            realDrops(9300001);
+            s.live(5).live.fakeDrops = false;
+            for (int[] n : s.natives) {
+                if (n[0] == 9300001 && n[1] > -200 && n[1] < 460 && n[2] < -600 && n[2] > -1100) {
+                    s.mob(n[0], n[1], n[2]);
+                }
+            }
+            int q = 7;
+            int need = BotKpq.script().answers()[q - 1];
+            Map<Integer, Integer> grid = new HashMap<>();
+            grid.put(s.bot.getId(), q);
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
+            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
+            Mockito.when(eim.getPlayerCount()).thenReturn(3);
+            Mockito.doReturn(eim).when(s.bot).getEventInstance();
+
+            int[] most = {0};
+            assertTrue(s.run(400_000, () -> {
+                most[0] = Math.max(most[0], s.bot.getItemQuantity(BotKpq.COUPON, false));
+                return s.bot.getItemQuantity(BotKpq.PASS, false) == 1;
+            }), "the pass " + s.tickErrors + " kills " + s.live.kills + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false) + " at " + s.bot.getPosition());
+            assertEquals(need, most[0], "he never held more than his question asks");
+            assertEquals(0, s.bot.getItemQuantity(BotKpq.COUPON, false));
+            assertTrue(s.live.kills >= need, "kills " + s.live.kills);
+        }
+    }
+
+    /** A Ligator killed by a party member drops a coupon two times in five (its real row, chance 200000 of 1000000, doubled by the server's etc drop rate). */
+    @Test
+    void ligatorKillsDropCouponsByTheRealRow() throws Exception {
+        try (BotSim s = new BotSim(true, STAGE1, new Point(21, -875), new Point(0, 0), Job.FIGHTER, 70)) {
+            realDrops(9300001);
+            online(s.bot);
+            partyEvent(s);
+            int kills = 400, coupons = 0;
+            for (int i = 0; i < kills; i++) {
+                server.life.Monster m = server.life.LifeFactory.getMonster(9300001);
+                s.map.spawnMonsterOnGroundBelow(m, new Point(21, -875));
+                s.map.damageMonster(s.bot, m, m.getHp());
+                coupons += onFloor(s, BotKpq.COUPON);
+                for (MapObject o : new java.util.ArrayList<>(s.map.getMapObjects())) {
+                    if (o instanceof MapItem it) {
+                        s.map.removeMapObject(it);
+                    }
+                }
+            }
+            assertTrue(coupons > kills * 3 / 10 && coupons < kills / 2, "coupons " + coupons + " of " + kills + " kills");
+        }
+    }
+
+    /** The real player who leads: a character whose client answers getPlayer, as the map's drop packets ask it. */
+    private static Character leader(BotSim s, Point at) throws Exception {
+        Character lead = s.player(7, at);
+        Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+        s.self.leader = lead;
+        return lead;
+    }
+
+    /** The bot is logged in the world like in the game (the loot rolls only for players who are). */
+    private static void online(Character c) throws Exception {
+        ((java.util.concurrent.atomic.AtomicBoolean) field(c, "awayFromWorld")).set(false);
+    }
+
+    /** Each stage 5 mob drops its pass (rows with chance 999999) when a party member kills it. */
+    @Test
+    void stageFiveMobsDropThePass() throws Exception {
+        try (BotSim s = new BotSim(true, STAGE1 + 4, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 70)) {
+            realDrops(9300000, 9300002, 9300003);
+            online(s.bot);
+            partyEvent(s);
+            for (int id : new int[]{9300000, 9300002, 9300003}) {
+                server.life.Monster m = server.life.LifeFactory.getMonster(id);
+                s.map.spawnMonsterOnGroundBelow(m, s.map.getPortal("st00").getPosition());
+                s.map.damageMonster(s.bot, m, m.getHp());
+                assertEquals(1, onFloor(s, BotKpq.PASS), "mob " + id + " alive " + m.isAlive());
+                for (MapObject o : new java.util.ArrayList<>(s.map.getMapObjects())) {
+                    if (o instanceof MapItem it) {
+                        s.map.removeMapObject(it);
+                    }
+                }
+            }
+        }
+    }
+
+    private static EventInstanceManager partyEvent(BotSim s) {
+        EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+        Mockito.when(eim.getMapInstance(Mockito.anyInt())).thenAnswer(i -> s.mapOf(i.<Integer>getArgument(0)));
+        Mockito.when(eim.giveEventReward(Mockito.any())).thenReturn(true);
+        Mockito.doReturn(eim).when(s.bot).getEventInstance();
+        return eim;
+    }
+
+    private static int dropped(BotSim s, int itemId) {
+        int n = 0;
+        for (MapObject o : s.map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == itemId && it.isPlayerDrop()) {
+                n += it.getItem().getQuantity();
+            }
+        }
+        return n;
+    }
+
+    /** The Jr. Neckis, the Curse Eyes and the King Slime drop the passes by their real rows and he loots them all (the hand-over is stageFiveBotDropsItsPassesAtTheLeader). */
+    @Test
+    void stageFiveHuntsTheBossesForThePasses() throws Exception {
+        try (BotSim s = new BotSim(true, STAGE1 + 4, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            s.bot.setMapTransitionComplete();
+            Point ground = new Point(s.map.getPortal("st00").getPosition());
+            s.bot.setPosition(ground);
+            Character lead = leader(s, new Point(ground.x + 100, ground.y));
+            partyEvent(s);
+            online(s.bot);
+            realDrops(9300000, 9300002, 9300003);
+            s.live(5).live.fakeDrops = false;
+            s.live.respawn = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            int need = BotKpq.script().passes();
+            assertEquals(need, s.natives.size(), "one pass per mob of the stage");
+            assertTrue(s.run(600_000, () -> dropped(s, BotKpq.PASS) + s.bot.getItemQuantity(BotKpq.PASS, false) >= need),
+                    "the passes " + s.tickErrors + " kills " + s.live.kills + " floor " + onFloor(s, BotKpq.PASS) + " player-dropped " + dropped(s, BotKpq.PASS) + " pos " + floorAt(s, BotKpq.PASS) + " bot " + s.bot.getPosition());
+            assertEquals(need, s.live.kills, "every boss of the stage is dead, one pass each");
+        }
+    }
+
+    /** Stage 5 cleared: Cloto's real script pays him and warps him to the bonus map. */
+    @Test
+    void clotoRewardWarpsTheBotToTheBonusStage() throws Exception {
+        try (BotSim s = new BotSim(true, STAGE1 + 4, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            s.bot.setMapTransitionComplete();
+            Point ground = new Point(s.map.getPortal("st00").getPosition());
+            s.bot.setPosition(ground);
+            Character lead = leader(s, new Point(ground.x + 100, ground.y));
+            EventInstanceManager eim = partyEvent(s);
+            Mockito.when(eim.getProperty("5stageclear")).thenReturn("true");
+            assertTrue(s.run(120_000, () -> s.bot.getMapId() == BotKpq.script().bonusMap()), "Cloto warps him " + s.tickErrors + " at " + s.bot.getMapId() + " " + s.bot.getPosition());
+            Mockito.verify(eim).giveEventReward(s.bot);
+        }
+    }
+
+    /** The bonus map: he kills what is there, loots what the real rows drop, and leaves when the leader does. */
+    @Test
+    void bonusStageBotHuntsAndLeavesWithTheLeader() throws Exception {
+        int bonus = BotKpq.script().bonusMap(), exit = 103000890;
+        try (BotSim s = new BotSim(true, bonus, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            s.bot.setMapTransitionComplete();
+            Point ground = new Point(s.map.getPortal("st00").getPosition());
+            s.bot.setPosition(ground);
+            Character lead = leader(s, new Point(ground.x + 100, ground.y));
+            EventInstanceManager eim = partyEvent(s);
+            Mockito.when(eim.getProperty("5stageclear")).thenReturn("true");
+            online(s.bot);
+            realDrops(2110200, 1110100);
+            s.live(5).live.fakeDrops = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            long before = s.bot.getMeso();
+            assertTrue(s.run(600_000, () -> s.live.kills >= 5 && s.bot.getMeso() > before), "kills " + s.live.kills + " " + s.tickErrors);
+            s.warp(lead, s.mapOf(exit), new Point(0, 0));
+            assertTrue(s.run(60_000, () -> s.bot.getMapId() == exit), "he follows the leader out " + s.tickErrors + " at " + s.bot.getMapId());
         }
     }
 
@@ -222,6 +440,16 @@ class BotKpqTest {
             }
         }
         return n;
+    }
+
+    private static String floorAt(BotSim s, int itemId) {
+        StringBuilder b = new StringBuilder();
+        for (MapObject o : s.map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == itemId) {
+                b.append(it.getPosition());
+            }
+        }
+        return b.toString();
     }
 
     private static MapItem floor(BotSim s, int itemId) {

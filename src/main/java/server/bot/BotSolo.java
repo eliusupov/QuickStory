@@ -51,7 +51,10 @@ final class BotSolo {
     private Future<Integer> pending;
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
-    private long retryAt, boredAt;
+    private long retryAt, boredAt, bookAt;
+    private BotBook.Goal pendingGoal;
+    private long outSince; // when his map first showed as outleveled while he still lacks its cards
+    private boolean collecting; // his training map still has mobs whose card he holds fewer than 5 of
     private volatile long hopAt; // earliest next channel change (or check for room on the other channels)
     private volatile int hopTo; // the channel his pending choice found room on, 0 for none
     private int ourDest = -1; // the trip he started himself; any other active trip is an order
@@ -85,6 +88,7 @@ final class BotSolo {
             if (map == orderDest) {
                 choice = orderDest;
                 choiceLevel = c.getLevel();
+                outSince = 0;
             }
             orderDest = -1;
             return false;
@@ -130,10 +134,13 @@ final class BotSolo {
                 Bot.log.error("[bot] training map choice failed", e);
             }
             pending = null;
+            outSince = m >= 0 && m == choice && pendingGoal != null && pendingGoal.outleveled()[0] ? outSince > 0 ? outSince : now : 0;
             choiceLevel = pendingLevel;
             boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
             if (m >= 0) {
-                BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
+                if (m != choice) {
+                    BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
+                }
                 choice = m;
                 ourDest = -1;
                 b.travel.cancel();
@@ -146,11 +153,15 @@ final class BotSolo {
             }
             claim = -1;
         }
-        boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || boredAt > 0 && now >= boredAt);
-        if (choice >= 0 && !leave && c.getLevel() != choiceLevel && BotZones.fits(c.getLevel(), choice)) {
-            choiceLevel = c.getLevel(); // still the right map for his level: stays, so level-ups do not send the crowd round again
+        if (now >= bookAt) {
+            bookAt = now + JOB_CHECK_MS;
+            BotBook.Goal g = choice >= 0 ? BotBook.of(c) : null;
+            collecting = g != null && g.missing(choice) > 0;
         }
-        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave)) {
+        boolean bored = boredAt > 0 && now >= boredAt;
+        boolean giveUp = collecting && outSince > 0 && now - outSince >= BotBook.GIVE_UP_MS;
+        boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || giveUp || bored && !collecting);
+        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave || bored)) {
             Set<Integer> skip = new HashSet<>();
             b.avoid.forEach((m, until) -> {
                 if (until > now) {
@@ -167,8 +178,10 @@ final class BotSolo {
             int level = c.getLevel();
             int current = leave ? -1 : choice;
             hopTo = 0;
+            BotBook.Goal goal = BotBook.of(c);
+            pendingGoal = goal;
             pending = CHOOSER.submit(() -> {
-                int m = choose(from, level, f, boat, skip, players, invited, load(ch), b.bot.getId() * 31L, current); // counted here, one choice at a time, so each sees the claims of those before it
+                int m = choose(from, level, f, boat, skip, players, invited, load(ch), b.bot.getId() * 31L, current, goal); // counted here, one choice at a time, so each sees the claims of those before it
                 claim = m;
                 if (m < 0 && now >= hopAt) {
                     for (int o : BotWorld.channels()) {
@@ -256,6 +269,15 @@ final class BotSolo {
     /** `load` counts the other bots per map; `current` is the map he trains on now (-1 for none): he keeps it while it suits, is worth STAY_SHARE of the best and has room for him (else he moves if a fitting map has room). */
     static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current) {
+        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, null);
+    }
+
+    /**
+     * `book` is his Monster Book goal (null for none). A map is outleveled when it is worth less than STAY_SHARE of the best (exp per swing); he does not
+     * draw one, and keeps his own only while it still misses cards (BotBook.GIVE_UP_MS is BotSolo's clock). Among the rest he draws a map that misses cards first.
+     */
+    static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+                      long taste, int current, BotBook.Goal book) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
         List<Integer> open = BotTravel.reach(from, boat, true).keySet().stream()
                 .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravel.node(m).mobs()) && suits(m, level, f, tough))
@@ -267,13 +289,24 @@ final class BotSolo {
             worth.put(m, s);
             best = Math.max(best, s);
         }
-        boolean stays = current >= 0 && BotZones.fits(level, current) && worth.getOrDefault(current, 0.0) > 0 && worth.get(current) >= STAY_SHARE * best;
+        double here = current < 0 ? 0 : BotTravel.score(BotTravel.node(current), f, BotTravel::mob) / BotTravel.node(current).mobs().size(); // not in `open` once his level is past its band
+        boolean outleveled = current >= 0 && here < STAY_SHARE * best;
+        boolean allowed = current >= 0 && !skip.contains(current) && (!playerMaps.contains(current) || invited.contains(current));
+        boolean stays = allowed && here > 0 && (BotZones.fits(level, current) && !outleveled || book != null && book.missing(current) > 0);
+        if (book != null) {
+            book.outleveled()[0] = outleveled;
+        }
         if (stays && load.getOrDefault(current, 0) < BotZones.capOf(current)) {
             return current;
         }
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravel.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
-        int m = draw(open, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
+        double floor = STAY_SHARE * best;
+        List<Integer> fresh = open.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0).toList();
+        List<Integer> wanted = book == null ? List.of() : fresh.stream().filter(x -> book.missing(x) > 0).toList();
+        int m = draw(wanted, load, worth, legs, taste);
+        m = m >= 0 ? m : draw(fresh, load, worth, legs, taste);
+        m = m >= 0 ? m : draw(open, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
         if (m < 0 && stays) {
             return current;
         }
