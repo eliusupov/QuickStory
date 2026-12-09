@@ -160,4 +160,48 @@ class BotShopVisitSimTest {
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
+
+    @Test
+    void aFieldBotOutOfPotionsWalksToTheTownShopAndBack() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now());
+            net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
+            Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
+            var cache = BotShopData.class.getDeclaredField("EQUIP_SHOPS");
+            cache.setAccessible(true);
+            ((java.util.Map<?, ?>) cache.get(null)).clear();
+            BotShopData.SHOPS.clear();
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            Shop pharmacy = Mockito.mock(Shop.class);
+            Mockito.when(pharmacy.getNpcId()).thenReturn(1011100);
+            Mockito.when(pharmacy.getItems()).thenReturn(java.util.List.of(new server.ShopItem((short) 1000, 2000002, ii.getPrice(2000002, 1), 0)));
+            ShopFactory sf = ShopFactory.getInstance();
+            Mockito.when(sf.getShopForNPC(Mockito.anyInt())).thenReturn(null);
+            Mockito.when(sf.getShopForNPC(1011100)).thenReturn(pharmacy);
+            Mockito.doAnswer(i -> {
+                short qty = i.getArgument(3);
+                s.bot.getInventory(InventoryType.USE).addItem(new Item(2000002, (short) 0, qty));
+                s.bot.gainMeso(-ii.getPrice(2000002, 1) * qty, false);
+                return null;
+            }).when(pharmacy).buy(Mockito.any(Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
+            int[] n = s.natives.get(0);
+            s.warp(s.bot, s.map, new Point(n[1], n[2]));
+            s.self.leader = null;
+            s.self.solo.off = true;
+            s.bot.setMapTransitionComplete();
+            BotTravelMap.route(100020000, 100000102, true);
+            BotTravelMap.route(100000102, 100020000, true);
+
+            assertTrue(s.run(300_000, () -> s.bot.getMapId() == 100000102), "never went to the shop's map");
+            assertTrue(s.run(300_000, () -> BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP) > 0), "no potions bought");
+            assertTrue(s.run(300_000, () -> s.bot.getMapId() == 100020000), "never came back");
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
 }
