@@ -10,7 +10,6 @@ import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
 import server.bot.fight.BotAmmo;
-import server.bot.life.BotTravel;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -54,11 +53,6 @@ public final class BotShopData {
             Data npc = d == null ? null : d.getChildByPath(Integer.toString(id));
             return npc == null ? 0 : DataTool.getInt("0", npc, 0);
         });
-    }
-
-    /** The shop's NPC stands on his map or in his town's buildings: he shops without a trip. */
-    static boolean here(Character bot, Shop s) {
-        return BotTravel.npc(bot, s.getNpcId()) != null || npcs(bot.getMap().getReturnMap()).stream().anyMatch(n -> n.getId() == s.getNpcId());
     }
 
     public static Shop ammoShop(Character bot) {
