@@ -51,6 +51,13 @@ class BotGearTest {
     }
 
     @Test
+    void aBareHandedBotTakesAnyWeaponEvenWithNoMobsToScoreAgainst() {
+        var bare = new BotGear.Me(410, 40, 0, 0, 0, 10, new BotGear.Stats(4, 44, 4, 170, 0, 0, 0, 0, 0, 0), List.of());
+        var claw = piece(1472004, -11, s(0, 5, 0), 0, 0);
+        assertEquals(claw, BotGear.best(bare, List.of(), List.of(claw), 0).get(-11));
+    }
+
+    @Test
     void noShieldWithATwoHandedWeapon() {
         var any = new BotGear.Req(0, 0, 0, 0, 0, 0, 0);
         var st = new BotGear.Stats(30, 80, 4, 30, 60, 0, 0, 0, 0, 0);
