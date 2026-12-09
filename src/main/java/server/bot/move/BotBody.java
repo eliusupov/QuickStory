@@ -310,9 +310,30 @@ public final class BotBody {
         return d < 0 ? LEFT : d > 0 ? RIGHT : 0;
     }
 
+    private boolean onVia, viaUp; // on, or off, the second rope of a catch edge
+
     /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on; air steering is only what physics allows. */
     int keys(BotNav.Edge e, BotNav.Plat from) {
         int x = phys.xi(), y = phys.yi();
+        int[] via = e.via();
+        if (via != null && phys.climbing() && x == via[0]) { // caught the second rope: on to its way off
+            if (!onVia) {
+                onVia = true;
+                viaUp = via[1] < y;
+            }
+            if (via[2] != 0) {
+                return (viaUp ? y <= via[1] || phys.atTop() : y >= via[1]) ? JUMP | (via[2] < 0 ? LEFT : RIGHT) : viaUp ? UP : DOWN;
+            }
+            return viaUp && phys.atTop() ? JUMP | phys.hopSide() : viaUp ? UP : DOWN;
+        }
+        if (phys.onGround() || phys.climbing()) {
+            onVia = false;
+        }
+        if (via != null && !phys.onGround() && !phys.climbing()) { // UP held in the air catches the second rope as he falls past it
+            int to = onVia ? via[3] : e.landX();
+            int steer = Math.abs(to - x) > AIR_DEADBAND ? side(to - x) : 0;
+            return (onVia ? 0 : UP) | steer;
+        }
         if (phys.climbing()) {
             // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off
             boolean up = e.toY() < (from != null ? from.y() : y);

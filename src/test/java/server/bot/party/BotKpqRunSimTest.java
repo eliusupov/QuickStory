@@ -35,6 +35,38 @@ class BotKpqRunSimTest {
         BotSim.initOnce();
     }
 
+    /** Every class walks from the stage spawn onto every platform with a Ligator spawn. */
+    @Test
+    void everyClassReachesEveryLigatorPlatform() throws Exception {
+        Point spawn;
+        try (BotSim probe = new BotSim(STAGE1, new Point(0, 0), new Point(0, 0))) {
+            spawn = new Point(probe.map.getPortal(0).getPosition());
+        }
+        List<String> fails = new java.util.ArrayList<>();
+        for (Job job : new Job[]{Job.WARRIOR, Job.MAGICIAN, Job.BOWMAN, Job.THIEF, Job.PIRATE}) {
+            try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, job, 23)) {
+                BotNav nav = BotNav.of(s.map);
+                java.util.TreeSet<Integer> plats = new java.util.TreeSet<>();
+                for (int[] n : s.natives) {
+                    plats.add(nav.platformAt(new Point(n[1], n[2])));
+                }
+                s.run(3000, () -> false); // he lands from the portal
+                int start = s.platform();
+                for (int p : plats) {
+                    if (p != start && !nav.bfs(start).containsKey(p)) {
+                        fails.add(job + " no route from " + start + " to " + nav.plats.get(p));
+                        continue;
+                    }
+                    s.self.farmSpot = nav.plats.get(p).centre();
+                    if (!s.run(60_000, () -> s.platform() == p)) {
+                        fails.add(job + " walked but never reached " + nav.plats.get(p) + ", at " + s.bot.getPosition());
+                    }
+                }
+            }
+        }
+        assertTrue(fails.isEmpty(), String.join("\n", fails));
+    }
+
     @Test
     void threeBotsBringTheirPassesFromTheSpawn() throws Exception {
         Point spawn;
@@ -87,7 +119,8 @@ class BotKpqRunSimTest {
                 why.append("\n ").append(b.bot.getName()).append(" lv").append(b.bot.getLevel()).append(" grid ").append(grid.get(b.bot.getId()))
                         .append(" coupons ").append(b.bot.getItemQuantity(BotKpq.COUPON, false)).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false))
                         .append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp()).append(" at ").append(b.bot.getPosition())
-                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode());
+                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
+                        .append(" noWay ").append(b.move.noWay);
             }
             System.out.println("KPQ run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", nav fails " + navFails + ", stuck " + stucks + why);
             assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " " + s.tickErrors + why);
@@ -113,7 +146,7 @@ class BotKpqRunSimTest {
         try (BotSim s = new BotSim(false, stage5, spawn, spawn, Job.BOWMAN, 23)) {
             Server srv = Server.getInstance();
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-            Character lead = s.player(7, new Point(300, -435)); // he fights down by King Slime with the party; the passes go to Cloto with him later
+            Character lead = s.player(7, new Point(spawn)); // he waits at the stage spawn by Cloto
             Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
             List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 22), s.addBot(55, "SimWarrior", new Point(spawn), Job.WARRIOR, 24));
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1); // the stage's in-map portals go through the real changeMap: it asks the channel's player storage
@@ -137,12 +170,20 @@ class BotKpqRunSimTest {
             }
             int need = BotKpq.script().passes();
             long start = BotClock.now();
-            boolean done = s.run(20 * 60_000, () -> passesAtLeader(s, lead) >= need);
+            // the spawn ledge has no way back up: the bots bring every pass as near as they get and wait; then he steps over to Cloto's side
+            boolean waiting = s.run(20 * 60_000, () -> bots.stream().mapToInt(b -> b.bot.getItemQuantity(BotKpq.PASS, false)).sum() >= need
+                    && bots.stream().allMatch(b -> b.bot.getItemQuantity(BotKpq.PASS, false) == 0 || b.bot.getPosition().distance(lead.getPosition()) < 450 && b.body != null && b.body.phys.onGround()));
+            System.out.println("KPQ stage 5 waiting by the ledge: " + waiting + " after " + (BotClock.now() - start) / 1000 + " s sim");
+            if (waiting) {
+                lead.setPosition(new Point(200, -2715));
+            }
+            boolean done = waiting && s.run(60_000, () -> passesAtLeader(s, lead) >= need);
             System.out.println("KPQ stage 5 run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", at leader " + passesAtLeader(s, lead));
             StringBuilder why = new StringBuilder();
             for (Bot b : bots) {
                 why.append("\n ").append(b.bot.getName()).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false)).append(" at ").append(b.bot.getPosition())
-                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode());
+                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
+                        .append(" noWay ").append(b.move.noWay);
             }
             for (MapObject o : s.map.getMapObjects()) {
                 if (o instanceof MapItem it && !it.isPickedUp()) {
@@ -150,6 +191,45 @@ class BotKpqRunSimTest {
                 }
             }
             assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " of " + need + " kills " + s.live.kills + " lead plat " + BotNav.of(s.map).platformAt(lead.getPosition()) + " " + s.tickErrors + why);
+        }
+    }
+
+    /** The leader kills a Ligator on the far side of the map: a bot short of coupons leaves the Ligators by him and fetches that coupon. */
+    @Test
+    void aBotFetchesTheCouponOfTheLeadersKill() throws Exception {
+        try (BotSim s = new BotSim(false, STAGE1, new Point(100, -341), new Point(100, -341), Job.WARRIOR, 24)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            Character lead = s.player(7, new Point(-600, -211));
+            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+            Map<Integer, Integer> grid = new HashMap<>(Map.of(s.bot.getId(), 2)); // 35 coupons: his own Ligators do not fill his count first
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
+            s.self.leader = lead;
+            s.bot.setMapTransitionComplete();
+            BotKpqTest.online(s.bot);
+            BotKpqTest.online(lead);
+            s.bot.setEventInstance(eim);
+            BotKpqTest.realDrops(9300001);
+            s.live(3).live.fakeDrops = false;
+            for (int x : new int[]{20, 120, 200}) { // Ligators on his own platform keep him busy
+                s.mob(9300001, x, -345);
+            }
+            MapItem coupon = null;
+            for (int i = 0; i < 50 && coupon == null; i++) {
+                server.life.Monster m = server.life.LifeFactory.getMonster(9300001);
+                s.map.spawnMonsterOnGroundBelow(m, new Point(-600, -211));
+                s.map.damageMonster(lead, m, m.getHp());
+                for (MapObject o : s.map.getMapObjects()) {
+                    if (o instanceof MapItem it && it.getItemId() == BotKpq.COUPON && it.getPosition().x < -300) {
+                        coupon = it;
+                    }
+                }
+            }
+            MapItem far = coupon;
+            assertTrue(far != null, "the leader's kill dropped a coupon");
+            assertTrue(s.run(60_000, () -> far.isPickedUp()), "picked up: " + far.isPickedUp() + " bot at " + s.bot.getPosition() + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false));
+            assertTrue(s.bot.getItemQuantity(BotKpq.COUPON, false) >= 1, "the bot has it");
         }
     }
 

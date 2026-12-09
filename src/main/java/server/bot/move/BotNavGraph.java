@@ -35,13 +35,19 @@ public abstract class BotNavGraph {
     private static final double HOP_VX = WALK_SPEED * 1.3;
     private static final int HOP_RISE = (int) (HOP_VY * HOP_VY / (2 * GRAVITY));
     private static final int HOP_DX = (int) (HOP_VX * 2 * HOP_VY / GRAVITY); // a hop back to its own height lands this far out
+    private static final int HOP_FALL_MAX = 200; // highest hop above a floor the graph tries; the engine check keeps only the ones that land
+    private static final int CLIMB_TICK_PX = 10; // a hop is pressed this far above a rope's foot: one 50 ms bot tick of climbing could step him off it first
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL } // PORTAL: up at a portal whose target is on this same map
 
-    /** Leave `from` at x (walking on it), arrive on `to` at landX / toY. A rope is only grabbed from grabY up: a stub rope below it would catch him first (MAX_VALUE: grabbed by DOWN at its top). hop -1 / 1: leaves the rope sideways at the floor's height, 0: at its top or bottom. */
-    public record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY, int hop) {
+    /** via (a hop from this rope caught in mid-air on a second one): {second rope x, its exit y, exit hop side, exit landX}. Leave `from` at x (walking on it), arrive on `to` at landX / toY. A rope is only grabbed from grabY up: a stub rope below it would catch him first (MAX_VALUE: grabbed by DOWN at its top). hop -1 / 1: leaves the rope sideways at the floor's height, 0: at its top or bottom. */
+    public record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY, int hop, int[] via) {
         public Edge(int from, int to, Kind kind, int x, int landX, int toY) {
             this(from, to, kind, x, landX, toY, Integer.MAX_VALUE, 0);
+        }
+
+        public Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY, int hop) {
+            this(from, to, kind, x, landX, toY, grabY, hop, null);
         }
 
         public Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY) {
@@ -66,6 +72,8 @@ public abstract class BotNavGraph {
     final Map<Integer, List<Edge>> graph = new HashMap<>();
     public final Map<Integer, Plat> plats = new HashMap<>();
     final List<int[]> ropes = new ArrayList<>(); // {x, y1, y2, ladder}
+    private final List<Map<Integer, Integer>> ropeOn = new ArrayList<>(); // per rope: platform -> grabY of the ways on
+    private final List<List<int[]>> ropeOff = new ArrayList<>(); // per rope: ways off {platform, landX, y, hop}
     private final Map<Integer, int[]> span = new HashMap<>(); // platform id -> {x1, x2}
 
     BotNavGraph(MapleMap map) {
@@ -138,6 +146,13 @@ public abstract class BotNavGraph {
                 addRope(DataTool.getInt(r.getChildByPath("x")), DataTool.getInt(r.getChildByPath("y1")),
                         DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
             }
+            for (int i = 0; i < this.ropes.size(); i++) {
+                for (int j = 0; j < this.ropes.size(); j++) {
+                    if (i != j) {
+                        addCatch(i, j);
+                    }
+                }
+            }
         }
         Data portals = img.getChildByPath("portal");
         if (portals != null) {
@@ -206,6 +221,8 @@ public abstract class BotNavGraph {
         Foothold at = floorAt(e.from(), e.x(), from.y());
         int refY = at == null ? from.y() : footingY(at, e.x());
         int landed = 0;
+        long carryMs = CARRY_MS + (e.grabY() == Integer.MAX_VALUE ? 0 : (long) (Math.abs(e.grabY() - e.toY()) * 2000 / WALK_SPEED)) // a long rope climb: at least half walk speed
+                + (e.via() == null ? 0 : (long) (Math.abs(e.toY() - e.via()[1]) * 2000 / WALK_SPEED));
         for (int[] run : starts(e, from)) {
             int sx = run[0];
             Foothold f = floorAt(e.from(), sx, refY);
@@ -214,7 +231,7 @@ public abstract class BotNavGraph {
             }
             BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
             boolean left = false, ok = false, jumped = false;
-            for (long t = run[1]; t <= CARRY_MS; t += run[1]) {
+            for (long t = run[1]; t <= carryMs; t += run[1]) {
                 int keys = b.keys(e, from);
                 jumped |= (keys & BotPhysics.JUMP) != 0;
                 b.advance(t, keys);
@@ -380,7 +397,18 @@ public abstract class BotNavGraph {
         bottom = bottom != null && footingY(bottom, x) <= y2 + 80 ? bottom : null;
         int t = top == null ? -1 : platformOf.get(top.getId()), b = bottom == null ? -1 : platformOf.get(bottom.getId());
         boolean pair = top != null && bottom != null && t != b;
+        Map<Integer, Integer> ways = new HashMap<>();
+        List<int[]> offs = new ArrayList<>();
+        ropeOn.add(ways);
+        ropeOff.add(offs);
+        if (top != null) {
+            offs.add(new int[]{t, x, footingY(top, x), 0});
+        }
+        if (bottom != null) {
+            offs.add(new int[]{b, x, footingY(bottom, x), 0});
+        }
         if (pair) {
+            ways.put(b, grab);
             add(new Edge(b, t, k, x, x, footingY(top, x), grab));
             add(new Edge(t, b, k, x, x, footingY(bottom, x)));
         }
@@ -391,18 +419,23 @@ public abstract class BotNavGraph {
                 on.putIfAbsent(platformOf.get(f.getId()), f);
             }
         }
-        List<Object[]> hops = new ArrayList<>(); // {target platform, landX, floor y, side}
+        List<Object[]> hops = new ArrayList<>(); // {target platform, landX, hop y, side}
         for (Foothold f : floorList) {
             for (int side = -1; side <= 1; side += 2) {
-                int lx = x + side * HOP_DX, fy = footingY(f, lx);
-                if (Math.min(f.getX1(), f.getX2()) <= lx && lx <= Math.max(f.getX1(), f.getX2()) && fy >= y1 - HOP_RISE && fy <= y2 && under(f, lx, fy - HOP_RISE)) {
-                    hops.add(new Object[]{platformOf.get(f.getId()), lx, fy, side});
+                for (int h = 0; h <= HOP_FALL_MAX; h += 20) { // off higher up he falls further out: a floor beside the rope but past the level hop
+                    int lx = x + side * (int) (HOP_VX * (HOP_VY + Math.sqrt(HOP_VY * HOP_VY + 2 * GRAVITY * h)) / GRAVITY), fy = footingY(f, lx);
+                    if (Math.min(f.getX1(), f.getX2()) <= lx && lx <= Math.max(f.getX1(), f.getX2()) && fy - h >= y1 - HOP_RISE && fy - h <= y2 - CLIMB_TICK_PX && under(f, lx, fy - h - HOP_RISE)) {
+                        hops.add(new Object[]{platformOf.get(f.getId()), lx, fy - h, side});
+                        offs.add(new int[]{platformOf.get(f.getId()), lx, fy - h, side});
+                        break;
+                    }
                 }
             }
         }
         for (Map.Entry<Integer, Foothold> en : on.entrySet()) {
             int a = en.getKey();
             int g = footingY(en.getValue(), x) <= y1 ? Integer.MAX_VALUE : grab;
+            ways.putIfAbsent(a, g);
             if (top != null && a != t && !(pair && a == b)) {
                 add(new Edge(a, t, k, x, x, footingY(top, x), g));
             }
@@ -412,6 +445,30 @@ public abstract class BotNavGraph {
             for (Object[] h : hops) {
                 if ((int) h[0] != a) {
                     add(new Edge(a, (int) h[0], k, x, (int) h[1], (int) h[2], g, (int) h[3]));
+                }
+            }
+        }
+    }
+
+    /** Rope i to rope j: a hop off i sideways, UP held, catches j as he falls past it (the client grabs within 10 px only while falling), then j's ways off. */
+    private void addCatch(int i, int j) {
+        int[] a = ropes.get(i), r = ropes.get(j);
+        int dx = Math.abs(r[0] - a[0]) - 10;
+        double t = dx / HOP_VX;
+        if (dx <= 0 || t <= HOP_VY / GRAVITY) { // still rising when he passes it
+            return;
+        }
+        int fall = (int) (GRAVITY * t * t / 2 - HOP_VY * t);
+        int hy = Math.max(a[1] + 5, r[1] + 20 - fall); // as high as both ropes allow
+        if (hy > a[2] - 5 || hy + fall > r[2] - 20) {
+            return;
+        }
+        int side = r[0] > a[0] ? 1 : -1;
+        Kind k = a[3] == 1 ? Kind.LADDER : Kind.ROPE;
+        for (Map.Entry<Integer, Integer> on : ropeOn.get(i).entrySet()) {
+            for (int[] off : ropeOff.get(j)) {
+                if (off[0] != on.getKey() && ropeOff.get(i).stream().noneMatch(o -> o[0] == off[0])) { // only what rope i alone does not reach
+                    add(new Edge(on.getKey(), off[0], k, a[0], r[0], hy, on.getValue(), side, new int[]{r[0], off[2], off[3], off[1]}));
                 }
             }
         }

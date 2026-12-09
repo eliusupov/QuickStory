@@ -37,7 +37,7 @@ class BotRopeTest {
         List<BotNav.Edge> out = new ArrayList<>();
         for (List<BotNav.Edge> es : nav.graph.values()) {
             for (BotNav.Edge e : es) {
-                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < nav.plats.get(e.from()).y()) {
+                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.hop() == 0 && e.toY() < nav.plats.get(e.from()).y()) {
                     out.add(e);
                 }
             }
@@ -61,6 +61,18 @@ class BotRopeTest {
             body.advance(t + 50, keys);
         }
         return false;
+    }
+
+    /** Ropes side by side on maps outside the KPQ: a hop off one, caught in mid-air on the other, is a way on that the engine check keeps. */
+    @Test
+    void catchesASecondRopeInMidAir() {
+        StringBuilder seen = new StringBuilder();
+        for (int id : new int[]{101000000, 101040000, 103030000, 100030000}) {
+            BotNav nav = BotNav.of(BotMaps.real(id));
+            long n = nav.graph.values().stream().flatMap(List::stream).filter(e -> e.via() != null).count();
+            seen.append(id).append(": ").append(n).append(' ');
+        }
+        assertTrue(seen.toString().matches(".*: [1-9].*"), "no rope-to-rope catch kept on any map: " + seen);
     }
 
     @Test
