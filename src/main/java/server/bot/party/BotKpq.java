@@ -16,6 +16,7 @@ import server.bot.life.BotHangout;
 import server.bot.life.BotTown;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
+import server.bot.move.BotNavGraph;
 import server.life.Monster;
 import server.life.NPC;
 import server.maps.MapItem;
@@ -51,6 +52,7 @@ public final class BotKpq {
     private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
+    private static final int EDGE_PX = 110; // about a Ligator knockback's reach
     private static final int LIGATOR = 9300001; // stage 1's mob (Mob.wz)
     private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
@@ -458,6 +460,9 @@ public final class BotKpq {
             run.home = -1;
             run.targetOid = 0;
         }
+        if (here >= 0 && here == run.home && now < b.hurt.invincibleUntil && b.body.phys.onGround() && stepIn(b, map, pos, nav.plats.get(here))) { // the invincibility window after a hit: toward the middle, off the edge the next knockback would throw him over
+            return true;
+        }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
         MapItem loot = loot(b, map, pos, want, nav, reachable, here);
         if (mob == null && loot == null) {
@@ -465,6 +470,11 @@ public final class BotKpq {
         }
         b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
         return true;
+    }
+
+    private static boolean stepIn(Bot b, MapleMap map, Point pos, BotNavGraph.Plat p) {
+        int in = Math.min(EDGE_PX, (p.x2() - p.x1()) / 2);
+        return (pos.x < p.x1() + in || pos.x > p.x2() - in) && b.move.walk(map, pos, new Point(pos.x < p.cx() ? p.x1() + in : p.x2() - in, pos.y), 4);
     }
 
     /** His own spawn platform, one no other bot of the map holds while there is one: the mob nearest by walk there; with that platform empty he waits there up to one respawn of the stage, then takes the nearest mob elsewhere and holds its platform. Never a mob he cannot reach or gave up on. */
