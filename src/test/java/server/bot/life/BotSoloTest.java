@@ -154,4 +154,25 @@ class BotSoloTest {
         b.solo.leave(2000);
         assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
     }
+
+    @Test
+    void noFreeSpotSendsHimToSitInTownThenHeTriesAgain() throws Exception {
+        Character chr = mock(Character.class);
+        server.maps.MapleMap town = mock(server.maps.MapleMap.class);
+        when(town.isTown()).thenReturn(true);
+        when(chr.getMap()).thenReturn(town);
+        when(chr.getJob()).thenReturn(Job.BEGINNER);
+        when(chr.getLevel()).thenReturn(5);
+        when(chr.getChair()).thenReturn(-1);
+        when(chr.getInventory(InventoryType.SETUP)).thenReturn(mock(Inventory.class));
+        Bot b = new Bot();
+        b.bot = chr;
+        b.solo.afk(chr, 1000);
+        assertTrue(b.solo.tick(1000 + BotSolo.AFK_MIN_MS - 1)); // still sitting
+        verify(chr, org.mockito.Mockito.atLeastOnce()).getInventory(InventoryType.SETUP); // BotChair.sit tried
+        java.lang.reflect.Field f = BotSolo.class.getDeclaredField("retryAt");
+        f.setAccessible(true);
+        long retry = f.getLong(b.solo);
+        assertTrue(retry >= 1000 + BotSolo.AFK_MIN_MS && retry <= 1000 + BotSolo.AFK_MAX_MS);
+    }
 }
