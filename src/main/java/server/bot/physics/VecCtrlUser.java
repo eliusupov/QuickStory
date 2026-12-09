@@ -10,6 +10,8 @@ public class VecCtrlUser extends VecCtrl {
     public static final int STEP_MS = 30;
     /** Climb step per tick in walk-speed units (the constant at 0xa1429a lies outside the image; owner data fits 3.0). */
     public static final double CLIMB_BASE = 3.0;
+    /** Owner client's config.ini LadderSpeed. */
+    public static final double LADDER_SPEED = 1.3;
     public static final int DOWN_JUMP_RANGE = 600;
 
     /** Facts the client reads from CUserLocal / avatar / field flags; the bot fills what applies. */
@@ -54,7 +56,7 @@ public class VecCtrlUser extends VecCtrl {
 
     protected VecSpace.Ladder findLadder(int x1, int y1, int x2, int y2) { return space.getLadderOrRope(x1, y1, x2, y2); }
 
-    protected double climbStep() { return CLIMB_BASE * shoe.walkSpeed; }
+    protected double climbStep() { return CLIMB_BASE * LADDER_SPEED * shoe.walkSpeed; }
 
     /** 0xa1429a: one climb tick. */
     void workLadderOrRope() {

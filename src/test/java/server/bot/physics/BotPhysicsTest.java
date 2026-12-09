@@ -121,7 +121,7 @@ class BotPhysicsTest {
         assertTrue(b.climbing());
         double y0 = b.y();
         run(b, 990, UP);
-        assertEquals(100 * 0.99, y0 - b.y(), 2); // 3 x walk speed px per 30 ms tick
+        assertEquals(130 * 0.99, y0 - b.y(), 2); // 3 x LadderSpeed 1.3 px per 30 ms tick
         run(b, 2000, UP);
         assertFalse(b.climbing());
         run(b, 500, 0);
