@@ -205,4 +205,8 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="xpower-out-of-kpq-exit" author="owner">
+        <sql>UPDATE characters SET map = 103000000, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
+    </changeSet>
+
 </databaseChangeLog>
