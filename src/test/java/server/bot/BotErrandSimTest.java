@@ -33,7 +33,6 @@ class BotErrandSimTest {
         Server srv = Server.getInstance();
         net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
         Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-        Mockito.doReturn(Mockito.mock(server.CashShop.class)).when(bot).getCashShop();
         Mockito.when(srv.getCurrentTime()).thenReturn(System.currentTimeMillis() + 10_000);
     }
 

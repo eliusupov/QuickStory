@@ -9,7 +9,9 @@ import provider.wz.WZFiles;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -131,13 +133,14 @@ final class BotHazard {
             img = wz.getData(mapName(Integer.parseInt(link)));
         }
         List<Obstacle> out = new ArrayList<>();
+        Map<String, Data> objImgs = new HashMap<>();
         for (Data layer : img) {
             Data objs = layer.getChildByPath("obj");
             if (objs == null) {
                 continue;
             }
             for (Data o : objs) {
-                Data src = wz.getData("Obj/" + DataTool.getString("oS", o, "") + ".img");
+                Data src = objImgs.computeIfAbsent(DataTool.getString("oS", o, ""), oS -> wz.getData("Obj/" + oS + ".img"));
                 Data node = src == null ? null : src.getChildByPath(DataTool.getString("l0", o, "") + "/" + DataTool.getString("l1", o, "") + "/" + DataTool.getString("l2", o, ""));
                 if (node != null && DataTool.getIntConvert("obstacle", node, 0) > 0) {
                     obstacle(node, DataTool.getInt("x", o, 0), DataTool.getInt("y", o, 0), DataTool.getInt("f", o, 0) == 1, out);

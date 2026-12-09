@@ -27,7 +27,6 @@ class BotTravelMeetSimTest {
                 Server srv = Server.getInstance();
                 net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
                 org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
-                org.mockito.Mockito.doReturn(org.mockito.Mockito.mock(server.CashShop.class)).when(s.bot).getCashShop();
                 s.kit(4000, 1500, 100, 100);
                 s.bot.setMapTransitionComplete();
                 BotNav nav = BotNav.of(s.map);
