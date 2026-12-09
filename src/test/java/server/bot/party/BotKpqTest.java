@@ -102,6 +102,8 @@ class BotKpqTest {
         Character out = chatter(1, 103000000, 15, Job.THIEF);
         Mockito.when(in.getId()).thenReturn(910);
         Mockito.when(out.getId()).thenReturn(911);
+        Mockito.when(in.getInventory(Mockito.any())).thenReturn(new client.inventory.Inventory(in, client.inventory.InventoryType.EQUIPPED, (byte) 24));
+        Mockito.when(in.getTotalDex()).thenReturn(60); // a thief who hits Ligators
         assertNull(BotKpq.join(out, new Random(1) {
             @Override
             public int nextInt(int n) {

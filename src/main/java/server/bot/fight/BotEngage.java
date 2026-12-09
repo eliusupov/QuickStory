@@ -148,6 +148,11 @@ public final class BotEngage {
     }
 
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {
+        fight(map, pos, now, mob, loot, false);
+    }
+
+    /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
+    public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
         boolean leaving = b.circuit.leaving() && (mob == null || !onTop(pos, mob.getPosition())); // a mob on top of him is hit, whatever the platform he is leaving
         // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
         BotAttack.Swing sw = leaving ? null : swing(map, pos, mob == null || b.body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !b.body.phys.facingRight() : mob.getPosition().x < pos.x);
@@ -158,7 +163,7 @@ public final class BotEngage {
         boolean acted = false;
         int id;
         Point goal;
-        boolean grab = loot != null && BotLoot.prized(loot) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
+        boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
         if (!grab && sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !leaving) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
             id = engaged;
             goal = mob.getPosition();

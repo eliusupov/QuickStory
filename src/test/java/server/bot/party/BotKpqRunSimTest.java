@@ -88,7 +88,7 @@ class BotKpqRunSimTest {
                 List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(55, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
                         s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.PIRATE, 23));
                 EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-                Mockito.when(eim.gridCheck(Mockito.any())).thenReturn(2); // 35 coupons: they hunt the whole run
+                Mockito.when(eim.gridCheck(Mockito.any())).thenReturn(0); // passes made: they hunt the whole run and leave the coupons (a coupon run is no knock-off)
                 Mockito.when(eim.getPlayerCount()).thenReturn(6);
                 Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
                 for (Bot b : bots) {
@@ -172,7 +172,16 @@ class BotKpqRunSimTest {
             Map<Integer, Integer> grid = new HashMap<>();
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
-            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
+            int[] answers = BotKpq.script().answers();
+            java.util.Random qr = new java.util.Random(3);
+            int[] pinned;
+            do { // Cloto's draw, pinned to what the live runs looted: 41-42 coupons for three questions
+                pinned = qr.ints(3, 1, answers.length + 1).toArray();
+            } while (Math.abs(answers[pinned[0] - 1] + answers[pinned[1] - 1] + answers[pinned[2] - 1] - 40) > 2
+                    || java.util.Arrays.stream(pinned).anyMatch(q -> answers[q - 1] > 20)); // no one question bigger than half of it
+            java.util.Iterator<Integer> draws = java.util.Arrays.stream(pinned).iterator();
+            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1) > 0 && !grid.containsKey(i.<Character>getArgument(0).getId()) ? draws.next() : i.<Integer>getArgument(1)))
+                    .when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
             Mockito.when(eim.getPlayerCount()).thenReturn(4);
             Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
             for (Bot b : bots) {
