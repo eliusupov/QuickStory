@@ -21,7 +21,7 @@ import static server.bot.physics.BotPhysics.UP;
  * fragment's duration is the time since the previous one, a fragment is cut when the stance or foothold changes or the velocity
  * moves, the foothold field is 0 in the air, a jump opens with a relative type 1 fragment (vx, -jump speed), a knockback with a type 2 one after the state he was in, a down-jump with a
  * type 14 then type 15 fragments (they carry the foothold left), and a stand is the alert stance for 5 s after a swing.
- * Packets go out every 510 ms (17 x 30 ms of key samples in the client's own).
+ * Packets go out every SEND_MS (the client's own: every 510 ms, 17 x 30 ms of key samples).
  */
 public final class BotBody {
     private static final int MAX_CATCHUP_MS = 200;
@@ -36,16 +36,18 @@ public final class BotBody {
     private static final int ALERT_MS = 5000; // client-truth.log: stand turns 8/9 -> 4/5 5.0 - 5.5 s after the last attack
     private static final int KEY_MS = 120; // client-truth.log: airborne fragments come 120 ms apart or more
     private static final int VELOCITY_STEP = 2; // px/s: the client's own vx jitters 137 / 138
-    public static final int SEND_MS = 510;
-    /** The viewer's path queue (CMovePath 0x6a203f) plays 10% fast once 500 x 1.1 = 550 ms are queued on a foothold: 510 + one 30 ms step stays under it and rides out a late packet. */
-    public static final int PAD_MS = BotPhysics.TICK_MS;
-    private static final int STRETCH_MS = 15; // most a moving fragment is lengthened per packet to refill the queue
+    /** The viewer (CMovePath 0x6a203f / 0x6a1aa0) only plays what is queued and stands still on an empty queue: 8 physics steps a packet, under half the client's own 17, leave room for QUEUE_MS. */
+    public static final int SEND_MS = 8 * BotPhysics.TICK_MS;
+    /** Held in the viewer's queue on arrival, so a late tick does not run it dry. It plays 10% fast from 500 x 1.1 = 550 ms queued; both ends count in 30 ms steps (the viewer's update, the body's physics), and a packet can come a step early. */
+    public static final int QUEUE_MS = 550 - 3 * BotPhysics.TICK_MS;
+    private static final int STRETCH_MS = SEND_MS * 15 / 510; // most a moving fragment is lengthened or shortened per packet
 
     public final BotPhysics phys;
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentTick;
     public int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
     private long alertUntil, tickMs, emitMs, stepMs, playEnd;
+    private int sentX, sentY;
     private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
     private int downTicks;
@@ -53,6 +55,8 @@ public final class BotBody {
     public BotBody(BotPhysics.Field field, int x, int y, long now) {
         phys = new BotPhysics(field);
         phys.place(x, y);
+        sentX = phys.xi();
+        sentY = phys.yi();
         clock = now;
         lastFh = -1; // a real client sends a first fragment on entering a map: it is what gives the viewers his foothold, hence his draw layer
         lastStance = stance();
@@ -77,8 +81,9 @@ public final class BotBody {
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
     }
 
-    /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the window. */
+    /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the time since then. */
     private byte[] send() {
+        int over = (int) (sentTick - tickMs); // a late tick's packet spans more than the window
         sentTick = tickMs;
         int x = phys.xi(), y = phys.yi(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
         if (tickMs > emitMs && (!frags.isEmpty() || vx != 0 || vy != 0 || x != lastX || y != lastY)) {
@@ -86,7 +91,6 @@ public final class BotBody {
             frags.add(new int[]{jdFh != 0 ? 15 : 0, x, y, vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), jdFh});
             sync(s, fh, vx, vy);
         }
-        int over = -sendGapMs;
         for (int[] f : frags) {
             over += f[7];
         }
@@ -99,12 +103,19 @@ public final class BotBody {
         return flush();
     }
 
-    /** The viewer plays packets back to back and stands still when its queue runs dry, so a late packet is a visible stall. Hold the queue at SEND_MS + PAD_MS on arrival: the standing time before a walk grows, a walk fragment stretches or shrinks a little. */
+    /** Holds the viewer's queue at QUEUE_MS on arrival: a wait in place grows as needed, a long moving fragment stretches or shrinks a little. */
     private void pad() {
-        int[] longest = null;
-        int sum = 0;
+        int[] wait = null, longest = null;
+        int sum = 0, x = sentX, y = sentY;
         for (int[] f : frags) {
             sum += f[7];
+            if (f[0] == 0) {
+                if (f[3] == 0 && f[4] == 0 && f[1] == x && f[2] == y && (wait == null || f[7] > wait[7])) {
+                    wait = f;
+                }
+                x = f[1];
+                y = f[2];
+            }
             if (longest == null || f[7] > longest[7]) {
                 longest = f;
             }
@@ -112,11 +123,16 @@ public final class BotBody {
         if (longest == null) {
             return;
         }
-        long queued = Math.max(0, playEnd - clock);
-        boolean still = longest[3] == 0 && longest[4] == 0;
-        int extra = !still && longest[7] < SEND_MS / 2 ? 0 : (int) Math.max(-STRETCH_MS, Math.min(SEND_MS + PAD_MS - queued - sum, still ? PAD_MS : STRETCH_MS));
-        extra = Math.max(extra, -longest[7]);
-        longest[7] += extra;
+        sentX = x;
+        sentY = y;
+        int want = (int) (QUEUE_MS - Math.max(0, playEnd - clock) - sum), extra = 0;
+        if (wait != null && want > 0) {
+            extra = want;
+            wait[7] += extra;
+        } else if (longest[7] > SEND_MS / 2) {
+            extra = Math.max(-STRETCH_MS, Math.min(want, STRETCH_MS));
+            longest[7] += extra;
+        }
         playEnd = Math.max(playEnd, clock) + sum + extra;
     }
 
