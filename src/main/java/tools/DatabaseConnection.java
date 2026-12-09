@@ -64,6 +64,7 @@ public class DatabaseConnection {
         config.setConnectionTimeout(SECONDS.toMillis(30)); // Hikari default
         config.setMaximumPoolSize(32); // above PlayerStorage.SAVE_THREADS: a save holds one connection and takes a second for pets
         config.setMinimumIdle(10);
+        config.setTransactionIsolation("TRANSACTION_READ_COMMITTED"); // no gap locks: parallel saves of neighbouring character ids deadlocked on inventoryitems
 
         config.addDataSourceProperty("cachePrepStmts", true);
         config.addDataSourceProperty("prepStmtCacheSize", 25);
