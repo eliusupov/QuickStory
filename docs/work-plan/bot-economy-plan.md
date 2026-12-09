@@ -54,7 +54,7 @@ range       = 0.8 .. 1.2 x fair;   deal = price <= 0.7 x fair;   steal = price <
 perceived(bot, id) = fair x (1 +- 10%, seeded by charId and id)     // bots disagree a little, as players do
 ```
 
-- **wanters**: bots whose current plan names the id (section 4 writes it; for gear, the ids of the pieces he would buy). **listed**: live listings in the FM rooms of `FM_CHANNEL`, cached 30 s.
+- **wanters**: bots whose current plan names the id (section 4 writes it; for gear, the ids of the pieces he would buy). **listed**: listings of the id that bots actually saw at stalls they visited in the last hour (the shared memory of what was looked at, like word of mouth); never a scan of the rooms.
 - **memory** is fed by every stall sale (bot or player owner) and by `BotMarket.done`. A sale outside 0.5-2 x model is not stored, so mistakes and self-dealing cannot move a price.
 - In memory, lost on restart (the model is the prior). No table. Constants in one block.
 
@@ -85,7 +85,7 @@ Wants, ranked by gain per meso (`gain = BotGear.worth(now, after)`); **a claw us
 
 ## 5. Buying: the FM trip (`life/BotBrowse`, new; takes over `BotStall.browse`)
 
-1. **Why he goes**: the existing FM errands, plus in `BotWorld.decide` a TOWN / AFK activity becomes an FM visit when his plan has an affordable want and his last trip is 30-90 min old (seeded per bot).
+1. **Why he goes** (from his own needs only, never from what is in the FM; he does not know stall contents until he walks up to each one): the existing FM errands, plus in `BotWorld.decide` a TOWN / AFK activity becomes an FM visit when his plan has an affordable want and his last trip is 30-90 min old (seeded per bot).
 2. **Channel**: at the FM entrance he changes to `FM_CHANNEL` if not there.
 3. **Rooms**: 1-4 per trip, low numbers first, empty ones skipped.
 4. **In a room**: stalls by distance from the door; he walks to each (`b.move.go`), up to 5 per room, skipping owners visited in the last 20 min. Player shops and hired merchants included.
@@ -98,7 +98,7 @@ Timings are behaviour (how long a person reads a shop), one constant block; pack
 
 - **Stock** (`BotValue.fate`): an equip is KEEP when its quality by its own class is above 1 or fair >= `VALUABLE_MIN`; a scroll is KEEP while fair x 0.9 > NPC sell x 1.3 and `wanters > 0` (no `FEW_SCROLLS` cap); stars he does not use, and stacks beyond two of the ones he does, are KEEP, never NPC; flip items are KEEP.
 - **Ask**: fair x trader factor (GENEROUS 0.9-1.0, FAIR 1.0-1.1, GREEDY 1.1-1.25), `roundDown`, clamped to floor and ceiling.
-- **Undercut**: a lower live ask of the key between his floor and his ask: he goes 1-5% under it. An ask under 0.6 x fair is ignored.
+- **Undercut**: a lower ask of the key that HE saw himself at a stall in the last few hours (his own browse memory), between his floor and his ask: he goes 1-5% under it. No bot reads stall contents it did not walk up to. An ask under 0.6 x fair is ignored.
 - **Reprice**: `asks: (charId, key) -> last ask, unsold sessions`, in memory in `BotAsk`. Each new session of an unsold item asks 10% less; at the floor or after 3 unsold sessions it goes to the NPC. A sale clears the entry.
 - **Session**: an FMSHOP activity lasts 20-60 min instead of 5-20.
 - Emits `SHOP_LIST` per item (item, qty, ask, fair).
