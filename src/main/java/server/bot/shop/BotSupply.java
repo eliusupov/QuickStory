@@ -168,6 +168,19 @@ public final class BotSupply {
         return e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0);
     }
 
+    // behaviour, not game data: this many items to sell, or a full bag, and he goes to a shop
+    static final int SELL_COUNT = 10;
+
+    /** Enough to sell, or a bag with no free slot. */
+    public static boolean sellDue(Character chr) {
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+            if (chr.getInventory(t).getNumFreeSlot() == 0) {
+                return true;
+            }
+        }
+        return sellList(chr).size() >= SELL_COUNT;
+    }
+
     /** Unequipped items BotValue says to sell; never potions or his ammo. No storage. */
     public static List<Sale> sellList(Character chr) {
         int ammo = ammoGroup(chr);

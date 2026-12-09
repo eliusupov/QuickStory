@@ -27,8 +27,6 @@ import server.ShopFactory;
 import server.ShopItem;
 import server.StatEffect;
 import server.life.Monster;
-import server.life.NPC;
-import server.maps.MapleMap;
 
 import static server.bot.shop.BotShopData.*;
 
@@ -48,6 +46,7 @@ public final class BotShop {
     static final int LOW = 20;
     private static final int COOLDOWN_MS = 300_000;
     private static final int WEAPON_CHECK_MS = 60_000;
+    private static final int RETRY_MS = 60_000;
     private static final int WALK_MS = 60_000;
     private static final int SHOP_MIN_MS = 3000;
     private static final int SHOP_MAX_MS = 5000;
@@ -108,7 +107,7 @@ public final class BotShop {
         }
         if (phase == 0 && visit && bot.getMap().isTown()) {
             visit = false;
-            scrolls = start(bot, leader, now, potionShop(bot.getMap().getReturnMap()), safeSpot(bot), false);
+            scrolls = start(bot, leader, now, visitShop(bot), safeSpot(bot), false);
             if (!scrolls) {
                 return null;
             }
@@ -117,12 +116,26 @@ public final class BotShop {
             boolean ask = asked;
             asked = false;
             Shop gear = null;
-            if (!ask && now >= cooldownUntil && now >= weaponCheckAt) {
+            boolean sellTrip = false;
+            if (!ask && now >= weaponCheckAt) {
                 weaponCheckAt = now + WEAPON_CHECK_MS;
-                gear = weaponShop(bot);
+                boolean jam = bot.getInventory(InventoryType.EQUIP).isFull() && !BotSupply.sellList(bot).isEmpty(); // the piece a swap takes off needs a free slot: sell first
+                if (!jam && !BotGear.best(bot, mobs(bot), Map.of()).isEmpty()) { // an upgrade already in his bag: put it on where he stands
+                    acts.clear();
+                    acts.add(() -> wear(bot, -1));
+                    spot = null;
+                    phase = 3;
+                    nextAt = now;
+                    return null;
+                }
+                if ((now >= cooldownUntil || jam) && !affordable(bot)) { // potions come before gear
+                    gear = gearShop(bot);
+                    sellTrip = gear == null && BotSupply.sellDue(bot);
+                    gear = sellTrip ? townShop(bot) : gear;
+                }
             }
             if (gear == null) {
-                if (!ask && (now < cooldownUntil && !outOfMp(bot) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
+                if (!ask && (now < cooldownUntil && !outOfMp(bot) && !outOfHp(bot, now) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
                     return null;
                 }
                 if (!affordable(bot) && !(lowAmmo(bot) && bot.getMeso() > 0)) { // nothing to buy yet: keep farming for mesos, look again in a second
@@ -130,8 +143,8 @@ public final class BotShop {
                     return null;
                 }
             }
-            cooldownUntil = gear != null ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
-            if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : potionShop(bot.getMap().getReturnMap()), safeSpot(bot), !ask && gear == null)) {
+            cooldownUntil = gear != null && !sellTrip ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
+            if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : townShop(bot), safeSpot(bot), !ask && gear == null)) {
                 brokeUntil = now + 1000;
                 return null;
             }
@@ -148,7 +161,7 @@ public final class BotShop {
         } else if (phase == 3 && now >= nextAt) {
             Runnable act = acts.poll();
             if (act == null) {
-                if (!scrolls) {
+                if (!scrolls && spot != null) {
                     say(bot, leader, "Back with potions.");
                 }
                 phase = 0;
@@ -158,6 +171,11 @@ public final class BotShop {
             nextAt = now + ACT_MS;
         }
         return spot;
+    }
+
+    /** No HP potion left: the cooldown ends a minute after the last run, so a bot that keeps dying does not wait out all of it. */
+    private boolean outOfHp(Character bot, long now) {
+        return count(uses(bot), Kind.HP) == 0 && now >= cooldownUntil - COOLDOWN_MS + RETRY_MS;
     }
 
     /** Owner rule "out means go refill": no MP potion left and MP under the cheapest attack skill he knows, so the run cooldown does not hold him. */
@@ -272,28 +290,38 @@ public final class BotShop {
     /** The equips a shop sells that his gear share of the mesos pays (BUDGET is the potions'): item id -> price. */
     private static Map<Integer, Long> equips(Character bot, Shop shop) {
         Map<Integer, Long> out = new HashMap<>();
-        shop.getItems().stream().filter(i -> i.getPrice() > 0 && i.getPrice() <= bot.getMeso() * (1 - BUDGET) && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
+        shop.getItems().stream().filter(i -> i.getPrice() > 1 && i.getPrice() <= bot.getMeso() * (1 - BUDGET) && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
                 .forEach(i -> out.put(i.getItemId(), (long) i.getPrice()));
         return out;
     }
 
-    /** The first shop of his town (and its buildings) with a weapon BotGear would buy and wear: the Beginner's sword after a Magician advance, or any upgrade. */
-    private Shop weaponShop(Character bot) {
-        MapleMap town;
+    /** The shop (his town's first, then the other towns') where BotGear buys him the most gear, a weapon after a class change included. */
+    private Shop gearShop(Character bot) {
+        List<Shop> shops;
         try {
-            town = bot.getMap().getReturnMap();
+            shops = BotShopData.equipShops(bot);
         } catch (RuntimeException e) {
             return null; // no channel (headless sim): no shop data
         }
         List<BotGear.Mob> mobs = mobs(bot);
-        for (NPC npc : npcs(town)) {
-            Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
-            Map<Integer, Long> equips = s == null ? Map.of() : equips(bot, s);
-            if (!equips.isEmpty() && BotGear.best(bot, mobs, equips).containsKey(-11)) {
-                return s;
+        Shop pick = null;
+        long spend = 0;
+        for (Shop s : shops) {
+            Map<Integer, Long> equips = equips(bot, s);
+            long cost = equips.isEmpty() ? 0 : BotGear.best(bot, mobs, equips).values().stream().mapToLong(BotGear.Piece::price).sum();
+            if (cost > spend) {
+                pick = s;
+                spend = cost;
             }
         }
-        return null;
+        return pick;
+    }
+
+    /** A gear visit goes where the ammo he lacks is sold, else where his gear is, else to the potion shop. */
+    private Shop visitShop(Character bot) {
+        Shop s = lowAmmo(bot) ? ammoShop(bot) : null;
+        s = s != null ? s : gearShop(bot);
+        return s != null ? s : townShop(bot);
     }
 
 
@@ -356,7 +384,7 @@ public final class BotShop {
                 BotEvents.emit(bot, BotEvents.Kind.SELL, it.getItemId(), s.qty(), (int) (bot.getMeso() - before), 0);
             }
         }
-        if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) { // ponytail: only the potion shop's ammo rows; a dedicated ammo-shop trip when that town has none
+        if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
             BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
         }
         Option hp = best(bot, Kind.HP);
@@ -375,7 +403,9 @@ public final class BotShop {
         mpDrunk = 0;
         List<BotSupply.Want> gear = new ArrayList<>();
         Map<Integer, Long> equips = equips(bot, shop);
-        if (!equips.isEmpty()) {
+        List<Use> held = uses(bot);
+        boolean stocked = (hp == null || count(held, Kind.HP) + hpQty >= LOW) && (mp == null || count(held, Kind.MP) + mpQty >= LOW); // potions before gear
+        if (!equips.isEmpty() && stocked) {
             BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
                     .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));
         }
@@ -437,8 +467,16 @@ public final class BotShop {
             return;
         }
         Map.Entry<Integer, BotGear.Piece> e = pick.entrySet().iterator().next();
+        int id = e.getValue().id();
         MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), e.getValue().ref().getPosition(), e.getKey().shortValue(), false)), bot.getClient());
-        BotEvents.emit(bot, BotEvents.Kind.EQUIP, e.getValue().ref().getItemId(), 0, e.getKey(), 0);
+        Item on = bot.getInventory(InventoryType.EQUIPPED).getItem(e.getKey().shortValue());
+        if (on == null || on.getItemId() != id) { // refused (a full bag cannot take the piece it displaces): the next sale makes room
+            return;
+        }
+        BotEvents.emit(bot, BotEvents.Kind.EQUIP, id, 0, e.getKey(), 0);
+        if (e.getKey() == -11) {
+            cooldownUntil = 0; // a new bow or claw wants its ammo now
+        }
         if (n > 1) {
             acts.addFirst(() -> wear(bot, n - 1));
         }

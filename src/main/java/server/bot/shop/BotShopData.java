@@ -56,6 +56,26 @@ public final class BotShopData {
         }
         return null;
     }
+    private static final Map<Integer, List<Shop>> EQUIP_SHOPS = new ConcurrentHashMap<>();
+
+    /** The shops that sell equips (weapon, armour, hat shops) in his town and its buildings first, then the other towns' (a shop's stock never changes). */
+    static List<Shop> equipShops(Character bot) {
+        List<MapleMap> towns = new ArrayList<>(List.of(bot.getMap().getReturnMap()));
+        for (int id : AMMO_TOWNS) {
+            towns.add(bot.getMap().getChannelServer().getMapFactory().getMap(id));
+        }
+        List<Shop> out = new ArrayList<>();
+        for (MapleMap town : towns) {
+            for (Shop s : EQUIP_SHOPS.computeIfAbsent(town.getId(), id -> npcs(town).stream().map(n -> ShopFactory.getInstance().getShopForNPC(n.getId()))
+                    .filter(s -> s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 1 && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)).distinct().toList())) {
+                if (!out.contains(s)) {
+                    out.add(s);
+                }
+            }
+        }
+        return out;
+    }
+
     static Shop potionShop(MapleMap town) {
         for (NPC npc : npcs(town)) {
             Shop s = ShopFactory.getInstance().getShopForNPC(npc.getId());
@@ -187,6 +207,15 @@ public final class BotShopData {
     }
     public static final Map<Integer, Optional<Shop>> SHOPS = new ConcurrentHashMap<>();
 
+    /** The potion shop of his town, else the first of the Victoria / Ossyria towns' (Sleepywood, where the Ant Tunnel bots train, has none). */
+    private static Shop potionShopNear(Character bot, MapleMap town) {
+        Shop s = potionShop(town);
+        for (int i = 0; s == null && i < AMMO_TOWNS.length; i++) {
+            s = potionShop(bot.getMap().getChannelServer().getMapFactory().getMap(AMMO_TOWNS[i]));
+        }
+        return s;
+    }
+
     static Shop townShop(Character bot) {
         MapleMap t = null;
         try {
@@ -195,7 +224,7 @@ public final class BotShopData {
             // no channel (headless sim): no shop data
         }
         MapleMap town = t;
-        return town == null ? null : SHOPS.computeIfAbsent(town.getId(), id -> Optional.ofNullable(potionShop(town))).orElse(null);
+        return town == null ? null : SHOPS.computeIfAbsent(town.getId(), id -> Optional.ofNullable(potionShopNear(bot, town))).orElse(null);
     }
 
     /** Mesos one restored point costs him: the best shop potion of the kind (the ranking above); with no shop, the cheapest potion he carries; 0 with neither. */

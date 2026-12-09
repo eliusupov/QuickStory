@@ -1,8 +1,6 @@
 package server.bot.life;
 
 import client.Character;
-import client.inventory.Inventory;
-import client.inventory.InventoryType;
 import constants.game.ExpTable;
 import constants.id.MapId;
 import net.server.Server;
@@ -60,7 +58,6 @@ public final class BotWorld {
     // Behaviour constants, not game formulas:
     static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
     private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
-    private static final int SELL_COUNT = 10;
     private static final int LOGINS_PER_MINUTE = 500; // owner: residents come online in batches of 500
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
@@ -485,11 +482,7 @@ public final class BotWorld {
 
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
-        boolean sell = BotSupply.sellList(c).size() >= SELL_COUNT;
-        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
-            Inventory inv = c.getInventory(t);
-            sell |= inv.getNumFreeSlot() == 0;
-        }
+        boolean sell = BotSupply.sellDue(c);
         BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
