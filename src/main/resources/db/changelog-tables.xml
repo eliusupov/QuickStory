@@ -147,4 +147,56 @@
         <sql>UPDATE characters SET map = 101000003, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
     </changeSet>
 
+    <changeSet id="save-indexes-1" author="bots">
+        <comment>A character save deletes his rows by character id: without an index each delete scans and locks the table, so saves ran one at a time.</comment>
+        <createIndex tableName="keymap" indexName="idx_keymap_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="medalmaps" indexName="idx_medalmaps_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="savedlocations" indexName="idx_savedlocations_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="queststatus" indexName="idx_queststatus_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="questprogress" indexName="idx_questprogress_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="skillmacros" indexName="idx_skillmacros_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="area_info" indexName="idx_area_info_charid">
+            <column name="charid"/>
+        </createIndex>
+        <createIndex tableName="cooldowns" indexName="idx_cooldowns_charid">
+            <column name="charid"/>
+        </createIndex>
+        <createIndex tableName="buddies" indexName="idx_buddies_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="wishlists" indexName="idx_wishlists_charid">
+            <column name="charid"/>
+        </createIndex>
+        <createIndex tableName="bosslog_daily" indexName="idx_bosslog_daily_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="bosslog_weekly" indexName="idx_bosslog_weekly_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="inventorymerchant" indexName="idx_inventorymerchant_characterid">
+            <column name="characterid"/>
+        </createIndex>
+        <createIndex tableName="mts_cart" indexName="idx_mts_cart_cid">
+            <column name="cid"/>
+        </createIndex>
+        <createIndex tableName="playerdiseases" indexName="idx_playerdiseases_charid">
+            <column name="charid"/>
+        </createIndex>
+        <createIndex tableName="trocklocations" indexName="idx_trocklocations_characterid">
+            <column name="characterid"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>
