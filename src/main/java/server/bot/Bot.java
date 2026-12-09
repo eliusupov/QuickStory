@@ -72,7 +72,7 @@ public final class Bot {
     /** Default true: he farms the map himself. */
     public volatile boolean farm = true;
     public final BotFarm circuit = new BotFarm();
-    public final BotShop shopper = new BotShop();
+    public final BotShop shopper = new BotShop(this);
     final BotBrain brain = new BotBrain(this);
     public final BotKpq.Run kpq = new BotKpq.Run();
     public final BotTravel travel = new BotTravel();

@@ -91,7 +91,7 @@ class BotShopTest {
 
     @Test
     void ownersQuestionStartsTheRunOnlyWhenWorthIt() {
-        BotShop shop = new BotShop();
+        BotShop shop = new BotShop(null);
         Character bot = Mockito.mock(Character.class);
         Character owner = Mockito.mock(Character.class);
         assertTrue(shop.start(bot, owner, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
