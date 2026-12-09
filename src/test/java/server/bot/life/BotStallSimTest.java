@@ -180,7 +180,7 @@ class BotStallSimTest {
             buyer.gainMeso(100_000 - buyer.getMeso(), false);
             s.mob(1210100, 0, 0); // his gear is scored against the mobs he trains on
 
-            BotStall.browse(buyerBot, buyer, s.map);
+            BotBrowse.browse(buyerBot, buyer, s.map);
 
             assertEquals(95_000, buyer.getMeso());
             assertEquals(1, buyer.getInventory(InventoryType.EQUIP).countById(worn.getItemId()), "the upgrade is in his bag");

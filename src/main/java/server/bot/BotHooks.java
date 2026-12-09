@@ -84,6 +84,9 @@ public final class BotHooks {
         if (speaker.getClient() instanceof BotClient) {
             return;
         }
+        if (server.bot.shop.BotTradeChat.heard(speaker, text, chat, target)) {
+            return;
+        }
         List<Bot> all = BotRoster.bots();
         List<Bot> to = new ArrayList<>();
         for (Bot b : all) {
