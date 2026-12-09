@@ -73,12 +73,18 @@ public final class BotRanged implements BotAttack {
         public static Spacing of(int job) {
             Spacing d = DEFAULTS;
             return switch (job) {
-                case 300, 310, 311, 312 -> new Spacing(d.engageMaxFrac, 120, 0.25, 0.6, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.10, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
-                case 320, 321, 322 -> new Spacing(d.engageMaxFrac, 140, 0.2, 0.7, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.08, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
-                case 400, 410, 411, 412 -> new Spacing(d.engageMaxFrac, 100, 0.1, 0.2, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.35, 40, d.rangedReachCapPx, 600);
-                case 500, 520, 521, 522 -> new Spacing(d.engageMaxFrac, 110, 0.2, 0.5, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.30, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 600);
+                case 300, 310, 311, 312 -> new Spacing(d.engageMaxFrac, 120, 0.8, 0.6, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.10, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
+                case 320, 321, 322 -> new Spacing(d.engageMaxFrac, 140, 0.8, 0.7, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.08, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
+                case 400, 410, 411, 412 -> new Spacing(d.engageMaxFrac, 100, 0.8, 0.2, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.35, 40, d.rangedReachCapPx, 600);
+                case 500, 520, 521, 522 -> new Spacing(d.engageMaxFrac, 110, 0.8, 0.5, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.30, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 600);
+                case 100, 110, 111, 112, 120, 121, 122, 130, 131, 132 -> jump(d, 0.03);
+                case 510, 511, 512 -> jump(d, 0.2);
                 default -> d;
             };
+        }
+
+        private static Spacing jump(Spacing d, double rate) {
+            return new Spacing(d.engageMaxFrac, d.engageMinPx, d.backstepAfterAttack, d.ledgeSnipeRate, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, rate, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, d.restockAtAmmo);
         }
     }
 

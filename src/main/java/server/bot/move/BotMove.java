@@ -27,7 +27,7 @@ public final class BotMove {
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
-    public boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
+    public boolean airSwing; // swing in the air of the current jump as soon as a mob is in reach
     public MapleMap bodyMap;
     public Point bodyAt;
     public int keys; // held this tick
@@ -120,8 +120,8 @@ public final class BotMove {
                 flashGoal = null;
             }
         }
-        if (airSwing && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() > -200) {
-            BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), !b.body.phys.facingRight());
+        if (airSwing && !b.body.phys.climbing()) {
+            BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
                 b.engage.attack(sw);
                 airSwing = false;
