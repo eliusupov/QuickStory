@@ -134,7 +134,7 @@ final class BotWorld {
             long now = BotClock.now();
             List<Character> players = players();
             Map<Integer, Bot> bots = new HashMap<>();
-            for (Bot b : Bot.bots()) {
+            for (Bot b : BotRoster.bots()) {
                 Character c = b.bot;
                 if (c != null) {
                     bots.put(c.getId(), b);
@@ -304,8 +304,8 @@ final class BotWorld {
     }
 
     private static void login(Res r, long now) {
-        String err = Bot.spawn(r.charId, r.accId, BotCreate.WORLD, lessCrowded());
-        Character c = err == null ? Bot.character(r.charId) : null;
+        String err = BotRoster.spawn(r.charId, r.accId, BotCreate.WORLD, lessCrowded());
+        Character c = err == null ? BotRoster.character(r.charId) : null;
         if (c == null) {
             log.warn("[bot {}] not logged in: {}", r.name, err);
             return;
@@ -522,7 +522,7 @@ final class BotWorld {
     private static void end(Bot b, Res r, Character c) {
         b.shopper.gearVisit(false);
         if (c.getChair() >= 0) {
-            CHAIR.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+            CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
         }
         if (r.stall != null) {
             BotStall.close(c);

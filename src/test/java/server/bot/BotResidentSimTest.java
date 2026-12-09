@@ -150,7 +150,7 @@ class BotResidentSimTest {
             sampler.start();
             t0 = System.nanoTime();
             for (int t = 0; t < ticks; t++) {
-                Bot.tickAll();
+                BotRoster.tickAll();
                 BotClock.advance(BotSim.STEP_MS);
             }
             long pooled = System.nanoTime() - t0;

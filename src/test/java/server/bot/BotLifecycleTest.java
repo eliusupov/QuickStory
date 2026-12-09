@@ -27,7 +27,7 @@ class BotLifecycleTest {
     @AfterEach
     void reset() {
         if (up[0] != null) {
-            Bot.unregister(up[0]);
+            BotRoster.unregister(up[0]);
         }
     }
 
@@ -35,7 +35,7 @@ class BotLifecycleTest {
         Bot b = new Bot();
         b.bot = bot;
         b.leader = leader;
-        Bot.register(b);
+        BotRoster.register(b);
         up[0] = b;
         return b;
     }
@@ -84,7 +84,7 @@ class BotLifecycleTest {
     @Test
     void onWhileRunningIsRefusedNotDoubled() {
         Character basher = mock(Character.class);
-        when(basher.getId()).thenReturn(Bot.BOT_CHAR_ID);
+        when(basher.getId()).thenReturn(BotRoster.BOT_CHAR_ID);
         running(basher, mock(Character.class));
         Character gm = mock(Character.class);
         Client c = mock(Client.class);

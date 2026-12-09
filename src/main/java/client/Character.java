@@ -100,7 +100,7 @@ import scripting.AbstractPlayerInteraction;
 import scripting.event.EventInstanceManager;
 import scripting.item.ItemScriptManager;
 import server.CashShop;
-import server.bot.Bot;
+import server.bot.BotHooks;
 import server.ExpLogger;
 import server.ExpLogger.ExpLogRecord;
 import server.ItemInformationProvider;
@@ -1814,7 +1814,7 @@ public class Character extends AbstractCharacterObject {
         }
 
         notifyMapTransferToPartner(map.getId());
-        Bot.onMapChange(this);
+        BotHooks.onMapChange(this);
 
         //alas, new map has been specified when a warping was being processed...
         if (newWarpMap != -1) {

@@ -10,26 +10,19 @@ import client.inventory.manipulator.InventoryManipulator;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.packet.ByteBufOutPacket;
-import net.packet.InPacket;
 import net.packet.OutPacket;
 import net.server.Server;
-import net.server.channel.Channel;
 import net.server.channel.handlers.ChangeMapHandler;
-import net.server.channel.handlers.CloseRangeDamageHandler;
 import net.server.channel.handlers.HealOvertimeHandler;
 import net.server.channel.handlers.SpecialMoveHandler;
 import net.server.channel.handlers.TakeDamageHandler;
 import net.server.channel.handlers.UseItemHandler;
-import net.server.coordinator.world.InviteCoordinator;
-import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import client.command.commands.gm2.ReachCommand;
-import net.server.world.World;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
 import server.StatEffect;
-import server.TimerManager;
 import server.life.Monster;
 import server.maps.FieldLimit;
 import server.maps.MapItem;
@@ -37,7 +30,6 @@ import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MiniDungeonInfo;
 import server.maps.MapleMap;
-import tools.DatabaseConnection;
 import tools.PacketCreator;
 
 import org.slf4j.Logger;
@@ -45,9 +37,6 @@ import org.slf4j.LoggerFactory;
 
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -57,27 +46,13 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.ScheduledFuture;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
+/** One bot: the state its helpers share, the tick order (step) and the decision cascade (think). */
 public final class Bot {
     static final Logger log = LoggerFactory.getLogger(Bot.class);
-    public static final int BOT_CHAR_ID = 53;
-    private static final int BOT_ACCOUNT_ID = 18;
-    private static final int SCREEN_W = 800; // behaviour: about one v84 800x600 screen picks the bot a map chat is meant for
-    private static final int SCREEN_H = 600;
 
-    private static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>(); // by character id
-    private static ScheduledFuture<?> task;
-
-    /** True while a bot is online on `accId`: a real login would put the character in the game twice. */
-    public static boolean blocksLogin(int accId) {
-        return BOTS.values().stream().anyMatch(b -> b.accountId == accId);
-    }
-
-    private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
@@ -120,23 +95,18 @@ public final class Bot {
         return r != null ? r : ThreadLocalRandom.current();
     }
 
-    /** One leader action; data is the raw movement packet body, null for a map change. */
-    record Move(long at, int mapId, Point pos, int stance, byte[] data) {
-    }
-
-    private record Swipe(long due, Monster mob, int attack) {
-    }
-
     int accountId;
     final Queue<Move> queue = new ConcurrentLinkedQueue<>();
     volatile Character bot;
-    private volatile boolean quit;
+    volatile boolean quit;
     final BotStats stats = new BotStats();
     private long navFail;
     private boolean noWay; // the last go() found no route
     private int hitByOid;
     private long hitAt;
-    private int lastLevel, lastJob, lastHitBy, via; // via: how he reached the map he is on (BotEvents.Via)
+    private int lastLevel, lastJob;
+    private int lastHitBy;
+    int via; // how he reached the map he is on (BotEvents.Via)
     private long levelAt;
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
     volatile Character leader;
@@ -150,7 +120,7 @@ public final class Bot {
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
     final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
     private final Map<Integer, Integer> avoidBy = new ConcurrentHashMap<>(); // map id -> player who told him to leave it
-    private final java.util.Set<Integer> told = ConcurrentHashMap.newKeySet(); // real players who instructed him since he reached this map
+    final java.util.Set<Integer> told = ConcurrentHashMap.newKeySet(); // real players who instructed him since he reached this map
     private int arrivedMap;
     private long arrivedAt;
     private boolean shyHere; // he arrived among real players who had not asked for him
@@ -159,12 +129,12 @@ public final class Bot {
     int partyPlat = -1; // the platform he fights on while in a party
     private long rotateAt;
     final BotSolo solo = new BotSolo(this);
-    private volatile long ownerHitAt;
+    volatile long ownerHitAt;
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
     private int lootId;
-    private final Map<String, Long> rejectAt = new java.util.HashMap<>();
-    private final java.util.concurrent.atomic.AtomicBoolean ticking = new java.util.concurrent.atomic.AtomicBoolean();
+    final Map<String, Long> rejectAt = new java.util.HashMap<>();
+    final java.util.concurrent.atomic.AtomicBoolean ticking = new java.util.concurrent.atomic.AtomicBoolean();
     private boolean lootMode;
     private long lootModeAt;
     BotStyle style = BotStyle.DEFAULT; // read once per tick
@@ -176,7 +146,8 @@ public final class Bot {
     long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
     private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
     private long meetUntil;
-    private long noMobAt, windowAt;
+    private long noMobAt;
+    private long windowAt;
     private long windowKills, winDealt, winTaken, restSince;
     private int windowPots, drunk;
     private boolean retreat;
@@ -191,7 +162,9 @@ public final class Bot {
     private long progressAt;
     private long stuckFrom;
     private int stuckDrops;
-    private long stuckSince, idleSince, idleLast, outAt;
+    private long stuckSince;
+    private long idleSince, idleLast;
+    long outAt;
     private int progressId;
     private int bestDist;
     private int lastPlatform;
@@ -199,14 +172,14 @@ public final class Bot {
     private final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
     private long invincibleUntil;
     private int hazardX, hazardY;
-    private int keyMap;
+    int keyMap;
     private long deadAt;
     private long regenAt;
     private long hpRegenMs;
     private long mpRegenMs;
-    private final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
+    final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
     private long drinkAt;
-    private int castMp; // MP cost of the last attack he chose
+    int castMp; // MP cost of the last attack he chose
     private String lastError;
     private int farmPlatform = -1;
     private MapleMap spotOn; // the map where he camps `spot`; null spot while he roams
@@ -221,121 +194,27 @@ public final class Bot {
     private long replayAt;
     private final Map<String, String> notes = new ConcurrentHashMap<>();
     private final Map<Integer, Long> buffRetryAt = new ConcurrentHashMap<>();
+    private static final long HANG_GRAB_MS = 20_000, NO_ROPE_MS = 120_000;
+    private BotNav.Edge hangEdge;
+    private int hangY;
+    private long hangSince;
+    private long noRopeUntil;
+
+    /** One leader action; data is the raw movement packet body, null for a map change. */
+    record Move(long at, int mapId, Point pos, int stance, byte[] data) {
+    }
+
+    record Swipe(long due, Monster mob, int attack) {
+    }
 
     Bot() {
-    }
-
-    /** Returns an error message, or null when the bot is up. */
-    public static String spawn(Character summoner) {
-        return spawn(summoner, BOT_CHAR_ID, BOT_ACCOUNT_ID);
-    }
-
-    /** The summoner is his first leader; he appears beside them. */
-    public static String spawn(Character summoner, int charId, int accountId) {
-        return spawn(summoner, charId, accountId, -1, -1);
-    }
-
-    /** No summoner (a resident): he logs in where he was saved and plays on his own. */
-    public static String spawn(int charId, int accountId, int world, int channel) {
-        return spawn(null, charId, accountId, world, channel);
-    }
-
-    private static String spawn(Character summoner, int charId, int accountId, int world, int channel) {
-        synchronized (Bot.class) {
-            if (BOTS.containsKey(charId)) {
-                return "The bot is already running.";
-            }
-            Bot b = new Bot();
-            b.accountId = accountId;
-            try (Connection con = DatabaseConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement("SELECT loggedin FROM accounts WHERE id = ?")) {
-                ps.setInt(1, accountId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next() || rs.getInt("loggedin") != 0) {
-                        return "The bot's account is logged in (or missing).";
-                    }
-                }
-
-                BotClient bc = summoner == null ? new BotClient(world, channel)
-                        : new BotClient(summoner.getClient().getWorld(), summoner.getClient().getChannel());
-                bc.setAccID(accountId);
-                Server.getInstance().loadAccountCharacters(bc);
-                Character chr = Character.loadCharFromDB(charId, bc, true);
-                b.bot = chr;
-                boolean own = summoner == null;
-                b.leader = summoner;
-                BOTS.put(charId, b);
-                bc.setPlayer(chr);
-                Channel cserv = bc.getChannelServer();
-                World wserv = bc.getWorldServer();
-                cserv.addPlayer(chr);
-                wserv.addPlayer(chr);
-                chr.setEnteredChannelWorld();
-                chr.changeMap(own ? chr.getMap() : summoner.getMap(), own ? chr.getPosition() : summoner.getPosition());
-                b.keyMap = chr.getMapId();
-                chr.setMapTransitionComplete();
-                BotSeed.clean(chr);
-                BotChair.give(chr);
-                chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
-                chr.diseaseExpireTask();
-                chr.skillCooldownTask();
-                wserv.loggedOn(chr.getName(), chr.getId(), bc.getChannel(), chr.getBuddylist().getBuddyIds()); // PlayerLoggedinHandler: buddies, party, rates
-                if (chr.getParty() != null) {
-                    net.server.world.PartyCharacter pc = chr.getMPC();
-                    pc.setChannel(bc.getChannel());
-                    pc.setMapId(chr.getMapId());
-                    pc.setOnline(true);
-                    wserv.updateParty(chr.getParty().getId(), net.server.world.PartyOperation.LOG_ONOFF, pc);
-                }
-                chr.resetPlayerRates();
-                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_LEVEL) {
-                    chr.setPlayerRates();
-                }
-                if (config.YamlConfig.config.server.USE_ADD_RATES_BY_ELI) {
-                    chr.setPlayerExpRateByLevel();
-                } else {
-                    chr.setWorldRates();
-                    chr.updateCouponRates();
-                }
-                BotBuild.spend(chr);
-                BotEvents.emit(chr, BotEvents.Kind.LOGIN, chr.getLevel(), chr.getJob().getId(), chr.getMeso(), chr.getCashShop().getCash(1));
-                if (task == null) {
-                    task = TimerManager.getInstance().register(() -> tickAll(false), TICK_MS);
-                }
-                return null;
-            } catch (Exception e) {
-                b.stop();
-                return "Bot spawn failed: " + e;
-            }
-        }
-    }
-
-    static Character character(int charId) {
-        Bot b = BOTS.get(charId);
-        return b == null ? null : b.bot;
-    }
-
-    /** Takes the bot with this character id offline; harmless when he is not running. */
-    public static void despawn(int charId) {
-        Bot b = BOTS.get(charId);
-        if (b != null) {
-            if (b.ticking.compareAndSet(false, true)) {
-                b.stop();
-            } else {
-                b.quit = true; // mid-tick on a pool thread: tickAll stops him when the tick ends
-            }
-        }
     }
 
     /** Safe to call any time, any number of times: state is reset first, so a failing disconnect cannot leave a half-dead bot behind. */
     void stop() {
         synchronized (Bot.class) {
             Character b = bot;
-            BOTS.values().remove(this);
-            if (BOTS.isEmpty() && task != null) {
-                task.cancel(false);
-                task = null;
-            }
+            BotRoster.remove(this);
             if (b != null) {
                 BotEvents.emit(b, BotEvents.Kind.LOGOUT, 0, 0, 0, 0);
                 BotMobs.releaseAll(b);
@@ -428,132 +307,8 @@ public final class Bot {
         return leader;
     }
 
-    /** Puts a bot built by hand (tests) in the registry, with no tick task. */
-    static void register(Bot b) {
-        BOTS.put(b.bot.getId(), b);
-    }
-
-    static void unregister(Bot b) {
-        BOTS.values().remove(b);
-    }
-
-    static List<Bot> bots() {
-        return new ArrayList<>(BOTS.values());
-    }
-
-    /** Some bot follows `chr`: the movement hook only reads the packet then. */
-    public static boolean isLeader(Character chr) {
-        return BOTS.values().stream().anyMatch(b -> b.leader() == chr);
-    }
-
-    /** data is the movement bytes exactly as rebroadcast; the player's position/stance are already updated. */
-    public static void onPlayerMove(Character chr, byte[] data) {
-        if (Math.abs(chr.getStance()) >> 1 == 4) { // alert (combat) stance 8/9: do not copy it
-            return;
-        }
-        for (Bot b : bots()) {
-            if (b.leader() == chr) {
-                b.queue.add(new Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
-            }
-        }
-    }
-
-    public static void onMapChange(Character chr) {
-        for (Bot b : bots()) {
-            if (b.leader() == chr) {
-                b.followMapChange(chr);
-            }
-        }
-    }
-
     void followMapChange(Character chr) {
         queue.add(new Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), null));
-    }
-
-    public static void onOwnerHit(Character chr) {
-        boolean party = chr.getParty() != null; // only then can he lead a bot that did not take him as leader
-        for (Bot b : BOTS.values()) {
-            if ((party || b.leader == chr) && b.leader() == chr) {
-                b.ownerHitAt = BotClock.now();
-            }
-        }
-    }
-
-    /** The mob's controlling client reported attackN (0-based): the hit is checked when its hit frame lands. */
-    public static void onMobAttack(Monster m, int attack) {
-        for (Bot b : bots()) {
-            if (b.bot != null && m.getMap() == b.bot.getMap()) {
-                b.swipes.add(new Swipe(BotClock.now() + BotHit.delay(m, attack), m, attack));
-            }
-        }
-    }
-
-    /** Auto-accepts a party invite, from anyone. */
-    public static void acceptPartyInvite(Character invited, int partyId) {
-        InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, true);
-        Party.joinParty(invited, partyId, false);
-        Party party = invited.getParty();
-        PartyCharacter lead = party == null ? null : party.getLeader();
-        BotEvents.emit(invited, BotEvents.Kind.PARTY, 1, lead == null ? 0 : lead.getId(), 0, 0);
-        if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
-            BotWorld.invitedBy(invited.getId(), lead.getId());
-        }
-    }
-
-    /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
-    public static void onChat(Character speaker, String text, BotBrain.Chat chat, Character target) {
-        if (speaker.getClient() instanceof BotClient) {
-            return;
-        }
-        List<Bot> all = bots();
-        List<Bot> to = new ArrayList<>();
-        for (Bot b : all) {
-            Character c = b.bot;
-            if (c != null && c != speaker && (target != null ? c == target
-                    : java.util.regex.Pattern.compile("(?i)\\b" + java.util.regex.Pattern.quote(c.getName()) + "\\b").matcher(text).find())) {
-                to.add(b);
-            }
-        }
-        if (to.isEmpty() && target == null) {
-            for (Bot b : all) {
-                Character c = b.bot;
-                if (c == null || c == speaker) {
-                    continue;
-                }
-                boolean heard = switch (chat) {
-                    case PARTY -> c.getParty() != null && speaker.getParty() != null && c.getParty().getId() == speaker.getParty().getId();
-                    case BUDDY, GUILD -> b.leader() == speaker;
-                    case MAP -> c.getMap() == speaker.getMap() && b.leader() == speaker;
-                    case WHISPER -> false;
-                };
-                if (heard) {
-                    to.add(b);
-                }
-            }
-            if (to.isEmpty() && chat == BotBrain.Chat.MAP) { // nobody follows him here: the nearest bot on this screen
-                Bot best = null;
-                for (Bot b : all) {
-                    Character c = b.bot;
-                    if (c != null && c != speaker && c.getMap() == speaker.getMap()
-                            && Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H
-                            && (best == null || c.getPosition().distanceSq(speaker.getPosition()) < best.bot.getPosition().distanceSq(speaker.getPosition()))) {
-                        best = b;
-                    }
-                }
-                if (best != null) {
-                    to.add(best);
-                }
-            }
-        }
-        for (Bot b : to) {
-            Character c = b.bot;
-            if (c != null) {
-                BotWorld.answered(c.getId(), speaker.getId());
-            }
-            b.told.add(speaker.getId());
-            BotAlly.ask(b, speaker, text);
-            b.brain.onChat(speaker, text, chat);
-        }
     }
 
     static Move pollDue(Queue<Move> q, long now) {
@@ -569,98 +324,7 @@ public final class Bot {
         return cur * 100L < (long) max * pct;
     }
 
-    private static long overAt; // last over-budget log, rate-limited
-
-    private static final Map<Integer, java.util.concurrent.Future<?>> RUNNING = new java.util.HashMap<>(); // map id -> its bots' last tick job
-    private static final int POOL_THREADS = Math.max(2, Runtime.getRuntime().availableProcessors() - 2);
-    private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(POOL_THREADS, r -> {
-        Thread t = new Thread(r, "bot-tick");
-        t.setDaemon(true);
-        return t;
-    });
-
-    private static final ThreadLocal<List<Bot>> GROUP = new ThreadLocal<>(); // on a bot-tick thread: the bots of the map being ticked
-
-    /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. */
-    static void tickAll() {
-        tickAll(true);
-    }
-
-    /** `wait`: return only when every map's job is done (sims); live ticks never wait on a slow map. */
-    static void tickAll(boolean wait) {
-        List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
-        synchronized (Bot.class) {
-            long start = System.nanoTime();
-            long[] worst = {0};
-            Bot[] slow = {null};
-            List<Bot> all = bots();
-            Map<Integer, List<Bot>> byMap = new java.util.HashMap<>();
-            for (Bot b : all) {
-                Character c = b.bot;
-                if (c != null) {
-                    byMap.computeIfAbsent(c.getMapId(), k -> new ArrayList<>()).add(b);
-                }
-            }
-            for (Map.Entry<Integer, List<Bot>> e : byMap.entrySet()) {
-                java.util.concurrent.Future<?> running = RUNNING.get(e.getKey());
-                if (running != null && !running.isDone()) {
-                    continue; // a slow map (first-visit route build) skips a beat; the other maps go on
-                }
-                List<Bot> group = e.getValue();
-                java.util.concurrent.Future<?> job = POOL.submit(() -> {
-                    GROUP.set(group);
-                    for (Bot b : group) {
-                        if (!b.ticking.compareAndSet(false, true)) {
-                            continue; // still ticking on his old map's job
-                        }
-                        long t = System.nanoTime();
-                        try {
-                            b.tick();
-                        } finally {
-                            b.ticking.set(false);
-                        }
-                        t = System.nanoTime() - t;
-                        if (t > worst[0]) {
-                            synchronized (worst) {
-                                if (t > worst[0]) {
-                                    worst[0] = t;
-                                    slow[0] = b;
-                                }
-                            }
-                        }
-                    }
-                    return null;
-                });
-                RUNNING.put(e.getKey(), job);
-                jobs.add(job);
-            }
-            RUNNING.keySet().retainAll(byMap.keySet());
-            if (wait) {
-                for (java.util.concurrent.Future<?> j : jobs) {
-                    try {
-                        j.get();
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                    } catch (java.util.concurrent.ExecutionException ex) {
-                        log.error("[bot] tick job failed", ex);
-                    }
-                }
-            }
-            for (Bot b : all) {
-                if (b.quit && b.ticking.compareAndSet(false, true)) {
-                    b.stop();
-                }
-            }
-            long ms = (System.nanoTime() - start) / 1_000_000;
-            if (ms > TICK_MS && System.currentTimeMillis() - overAt > 60_000) {
-                overAt = System.currentTimeMillis();
-                Character c = slow[0] == null ? null : slow[0].bot;
-                log.warn("[bot] tick over budget: {} ms for {} bots on {} threads, worst {} {} ms", ms, all.size(), POOL_THREADS, c == null ? "?" : c.getName(), worst[0] / 1_000_000);
-            }
-        }
-    }
-
-    private void tick() {
+    void tick() {
         Character c = bot;
         org.slf4j.MDC.put("bot", c == null ? "" : c.getName());
         long t0 = System.nanoTime();
@@ -807,7 +471,7 @@ public final class Bot {
         o.writeByte(0);
         o.writeByte(0);
         via = BotEvents.Via.DEATH.ordinal();
-        CHANGE_MAP.handlePacket(in(o), bot.getClient());
+        CHANGE_MAP.handlePacket(BotPackets.in(o), bot.getClient());
         bot.setMapTransitionComplete();
         deadAt = 0;
         invincibleUntil = 0;
@@ -846,7 +510,7 @@ public final class Bot {
         }
         for (int[] amounts : new int[][]{{hp, 0}, {0, mp}}) { // the client sends its HP and MP timers as separate packets
             if (amounts[0] > 0 || amounts[1] > 0) {
-                HEAL.handlePacket(in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), amounts[0], amounts[1])), bot.getClient());
+                HEAL.handlePacket(BotPackets.in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), amounts[0], amounts[1])), bot.getClient());
             }
         }
     }
@@ -869,7 +533,7 @@ public final class Bot {
         if (h == null) {
             return;
         }
-        HURT.handlePacket(in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), bot.getClient());
+        HURT.handlePacket(BotPackets.in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), bot.getClient());
         invincibleUntil = now + BotHazard.INVINCIBLE_MS;
         body.knocked(h.vx(), h.vy());
     }
@@ -912,15 +576,9 @@ public final class Bot {
 
     private void broadcastMove(byte[] move) {
         if (move != null) {
-            bot.getMap().broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), in(move), move.length), false);
+            bot.getMap().broadcastMessage(bot, PacketCreator.movePlayer(bot.getId(), BotPackets.in(move), move.length), false);
         }
     }
-
-    private static final long HANG_GRAB_MS = 20_000, NO_ROPE_MS = 120_000;
-    private BotNav.Edge hangEdge;
-    private int hangY;
-    private long hangSince;
-    private long noRopeUntil;
 
     /** Hanging on a rope to rest, until HP is back or he can buy potions; then down again. True while it owns the tick. */
     private boolean hang(MapleMap map, long now) {
@@ -1071,7 +729,7 @@ public final class Bot {
                 return;
             }
         }
-        buff(now);
+        buffTick(now);
         if (BotAlly.tick(this, now) || BotSummon.tick(this, now)) {
             return;
         }
@@ -1245,16 +903,16 @@ public final class Bot {
         Rectangle fb = null;
         int near = 0, mobs = 0;
         for (Monster c : map.getAllMonsters()) {
-            Rectangle b = c.isAlive() && c.getPADamage() > 0 && !c.getStats().isFriendly() ? BotHit.body(c) : null;
+            Rectangle hb = c.isAlive() && c.getPADamage() > 0 && !c.getStats().isFriendly() ? BotHit.body(c) : null;
             int ahead = (c.getPosition().x - pos.x) * dir;
-            int n = b == null ? 0 : dir > 0 ? b.x - pos.x : pos.x - (b.x + b.width);
-            if (b == null || ahead <= 0 || ahead > reach || n > 2 * BotTravel.AHEAD_PX || nav.platformAt(c.getPosition()) != plat) {
+            int n = hb == null ? 0 : dir > 0 ? hb.x - pos.x : pos.x - (hb.x + hb.width);
+            if (hb == null || ahead <= 0 || ahead > reach || n > 2 * BotTravel.AHEAD_PX || nav.platformAt(c.getPosition()) != plat) {
                 continue;
             }
             mobs++;
             if (first == null || n < near) {
                 first = c;
-                fb = b;
+                fb = hb;
                 near = n;
             }
         }
@@ -1404,8 +1062,8 @@ public final class Bot {
 
     /** Another bot on this map fights it or drives its aggro. */
     private boolean claimed(Monster m) {
-        List<Bot> group = GROUP.get();
-        for (Bot o : group != null ? group : BOTS.values()) {
+        List<Bot> group = BotRoster.GROUP.get();
+        for (Bot o : group != null ? group : BotRoster.BOTS.values()) {
             if (o != this && o.bot != null && o.bot.getMap() == bot.getMap() && o.fighting && o.targetId == m.getObjectId()) {
                 return true;
             }
@@ -1586,7 +1244,7 @@ public final class Bot {
     }
 
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
-    private void buff(long now) {
+    private void buffTick(long now) {
         if (!can(BotGate.Action.SKILL)) {
             return;
         }
@@ -1599,7 +1257,7 @@ public final class Bot {
         o.writeInt(0);
         o.writeInt(sk.getId());
         o.writeByte(lv);
-        CAST.handlePacket(in(o), bot.getClient());
+        CAST.handlePacket(BotPackets.in(o), bot.getClient());
         boolean up = bot.hasBuffFromSourceid(sk.getId());
         stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
         log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
@@ -1705,7 +1363,7 @@ public final class Bot {
         boolean knockedLeft = hit.direction() == 1;
         OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
-        HURT.handlePacket(in(p), bot.getClient());
+        HURT.handlePacket(BotPackets.in(p), bot.getClient());
         lastHitBy = by.getId();
         hitByOid = by.getObjectId();
         hitAt = BotClock.now();
@@ -1830,7 +1488,7 @@ public final class Bot {
         o.writeInt(0);
         o.writeShort(slot);
         o.writeInt(itemId);
-        USE_ITEM.handlePacket(in(o), bot.getClient());
+        USE_ITEM.handlePacket(BotPackets.in(o), bot.getClient());
     }
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
@@ -1904,8 +1562,8 @@ public final class Bot {
 
     /** The bots on this map instance. */
     private List<Bot> mates(MapleMap map) {
-        List<Bot> group = GROUP.get();
-        return (group != null ? group : bots()).stream().filter(o -> o.bot != null && o.bot.getMap() == map).toList();
+        List<Bot> group = BotRoster.GROUP.get();
+        return (group != null ? group : BotRoster.bots()).stream().filter(o -> o.bot != null && o.bot.getMap() == map).toList();
     }
 
     /** Crowd on the map: he camps one stretch of his own instead of roaming. */
@@ -1951,8 +1609,8 @@ public final class Bot {
             Character c = pc.getPlayer();
             if (c != null && c != bot && c.getMap() == map) {
                 others++;
-                Bot b = BOTS.get(c.getId());
-                held.add(b != null && b.partyPlat >= 0 ? b.partyPlat : nav.platformAt(c.getPosition()));
+                Bot other = BotRoster.BOTS.get(c.getId());
+                held.add(other != null && other.partyPlat >= 0 ? other.partyPlat : nav.platformAt(c.getPosition()));
             }
         }
         List<Integer> free = new ArrayList<>(byPlatform.keySet());
@@ -2010,7 +1668,7 @@ public final class Bot {
     /** Another player's drop that is free for all and whose owner is not within a screen of it: left behind, a real player takes it. */
     private static boolean abandoned(MapleMap map, MapItem it) {
         Character owner = map.getCharacterById(it.getOwnerId());
-        return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > SCREEN_W);
+        return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
     }
 
     /** Equips, scrolls and throwing stars. */
@@ -2032,7 +1690,7 @@ public final class Bot {
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
                 boolean prize = prized(it);
                 int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
-                if ((same || (prize ? dx <= SCREEN_W / 2 && dy <= SCREEN_H / 2 && BotNav.of(map).bfs(here).containsKey(BotNav.of(map).platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+                if ((same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && BotNav.of(map).bfs(here).containsKey(BotNav.of(map).platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
                     best = it;
                     bestCost = cost;
                 }
@@ -2133,13 +1791,5 @@ public final class Bot {
         if (body != null && body.phys.onGround() && toward.x != pos.x && body.phys.facingRight() == toward.x < pos.x) {
             keys |= toward.x < pos.x ? BotPhysics.LEFT : BotPhysics.RIGHT;
         }
-    }
-
-    private static InPacket in(byte[] b) {
-        return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
-    }
-
-    static InPacket in(OutPacket o) {
-        return in(o.getBytes());
     }
 }

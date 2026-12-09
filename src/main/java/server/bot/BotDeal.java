@@ -223,7 +223,7 @@ public final class BotDeal {
     }
 
     private static void feed(Character bot, OutPacket o) {
-        PI.handlePacket(Bot.in(o), bot.getClient());
+        PI.handlePacket(BotPackets.in(o), bot.getClient());
     }
 
     private static void put(Deal d, Item it, int qty) {

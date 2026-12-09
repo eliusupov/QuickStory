@@ -167,7 +167,7 @@ final class BotSim implements AutoCloseable {
         self.bot = bot;
         self.leader = owner;
         self.planSeed = 0; // the sims' fixed first roll
-        Bot.register(self);
+        BotRoster.register(self);
     }
 
     private MapleMap mapOfUnchecked(int id) {
@@ -209,7 +209,7 @@ final class BotSim implements AutoCloseable {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
-        Bot.onMapChange(ch);
+        BotHooks.onMapChange(ch);
     }
 
     void ownerWarp(int mapId, Point at) throws Exception {
@@ -228,7 +228,7 @@ final class BotSim implements AutoCloseable {
         d[5] = (byte) (to.y >> 8);
         d[12] = (byte) stance;
         d[13] = 100;
-        Bot.onPlayerMove(owner, d);
+        BotHooks.onPlayerMove(owner, d);
     }
 
     private Character fighter(CapClient c, int id, String name, int... skillsAndLevels) throws Exception {
@@ -376,7 +376,7 @@ final class BotSim implements AutoCloseable {
         b.bot = ch;
         b.leader = owner;
         b.planSeed = 0;
-        Bot.register(b);
+        BotRoster.register(b);
         extra.add(b);
         return b;
     }
@@ -471,8 +471,8 @@ final class BotSim implements AutoCloseable {
     @Override
     public void close() throws Exception {
         try {
-            Bot.unregister(self);
-            extra.forEach(Bot::unregister);
+            BotRoster.unregister(self);
+            extra.forEach(BotRoster::unregister);
             Bot.rng = null;
         } finally {
             BotClock.useSystem();

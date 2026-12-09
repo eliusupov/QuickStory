@@ -152,18 +152,18 @@ final class BotStall {
             }
         }
         Random rng = Bot.rng();
-        SHOP.handlePacket(Bot.in(BotActs.shopCreate(DESC[rng.nextInt(DESC.length)], permit.getItemId())), c.getClient());
+        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(DESC[rng.nextInt(DESC.length)], permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
             return false;
         }
         for (BotTrade.Priced p : BotTrade.shopList(spare(c, values), BotTrade.trader(c.getId()), values, c.getJob().getId(), rng)) {
             Item it = p.item();
-            SHOP.handlePacket(Bot.in(BotActs.shopAddItem(it.getInventoryType(), it.getPosition(), (short) 1, it.getQuantity(),
+            SHOP.handlePacket(BotPackets.in(BotActs.shopAddItem(it.getInventoryType(), it.getPosition(), (short) 1, it.getQuantity(),
                     (int) Math.min(p.price(), Integer.MAX_VALUE))), c.getClient());
         }
         if (!shop.getItems().isEmpty()) {
-            SHOP.handlePacket(Bot.in(BotActs.shopOpen()), c.getClient());
+            SHOP.handlePacket(BotPackets.in(BotActs.shopOpen()), c.getClient());
         }
         if (!shop.isOpen()) {
             close(c);
@@ -175,7 +175,7 @@ final class BotStall {
 
     static void close(Character c) {
         if (c.getPlayerShop() != null) {
-            SHOP.handlePacket(Bot.in(BotActs.miniRoomExit()), c.getClient());
+            SHOP.handlePacket(BotPackets.in(BotActs.miniRoomExit()), c.getClient());
         }
     }
 }

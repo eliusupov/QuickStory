@@ -28,13 +28,13 @@ final class BotChair {
 
     static void sit(Character c) {
         if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null) {
-            USE.handlePacket(Bot.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
+            USE.handlePacket(BotPackets.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
         }
     }
 
     static void stand(Character c) {
         if (c.getChair() >= 0) {
-            CANCEL.handlePacket(Bot.in(BotActs.cancelChair(-1)), c.getClient());
+            CANCEL.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
         }
     }
 

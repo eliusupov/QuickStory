@@ -147,7 +147,7 @@ final class BotErrand {
         for (Item it : c.getInventory(InventoryType.CASH).list()) {
             Pet p = it.getPet();
             if (p != null && !BotPet.hungry(p)) {
-                SPAWN_PET.handlePacket(Bot.in(BotActs.spawnPet(0, it.getPosition(), false)), c.getClient());
+                SPAWN_PET.handlePacket(BotPackets.in(BotActs.spawnPet(0, it.getPosition(), false)), c.getClient());
                 if (c.getPetIndex(p) >= 0) {
                     BotEvents.emit(c, BotEvents.Kind.ERRAND, Kind.PET.ordinal(), it.getItemId(), 0, 0);
                     return true;

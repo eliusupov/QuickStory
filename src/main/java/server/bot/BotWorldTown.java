@@ -30,7 +30,7 @@ final class BotWorldTown {
 
     static int pickTown(Character c) {
         Map<Integer, Integer> here = new HashMap<>();
-        for (Bot o : Bot.bots()) {
+        for (Bot o : BotRoster.bots()) {
             Character oc = o.bot;
             if (oc != null) {
                 here.merge(oc.getMapId(), 1, Integer::sum);
@@ -64,8 +64,8 @@ final class BotWorldTown {
             r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
             switch (a.kind()) {
                 case HOP -> b.jump();
-                case EMOTE -> EMOTE.handlePacket(Bot.in(BotActs.emote(a.arg())), c.getClient());
-                case SIT -> CHAIR.handlePacket(Bot.in(BotActs.cancelChair(a.arg())), c.getClient());
+                case EMOTE -> EMOTE.handlePacket(BotPackets.in(BotActs.emote(a.arg())), c.getClient());
+                case SIT -> CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(a.arg())), c.getClient());
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
                 case ERRAND -> {
@@ -139,7 +139,7 @@ final class BotWorldTown {
             }
             int face = r.talk.emote(now, Bot.rng());
             if (face > 0) {
-                EMOTE.handlePacket(Bot.in(BotActs.emote(face)), c.getClient());
+                EMOTE.handlePacket(BotPackets.in(BotActs.emote(face)), c.getClient());
             }
         }
         return true;

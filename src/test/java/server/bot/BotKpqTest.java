@@ -154,7 +154,7 @@ class BotKpqTest {
             OutPacket o = new ByteBufOutPacket();
             o.writeByte(4);
             o.writeString(s.bot.getName());
-            new PartyOperationHandler().handlePacket(Bot.in(o), lc);
+            new PartyOperationHandler().handlePacket(BotPackets.in(o), lc);
 
             assertNotNull(s.bot.getParty(), "the bot joined");
             assertEquals(lead.getId(), s.bot.getParty().getLeaderId());

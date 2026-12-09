@@ -243,7 +243,7 @@ final class BotSolo {
     /** The bots on each training map of this channel (the cap is per map instance): where the others of his kind are headed or already are. */
     private Map<Integer, Integer> load(int ch) {
         Map<Integer, Integer> out = new HashMap<>();
-        for (Bot o : Bot.bots()) {
+        for (Bot o : BotRoster.bots()) {
             int m = o.solo == this || o.bot.getClient().getChannel() != ch ? -1 : o.solo.slot();
             if (m >= 0) {
                 out.merge(m, 1, Integer::sum);

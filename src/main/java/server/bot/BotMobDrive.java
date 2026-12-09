@@ -217,7 +217,7 @@ final class BotMobDrive {
             ballAt = t;
         }
         perform(ATTACK1 + i, mob.getStats().getAnimationTime("attack" + (i + 1)), t, 0, 0);
-        Bot.onMobAttack(mob, i);
+        BotHooks.onMobAttack(mob, i);
         return true;
     }
 

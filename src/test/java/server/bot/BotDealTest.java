@@ -40,7 +40,7 @@ class BotDealTest {
     }
 
     private static void send(Character from, OutPacket o) {
-        new PlayerInteractionHandler().handlePacket(Bot.in(o), from.getClient());
+        new PlayerInteractionHandler().handlePacket(BotPackets.in(o), from.getClient());
     }
 
     private static long botLines(Client player) {

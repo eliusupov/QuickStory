@@ -26,7 +26,7 @@ import client.Client;
 import config.YamlConfig;
 import net.AbstractPacketHandler;
 import net.packet.InPacket;
-import server.bot.Bot;
+import server.bot.BotHooks;
 import server.bot.BotClient;
 import net.server.coordinator.world.InviteCoordinator;
 import net.server.coordinator.world.InviteCoordinator.InviteResult;
@@ -99,7 +99,7 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                         if (party.getMembers().size() < 6) {
                             if (InviteCoordinator.createInvite(InviteType.PARTY, player, party.getId(), invited.getId())) {
                                 if (invited.getClient() instanceof BotClient) {
-                                    Bot.acceptPartyInvite(invited, party.getId());
+                                    BotHooks.acceptPartyInvite(invited, party.getId());
                                 } else {
                                     invited.sendPacket(PacketCreator.partyInvite(player));
                                 }

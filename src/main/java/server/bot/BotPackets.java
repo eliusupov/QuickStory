@@ -64,7 +64,11 @@ final class BotPackets {
     }
 
     static InPacket in(OutPacket o) {
-        return new ByteBufInPacket(Unpooled.wrappedBuffer(o.getBytes()));
+        return in(o.getBytes());
+    }
+
+    static InPacket in(byte[] b) {
+        return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
     }
 
     private static boolean charged(int skill) {

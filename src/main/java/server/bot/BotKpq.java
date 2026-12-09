@@ -273,7 +273,7 @@ final class BotKpq {
             if (c.getClient().getCM() != null) {
                 NPCScriptManager.getInstance().dispose(c.getClient());
             }
-            NPC_TALK.handlePacket(Bot.in(BotActs.npcTalk(n.getObjectId())), c.getClient());
+            NPC_TALK.handlePacket(BotPackets.in(BotActs.npcTalk(n.getObjectId())), c.getClient());
         }
         return true;
     }
@@ -295,7 +295,7 @@ final class BotKpq {
         Character c = b.bot;
         for (Item it : c.getInventory(InventoryType.ETC).list()) {
             if (it.getItemId() == itemId) {
-                ITEM_MOVE.handlePacket(Bot.in(BotActs.drop(0, InventoryType.ETC, it.getPosition(), (short) Math.min(qty, it.getQuantity()))), c.getClient());
+                ITEM_MOVE.handlePacket(BotPackets.in(BotActs.drop(0, InventoryType.ETC, it.getPosition(), (short) Math.min(qty, it.getQuantity()))), c.getClient());
                 run.dropAt = now + DROP_GAP_MS;
                 return true;
             }

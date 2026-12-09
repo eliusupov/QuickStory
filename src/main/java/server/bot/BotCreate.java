@@ -120,19 +120,19 @@ public final class BotCreate {
                     if (r[2] == 0) {
                         continue;
                     }
-                    String err = Bot.spawn(r[0], r[1], WORLD, BotWorld.lessCrowded()); // like any character in the game
+                    String err = BotRoster.spawn(r[0], r[1], WORLD, BotWorld.lessCrowded()); // like any character in the game
                     if (err != null) {
                         log.warn("[bot {}] not started: {}", Character.getNameById(r[0]), err);
                         continue;
                     }
                     Plan plan = plan(r[3]);
-                    Character chr = Bot.character(r[0]);
+                    Character chr = BotRoster.character(r[0]);
                     synchronized (Bot.class) { // no tick while he is set up
                         chr.gainMeso(START_MESO, false); // a new player: level 1, starter clothes, some meso for potions
                         BotSeed.place(chr, plan.path()[0]);
                         chr.saveCharToDB();
                     }
-                    Bot.despawn(r[0]);
+                    BotRoster.despawn(r[0]);
                 }
                 BotWorld.start();
             } catch (Throwable e) {
