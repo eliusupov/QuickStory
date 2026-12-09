@@ -1890,7 +1890,7 @@
         <sqlFile path="db/data/187-shop-claw-tiers.sql"/>
         <rollback>
             DELETE FROM shopitems
-            WHERE itemid IN (1472008, 1472011, 1472014)
+            WHERE itemid IN (1472001, 1472004, 1472007, 1472008, 1472011, 1472014)
               AND shopid IN (1051000, 2012003, 2093000, 2100002, 9201059, 2020001, 2050000, 2070002, 2041002, 2060007, 2090001, 9270019, 9270055);
         </rollback>
     </changeSet>
