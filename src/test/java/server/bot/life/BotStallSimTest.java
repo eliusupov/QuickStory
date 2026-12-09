@@ -1,6 +1,11 @@
 package server.bot.life;
 
 import client.Job;
+import client.inventory.Equip;
+import net.server.channel.handlers.PlayerInteractionHandler;
+import server.ItemInformationProvider;
+import server.bot.BotActs;
+import server.bot.BotPackets;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import org.junit.jupiter.api.BeforeAll;
@@ -118,6 +123,34 @@ class BotStallSimTest {
             assertEquals(r.townMap, s.bot.getMapId());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             BotWorld.RES.remove(s.bot.getId());
+        }
+    }
+
+    /** One bot's open stall holds an equip better than the weapon another wears; the other, browsing the room, buys it through the shop handler. */
+    @Test
+    void aBrowsingBotBuysAnUpgradeFromAStall() throws Exception {
+        try (BotSim s = new BotSim(true, 910000001, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Bot buyerBot = s.addBot(54, "Buyer", new Point(0, 0), Job.FIGHTER, 40);
+            Character buyer = buyerBot.bot;
+            Equip worn = (Equip) buyer.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+            Equip better = (Equip) ItemInformationProvider.getInstance().getEquipById(worn.getItemId());
+            better.setWatk((short) (worn.getWatk() + 20));
+            s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
+            s.bot.getInventory(InventoryType.EQUIP).addItem(better);
+            PlayerInteractionHandler h = new PlayerInteractionHandler();
+            h.handlePacket(BotPackets.in(BotActs.shopCreate("sword", 5140000)), s.bot.getClient());
+            h.handlePacket(BotPackets.in(BotActs.shopAddItem(InventoryType.EQUIP, better.getPosition(), (short) 1, (short) 1, 5000)), s.bot.getClient());
+            h.handlePacket(BotPackets.in(BotActs.shopOpen()), s.bot.getClient());
+            assertTrue(s.bot.getPlayerShop().isOpen());
+            buyer.gainMeso(100_000 - buyer.getMeso(), false);
+            s.mob(1210100, 0, 0); // his gear is scored against the mobs he trains on
+
+            BotStall.browse(buyerBot, buyer, s.map);
+
+            assertEquals(95_000, buyer.getMeso());
+            assertEquals(1, buyer.getInventory(InventoryType.EQUIP).countById(worn.getItemId()), "the upgrade is in his bag");
+            assertNull(buyer.getPlayerShop(), "he left the shop");
+            BotStall.close(s.bot);
         }
     }
 }

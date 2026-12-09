@@ -211,14 +211,14 @@ public final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopVisit(int oid) {
+    public static OutPacket shopVisit(int oid) {
         OutPacket o = mode(PI_VISIT);
         o.writeInt(oid);
         return o;
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopBuyItem(int index, short qty) {
+    public static OutPacket shopBuyItem(int index, short qty) {
         OutPacket o = mode(PI_BUY);
         o.writeByte(index);
         o.writeShort(qty);

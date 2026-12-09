@@ -1,6 +1,7 @@
 package server.bot.life;
 
 import client.Character;
+import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.server.Server;
@@ -14,6 +15,7 @@ import server.bot.shop.BotTrade;
 import server.bot.shop.BotValue;
 import server.CashShop;
 import server.ItemInformationProvider;
+import server.maps.HiredMerchant;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MapleMap;
@@ -87,20 +89,75 @@ final class BotStall {
                 && (permit(c) != null || BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel()) >= 0);
     }
 
-    /** A Free Market room with a free spot, or -1. */
-    static int room(Random rng, int channel) {
+    private static List<Integer> rooms(Random rng) {
         List<Integer> ids = new ArrayList<>();
         for (int id = FIRST_ROOM; id <= LAST_ROOM; id++) {
             ids.add(id);
         }
         Collections.shuffle(ids, rng);
-        for (int id : ids) {
-            MapleMap m = Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
-            if (spot(m, new Point()) != null) {
+        return ids;
+    }
+
+    private static MapleMap map(int id, int channel) {
+        return Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
+    }
+
+    /** A Free Market room with a free spot, or -1. */
+    static int room(Random rng, int channel) {
+        for (int id : rooms(rng)) {
+            if (spot(map(id, channel), new Point()) != null) {
                 return id;
             }
         }
         return -1;
+    }
+
+    private static final List<MapObjectType> STALLS = List.of(MapObjectType.SHOP, MapObjectType.HIRED_MERCHANT);
+
+    /** A Free Market room with a shop in it to look at, or 0. */
+    static int busyRoom(Random rng, int channel) {
+        for (int id : rooms(rng)) {
+            if (!map(id, channel).getMapObjectsInRange(new Point(), Double.MAX_VALUE, STALLS).isEmpty()) {
+                return id;
+            }
+        }
+        return 0;
+    }
+
+    /** He looks over the room's open shops (bots' and players') and buys the first equip that is a real upgrade within his gear budget, through the shop handler. */
+    static void browse(Bot b, Character c, MapleMap map) {
+        if (c.getPlayerShop() != null || c.getHiredMerchant() != null || c.getTrade() != null) {
+            return;
+        }
+        for (MapObject o : map.getMapObjectsInRange(c.getPosition(), Double.MAX_VALUE, STALLS)) {
+            List<PlayerShopItem> stock = o instanceof PlayerShop s && s.isOpen() && !s.isOwner(c) ? s.getItems()
+                    : o instanceof HiredMerchant m && m.isOpen() && !m.isOwner(c) ? m.getItems() : List.of();
+            List<Item> items = new ArrayList<>();
+            List<Long> prices = new ArrayList<>();
+            List<Integer> index = new ArrayList<>();
+            for (int i = 0; i < stock.size(); i++) {
+                PlayerShopItem it = stock.get(i);
+                if (it.isExist() && it.getBundles() > 0 && it.getItem() instanceof Equip) {
+                    items.add(it.getItem());
+                    prices.add((long) it.getPrice());
+                    index.add(i);
+                }
+            }
+            int k = items.isEmpty() ? -1 : b.shopper.upgrade(c, items, prices);
+            if (k < 0) {
+                continue;
+            }
+            long before = c.getMeso();
+            SHOP.handlePacket(BotPackets.in(BotActs.shopVisit(o.getObjectId())), c.getClient());
+            if (c.getPlayerShop() != null || c.getHiredMerchant() != null) {
+                SHOP.handlePacket(BotPackets.in(BotActs.shopBuyItem(index.get(k), (short) 1)), c.getClient());
+                SHOP.handlePacket(BotPackets.in(BotActs.miniRoomExit()), c.getClient());
+            }
+            if (c.getMeso() < before) {
+                BotEvents.emit(c, BotEvents.Kind.BUY, items.get(k).getItemId(), 1, (int) (before - c.getMeso()), 0);
+                return;
+            }
+        }
     }
 
     /** The free standing point nearest `from` where the server lets a shop be placed, or null. */

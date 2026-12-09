@@ -412,6 +412,11 @@ public final class BotShop {
     }
 
 
+    /** The index of the equip on sale (a stall's items and prices) that is a real upgrade within his gear share of the mesos, else -1. */
+    public int upgrade(Character bot, List<Item> items, List<Long> prices) {
+        return BotGear.upgrade(bot, mobs(bot), items, prices, (long) (bot.getMeso() * (1 - BUDGET)));
+    }
+
     /** Gear is scored against the mobs he trains on: the ones of the last map that had any (towns have none). */
     private List<BotGear.Mob> mobs(Character bot) {
         int[] here = bot.getMap() == null ? new int[0] : bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray();

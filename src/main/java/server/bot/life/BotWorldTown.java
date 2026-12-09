@@ -1,6 +1,7 @@
 package server.bot.life;
 
 import client.Character;
+import constants.game.GameConstants;
 import constants.id.MapId;
 import net.server.channel.handlers.CancelChairHandler;
 import net.server.channel.handlers.FaceExpressionHandler;
@@ -185,6 +186,9 @@ public final class BotWorldTown {
             if (r.errandEnd == 0) {
                 long stay = r.errandMap == MapId.FM_ENTRANCE ? FM_STAY_MS : SHOP_STAY_MS;
                 r.errandEnd = now + stay / 2 + (long) (Bot.rng().nextDouble() * stay);
+                if (GameConstants.isFreeMarketRoom(map.getId())) {
+                    BotStall.browse(b, c, map);
+                }
             }
             if (now < r.errandEnd) {
                 return town(b, r, c, map, pos, now);
@@ -209,8 +213,11 @@ public final class BotWorldTown {
         if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT)) {
             return 0;
         }
+        if (map.getId() == MapId.FM_ENTRANCE) {
+            return BotStall.busyRoom(rnd, c.getClient().getChannel());
+        }
         List<Integer> in = BotTown.buildings(map.getId());
-        if (map.getId() != MapId.FM_ENTRANCE && (in.isEmpty() || rnd.nextInt(3) == 0)) {
+        if (in.isEmpty() || rnd.nextInt(3) == 0) {
             return MapId.FM_ENTRANCE;
         }
         return in.isEmpty() ? 0 : in.get(rnd.nextInt(in.size()));
