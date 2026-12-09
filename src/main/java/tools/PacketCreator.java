@@ -3316,6 +3316,7 @@ public class PacketCreator {
         p.writeByte(slot);
         addCharLook(p, chr, false);
         p.writeString(chr.getName());
+        addMiniRoomJobCode(p, chr);
         return p;
     }
 
@@ -3415,6 +3416,7 @@ public class PacketCreator {
 
         addCharLook(p, shop.getOwner(), false);
         p.writeString(shop.getOwner().getName());
+        addMiniRoomJobCode(p, shop.getOwner());
 
         Character[] visitors = shop.getVisitors();
         for (int i = 0; i < 3; i++) {
@@ -3422,6 +3424,7 @@ public class PacketCreator {
                 p.writeByte(i + 1);
                 addCharLook(p, visitors[i], false);
                 p.writeString(visitors[i].getName());
+                addMiniRoomJobCode(p, visitors[i]);
             }
         }
 
@@ -4924,10 +4927,9 @@ public class PacketCreator {
 
     /**
      * `m_anJobCode[slot]` - a per-avatar short the v84+ client reads after each occupant's name in
-     * trade, Omok, and Match Cards rooms. Absent in v83 (CMiniRoomBaseDlg::OnEnterResultBase @0x65ec3d has
+     * trade, Omok, Match Cards and player shop rooms. Absent in v83 (CMiniRoomBaseDlg::OnEnterResultBase @0x65ec3d has
      * no such read), present from v84 (sub_674AA6 @0x674aa6) through v95. This is one of the fields
-     * where v84 does NOT follow v83, so the gate is >= 84 and not the usual >= 87. Shop rooms and
-     * hired merchants keep their existing records. See ticket 25.
+     * where v84 does NOT follow v83, so the gate is >= 84 and not the usual >= 87. Hired merchants keep their existing records. See ticket 25.
      */
     private static void addMiniRoomJobCode(final OutPacket p, Character chr) {
         p.writeShort(chr.getJob().getId());

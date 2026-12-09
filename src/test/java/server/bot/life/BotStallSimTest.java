@@ -63,6 +63,7 @@ class BotStallSimTest {
     void opensAndClosesAShop() throws Exception {
         try (BotSim s = new BotSim(true, 910000001, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
             s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
+            s.bot.getInventory(InventoryType.EQUIP).addItem(ItemInformationProvider.getInstance().getEquipById(1812004));
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070000, (short) 0, (short) 300));
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070001, (short) 0, (short) 300));
             assertTrue(BotStall.worthy(s.bot, V));
@@ -84,6 +85,11 @@ class BotStallSimTest {
                 assertTrue(it.getPrice() >= floor, "priced inside the trader's band");
             }
             assertEquals(0, s.bot.getInventory(InventoryType.USE).countById(2070000), "stars moved into the shop");
+            assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(1812004), "a cash item stays out of the shop");
+            byte[] room = tools.PacketCreator.getPlayerShop(shop, false).getBytes();
+            byte[] name = s.bot.getName().getBytes();
+            int at = indexOf(room, name) + name.length;
+            assertEquals(s.bot.getJob().getId(), (room[at] & 0xFF) | (room[at + 1] & 0xFF) << 8, "v84 reads the job code after each occupant's name");
 
             BotStall.close(s.bot);
             assertNull(s.bot.getPlayerShop());
@@ -152,5 +158,18 @@ class BotStallSimTest {
             assertNull(buyer.getPlayerShop(), "he left the shop");
             BotStall.close(s.bot);
         }
+    }
+
+    private static int indexOf(byte[] a, byte[] b) {
+        outer:
+        for (int i = 0; i + b.length <= a.length; i++) {
+            for (int j = 0; j < b.length; j++) {
+                if (a[i + j] != b[j]) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
     }
 }
