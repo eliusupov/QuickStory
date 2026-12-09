@@ -111,7 +111,7 @@ class BotRouteSweepTest {
     @SuppressWarnings("unchecked")
     private static int truePlat(BotNav nav, BotBody body) {
         try {
-            java.lang.reflect.Field f = BotNav.class.getDeclaredField("platformOf");
+            java.lang.reflect.Field f = BotNavGraph.class.getDeclaredField("platformOf");
             f.setAccessible(true);
             return body.phys.onGround() ? ((Map<Integer, Integer>) f.get(nav)).getOrDefault(body.phys.foothold(), -1) : -1;
         } catch (ReflectiveOperationException ex) {
