@@ -82,13 +82,15 @@ class BotFightTest {
     }
 
     @Test
-    void pickTakesDamagePerSecondThenCheapestWithinTheRollNoise() {
+    void pickTakesDamagePerSecondThenCheapestOnlyOnATie() {
         var fast = new BotFight.Cand(100, 1000, 5, 0.1);
         var slow = new BotFight.Cand(150, 2000, 0, 0.1);
-        var close = new BotFight.Cand(95, 1000, 0, 0.1);
+        var close = new BotFight.Cand(98, 1000, 0, 0.1);
+        var farBelow = new BotFight.Cand(85, 1000, 0, 0.3);
         var none = new BotFight.Cand(0, 1000, 0, 0.1);
         assertEquals(1, BotFight.pick(java.util.List.of(none, fast, slow), 0, new java.util.Random(1)));
-        assertEquals(2, BotFight.pick(java.util.List.of(none, fast, close), 0, new java.util.Random(1)), "5% apart is inside the 10% noise: the free one wins");
+        assertEquals(2, BotFight.pick(java.util.List.of(none, fast, close), 0, new java.util.Random(1)), "2% apart is a tie: the free one wins");
+        assertEquals(1, BotFight.pick(java.util.List.of(none, fast, farBelow), 0, new java.util.Random(1)), "15% apart is no tie, however wide the roll noise");
         assertEquals(-1, BotFight.pick(java.util.List.of(none), 0, new java.util.Random(1)));
     }
 
