@@ -382,6 +382,27 @@ public final class BotGear {
         return best(me, worn, offers, c.getMeso(), c.getId());
     }
 
+    /** Of equips on sale elsewhere (real items and their prices), the index of the one that beats what he wears at a price it is worth within `mesos`, else -1. */
+    static int upgrade(Character c, List<Mob> mobs, List<Item> items, List<Long> prices, long mesos) {
+        Me me = me(c, mobs);
+        List<Piece> worn = new ArrayList<>();
+        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, false));
+        }
+        List<Piece> offers = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            offer(me, offers, items.get(i).getItemId(), (Equip) items.get(i), prices.get(i), c.getGender());
+        }
+        for (Piece p : best(me, worn, offers, mesos, c.getId()).values()) {
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) == p.ref()) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */
     private static void offer(Me me, List<Piece> offers, int itemId, Equip e, long price, int gender) {
         int slot = slotOf(itemId);
