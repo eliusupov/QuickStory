@@ -209,4 +209,8 @@
         <sql>UPDATE characters SET map = 103000000, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
     </changeSet>
 
+    <changeSet id="xpower-to-gm-map" author="owner">
+        <sql>UPDATE characters SET map = 180000000, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
+    </changeSet>
+
 </databaseChangeLog>
