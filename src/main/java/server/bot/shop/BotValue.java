@@ -339,7 +339,7 @@ public final class BotValue {
     public static Fate fate(Character c, Item item) {
         int id = item.getItemId();
         int cls = id / 10000;
-        if (id == ItemId.RELAXER) {
+        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
             return Fate.KEEP;
         }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);
