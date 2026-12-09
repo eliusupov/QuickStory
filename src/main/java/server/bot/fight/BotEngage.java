@@ -151,6 +151,16 @@ public final class BotEngage {
         fight(map, pos, now, mob, loot, false);
     }
 
+    /** A trip passes a drop on his platform: he takes it (and swings at what stands in reach) before he walks on. */
+    public boolean lootOnTrip(MapleMap map, Point pos, long now) {
+        MapItem loot = BotNav.of(map) == null ? null : b.loot.nearestLoot(map, pos, false);
+        if (loot == null) {
+            return false;
+        }
+        fight(map, pos, now, null, loot);
+        return true;
+    }
+
     /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
         boolean leaving = b.circuit.leaving() && (mob == null || !onTop(pos, mob.getPosition())); // a mob on top of him is hit, whatever the platform he is leaving
