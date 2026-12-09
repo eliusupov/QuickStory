@@ -119,7 +119,7 @@ class BotPrizeSimTest {
             assertTrue(mobNear(s, 250), "setup: no mob near him");
             int line = BotPotion.hpLine(s.bot.getJob().getId(), s.bot.getCurrentMaxHp(), 0);
             s.bot.updateHpMp(line - 1, s.bot.getMp());
-            BotSim.setField(s.self, "drinkAt", BotClock.now() + 2000);
+            BotSim.setField(s.self.heal, "drinkAt", BotClock.now() + 2000);
             MapItem it = drop(s, SCROLL, 160);
             BotProbe p = new BotProbe(s);
             long[] safeAt = {0};
