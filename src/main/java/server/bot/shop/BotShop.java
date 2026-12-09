@@ -14,12 +14,14 @@ import net.server.channel.handlers.NPCShopHandler;
 import net.server.channel.handlers.ScrollHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
+import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.fight.BotAmmo;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotRanged;
 import server.bot.life.BotLife;
+import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
 import server.ItemInformationProvider;
 import server.Shop;
@@ -27,6 +29,7 @@ import server.ShopFactory;
 import server.ShopItem;
 import server.StatEffect;
 import server.life.Monster;
+import server.life.NPC;
 
 import static server.bot.shop.BotShopData.*;
 
@@ -41,13 +44,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then do the shop visit through the real handlers: sell junk, buy potions / ammo / gear, wear upgrades, scroll. */
+/** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then do the shop visit through the real handlers: sell junk, buy potions / ammo / gear, wear upgrades, scroll. A shop outside his own town is a real trip: travel there, walk to the NPC, shop, go back. */
 public final class BotShop {
     static final int LOW = 20;
     private static final int COOLDOWN_MS = 300_000;
     private static final int WEAPON_CHECK_MS = 60_000;
     private static final int RETRY_MS = 60_000;
     private static final int WALK_MS = 60_000;
+    private static final int TRIP_MS = 600_000;
     private static final int SHOP_MIN_MS = 3000;
     private static final int SHOP_MAX_MS = 5000;
     private static final int ACT_MS = 400; // ItemMoveHandler drops moves closer than 300 ms
@@ -57,8 +61,9 @@ public final class BotShop {
     private static final ScrollHandler SCROLL = new ScrollHandler();
 
 
+    private final Bot b;
     private Character runner;
-    private int phase; // 0 idle, 1 walking to the spot, 2 standing there, 3 doing the visit one step at a time
+    private int phase; // 0 idle, 1 walking to the spot, 2 standing there, 3 doing the visit one step at a time, 4 travelling to the shop's town
     private final Deque<Runnable> acts = new ArrayDeque<>();
     private long nextAt;
     private int[] fought = {};
@@ -70,9 +75,16 @@ public final class BotShop {
     private volatile boolean visit; // chill time in town: the next tick starts a gear visit (trade, wear, scroll), potions or not
     private boolean scrolls; // this run is a gear visit: only then does he scroll, never between kills
     private Shop shop;
+    private int tripMap; // the shop's map while on a trip
+    private int home; // the map he left for the trip, 0 when not on one
+    private Shop errand; // a scroll shop of another town the visit still has to go to
+    private final Map<Integer, Long> visited = new HashMap<>(); // shop map -> no trip there again until
     private int hpDrunk;
     private int mpDrunk;
 
+    public BotShop(Bot b) {
+        this.b = b;
+    }
 
     static boolean needed(List<Use> uses) {
         return count(uses, Kind.HP) < LOW || count(uses, Kind.MP) < LOW;
@@ -103,6 +115,8 @@ public final class BotShop {
         if (runner != bot) {
             runner = bot;
             phase = 0;
+            home = 0;
+            errand = null;
             acts.clear();
         }
         if (phase == 0 && visit && bot.getMap().isTown()) {
@@ -149,8 +163,18 @@ public final class BotShop {
                 return null;
             }
         } else if (phase == 1 && now >= nextAt) {
-            phase = 0;
+            finish();
             return null;
+        } else if (phase == 4) {
+            if (bot.getMapId() == tripMap) {
+                NPC npc = BotTravel.npc(bot, shop.getNpcId());
+                spot = npc == null ? bot.getPosition() : npc.getPosition();
+                phase = 1;
+                nextAt = now + WALK_MS;
+            } else if (!b.travel.active() || now >= nextAt) {
+                finish();
+                return null;
+            }
         } else if (phase == 2 && now >= nextAt) {
             acts.clear();
             for (Step st : steps(scrolls)) {
@@ -164,7 +188,11 @@ public final class BotShop {
                 if (!scrolls && spot != null) {
                     say(bot, leader, "Back with potions.");
                 }
-                phase = 0;
+                Shop far = errand;
+                errand = null;
+                if (far == null || !start(bot, leader, now, far, safeSpot(bot), false)) {
+                    finish();
+                }
                 return null;
             }
             act.run();
@@ -198,17 +226,56 @@ public final class BotShop {
     boolean start(Character bot, Character leader, long now, Shop town, Point at, boolean announce) {
         shop = town;
         spot = at;
-        if (shop == null || spot == null) {
+        if (shop == null) {
+            return false;
+        }
+        int to = tripTo(bot);
+        if (to < 0 || to == 0 && spot == null) {
             return false;
         }
         runner = bot;
         mobs(bot);
+        if (to > 0) {
+            tripMap = to;
+            home = home == 0 ? bot.getMapId() : home;
+            spot = null;
+            visited.put(to, BotClock.now() + COOLDOWN_MS);
+            if (b.solo.off) {
+                b.travel.to(to);
+            } else {
+                b.solo.toTown(to);
+            }
+            phase = 4;
+            nextAt = now + TRIP_MS; // gives up the trip after this
+            return true;
+        }
         if (announce) {
             say(bot, leader, "Low on potions, going somewhere quiet to buy some.");
         }
         phase = 1;
         nextAt = now + WALK_MS; // gives up walking after this
         return true;
+    }
+
+    /** The map to travel to for the shop: 0 when he shops where he is (his town's shops, a leader's company, an unlocated shop), -1 when he was there lately. */
+    private int tripTo(Character bot) {
+        if (b == null || b.leader() != null || b.stay) {
+            return 0;
+        }
+        int to = BotShopData.shopMap(shop);
+        if (to <= 0 || BotShopData.here(bot, shop)) {
+            return 0;
+        }
+        return visited.getOrDefault(to, 0L) > BotClock.now() ? -1 : to;
+    }
+
+    /** The visit is over: a bot that travelled goes back (a training bot walks to his map by himself). */
+    private void finish() {
+        phase = 0;
+        if (home != 0 && b.solo.off) {
+            b.travel.to(home);
+        }
+        home = 0;
     }
 
     public boolean running() {
@@ -309,12 +376,16 @@ public final class BotShop {
         for (Shop s : shops) {
             Map<Integer, Long> equips = equips(bot, s);
             long cost = equips.isEmpty() ? 0 : BotGear.best(bot, mobs, equips).values().stream().mapToLong(BotGear.Piece::price).sum();
-            if (cost > spend) {
+            if (cost > spend && !visitedLately(bot, s)) { // the next best one then
                 pick = s;
                 spend = cost;
             }
         }
         return pick;
+    }
+
+    private boolean visitedLately(Character bot, Shop s) {
+        return !BotShopData.here(bot, s) && visited.getOrDefault(BotShopData.shopMap(s), 0L) > BotClock.now();
     }
 
     /** A gear visit goes where the ammo he lacks is sold, else where his gear is, else to the potion shop. */
@@ -344,7 +415,7 @@ public final class BotShop {
     /** Gear is scored against the mobs he trains on: the ones of the last map that had any (towns have none). */
     private List<BotGear.Mob> mobs(Character bot) {
         int[] here = bot.getMap() == null ? new int[0] : bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray();
-        if (here.length > 0) {
+        if (here.length > 0 && home == 0) { // a shop town's field is not where he trains
             fought = here;
         }
         return BotGear.mobs(fought);
@@ -501,9 +572,15 @@ public final class BotShop {
         return out;
     }
 
-    private static boolean fetch(Character bot, Map<Integer, Stock> stock, int itemId) {
+    private boolean fetch(Character bot, Map<Integer, Stock> stock, int itemId) {
         Stock st = stock.get(itemId);
         if (bot.getInventory(InventoryType.USE).findById(itemId) == null && st != null) {
+            if (!BotShopData.here(bot, st.shop())) { // sold in another town: the visit goes there after this
+                if (home == 0 && !visitedLately(bot, st.shop())) {
+                    errand = st.shop();
+                }
+                return false;
+            }
             bot.setShop(st.shop());
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) st.index(), itemId, (short) 1)), bot.getClient());
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());

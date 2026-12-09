@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import server.bot.BotClock;
 import server.bot.BotSim;
+import server.bot.life.BotTravelMap;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -111,6 +112,52 @@ class BotShopVisitSimTest {
             assertFalse(shopper.running());
             assertEquals(wand, s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), "wand worn");
             assertEquals(48_000, s.bot.getMeso());
+        }
+    }
+    @Test
+    void gearSoldOnlyInAnotherTownIsATripThere() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.MAGICIAN, 8)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now());
+            net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
+            Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
+            var cache = BotShopData.class.getDeclaredField("EQUIP_SHOPS");
+            cache.setAccessible(true);
+            ((java.util.Map<?, ?>) cache.get(null)).clear();
+            BotShopData.SHOPS.clear();
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            int wand = 1372005;
+            Shop perion = Mockito.mock(Shop.class);
+            Mockito.when(perion.getNpcId()).thenReturn(1022002);
+            Mockito.when(perion.getItems()).thenReturn(java.util.List.of(new server.ShopItem((short) 1000, wand, 2000, 0)));
+            ShopFactory sf = ShopFactory.getInstance();
+            Mockito.when(sf.getShopForNPC(Mockito.anyInt())).thenReturn(null);
+            Mockito.when(sf.getShopForNPC(1022002)).thenReturn(perion);
+            Mockito.doAnswer(i -> {
+                s.bot.getInventory(InventoryType.EQUIP).addItem(ii.getEquipById(wand));
+                s.bot.gainMeso(-2000, false);
+                return null;
+            }).when(perion).buy(Mockito.any(Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
+            s.bot.getInventory(InventoryType.EQUIPPED).removeSlot((short) -11);
+            for (short slot = 1; slot <= 96; slot++) {
+                s.bot.getInventory(InventoryType.EQUIP).removeSlot(slot);
+            }
+            Equip sword = (Equip) ii.getEquipById(1302000);
+            sword.setPosition((short) -11);
+            s.bot.getInventory(InventoryType.EQUIPPED).addItemFromDB(sword);
+            s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
+            s.warp(s.bot, s.map, s.map.getPortal(0).getPosition());
+            s.self.leader = null;
+            s.self.solo.off = true;
+            s.bot.setMapTransitionComplete();
+            BotTravelMap.route(100000000, 102000000, true);
+            BotTravelMap.route(102000000, 100000000, true);
+
+            assertTrue(s.run(300_000, () -> s.bot.getMapId() == 102000000), "never travelled to Perion");
+            assertTrue(s.run(300_000, () -> s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId() == wand), "no wand bought in Perion");
+            assertTrue(s.run(300_000, () -> s.bot.getMapId() == 100000000), "never came back");
+            assertEquals(48_000, s.bot.getMeso());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
 }

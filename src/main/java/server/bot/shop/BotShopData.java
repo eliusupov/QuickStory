@@ -5,7 +5,12 @@ import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import constants.inventory.ItemConstants;
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
 import server.bot.fight.BotAmmo;
+import server.bot.life.BotTravel;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -40,6 +45,22 @@ public final class BotShopData {
     private static final int[] AMMO_TOWNS = {100000000, 103000000, 120000000, 101000000, 102000000, 104000000, 200000000, 211000000, 220000000};
 
     /** The first shop selling ammo his weapon takes: his own town's, else the Victoria / Ossyria towns' (arrows Henesys, stars Kerning, bullets Nautilus). */
+    private static final Map<Integer, Integer> NPC_MAP = new ConcurrentHashMap<>();
+
+    /** The map the shop's NPC stands on (Etc.wz NpcLocation, the first one), 0 when unknown. */
+    static int shopMap(Shop s) {
+        return NPC_MAP.computeIfAbsent(s.getNpcId(), id -> {
+            Data d = DataProviderFactory.getDataProvider(WZFiles.ETC).getData("NpcLocation.img");
+            Data npc = d == null ? null : d.getChildByPath(Integer.toString(id));
+            return npc == null ? 0 : DataTool.getInt("0", npc, 0);
+        });
+    }
+
+    /** The shop's NPC stands on his map or in his town's buildings: he shops without a trip. */
+    static boolean here(Character bot, Shop s) {
+        return BotTravel.npc(bot, s.getNpcId()) != null || npcs(bot.getMap().getReturnMap()).stream().anyMatch(n -> n.getId() == s.getNpcId());
+    }
+
     public static Shop ammoShop(Character bot) {
         int wid = weaponId(bot);
         List<MapleMap> towns = new ArrayList<>(List.of(bot.getMap().getReturnMap()));
