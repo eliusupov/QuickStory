@@ -43,8 +43,10 @@ class BotKpqRunSimTest {
             spawn = new Point(probe.map.getPortal(0).getPosition());
         }
         List<String> fails = new java.util.ArrayList<>();
-        for (Job job : new Job[]{Job.WARRIOR, Job.MAGICIAN, Job.BOWMAN, Job.THIEF, Job.PIRATE}) {
+        for (Job job : new Job[]{Job.WARRIOR, Job.MAGICIAN, Job.BOWMAN, Job.THIEF, Job.PIRATE}) for (String tick : new String[]{"16", "60", "16-216"}) {
             try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, job, 23)) {
+                java.util.Random rnd = new java.util.Random(job.getId());
+                s.steps = tick.equals("16-216") ? () -> 16 + rnd.nextInt(201) : () -> Integer.parseInt(tick); // the live server's ticks come 18-600 ms apart
                 BotNav nav = BotNav.of(s.map);
                 java.util.TreeSet<Integer> plats = new java.util.TreeSet<>();
                 for (int[] n : s.natives) {
@@ -54,12 +56,96 @@ class BotKpqRunSimTest {
                 int start = s.platform();
                 for (int p : plats) {
                     if (p != start && !nav.bfs(start).containsKey(p)) {
-                        fails.add(job + " no route from " + start + " to " + nav.plats.get(p));
+                        fails.add(job + " tick " + tick + " no route from " + start + " to " + nav.plats.get(p));
                         continue;
                     }
                     s.self.farmSpot = nav.plats.get(p).centre();
                     if (!s.run(60_000, () -> s.platform() == p)) {
-                        fails.add(job + " walked but never reached " + nav.plats.get(p) + ", at " + s.bot.getPosition());
+                        fails.add(job + " tick " + tick + " walked but never reached " + nav.plats.get(p) + ", at " + s.bot.getPosition());
+                    }
+                }
+            }
+        }
+        assertTrue(fails.isEmpty(), String.join("\n", fails));
+    }
+
+    /** Live-like stage 1: every class hunts the real Ligators, which touch and knock back, at the live server's uneven ticks. A knockback off his platform is climbed back. */
+    @Test
+    void botsHoldTheirPlatformsUnderLigatorHits() throws Exception {
+        Point spawn;
+        try (BotSim probe = new BotSim(STAGE1, new Point(0, 0), new Point(0, 0))) {
+            spawn = new Point(probe.map.getPortal(0).getPosition());
+        }
+        List<String> fails = new java.util.ArrayList<>();
+        for (String tick : new String[]{"60", "16-216"}) {
+            try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, Job.WARRIOR, 23)) {
+                java.util.Random rnd = new java.util.Random(7);
+                s.steps = tick.equals("16-216") ? () -> 16 + rnd.nextInt(201) : () -> Integer.parseInt(tick);
+                Server srv = Server.getInstance();
+                Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+                Character lead = s.player(7, new Point(spawn));
+                Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+                List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(55, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
+                        s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.PIRATE, 23));
+                EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+                Mockito.when(eim.gridCheck(Mockito.any())).thenReturn(2); // 35 coupons: they hunt the whole run
+                Mockito.when(eim.getPlayerCount()).thenReturn(6);
+                Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
+                for (Bot b : bots) {
+                    b.leader = lead;
+                    b.bot.setMapTransitionComplete();
+                    BotKpqTest.online(b.bot);
+                    b.bot.setEventInstance(eim);
+                    liveGear(b.bot);
+                }
+                BotKpqTest.realDrops(9300001);
+                s.live(11).live.fakeDrops = false;
+                for (int[] n : s.natives) {
+                    s.mob(n[0], n[1], n[2]);
+                }
+                Map<Bot, long[]> st = new HashMap<>(); // taken at last tick, hit time, knocked-off time, knock-offs, longest away ms, on-home ms, hunting ms
+                for (Bot b : bots) {
+                    st.put(b, new long[7]);
+                }
+                long[] last = {BotClock.now()};
+                s.run(4 * 60_000, () -> {
+                    long now = BotClock.now(), dt = now - last[0];
+                    last[0] = now;
+                    BotNav nav = BotNav.of(s.map);
+                    for (Bot b : bots) {
+                        long[] v = st.get(b);
+                        if (b.stats.taken > v[0]) {
+                            v[0] = b.stats.taken;
+                            v[1] = now;
+                        }
+                        if (b.bot.getName().equals("SimMage") && now / 2000 != (now - dt) / 2000) {
+                            System.out.println("KPQ trace " + tick + " " + now / 1000 + " at " + b.bot.getPosition() + " plat " + nav.platformAt(b.bot.getPosition()) + " home " + b.kpq.home + " tgt " + b.kpq.targetOid + " mode " + b.mode() + " ground " + (b.body != null && b.body.phys.onGround()) + " climb " + (b.body != null && b.body.phys.climbing()) + " hp " + b.bot.getHp());
+                        }
+                        int home = b.kpq.home, here = b.body == null || !b.body.phys.onGround() ? -2 : nav.platformAt(b.bot.getPosition());
+                        if (home < 0 || here == -2) {
+                            continue;
+                        }
+                        v[6] += dt;
+                        if (here == home) {
+                            v[5] += dt;
+                            if (v[2] > 0) {
+                                v[4] = Math.max(v[4], now - v[2]);
+                                v[2] = 0;
+                            }
+                        } else if (v[2] == 0 && now - v[1] < 1500) { // off his platform right after a hit: knocked off
+                            v[2] = now;
+                            v[3]++;
+                        }
+                    }
+                    return false;
+                });
+                for (Bot b : bots) {
+                    long[] v = st.get(b);
+                    long away = v[2] > 0 ? Math.max(v[4], BotClock.now() - v[2]) : v[4];
+                    String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken;
+                    System.out.println("KPQ hold: " + line);
+                    if (away > 20_000) {
+                        fails.add(line);
                     }
                 }
             }
@@ -230,6 +316,16 @@ class BotKpqRunSimTest {
             assertTrue(far != null, "the leader's kill dropped a coupon");
             assertTrue(s.run(60_000, () -> far.isPickedUp()), "picked up: " + far.isPickedUp() + " bot at " + s.bot.getPosition() + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false));
             assertTrue(s.bot.getItemQuantity(BotKpq.COUPON, false) >= 1, "the bot has it");
+        }
+    }
+
+    /** The sim's seed buys from every shop, the GM shop too: its Wizet hat (+999 all stats, +200 defense and avoid) makes the Ligators miss. A live bot never wears it. */
+    static void liveGear(Character c) {
+        for (client.inventory.Item it : new java.util.ArrayList<>(c.getInventory(client.inventory.InventoryType.EQUIPPED).list())) {
+            if (it.getItemId() == 1002140) {
+                c.getInventory(client.inventory.InventoryType.EQUIPPED).removeSlot(it.getPosition());
+                c.equipChanged();
+            }
         }
     }
 
