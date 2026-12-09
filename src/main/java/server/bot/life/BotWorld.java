@@ -495,13 +495,14 @@ public final class BotWorld {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
                 BotErrand.begin(c, a);
-                if (a == BotLife.Activity.FMSHOP) {
+                int town = a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
+                if (town == MapId.FM_ENTRANCE) {
                     b.changeChannel(FM_CHANNEL);
                 }
-                boolean fm = a == BotLife.Activity.FMSHOP && c.getClient().getChannel() == FM_CHANNEL;
-                int room = fm ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
+                boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == FM_CHANNEL;
+                int room = fm && a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
-                r.townMap = room > 0 ? room : fm ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
+                r.townMap = room > 0 ? room : a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
                 r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();

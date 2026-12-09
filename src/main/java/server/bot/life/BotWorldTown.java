@@ -45,9 +45,6 @@ public final class BotWorldTown {
                 here.merge(oc.getMapId(), 1, Integer::sum);
             }
         }
-        if (c.getClient().getChannel() != BotWorld.FM_CHANNEL) {
-            here.put(BotZones.FREE_MARKET, Integer.MAX_VALUE / 2);
-        }
         return BotLife.pickTown(c.getLevel(), here, Bot.rng());
     }
 

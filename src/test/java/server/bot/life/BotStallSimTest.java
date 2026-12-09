@@ -6,6 +6,9 @@ import client.inventory.Item;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import client.Character;
+import net.server.Server;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotSim;
@@ -14,6 +17,7 @@ import server.maps.PlayerShop;
 import server.maps.PlayerShopItem;
 
 import java.awt.Point;
+import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -79,6 +83,41 @@ class BotStallSimTest {
             BotStall.close(s.bot);
             assertNull(s.bot.getPlayerShop());
             assertTrue(s.bot.getInventory(InventoryType.USE).countById(2070000) > 0, "unsold stars came back");
+        }
+    }
+
+    /** From a town: the activity roll sends him to a Free Market room (the route exists), he walks there through the real tick and opens a shop. */
+    @Test
+    void walksFromATownToAFreeMarketRoomAndOpensAShop() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Server srv = Server.getInstance();
+            net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
+            Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
+            s.self.leader = null;
+            s.kit(4000, 1500, 100, 100);
+            s.bot.setMapTransitionComplete();
+            s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
+            for (int id : new int[]{2070005, 2070006, 2070007}) {
+                s.bot.getInventory(InventoryType.USE).addItem(new Item(id, (short) 0, (short) 800));
+            }
+            BotWorld.Res r = new BotWorld.Res(s.bot.getId(), 1, s.bot.getName(), s.bot.getJob().getId());
+            r.on = true;
+            BotWorld.RES.put(s.bot.getId(), r);
+            Method decide = BotWorld.class.getDeclaredMethod("decide", Bot.class, BotWorld.Res.class, Character.class, long.class);
+            decide.setAccessible(true);
+            for (int i = 0; i < 300 && r.act != BotLife.Activity.FMSHOP; i++) {
+                decide.invoke(null, s.self, r, s.bot, BotClock.now());
+            }
+            assertEquals(BotLife.Activity.FMSHOP, r.act);
+            assertNotNull(r.stall, "a room with a free spot");
+            assertTrue(r.townMap > BotStall.FIRST_ROOM - 1 && r.townMap <= BotStall.LAST_ROOM);
+            r.actEnd = Long.MAX_VALUE;
+            assertNotNull(BotTravelMap.route(100000000, r.townMap, true), "a way to the room");
+            assertTrue(s.run(600_000, () -> s.bot.getPlayerShop() != null && s.bot.getPlayerShop().isOpen()),
+                    "no shop; at " + s.bot.getMapId() + " " + s.bot.getPosition() + " mode " + s.self.mode());
+            assertEquals(r.townMap, s.bot.getMapId());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            BotWorld.RES.remove(s.bot.getId());
         }
     }
 }

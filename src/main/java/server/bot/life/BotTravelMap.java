@@ -40,7 +40,7 @@ import static server.bot.life.BotTravel.gotoOk;
 /** The map graph of BotTravel, pure over WZ data: reachable maps, routes, and which training map suits a fighter. */
 public final class BotTravelMap {
     private static final int MAINLAND = 100_000_000; // Maple Island (continent 0) has a one-way boat out: no @goto into it from the mainland
-    private static final int EVENT_MAPS = 900000000; // instance / event maps: never walked into
+    private static final int EVENT_MAPS = 900000000, FREE_MARKET_AREA = 910; // instance / event maps: never walked into; the Free Market and its rooms are walked to
     private static final Pattern WARP = Pattern.compile("functionenter\\(pi\\)\\{(?:pi\\.playPortalSound\\(\\);)?pi\\.warp\\((\\d+)(?:,[^)]*)?\\);returntrue;\\}");
     private static final List<Integer> GOTO_TOWNS = GameConstants.GOTO_TOWNS.values().stream().distinct().sorted().toList();
     private static final Map<Integer, Node> NODES = new ConcurrentHashMap<>();
@@ -192,7 +192,7 @@ public final class BotTravelMap {
         for (Data p : portals == null ? List.<Data>of() : portals) {
             String script = DataTool.getString("script", p, "");
             int to = script.isEmpty() ? DataTool.getInt(p.getChildByPath("tm")) : warpOf(script);
-            if (to > 0 && to != mapId && to < EVENT_MAPS) { // 999999999 = no target
+            if (to > 0 && to != mapId && (to < EVENT_MAPS || to / 1_000_000 == FREE_MARKET_AREA)) { // 999999999 = no target
                 links.add(new Link(to, Kind.PORTAL, DataTool.getString(p.getChildByPath("pn"))));
             }
         }
