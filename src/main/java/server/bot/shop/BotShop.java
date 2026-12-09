@@ -500,8 +500,10 @@ public final class BotShop {
             BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
                     .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));
         }
-        for (int free = bot.getInventory(InventoryType.EQUIP).getNumFreeSlot(); free < gear.size(); free++) { // a full bag takes no purchase
-            sellLeast(bot, upgrades);
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+            int want = Math.max(BotSupply.ROOM, t == InventoryType.EQUIP ? gear.size() : 0); // a full bag takes no loot and no purchase
+            while (bot.getInventory(t).getNumFreeSlot() < want && sellLeast(bot, t, t == InventoryType.EQUIP ? upgrades : Set.of())) {
+            }
         }
         BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot), gear, List.of(), List.of());
         for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
@@ -510,20 +512,15 @@ public final class BotShop {
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
     }
 
-    /** Sells the equip in his bag that is worth least and not an upgrade he is about to wear. */
-    private void sellLeast(Character bot, Set<Short> keep) {
-        Item least = null;
-        long lowest = 0;
-        for (Item it : bot.getInventory(InventoryType.EQUIP)) {
-            long v = BotValue.value(it, bot.getJob().getId());
-            if (!keep.contains(it.getPosition()) && (least == null || v < lowest)) {
-                least = it;
-                lowest = v;
-            }
-        }
+    /** Sells the item of the tab that is worth least and not an upgrade he is about to wear; false when there is none. */
+    private boolean sellLeast(Character bot, InventoryType t, Set<Short> keep) {
+        Item least = BotSupply.least(bot, t, keep);
         if (least != null) {
-            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(least.getPosition(), least.getItemId(), (short) 1)), bot.getClient());
+            long before = bot.getMeso();
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(least.getPosition(), least.getItemId(), least.getQuantity())), bot.getClient());
+            BotEvents.emit(bot, BotEvents.Kind.SELL, least.getItemId(), least.getQuantity(), (int) (bot.getMeso() - before), 0);
         }
+        return least != null && bot.getInventory(t).getItem(least.getPosition()) != least; // a refused sale ends the loop
     }
 
     /** Restock of the ammo he holds that this shop sells. */

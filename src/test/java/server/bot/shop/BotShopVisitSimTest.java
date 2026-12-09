@@ -255,4 +255,37 @@ class BotShopVisitSimTest {
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
+
+
+    @Test
+    void aFullUseTabOfKeepersIsSoldDownOnTheVisitSoLootFitsAgain() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            Mockito.doAnswer(i -> {
+                InventoryType t = i.getArgument(1);
+                short slot = i.getArgument(2);
+                s.bot.getInventory(t).removeSlot(slot);
+                return null;
+            }).when(shop).sell(Mockito.any(Client.class), Mockito.any(InventoryType.class), Mockito.anyShort(), Mockito.anyShort());
+            int[] n = s.natives.get(0);
+            s.mob(n[0], n[1], n[2]);
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            for (int i = 0; i < use.getSlotLimit(); i++) {
+                use.addItem(new Item(2070000, (short) 0, (short) 1));
+            }
+            assertTrue(use.isFull());
+            for (short slot = 1; slot <= 96; slot++) {
+                s.bot.getInventory(InventoryType.EQUIP).removeSlot(slot);
+            }
+            assertTrue(BotSupply.sellList(s.bot).isEmpty(), "setup: the bag holds sellable junk");
+
+            runShopper(s);
+
+            assertTrue(use.getNumFreeSlot() >= BotSupply.ROOM / 2, "free " + use.getNumFreeSlot());
+        }
+    }
 }

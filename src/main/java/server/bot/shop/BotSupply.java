@@ -181,6 +181,29 @@ public final class BotSupply {
         return sellList(chr).size() >= SELL_COUNT;
     }
 
+    // behaviour: a shop visit sells the least valuable items of a tab until this many slots are free, so loot never stops for a full bag
+    static final int ROOM = 10;
+
+    /** The item of this tab worth least that he may sell (not a kept one, not in `keep`), or null. */
+    static Item least(Character chr, InventoryType t, Set<Short> keep) {
+        int ammo = ammoGroup(chr);
+        Item least = null;
+        long lowest = 0;
+        for (Item it : chr.getInventory(t)) {
+            long v = BotValue.value(it, chr.getJob().getId()) * it.getQuantity();
+            if (!keep.contains(it.getPosition()) && !kept(t, it, ammo) && (least == null || v < lowest)) {
+                least = it;
+                lowest = v;
+            }
+        }
+        return least;
+    }
+
+    /** Potions and his ammo are never sold, not even to make room. */
+    static boolean kept(InventoryType t, Item it, int ammo) {
+        return t == InventoryType.USE && (restores(it.getItemId()) || ammo > 0 && it.getItemId() / 1000 == ammo);
+    }
+
     /** Unequipped items BotValue says to sell; never potions or his ammo. No storage. */
     public static List<Sale> sellList(Character chr) {
         int ammo = ammoGroup(chr);
@@ -192,8 +215,7 @@ public final class BotSupply {
                 if (it == null || BotValue.fate(chr, it) != BotValue.Fate.SELL) {
                     continue;
                 }
-                boolean keep = t == InventoryType.USE && (restores(it.getItemId()) || ammo > 0 && it.getItemId() / 1000 == ammo);
-                if (!keep) {
+                if (!kept(t, it, ammo)) {
                     out.add(new Sale(t, s, it.getQuantity()));
                 }
             }
