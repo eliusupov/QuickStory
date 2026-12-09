@@ -31,6 +31,7 @@ public final class BotSolo {
     static final double REST_CHANCE = 0.25; // share of respawns after which he rests in town instead of going straight back
     static final long REST_MS = 60_000;
     static final long RETRY_MS = 30_000; // wait before choosing again when no map suits him
+    static final long AFK_MIN_MS = 120_000, AFK_MAX_MS = 600_000; // how long he sits when no spot is free
     static final long AVOID_MS = 300_000; // a map he could not reach is skipped this long
     static final long LOST_MS = 1_800_000; // a map that beat him (potions burning, no kills, stuck over and over) is skipped this long
     static final long JOB_CHECK_MS = 10_000;
@@ -117,6 +118,9 @@ public final class BotSolo {
         pick(c, now);
         if (now < restUntil) {
             b.note("mode", "rest in town");
+            if (!t.active() && c.getMap().isTown()) {
+                BotChair.sit(c);
+            }
             return true;
         }
         if (ourDest == choice && t.active() && b.rest.resting()) { // low HP, no potion (a death respawn): rest first, do not walk the trip on into the mobs
@@ -164,6 +168,8 @@ public final class BotSolo {
                 if (hopTo > 0) { // every map of his channel is full: he changes channel like a player
                     b.changeChannel(hopTo);
                     retryAt = now;
+                } else {
+                    afk(c, now);
                 }
             }
             claim = -1;
@@ -209,6 +215,14 @@ public final class BotSolo {
                 }
                 return m;
             });
+        }
+    }
+
+    /** Every map and channel is full: he goes to a town and sits on his chair a while, as a player does, then tries again. */
+    void afk(Character c, long now) {
+        restUntil = retryAt = now + AFK_MIN_MS + (long) (Bot.rng().nextDouble() * (AFK_MAX_MS - AFK_MIN_MS));
+        if (!c.getMap().isTown()) {
+            toTown(c.getMap().getReturnMap().getId());
         }
     }
 

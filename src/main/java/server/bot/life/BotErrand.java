@@ -6,12 +6,9 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.Pet;
 import constants.id.NpcId;
-import net.server.channel.handlers.SpawnPetHandler;
 import scripting.npc.NPCScriptManager;
 import server.bot.Bot;
-import server.bot.BotActs;
 import server.bot.BotEvents;
-import server.bot.BotPackets;
 import server.CashShop;
 import server.life.NPC;
 import server.maps.MapleMap;
@@ -42,7 +39,6 @@ final class BotErrand {
     private static final Pattern MAPS = Pattern.compile("var maps = \\[([^\\]]*)\\]");
     private static final Pattern COST = Pattern.compile("var cost = \\[([^\\]]*)\\]");
     private static final Map<Integer, Kind> PENDING = new ConcurrentHashMap<>();
-    private static final SpawnPetHandler SPAWN_PET = new SpawnPetHandler();
 
     private BotErrand() {
     }
@@ -141,24 +137,13 @@ final class BotErrand {
         return w[1];
     }
 
-    /** A pet from the cash inventory, when none is out and it is fed: the client's spawn-pet packet. */
+    /** A pet from the cash inventory, when none is out: the client's spawn-pet packet. */
     static boolean pet(Character c) {
-        for (Pet p : c.getPets()) {
-            if (p != null) {
-                return false;
-            }
+        Pet p = BotPet.summon(c);
+        if (p != null) {
+            BotEvents.emit(c, BotEvents.Kind.ERRAND, Kind.PET.ordinal(), p.getItemId(), 0, 0);
         }
-        for (Item it : c.getInventory(InventoryType.CASH).list()) {
-            Pet p = it.getPet();
-            if (p != null && !BotPet.hungry(p)) {
-                SPAWN_PET.handlePacket(BotPackets.in(BotActs.spawnPet(0, it.getPosition(), false)), c.getClient());
-                if (c.getPetIndex(p) >= 0) {
-                    BotEvents.emit(c, BotEvents.Kind.ERRAND, Kind.PET.ordinal(), it.getItemId(), 0, 0);
-                    return true;
-                }
-            }
-        }
-        return false;
+        return p != null;
     }
 
     /** Click the NPC (a script of its own name, as NPCTalkHandler picks for the Gachapons), then answer each step with Next/Yes and the selection. */

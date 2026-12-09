@@ -97,7 +97,10 @@ public final class BotFight {
     }
 
     /** Behavior, not a game formula: chance per decision that he picks another affordable attack instead of the best. */
-    static final double HUMAN_CHANCE = 0.10;
+    static final double HUMAN_CHANCE = 0.03;
+
+    /** Most damage per second he gives up to spend fewer mesos: only a real tie. */
+    static final double TIE = 0.03;
 
     /** What he swings with: main / secondary stat, weapon multiplier, attack, mastery step, accuracy, level, weapon, swing speed, mesos per MP / HP point of his potions. */
     public record Attacker(int main, int sec, double mult, int watk, int step, int acc, int level, int weaponId, int speed, double mesoPerMp, double mesoPerHp) {
@@ -216,7 +219,7 @@ public final class BotFight {
 
     /**
      * Index of the pick: the highest damage per second among the skills (the basic attack only when no skill does damage); options within the
-     * damage roll's relative std dev of it tie, and the cheapest in mesos wins. With chance `human` he takes another skill instead. -1 when no option does damage.
+     * damage roll's relative std dev of it (at most TIE) tie, and the cheapest in mesos wins. With chance `human` he takes another skill instead. -1 when no option does damage.
      */
     static int pick(List<Cand> c, double human, Random rnd) {
         boolean skills = c.stream().anyMatch(o -> o.damage() > 0 && !o.basic());
@@ -229,7 +232,7 @@ public final class BotFight {
         if (best < 0) {
             return -1;
         }
-        double floor = c.get(best).dps() * (1 - c.get(best).noise());
+        double floor = c.get(best).dps() * (1 - Math.min(TIE, c.get(best).noise()));
         int pick = best;
         for (int i = 0; i < c.size(); i++) {
             Cand o = c.get(i);

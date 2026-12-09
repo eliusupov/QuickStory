@@ -23,17 +23,24 @@ package net.server;
 
 import client.Character;
 import client.Client;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class PlayerStorage {
+    private static final Logger log = LoggerFactory.getLogger(PlayerStorage.class);
+    static final int SAVE_THREADS = 24;
     private final Map<Integer, Character> storage = new LinkedHashMap<>();
     private final Map<String, Character> nameStorage = new LinkedHashMap<>();
     private final Lock rlock;
@@ -105,11 +112,25 @@ public class PlayerStorage {
             rlock.unlock();
         }
 
+        // Each disconnect saves its character (~0.7 s); the DB pool (DatabaseConnection) is sized above SAVE_THREADS.
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(SAVE_THREADS, chrList.size())));
         for (Character mc : chrList) {
-            Client client = mc.getClient();
-            if (client != null) {
-                client.forceDisconnect();
-            }
+            pool.execute(() -> {
+                Client client = mc.getClient();
+                if (client != null) {
+                    try {
+                        client.forceDisconnect();
+                    } catch (RuntimeException e) {
+                        log.error("Disconnect on shutdown failed for {}", mc.getName(), e);
+                    }
+                }
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
 
         wlock.lock();

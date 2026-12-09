@@ -143,7 +143,7 @@ public final class BotShop {
                     nextAt = now;
                     return null;
                 }
-                if ((now >= cooldownUntil || jam) && !affordable(bot)) { // potions come before gear
+                if ((now >= cooldownUntil || jam) && (weaponId(bot) == 0 || !affordable(bot))) { // potions come before gear, a weapon before potions
                     gear = gearShop(bot);
                     sellTrip = gear == null && BotSupply.sellDue(bot);
                     gear = sellTrip ? townShop(bot) : gear;
@@ -367,10 +367,11 @@ public final class BotShop {
     }
 
 
-    /** The equips a shop sells that his gear share of the mesos pays (BUDGET is the potions'): item id -> price. */
+    /** The equips a shop sells that his gear share of the mesos pays (BUDGET is the potions'; all of it for a bare-handed bot): item id -> price. */
     private static Map<Integer, Long> equips(Character bot, Shop shop) {
         Map<Integer, Long> out = new HashMap<>();
-        shop.getItems().stream().filter(i -> i.getPrice() > 1 && i.getPrice() <= bot.getMeso() * (1 - BUDGET) && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
+        double share = weaponId(bot) == 0 ? 1 : 1 - BUDGET;
+        shop.getItems().stream().filter(i -> i.getPrice() > 1 && i.getPrice() <= bot.getMeso() * share && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
                 .forEach(i -> out.put(i.getItemId(), (long) i.getPrice()));
         return out;
     }
@@ -493,16 +494,36 @@ public final class BotShop {
         List<BotSupply.Want> gear = new ArrayList<>();
         Map<Integer, Long> equips = equips(bot, shop);
         List<Use> held = uses(bot);
-        boolean stocked = (hp == null || count(held, Kind.HP) + hpQty >= LOW) && (mp == null || count(held, Kind.MP) + mpQty >= LOW); // potions before gear
+        boolean bare = weaponId(bot) == 0;
+        boolean stocked = bare || (hp == null || count(held, Kind.HP) + hpQty >= LOW) && (mp == null || count(held, Kind.MP) + mpQty >= LOW); // potions before gear, a weapon before potions
         if (!equips.isEmpty() && stocked) {
             BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
                     .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));
         }
-        BotSupply.Needs needs = new BotSupply.Needs(potions, ammo(bot), gear, List.of(), List.of());
+        for (int free = bot.getInventory(InventoryType.EQUIP).getNumFreeSlot(); free < gear.size(); free++) { // a full bag takes no purchase
+            sellLeast(bot, upgrades);
+        }
+        BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot), gear, List.of(), List.of());
         for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
             purchase(bot, w);
         }
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+    }
+
+    /** Sells the equip in his bag that is worth least and not an upgrade he is about to wear. */
+    private void sellLeast(Character bot, Set<Short> keep) {
+        Item least = null;
+        long lowest = 0;
+        for (Item it : bot.getInventory(InventoryType.EQUIP)) {
+            long v = BotValue.value(it, bot.getJob().getId());
+            if (!keep.contains(it.getPosition()) && (least == null || v < lowest)) {
+                least = it;
+                lowest = v;
+            }
+        }
+        if (least != null) {
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(least.getPosition(), least.getItemId(), (short) 1)), bot.getClient());
+        }
     }
 
     /** Restock of the ammo he holds that this shop sells. */

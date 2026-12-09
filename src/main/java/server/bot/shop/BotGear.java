@@ -314,7 +314,8 @@ public final class BotGear {
         for (int slot : slots) {
             Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
             boolean overall = worn.stream().anyMatch(w -> w.slot() == -5 && w.id() / 10000 == 105);
-            Score now = slot == -11 && on != null && !weaponFits(me.line(), on.id() / 10000) ? new Score(-1, Double.MAX_VALUE) : all; // a weapon of the wrong type loses to any right one
+            boolean bare = slot == -11 && me.weaponId() == 0;
+            Score now = bare || slot == -11 && on != null && !weaponFits(me.line(), on.id() / 10000) ? new Score(-1, Double.MAX_VALUE) : all; // no weapon, or one of the wrong type, loses to any right one
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
@@ -407,7 +408,7 @@ public final class BotGear {
     private static void offer(Me me, List<Piece> offers, int itemId, Equip e, long price, int gender) {
         int slot = slotOf(itemId);
         Req r = slot == 0 ? null : Req.of(itemId);
-        if (r != null && genderFits(itemId, gender) && canWear(me, r, itemId)) {
+        if (r != null && genderFits(itemId, gender) && (canWear(me, r, itemId) || price == 0 && slot == -11 && me.weaponId() == 0 && meets(me, r, itemId))) { // a bare-handed bot wears any weapon he owns that his job can
             offers.add(piece(e != null ? e : (Equip) ItemInformationProvider.getInstance().getEquipById(itemId), slot, me.job(), price, false));
         }
     }

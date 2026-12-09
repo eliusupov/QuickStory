@@ -25,6 +25,7 @@ public final class BotRoster {
     private static final int BOT_ACCOUNT_ID = 18;
     public static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>(); // by character id
     private static ScheduledFuture<?> task;
+    private static volatile boolean halted; // the server is shutting down: no more ticks
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
     private static long overAt; // last over-budget log, rate-limited
     private static final Map<Integer, java.util.concurrent.Future<?>> RUNNING = new java.util.HashMap<>(); // map id -> its bots' last tick job
@@ -104,6 +105,9 @@ public final class BotRoster {
                 chr.setMapTransitionComplete();
                 BotSeed.clean(chr);
                 BotChair.give(chr);
+                for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
+                    chr.equippedItem((client.inventory.Equip) it); // PlayerLoggedinHandler: the Meso Magnet and Item Pouch flags
+                }
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
                 chr.diseaseExpireTask();
                 chr.skillCooldownTask();
@@ -128,7 +132,11 @@ public final class BotRoster {
                 BotBuild.spend(chr);
                 BotEvents.emit(chr, BotEvents.Kind.LOGIN, chr.getLevel(), chr.getJob().getId(), chr.getMeso(), chr.getCashShop().getCash(1));
                 if (task == null) {
-                    task = TimerManager.getInstance().register(() -> tickAll(false), TICK_MS);
+                    task = TimerManager.getInstance().register(() -> {
+                        if (!halted) {
+                            tickAll(false);
+                        }
+                    }, TICK_MS);
                 }
                 return null;
             } catch (Exception e) {
@@ -151,6 +159,29 @@ public final class BotRoster {
                 b.stop();
             } else {
                 b.quit = true; // mid-tick on a pool thread: tickAll stops him when the tick ends
+            }
+        }
+    }
+
+    /** Server shutdown: ends the tick task and waits for the running ticks, so the bots' state is still while the channels save them. */
+    public static void halt() {
+        List<java.util.concurrent.Future<?>> jobs;
+        synchronized (Bot.class) {
+            halted = true;
+            if (task != null) {
+                task.cancel(false);
+                task = null;
+            }
+            jobs = new ArrayList<>(RUNNING.values());
+        }
+        for (java.util.concurrent.Future<?> j : jobs) {
+            try {
+                j.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                Bot.log.warn("[bot] tick still running at shutdown: {}", e.toString());
             }
         }
     }

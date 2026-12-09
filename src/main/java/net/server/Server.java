@@ -67,6 +67,7 @@ import org.slf4j.LoggerFactory;
 import server.CashShop.CashItemFactory;
 import server.SkillbookInformationProvider;
 import server.ThreadManager;
+import server.bot.BotRoster;
 import server.TimerManager;
 import server.expeditions.ExpeditionBossLog;
 import server.life.PlayerNPC;
@@ -1942,6 +1943,7 @@ public class Server {
         if (getWorlds() == null) {
             return;//already shutdown
         }
+        BotRoster.halt();
         for (World w : getWorlds()) {
             w.shutdown();
         }

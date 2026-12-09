@@ -62,7 +62,8 @@ public class DatabaseConnection {
         final int initFailTimeoutSeconds = YamlConfig.config.server.INIT_CONNECTION_POOL_TIMEOUT;
         config.setInitializationFailTimeout(SECONDS.toMillis(initFailTimeoutSeconds));
         config.setConnectionTimeout(SECONDS.toMillis(30)); // Hikari default
-        config.setMaximumPoolSize(10); // Hikari default
+        config.setMaximumPoolSize(32); // above PlayerStorage.SAVE_THREADS: a save holds one connection and takes a second for pets
+        config.setMinimumIdle(10);
 
         config.addDataSourceProperty("cachePrepStmts", true);
         config.addDataSourceProperty("prepStmtCacheSize", 25);

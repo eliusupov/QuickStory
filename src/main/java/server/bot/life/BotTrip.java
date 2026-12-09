@@ -47,6 +47,10 @@ public final class BotTrip {
         if (b.travel.active() && warmed(map)) {
             Point to = b.travel.next(b.bot);
             if (to != null) {
+                if (b.body != null && b.body.phys.onGround() && b.engage.lootOnTrip(map, pos, now)) {
+                    b.note("mode", "travel: loot on the way");
+                    return true;
+                }
                 b.note("mode", "travel to map " + b.travel.dest());
                 if (b.move.go(map, pos, to, BotTravel.STOP)) {
                     meet(map, pos, to, now);

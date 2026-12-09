@@ -31,6 +31,9 @@ public final class BotMove {
     public MapleMap bodyMap;
     public Point bodyAt;
     public int keys; // held this tick
+    static final int FLASH_ROLL_MS = 1500; // a thief tries a jump + Flash Jump on a long straight leg about this often, half the time
+    private long flashAt;
+    private Point flashGoal; // the leg a Flash Jump is meant for, while he is in the air from the jump that starts it
 
     public BotMove(Bot b) {
         this.b = b;
@@ -102,6 +105,7 @@ public final class BotMove {
         if (b.body == null || !b.body.busy()) {
             airSwing = false;
             passKeys = 0;
+            flashGoal = null;
             if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
                 aloft = false;
                 route.plan = null;
@@ -109,6 +113,13 @@ public final class BotMove {
             return false;
         }
         aloft = true;
+        if (flashGoal != null && !b.body.phys.climbing()) {
+            BotSkillMove.tryFlashJump(b.bot, b.body, flashGoal, b.castMp);
+            keys |= flashGoal.x < b.body.phys.xi() ? BotPhysics.LEFT : BotPhysics.RIGHT;
+            if (b.body.phys.vspeedPxPerSec() > 0) { // one try per jump, taken on the way up
+                flashGoal = null;
+            }
+        }
         if (airSwing && !b.body.phys.climbing()) {
             BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
@@ -141,6 +152,14 @@ public final class BotMove {
             return true;
         }
         keys |= dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        long now = server.bot.BotClock.now();
+        if (b.body.phys.onGround() && Math.abs(dx) >= BotSkillMove.FLASH_MIN_LEG && now >= flashAt && BotSkillMove.hasFlashJump(b.bot)) {
+            flashAt = now + FLASH_ROLL_MS;
+            if (Bot.rng().nextBoolean() && b.can(BotGate.Action.JUMP)) {
+                keys |= BotPhysics.JUMP;
+                flashGoal = to;
+            }
+        }
         return true;
     }
 
