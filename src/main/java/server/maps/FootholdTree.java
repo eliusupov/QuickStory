@@ -35,6 +35,7 @@ public class FootholdTree {
     private FootholdTree sw = null;
     private FootholdTree se = null;
     private final List<Foothold> footholds = new ArrayList<>();
+    private volatile int[][] xRanges; // x1s and x2s of `footholds`, rebuilt when its size changes
     private final Point p1;
     private final Point p2;
     private final Point center;
@@ -95,9 +96,18 @@ public class FootholdTree {
     }
 
     private void collectXMatches(Point p, List<Foothold> list) {
-        for (Foothold fh : footholds) {
-            if (fh.getX1() <= p.x && fh.getX2() >= p.x) {
-                list.add(fh);
+        int[][] xs = xRanges;
+        if (xs == null || xs[0].length != footholds.size()) {
+            xs = new int[2][footholds.size()];
+            for (int i = 0; i < xs[0].length; i++) {
+                xs[0][i] = footholds.get(i).getX1();
+                xs[1][i] = footholds.get(i).getX2();
+            }
+            xRanges = xs;
+        }
+        for (int i = 0; i < xs[0].length; i++) {
+            if (xs[0][i] <= p.x && xs[1][i] >= p.x) {
+                list.add(footholds.get(i));
             }
         }
         if (nw != null) {

@@ -74,7 +74,6 @@ import constants.skills.WhiteKnight;
 import constants.skills.WindArcher;
 import provider.Data;
 import provider.DataDirectoryEntry;
-import provider.DataFileEntry;
 import provider.DataProvider;
 import provider.DataProviderFactory;
 import provider.DataTool;
@@ -94,24 +93,22 @@ public class SkillFactory {
     }
 
     public static void loadAllSkills() {
-        final Map<Integer, Skill> loadedSkills = new HashMap<>();
+        final Map<Integer, Skill> loadedSkills = new java.util.concurrent.ConcurrentHashMap<>();
         final DataDirectoryEntry root = datasource.getRoot();
-        for (DataFileEntry topDir : root.getFiles()) { // Loop thru jobs
-            if (topDir.getName().length() <= 8) {
-                for (Data data : datasource.getData(topDir.getName())) { // Loop thru each jobs
-                    if (data.getName().equals("skill")) {
-                        for (Data data2 : data) { // Loop thru each jobs
-                            if (data2 != null) {
-                                int skillId = Integer.parseInt(data2.getName());
-                                loadedSkills.put(skillId, loadFromData(skillId, data2));
-                            }
+        root.getFiles().parallelStream().filter(topDir -> topDir.getName().length() <= 8).forEach(topDir -> { // jobs parse side by side
+            for (Data data : datasource.getData(topDir.getName())) { // Loop thru each jobs
+                if (data.getName().equals("skill")) {
+                    for (Data data2 : data) { // Loop thru each jobs
+                        if (data2 != null) {
+                            int skillId = Integer.parseInt(data2.getName());
+                            loadedSkills.put(skillId, loadFromData(skillId, data2));
                         }
                     }
                 }
             }
-        }
+        });
 
-        skills = loadedSkills;
+        skills = new HashMap<>(loadedSkills);
     }
 
     private static Skill loadFromData(int id, Data data) {
