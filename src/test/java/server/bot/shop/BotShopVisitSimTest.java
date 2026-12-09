@@ -114,6 +114,57 @@ class BotShopVisitSimTest {
             assertEquals(48_000, s.bot.getMeso());
         }
     }
+    private static void bare(BotSim s) {
+        s.bot.getInventory(InventoryType.EQUIPPED).removeSlot((short) -11);
+        for (short slot = 1; slot <= 96; slot++) {
+            s.bot.getInventory(InventoryType.EQUIP).removeSlot(slot);
+        }
+    }
+
+    private static void runShopper(BotSim s) {
+        BotShop shopper = s.self.shopper;
+        for (int i = 0; i < 600 && (i == 0 || shopper.running()); i++) {
+            BotClock.advance(100);
+            shopper.tick(s.bot, s.owner, BotClock.now());
+            shopper.arrived(BotClock.now());
+        }
+    }
+
+
+    @Test
+    void aBareHandedBotWithAFullBagSpendsAllHisMesosOnAClaw() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.ASSASSIN, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            int claw = 1472000;
+            Mockito.when(shop.getItems()).thenReturn(java.util.List.of(new server.ShopItem((short) 1000, claw, 3000, 0)));
+            Mockito.doAnswer(i -> {
+                s.bot.getInventory(InventoryType.EQUIP).addItem(ii.getEquipById(claw));
+                s.bot.gainMeso(-3000, false);
+                return null;
+            }).when(shop).buy(Mockito.any(Client.class), Mockito.anyShort(), Mockito.anyInt(), Mockito.anyShort());
+            Mockito.doAnswer(i -> {
+                short slot = i.getArgument(2);
+                s.bot.getInventory(InventoryType.EQUIP).removeSlot(slot);
+                return null;
+            }).when(shop).sell(Mockito.any(Client.class), Mockito.any(InventoryType.class), Mockito.anyShort(), Mockito.anyShort());
+            int[] n = s.natives.get(0);
+            s.mob(n[0], n[1], n[2]);
+            bare(s);
+            for (int i = 0; i < 96; i++) {
+                s.bot.getInventory(InventoryType.EQUIP).addItem(ii.getEquipById(1302000));
+            }
+            assertTrue(s.bot.getInventory(InventoryType.EQUIP).isFull());
+            s.bot.gainMeso(4_000 - s.bot.getMeso(), false);
+
+            runShopper(s);
+
+            assertEquals(claw, s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), "claw bought and worn");
+            assertEquals(1_000, s.bot.getMeso());
+        }
+    }
+
     @Test
     void gearSoldOnlyInAnotherTownIsATripThere() throws Exception {
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.MAGICIAN, 8)) {
