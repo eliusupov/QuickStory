@@ -140,10 +140,10 @@ class BotKpqRunSimTest {
                 for (Bot b : bots) {
                     long[] v = st.get(b);
                     long away = v[2] > 0 ? Math.max(v[4], BotClock.now() - v[2]) : v[4];
-                    String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken + ", dead " + (b.hurt.deadAt > 0);
+                    String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken + ", pots " + b.stats.hpPots + ", dead " + (b.hurt.deadAt > 0);
                     knockOffs[0] += (int) v[3];
                     System.out.println("KPQ hold: " + line);
-                    if (away > 60_000) { // the knock-off loops seen live ran 150-220 s
+                    if (away > 60_000 || b.hurt.deadAt > 0) { // the knock-off loops seen live ran 150-220 s
                         fails.add(line);
                     }
                 }
@@ -358,6 +358,7 @@ class BotKpqRunSimTest {
         }
         for (int i = 0; i < 20; i++) { // live bots carry stacks of red and blue potions (bots 2035, 2474, 3008: 1,500-2,900 each)
             c.getInventory(client.inventory.InventoryType.USE).addItem(new client.inventory.Item(2000000, (short) 0, (short) 100));
+            c.getInventory(client.inventory.InventoryType.USE).addItem(new client.inventory.Item(2000002, (short) 0, (short) 100)); // the shop's best HP potion, what a bot with the mesos buys
             c.getInventory(client.inventory.InventoryType.USE).addItem(new client.inventory.Item(2000003, (short) 0, (short) 100));
         }
     }
