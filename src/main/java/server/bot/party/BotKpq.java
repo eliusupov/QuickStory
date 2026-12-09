@@ -285,10 +285,23 @@ public final class BotKpq {
                 has += it.getItem().getQuantity();
             }
         }
-        if (b.bot.getItemQuantity(PASS, false) > 0 && has < need && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
+        boolean holding = b.bot.getItemQuantity(PASS, false) > 0 && has < need;
+        if (holding && reachable(b, map, pos, lead.getPosition()) && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
             return true;
         }
-        return lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS);
+        if (lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS)) {
+            return true;
+        }
+        return holding && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now); // no way up to him (the spawn ledge): the hunt done, he waits as near as he gets
+    }
+
+    private static boolean reachable(Bot b, MapleMap map, Point pos, Point to) {
+        BotNav nav = BotNav.of(map);
+        if (nav == null || b.body == null) {
+            return true;
+        }
+        int here = nav.platformOf(b.body.phys, pos), there = nav.platformAt(to);
+        return here < 0 || there < 0 || here == there || nav.bfs(here).containsKey(there);
     }
 
     /** The party's last stage is cleared: Cloto gives him his prize and warps him to the bonus stage. */
@@ -330,9 +343,35 @@ public final class BotKpq {
     private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, int qty, long now) {
         Point to = lead.getPosition();
         if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {
-            return b.move.inMotion() || b.move.go(map, pos, to, DROP_STOP_X);
+            if (b.move.inMotion() || b.move.go(map, pos, to, DROP_STOP_X) || !b.move.noWay) {
+                return true;
+            }
+            Point near = nearest(b, map, pos, to); // no way to him: as near as he gets, and he waits there
+            if (near != null && Math.abs(near.x - pos.x) > DROP_STOP_X) {
+                b.move.go(map, pos, near, DROP_STOP_X);
+            }
+            return true;
         }
         return drop(b, run, itemId, qty, now);
+    }
+
+    /** The spot he can walk to that is nearest `to`, or null. */
+    private static Point nearest(Bot b, MapleMap map, Point pos, Point to) {
+        BotNav nav = BotNav.of(map);
+        int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
+        if (here < 0) {
+            return null;
+        }
+        Point best = null;
+        for (BotNav.Plat p : nav.plats.values()) {
+            if (p.id() == here || nav.bfs(here).containsKey(p.id())) {
+                Point at = new Point(Math.max(p.x1() + DROP_STOP_X, Math.min(p.x2() - DROP_STOP_X, to.x)), p.y());
+                if (best == null || at.distance(to) < best.distance(to)) {
+                    best = at;
+                }
+            }
+        }
+        return best;
     }
 
     /** The bot of his party on this map still short of coupons who needs the fewest, or null. */
