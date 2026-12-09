@@ -136,6 +136,7 @@ public final class BotMove {
         if (from < 0 || dest < 0) {
             return false;
         }
+        route.landed(from);
         if (from == dest) {
             route.plan = null;
             return walk(map, pos, to, stop);
