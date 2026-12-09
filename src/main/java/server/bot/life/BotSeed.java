@@ -157,6 +157,9 @@ public final class BotSeed {
             if (line != null && job % 100 == 0 && job != 200 && BotBuild.branch(job, type) != BotBuild.LINES.get(line)) {
                 continue;
             }
+            if (line != null && !BotBuild.handFits(chr.getId(), line * 10, type)) {
+                continue;
+            }
             int id = best(chr, sold, gear, t -> t / 10000 == type, "PAD", "MAD");
             if (id != 0) {
                 return id;

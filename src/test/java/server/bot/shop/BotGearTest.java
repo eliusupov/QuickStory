@@ -41,6 +41,16 @@ class BotGearTest {
     }
 
     @Test
+    void anAssassinWithADaggerSwapsToAnyClawEvenAWeakerOne() {
+        var mob = new BotGear.Mob(70, 20, 20, 0, 100, 100, 0);
+        var dagger = new BotGear.Me(410, 70, 0, 1332001, 10, 10, new BotGear.Stats(30, 80, 4, 120, 60, 0, 0, 0, 0, 0), List.of(mob));
+        var worn = piece(1332001, -11, s(0, 40, 0), 0, 0);
+        var claw = piece(1472000, -11, s(0, 5, 0), 0, 0);
+        assertEquals(claw, BotGear.best(dagger, List.of(worn), List.of(claw), 0).get(-11));
+        assertTrue(BotGear.best(thief(), List.of(piece(1472001, -11, s(0, 40, 0), 0, 0)), List.of(claw), 0).isEmpty(), "a claw he likes stays");
+    }
+
+    @Test
     void noShieldWithATwoHandedWeapon() {
         var any = new BotGear.Req(0, 0, 0, 0, 0, 0, 0);
         var st = new BotGear.Stats(30, 80, 4, 30, 60, 0, 0, 0, 0, 0);

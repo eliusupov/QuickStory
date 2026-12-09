@@ -85,8 +85,12 @@ public final class BotGear {
         }
     }
 
-    /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), and the mobs he fights. */
-    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs) {
+    /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), the mobs he fights, and the job whose weapon types he wears (BotBuild.lineJob). */
+    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id) {
+        Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs) {
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, job, 0);
+        }
+
         boolean mage() {
             return job / 100 % 10 == 2;
         }
@@ -96,7 +100,7 @@ public final class BotGear {
             Stats t = out == null ? total : total.minus(out.stats());
             t = in == null ? t : t.plus(in.stats());
             int w = in != null && in.slot() == -11 ? in.id() : out != null && out.slot() == -11 && in == null ? 0 : weaponId;
-            return new Me(job, level, fame, w, step, stdPdd, t, mobs);
+            return new Me(job, level, fame, w, step, stdPdd, t, mobs, line, id);
         }
     }
 
@@ -123,17 +127,24 @@ public final class BotGear {
 
     public static boolean canWear(Character c, int itemId) {
         Req r = Req.of(itemId);
-        return r != null && genderFits(itemId, c.getGender()) && canWear(me(c, List.of()), r, itemId);
+        return r != null && genderFits(itemId, c.getGender()) && meets(me(c, List.of()), r, itemId); // a worn weapon of the wrong type stays until a right one replaces it
     }
 
-    /** The server's own checks (level, total stats, fame) plus the job bit and, for a weapon, the types of his branch (BotBuild.GEAR). */
+    /** The server's own checks plus, for a weapon, the types of his branch (BotBuild.GEAR). */
     public static boolean canWear(Me me, Req r, int itemId) {
+        int worn = me.weaponId() / 10000, type = itemId / 10000;
+        boolean armed = worn >= 130 && worn <= 149 && weaponFits(me.line(), worn);
+        boolean ownType = type < 130 || type > 149 || worn == type || !armed; // a weapon upgrade keeps the type he wields
+        return ownType && weaponFits(me.line(), type) && (armed || type < 130 || BotBuild.handFits(me.id(), me.line(), type)) && meets(me, r, itemId);
+    }
+
+    /** The server's own checks: level, total stats, fame, the job bit. */
+    private static boolean meets(Me me, Req r, int itemId) {
         int g = me.job() / 100 % 10;
         boolean job = r.job() == 0 || (r.job() == -1 ? g == 0 : g >= 1 && g <= 5 && (r.job() & 1 << g - 1) != 0);
         Stats t = me.total();
         int worn = me.weaponId() / 10000, type = itemId / 10000;
-        boolean ownType = type < 130 || type > 149 || worn == type || !(worn >= 130 && worn <= 149 && weaponFits(me.job(), worn)); // a weapon upgrade keeps the type he wields
-        return job && ownType && weaponFits(me.job(), type) && (type != 109 || BotBuild.shield(worn)) // the server takes a two-handed weapon off for a shield
+        return job && (type != 109 || BotBuild.shield(worn)) // the server takes a two-handed weapon off for a shield
                 && r.level() <= me.level() && r.str() <= t.str() && r.dex() <= t.dex() && r.intl() <= t.intl() && r.luk() <= t.luk()
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }
@@ -276,11 +287,12 @@ public final class BotGear {
     /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. */
     static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed) {
         Map<Integer, Piece> out = new LinkedHashMap<>();
-        Score now = score(me);
+        Score all = score(me);
         Set<Integer> slots = new TreeSet<>();
         offers.forEach(o -> slots.add(o.slot()));
         for (int slot : slots) {
             Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
+            Score now = slot == -11 && on != null && !weaponFits(me.line(), on.id() / 10000) ? new Score(-1, Double.MAX_VALUE) : all; // a weapon of the wrong type loses to any right one
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
@@ -326,7 +338,7 @@ public final class BotGear {
         }
         Stats t = new Stats(c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(), c.getTotalMagic(), wdef, mdef,
                 BotFight.accuracy(c, m[1]) - BotFight.baseAccuracy(job, c.getTotalDex(), c.getTotalLuk()), avoid);
-        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs);
+        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, BotBuild.lineJob(c), c.getId());
     }
 
     static Piece piece(Equip e, int slot, int job, long price, boolean chaosWorse) {
