@@ -5,6 +5,7 @@ import client.inventory.Pet;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import server.bot.life.BotLook.Offer;
+import server.maps.MapItem;
 
 import java.awt.Point;
 import java.util.List;
@@ -71,10 +72,43 @@ class BotLookTest {
     }
 
     @Test
-    void petTrailsTheOwnerAndStandsWhenHeStands() {
-        List<Point> walk = List.of(new Point(0, 0), new Point(100, 0), new Point(200, 0), new Point(300, 0), new Point(400, 0), new Point(500, 0));
-        assertEquals(new Point(200, 0), BotPet.follow(new Point(100, 0), walk), "lag 3: target (200,0), within one step");
-        assertEquals(new Point(140, 0), BotPet.follow(new Point(0, 0), List.of(new Point(0, 0), new Point(900, 0), new Point(900, 0), new Point(900, 0), new Point(900, 0))));
-        assertEquals(new Point(10, 0), BotPet.follow(new Point(10, 0), List.of(new Point(20, 0))), "owner standing: pet stays");
+    void petFollowsToWithinEightyAndSnapsWhenLeashed() {
+        assertEquals(new Point(10, 0), BotPet.follow(new Point(10, 0), new Point(80, 0), null), "owner 70 away: stands");
+        assertEquals(new Point(92, 0), BotPet.follow(new Point(10, 0), new Point(300, 0), null), "walks 162 px/s for 510 ms: 82 px");
+        assertEquals(new Point(11, 0), BotPet.follow(new Point(10, 0), new Point(90, 0), null), "owner 80 away: one px, then 79 stands");
+        assertEquals(new Point(600, 0), BotPet.follow(new Point(10, 0), new Point(600, 0), null), "owner 590 away: snaps");
+        assertEquals(new Point(10, 300), BotPet.follow(new Point(10, 0), new Point(10, 300), null), "200 above/below: snaps");
+        assertEquals(new Point(60, 0), BotPet.follow(new Point(10, 0), new Point(0, 0), new Point(60, 0)), "goes for the drop, not the owner");
+    }
+
+    private static MapItem meso(int owner, boolean playerDrop, long age, Point at) {
+        MapItem m = Mockito.mock(MapItem.class);
+        Mockito.when(m.getMeso()).thenReturn(500);
+        Mockito.when(m.isPlayerDrop()).thenReturn(playerDrop);
+        Mockito.when(m.age()).thenReturn(age);
+        Mockito.when(m.canBePickedBy(Mockito.any())).thenReturn(true);
+        Mockito.when(m.getOwnerId()).thenReturn(owner);
+        Mockito.when(m.getPartyOwnerId()).thenReturn(owner == 1 ? -1 : 5);
+        Mockito.when(m.getPosition()).thenReturn(at);
+        return m;
+    }
+
+    @Test
+    void petSkipsPlayerDropsOthersOwnedDropsAndDropsOutsideItsBox() {
+        Character chr = Mockito.mock(Character.class);
+        Mockito.when(chr.isEquippedMesoMagnet()).thenReturn(true);
+        Mockito.when(chr.getId()).thenReturn(1);
+        Mockito.when(chr.getPartyId()).thenReturn(-1);
+        Mockito.when(chr.getInventory(client.inventory.InventoryType.EQUIPPED)).thenReturn(Mockito.mock(client.inventory.Inventory.class));
+        Point pet = new Point(0, 0);
+        MapItem ok = meso(1, false, 1000, new Point(99, -128));
+        assertEquals(ok, BotPet.nextLoot(chr, pet, List.of(ok), m -> false));
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(1, true, 1000, new Point(0, 0))), m -> false), "dropped by a player (the owner's own too)");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(2, false, 1000, new Point(0, 0))), m -> false), "someone else's");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(2, false, 20_000, new Point(0, 0))), m -> false), "someone else's, expired: only Magic Scales");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(1, false, 999, new Point(0, 0))), m -> false), "younger than 1000 ms");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(1, false, 1000, new Point(100, 0))), m -> false), "box is 100 right, exclusive");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(1, false, 1000, new Point(0, 40))), m -> false), "box is 40 below, exclusive");
+        assertEquals(null, BotPet.nextLoot(chr, pet, List.of(ok), m -> true), "sent less than 1000 ms ago");
     }
 }
