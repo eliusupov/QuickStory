@@ -67,13 +67,7 @@ class BotSoloTest {
     }
 
     private static BotTravel.Mob mob(int id) {
-        try {
-            var m = BotTravel.class.getDeclaredMethod("mob", int.class);
-            m.setAccessible(true);
-            return (BotTravel.Mob) m.invoke(null, id);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        return BotTravelMap.mob(id);
     }
 
     private static int maxLevel(int map) {
@@ -132,10 +126,15 @@ class BotSoloTest {
         BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
         Map<Integer, Integer> load = Map.of(a, BotZones.capOf(a) * 9 / 10, b, BotZones.capOf(b) / 10);
         int picksA = 0, picksB = 0;
-        for (int i = 0; i < 400; i++) {
-            int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L);
-            picksA += m == a ? 1 : 0;
-            picksB += m == b ? 1 : 0;
+        Bot.rng = new java.util.Random(5);
+        try {
+            for (int i = 0; i < 400; i++) {
+                int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                picksA += m == a ? 1 : 0;
+                picksB += m == b ? 1 : 0;
+            }
+        } finally {
+            Bot.rng = null;
         }
         assertTrue(picksB > 3 * picksA, "crowded " + picksA + " empty " + picksB);
         for (int i = 0; i < 20; i++) {

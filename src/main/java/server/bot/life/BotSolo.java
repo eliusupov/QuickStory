@@ -63,7 +63,7 @@ public final class BotSolo {
     private Future<Integer> pending;
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
-    private long retryAt, boredAt, bookAt;
+    private long retryAt, boredAt, bookAt, capAt;
     private BotBook.Goal pendingGoal;
     private long outSince; // when his map first showed as outleveled while he still lacks its cards
     private boolean collecting; // his training map still has mobs whose card he holds fewer than 5 of
@@ -163,6 +163,9 @@ public final class BotSolo {
                 choice = m;
                 ourDest = -1;
                 b.travel.cancel();
+                if (hopTo > 0) { // the same map has fewer bots on another channel (back from the Free Market on channel 1, say)
+                    b.changeChannel(hopTo);
+                }
             } else {
                 retryAt = now + RETRY_MS;
                 if (hopTo > 0) { // every map of his channel is full: he changes channel like a player
@@ -178,6 +181,12 @@ public final class BotSolo {
             bookAt = now + JOB_CHECK_MS;
             BotBook.Goal g = choice >= 0 ? BotBook.of(c) : null;
             collecting = g != null && g.missing(choice) > 0;
+        }
+        if (choice >= 0 && c.getMapId() == choice && now >= capAt) {
+            capAt = now + CROWD_HOP_MS;
+            if (over(c.getClient().getChannel())) {
+                crowded(now);
+            }
         }
         boolean bored = boredAt > 0 && now >= boredAt;
         boolean giveUp = collecting && outSince > 0 && now - outSince >= BotBook.GIVE_UP_MS;
@@ -204,6 +213,9 @@ public final class BotSolo {
             pending = CHOOSER.submit(() -> {
                 int m = choose(from, level, f, boat, skip, players, invited, load(ch), b.bot.getId() * 31L, current, goal); // counted here, one choice at a time, so each sees the claims of those before it
                 claim = m;
+                if (m >= 0 && m != current) {
+                    hopTo = roomier(m, ch);
+                }
                 if (m < 0 && now >= hopAt) {
                     for (int o : BotWorld.channels()) {
                         if (o != ch && choose(from, level, f, boat, skip, BotWorld.playerMaps(o), invited, load(o), b.bot.getId() * 31L, -1) >= 0) {
@@ -243,14 +255,41 @@ public final class BotSolo {
         int map = b.bot.getMapId(), ch = b.bot.getClient().getChannel();
         if (now >= hopAt) {
             hopAt = now + CROWD_HOP_MS;
-            for (int o : BotWorld.channels()) {
-                if (o != ch && load(o).getOrDefault(map, 0) < BotZones.capOf(map) && !BotWorld.playerMaps(o).contains(map)) {
-                    b.changeChannel(o);
-                    return;
-                }
+            int o = roomier(map, ch);
+            if (o > 0) {
+                b.changeChannel(o);
+                return;
             }
         }
         leave(now);
+    }
+
+    /** The channel with the fewest bots on `map`, below its cap and below this one's, with no real player on it; 0 for none. */
+    private int roomier(int map, int ch) {
+        int here = load(ch).getOrDefault(map, 0), best = 0, fewest = Math.min(here, BotZones.capOf(map));
+        for (int o : BotWorld.channels()) {
+            int n = o == ch ? here : load(o).getOrDefault(map, 0);
+            if (o != ch && n < fewest && !BotWorld.playerMaps(o).contains(map)) {
+                best = o;
+                fewest = n;
+            }
+        }
+        return best;
+    }
+
+    /** Over the cap of his map: as many bots ahead of him (by a hash of id and map, so the same ones are not always sent away) as it takes. */
+    private boolean over(int ch) {
+        int map = b.bot.getMapId(), ahead = 0;
+        for (Bot o : BotRoster.bots()) {
+            if (o != b && o.bot.getClient().getChannel() == ch && (o.solo.slot() == map || o.bot.getMapId() == map) && rank(o.bot.getId(), map) < rank(b.bot.getId(), map)) {
+                ahead++;
+            }
+        }
+        return ahead >= BotZones.capOf(map);
+    }
+
+    private static long rank(int id, int map) {
+        return (id ^ (long) map << 32) * 0x9E3779B97F4A7C15L;
     }
 
     /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */
@@ -269,13 +308,19 @@ public final class BotSolo {
         }
     }
 
-    /** The bots on each training map of this channel (the cap is per map instance): where the others of his kind are headed or already are. */
+    /** The bots on each map of this channel (the cap is per map instance): where the others are headed, already are or pass through. */
     private Map<Integer, Integer> load(int ch) {
         Map<Integer, Integer> out = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
-            int m = o.solo == this || o.bot.getClient().getChannel() != ch ? -1 : o.solo.slot();
+            if (o.solo == this || o.bot.getClient().getChannel() != ch) {
+                continue;
+            }
+            int m = o.solo.slot(), at = o.bot.getMapId();
             if (m >= 0) {
                 out.merge(m, 1, Integer::sum);
+            }
+            if (at != m) { // on his way through
+                out.merge(at, 1, Integer::sum);
             }
         }
         return out;
