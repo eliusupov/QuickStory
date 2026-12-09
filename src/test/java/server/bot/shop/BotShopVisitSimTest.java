@@ -7,6 +7,7 @@ import client.inventory.Item;
 import client.Job;
 import net.server.Server;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -30,6 +31,14 @@ class BotShopVisitSimTest {
     @BeforeAll
     static void init() {
         BotSim.initOnce();
+    }
+
+    @BeforeEach
+    void forgetShops() throws Exception {
+        var cache = BotShopData.class.getDeclaredField("EQUIP_SHOPS");
+        cache.setAccessible(true);
+        ((java.util.Map<?, ?>) cache.get(null)).clear();
+        BotShopData.SHOPS.clear();
     }
 
     @Test
@@ -172,10 +181,6 @@ class BotShopVisitSimTest {
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now());
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-            var cache = BotShopData.class.getDeclaredField("EQUIP_SHOPS");
-            cache.setAccessible(true);
-            ((java.util.Map<?, ?>) cache.get(null)).clear();
-            BotShopData.SHOPS.clear();
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             int wand = 1372005;
             Shop perion = Mockito.mock(Shop.class);
@@ -219,10 +224,6 @@ class BotShopVisitSimTest {
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now());
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-            var cache = BotShopData.class.getDeclaredField("EQUIP_SHOPS");
-            cache.setAccessible(true);
-            ((java.util.Map<?, ?>) cache.get(null)).clear();
-            BotShopData.SHOPS.clear();
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             Shop pharmacy = Mockito.mock(Shop.class);
             Mockito.when(pharmacy.getNpcId()).thenReturn(1011100);
