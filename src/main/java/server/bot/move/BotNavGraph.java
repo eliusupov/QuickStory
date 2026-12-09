@@ -35,6 +35,7 @@ public abstract class BotNavGraph {
     private static final double HOP_VX = WALK_SPEED * 1.3;
     private static final int HOP_RISE = (int) (HOP_VY * HOP_VY / (2 * GRAVITY));
     private static final int HOP_DX = (int) (HOP_VX * 2 * HOP_VY / GRAVITY); // a hop back to its own height lands this far out
+    private static final int HOP_FALL_MAX = 100; // highest hop above a floor the graph tries; the engine check keeps only the ones that land
 
     enum Kind { DROP, JUMP, ROPE, LADDER, PORTAL } // PORTAL: up at a portal whose target is on this same map
 
@@ -206,6 +207,7 @@ public abstract class BotNavGraph {
         Foothold at = floorAt(e.from(), e.x(), from.y());
         int refY = at == null ? from.y() : footingY(at, e.x());
         int landed = 0;
+        long carryMs = CARRY_MS + (e.grabY() == Integer.MAX_VALUE ? 0 : (long) (Math.abs(e.grabY() - e.toY()) * 2000 / WALK_SPEED)); // a long rope climb: at least half walk speed
         for (int[] run : starts(e, from)) {
             int sx = run[0];
             Foothold f = floorAt(e.from(), sx, refY);
@@ -214,7 +216,7 @@ public abstract class BotNavGraph {
             }
             BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
             boolean left = false, ok = false, jumped = false;
-            for (long t = run[1]; t <= CARRY_MS; t += run[1]) {
+            for (long t = run[1]; t <= carryMs; t += run[1]) {
                 int keys = b.keys(e, from);
                 jumped |= (keys & BotPhysics.JUMP) != 0;
                 b.advance(t, keys);
@@ -391,12 +393,15 @@ public abstract class BotNavGraph {
                 on.putIfAbsent(platformOf.get(f.getId()), f);
             }
         }
-        List<Object[]> hops = new ArrayList<>(); // {target platform, landX, floor y, side}
+        List<Object[]> hops = new ArrayList<>(); // {target platform, landX, hop y, side}
         for (Foothold f : floorList) {
             for (int side = -1; side <= 1; side += 2) {
-                int lx = x + side * HOP_DX, fy = footingY(f, lx);
-                if (Math.min(f.getX1(), f.getX2()) <= lx && lx <= Math.max(f.getX1(), f.getX2()) && fy >= y1 - HOP_RISE && fy <= y2 && under(f, lx, fy - HOP_RISE)) {
-                    hops.add(new Object[]{platformOf.get(f.getId()), lx, fy, side});
+                for (int h = 0; h <= HOP_FALL_MAX; h += 20) { // off higher up he falls further out: a floor beside the rope but past the level hop
+                    int lx = x + side * (int) (HOP_VX * (HOP_VY + Math.sqrt(HOP_VY * HOP_VY + 2 * GRAVITY * h)) / GRAVITY), fy = footingY(f, lx);
+                    if (Math.min(f.getX1(), f.getX2()) <= lx && lx <= Math.max(f.getX1(), f.getX2()) && fy - h >= y1 - HOP_RISE && fy - h <= y2 && under(f, lx, fy - h - HOP_RISE)) {
+                        hops.add(new Object[]{platformOf.get(f.getId()), lx, fy - h, side});
+                        break;
+                    }
                 }
             }
         }

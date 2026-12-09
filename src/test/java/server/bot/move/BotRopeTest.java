@@ -37,7 +37,7 @@ class BotRopeTest {
         List<BotNav.Edge> out = new ArrayList<>();
         for (List<BotNav.Edge> es : nav.graph.values()) {
             for (BotNav.Edge e : es) {
-                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.toY() < nav.plats.get(e.from()).y()) {
+                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.hop() == 0 && e.toY() < nav.plats.get(e.from()).y()) {
                     out.add(e);
                 }
             }
