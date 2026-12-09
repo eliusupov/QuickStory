@@ -108,3 +108,7 @@ disagreeing status files were consolidated once already.
 - **Answer the owner very short.** Bullets, no preamble, `**tldr:**` at the end. *"i cant read so
   much."* Decisions go as a short list with your pick in bold. Detail only if he asks.
 - **Write short too.** Ledger cells and docs get the finding, not the transcript. One or two lines.
+- **Slowness is a bug: fix it, don't wait it out.** Any slow save, shutdown, startup, build or test
+  run gets its cause found (missing index, full scan, lock waits, deadlocks) and fixed without asking.
+  The owner pre-approved these fixes. Example: cash shop saves full-scanned `inventoryitems` by
+  `accountid` (no index), which deadlocked parallel saves and made shutdown take 10+ minutes.
