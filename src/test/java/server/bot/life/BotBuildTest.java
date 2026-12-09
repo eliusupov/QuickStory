@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -94,6 +95,25 @@ class BotBuildTest {
         }
         assertEquals(4100000, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 410, claw, s -> false)); // Claw Mastery
         assertEquals(4001334, BotBuild.nextSkill(s -> 0, 420, BotBuild.table(BotBuild.branch(420, 133), 133), s -> false)); // Bandit: Double Stab
+    }
+
+    @Test
+    void spInASiblingBranchsSkillIsMisspentOthersAreNot() {
+        assertTrue(BotBuild.misspent(41, 4001334), "Double Stab on the Assassin plan");
+        assertTrue(BotBuild.misspent(42, 4001344), "Lucky Seven on the Bandit plan");
+        assertTrue(BotBuild.misspent(52, 5001001), "Flash Fist for a Gunslinger");
+        assertFalse(BotBuild.misspent(41, 4001344));
+        assertFalse(BotBuild.misspent(42, 4001334));
+        assertFalse(BotBuild.misspent(51, 5001001));
+        assertFalse(BotBuild.misspent(12, 1001003), "warriors keep shared 1st-job picks");
+        assertFalse(BotBuild.misspent(11, 1000000));
+        assertFalse(BotBuild.misspent(41, 1002), "beginner skills are never refunded");
+        assertFalse(BotBuild.misspent(31, 4001334), "another class's skill is not a sibling's");
+        for (int line : BotBuild.LINES.keySet()) {
+            for (int[] row : BotBuild.LINES.get(line).sp()) {
+                assertFalse(BotBuild.misspent(line, row[0]), "own row " + row[0]);
+            }
+        }
     }
 
     @Test

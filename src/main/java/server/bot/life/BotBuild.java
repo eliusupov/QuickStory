@@ -3,7 +3,9 @@ package server.bot.life;
 import server.bot.BotEvents;
 
 import client.Character;
+import client.Skill;
 import client.SkillFactory;
+import constants.game.GameConstants;
 import client.Client;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -340,6 +342,41 @@ public final class BotBuild {
         return 0;
     }
 
+    private static boolean lists(Branch b, int skill) {
+        for (int[][] t : new int[][][]{b.sp(), b.spAlt() == null ? new int[0][] : b.spAlt()}) {
+            for (int[] row : t) {
+                if (row[0] == skill) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A skill only a sibling branch (same class, other 2nd job) plans, not his own line: SP put there when he built for the wrong branch. Warriors differ only in guide picks of shared skills, so they keep theirs. */
+    static boolean misspent(int line, int skill) {
+        if (line / 10 == 1 || !LINES.containsKey(line) || lists(LINES.get(line), skill)) {
+            return false;
+        }
+        for (Map.Entry<Integer, Branch> e : LINES.entrySet()) {
+            if (e.getKey() / 10 == line / 10 && lists(e.getValue(), skill)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Takes back the SP of misspent skills, like an SP reset; spend then puts it where the plan wants it. */
+    private static void refund(Character chr, int line) {
+        for (Map.Entry<Skill, Character.SkillEntry> e : new ArrayList<>(chr.getSkills().entrySet())) {
+            int level = e.getValue().skillevel;
+            if (level > 0 && misspent(line, e.getKey().getId())) {
+                chr.changeSkillLevel(e.getKey(), (byte) 0, e.getValue().masterlevel, e.getValue().expiration);
+                chr.gainSp(level, GameConstants.getSkillBook(e.getKey().getId() / 10000), false);
+            }
+        }
+    }
+
     private static int stat(Character c, int code) {
         return switch (code) {
             case STR -> c.getStr();
@@ -390,6 +427,7 @@ public final class BotBuild {
         if (b == null) {
             return;
         }
+        refund(chr, lineJob(chr) / 10);
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
             int pick = b.main() == STR && missesHunt(chr) ? DEX : nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
             AssignAPProcessor.APAssignAction(c, pick);
