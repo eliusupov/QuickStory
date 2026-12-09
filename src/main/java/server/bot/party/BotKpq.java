@@ -50,6 +50,8 @@ public final class BotKpq {
     private static final int LOW_BAND_PCT = 12, MID_BAND_PCT = 3, HIGH_BAND_PCT = 1; // per town activity of a bot in the level range
     private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
+    private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
+    private static final int LIGATOR = 9300001; // stage 1's mob (Mob.wz)
     private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
     private static final long RESPAWN_MS = 15_000; // KerningPQ.js respawnStages: the stage's mobs respawn every 15 s
@@ -124,17 +126,32 @@ public final class BotKpq {
     public static Lobby join(Character c, Random rnd) {
         int level = c.getLevel();
         int pct = level < script().minLevel() ? 0 : level <= LOW_BAND_MAX_LEVEL ? LOW_BAND_PCT : level <= MID_BAND_MAX_LEVEL ? MID_BAND_PCT : HIGH_BAND_PCT;
-        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
+        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || blind(c) || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
             return null;
         }
         return new Lobby(c.getId());
+    }
+
+    /** Every swing of his would miss the mob (client hit formula, BotFight.hitChance); spells are not judged here. */
+    static boolean neverHits(Character c, int mobId, int mobLevel) {
+        if (c.getJob().getId() / 100 % 10 == 2) {
+            return false;
+        }
+        var w = c.getInventory(client.inventory.InventoryType.EQUIPPED).getItem((short) -11);
+        int acc = server.bot.fight.BotFight.accuracy(c, server.bot.fight.BotFight.masterySkill(c, w == null ? 0 : w.getItemId())[1]);
+        return server.bot.fight.BotFight.hitChance(acc, server.bot.fight.BotFight.mob(mobId)[0], mobLevel - c.getLevel()) == 0;
+    }
+
+    /** He cannot hit stage 1's Ligators at all: a player like that does not go. */
+    private static boolean blind(Character c) {
+        return neverHits(c, LIGATOR, server.life.LifeFactory.getMonster(LIGATOR).getLevel());
     }
 
     /** The lobby is short of people and he fits it (low band): his next activity is the lobby. */
     public static Lobby wanted(Character c, Random rnd) {
         int level = c.getLevel();
         if (LOBBY.size() >= LOBBY_CAP || level < script().minLevel() || level > LOW_BAND_MAX_LEVEL || phrase(c.getJob().getId(), level) == null
-                || rnd.nextInt(100) >= LOW_BAND_PCT || !LOBBY.add(c.getId())) {
+                || rnd.nextInt(100) >= LOW_BAND_PCT || blind(c) || !LOBBY.add(c.getId())) {
             return null;
         }
         return new Lobby(c.getId());
@@ -247,11 +264,13 @@ public final class BotKpq {
                 return true;
             }
             int left = c.getItemQuantity(COUPON, false);
-            Character mate = left > 0 ? shortest(b, eim, map) : null; // his leftovers to the teammate nearest his count
-            if (left > 0 && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
+            Character mate = shortest(b, eim, map); // his coupons go to the teammate nearest his count, once they cover what he lacks
+            if (left > 0 && (mate == null || left >= Math.min(left(mate, eim), HANDOVER)) && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
                 return true;
             }
-            hunt(b, run, map, pos, now, id -> false);
+            if (!hunt(b, run, map, pos, now, id -> mate != null && id == COUPON) && left > 0 && mate != null) {
+                deliver(b, run, mate, map, pos, COUPON, left, now);
+            }
             return true;
         }
         int[] answers = script().answers();
@@ -271,6 +290,11 @@ public final class BotKpq {
         }
         if (have == answers[q - 1]) {
             return talk(b, run, CLOTO, map, pos, now);
+        }
+        Character mate = shortest(b, eim, map);
+        int mateLeft = mate == null ? 0 : left(mate, eim);
+        if (mate != null && mateLeft < missing && mateLeft <= have) { // the team's coupons finish the nearest pass first
+            return deliver(b, run, mate, map, pos, COUPON, mateLeft, now);
         }
         hunt(b, run, map, pos, now, id -> id == COUPON); // nothing in reach: he waits for the respawn where he is, not back at the leader
         return true;
@@ -376,19 +400,24 @@ public final class BotKpq {
 
     /** The bot of his party on this map still short of coupons who needs the fewest, or null. */
     private static Character shortest(Bot b, EventInstanceManager eim, MapleMap map) {
-        int[] answers = script().answers();
         Character best = null;
         int bestLeft = Integer.MAX_VALUE;
         for (Bot o : server.bot.BotRoster.bots()) {
             Character m = o.bot;
-            int q = m == null || o == b || m.getMap() != map ? -1 : eim.gridCheck(m);
-            int left = q >= 1 && q <= answers.length ? answers[q - 1] - m.getItemQuantity(COUPON, false) : 0;
+            int left = m == null || o == b || m.getMap() != map ? 0 : left(m, eim);
             if (left > 0 && left < bestLeft) {
                 best = m;
                 bestLeft = left;
             }
         }
         return best;
+    }
+
+    /** Coupons he still lacks for his question (0 without one). */
+    private static int left(Character m, EventInstanceManager eim) {
+        int[] answers = script().answers();
+        int q = eim.gridCheck(m);
+        return q >= 1 && q <= answers.length ? answers[q - 1] - m.getItemQuantity(COUPON, false) : 0;
     }
 
     /** One line in party chat, the way the client sends it. */
@@ -424,12 +453,17 @@ public final class BotKpq {
         int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
         Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
         IntPredicate reachable = p -> p == here || reach.containsKey(p);
+        if (here >= 0 && here != run.home && run.home >= 0 && b.body.phys.onGround() && (now < b.hurt.invincibleUntil // knocked off: the least walk from where he landed, his old platform or this one
+                || map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly() && nav.platformAt(m.getPosition()) == here))) { // a mob where he stands: no walk past it to his old platform
+            run.home = -1;
+            run.targetOid = 0;
+        }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
-        MapItem loot = loot(b, map, pos, want, nav, reachable);
+        MapItem loot = loot(b, map, pos, want, nav, reachable, here);
         if (mob == null && loot == null) {
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
-        b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
+        b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
         return true;
     }
 
@@ -449,7 +483,7 @@ public final class BotKpq {
         Monster home = null, free = null, any = null;
         long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
         for (Monster m : map.getAllMonsters()) {
-            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId())) {
+            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId()) || neverHits(b.bot, m.getId(), m.getLevel())) {
                 continue;
             }
             long d = walk(nav, here, reach, pos, m.getPosition());
@@ -502,14 +536,14 @@ public final class BotKpq {
         return d + Math.abs(to.x - x) + Math.abs(to.y - y);
     }
 
-    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable) {
+    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here) {
         Character c = b.bot;
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
-                    && !b.target.ignores(it.getObjectId()) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
-                    && (it.getMeso() > 0 || want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                    && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
+                    && (it.getMeso() > 0 ? nav == null || nav.platformAt(it.getPosition()) == here : want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
                 if (d < bestD) {
                     best = it;

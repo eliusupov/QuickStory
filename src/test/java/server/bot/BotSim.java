@@ -45,6 +45,7 @@ import java.util.function.BooleanSupplier;
 public final class BotSim implements AutoCloseable {
     public static final int STEP_MS = 16;
     public int stepMs = STEP_MS; // sim time per Bot tick
+    public java.util.function.LongSupplier steps; // non-null: the sim time of each tick, e.g. the live server's uneven ones
 
     /** Packet capture: what the bot's client and the owner's client would have been sent. */
     public static final class CapClient extends BotClient {
@@ -311,6 +312,7 @@ public final class BotSim implements AutoCloseable {
     /** Ticks the real Bot loop until `until` holds or maxMs of sim time passed. */
     public boolean run(long maxMs, BooleanSupplier until) throws Exception {
         long end = BotClock.now() + maxMs;
+        long dt = steps == null ? stepMs : steps.getAsLong();
         do {
             for (Monster m : mobs) {
                 if (m.isAlive() && m.getHp() < 1_000_000) {
@@ -318,7 +320,7 @@ public final class BotSim implements AutoCloseable {
                 }
             }
             if (live != null) {
-                live.tick(BotClock.now(), STEP_MS);
+                live.tick(BotClock.now(), dt);
             } else {
                 BotMobs.releaseAll(); // mobs stand still unless the scenario asks for live ones
             }
@@ -332,7 +334,8 @@ public final class BotSim implements AutoCloseable {
             if (until.getAsBoolean()) {
                 return true;
             }
-            BotClock.advance(stepMs);
+            BotClock.advance(dt);
+            dt = steps == null ? stepMs : steps.getAsLong();
         } while (BotClock.now() < end);
         return until.getAsBoolean();
     }

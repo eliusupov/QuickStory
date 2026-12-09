@@ -22,6 +22,8 @@ public final class BotMove {
     private final Bot b;
     public final BotRoute route;
     private long navFail;
+    private long clearWaitFrom;
+    static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 4000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
@@ -38,6 +40,9 @@ public final class BotMove {
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
     public void drive(MapleMap map, long now) {
         if (b.bot == null || b.body == null || now - b.follow.replayAt < BotFollow.REPLAY_QUIET_MS) {
+            if (b.body != null) {
+                b.body.steer = null;
+            }
             return;
         }
         Integer speed = b.bot.getBuffedValue(BuffStat.SPEED);
@@ -58,6 +63,14 @@ public final class BotMove {
         keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, b.bot.hasDisease(Disease.CONFUSE));
         if (!b.can(BotGate.Action.JUMP)) {
             keys &= ~BotPhysics.JUMP;
+        }
+        java.util.function.IntSupplier hop = b.body.steer;
+        if (hop != null) { // the same gates on every physics step's keys
+            boolean confused = b.bot.hasDisease(Disease.CONFUSE), jumps = b.can(BotGate.Action.JUMP);
+            b.body.steer = () -> {
+                int k = BotGate.keys(hop.getAsInt(), BotPhysics.LEFT, BotPhysics.RIGHT, confused);
+                return jumps ? k : k & ~BotPhysics.JUMP;
+            };
         }
         byte[] move = b.body.advance(now, keys);
         Point at = new Point(b.body.phys.xi(), b.body.phys.yi());
@@ -163,8 +176,23 @@ public final class BotMove {
                     .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
             return true;
         }
+        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, route.plan.landX(), route.plan.toY())) {
+            long now = server.bot.BotClock.now();
+            clearWaitFrom = clearWaitFrom == 0 ? now : clearWaitFrom;
+            if (now - clearWaitFrom < CLEAR_WAIT_MS) {
+                b.body.steer = null;
+                return true;
+            }
+        } else {
+            clearWaitFrom = 0;
+        }
         keys |= k;
         return true;
+    }
+
+    private static boolean mobAt(MapleMap map, int x, int y) {
+        return map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly() && m.getPADamage() > 0
+                && Math.abs(m.getPosition().x - x) < CLEAR_PX && Math.abs(m.getPosition().y - y) < CLEAR_PX / 2);
     }
 
     public void jump() {
