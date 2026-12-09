@@ -10,8 +10,13 @@ import client.inventory.Item;
 import client.processor.stat.AssignAPProcessor;
 import client.processor.stat.AssignSPProcessor;
 import constants.skills.*;
+import server.bot.fight.BotFight;
+import server.life.LifeFactory;
+import server.life.Monster;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -326,6 +331,27 @@ public final class BotBuild {
         };
     }
 
+    private static final int LIGATOR = 9300001, KPQ_MIN = 21, KPQ_MAX = 30;
+
+    /** His ACC hits under half the swings (client formula, BotFight.hitChance) on a mob of the map he trains on, or on KPQ's Ligators in its level band: DEX before STR, like a player. */
+    static boolean missesHunt(Character chr) {
+        Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        int acc = BotFight.accuracy(chr, BotFight.masterySkill(chr, w == null ? 0 : w.getItemId())[1]);
+        List<Monster> mobs = new ArrayList<>();
+        if (chr.getMap() != null) {
+            chr.getMap().getMonsters().forEach(o -> mobs.add((Monster) o));
+        }
+        if (chr.getLevel() >= KPQ_MIN && chr.getLevel() <= KPQ_MAX) {
+            mobs.add(LifeFactory.getMonster(LIGATOR));
+        }
+        for (Monster m : mobs) {
+            if (m != null && BotFight.hitChance(acc, BotFight.mob(m.getId())[0], m.getLevel() - chr.getLevel()) < 0.5) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** All unspent AP and SP; safe to call any time. A skill that does not level (4th job without its book, no points in its pool) is skipped, so it always ends. */
     public static void spend(Character chr) {
         Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
@@ -347,7 +373,7 @@ public final class BotBuild {
             return;
         }
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
-            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
+            int pick = b.main() == STR && missesHunt(chr) ? DEX : nextAp(b, stat(chr, b.main()), stat(chr, b.sec()));
             AssignAPProcessor.APAssignAction(c, pick);
             BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
         }
