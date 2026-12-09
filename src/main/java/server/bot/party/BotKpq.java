@@ -453,8 +453,11 @@ public final class BotKpq {
         }
         Monster home = null, free = null, any = null;
         long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
+        var w = b.bot.getInventory(client.inventory.InventoryType.EQUIPPED).getItem((short) -11);
+        int acc = b.bot.getJob().getId() / 100 % 10 == 2 ? -1 : server.bot.fight.BotFight.accuracy(b.bot, server.bot.fight.BotFight.masterySkill(b.bot, w == null ? 0 : w.getItemId())[1]);
         for (Monster m : map.getAllMonsters()) {
-            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId())) {
+            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId())
+                    || acc >= 0 && server.bot.fight.BotFight.hitChance(acc, server.bot.fight.BotFight.mob(m.getId())[0], m.getLevel() - b.bot.getLevel()) == 0) { // every swing would miss
                 continue;
             }
             long d = walk(nav, here, reach, pos, m.getPosition());
