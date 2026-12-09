@@ -59,6 +59,19 @@ class BotGearTest {
     }
 
     @Test
+    void whatASwapTakesOffCountsAndNothingLoopsOverOverallAndBottom() {
+        var me = thief();
+        var overall = piece(1050000, -5, s(0, 0, 10), 0, 0);
+        var bottom = piece(1060000, -6, s(0, 0, 5), 0, 0);
+        assertTrue(BotGear.best(me, List.of(overall), List.of(bottom), 0).isEmpty(), "a bottom would take the overall off");
+        var top = piece(1040000, -5, s(0, 0, 6), 0, 0);
+        assertTrue(BotGear.best(me, List.of(top, bottom), List.of(overall), 0).isEmpty(), "an overall must beat top and bottom together");
+        var shield = piece(1092030, -10, s(0, 0, 20), 0, 0);
+        assertEquals(List.of(shield), BotGear.displaced(List.of(shield), piece(1402000, -11, Z, 0, 0)), "two-handed sword");
+        assertTrue(BotGear.displaced(List.of(shield), piece(1302000, -11, Z, 0, 0)).isEmpty(), "one-handed sword");
+    }
+
+    @Test
     void attackBeatsLukWhenTheNumbersSayAndDefenseBreaksTies() {
         var me = thief();
         var worn = piece(1472001, -11, s(0, 20, 0), 0, 0);

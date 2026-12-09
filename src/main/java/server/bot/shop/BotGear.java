@@ -97,9 +97,19 @@ public final class BotGear {
 
         /** Totals after taking `out` off and putting `in` on (either may be null). */
         Me swap(Piece out, Piece in) {
-            Stats t = out == null ? total : total.minus(out.stats());
+            return swap(out == null ? List.of() : List.of(out), in);
+        }
+
+        /** Same with every piece in `out` taken off. */
+        Me swap(List<Piece> out, Piece in) {
+            Stats t = total;
+            boolean unarmed = false;
+            for (Piece o : out) {
+                t = t.minus(o.stats());
+                unarmed |= o.slot() == -11;
+            }
             t = in == null ? t : t.plus(in.stats());
-            int w = in != null && in.slot() == -11 ? in.id() : out != null && out.slot() == -11 && in == null ? 0 : weaponId;
+            int w = in != null && in.slot() == -11 ? in.id() : unarmed ? 0 : weaponId;
             return new Me(job, level, fame, w, step, stdPdd, t, mobs, line, id);
         }
     }
@@ -261,6 +271,17 @@ public final class BotGear {
         return score(me.swap(out, in));
     }
 
+    /** What wearing `in` takes off besides its own slot: an overall takes the bottom, a two-handed weapon the shield (InventoryManipulator.equip). */
+    static List<Piece> displaced(List<Piece> worn, Piece in) {
+        List<Piece> out = new ArrayList<>();
+        for (Piece w : worn) {
+            if (w.slot() == in.slot() || w.slot() == -6 && in.id() / 10000 == 105 || w.slot() == -10 && in.slot() == -11 && !BotBuild.shield(in.id() / 10000)) {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
     private static final double NEAR_TIE = 0.01;
 
     /** Damage first; equal damage: less damage taken. */
@@ -292,14 +313,15 @@ public final class BotGear {
         offers.forEach(o -> slots.add(o.slot()));
         for (int slot : slots) {
             Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
+            boolean overall = worn.stream().anyMatch(w -> w.slot() == -5 && w.id() / 10000 == 105);
             Score now = slot == -11 && on != null && !weaponFits(me.line(), on.id() / 10000) ? new Score(-1, Double.MAX_VALUE) : all; // a weapon of the wrong type loses to any right one
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
-                if (o.slot() != slot || o.price() > mesos) {
+                if (o.slot() != slot || o.price() > mesos || slot == -6 && overall) { // a bottom would take the overall off
                     continue;
                 }
-                Score s = score(me, on, o);
+                Score s = score(me.swap(displaced(worn, o), o));
                 if (better(s, top) && (o.price() == 0 || worth(now, s) > o.price())) {
                     pick = o;
                     top = s;
@@ -309,7 +331,7 @@ public final class BotGear {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
                 for (Piece o : offers) {
-                    Score s = o.slot() != slot || o.price() > mesos ? null : score(me, on, o);
+                    Score s = o.slot() != slot || o.price() > mesos || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
                     if (s != null && better(s, now) && (o.price() == 0 || worth(now, s) > o.price())
                             && s.damage() >= t.damage() - NEAR_TIE * Math.abs(t.damage()) && s.taken() <= t.taken() + NEAR_TIE * Math.abs(t.taken())) {
                         near.add(o);
@@ -354,17 +376,18 @@ public final class BotGear {
         }
         List<Piece> offers = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIP)) {
-            offer(me, offers, (Equip) it, 0, c.getGender());
+            offer(me, offers, it.getItemId(), (Equip) it, 0, c.getGender());
         }
-        shop.forEach((id, price) -> offer(me, offers, (Equip) ItemInformationProvider.getInstance().getEquipById(id), price, c.getGender()));
+        shop.forEach((id, price) -> offer(me, offers, id, null, price, c.getGender()));
         return best(me, worn, offers, c.getMeso(), c.getId());
     }
 
-    private static void offer(Me me, List<Piece> offers, Equip e, long price, int gender) {
-        int slot = slotOf(e.getItemId());
-        Req r = slot == 0 ? null : Req.of(e.getItemId());
-        if (r != null && genderFits(e.getItemId(), gender) && canWear(me, r, e.getItemId())) {
-            offers.add(piece(e, slot, me.job(), price, false));
+    /** `e` null: a fresh one of the shop's item, made only once he can wear it. */
+    private static void offer(Me me, List<Piece> offers, int itemId, Equip e, long price, int gender) {
+        int slot = slotOf(itemId);
+        Req r = slot == 0 ? null : Req.of(itemId);
+        if (r != null && genderFits(itemId, gender) && canWear(me, r, itemId)) {
+            offers.add(piece(e != null ? e : (Equip) ItemInformationProvider.getInstance().getEquipById(itemId), slot, me.job(), price, false));
         }
     }
 

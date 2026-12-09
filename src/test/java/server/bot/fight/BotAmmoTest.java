@@ -87,6 +87,13 @@ class BotAmmoTest {
     }
 
     @Test
+    void aFreshClawBuysFourSetsOfStarsAndAPoorOneWhatHeCanPay() {
+        List<BotAmmo.Row> rows = List.of(new BotAmmo.Row(0, STAR, 500));
+        assertEquals(4, BotAmmo.plan(CLAW, 31, 5000, 600, List.of(), rows, INFO).stream().filter(st -> st.act() == BotAmmo.Act.BUY).count());
+        assertEquals(1, BotAmmo.plan(CLAW, 31, 700, 600, List.of(), rows, INFO).size());
+    }
+
+    @Test
     void shopRunRechargesStarsAndSkipsWhatTheLevelForbids() {
         List<BotAmmo.Row> rows = List.of(new BotAmmo.Row(0, STAR, 500), new BotAmmo.Row(1, HWABI, 900));
         List<BotAmmo.Step> plan = BotAmmo.plan(CLAW, 31, 5000, 600, List.of(new BotAmmo.Stack((short) 3, STAR, 100)), rows, INFO);
