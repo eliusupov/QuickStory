@@ -199,4 +199,10 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="idx-inventoryitems-accountid" author="cosmic">
+        <createIndex tableName="inventoryitems" indexName="idx_inventoryitems_accountid">
+            <column name="accountid"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>
