@@ -150,6 +150,8 @@ class BotKpqRunSimTest {
         assertTrue(fails.isEmpty(), String.join("\n", fails));
     }
 
+    static final long LEAD_KILL_MS = 5_100; // the owner live (bot_event FARM, stage 1 of chars 2479/3032/1083): 41 coupons looted at 20% a kill, 55 of the kills the bots', 765 s
+
     @Test
     void threeBotsBringTheirPassesFromTheSpawn() throws Exception {
         Point spawn;
@@ -180,6 +182,14 @@ class BotKpqRunSimTest {
                 b.bot.setEventInstance(eim); // a real character, no spy: a Mockito spy of Character slows every Character call of the sim
                 liveGear(b.bot);
             }
+            net.server.world.Party party = new net.server.world.Party(1, new net.server.world.PartyCharacter(lead));
+            party.addMember(new net.server.world.PartyCharacter(lead));
+            lead.setParty(party);
+            lead.setLevel(200); // his kills' exp must not level him: the sim player has no guild record to update
+            for (Bot b : bots) {
+                party.addMember(new net.server.world.PartyCharacter(b.bot));
+                b.bot.setParty(party);
+            }
             java.util.Random rnd = new java.util.Random(11);
             s.steps = () -> 16 + rnd.nextInt(201); // the live server's ticks come 18-600 ms apart
             BotKpqTest.realDrops(9300001);
@@ -193,7 +203,15 @@ class BotKpqRunSimTest {
             long start = BotClock.now();
             boolean done;
             try {
-                done = s.run(15 * 60_000, () -> passesAtLeader(s, lead) == bots.size());
+                long[] leadKill = {BotClock.now() + LEAD_KILL_MS};
+                done = s.run(15 * 60_000, () -> {
+                    if (BotClock.now() >= leadKill[0]) { // the owner hunts too: a Ligator of his, its drops his and his party's
+                        leadKill[0] += LEAD_KILL_MS;
+                        s.map.getAllMonsters().stream().filter(m -> m.isAlive()).skip(rnd.nextInt(5)).findFirst()
+                                .ifPresent(m -> s.map.damageMonster(lead, m, m.getHp()));
+                    }
+                    return passesAtLeader(s, lead) == bots.size();
+                });
             } finally {
                 BotEvents.flush();
                 BotEvents.capture(null);

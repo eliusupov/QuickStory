@@ -272,6 +272,11 @@ public final class BotKpq {
         if (have == answers[q - 1]) {
             return talk(b, run, CLOTO, map, pos, now);
         }
+        Character mate = shortest(b, eim, map);
+        int mateLeft = mate == null ? 0 : left(mate, eim);
+        if (mate != null && mateLeft < missing && mateLeft <= have) { // the team's coupons finish the nearest pass first
+            return deliver(b, run, mate, map, pos, COUPON, mateLeft, now);
+        }
         hunt(b, run, map, pos, now, id -> id == COUPON); // nothing in reach: he waits for the respawn where he is, not back at the leader
         return true;
     }
@@ -376,19 +381,24 @@ public final class BotKpq {
 
     /** The bot of his party on this map still short of coupons who needs the fewest, or null. */
     private static Character shortest(Bot b, EventInstanceManager eim, MapleMap map) {
-        int[] answers = script().answers();
         Character best = null;
         int bestLeft = Integer.MAX_VALUE;
         for (Bot o : server.bot.BotRoster.bots()) {
             Character m = o.bot;
-            int q = m == null || o == b || m.getMap() != map ? -1 : eim.gridCheck(m);
-            int left = q >= 1 && q <= answers.length ? answers[q - 1] - m.getItemQuantity(COUPON, false) : 0;
+            int left = m == null || o == b || m.getMap() != map ? 0 : left(m, eim);
             if (left > 0 && left < bestLeft) {
                 best = m;
                 bestLeft = left;
             }
         }
         return best;
+    }
+
+    /** Coupons he still lacks for his question (0 without one). */
+    private static int left(Character m, EventInstanceManager eim) {
+        int[] answers = script().answers();
+        int q = eim.gridCheck(m);
+        return q >= 1 && q <= answers.length ? answers[q - 1] - m.getItemQuantity(COUPON, false) : 0;
     }
 
     /** One line in party chat, the way the client sends it. */
