@@ -103,7 +103,10 @@ public final class BotEcon implements BotMarket {
         if (!ok) {
             return;
         }
-        gave.forEach(it -> BotPlan.sold(bot.getId(), it.getItemId()));
+        gave.forEach(it -> {
+            BotPlan.sold(bot.getId(), it.getItemId());
+            BotAsk.sold(bot.getId(), it.getItemId());
+        });
         if (gave.size() == 1 && got.isEmpty() && gotMesosNet > 0) { // ponytail: only a one-item-for-mesos deal has a price
             BotPrices.sold(gave.get(0), gave.get(0).getQuantity(), gotMesosNet);
         } else if (got.size() == 1 && gave.isEmpty() && gaveMesos > 0) {
