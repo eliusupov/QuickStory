@@ -191,7 +191,7 @@ public final class BotWorldTown {
                 long stay = r.errandMap == MapId.FM_ENTRANCE ? FM_STAY_MS : SHOP_STAY_MS;
                 r.errandEnd = now + stay / 2 + (long) (Bot.rng().nextDouble() * stay);
                 if (GameConstants.isFreeMarketRoom(map.getId())) {
-                    BotStall.browse(b, c, map);
+                    BotBrowse.browse(b, c, map);
                 }
             }
             if (now < r.errandEnd) {

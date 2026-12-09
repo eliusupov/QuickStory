@@ -5,6 +5,7 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.packet.OutPacket;
 import net.server.channel.handlers.PlayerInteractionHandler;
+import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
 import server.bot.BotClock;
@@ -13,7 +14,9 @@ import server.bot.BotPackets;
 import server.bot.life.BotWorld;
 import server.ItemInformationProvider;
 import server.Trade;
+import server.maps.MapleMap;
 
+import java.awt.Point;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -204,6 +207,29 @@ public final class BotDeal {
         if (owner.getClient() instanceof BotClient) {
             BotEvents.emit(owner, BotEvents.Kind.SHOP_SALE, buyer, item, qty, price);
         }
+    }
+
+    /** side = what the bot does. */
+    public record Terms(BotOrders.Side side, int itemId, int qty, long price) {
+    }
+
+    /** True while a deal holds the tick. */
+    public static boolean owns(Bot b, MapleMap map, Point pos, long now) {
+        return false;
+    }
+
+    /** Agreed in whispers: go trade. */
+    public static void meet(Character bot, Character partner, Terms terms) {
+    }
+
+    /** Feature B's bot-to-bot deal. */
+    public static boolean between(Character botA, Character botB, Terms termsOfA) {
+        return false;
+    }
+
+    /** May start a deal now. */
+    public static boolean free(Character bot) {
+        return true;
     }
 
     static BotTrade.Talk talkOf(Character bot) {

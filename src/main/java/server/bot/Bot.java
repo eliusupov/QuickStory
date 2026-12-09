@@ -309,6 +309,9 @@ public final class Bot {
         heal.drink(map, pos, now);
         rest.judge(now);
         hurt.touch(map, pos, now);
+        if (server.bot.shop.BotDeal.owns(this, map, pos, now)) {
+            return;
+        }
         if (now < swingUntil) {
             return;
         }

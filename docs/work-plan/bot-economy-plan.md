@@ -146,6 +146,22 @@ Prices are gross, B's floor allows for the fee. B owns `open` and `limit`, A own
 - Stubs with final signatures: `shop/BotPrices` (`fair(Item)`, `range`, `perceived(Character, Item)`, `floor`, `sold(Item, qty, price)`, `want(charId, Set<Integer>)`), `shop/BotPlan` (`of(Character)`, `spendable`, `allowance`, `wants`, `judge` returning SKIP), `shop/BotAsk` (`list(...)` delegating to `BotTrade.shopList`), `shop/BotEcon` (delegating to `BASIC`), `life/BotBrowse` (`browse` = the body of `BotStall.browse` moved as is; `BotWorldTown.errand` calls it).
 - `BotStall.create` calls `BotAsk.list`. `BotEvents.Kind`: append `SHOP_LIST`, `SHOP_LOOK`.
 
+Final signatures as landed (phase 0):
+```java
+// shop/BotPrices (all public static)
+long fair(Item item);  BotTrade.Band range(Item item);  long perceived(Character bot, Item item);
+long floor(int itemId);  void sold(Item item, int qty, long price /* total */);  void want(int charId, Set<Integer> ids);
+// shop/BotPlan (final class)
+enum Kind { SKIP, USE, FLIP }   record Verdict(Kind kind, long limit) { static final Verdict SKIP; }
+static BotPlan of(Character bot);  long spendable();  long allowance();  List<BotMarket.Want> wants();
+static Verdict judge(Character bot, Item item, int qty, long price /* total */, int sellerId);
+// shop/BotAsk
+static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng);
+// shop/BotEcon: public final class BotEcon implements BotMarket
+// life/BotBrowse (package-private): static void browse(Bot b, Character c, MapleMap map);  stall types: BotStall.STALLS
+// BotEvents.Kind: SHOP_LIST (a item, b qty, c ask, d fair; txt "mistake"), SHOP_LOOK (a owner, b item bought or 0, c reason, d channel)
+```
+
 | wave | phase | owns (only these files) | acceptance | minimal test |
 |---|---|---|---|---|
 | 1 | **F. Prices** (medium) | `shop/BotPrices.java`, `server/maps/PlayerShop.java` + `HiredMerchant.java` (one `sold` call each), `BotPricesTest` | fair of a shop-sold item lies between NPC sell and shop price; 8 sales pull fair inside the clamp; an outlier sale changes nothing; two bots' perceived prices differ within 10% | `BotPricesTest` with injected values (the `BotTrade.Values` pattern) |

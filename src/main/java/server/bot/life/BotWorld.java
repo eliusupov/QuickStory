@@ -285,6 +285,7 @@ public final class BotWorld {
             if (!leashed(b)) {
                 social(b, c, r, players, now);
             }
+            server.bot.shop.BotTradeChat.scan(b, c, now);
         }
         int online = 0;
         for (Res r : RES.values()) {

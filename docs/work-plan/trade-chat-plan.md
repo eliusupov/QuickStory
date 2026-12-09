@@ -91,6 +91,9 @@ Not orders (stop list on the target): `lf party`, `lf pq`, `need help`, `my pc b
 
 ## 5. Contracts (phase 0 lands these; nobody changes them after)
 
+Landed as written, all inside `public final class BotOrders` (`BotOrders.Side`, `.Cat`, `.Target`, `.Order`); every static below is `public`, `Target.fits` is `public`. No `PriceKind`: `each` / `openToOffers` cover it.
+Hooks as landed: `BotHooks.onChat` calls `heard` right after the bot-speaker return (bots post adverts with `post(Order)`, never through chat); `Bot.think` gate right after `hurt.touch`; `BotWorld` calls `scan` every resident tick after the `if (!leashed(b)) social(...)` block, so `scan` itself applies the leash rule of section 8.
+
 ```java
 // shop/BotOrders.java
 public enum Side { BUY, SELL, TRADE, PRICE_CHECK }
@@ -108,8 +111,10 @@ static void close(long id);
 // shop/BotTradeParse.java
 static List<Order> parse(String text, boolean publicChat);   // poster / place fields left 0
 
-// shop/BotMarket.java  (B implements; BotMarket.impl defaults to BASIC)
+// shop/BotMarket.java  (B implements; impl defaults to BASIC; callers use BotMarket.impl.get(), the join calls impl.set(new BotEcon()))
 public interface BotMarket {
+    BotMarket BASIC = new Basic();                            // final class Basic implements BotMarket, nested here
+    AtomicReference<BotMarket> impl = new AtomicReference<>(BASIC);
     Interest interest(Character bot, Order o);                // null = not interested
     List<Offer> sells(Character bot);
     List<Want> wants(Character bot);

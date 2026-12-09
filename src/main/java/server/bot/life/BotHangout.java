@@ -1,5 +1,6 @@
 package server.bot.life;
 
+import client.Character;
 import server.bot.BotActs;
 import server.bot.brain.BotSocial;
 import server.bot.move.BotNav;
@@ -61,6 +62,11 @@ public final class BotHangout {
     private static final Map<Integer, Group> BY_BOT = new HashMap<>();
 
     private BotHangout() {
+    }
+
+    /** Also posts the order; null = nothing to say. */
+    static String advert(Character bot, Random rng) {
+        return null;
     }
 
     /** The sites of a map from its NPC spots; the seats lie on the NPC's platform only. */
