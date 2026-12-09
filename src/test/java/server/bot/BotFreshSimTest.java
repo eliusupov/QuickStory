@@ -156,6 +156,7 @@ class BotFreshSimTest {
                     shopped = BotClock.now() - t0;
                 }
             }
+            s.run(10_000, () -> false); // the last to choose sets off on his next ticks
             assertTrue(shopped >= 0 && shopped <= 180_000, "all shopped after " + shopped + " ms");
             for (Bot b : bots) {
                 String who = b.bot.getName() + " in " + b.bot.getMapId() + " mode " + b.mode();
