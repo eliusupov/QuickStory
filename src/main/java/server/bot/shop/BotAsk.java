@@ -2,16 +2,191 @@ package server.bot.shop;
 
 import client.Character;
 import client.inventory.Item;
+import server.ItemInformationProvider;
+import server.bot.BotEvents;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Stall asks: fair x trader, undercut, reprice, mistakes. */
 public final class BotAsk {
     private BotAsk() {
     }
 
+    // behaviour constants
+    static final double MARKDOWN = 0.9;         // per unsold session
+    static final int MAX_SESSIONS = 3;          // unsold sessions before the NPC
+    static final double UNDERCUT_MIN = 0.01, UNDERCUT_MAX = 0.05;
+    static final double IGNORE_BELOW = 0.6;     // a seen ask under this x fair is ignored
+    static final long SEEN_MS = 3 * 3_600_000L, ENTRY_MS = 24 * 3_600_000L;
+    static final double MISTAKE_CHANCE = 0.004;
+    static final long MISTAKE_ASK_MIN = 300_000, MISTAKE_FAIR_MAX = 10_000_000;
+    static final int MISTAKE_CHANNEL = 1, MISTAKE_ROOM_FIRST = 910000001, MISTAKE_ROOM_LAST = 910000006;
+
+    /** Prices and slot size, injected so tests need no game data. */
+    interface Env {
+        long fair(Item it);
+
+        long floor(int id);
+
+        int slotMax(int id);
+    }
+
+    static Env real(Character c) {
+        return new Env() {
+            public long fair(Item it) {
+                return BotPrices.fair(it);
+            }
+
+            public long floor(int id) {
+                return BotPrices.floor(id);
+            }
+
+            public int slotMax(int id) {
+                return ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
+            }
+        };
+    }
+
+    record Line(Item item, long ask, long fair, boolean mistake) {
+    }
+
+    private static final class Entry {
+        long last;
+        int sessions;
+        boolean npc;
+        long at;
+    }
+
+    private record Seen(long unit, long at) {
+    }
+
+    private static final Map<Long, Entry> ASKS = new ConcurrentHashMap<>();
+    private static final Map<Long, Seen> SEEN = new ConcurrentHashMap<>();
+
+    private static long key(int charId, int itemId) {
+        return ((long) charId << 32) | itemId;
+    }
+
+    /** An ask this bot saw himself at a stall he walked up to; total is the stall's price for the item. */
+    public static void seen(Character c, Item item, long total) {
+        seen(c.getId(), item, total, real(c));
+    }
+
+    static void seen(int charId, Item item, long total, Env env) {
+        long unit = Math.round(total / scale(item, env));
+        long now = System.currentTimeMillis();
+        SEEN.merge(key(charId, item.getItemId()), new Seen(unit, now),
+                (o, n) -> now - o.at > SEEN_MS || n.unit < o.unit ? n : o);
+    }
+
+    /** A sale clears the reprice entry. */
+    public static void sold(int charId, int itemId) {
+        ASKS.remove(key(charId, itemId));
+    }
+
+    /** True once an item went unsold for too long: it belongs to the NPC now, not the stall. */
+    public static boolean npc(int charId, int itemId) {
+        Entry e = ASKS.get(key(charId, itemId));
+        return e != null && e.npc && System.currentTimeMillis() - e.at < ENTRY_MS;
+    }
+
+    private static boolean stackPriced(int id) {
+        return id / 10000 == 207 || id / 10000 == 233;
+    }
+
+    /** Stars and bullets are priced per full stack, the rest per piece. */
+    private static double scale(Item it, Env env) {
+        int q = Math.max(1, it.getQuantity());
+        return stackPriced(it.getItemId()) ? q / (double) Math.max(1, env.slotMax(it.getItemId())) : q;
+    }
+
+    static boolean mistakeRoom(int channel, int mapId) {
+        return channel == MISTAKE_CHANNEL && mapId >= MISTAKE_ROOM_FIRST && mapId <= MISTAKE_ROOM_LAST;
+    }
+
     public static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
-        return BotTrade.shopList(keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), rng);
+        List<BotTrade.Priced> out = new ArrayList<>();
+        boolean fm = mistakeRoom(c.getClient().getChannel(), c.getMapId());
+        for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), fm, rng, real(c), System.currentTimeMillis())) {
+            out.add(new BotTrade.Priced(l.item(), l.ask()));
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LIST, l.item().getItemId(), l.item().getQuantity(),
+                    (int) Math.min(l.ask(), Integer.MAX_VALUE), (int) Math.min(l.fair(), Integer.MAX_VALUE), l.mistake() ? "mistake" : "");
+        }
+        return out;
+    }
+
+    static List<Line> plan(int charId, List<Item> keep, BotTrade.Trader t, BotTrade.Values v, int job, boolean fmRoom,
+                           Random rng, Env env, long now) {
+        List<Line> out = new ArrayList<>();
+        boolean mistaken = false;
+        for (Item it : keep) {
+            int id = it.getItemId();
+            double scale = scale(it, env);
+            long unitFair = env.fair(it) > 0 ? env.fair(it) : Math.max(1, v.value(it, job));
+            long fair = Math.round(unitFair * scale);
+            long shop = v.shopPrice(id);
+            long ceil = shop > 0 ? Math.max(1, Math.round((shop - 1) * scale)) : Long.MAX_VALUE;
+            long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
+            long ask;
+            Entry e = ASKS.get(key(charId, id));
+            if (e != null && now - e.at > ENTRY_MS) {
+                ASKS.remove(key(charId, id));
+                e = null;
+            }
+            if (e != null) {
+                ask = BotTrade.roundDown(Math.round(e.last * MARKDOWN));
+                if (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) {
+                    e.npc = true;
+                    continue;
+                }
+                e.sessions++;
+                e.last = ask;
+            } else {
+                ask = Math.round(fair * factor(t, rng));
+                Seen s = SEEN.get(key(charId, id));
+                if (s != null && now - s.at < SEEN_MS) {
+                    long theirs = Math.round(s.unit * scale);
+                    if (theirs < ask && theirs >= IGNORE_BELOW * fair) {
+                        ask = Math.round(theirs * (1 - UNDERCUT_MIN - rng.nextDouble() * (UNDERCUT_MAX - UNDERCUT_MIN)));
+                    }
+                }
+                ask = Math.max(floor, Math.min(ceil, BotTrade.roundDown(ask)));
+                Entry n = new Entry();
+                n.last = ask;
+                n.sessions = 1;
+                n.at = now;
+                ASKS.put(key(charId, id), n);
+            }
+            boolean mistake = false;
+            if (!mistaken && fmRoom && ask >= MISTAKE_ASK_MIN && fair <= MISTAKE_FAIR_MAX && rng.nextDouble() < MISTAKE_CHANCE) {
+                mistake = mistaken = true;
+                ask = Math.max(1, Math.round(rng.nextDouble() < 0.75 ? ask * (0.20 + rng.nextDouble() * 0.05) : ask / 10.0));
+            }
+            out.add(new Line(it, ask, fair, mistake));
+        }
+        return out;
+    }
+
+    private static double factor(BotTrade.Trader t, Random rng) {
+        double lo = switch (t) {
+            case GENEROUS -> 0.9;
+            case FAIR -> 1.0;
+            case GREEDY -> 1.1;
+        };
+        double hi = switch (t) {
+            case GENEROUS -> 1.0;
+            case FAIR -> 1.1;
+            case GREEDY -> 1.25;
+        };
+        return lo + rng.nextDouble() * (hi - lo);
+    }
+
+    static void reset() {
+        ASKS.clear();
+        SEEN.clear();
     }
 }
