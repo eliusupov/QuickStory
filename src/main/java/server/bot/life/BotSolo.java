@@ -119,6 +119,10 @@ public final class BotSolo {
             b.note("mode", "rest in town");
             return true;
         }
+        if (ourDest == choice && t.active() && b.rest.resting()) { // low HP, no potion (a death respawn): rest first, do not walk the trip on into the mobs
+            t.cancel();
+            ourDest = -1;
+        }
         if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.rest.resting() && b.avoid.getOrDefault(choice, 0L) <= now) {
             t.to(choice, blocked(now));
             ourDest = choice;

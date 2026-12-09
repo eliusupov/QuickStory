@@ -1886,4 +1886,7 @@
     <changeSet id="186" author="bot-unearned-gear">
         <sqlFile path="db/data/186-bot-unearned-gear.sql"/>
     </changeSet>
+    <changeSet id="187" author="shop-claw-tiers">
+        <sqlFile path="db/data/187-shop-claw-tiers.sql"/>
+    </changeSet>
 </databaseChangeLog>

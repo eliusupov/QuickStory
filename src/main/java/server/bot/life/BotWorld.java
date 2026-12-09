@@ -312,10 +312,6 @@ public final class BotWorld {
         }
     }
 
-    private static double todayH(Res r, LocalDate today) {
-        return today.equals(r.pace.day) ? r.pace.todayH : 0;
-    }
-
     private static void login(Res r, long now) {
         String err = BotRoster.spawn(r.charId, r.accId, BotCreate.WORLD, lessCrowded());
         Character c = err == null ? BotRoster.character(r.charId) : null;
@@ -486,9 +482,8 @@ public final class BotWorld {
 
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
-        LocalDate today = LocalDate.now();
         boolean sell = BotSupply.sellDue(c);
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;

@@ -22,19 +22,16 @@ public final class BotLife {
 
     public enum Activity {OFFLINE, TRAIN, TOWN, SHOP, SELL, AFK, FMSHOP}
 
-    record State(double ratio, double todayH, boolean needSupply, boolean sellDue, boolean shopWorthy) {}
+    record State(boolean needSupply, boolean sellDue, boolean shopWorthy) {}
 
     // Behaviour constants, not game formulas:
     private static final double[] TYPE_SHARE = {0.30, 0.45, 0.25};
-    private static final double[] PACE_TARGET = {0.15, 0.25, 0.40};
-    private static final double PACE_CAP = 1.0;
-    private static final double[] ONLINE_H_PER_DAY = {2, 3, 5};
+    private static final double[] TRAIN_SHARE = {0.10, 0.30, 0.50}; // owner: share of a resident's activities that is training; the rest is town life
     static final int[] SESSIONS_PER_DAY = {1, 2, 3};
     // TOWN, SHOP, AFK, FMSHOP weights per type
     private static final int[][] SPLIT = {{40, 10, 40, 10}, {35, 25, 25, 15}, {30, 30, 15, 25}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
-    private static final double BEHIND_TRAIN = 0.75; // behind pace he still takes a town break one activity in four, as players do
     private static final double FAVOURITE_ONLINE = 0.8;
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
@@ -50,14 +47,6 @@ public final class BotLife {
         r.nextLong();
         double d = r.nextDouble();
         return d < TYPE_SHARE[0] ? Type.LAZY : d < TYPE_SHARE[0] + TYPE_SHARE[1] ? Type.CAREFUL : Type.AGGRESSIVE;
-    }
-
-    static double paceTarget(Type t) {
-        return Math.min(PACE_CAP, PACE_TARGET[t.ordinal()]);
-    }
-
-    static double dailyBudgetH(Type t) {
-        return ONLINE_H_PER_DAY[t.ordinal()];
     }
 
     static double ownerExpPerHour(int level) {
@@ -138,16 +127,13 @@ public final class BotLife {
     }
 
     static Activity next(Type t, State s, Random r) {
-        if (s.todayH() >= dailyBudgetH(t)) {
-            return Activity.OFFLINE;
-        }
         if (s.needSupply()) {
             return Activity.SHOP;
         }
         if (s.sellDue()) {
             return Activity.SELL;
         }
-        if (s.ratio() < paceTarget(t) && r.nextDouble() < BEHIND_TRAIN) {
+        if (r.nextDouble() < TRAIN_SHARE[t.ordinal()]) {
             return Activity.TRAIN;
         }
         int[] w = SPLIT[t.ordinal()].clone();

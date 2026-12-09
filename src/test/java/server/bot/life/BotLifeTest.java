@@ -32,18 +32,25 @@ class BotLifeTest {
     void nextFollowsPriorityOrder() {
         Random r = new Random(1);
         BotLife.Type t = BotLife.Type.CAREFUL;
-        assertEquals(BotLife.Activity.OFFLINE, BotLife.next(t, new BotLife.State(0, 3, true, true, true), r));
-        assertEquals(BotLife.Activity.SHOP, BotLife.next(t, new BotLife.State(0, 0, true, true, true), r));
-        assertEquals(BotLife.Activity.SELL, BotLife.next(t, new BotLife.State(0, 0, false, true, true), r));
-        int train = 0;
-        for (int i = 0; i < 1000; i++) {
-            train += BotLife.next(t, new BotLife.State(0.1, 0, false, false, true), r) == BotLife.Activity.TRAIN ? 1 : 0;
-        }
-        assertTrue(train > 700 && train < 900, "behind pace: mostly training, some town breaks (" + train + ")");
+        assertEquals(BotLife.Activity.SHOP, BotLife.next(t, new BotLife.State(true, true, true), r));
+        assertEquals(BotLife.Activity.SELL, BotLife.next(t, new BotLife.State(false, true, true), r));
         for (int i = 0; i < 500; i++) {
-            BotLife.Activity a = BotLife.next(t, new BotLife.State(0.9, 0, false, false, false), r);
-            assertNotEquals(BotLife.Activity.TRAIN, a);
+            BotLife.Activity a = BotLife.next(t, new BotLife.State(false, false, false), r);
             assertNotEquals(BotLife.Activity.FMSHOP, a);
+            assertNotEquals(BotLife.Activity.OFFLINE, a);
+        }
+    }
+
+    @Test
+    void trainingShareIsTenThirtyFiftyPercent() {
+        Random r = new Random(2);
+        double[] want = {0.10, 0.30, 0.50};
+        for (BotLife.Type t : BotLife.Type.values()) {
+            int train = 0;
+            for (int i = 0; i < 10000; i++) {
+                train += BotLife.next(t, new BotLife.State(false, false, true), r) == BotLife.Activity.TRAIN ? 1 : 0;
+            }
+            assertEquals(want[t.ordinal()] * 10000, train, 300, t.toString());
         }
     }
 
