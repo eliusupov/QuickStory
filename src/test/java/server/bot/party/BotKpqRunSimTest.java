@@ -77,6 +77,7 @@ class BotKpqRunSimTest {
             spawn = new Point(probe.map.getPortal(0).getPosition());
         }
         List<String> fails = new java.util.ArrayList<>();
+        int[] knockOffs = {0};
         for (String tick : new String[]{"60", "16-216"}) {
             try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, Job.WARRIOR, 23)) {
                 java.util.Random rnd = new java.util.Random(7);
@@ -139,7 +140,8 @@ class BotKpqRunSimTest {
                 for (Bot b : bots) {
                     long[] v = st.get(b);
                     long away = v[2] > 0 ? Math.max(v[4], BotClock.now() - v[2]) : v[4];
-                    String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken;
+                    String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken + ", dead " + (b.hurt.deadAt > 0);
+                    knockOffs[0] += (int) v[3];
                     System.out.println("KPQ hold: " + line);
                     if (away > 60_000) { // the knock-off loops seen live ran 150-220 s
                         fails.add(line);
