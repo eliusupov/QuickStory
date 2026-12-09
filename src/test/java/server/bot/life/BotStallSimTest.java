@@ -133,6 +133,7 @@ class BotStallSimTest {
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
             s.self.leader = null;
             s.kit(4000, 1500, 100, 100);
+            s.bot.gainMeso(5_000_000, false); // above his reserve: a bot under it opens no stall
             s.bot.setMapTransitionComplete();
             s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
             for (int id : new int[]{2070005, 2070006, 2070007}) {
