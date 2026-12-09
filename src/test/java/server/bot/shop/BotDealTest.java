@@ -1,6 +1,8 @@
 package server.bot.shop;
 
+import server.bot.Bot;
 import server.bot.BotActs;
+import server.bot.BotClock;
 import server.bot.BotPackets;
 import server.bot.BotSim;
 
@@ -16,19 +18,23 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import server.Trade;
 
 import java.awt.Point;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A player invites a bot to trade, asks a price, makes an offer, pays and confirms: all through the real handler; item and mesos swap. */
+/** Trades with a bot in Henesys (a town: safe where he stands), all through the real handler: the haggle as before, and deals with terms both ways. */
 class BotDealTest {
+    private static final int TOWN = 100000000;
     private static final int STAR = 2070000;
+    private static final int RED_POTION = 2000000;
     private static Executor was;
 
     @BeforeAll
@@ -47,21 +53,39 @@ class BotDealTest {
         new PlayerInteractionHandler().handlePacket(BotPackets.in(o), from.getClient());
     }
 
-    private static long botLines(Client player) {
+    private static long botLines(Client player, String bot) {
         ArgumentCaptor<Packet> got = ArgumentCaptor.forClass(Packet.class);
         Mockito.verify(player, Mockito.atLeast(0)).sendPacket(got.capture());
-        return got.getAllValues().stream().filter(p -> new String(p.getBytes(), StandardCharsets.ISO_8859_1).contains("SimBot : ")).count();
+        return got.getAllValues().stream().filter(p -> new String(p.getBytes(), StandardCharsets.ISO_8859_1).contains(bot)).count();
+    }
+
+    private static Character me(BotSim s) throws Exception {
+        Character me = s.player(2, new Point(20, 274));
+        Client c = me.getClient();
+        Mockito.when(c.tryacquireClient()).thenReturn(true);
+        Mockito.when(c.getPlayer()).thenReturn(me);
+        me.setLevel(50);
+        return me;
+    }
+
+    /** The bot ticks: one window step each, a step's time apart. */
+    private static void ticks(Bot b, int n) {
+        for (int i = 0; i < n; i++) {
+            BotDeal.owns(b, b.bot().getMap(), b.bot().getPosition(), BotClock.now());
+            BotClock.advance(BotDeal.STEP_MS);
+        }
+    }
+
+    private static BotSim town() throws Exception {
+        return new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
     }
 
     @Test
     void invitePriceDealAndSwap() throws Exception {
-        try (BotSim s = new BotSim(100020000, new Point(0, 215), new Point(50, 215))) {
+        try (BotSim s = town()) {
             Character bot = s.bot;
-            Character me = s.player(2, new Point(20, 215));
+            Character me = me(s);
             Client mine = me.getClient();
-            Mockito.when(mine.tryacquireClient()).thenReturn(true);
-            Mockito.when(mine.getPlayer()).thenReturn(me);
-            me.setLevel(50);
             me.gainMeso(1_000_000, false);
             bot.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
             String name = server.ItemInformationProvider.getInstance().getName(STAR);
@@ -70,13 +94,13 @@ class BotDealTest {
             send(me, BotActs.tradeCreate());
             send(me, BotActs.tradeInvite(bot.getId()));
             assertNotNull(bot.getTrade());
-            assertTrue(bot.getTrade().isFullTrade(), "the bot accepted the invite");
+            assertTrue(bot.getTrade().isFullTrade(), "in town the bot accepts the invite at once");
             BotTrade.Talk talk = BotDeal.talkOf(bot);
             assertNotNull(talk);
 
-            long before = botLines(mine);
+            long before = botLines(mine, "SimBot : ");
             send(me, BotActs.tradeChat("how much for " + name));
-            assertTrue(botLines(mine) > before, "he answers in trade chat");
+            assertTrue(botLines(mine, "SimBot : ") > before, "he answers in trade chat");
             assertTrue(talk.ask > 0 && talk.bundle.size() == 1, "he quoted the item");
 
             send(me, BotActs.tradeChat("i offer 900000"));
@@ -90,6 +114,190 @@ class BotDealTest {
             assertNotNull(me.getInventory(InventoryType.USE).findById(STAR), "the player got the item");
             assertNull(bot.getInventory(InventoryType.USE).findById(STAR));
             assertTrue(bot.getMeso() > botMeso, "the bot got the mesos");
+            assertFalse(BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now()), "the deal is over, his tick is his again");
+        }
+    }
+
+    @Test
+    void buysFromPlayer() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            bot.gainMeso(1_000_000, false);
+            me.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
+            int botMeso = bot.getMeso(), myMeso = me.getMeso();
+            long price = 500_000;
+
+            BotDeal.meet(bot, me, new BotDeal.Terms(BotOrders.Side.BUY, STAR, 1, price));
+            assertNotNull(me.getTrade(), "he invited me");
+            send(me, BotActs.tradeAccept());
+            assertTrue(bot.getTrade().isFullTrade());
+            ticks(s.self, 2);
+            assertEquals(0, bot.getTrade().getMeso(), "no mesos before the item");
+
+            Item star = me.getInventory(InventoryType.USE).findById(STAR);
+            send(me, BotActs.tradeItem(InventoryType.USE, star.getPosition(), (short) 1, 1));
+            ticks(s.self, 3);
+            assertEquals(price, bot.getTrade().getMeso(), "the agreed price, once the item checked out");
+            send(me, BotActs.tradeConfirm());
+
+            assertNull(bot.getTrade());
+            assertNotNull(bot.getInventory(InventoryType.USE).findById(STAR), "he got the item");
+            assertEquals(botMeso - price, bot.getMeso());
+            assertEquals(myMeso + price - Trade.getFee(price), me.getMeso(), "the fee comes off what I get");
+            ticks(s.self, 1);
+            assertFalse(BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now()));
+        }
+    }
+
+    @Test
+    void wrongItemNoMesos() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            bot.gainMeso(1_000_000, false);
+            me.getInventory(InventoryType.USE).addItem(new Item(RED_POTION, (short) 0, (short) 1));
+            int botMeso = bot.getMeso();
+
+            BotDeal.meet(bot, me, new BotDeal.Terms(BotOrders.Side.BUY, STAR, 1, 500_000));
+            send(me, BotActs.tradeAccept());
+            Item pot = me.getInventory(InventoryType.USE).findById(RED_POTION);
+            send(me, BotActs.tradeItem(InventoryType.USE, pot.getPosition(), (short) 1, 1));
+            ticks(s.self, 3);
+            assertNotNull(bot.getTrade());
+            assertEquals(0, bot.getTrade().getMeso(), "a wrong item gets no mesos");
+            ticks(s.self, (int) (BotDeal.WRONG_MS / BotDeal.STEP_MS) + 2);
+            assertNull(bot.getTrade(), "he left the window");
+            assertEquals(botMeso, bot.getMeso());
+            assertNotNull(me.getInventory(InventoryType.USE).findById(RED_POTION), "I keep my item");
+            assertNull(bot.getInventory(InventoryType.USE).findById(RED_POTION));
+        }
+    }
+
+    @Test
+    void fullBagDeclines() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            bot.gainMeso(1_000_000, false);
+            while (!bot.getInventory(InventoryType.USE).isFull()) {
+                bot.getInventory(InventoryType.USE).addItem(new Item(RED_POTION, (short) 0, (short) 1));
+            }
+            long before = botLines(me.getClient(), "SimBot");
+            BotDeal.meet(bot, me, new BotDeal.Terms(BotOrders.Side.BUY, STAR, 1, 500_000));
+            assertNull(me.getTrade(), "no invite with a full bag");
+            assertNull(bot.getTrade());
+            assertTrue(botLines(me.getClient(), "SimBot") > before, "he says why");
+            assertFalse(BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now()));
+        }
+    }
+
+    @Test
+    void partnerLeaves() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            me.gainMeso(1_000_000, false);
+            bot.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
+            int botMeso = bot.getMeso();
+
+            BotDeal.meet(bot, me, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, 300_000));
+            send(me, BotActs.tradeAccept());
+            ticks(s.self, 1);
+            assertEquals(1, bot.getTrade().getItems().size(), "his item is in");
+            send(me, BotActs.miniRoomExit());
+            ticks(s.self, 1);
+
+            assertNull(bot.getTrade());
+            assertNotNull(bot.getInventory(InventoryType.USE).findById(STAR), "the item came back");
+            assertEquals(botMeso, bot.getMeso());
+            assertFalse(BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now()), "deal over");
+            BotDeal.offer(bot, me);
+            assertNull(me.getTrade(), "no re-invite after a failed deal");
+        }
+    }
+
+    @Test
+    void aHitInTheWindowExitsAndReinvitesOnce() throws Exception {
+        try (BotSim s = town()) {
+            s.kit(4000, 1500, 10, 10);
+            Character bot = s.bot, me = me(s);
+            send(me, BotActs.tradeCreate());
+            send(me, BotActs.tradeInvite(bot.getId()));
+            assertTrue(bot.getTrade().isFullTrade());
+            ticks(s.self, 1);
+            s.self.hurt.invincibleUntil = BotClock.now() + 1500;
+            BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
+            assertNull(me.getTrade(), "hit: he left the window");
+            ticks(s.self, 1);
+            assertNotNull(me.getTrade(), "safe again, he invites me");
+            send(me, BotActs.tradeAccept());
+            assertTrue(bot.getTrade().isFullTrade());
+            ticks(s.self, 1);
+            s.self.hurt.invincibleUntil = BotClock.now() + 1500;
+            ticks(s.self, 2);
+            assertNull(bot.getTrade());
+            assertNull(me.getTrade(), "the second hit ends it, no third invite");
+        }
+    }
+
+    @Test
+    void notFreeWhenLowWithNoPotionsDeadOrInPq() throws Exception {
+        try (BotSim s = town()) {
+            s.kit(4000, 1500, 0, 0);
+            Character bot = s.bot;
+            assertTrue(BotDeal.free(bot));
+            bot.updateHpMp(1, bot.getMp());
+            assertFalse(BotDeal.free(bot), "low HP, no potions");
+            bot.getInventory(InventoryType.USE).addItem(new Item(2000002, (short) 0, (short) 10));
+            assertTrue(BotDeal.free(bot), "low HP with potions is fine");
+            bot.updateHpMp(0, bot.getMp());
+            assertFalse(BotDeal.free(bot), "dead");
+            bot.updateHpMp(bot.getCurrentMaxHp(), bot.getMp());
+            bot.setEventInstance(Mockito.mock(scripting.event.EventInstanceManager.class));
+            assertFalse(BotDeal.free(bot), "in a PQ");
+            bot.setEventInstance(null);
+            assertTrue(BotDeal.free(bot));
+        }
+    }
+
+    @Test
+    void betweenBotsInstantWhenNobodyWatches() throws Exception {
+        try (BotSim s = town()) {
+            Bot other = s.addBot(54, "SimBot2", new Point(30, 274));
+            Character a = s.bot, b = other.bot();
+            a.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
+            b.gainMeso(1_000_000, false);
+            int aMeso = a.getMeso(), bMeso = b.getMeso();
+            long price = 200_000;
+
+            assertTrue(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, price)));
+            assertNull(a.getTrade());
+            assertNotNull(b.getInventory(InventoryType.USE).findById(STAR));
+            assertEquals(aMeso + price - Trade.getFee(price), a.getMeso());
+            assertEquals(bMeso - price, b.getMeso());
+            assertFalse(BotDeal.owns(s.self, s.map, a.getPosition(), BotClock.now()));
+
+            assertFalse(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, price)), "nothing left to sell");
+        }
+    }
+
+    @Test
+    void betweenBotsPacedWhenAPlayerWatches() throws Exception {
+        try (BotSim s = town()) {
+            me(s);
+            Bot other = s.addBot(54, "SimBot2", new Point(30, 274));
+            Character a = s.bot, b = other.bot();
+            a.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
+            b.gainMeso(1_000_000, false);
+            int aMeso = a.getMeso();
+
+            assertTrue(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, 200_000)));
+            assertNull(b.getInventory(InventoryType.USE).findById(STAR), "nothing at once");
+            for (int i = 0; i < 12 && b.getInventory(InventoryType.USE).findById(STAR) == null; i++) {
+                ticks(s.self, 1);
+                BotDeal.owns(other, s.map, b.getPosition(), BotClock.now());
+            }
+            assertNotNull(b.getInventory(InventoryType.USE).findById(STAR), "done over a few paced steps");
+            assertTrue(a.getMeso() > aMeso);
+            assertFalse(BotDeal.owns(s.self, s.map, a.getPosition(), BotClock.now()));
+            assertFalse(BotDeal.owns(other, s.map, b.getPosition(), BotClock.now()));
         }
     }
 }
