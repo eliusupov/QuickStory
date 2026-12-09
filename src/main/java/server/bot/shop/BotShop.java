@@ -474,9 +474,6 @@ public final class BotShop {
                 BotEvents.emit(bot, BotEvents.Kind.SELL, it.getItemId(), s.qty(), (int) (bot.getMeso() - before), 0);
             }
         }
-        if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
-            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
-        }
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
@@ -504,6 +501,9 @@ public final class BotShop {
             int want = Math.max(BotSupply.ROOM, t == InventoryType.EQUIP ? gear.size() : 0); // a full bag takes no loot and no purchase
             while (bot.getInventory(t).getNumFreeSlot() < want && sellLeast(bot, t, t == InventoryType.EQUIP ? upgrades : Set.of())) {
             }
+        }
+        if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
+            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
         }
         BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot), gear, List.of(), List.of());
         for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
