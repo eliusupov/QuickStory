@@ -41,6 +41,14 @@ class BotGearTest {
     }
 
     @Test
+    void noShieldWithATwoHandedWeapon() {
+        var any = new BotGear.Req(0, 0, 0, 0, 0, 0, 0);
+        var st = new BotGear.Stats(30, 80, 4, 30, 60, 0, 0, 0, 0, 0);
+        assertFalse(BotGear.canWear(new BotGear.Me(300, 20, 0, 1452002, 0, 10, st, List.of()), any, 1092030), "bow");
+        assertTrue(BotGear.canWear(new BotGear.Me(100, 20, 0, 1302000, 0, 10, st, List.of()), any, 1092030), "one-handed sword");
+    }
+
+    @Test
     void attackBeatsLukWhenTheNumbersSayAndDefenseBreaksTies() {
         var me = thief();
         var worn = piece(1472001, -11, s(0, 20, 0), 0, 0);

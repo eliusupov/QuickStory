@@ -133,7 +133,7 @@ public final class BotGear {
         Stats t = me.total();
         int worn = me.weaponId() / 10000, type = itemId / 10000;
         boolean ownType = type < 130 || type > 149 || worn == type || !(worn >= 130 && worn <= 149 && weaponFits(me.job(), worn)); // a weapon upgrade keeps the type he wields
-        return job && ownType && weaponFits(me.job(), type)
+        return job && ownType && weaponFits(me.job(), type) && (type != 109 || BotBuild.shield(worn)) // the server takes a two-handed weapon off for a shield
                 && r.level() <= me.level() && r.str() <= t.str() && r.dex() <= t.dex() && r.intl() <= t.intl() && r.luk() <= t.luk()
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }

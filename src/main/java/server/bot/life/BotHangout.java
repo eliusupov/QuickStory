@@ -45,7 +45,7 @@ public final class BotHangout {
             100000200, new int[]{1012005, 1012102},
             101000000, new int[]{1032002, 1032003, 1032005},
             104000000, new int[]{1002005, 9010000},
-            103000000, new int[]{1052012},
+            103000000, new int[]{1052012, 9020000},
             910000000, new int[]{9030000});
 
     private static final String[] LINES = {
@@ -54,7 +54,7 @@ public final class BotHangout {
             "this hat looks so good on me", "what lvl are u", "lol", "omg", "brb", "back", "my pot supply is empty again",
             "got a maple weapon from the boss lol", "anybody know where to farm for ore", "fm is so crowded today", "who wants to chill here",
             "this chair is so comfy", "what gear u using", "i need a better glove", "my dex is too low :(", "scammers everywhere be careful",
-            "haha jk", "wtb stirge pots", "can u gimme some mesos plz", "gl everyone"};
+            "haha jk", "wtb stirge pots", "S> work gloves pm offer", "B> ilbis", "S> steelys 1m", "selling stuff here, trade me", "can u gimme some mesos plz", "gl everyone"};
 
     private static final Map<Integer, List<Site>> SITES = new ConcurrentHashMap<>();
     private static final Map<Integer, List<Group>> GROUPS = new HashMap<>();

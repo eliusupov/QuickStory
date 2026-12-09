@@ -259,7 +259,7 @@ public final class BotBuild {
     /** Worn slots a seeded character fills: hat, top or overall, bottom, shoes, gloves, cape, weapon; shield (-10) only with a one-handed weapon. */
     static final short[] SLOTS = {-1, -5, -6, -7, -8, -9, -11};
 
-    static boolean shield(int weaponType) {
+    public static boolean shield(int weaponType) {
         return weaponType >= 130 && weaponType <= 133 || weaponType == 137 || weaponType == 138;
     }
 

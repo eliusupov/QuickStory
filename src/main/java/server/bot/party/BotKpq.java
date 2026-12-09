@@ -46,8 +46,8 @@ public final class BotKpq {
     static final int COUPON = 4001007, PASS = 4001008;
 
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_CAP = 6, LOW_BAND_MAX_LEVEL = 30, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
-    private static final int LOW_BAND_PCT = 12, MID_BAND_PCT = 3, HIGH_BAND_PCT = 1; // per town activity of a bot in the level range
+    private static final int LOBBY_CAP = 24, LOBBY_SPOTS = 13, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
+    private static final int LOW_BAND_PCT = 30, MID_BAND_PCT = 6, HIGH_BAND_PCT = 2; // per town activity of a bot in the level range
     private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
@@ -189,7 +189,7 @@ public final class BotKpq {
             BotNav nav = BotNav.of(map);
             for (BotTown.Spot s : BotTown.spots(map.getId())) {
                 if (s.kind() == BotTown.Kind.NPC && s.seat() == LAKELIS && nav != null) {
-                    int off = (Math.floorMod(charId, LOBBY_CAP) - LOBBY_CAP / 2) * BotHangout.GAP_PX;
+                    int off = (Math.floorMod(charId, LOBBY_SPOTS) - LOBBY_SPOTS / 2) * BotHangout.GAP_PX;
                     Point g = nav.groundNear(s.x() + off, s.y(), 40);
                     return g != null ? g : new Point(s.x(), s.y());
                 }

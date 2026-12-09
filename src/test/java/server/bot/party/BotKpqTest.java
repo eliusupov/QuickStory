@@ -119,7 +119,7 @@ class BotKpqTest {
                 l.leave();
             }
         }
-        assertTrue(joined > 0 && joined < 300, "joined " + joined);
+        assertTrue(joined > 0 && joined < 400, "joined " + joined);
     }
 
     @Test
