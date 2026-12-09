@@ -3,7 +3,7 @@ package server.bot;
 import client.Character;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import net.bytebuddy.asm.Advice;
-import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
+import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.matcher.ElementMatchers;
 import server.maps.MapleMap;
 import server.maps.Portal;
@@ -23,13 +23,16 @@ public final class BotSimWarp {
 
     static synchronized void install(Character bot, BotSim sim) {
         if (!installed) {
-            ByteBuddyAgent.install();
-            new net.bytebuddy.ByteBuddy().redefine(Character.class)
-                    .visit(Advice.to(Hook.class).on(ElementMatchers.named("changeMap").and(
+            // retransform, not redefine: a redefine from the class file drops Mockito's inline hooks on Character mocks
+            new AgentBuilder.Default()
+                    .disableClassFormatChanges()
+                    .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
+                    .type(ElementMatchers.is(Character.class))
+                    .transform((b, type, loader, module, domain) -> b.visit(Advice.to(Hook.class).on(ElementMatchers.named("changeMap").and(
                             ElementMatchers.takesArguments(MapleMap.class, Point.class)
                                     .or(ElementMatchers.takesArguments(MapleMap.class, Portal.class))
-                                    .or(ElementMatchers.takesArguments(int.class)))))
-                    .make().load(Character.class.getClassLoader(), ClassReloadingStrategy.fromInstalledAgent());
+                                    .or(ElementMatchers.takesArguments(int.class))))))
+                    .installOn(ByteBuddyAgent.install());
             installed = true;
         }
         SIMS.put(bot, sim);
