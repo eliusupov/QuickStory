@@ -424,12 +424,13 @@ public final class BotKpq {
         int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
         Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
         IntPredicate reachable = p -> p == here || reach.containsKey(p);
-        if (here >= 0 && here != run.home && run.home >= 0 && now < b.hurt.invincibleUntil && b.body.phys.onGround()) { // knocked off: the least walk from where he landed, his old platform or this one
+        if (here >= 0 && here != run.home && run.home >= 0 && b.body.phys.onGround() && (now < b.hurt.invincibleUntil // knocked off: the least walk from where he landed, his old platform or this one
+                || map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly() && nav.platformAt(m.getPosition()) == here))) { // a mob where he stands: no walk past it to his old platform
             run.home = -1;
             run.targetOid = 0;
         }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
-        MapItem loot = loot(b, map, pos, want, nav, reachable);
+        MapItem loot = loot(b, map, pos, want, nav, reachable, here);
         if (mob == null && loot == null) {
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
@@ -506,14 +507,14 @@ public final class BotKpq {
         return d + Math.abs(to.x - x) + Math.abs(to.y - y);
     }
 
-    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable) {
+    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here) {
         Character c = b.bot;
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
                     && !b.target.ignores(it.getObjectId()) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
-                    && (it.getMeso() > 0 || want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                    && (it.getMeso() > 0 && (nav == null || nav.platformAt(it.getPosition()) == here) || want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
                 if (d < bestD) {
                     best = it;

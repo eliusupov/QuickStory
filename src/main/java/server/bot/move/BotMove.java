@@ -22,6 +22,8 @@ public final class BotMove {
     private final Bot b;
     public final BotRoute route;
     private long navFail;
+    private long clearWaitFrom;
+    static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 4000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
@@ -174,8 +176,23 @@ public final class BotMove {
                     .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
             return true;
         }
+        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, route.plan.landX(), route.plan.toY())) {
+            long now = server.bot.BotClock.now();
+            clearWaitFrom = clearWaitFrom == 0 ? now : clearWaitFrom;
+            if (now - clearWaitFrom < CLEAR_WAIT_MS) {
+                b.body.steer = null;
+                return true;
+            }
+        } else {
+            clearWaitFrom = 0;
+        }
         keys |= k;
         return true;
+    }
+
+    private static boolean mobAt(MapleMap map, int x, int y) {
+        return map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly() && m.getPADamage() > 0
+                && Math.abs(m.getPosition().x - x) < CLEAR_PX && Math.abs(m.getPosition().y - y) < CLEAR_PX / 2);
     }
 
     public void jump() {
