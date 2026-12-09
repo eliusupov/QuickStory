@@ -55,6 +55,10 @@ final class BotSkillMove {
         return nav == null || Math.abs(dx) < minLeg ? null : nav.groundNear(from.x + Integer.signum(dx) * range, from.y, GROUND_TOL);
     }
 
+    static boolean hasFlashJump(Character chr) {
+        return learned(chr, FLASH_JUMP) != null;
+    }
+
     private static Skill learned(Character chr, int... ids) {
         for (int id : ids) {
             Skill sk = SkillFactory.getSkill(id);
