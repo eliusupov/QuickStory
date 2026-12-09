@@ -15,15 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 class BotFollowTest {
     @Test
     void replaysInOrderOnlyAfterDelay() {
-        Queue<Bot.Move> q = new ArrayDeque<>();
-        Bot.Move a = new Bot.Move(1000, 1, new Point(), 0, new byte[0]);
-        Bot.Move b = new Bot.Move(1100, 1, new Point(), 0, null);
+        Queue<BotFollow.Move> q = new ArrayDeque<>();
+        BotFollow.Move a = new BotFollow.Move(1000, 1, new Point(), 0, new byte[0]);
+        BotFollow.Move b = new BotFollow.Move(1100, 1, new Point(), 0, null);
         q.add(a);
         q.add(b);
-        assertNull(Bot.pollDue(q, 1000 + Bot.DELAY_MS - 1));
-        assertSame(a, Bot.pollDue(q, 1000 + Bot.DELAY_MS));
-        assertNull(Bot.pollDue(q, 1000 + Bot.DELAY_MS));
-        assertSame(b, Bot.pollDue(q, 1100 + Bot.DELAY_MS));
+        assertNull(BotFollow.pollDue(q, 1000 + BotFollow.DELAY_MS - 1));
+        assertSame(a, BotFollow.pollDue(q, 1000 + BotFollow.DELAY_MS));
+        assertNull(BotFollow.pollDue(q, 1000 + BotFollow.DELAY_MS));
+        assertSame(b, BotFollow.pollDue(q, 1100 + BotFollow.DELAY_MS));
         assertEquals(0, q.size());
     }
 

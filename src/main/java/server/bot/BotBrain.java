@@ -123,8 +123,8 @@ public final class BotBrain {
                 self.circuit.follow = true;
                 if (speaker != null) {
                     self.leader = speaker;
-                    self.bringTo(speaker); // from another map: like the gm warp-to-player command
-                    self.followMapChange(speaker); // warps him to the leader, then he copies moves again
+                    self.strangers.bringTo(speaker); // from another map: like the gm warp-to-player command
+                    self.follow.followMapChange(speaker); // warps him to the leader, then he copies moves again
                 }
             }
             case "stay" -> {
@@ -149,7 +149,7 @@ public final class BotBrain {
                     self.travel.to(Integer.parseInt(a.arg().trim())); // askValid made it an id; he walks or uses @goto
                 }
             }
-            case "leave" -> self.leave(speaker);
+            case "leave" -> self.strangers.leave(speaker);
             case "free" -> release(speaker);
             case "give_item" -> say = give(bot, a);
             case "restock" -> self.shopper.restock(bot);

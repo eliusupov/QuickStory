@@ -118,28 +118,28 @@ class BotLifecycleTest {
 
     @Test
     void ownerMapChangeIsFollowedEvenAfterWalkingMoves() {
-        Queue<Bot.Move> q = new ArrayDeque<>();
-        Bot.Move walk = new Bot.Move(1000, 1, new Point(), 0, new byte[0]);
-        Bot.Move warp = new Bot.Move(2000, 2, new Point(5, 5), 0, null);
-        Bot.Move laterWalk = new Bot.Move(2500, 2, new Point(), 0, new byte[0]);
+        Queue<BotFollow.Move> q = new ArrayDeque<>();
+        BotFollow.Move walk = new BotFollow.Move(1000, 1, new Point(), 0, new byte[0]);
+        BotFollow.Move warp = new BotFollow.Move(2000, 2, new Point(5, 5), 0, null);
+        BotFollow.Move laterWalk = new BotFollow.Move(2500, 2, new Point(), 0, new byte[0]);
         q.add(walk);
         q.add(warp);
         q.add(laterWalk);
-        assertNull(Bot.dueMapChange(q, 2000 + Bot.DELAY_MS - 1));
+        assertNull(BotFollow.dueMapChange(q, 2000 + BotFollow.DELAY_MS - 1));
         assertEquals(3, q.size());
-        assertSame(warp, Bot.dueMapChange(q, 2000 + Bot.DELAY_MS));
+        assertSame(warp, BotFollow.dueMapChange(q, 2000 + BotFollow.DELAY_MS));
         assertEquals(1, q.size());
         assertSame(laterWalk, q.peek());
     }
 
     @Test
     void newestMapChangeWins() {
-        Queue<Bot.Move> q = new ArrayDeque<>();
-        Bot.Move a = new Bot.Move(1000, 2, new Point(), 0, null);
-        Bot.Move b = new Bot.Move(1200, 3, new Point(), 0, null);
+        Queue<BotFollow.Move> q = new ArrayDeque<>();
+        BotFollow.Move a = new BotFollow.Move(1000, 2, new Point(), 0, null);
+        BotFollow.Move b = new BotFollow.Move(1200, 3, new Point(), 0, null);
         q.add(a);
         q.add(b);
-        assertSame(b, Bot.dueMapChange(q, 1200 + Bot.DELAY_MS));
+        assertSame(b, BotFollow.dueMapChange(q, 1200 + BotFollow.DELAY_MS));
         assertEquals(0, q.size());
     }
 }

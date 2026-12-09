@@ -26,7 +26,7 @@ public final class BotHooks {
         }
         for (Bot b : BotRoster.bots()) {
             if (b.leader() == chr) {
-                b.queue.add(new Bot.Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
+                b.follow.queue.add(new BotFollow.Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
             }
         }
     }
@@ -34,7 +34,7 @@ public final class BotHooks {
     public static void onMapChange(Character chr) {
         for (Bot b : BotRoster.bots()) {
             if (b.leader() == chr) {
-                b.followMapChange(chr);
+                b.follow.followMapChange(chr);
             }
         }
     }
@@ -119,7 +119,7 @@ public final class BotHooks {
             if (c != null) {
                 BotWorld.answered(c.getId(), speaker.getId());
             }
-            b.told.add(speaker.getId());
+            b.strangers.told.add(speaker.getId());
             BotAlly.ask(b, speaker, text);
             b.brain.onChat(speaker, text, chat);
         }

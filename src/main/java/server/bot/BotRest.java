@@ -85,7 +85,7 @@ final class BotRest {
 
     /** Out of HP potions and low: natural regen, on a platform no mob can reach, else in town. */
     void tick(MapleMap map, Point pos, long now, Character lead) {
-        b.queue.removeIf(m -> m.data() != null);
+        b.follow.queue.removeIf(m -> m.data() != null);
         b.returning = false;
         BotNav nav = BotNav.of(map);
         int on = nav == null ? -1 : nav.platformAt(pos);

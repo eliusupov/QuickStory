@@ -74,7 +74,7 @@ final class BotHurt {
         BotWorld.respawned(b.bot.getId());
         Character lead = b.leader();
         if (lead != null) {
-            b.followMapChange(lead);
+            b.follow.followMapChange(lead);
         }
     }
 
