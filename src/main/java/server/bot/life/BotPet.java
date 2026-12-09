@@ -14,6 +14,7 @@ import net.server.channel.handlers.PetLootHandler;
 import net.server.channel.handlers.SpawnPetHandler;
 import net.server.channel.handlers.UseCashItemHandler;
 import server.CashShop;
+import server.bot.physics.BotPhysics;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotEvents;
@@ -41,7 +42,6 @@ public final class BotPet {
     // v84 client image (CPet follow 0xa0b8bd, CDropPool pet loot 0x50d652 / sweep 0x5110a8) with the owner's patched config.ini
     static final int FOLLOW_STOP = 80; // the pet stands within this many px of the owner's x (0xa0bf4e)
     static final int LEASH_X = 450, LEASH_Y = 200; // owner outside the pet +- this: the pet snaps to him (0xa0bbeb; PetLeashX=450)
-    static final int WALK = 162; // px/s: most common vx of walking MOVE_PET fragments in client-truth.log
     static final int LOOT_LEFT = 100, LOOT_RIGHT = 100, LOOT_UP = 128, LOOT_DOWN = 40; // the pet's grab box (0x50d652; PetLootRange=4)
     static final int LOOT_DELAY_MS = 1000; // a drop must lie this long, and the pet re-sends a drop this often (PetLootDelay=1000; log: same-drop re-sends median 1021 ms)
     static final int LOOT_MS = 30; // the pet's own update tick; client-truth.log PET_LOOT: 32 ms median inside a burst
@@ -227,7 +227,8 @@ public final class BotPet {
         if (worn(c, WING_BOOTS)) {
             drop = sweep(c, from, owner, c.getMap().getMapObjectsInRange(owner, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM)), it -> tried.containsKey(it.getObjectId()));
         }
-        Point to = follow(from, owner, drop == null ? null : drop.getPosition());
+        int walk = b.body == null ? (int) BotPhysics.WALK_PX_S : (int) Math.round(BotPhysics.WALK_PX_S * b.body.phys.speedStat() / 100); // the owner's walk speed
+        Point to = follow(from, owner, drop == null ? null : drop.getPosition(), walk);
         int fh = pet.getFh();
         if (!to.equals(from)) {
             left = to.x != from.x ? to.x < from.x : left;
@@ -238,9 +239,9 @@ public final class BotPet {
             }
         }
         List<int[]> frags = new ArrayList<>();
-        int ms = to.x == from.x ? 0 : Math.abs(to.x - from.x) * 1000 / WALK;
+        int ms = to.x == from.x ? 0 : Math.abs(to.x - from.x) * 1000 / walk;
         if (ms > 0 && ms <= MOVE_MS) {
-            frags.add(new int[]{0, to.x, to.y, left ? -WALK : WALK, 0, fh, left ? 3 : 2, ms});
+            frags.add(new int[]{0, to.x, to.y, left ? -walk : walk, 0, fh, left ? 3 : 2, ms});
         }
         idle(frags, to, fh, MOVE_MS - (frags.isEmpty() ? 0 : ms));
         MOVE_PET.handlePacket(BotPackets.in(BotActs.movePet(pet.getUniqueId(), from.x, from.y, frags)), c.getClient());
@@ -335,16 +336,16 @@ public final class BotPet {
     }
 
     /**
-     * Where the pet is one MOVE_MS later (pet client 0xa0b8bd): owner outside the leash box and it snaps to him; else it walks WALK px/s
+     * Where the pet is one MOVE_MS later (pet client 0xa0b8bd): owner outside the leash box and it snaps to him; else it walks `walk` px/s
      * toward the drop it goes for, or toward the owner until it is within FOLLOW_STOP of his x. y is the caller's (foothold).
      */
-    static Point follow(Point pet, Point owner, Point drop) {
+    static Point follow(Point pet, Point owner, Point drop, int walk) {
         if (owner.x < pet.x - LEASH_X || owner.x >= pet.x + LEASH_X || owner.y < pet.y - LEASH_Y || owner.y >= pet.y + LEASH_Y) {
             return new Point(owner);
         }
         int dx = (drop == null ? owner : drop).x - pet.x;
         int go = drop == null ? Math.abs(dx) - (FOLLOW_STOP - 1) : Math.abs(dx);
-        int step = Math.min(WALK * MOVE_MS / 1000, go);
+        int step = Math.min(walk * MOVE_MS / 1000, go);
         return step <= 0 ? new Point(pet) : new Point(pet.x + Integer.signum(dx) * step, pet.y);
     }
 }
