@@ -42,8 +42,9 @@ public final class BotCreate {
 
     static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
-    static final int RESIDENTS = 2000; // owner decision: how many bots live in the world
-    static final int ONLINE_MAX = 2000; // all of them are online at all times
+    static final int RESIDENTS = 2200; // owner decision: how many bots live in the world
+    static final int SPREAD = 2000; // the first ones spread over every branch; the rest are Night Lords (owner)
+    static final int ONLINE_MAX = 2200; // all of them are online at all times
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
     static final int WORLD = 0;
@@ -105,10 +106,13 @@ public final class BotCreate {
      * (the job advance levels of JobAdvance, up to the level cap).
      */
     static Plan plan(int i) {
+        if (i >= SPREAD) {
+            return new Plan(0, 1, new int[]{400, 410, 411, 412});
+        }
         int[] line = BRANCHES[i % BRANCHES.length];
         int tier = i / BRANCHES.length % TIERS;
         int k = i / (BRANCHES.length * TIERS);
-        int perCell = RESIDENTS / (BRANCHES.length * TIERS);
+        int perCell = SPREAD / (BRANCHES.length * TIERS);
         int second = line[1 + k % (line.length - 1)];
         int first = JobAdvance.levelNeeded(0, line[0]);
         int[] from = {1, first, 30, 70, 120};
