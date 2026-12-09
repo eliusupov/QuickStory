@@ -120,7 +120,7 @@ Folders: `server.bot` core | `fight` | `move` | `physics` | `life` | `shop` | `p
 - `life/BotStall.java` - Free Market player shop: spot, create, fill, open, close
 - `life/BotErrand.java` - town errands: Gachapon ticket, Regular Cab, pet out of the cash inventory
 - `life/BotLook.java` - what he buys with picked-up NX: pet, magnet, permit, clothes
-- `life/BotPet.java` - pet needs: food, loot it may pick, where it stands
+- `life/BotPet.java` - the live pet routine: buys (with BotLook), dresses, summons, feeds, fetches loot, trails him
 - `life/BotChair.java` - sit on the Relaxer and stand up through the real handlers
 - `life/BotCreate.java` - resident creation and login at start
 - `life/BotSeed.java` - level-up of fresh bots

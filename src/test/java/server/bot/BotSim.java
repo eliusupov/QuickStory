@@ -61,7 +61,7 @@ public final class BotSim implements AutoCloseable {
         }
     }
 
-    final CapClient botClient = new CapClient();
+    public final CapClient botClient = new CapClient();
     public final CapClient ownerClient = new CapClient();
     public final Character bot;
     public final Character owner;

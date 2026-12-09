@@ -261,7 +261,7 @@ public final class BotActs {
      * Recorded header (long SN with the pet id in the low int, origin x/y, then the fragments); the 9 trailing bytes the client sends after
      * the fragments (50 = 12 + 1 + 2 x 14 + 9 in a real 2-fragment packet) are unconfirmed, sent as zeros; the handler ignores them.
      */
-    static OutPacket movePet(int petId, int x, int y, List<int[]> frags) {
+    public static OutPacket movePet(int petId, int x, int y, List<int[]> frags) {
         OutPacket o = out();
         o.writeLong(petId);
         o.writeShort(x);
@@ -276,7 +276,7 @@ public final class BotActs {
     }
 
     /** Recorded: petId, SN high int 0, fieldKey, tick, x, y, oid, crc, then `00 01 01` (the handler ignores crc and the last 3 bytes; their meaning is unconfirmed). */
-    static OutPacket petLoot(int petId, int fieldKey, int tick, int x, int y, int oid, int crc) {
+    public static OutPacket petLoot(int petId, int fieldKey, int tick, int x, int y, int oid, int crc) {
         OutPacket o = out();
         o.writeInt(petId);
         o.writeInt(0);
@@ -292,8 +292,16 @@ public final class BotActs {
         return o;
     }
 
+    /** UseCashItemHandler: slot, item id (pet food needs nothing more). */
+    public static OutPacket cashItem(short slot, int itemId) {
+        OutPacket o = out();
+        o.writeShort(slot);
+        o.writeInt(itemId);
+        return o;
+    }
+
     // unconfirmed: handler read order only
-    static OutPacket petFood(int tick, short useSlot, int itemId) {
+    public static OutPacket petFood(int tick, short useSlot, int itemId) {
         OutPacket o = out();
         o.writeInt(tick);
         o.writeShort(useSlot);
