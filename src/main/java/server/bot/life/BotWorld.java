@@ -496,13 +496,17 @@ public final class BotWorld {
             case TOWN, AFK, FMSHOP -> {
                 BotErrand.begin(c, a);
                 int town = a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
+                BotStall stall = town == MapId.FM_ENTRANCE && a == BotLife.Activity.FMSHOP ? BotStall.claim(r, BotTrade.REAL) : null;
+                int channel = stall != null ? stall.channel : FM_CHANNEL;
                 if (town == MapId.FM_ENTRANCE) {
-                    b.changeChannel(FM_CHANNEL);
+                    b.changeChannel(channel);
                 }
-                boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == FM_CHANNEL;
-                int room = fm && a == BotLife.Activity.FMSHOP ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
-                r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
-                r.townMap = room > 0 ? room : a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
+                boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == channel;
+                if (stall != null && !fm) {
+                    r.stall = null;
+                    stall = null;
+                }
+                r.townMap = stall != null ? stall.room.getId() : a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
                 r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();

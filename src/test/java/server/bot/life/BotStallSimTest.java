@@ -66,12 +66,11 @@ class BotStallSimTest {
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070000, (short) 0, (short) 300));
             s.bot.getInventory(InventoryType.USE).addItem(new Item(2070001, (short) 0, (short) 300));
             assertTrue(BotStall.worthy(s.bot, V));
-            assertTrue(BotStall.room(Bot.rng(), s.bot.getClient().getChannel()) > 0);
 
-            Point spot = BotStall.spot(s.map, s.bot.getPosition());
+            Point spot = BotStall.spot(s.map);
             assertNotNull(spot);
             s.bot.setPosition(spot);
-            BotStall stall = new BotStall(V);
+            BotStall stall = new BotStall(V, 1, s.map, spot);
             assertTrue(stall.tick(s.self, s.bot, s.map, spot, BotClock.now()));
 
             PlayerShop shop = s.bot.getPlayerShop();
@@ -88,6 +87,36 @@ class BotStallSimTest {
             BotStall.close(s.bot);
             assertNull(s.bot.getPlayerShop());
             assertTrue(s.bot.getInventory(InventoryType.USE).countById(2070000) > 0, "unsold stars came back");
+        }
+    }
+
+    /** Stalls fill room 1 outward from its door, then room 2; channel 2 only once every room of channel 1 is full. */
+    @Test
+    void stallsFillNearestTheDoorThenTheNextRoomThenTheNextChannel() throws Exception {
+        try (BotSim s = new BotSim(true, 910000001, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Point door = s.map.getPortal("out00").getPosition();
+            double last = 0;
+            int n = 0;
+            BotWorld.Res r;
+            BotStall st;
+            do {
+                r = new BotWorld.Res(1000 + n, 1, "stall" + n, 100);
+                BotWorld.RES.put(r.charId, r);
+                st = BotStall.claim(r, V);
+                n++;
+            } while (st != null && st.room.getId() == BotStall.FIRST_ROOM);
+            for (int i = 0; i < n - 1; i++) {
+                BotStall k = BotWorld.RES.get(1000 + i).stall;
+                assertTrue(k.spot.distance(door) >= last, "outward from the door");
+                last = k.spot.distance(door);
+            }
+            assertTrue(n > 3, "several spots in room 1");
+            assertEquals(BotStall.FIRST_ROOM + 1, st.room.getId(), "room 2 once room 1 is full");
+            BotWorld.RES.keySet().removeIf(id -> id >= 1000);
+
+            BotStall.Place p = BotStall.place(2, (ch, id) -> ch == 2 && id == BotStall.FIRST_ROOM ? new Point() : null);
+            assertEquals(2, p.channel());
+            assertEquals(BotStall.FIRST_ROOM, p.room());
         }
     }
 

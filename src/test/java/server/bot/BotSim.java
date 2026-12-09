@@ -111,6 +111,7 @@ public final class BotSim implements AutoCloseable {
             server.when(Server::getInstance).thenReturn(srv);
             Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
             Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
+            Mockito.when(w.getChannelsSize()).thenReturn(1);
             Mockito.when(w.getExpRate()).thenReturn(1);
             Mockito.when(w.getMesoRate()).thenReturn(1);
             Mockito.when(w.getDropRate()).thenReturn(1);
