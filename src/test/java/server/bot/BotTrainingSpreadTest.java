@@ -106,6 +106,51 @@ public class BotTrainingSpreadTest {
         assertTrue(unused.isEmpty(), "Henesys Hunting Ground unused: " + unused);
     }
 
+    /** The levels of the 975 bots that trained in one minute of the last live run (counts from level 8 up, 0 where none): they pick over 5 channels and no map holds more than its cap on any channel. */
+    @Test
+    void trainingResidentsSpreadOverFiveChannelsWithinTheCaps() {
+        int[] counts = {6, 4, 1, 0, 1, 8, 10, 10, 13, 10, 15, 17, 13, 19, 17, 17, 10, 12, 13, 9, 12, 14, 30, 32, 32, 38, 30, 39, 37, 44, 46, 43, 53, 48, 46, 32, 34, 26, 23, 18, 20, 18, 19, 17, 10, 3, 3, 2, 1};
+        int channels = 5;
+        List<Map<Integer, Integer>> load = new ArrayList<>();
+        for (int c = 0; c < channels; c++) {
+            load.add(new HashMap<>());
+        }
+        int[] total = new int[channels];
+        int none = 0, bots = 0, id = 0;
+        for (int i = 0; i < counts.length; i++) {
+            for (int k = 0; k < counts[i]; k++, id++) {
+                bots++;
+                int level = 8 + i, ch = 0;
+                for (int c = 1; c < channels; c++) {
+                    ch = total[c] < total[ch] ? c : ch;
+                }
+                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load.get(ch), id * 31L);
+                if (m < 0) {
+                    none++;
+                } else {
+                    load.get(ch).merge(m, 1, Integer::sum);
+                    total[ch]++;
+                }
+            }
+        }
+        int worst = 0, worstMap = 0, over = 0;
+        Map<Integer, Integer> perMap = new HashMap<>();
+        for (Map<Integer, Integer> l : load) {
+            for (Map.Entry<Integer, Integer> e : l.entrySet()) {
+                over += e.getValue() > BotZones.capOf(e.getKey()) ? 1 : 0;
+                perMap.merge(e.getKey(), e.getValue(), Integer::sum);
+                if (e.getValue() > worst) {
+                    worst = e.getValue();
+                    worstMap = e.getKey();
+                }
+            }
+        }
+        System.out.println("SPREAD5 bots=" + bots + " none=" + none + " maps=" + perMap.size() + " worst per channel " + worst + " on " + worstMap + " (cap " + BotZones.capOf(worstMap) + ") channels " + java.util.Arrays.toString(total)
+                + " top " + perMap.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(5).map(e -> e.getKey() + ":" + e.getValue() + "/cap" + BotZones.capOf(e.getKey())).toList());
+        assertEquals(0, over, "a map over its cap on a channel");
+        assertTrue(none <= 0.1 * bots, "no map for " + none + " of " + bots);
+    }
+
     @Test
     void aBotPastTheBandOfHisMapLeavesIt() {
         BotTravel.Fighter f = fighter(30);
@@ -128,7 +173,7 @@ public class BotTrainingSpreadTest {
                 victoria += m / 10_000_000 == 10 ? 1 : 0;
             }
         }
-        assertTrue(picked >= 90, "picked " + picked);
+        assertTrue(picked >= 60, "picked " + picked); // one channel, caps of 3-4
         assertTrue(victoria <= 0.2 * picked + 1, "Victoria picks " + victoria + " of " + picked + " " + load);
     }
 

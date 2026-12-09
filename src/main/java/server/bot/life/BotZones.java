@@ -54,7 +54,7 @@ public final class BotZones {
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
     static final int CAP_MIN = 3, CAP_MAX = 12;
-    static final double MOBS_PER_BOT = 4; // mobs standing on the map for each bot, so every bot always has one in reach
+    static final double MOBS_PER_BOT = 10; // mobs standing on the map for each bot, so every bot always has one in reach
     static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
     static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay
     static final double MIN_RESPAWN_S = 5; // Cosmic's delay at mobTime 0 (MapleMap.mobInterval); mobTime N > 0 is N seconds; mobRate is not used by the server
