@@ -40,13 +40,13 @@ final class BotRest {
             noRopeUntil = now + NO_ROPE_MS;
             return false;
         }
-        int k = b.route.hang(nav, b.body, hangEdge, hangY, stay);
+        int k = b.move.route.hang(nav, b.body, hangEdge, hangY, stay);
         if (k < 0) {
             hangEdge = null;
             return false;
         }
         b.note("mode", stay ? "rest: hanging on a rope" : "rest over: down the rope");
-        b.keys |= k;
+        b.move.keys |= k;
         return true;
     }
 
@@ -86,7 +86,7 @@ final class BotRest {
     /** Out of HP potions and low: natural regen, on a platform no mob can reach, else in town. */
     void tick(MapleMap map, Point pos, long now, Character lead) {
         b.follow.queue.removeIf(m -> m.data() != null);
-        b.returning = false;
+        b.engage.returning = false;
         BotNav nav = BotNav.of(map);
         int on = nav == null ? -1 : nav.platformAt(pos);
         if (tired(now) && lead == null && b.farmSpot == null) { // regen is too slow to wait out: he heals and buys potions in town
@@ -105,7 +105,7 @@ final class BotRest {
             b.note("mode", "rest: to the rope");
         } else if (haven != null) {
             b.note("mode", "rest: low HP, no potions");
-            if (!b.inMotion() && !b.go(map, pos, haven, 10)) {
+            if (!b.move.inMotion() && !b.move.go(map, pos, haven, 10)) {
                 BotChair.rest(b.bot);
             }
         } else {

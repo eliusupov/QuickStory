@@ -340,8 +340,8 @@ class BotFightTest {
         for (int dx = -5; dx <= 5; dx++) {
             Point mob = new Point(500 + dx, 98);
             assertTrue(BotFight.box(new Point(500, 100), true, lt, rb).contains(mob) && BotFight.box(new Point(500, 100), false, lt, rb).contains(mob), "dx " + dx);
-            assertTrue(Bot.onTop(new Point(500, 100), mob), "dx " + dx);
+            assertTrue(BotEngage.onTop(new Point(500, 100), mob), "dx " + dx);
         }
-        assertFalse(Bot.onTop(new Point(500, 100), new Point(520, 100)));
+        assertFalse(BotEngage.onTop(new Point(500, 100), new Point(520, 100)));
     }
 }

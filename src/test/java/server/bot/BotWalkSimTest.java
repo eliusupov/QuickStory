@@ -38,7 +38,7 @@ class BotWalkSimTest {
 
     private static int heldDir(Field f, Bot b) {
         try {
-            return f.getInt(b) & (BotPhysics.LEFT | BotPhysics.RIGHT);
+            return f.getInt(b.move) & (BotPhysics.LEFT | BotPhysics.RIGHT);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
@@ -78,7 +78,7 @@ class BotWalkSimTest {
     private static void check(int map, Job job, int level, List<String> fails) throws Exception {
         BotEval.Case c = new BotEval.Case("walk", new BotEval.Spec(job, level, map), map, map);
         try (BotSim s = BotEval.hunt(c)) {
-            Field kf = Bot.class.getDeclaredField("keys");
+            Field kf = BotMove.class.getDeclaredField("keys");
             kf.setAccessible(true);
             int[] seen = {0};
             int[] prev = {Integer.MIN_VALUE};

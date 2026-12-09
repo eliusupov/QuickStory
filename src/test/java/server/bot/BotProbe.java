@@ -84,10 +84,14 @@ final class BotProbe {
     // ---- the Bot's private state, read the way a debugger would ------------------------------------------------
 
     private Object get(String name) {
+        return get(s.self, name);
+    }
+
+    private static Object get(Object from, String name) {
         try {
-            Field f = Bot.class.getDeclaredField(name);
+            Field f = from.getClass().getDeclaredField(name);
             f.setAccessible(true);
-            return f.get(s.self);
+            return f.get(from);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -113,7 +117,7 @@ final class BotProbe {
     }
 
     int targetId() {
-        return (int) get("targetId");
+        return (int) get(s.self.target, "targetId");
     }
 
     long swingUntil() {
@@ -126,9 +130,9 @@ final class BotProbe {
 
     private boolean farmable(Monster m) {
         try {
-            Method f = Bot.class.getDeclaredMethod("farmable", Monster.class);
+            Method f = BotTarget.class.getDeclaredMethod("farmable", Monster.class);
             f.setAccessible(true);
-            return (boolean) f.invoke(s.self, m);
+            return (boolean) f.invoke(s.self.target, m);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

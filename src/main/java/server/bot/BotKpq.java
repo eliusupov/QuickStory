@@ -266,7 +266,7 @@ final class BotKpq {
         }
         Point at = n.getPosition();
         if (Math.abs(pos.x - at.x) > TALK_NEAR_X || Math.abs(pos.y - at.y) > TALK_NEAR_Y) {
-            return b.inMotion() || b.go(map, pos, at, TALK_STOP_X);
+            return b.move.inMotion() || b.move.go(map, pos, at, TALK_STOP_X);
         }
         if (now >= run.talkAt) {
             run.talkAt = now + TALK_GAP_MS;
@@ -282,7 +282,7 @@ final class BotKpq {
     private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, long now) {
         Point to = lead.getPosition();
         if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {
-            return b.inMotion() || b.go(map, pos, to, DROP_STOP_X);
+            return b.move.inMotion() || b.move.go(map, pos, to, DROP_STOP_X);
         }
         return drop(b, run, itemId, Integer.MAX_VALUE, now);
     }
@@ -311,7 +311,7 @@ final class BotKpq {
         if (mob == null && loot == null) {
             return false;
         }
-        b.fight(map, pos, now, mob, loot);
+        b.engage.fight(map, pos, now, mob, loot);
         return true;
     }
 

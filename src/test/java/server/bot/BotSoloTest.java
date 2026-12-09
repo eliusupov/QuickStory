@@ -29,7 +29,7 @@ class BotSoloTest {
             2500, 60, 30, 30, new BotHit.Body(40, 110, 120, 50, 4, 30));
     private static final BotTravel.Mob SNAIL = new BotTravel.Mob(1, 8, 3, 12, 0, 0, 0);
     private static final BotTravel.Mob TOUGH = new BotTravel.Mob(2, 100_000, 99, 5, 0, 0, 0); // survivable, never dies in few swings
-    private static final BotTravel.Mob HIGH = new BotTravel.Mob(40, 8, 3, 1, 0, 0, 0); // harmless but 39 levels above a beginner: Bot.farmable skips it
+    private static final BotTravel.Mob HIGH = new BotTravel.Mob(40, 8, 3, 1, 0, 0, 0); // harmless but 39 levels above a beginner: BotTarget.farmable skips it
     private static final BotTravel.Mob DEADLY = new BotTravel.Mob(50, 1000, 999, 150, 0, 0, 0);
 
     private static double score(BotTravel.Fighter f, Integer... mobs) {

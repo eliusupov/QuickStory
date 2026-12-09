@@ -29,10 +29,10 @@ class BotFollowTest {
 
     @Test
     void modeSwitchAndPotionThresholds() {
-        assertTrue(Bot.fighting(60_000 + 59_999, 60_000, true, true));
-        assertFalse(Bot.fighting(60_000 + Bot.IDLE_MS, 60_000, true, true));
-        assertFalse(Bot.fighting(61_000, 60_000, false, true));
-        assertFalse(Bot.fighting(61_000, 60_000, true, false));
+        assertTrue(BotEngage.fighting(60_000 + 59_999, 60_000, true, true));
+        assertFalse(BotEngage.fighting(60_000 + BotEngage.IDLE_MS, 60_000, true, true));
+        assertFalse(BotEngage.fighting(61_000, 60_000, false, true));
+        assertFalse(BotEngage.fighting(61_000, 60_000, true, false));
         assertFalse(BotBuff.low(1000, 2000, 50));
         assertTrue(BotBuff.low(999, 2000, 50));
         assertTrue(BotBuff.low(29, 100, 30));

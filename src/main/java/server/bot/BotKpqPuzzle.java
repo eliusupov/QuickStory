@@ -271,7 +271,7 @@ final class BotKpqPuzzle {
             return false;
         }
         if (eim.getProperty(st.cleared()) != null) { // the portal is open: off the rope, then he follows the leader
-            return b.reachSpot(map, pos, null, false);
+            return b.move.reachSpot(map, pos, null, false);
         }
         BotNav nav = BotNav.of(map);
         if (nav == null) {
@@ -289,7 +289,7 @@ final class BotKpqPuzzle {
         search.update(eim.wrongEffects(), seats);
         Integer area = search.area(me.getId());
         Point spot = area == null ? park(map) : st.spot(nav, area);
-        return spot != null && b.reachSpot(map, pos, spot, area != null && st.rope);
+        return spot != null && b.move.reachSpot(map, pos, spot, area != null && st.rope);
     }
 
     /** A bot with no area stays out of all of them, where the party arrived. */

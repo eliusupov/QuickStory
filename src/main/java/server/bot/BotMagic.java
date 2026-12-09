@@ -59,7 +59,7 @@ final class BotMagic implements BotAttack {
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
         return pick(b.bot, b.style, pos, BotFight.weapon(wid), wid, b.attackSpeed(w), BotShopData.mesoPerPoint(b.bot, BotShopData.Kind.MP),
-                (box, cap) -> b.inBox(map, box, pos, cap), b.style.humanChance(), new Random(b.planSeed), left, why -> b.note("skill-skip", why),
+                (box, cap) -> b.target.inBox(map, box, pos, cap), b.style.humanChance(), new Random(b.planSeed), left, why -> b.note("skill-skip", why),
                 () -> BotMelee.INSTANCE.pick(b, map, pos, left));
     }
 
@@ -231,7 +231,7 @@ final class BotMagic implements BotAttack {
             BotKeydown.send(b, sw, roll(b.bot, w == null ? 0 : w.getItemId(), sw, Bot.rng()));
             return;
         }
-        if (!b.can(BotGate.Action.ATTACK) || !b.can(BotGate.Action.SKILL) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+        if (!b.can(BotGate.Action.ATTACK) || !b.can(BotGate.Action.SKILL) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
         Item w = b.weapon();
@@ -251,7 +251,7 @@ final class BotMagic implements BotAttack {
         BotFightMagic.MagicSkill data = data(bot, SkillFactory.getSkill(sw.skill()));
         boolean dark = bot.hasDisease(Disease.DARKNESS);
         return (mob, line, charge) -> {
-            if (dark && rng.nextDouble() >= Bot.lineChance(true, 1)) {
+            if (dark && rng.nextDouble() >= BotEngage.lineChance(true, 1)) {
                 return 0;
             }
             // rolls in the client's draw order: immunity (unused), hit, stat, magic defense, crit; Darkness has settled the hit

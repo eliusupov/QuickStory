@@ -39,7 +39,7 @@ final class BotStrangers {
         arrivedMap = map.getId();
         arrivedAt = now;
         told.clear();
-        b.partyPlat = -1;
+        b.camp.partyPlat = -1;
         shyHere = !around(map, true).isEmpty();
     }
 

@@ -91,8 +91,8 @@ class BotEtiquetteTest {
             party.addMember(new PartyCharacter(second.bot));
             s.bot.setParty(party);
             second.bot.setParty(party);
-            assertTrue(s.run(3_000, () -> s.self.partyPlat >= 0 && second.partyPlat >= 0), "both pick a platform");
-            assertNotEquals(s.self.partyPlat, second.partyPlat);
+            assertTrue(s.run(3_000, () -> s.self.camp.partyPlat >= 0 && second.camp.partyPlat >= 0), "both pick a platform");
+            assertNotEquals(s.self.camp.partyPlat, second.camp.partyPlat);
             assertEquals(0, s.tickErrors.size(), s.tickErrors.toString());
         }
     }

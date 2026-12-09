@@ -129,7 +129,7 @@ class BotHazardTest {
 
     @Test
     void darknessLetsALineHitOnlyTwentyPercent() {
-        assertEquals(0.2, Bot.lineChance(true, 0.99));
-        assertEquals(0.99, Bot.lineChance(false, 0.99));
+        assertEquals(0.2, BotEngage.lineChance(true, 0.99));
+        assertEquals(0.99, BotEngage.lineChance(false, 0.99));
     }
 }

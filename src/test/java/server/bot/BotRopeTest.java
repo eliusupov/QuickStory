@@ -49,7 +49,7 @@ class BotRopeTest {
             int keys = 0;
             if (body.busy()) {
                 keys = route.busy(nav, body);
-            } else if (Bot.awayFromSpot(nav, p, spot)) {
+            } else if (BotTarget.awayFromSpot(nav, p, spot)) {
                 keys = Math.max(0, route.toward(nav, body, nav.platformAt(p), nav.platformAt(spot), p.x));
             } else if (nav.platformAt(p) == nav.platformAt(spot)) {
                 return true;
@@ -123,10 +123,10 @@ class BotRopeTest {
         BotBody body = startBeside(map, nav, e);
         Point spot = nav.plats.get(e.to()).centre();
         Point start = new Point(body.phys.xi(), body.phys.yi());
-        assertTrue(Bot.awayFromSpot(nav, start, spot), "reachable and elsewhere: he travels before fighting");
+        assertTrue(BotTarget.awayFromSpot(nav, start, spot), "reachable and elsewhere: he travels before fighting");
         assertTrue(BotNav.path(nav.bfs(e.from()), e.from(), e.to()).stream().anyMatch(h -> h.kind() == BotNav.Kind.ROPE || h.kind() == BotNav.Kind.LADDER));
         assertTrue(walkTo(nav, body, spot, 30));
-        assertFalse(Bot.awayFromSpot(nav, new Point(body.phys.xi(), body.phys.yi()), spot), "arrived: farming the spot's platform, no travel");
+        assertFalse(BotTarget.awayFromSpot(nav, new Point(body.phys.xi(), body.phys.yi()), spot), "arrived: farming the spot's platform, no travel");
     }
 
     /** Henesys Hunting Ground I and II hang their portal to the next ground in the middle of a rope (in00): he climbs up to it from the floor, where the route used to end. */

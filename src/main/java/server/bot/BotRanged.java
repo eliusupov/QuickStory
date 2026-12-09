@@ -82,7 +82,7 @@ final class BotRanged implements BotAttack {
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
         BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShopData.mesoPerPoint(bot, BotShopData.Kind.MP), BotShopData.mesoPerPoint(bot, BotShopData.Kind.HP));
-        return swing(bot, b.style, pos, Spacing.of(bot.getJob().getId()), wid, a, BotAmmo.bag(bot), (box, cap) -> b.inBox(map, box, pos, cap),
+        return swing(bot, b.style, pos, Spacing.of(bot.getJob().getId()), wid, a, BotAmmo.bag(bot), (box, cap) -> b.target.inBox(map, box, pos, cap),
                 b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
     }
 
@@ -262,7 +262,7 @@ final class BotRanged implements BotAttack {
                     BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, 0), bag));
             return;
         }
-        if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+        if (!b.can(BotGate.Action.ATTACK) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
         StatEffect fx = sw.fx();
@@ -316,7 +316,7 @@ final class BotRanged implements BotAttack {
         return (mob, line, charge) -> {
             double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
             BotFightPhys.PhysMob pm = new BotFightPhys.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
-            boolean lands = !dark || Bot.rng().nextDouble() < Bot.lineChance(true, chance);
+            boolean lands = !dark || Bot.rng().nextDouble() < BotEngage.lineChance(true, chance);
             return lands ? BotFightPhys.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
         };
     }

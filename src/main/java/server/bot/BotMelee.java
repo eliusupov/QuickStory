@@ -33,7 +33,7 @@ final class BotMelee implements BotAttack {
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
         BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShopData.mesoPerPoint(bot, BotShopData.Kind.MP), BotShopData.mesoPerPoint(bot, BotShopData.Kind.HP));
-        return swing(bot, b.style, pos, BotFight.weapon(wid), a, (box, cap) -> b.inBox(map, box, pos, cap), b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
+        return swing(bot, b.style, pos, BotFight.weapon(wid), a, (box, cap) -> b.target.inBox(map, box, pos, cap), b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
     }
 
     /** The attack effect of `sk` when he can throw it now (sealed, MP, HP cost, cooldown), else null; `why` hears the resource that is missing. */
@@ -118,7 +118,7 @@ final class BotMelee implements BotAttack {
             return;
         }
         Character bot = b.bot;
-        if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+        if (!b.can(BotGate.Action.ATTACK) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
         StatEffect fx = sw.fx();
@@ -141,7 +141,7 @@ final class BotMelee implements BotAttack {
             double mult = BotFight.mult(wid, mv.code(), att.mult());
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = Bot.rng().nextDouble() < Bot.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+                damage[i] = Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
                         ? BotFight.damage(att, mult, gap, pdd, pct, Bot.rng().nextInt(BotFight.ROLL), Bot.rng().nextInt(BotFight.ROLL)) : 0;
             }
             int n = mob.getStats().hitAnimations();

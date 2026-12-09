@@ -174,7 +174,7 @@ final class BotSummon {
     /** Puppet: on the mobs' side of him, `puppet_offset_px` away, once enough mobs stand on his platform; null: not now. */
     private static Point puppetSpot(Bot b, MapleMap map, Point pos) {
         BotNav nav = BotNav.of(map);
-        List<Monster> mobs = new ArrayList<>(b.inBox(map, new Rectangle(pos.x - 400, pos.y - 120, 800, 240), pos, 99));
+        List<Monster> mobs = new ArrayList<>(b.target.inBox(map, new Rectangle(pos.x - 400, pos.y - 120, 800, 240), pos, 99));
         mobs.removeIf(m -> nav != null && nav.platformAt(m.getPosition()) != nav.platformAt(pos));
         if (mobs.size() < PUPPET_MIN_MOBS) {
             return null;
@@ -216,7 +216,7 @@ final class BotSummon {
     private static List<Monster> target(Bot b, MapleMap map, Info in, Point at, int cap) {
         List<Monster> best = List.of();
         for (boolean left : new boolean[]{true, false}) {
-            List<Monster> hit = b.inBox(map, box(at, left, in.lt(), in.rb()), at, cap);
+            List<Monster> hit = b.target.inBox(map, box(at, left, in.lt(), in.rb()), at, cap);
             if (hit.size() > best.size() || !hit.isEmpty() && hit.size() == best.size()
                     && Math.abs(hit.get(0).getPosition().x - at.x) < Math.abs(best.get(0).getPosition().x - at.x)) {
                 best = hit;

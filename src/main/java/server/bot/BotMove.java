@@ -1,0 +1,164 @@
+package server.bot;
+
+import client.BuffStat;
+import client.Character;
+import client.Disease;
+import server.maps.MapleMap;
+import tools.PacketCreator;
+
+import java.awt.Point;
+
+/** Keys to body: walk, jump, the hop in progress, and the movement sent each tick. */
+final class BotMove {
+    private final Bot b;
+    final BotRoute route;
+    private long navFail;
+    boolean noWay; // the last go() found no route
+    int passKeys; // direction held in the air of a hop over a mob
+    private boolean aloft; // was in the air or on a rope last tick
+    boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
+    MapleMap bodyMap;
+    Point bodyAt;
+    int keys; // held this tick
+
+    BotMove(Bot b) {
+        this.b = b;
+        route = new BotRoute(b::note);
+    }
+
+    /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
+    void drive(MapleMap map, long now) {
+        if (b.bot == null || b.body == null || now - b.follow.replayAt < BotFollow.REPLAY_QUIET_MS) {
+            return;
+        }
+        Integer speed = b.bot.getBuffedValue(BuffStat.SPEED);
+        Integer jump = b.bot.getBuffedValue(BuffStat.JUMP);
+        int pct = 100 + (speed == null ? 0 : speed);
+        if (b.bot.hasDisease(Disease.SLOW)) { // MobSkill.img slow: x is the speed percent he keeps
+            pct = Math.min(pct, b.bot.getAllDiseases().get(Disease.SLOW).getRight().getX());
+        }
+        b.body.phys.setStats(pct, 100 + (jump == null ? 0 : jump));
+        b.body.phys.setImmobile(!b.can(BotGate.Action.MOVE));
+        keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, b.bot.hasDisease(Disease.CONFUSE));
+        if (!b.can(BotGate.Action.JUMP)) {
+            keys &= ~BotPhysics.JUMP;
+        }
+        byte[] move = b.body.advance(now, keys);
+        Point at = new Point(b.body.phys.xi(), b.body.phys.yi());
+        if (!at.equals(bodyAt) || b.bot.getStance() != b.body.stance()) { // the server's view follows every tick, the broadcast keeps the client's cadence
+            bodyAt = at;
+            b.bot.setStance(b.body.stance());
+            map.movePlayer(b.bot, bodyAt);
+        }
+        broadcastMove(move);
+        if (b.body.phys.fellOut()) { // like the client: back to the map's return point
+            b.via = BotEvents.Via.WARP.ordinal();
+            b.bot.changeMap(map.getReturnMap());
+            b.bot.setMapTransitionComplete();
+            Character lead = b.leader();
+            if (lead != null) {
+                b.follow.followMapChange(lead);
+            }
+        }
+    }
+
+    private void broadcastMove(byte[] move) {
+        if (move != null) {
+            b.bot.getMap().broadcastMessage(b.bot, PacketCreator.movePlayer(b.bot.getId(), BotPackets.in(move), move.length), false);
+        }
+    }
+
+    /** Holds the keys of the hop in progress while he is in the air or on a rope; true when that took this tick. */
+    boolean inMotion() {
+        if (b.body == null || !b.body.busy()) {
+            airSwing = false;
+            passKeys = 0;
+            if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
+                aloft = false;
+                route.plan = null;
+            }
+            return false;
+        }
+        aloft = true;
+        if (airSwing && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() > -200) {
+            BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), !b.body.phys.facingRight());
+            if (sw != null) {
+                b.engage.attack(sw);
+                airSwing = false;
+            }
+        }
+        keys |= route.busy(BotNav.of(b.bot.getMap()), b.body) | passKeys;
+        return true;
+    }
+
+    /** The KPQ puzzle's walk or climb toward `spot` (null: down off the rope he hangs on); false when there is no way. */
+    boolean reachSpot(MapleMap map, Point pos, Point spot, boolean rope) {
+        BotNav nav = BotNav.of(map);
+        if (nav == null || b.body == null) {
+            return false;
+        }
+        int k = BotKpqPuzzle.step(nav, b.body, route, pos, spot, rope);
+        keys |= Math.max(0, k);
+        return k >= 0;
+    }
+
+    /** Holds a direction key toward `to`; false when already within `stop` px (or no body). */
+    boolean walk(MapleMap map, Point pos, Point to, int stop) {
+        int dx = to.x - pos.x;
+        if (b.body == null || Math.abs(dx) <= stop) {
+            return false;
+        }
+        if (BotSkillMove.tryTeleport(b.bot, b.body, BotNav.of(map), to, b.castMp) || BotSkillMove.tryFlashJump(b.bot, b.body, to, b.castMp)) {
+            return true;
+        }
+        keys |= dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        return true;
+    }
+
+    /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
+    boolean go(MapleMap map, Point pos, Point to, int stop) {
+        noWay = false;
+        BotNav nav = BotNav.of(map);
+        if (nav == null || b.body == null) {
+            return false;
+        }
+        int from = nav.platformOf(b.body.phys, pos);
+        int dest = nav.platformAt(to);
+        if (from < 0 || dest < 0) {
+            return false;
+        }
+        if (from == dest) {
+            route.plan = null;
+            return walk(map, pos, to, stop);
+        }
+        int k = route.toward(nav, b.body, from, dest, pos.x);
+        if (k < 0) {
+            noWay = true;
+            b.note("route", "no route from platform " + from + " to " + dest);
+            if (navFail != from * 100_000L + dest) {
+                navFail = from * 100_000L + dest;
+                BotEvents.emit(b.bot, BotEvents.Kind.NAV_FAIL, from, dest, 0, 0);
+            }
+            return false;
+        }
+        if (route.plan.kind() == BotNav.Kind.PORTAL && b.body.phys.onGround() && Math.abs(pos.x - route.plan.x()) <= BotBody.ARRIVE) {
+            map.getPortals().stream().filter(p -> p.getTargetMapId() == map.getId()).min(java.util.Comparator.comparingDouble(p -> p.getPosition().distance(pos)))
+                    .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
+            return true;
+        }
+        keys |= k;
+        return true;
+    }
+
+    void jump() {
+        keys |= BotPhysics.JUMP;
+        route.plan = null;
+    }
+
+    /** Stands still, turning toward `toward` with a direction key when he faces the other way. */
+    void idle(MapleMap map, Point pos, Point toward) {
+        if (b.body != null && b.body.phys.onGround() && toward.x != pos.x && b.body.phys.facingRight() == toward.x < pos.x) {
+            keys |= toward.x < pos.x ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        }
+    }
+}

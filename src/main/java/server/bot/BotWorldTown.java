@@ -63,7 +63,7 @@ final class BotWorldTown {
             BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, BotTown.spots(map.getId())), Bot.rng());
             r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
             switch (a.kind()) {
-                case HOP -> b.jump();
+                case HOP -> b.move.jump();
                 case EMOTE -> EMOTE.handlePacket(BotPackets.in(BotActs.emote(a.arg())), c.getClient());
                 case SIT -> CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(a.arg())), c.getClient());
                 case CHAIR -> BotChair.sit(c);
@@ -82,10 +82,10 @@ final class BotWorldTown {
         }
         b.note("mode", "town");
         if (r.walkTo != null) {
-            if (b.inMotion()) {
+            if (b.move.inMotion()) {
                 return true;
             }
-            b.go(map, pos, r.walkTo, WALK_STOP_PX);
+            b.move.go(map, pos, r.walkTo, WALK_STOP_PX);
         }
         return true;
     }
@@ -99,8 +99,8 @@ final class BotWorldTown {
         }
         Point to = r.lobby.spot(map);
         b.note("mode", "town: kpq lobby");
-        if (!b.inMotion() && to != null) {
-            b.go(map, pos, to, WALK_STOP_PX);
+        if (!b.move.inMotion() && to != null) {
+            b.move.go(map, pos, to, WALK_STOP_PX);
         }
         return true;
     }

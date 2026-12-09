@@ -1,0 +1,112 @@
+package server.bot;
+
+import client.Character;
+import client.inventory.manipulator.InventoryManipulator;
+import server.life.Monster;
+import server.maps.MapItem;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.util.List;
+
+/** Which drop he takes and when, and picking it up. */
+final class BotLoot {
+    static final int PICK_MS = 1500;
+    static final int LOOT_HOP_PX = 300;
+    static final long LOOT_SWEEP_MS = 10_000; // behaviour: after the last swing he still collects for this long
+    static final long LOOT_LATE_MS = 8000; // behaviour: a drop this old is taken before the next mob, on any ledge in hop
+    private static final int LOOT_MODE_MS = 800;
+
+    private final Bot b;
+    int lootId;
+    boolean lootMode;
+    private long lootModeAt;
+
+    BotLoot(Bot b) {
+        this.b = b;
+    }
+
+    /** Picks the drop up and books it: mesos, items, rare finds, ks and a full bag; a refused drop is left alone for a while. */
+    void pickUp(MapItem loot, int id, long now) {
+                b.bot.pickupItem(loot);
+                if (loot.isPickedUp()) {
+                    if (loot.getOwnerId() > 0 && loot.getOwnerId() != b.bot.getId() && !b.bot.isPartyMember(loot.getOwnerId())) {
+                        BotEvents.emit(b.bot, BotEvents.Kind.KS, loot.getItemId(), loot.getOwnerId(), 0, 0);
+                    }
+                    if (loot.getMeso() > 0) {
+                        b.stats.mesos += loot.getMeso();
+                    } else {
+                        b.stats.items++;
+                        if (loot.getItemId() / 1_000_000 == 1) {
+                            BotEvents.emit(b.bot, BotEvents.Kind.LOOT_RARE, loot.getItemId(), 1, 0, 0);
+                        }
+                    }
+                }
+                if (!loot.isPickedUp() && loot.getMeso() == 0 && !b.bot.canHold(loot.getItemId()) && now - b.outAt > 60_000) {
+                    b.outAt = now;
+                    BotEvents.emit(b.bot, BotEvents.Kind.OUT, 3, 0, 0, 0);
+                }
+                if (!loot.isPickedUp()) { // refused (just dropped, not his): the mobs and the other piles first
+                    b.target.ignored.put(id, now + 3000);
+                }
+    }
+
+    /** The client's pick-up box (v84 CDropPool::TryPickUpDrop): 25 px either side, 50 above to 10 below his feet; a drop is his to take only PICK_MS after it fell. */
+    static boolean inPickupRange(Point pos, Point at, MapItem loot) {
+        return Math.abs(at.x - pos.x) <= 25 && at.y >= pos.y - 50 && at.y <= pos.y + 10 && loot.age() >= PICK_MS;
+    }
+
+    /** Loot or mob: a change of mind sticks for LOOT_MODE_MS, so a mob crossing the line does not turn him back and forth. */
+    boolean lootMode(long now, boolean want) {
+        if (want != lootMode && (now - lootModeAt >= LOOT_MODE_MS || now < lootModeAt)) {
+            lootMode = want;
+            lootModeAt = now;
+        }
+        return lootMode;
+    }
+
+    /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */
+    static boolean lootFirst(BotStyle st, Point pos, Monster mob, Point loot, boolean walking) {
+        if (mob == null) {
+            return true;
+        }
+        int mx = mob.getPosition().x;
+        return Math.abs(mx - pos.x) > (walking ? st.lootDropsPx() : st.lootWaitsPx()) || loot.x >= Math.min(pos.x, mx) && loot.x <= Math.max(pos.x, mx);
+    }
+
+    /** Another player's drop that is free for all and whose owner is not within a screen of it: left behind, a real player takes it. */
+    private static boolean abandoned(MapleMap map, MapItem it) {
+        Character owner = map.getCharacterById(it.getOwnerId());
+        return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
+    }
+
+    /** Equips, scrolls and throwing stars. */
+    static boolean prized(MapItem it) {
+        int t = it.getItemId() / 10_000;
+        return it.getMeso() == 0 && (t / 100 == 1 || t == 204 || t == 207);
+    }
+
+    MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
+        MapItem best = null;
+        int bestCost = Integer.MAX_VALUE;
+        int here = BotNav.of(map).platformAt(pos);
+        for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2
+                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
+                    && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
+                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
+                boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
+                boolean prize = prized(it);
+                int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
+                if ((same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && BotNav.of(map).bfs(here).containsKey(BotNav.of(map).platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+                    best = it;
+                    bestCost = cost;
+                }
+            }
+        }
+        return best;
+    }
+}

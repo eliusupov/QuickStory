@@ -138,7 +138,7 @@ final class BotKeydown {
     /** Plays the skill. Keydown skills press now and attack after the hold; Meso Explosion attacks now. */
     static void send(Bot b, BotAttack.Swing sw, Line line) {
         Character bot = b.bot;
-        if (!b.can(BotGate.Action.ATTACK) || !Bot.swung(BotClock.now(), b.swingUntil)) {
+        if (!b.can(BotGate.Action.ATTACK) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
         if (sw.skill() == ChiefBandit.MESO_EXPLOSION) {
@@ -293,7 +293,7 @@ final class BotKeydown {
         return (mob, line, charge) -> {
             int gap = mob.getLevel() - bot.getLevel();
             double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], gap);
-            return Bot.rng().nextDouble() < Bot.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+            return Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
                     ? BotFight.damage(att, mult, gap, mob.getStats().getPDDamage(), pct, Bot.rng().nextInt(BotFight.ROLL), Bot.rng().nextInt(BotFight.ROLL)) : 0;
         };
     }

@@ -136,8 +136,8 @@ final class BotStall {
             return false;
         }
         b.note("mode", "walk to shop spot");
-        if (!b.inMotion()) {
-            b.go(map, pos, spot, NEAR_X_PX / 2);
+        if (!b.move.inMotion()) {
+            b.move.go(map, pos, spot, NEAR_X_PX / 2);
         }
         return true;
     }
