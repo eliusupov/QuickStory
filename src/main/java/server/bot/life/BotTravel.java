@@ -62,7 +62,7 @@ public final class BotTravel {
     public record Link(int to, Kind kind, String portal) {
     }
 
-    public record Node(List<Link> links, Set<Integer> npcs, List<Integer> mobs, boolean gotoOk) {
+    public record Node(List<Link> links, Set<Integer> npcs, List<Integer> mobs, boolean gotoOk, boolean walkable) { // walkable: not a swim or fly map, which BotNav cannot walk
     }
 
     /** A mob's Mob.wz numbers: what it gives (exp) and takes (hp, pdd, eva) and how hard it hits (pad / mad). */

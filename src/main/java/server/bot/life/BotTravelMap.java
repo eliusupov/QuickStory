@@ -18,7 +18,6 @@ import tools.StringUtil;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,17 +56,21 @@ public final class BotTravelMap {
     public static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp, Set<Integer> blocked) {
         Map<Integer, List<Link>> seen = new LinkedHashMap<>();
         seen.put(from, List.of());
-        ArrayDeque<Integer> q = new ArrayDeque<>(List.of(from));
-        while (!q.isEmpty() && seen.size() < MAX_MAPS) {
-            int m = q.poll();
-            for (Link l : links(m, boat, warp)) {
-                if (seen.size() < MAX_MAPS && !seen.containsKey(l.to()) && !blocked.contains(l.to())) {
-                    List<Link> path = new ArrayList<>(seen.get(m));
-                    path.add(l);
-                    seen.put(l.to(), path);
-                    q.add(l.to());
+        List<Integer> level = List.of(from);
+        while (!level.isEmpty() && seen.size() < MAX_MAPS) {
+            level.parallelStream().forEach(BotTravelMap::node); // a level's maps parse side by side; the walk below stays in order
+            List<Integer> next = new ArrayList<>();
+            for (int m : level) {
+                for (Link l : links(m, boat, warp)) {
+                    if (seen.size() < MAX_MAPS && !seen.containsKey(l.to()) && !blocked.contains(l.to())) {
+                        List<Link> path = new ArrayList<>(seen.get(m));
+                        path.add(l);
+                        seen.put(l.to(), path);
+                        next.add(l.to());
+                    }
                 }
             }
+            level = next;
         }
         return seen;
     }
@@ -174,9 +177,9 @@ public final class BotTravelMap {
     }
 
     private static Node load(int mapId) {
-        Data img = map(mapId);
+        Data own = map(mapId), img = own;
         if (img == null) {
-            return new Node(List.of(), Set.of(), List.of(), false);
+            return new Node(List.of(), Set.of(), List.of(), false, false);
         }
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
         if (!link.isEmpty()) {
@@ -207,7 +210,8 @@ public final class BotTravelMap {
                 }
             }
         }
-        return new Node(links, npcs, mobs, gotoOk(mapId, DataTool.getInt("info/fieldLimit", map(mapId), 0)));
+        return new Node(links, npcs, mobs, gotoOk(mapId, DataTool.getInt("info/fieldLimit", own, 0)),
+                DataTool.getIntConvert("info/swim", own, 0) != 1 && DataTool.getIntConvert("info/fly", own, 0) != 1);
     }
 
     /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */
