@@ -23,7 +23,7 @@ import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 
-/** What a bot buys with the NX it picked up: a pet, then magnet + pouch and a pet equip, then clothing; the store permit's price stays in his pocket. Instant cash shop purchase, no packets. */
+/** What a bot buys with the NX it picked up: a pet, then magnet, pouch, wing boots and a pet equip, then clothing; the store permit's price stays in his pocket. Instant cash shop purchase, no packets. */
 final class BotLook {
     // behaviour, not game data: the spending order and which clothing slots a bot buys
     private static final int MAGNET = 1812000;
@@ -50,14 +50,14 @@ final class BotLook {
         return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, false);
     }
 
-    /** A pet (any, drawn by seed, only once the magnet and pouch fit behind it), magnet, pouch, one pet equip it can wear, then the permit and clothing when `looks`. The permit's price is kept back from the pet purchases. */
+    /** A pet (any, drawn by seed, only once the magnet, pouch and wing boots fit behind it), magnet, pouch, wing boots, one pet equip it can wear, then the permit and clothing when `looks`. The permit's price is kept back from the pet purchases. */
     static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, BiPredicate<Integer, Integer> wears, int nx, Set<Integer> owned, int level, int gender, long seed, boolean looks) {
         Offer permit = !owned.contains(PERMIT) && levelOk(PERMIT, level) ? cheapest(offers, x -> x.itemId() == PERMIT) : null;
         int spare = nx - (permit == null ? 0 : permit.price());
         Integer petId = owned.stream().filter(ItemConstants::isPet).findFirst().orElse(null);
         if (petId == null) {
             int gear = 0;
-            for (int id : new int[]{MAGNET, POUCH}) {
+            for (int id : new int[]{MAGNET, POUCH, BotPet.WING_BOOTS}) {
                 Offer o = owned.contains(id) ? null : cheapest(offers, x -> x.itemId() == id);
                 gear += o == null ? 0 : o.price();
             }
@@ -66,7 +66,7 @@ final class BotLook {
                     .sorted(Comparator.comparingInt(Offer::sn)).toList();
             return pets.isEmpty() ? -1 : pets.get(new Random(seed * 0x9E3779B97F4A7C15L).nextInt(pets.size())).sn();
         }
-        for (int id : new int[]{MAGNET, POUCH}) {
+        for (int id : new int[]{MAGNET, POUCH, BotPet.WING_BOOTS}) {
             if (!owned.contains(id)) {
                 Offer o = cheapest(offers, x -> x.itemId() == id);
                 if (o != null) {
@@ -208,7 +208,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524) {
             return true;
         }
         for (int s : SLOTS) {

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotLookTest {
     private static final List<Offer> CATALOG = List.of(
             new Offer(1, 5000001, 5000, 2), new Offer(2, 5000002, 4900, 2), new Offer(3, 5000028, 100, 2),
-            new Offer(4, 1812000, 2400, 2), new Offer(5, 1812001, 2400, 2), new Offer(6, 5140000, 1800, 2),
+            new Offer(4, 1812000, 2400, 2), new Offer(5, 1812001, 2400, 2), new Offer(6, 5140000, 1800, 2), new Offer(7, 1812004, 1000, 2),
             new Offer(10, 1000001, 1800, 0), new Offer(11, 1000002, 1800, 1), new Offer(12, 1000003, 1900, 2),
             new Offer(13, 1040001, 1500, 2), new Offer(14, 1040002, 1600, 2), new Offer(15, 1060001, 900, 2),
             new Offer(16, 1070001, 1000, 2), new Offer(17, 1070002, 1100, 2),
@@ -32,8 +32,8 @@ class BotLookTest {
 
     @Test
     void buysPetThenMagnetPouchPetEquipThenPermitAndClothing() {
-        assertEquals(2, next(11_500, Set.of(), 30, 0, 1), "only the 4,900 pet leaves room for magnet, pouch and the permit");
-        assertEquals(-1, next(11_499, Set.of(), 30, 0, 1), "saves up for the pet");
+        assertEquals(2, next(12_500, Set.of(), 30, 0, 1), "only the 4,900 pet leaves room for magnet, pouch, wing boots and the permit");
+        assertEquals(-1, next(12_499, Set.of(), 30, 0, 1), "saves up for the pet");
         java.util.Set<Integer> picked = new java.util.HashSet<>();
         for (long seed = 0; seed < 20; seed++) {
             picked.add(next(20_000, Set.of(), 30, 0, seed));
@@ -42,20 +42,21 @@ class BotLookTest {
         assertEquals(4, next(9999, Set.of(5000002), 30, 0, 1));
         assertEquals(-1, next(3000, Set.of(5000002), 30, 0, 1), "the permit's 1,800 stays back");
         assertEquals(5, next(9999, Set.of(5000002, 1812000), 30, 0, 1));
-        assertEquals(20, next(9999, Set.of(5000002, 1812000, 1812001), 30, 0, 1), "the equip made for his pet");
-        assertEquals(6, next(9999, Set.of(5000002, 1812000, 1812001, 1802001), 30, 0, 1));
-        int clothing = next(9999, Set.of(5000002, 1812000, 1812001, 1802001), 15, 0, 1);
+        assertEquals(7, next(9999, Set.of(5000002, 1812000, 1812001), 30, 0, 1), "wing boots with the magnet and pouch");
+        assertEquals(20, next(9999, Set.of(5000002, 1812000, 1812001, 1812004), 30, 0, 1), "the equip made for his pet");
+        assertEquals(6, next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 30, 0, 1));
+        int clothing = next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 15, 0, 1);
         assertTrue(clothing >= 10 && clothing < 20, "permit needs level 16, so clothing at 15");
-        assertEquals(-1, BotLook.nextBuy(CATALOG, id -> 0, WEARS, 9999, Set.of(5000002, 1812000, 1812001, 1802001), 30, 0, 1, false), "no looks for the pet routine");
+        assertEquals(-1, BotLook.nextBuy(CATALOG, id -> 0, WEARS, 9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 30, 0, 1, false), "no looks for the pet routine");
     }
 
     @Test
     void sameSeedSameLookAndGenderFits() {
-        Set<Integer> done = Set.of(5000002, 1812000, 1812001, 1802001, 5140000);
+        Set<Integer> done = Set.of(5000002, 1812000, 1812001, 1812004, 1802001, 5140000);
         assertEquals(next(9999, done, 30, 0, 7), next(9999, done, 30, 0, 7));
         assertNotEquals(BotLook.slotOrder(1), BotLook.slotOrder(2));
         for (long seed = 0; seed < 20; seed++) {
-            assertNotEquals(11, next(9999, Set.of(5000002, 1812000, 1812001, 1802001, 5140000, 1040001, 1060001, 1070001), 30, 0, seed), "female hat for a male");
+            assertNotEquals(11, next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001, 5140000, 1040001, 1060001, 1070001), 30, 0, seed), "female hat for a male");
         }
     }
 
