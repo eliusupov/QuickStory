@@ -72,12 +72,16 @@ class BotBuildTest {
         Map<Integer, Integer> lv = new HashMap<>();
         var sword = BotBuild.table(BotBuild.branch(110, 0), 130);
         var axe = BotBuild.table(BotBuild.branch(110, 0), 131);
+        assertEquals(1000000, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
+        lv.put(1000000, 5);
         assertEquals(1000001, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
         lv.put(1000001, 10);
         assertEquals(1001004, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
+        lv.put(1001004, 13);
+        assertEquals(1001005, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
+        lv.put(1000000, 11);
         lv.put(1001004, 20);
         lv.put(1001005, 20);
-        lv.put(1001003, 20);
         assertEquals(0, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 100, sword, s -> false));
         assertEquals(1100000, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 110, sword, s -> false));
         assertEquals(1100001, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 110, axe, s -> false));
