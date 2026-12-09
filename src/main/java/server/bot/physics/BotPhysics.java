@@ -233,11 +233,16 @@ public final class BotPhysics {
         int[] cy = new int[1];
         VecSpace.Fh under = f.space.getFootholdUnderneath(xi, yi, cy, f.space.mbrBottom, 1);
         int y = yi;
-        for (int up = 1; under == null && up <= SPAWN_SNAP; up++) { // a portal a few px under the floor still stands on it
-            under = f.space.getFootholdUnderneath(xi, yi - up, cy, yi, 1);
-            y = cy[0];
-        }
         boolean ground = under != null && cy[0] - y < 1;
+        for (int up = 1; !ground && up <= SPAWN_SNAP; up++) { // a portal a few px under the floor still stands on it, even with another floor far below
+            int[] sy = new int[1];
+            VecSpace.Fh snap = f.space.getFootholdUnderneath(xi, yi - up, sy, yi, 1);
+            if (snap != null) {
+                under = snap;
+                y = cy[0] = sy[0];
+                ground = true;
+            }
+        }
         u.ladder = null;
         u.impactNext = false;
         u.jumpNext = false;
