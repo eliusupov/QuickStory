@@ -18,6 +18,8 @@ import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
+import server.bot.BotRoster;
+import server.bot.BotStats;
 import server.bot.life.BotWorld;
 import server.bot.move.BotNav;
 import server.ItemInformationProvider;
@@ -70,7 +72,7 @@ public final class BotDeal {
         int placed; // items he put in his window
         volatile boolean mine, safe, opening, opened, done, reinvited, instant, told, mesoPut;
         Point spot;
-        long by, nextAt, wrongAt;
+        long by, nextAt, wrongAt, hurtMark; // hurtMark: his invincibility end when the window opened (0 = not open yet)
 
         Deal(Character bot, Character player, BotTrade.Talk talk, Terms terms) {
             this.bot = bot;
@@ -281,7 +283,11 @@ public final class BotDeal {
                 return false;
             }
             b.engage.fighting = false;
-            if (t.isFullTrade() && !calm(c)) {
+            if (t.isFullTrade() && d.hurtMark == 0) {
+                d.hurtMark = Math.max(1, b.hurt.invincibleUntil);
+            }
+            boolean hit = d.hurtMark != 0 && b.hurt.invincibleUntil > d.hurtMark; // every hit or miss on him restarts this window
+            if (t.isFullTrade() && (hit || !calm(c))) {
                 resafe(d, now);
             } else if (d.terms != null && t.isFullTrade() && now >= d.nextAt) {
                 d.nextAt = now + STEP_MS;
@@ -438,7 +444,9 @@ public final class BotDeal {
             return "bossing, sec";
         }
         Trade t = bot.getTrade();
-        return !bot.isAlive() || DEALS.containsKey(bot.getId()) || t != null && t.isFullTrade() ? "busy, 1 sec" : null;
+        Bot b = BotRoster.BOTS.get(bot.getId());
+        boolean low = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), bot.getCurrentMaxHp(), 0) && BotStats.pots(bot) >> 16 == 0;
+        return !bot.isAlive() || low || b != null && b.shopper.running() || DEALS.containsKey(bot.getId()) || t != null && t.isFullTrade() ? "busy, 1 sec" : null;
     }
 
     /** No monster and no spawn point: a town, the Free Market. */
@@ -493,7 +501,7 @@ public final class BotDeal {
         d.safe = d.opening = d.opened = d.confirmed = d.mesoPut = d.agreed = d.gift = false;
         d.spot = null;
         d.placed = 0;
-        d.wrongAt = 0;
+        d.wrongAt = d.hurtMark = 0;
         d.by = now + SAFE_MS;
         if (d.talk != null) {
             d.talk.bundle.clear();

@@ -214,6 +214,50 @@ class BotDealTest {
     }
 
     @Test
+    void aHitInTheWindowExitsAndReinvitesOnce() throws Exception {
+        try (BotSim s = town()) {
+            s.kit(4000, 1500, 10, 10);
+            Character bot = s.bot, me = me(s);
+            send(me, BotActs.tradeCreate());
+            send(me, BotActs.tradeInvite(bot.getId()));
+            assertTrue(bot.getTrade().isFullTrade());
+            ticks(s.self, 1);
+            s.self.hurt.invincibleUntil = BotClock.now() + 1500;
+            BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
+            assertNull(me.getTrade(), "hit: he left the window");
+            ticks(s.self, 1);
+            assertNotNull(me.getTrade(), "safe again, he invites me");
+            send(me, BotActs.tradeAccept());
+            assertTrue(bot.getTrade().isFullTrade());
+            ticks(s.self, 1);
+            s.self.hurt.invincibleUntil = BotClock.now() + 1500;
+            ticks(s.self, 2);
+            assertNull(bot.getTrade());
+            assertNull(me.getTrade(), "the second hit ends it, no third invite");
+        }
+    }
+
+    @Test
+    void notFreeWhenLowWithNoPotionsDeadOrInPq() throws Exception {
+        try (BotSim s = town()) {
+            s.kit(4000, 1500, 0, 0);
+            Character bot = s.bot;
+            assertTrue(BotDeal.free(bot));
+            bot.updateHpMp(1, bot.getMp());
+            assertFalse(BotDeal.free(bot), "low HP, no potions");
+            bot.getInventory(InventoryType.USE).addItem(new Item(2000002, (short) 0, (short) 10));
+            assertTrue(BotDeal.free(bot), "low HP with potions is fine");
+            bot.updateHpMp(0, bot.getMp());
+            assertFalse(BotDeal.free(bot), "dead");
+            bot.updateHpMp(bot.getCurrentMaxHp(), bot.getMp());
+            bot.setEventInstance(Mockito.mock(scripting.event.EventInstanceManager.class));
+            assertFalse(BotDeal.free(bot), "in a PQ");
+            bot.setEventInstance(null);
+            assertTrue(BotDeal.free(bot));
+        }
+    }
+
+    @Test
     void betweenBotsInstantWhenNobodyWatches() throws Exception {
         try (BotSim s = town()) {
             Bot other = s.addBot(54, "SimBot2", new Point(30, 274));
