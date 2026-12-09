@@ -60,26 +60,35 @@ public final class BotRoster {
     }
 
     private static String spawn(Character summoner, int charId, int accountId, int world, int channel) {
+        if (BOTS.containsKey(charId)) {
+            return "The bot is already running.";
+        }
+        BotClient bc;
+        Character loaded;
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT loggedin FROM accounts WHERE id = ?")) {
+            ps.setInt(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || rs.getInt("loggedin") != 0) {
+                    return "The bot's account is logged in (or missing).";
+                }
+            }
+            bc = summoner == null ? new BotClient(world, channel)
+                    : new BotClient(summoner.getClient().getWorld(), summoner.getClient().getChannel());
+            bc.setAccID(accountId);
+            Server.getInstance().loadAccountCharacters(bc);
+            loaded = Character.loadCharFromDB(charId, bc, true); // the DB reads stay outside the tick lock
+        } catch (Exception e) {
+            return "Bot spawn failed: " + e;
+        }
         synchronized (Bot.class) {
             if (BOTS.containsKey(charId)) {
                 return "The bot is already running.";
             }
             Bot b = new Bot();
             b.accountId = accountId;
-            try (Connection con = DatabaseConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement("SELECT loggedin FROM accounts WHERE id = ?")) {
-                ps.setInt(1, accountId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next() || rs.getInt("loggedin") != 0) {
-                        return "The bot's account is logged in (or missing).";
-                    }
-                }
-
-                BotClient bc = summoner == null ? new BotClient(world, channel)
-                        : new BotClient(summoner.getClient().getWorld(), summoner.getClient().getChannel());
-                bc.setAccID(accountId);
-                Server.getInstance().loadAccountCharacters(bc);
-                Character chr = Character.loadCharFromDB(charId, bc, true);
+            try {
+                Character chr = loaded;
                 b.bot = chr;
                 boolean own = summoner == null;
                 b.leader = summoner;
