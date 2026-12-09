@@ -424,6 +424,10 @@ public final class BotKpq {
         int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
         Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
         IntPredicate reachable = p -> p == here || reach.containsKey(p);
+        if (here >= 0 && here != run.home && run.home >= 0 && now < b.hurt.invincibleUntil && b.body.phys.onGround()) { // knocked off: the least walk from where he landed, his old platform or this one
+            run.home = -1;
+            run.targetOid = 0;
+        }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
         MapItem loot = loot(b, map, pos, want, nav, reachable);
         if (mob == null && loot == null) {

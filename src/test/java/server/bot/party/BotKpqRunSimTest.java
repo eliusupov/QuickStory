@@ -118,9 +118,6 @@ class BotKpqRunSimTest {
                             v[0] = b.stats.taken;
                             v[1] = now;
                         }
-                        if (b.bot.getName().equals("SimMage") && now / 2000 != (now - dt) / 2000) {
-                            System.out.println("KPQ trace " + tick + " " + now / 1000 + " at " + b.bot.getPosition() + " plat " + nav.platformAt(b.bot.getPosition()) + " home " + b.kpq.home + " tgt " + b.kpq.targetOid + " mode " + b.mode() + " ground " + (b.body != null && b.body.phys.onGround()) + " climb " + (b.body != null && b.body.phys.climbing()) + " hp " + b.bot.getHp());
-                        }
                         int home = b.kpq.home, here = b.body == null || !b.body.phys.onGround() ? -2 : nav.platformAt(b.bot.getPosition());
                         if (home < 0 || here == -2) {
                             continue;
@@ -144,7 +141,7 @@ class BotKpqRunSimTest {
                     long away = v[2] > 0 ? Math.max(v[4], BotClock.now() - v[2]) : v[4];
                     String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken;
                     System.out.println("KPQ hold: " + line);
-                    if (away > 20_000) {
+                    if (away > 60_000) { // the knock-off loops seen live ran 150-220 s
                         fails.add(line);
                     }
                 }
@@ -181,7 +178,10 @@ class BotKpqRunSimTest {
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim); // a real character, no spy: a Mockito spy of Character slows every Character call of the sim
+                liveGear(b.bot);
             }
+            java.util.Random rnd = new java.util.Random(11);
+            s.steps = () -> 16 + rnd.nextInt(201); // the live server's ticks come 18-600 ms apart
             BotKpqTest.realDrops(9300001);
             s.live(11).live.fakeDrops = false;
             for (int[] n : s.natives) {
@@ -206,7 +206,7 @@ class BotKpqRunSimTest {
                         .append(" coupons ").append(b.bot.getItemQuantity(BotKpq.COUPON, false)).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false))
                         .append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp()).append(" at ").append(b.bot.getPosition())
                         .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
-                        .append(" noWay ").append(b.move.noWay);
+                        .append(" noWay ").append(b.move.noWay).append(" dealt/min ").append(b.stats.dealt * 60_000 / Math.max(1, BotClock.now() - start)).append(" taken/min ").append(b.stats.taken * 60_000 / Math.max(1, BotClock.now() - start));
             }
             System.out.println("KPQ run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", nav fails " + navFails + ", stuck " + stucks + why);
             assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " " + s.tickErrors + why);
@@ -269,7 +269,7 @@ class BotKpqRunSimTest {
             for (Bot b : bots) {
                 why.append("\n ").append(b.bot.getName()).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false)).append(" at ").append(b.bot.getPosition())
                         .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
-                        .append(" noWay ").append(b.move.noWay);
+                        .append(" noWay ").append(b.move.noWay).append(" dealt/min ").append(b.stats.dealt * 60_000 / Math.max(1, BotClock.now() - start)).append(" taken/min ").append(b.stats.taken * 60_000 / Math.max(1, BotClock.now() - start));
             }
             for (MapObject o : s.map.getMapObjects()) {
                 if (o instanceof MapItem it && !it.isPickedUp()) {
@@ -319,13 +319,17 @@ class BotKpqRunSimTest {
         }
     }
 
-    /** The sim's seed buys from every shop, the GM shop too: its Wizet hat (+999 all stats, +200 defense and avoid) makes the Ligators miss. A live bot never wears it. */
+    /** Gear like a live bot's: the sim's seed buys from every shop, the GM shop too, and its Wizet hat (+999 all stats, +200 defense and avoid) makes the Ligators miss; and potions. */
     static void liveGear(Character c) {
         for (client.inventory.Item it : new java.util.ArrayList<>(c.getInventory(client.inventory.InventoryType.EQUIPPED).list())) {
             if (it.getItemId() == 1002140) {
                 c.getInventory(client.inventory.InventoryType.EQUIPPED).removeSlot(it.getPosition());
                 c.equipChanged();
             }
+        }
+        for (int i = 0; i < 20; i++) { // live bots carry stacks of red and blue potions (bots 2035, 2474, 3008: 1,500-2,900 each)
+            c.getInventory(client.inventory.InventoryType.USE).addItem(new client.inventory.Item(2000000, (short) 0, (short) 100));
+            c.getInventory(client.inventory.InventoryType.USE).addItem(new client.inventory.Item(2000003, (short) 0, (short) 100));
         }
     }
 
