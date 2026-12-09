@@ -117,18 +117,18 @@ class BotWalkSimTest {
                         int sum = 0;
                         for (int[] f : fragments(p)) {
                             sum += f[3];
-                            if (f[3] > WINDOW_MS + BotBody.PAD_MS) {
+                            if (f[3] > BotBody.QUEUE_MS) {
                                 longFrag[0]++;
                             }
                         }
                         packets[0]++;
-                        if (sum < WINDOW_MS - 16 || sum > WINDOW_MS + BotBody.PAD_MS + 1) {
+                        if (sum < WINDOW_MS - 16 || sum > BotBody.QUEUE_MS + 1) {
                             badSum[0]++;
                             if (bad.size() < 6) {
                                 bad.add(String.format("%.1fs durations sum %d", (now - t0) / 1000.0, sum));
                             }
                         }
-                        if (lastPacket[0] >= 0 && now - lastPacket[0] < 1000) {
+                        if (lastPacket[0] >= 0 && now - lastPacket[0] < 2 * WINDOW_MS - 40) {
                             gaps[0]++;
                             gapSum[0] += now - lastPacket[0];
                             if (now - lastPacket[0] < WINDOW_MS - 40 || now - lastPacket[0] > WINDOW_MS + 40) {

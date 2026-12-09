@@ -57,7 +57,7 @@ class BotBodyTest {
         }
     }
 
-    /** The client's cadence: a packet every 510 ms whose durations sum to 510, a steady walk included. */
+    /** A packet every SEND_MS closed at the send time, a steady walk included. */
     @Test
     void everyPacketIsClosedAtTheSendTimeAndSumsToTheWindow() throws Exception {
         BotBody b = body(new int[][]{{1, -3000, 0, 3000, 0, 0, 0}}, NO_LADDERS, 0, 0);
@@ -76,52 +76,93 @@ class BotBodyTest {
                 got.add(new long[]{t, sum, max});
             }
         }
-        assertTrue(got.size() >= 6, "a walk of 4 s sends about every 510 ms");
+        assertTrue(got.size() >= 12, "a walk of 4 s sends every SEND_MS");
         for (int i = 0; i < got.size(); i++) {
-            assertTrue(got.get(i)[1] >= 510 - 16 && got.get(i)[1] <= 510 + BotBody.PAD_MS + 1, "durations of packet " + i + ": " + got.get(i)[1]);
-            assertTrue(got.get(i)[2] <= 510 + BotBody.PAD_MS);
-            if (i > 0 && got.get(i)[0] - got.get(i - 1)[0] < 1000) {
-                assertEquals(510, got.get(i)[0] - got.get(i - 1)[0], 32);
+            assertTrue(got.get(i)[1] >= BotBody.SEND_MS - 16 && got.get(i)[1] <= BotBody.QUEUE_MS, "durations of packet " + i + ": " + got.get(i)[1]);
+            if (i > 0 && got.get(i)[0] - got.get(i - 1)[0] < 2 * BotBody.SEND_MS - 32) {
+                assertEquals(BotBody.SEND_MS, got.get(i)[0] - got.get(i - 1)[0], 32);
             }
         }
-        assertTrue(got.stream().anyMatch(g -> g[2] >= 500), "a steady walk is one long fragment");
+        assertTrue(got.stream().anyMatch(g -> g[2] >= BotBody.SEND_MS - 16 && g[1] == g[2]), "a steady walk is one long fragment");
     }
 
-    /**
-     * The viewer's CMovePath (v84 0x6a1aa0 / 0x6a203f) plays the queued fragments back to back and stands still when the queue
-     * runs dry; it plays 10% fast once 550 ms are queued on a foothold. A walk whose packet is delivered late must not run it dry,
-     * and no packet of a held walk may carry a stand frame.
-     */
-    @Test
-    void aLatePacketDoesNotStallAWalkAndNoStandFrameIsInIt() throws Exception {
-        BotBody b = body(new int[][]{{1, -9000, 0, 9000, 0, 0, 0}}, NO_LADDERS, 0, 0);
-        hold(b, 600, 0);
-        b.sendGapMs = BotBody.SEND_MS;
-        double queued = 0, stalled = 0, lastAt = -1;
-        int packet = 0;
-        boolean walking = false;
-        for (int i = 0; i < 8000 / 16; i++) {
-            t += 16;
-            byte[] mv = b.advance(t, BotPhysics.RIGHT);
-            if (mv == null) {
-                continue;
+    /** The viewer's CMovePath: 0x6a203f queues a packet's fragments and picks the step (30 ms, or 33 once 500 x 1.1 ms are queued), 0x6a1aa0 plays one step per 30 ms update and stands still on an empty queue. */
+    private static final class Viewer {
+        final java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        int total, cur, step = 30, fast, still, played;
+
+        void arrive(List<Integer> durations) {
+            for (int d : durations) {
+                queue.add(d);
+                total += d;
             }
-            double at = t + (++packet == 9 ? BotBody.PAD_MS - 5 : 0); // one delivery 25 ms late
-            if (lastAt >= 0) {
-                stalled += Math.max(0, (at - lastAt) - queued);
-                queued = Math.max(0, queued - (at - lastAt));
-            }
-            lastAt = at;
-            for (LifeMovementFragment f : new Parse().parse(mv)) {
-                AbsoluteLifeMovement a = (AbsoluteLifeMovement) f;
-                queued += a.getDuration();
-                walking |= a.getNewstate() == 2 && a.getDuration() >= 60;
-                assertFalse(walking && (a.getNewstate() & ~1) != 2, "stand frame in a held walk at " + t + " ms: stance " + a.getNewstate());
-            }
-            assertTrue(queued < 1.1 * 500, "the viewer would play 10% fast: " + queued);
+            step = total < 550 ? 30 : 33;
         }
-        assertTrue(packet > 12);
-        assertEquals(0, stalled, 0.5, "ms the viewer stood still waiting for a packet");
+
+        void update() {
+            if (queue.isEmpty()) {
+                still++;
+                return;
+            }
+            played++;
+            fast += step == 33 ? 1 : 0;
+            cur += step;
+            while (!queue.isEmpty() && cur >= queue.peek()) {
+                cur -= queue.poll();
+            }
+            total -= step;
+            if (queue.isEmpty() || total <= 0) {
+                queue.clear();
+                cur = total = 0;
+            }
+        }
+    }
+
+    /** A held walk of `ms` as a viewer sees it; every `everyMs` the bot's tick comes `lateMs` late (negative: every tick up to that much late). Returns {updates standing still, updates played fast}. */
+    private static int[] watch(int ms, int everyMs, int lateMs, int phase) throws Exception {
+        BotBody b = body(new int[][]{{1, -90000, 0, 90000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        b.sendGapMs = BotBody.SEND_MS;
+        hold(b, 600, 0);
+        Viewer v = new Viewer();
+        long start = t, next = t + phase, stallAt = t + everyMs;
+        boolean seen = false;
+        java.util.Random r = new java.util.Random(phase);
+        while (t < start + ms) {
+            t += lateMs < 0 ? 16 + r.nextInt(-lateMs) : 16;
+            if (lateMs > 0 && t >= stallAt) {
+                t += lateMs;
+                stallAt += everyMs + 7; // drifts over the packet window
+            }
+            for (; next <= t; next += 30) {
+                if (seen) {
+                    v.update();
+                }
+            }
+            byte[] mv = b.advance(t, BotPhysics.RIGHT);
+            if (mv != null) {
+                List<Integer> ds = new ArrayList<>();
+                for (LifeMovementFragment f : new Parse().parse(mv)) {
+                    AbsoluteLifeMovement a = (AbsoluteLifeMovement) f;
+                    ds.add(a.getDuration());
+                    assertFalse(seen && (a.getNewstate() & ~1) != 2, "stand frame in a held walk at " + t + " ms: stance " + a.getNewstate());
+                }
+                v.arrive(ds);
+                seen = true;
+            }
+        }
+        return new int[]{v.still, v.fast};
+    }
+
+    /** Live rounds ran 18 - 135 ms over budget (server log, 2000 bots) and ticks come unevenly under load: the viewer must neither stand still waiting for a packet nor play fast. */
+    @Test
+    void aWalkPlaysSmoothlyForAViewerWhenTicksComeLate() throws Exception {
+        for (int late : new int[]{0, 34, 135, -48, -100}) {
+            for (int phase = 0; phase < 30; phase += 3) {
+                int[] r = watch(60_000, 1000, late, phase);
+                assertEquals(0, r[0], "updates the viewer stood still, ticks late by " + late + ", phase " + phase);
+                assertEquals(0, r[1], "updates the viewer played 10% fast, ticks late by " + late + ", phase " + phase);
+            }
+        }
     }
 
     /** The owner's packets: the standing time is a stand fragment before the walk one (dur 30), the walking time a walk fragment before the stand one. */
