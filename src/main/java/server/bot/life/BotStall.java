@@ -11,6 +11,7 @@ import server.bot.BotActs;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.brain.BotBrain;
+import server.bot.shop.BotSupply;
 import server.bot.shop.BotTrade;
 import server.bot.shop.BotValue;
 import server.CashShop;
@@ -168,6 +169,14 @@ final class BotStall {
                 }
             }
             int k = items.isEmpty() ? -1 : b.shopper.upgrade(c, items, prices);
+            for (int i = 0; k < 0 && i < stock.size(); i++) { // a claw user also looks for stars
+                PlayerShopItem it = stock.get(i);
+                if (it.isExist() && it.getBundles() > 0 && BotSupply.fairStar(c, it.getItem(), it.getPrice())) {
+                    items.add(it.getItem());
+                    index.add(i);
+                    k = items.size() - 1;
+                }
+            }
             if (k < 0) {
                 continue;
             }

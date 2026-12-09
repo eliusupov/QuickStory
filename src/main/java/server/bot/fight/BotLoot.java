@@ -7,6 +7,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotHooks;
 import server.bot.move.BotNav;
+import server.bot.shop.BotSupply;
 import server.life.Monster;
 import server.maps.MapItem;
 import server.maps.MapObject;
@@ -101,7 +102,7 @@ public final class BotLoot {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
-                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
+                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
                 boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
                 boolean prize = prized(it);

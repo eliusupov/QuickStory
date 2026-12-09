@@ -41,6 +41,26 @@ class BotSupplyTest {
     }
 
     @Test
+    void hoardBeyondTheCarryIsSoldWeakestFirst() {
+        client.inventory.Item weak = new client.inventory.Item(2000000, (short) 1, (short) 300);
+        client.inventory.Item strong = new client.inventory.Item(2000002, (short) 2, (short) 250);
+        client.inventory.Item stray = new client.inventory.Item(2000000, (short) 3, (short) 1);
+        List<BotSupply.Sale> sales = BotSupply.excess(List.of(strong, weak, stray), 250, it -> it.getItemId());
+        assertEquals(List.of(new BotSupply.Sale(client.inventory.InventoryType.USE, (short) 1, (short) 300),
+                new BotSupply.Sale(client.inventory.InventoryType.USE, (short) 3, (short) 1)), sales);
+        assertEquals(List.of(new BotSupply.Sale(client.inventory.InventoryType.USE, (short) 1, (short) 50)),
+                BotSupply.excess(List.of(weak), 250, it -> 0));
+        assertEquals(List.of(), BotSupply.excess(List.of(weak), 300, it -> 0));
+    }
+
+    @Test
+    void strayOffClassAmmoIsWorthLessThanAStall() {
+        assertTrue(BotValue.ammoWorth(5000, 1, 800, true) < BotValue.VALUABLE_MIN);
+        assertTrue(BotValue.ammoWorth(5_000_000, 800, 800, true) >= BotValue.VALUABLE_MIN);
+        assertTrue(BotValue.ammoWorth(10, 1, 1000, false) < BotValue.VALUABLE_MIN);
+    }
+
+    @Test
     void pillThatDoesNotPayIsNotBought() {
         assertTrue(BotSupply.paysOff(1000, 20, 10, 100, 50, 600_000));
         assertFalse(BotSupply.paysOff(1000, 20, 10, 100, 1, 600_000));

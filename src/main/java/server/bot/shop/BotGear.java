@@ -159,6 +159,23 @@ public final class BotGear {
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }
 
+    // behaviour: gear this many levels above him is kept to wear
+    static final int SOON_LEVELS = 5;
+
+    /** Gear he will wear within SOON_LEVELS: his job, gender and weapon branch fit, and it asks more level than what he wears in that slot. */
+    static boolean soon(Character c, int itemId) {
+        Req r = Req.of(itemId);
+        int slot = slotOf(itemId);
+        if (r == null || slot == 0 || r.level() <= c.getLevel() || r.level() > c.getLevel() + SOON_LEVELS || !genderFits(itemId, c.getGender())) {
+            return false;
+        }
+        Item worn = c.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
+        Req wr = worn == null ? null : Req.of(worn.getItemId());
+        Me me = me(c, List.of());
+        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id());
+        return (wr == null || wr.level() < r.level()) && canWear(then, r, itemId);
+    }
+
     /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
     public static boolean genderFits(int itemId, int gender) {
         int type = itemId / 10000, g = itemId / 1000 % 10;

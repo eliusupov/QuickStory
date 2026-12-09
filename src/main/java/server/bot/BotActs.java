@@ -106,6 +106,14 @@ public final class BotActs {
         return o;
     }
 
+    /** The gather button: InventoryMergeHandler reads the timestamp, then the tab. */
+    public static OutPacket merge(int tick, int tab) {
+        OutPacket o = out();
+        o.writeInt(tick);
+        o.writeByte(tab);
+        return o;
+    }
+
     // unconfirmed: handler read order only
     public static OutPacket shopRecharge(short slot) {
         OutPacket o = out();
