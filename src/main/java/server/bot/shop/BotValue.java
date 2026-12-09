@@ -12,7 +12,6 @@ import net.server.channel.handlers.ScrollHandler;
 import provider.wz.WZFiles;
 import server.bot.life.BotBuild;
 import server.ItemInformationProvider;
-import server.Shop;
 import server.life.MonsterInformationProvider;
 import server.maps.MapleMap;
 import tools.DatabaseConnection;
@@ -53,6 +52,9 @@ public final class BotValue {
     static final double QUALITY_WEIGHT = 0.5;
     /** An item worth at least this many mesos is kept to sell to players instead of an NPC. */
     static final long VALUABLE_MIN = 50_000;
+    /** A scroll goes to a stall while fair x SCROLL_FAIR beats the NPC's price x SCROLL_NPC. */
+    static final double SCROLL_FAIR = 0.9;
+    static final double SCROLL_NPC = 1.3;
 
     private static final int SCROLL_SHOP = 1052104;
     private static final int ROLL_MAX = 999999;
@@ -340,7 +342,7 @@ public final class BotValue {
     public static Fate fate(Character c, Item item) {
         int id = item.getItemId();
         int cls = id / 10000;
-        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
+        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id) || BotPlan.flipping(c, id)) {
             return Fate.KEEP;
         }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);
@@ -348,6 +350,9 @@ public final class BotValue {
             return Fate.USE;
         }
         // potions and food (200-202), cures (2050), his ammo
+        if (ItemConstants.isThrowingStar(id) && ammo(c) != 0 && id / 1000 == ammo(c) && spareStack(c, item)) {
+            return Fate.KEEP;
+        }
         if (cls >= 200 && cls <= 202 || id / 1000 == 2050 || ammo(c) != 0 && id / 1000 == ammo(c)) {
             return Fate.USE;
         }
@@ -364,19 +369,39 @@ public final class BotValue {
         if (BotShopData.kind(id) == BotShopData.Kind.AMMO) { // another class's ammo: worth a stall only as a real stack
             int max = ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
             stall = ammoWorth(value(id), item.getQuantity(), max, ItemConstants.isRechargeable(id)) >= VALUABLE_MIN;
-        } else if (item instanceof Equip e) { // a roll above average in his stats; the rarity of the id says nothing of this piece
-            stall = rollQuality(e, c.getJob().getId()) > 0;
+        } else if (item instanceof Equip e) { // a roll above average for the class that wears it, or worth a stall as it is
+            stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || BotPrices.fair(item) >= VALUABLE_MIN;
+        } else if (scroll) {
+            stall = BotPrices.fair(item) * SCROLL_FAIR > ItemInformationProvider.getInstance().getPrice(id, 1) * SCROLL_NPC;
         } else {
             stall = valuable(id) || value(item, c.getJob().getId()) >= VALUABLE_MIN;
         }
         return stall && !shortOfMesos(c) ? Fate.KEEP : Fate.SELL;
     }
 
-    /** Short of the mesos for a full carry of his best HP potion: quick mesos beat a stall's price. */
+    /** Under his reserve (potion carry and an ammo refill): quick mesos beat a stall's price. */
     static boolean shortOfMesos(Character c) {
-        Shop s = BotShopData.townShop(c);
-        BotShopData.Option hp = s == null ? null : BotShopData.best(c, s, BotShopData.Kind.HP);
-        return hp != null && c.getMeso() < (long) hp.price() * BotShopData.carry(c);
+        return c.getMeso() < BotPlan.reserve(c);
+    }
+
+    /** The class an equip is made for (its reqJob bit), else the holder's. */
+    static int ownJob(int itemId, int holderJob) {
+        Map<String, Integer> s = ItemInformationProvider.getInstance().getEquipStats(itemId);
+        int req = s == null ? 0 : s.getOrDefault("reqJob", 0);
+        return req > 0 ? (Integer.numberOfTrailingZeros(req) + 1) * 100 : req < 0 ? 0 : holderJob;
+    }
+
+    /** A star stack of his own kind beyond his two best ones (attack, then size). */
+    private static boolean spareStack(Character c, Item item) {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        int better = 0;
+        for (Item it : c.getInventory(InventoryType.USE)) {
+            if (it != item && it.getItemId() / 1000 == item.getItemId() / 1000) {
+                int d = ii.getWatkForProjectile(it.getItemId()) - ii.getWatkForProjectile(item.getItemId());
+                better += d > 0 || d == 0 && (it.getQuantity() > item.getQuantity() || it.getQuantity() == item.getQuantity() && it.getPosition() < item.getPosition()) ? 1 : 0;
+            }
+        }
+        return better >= 2;
     }
 
     /** Stars and bullets are priced per full stack, arrows per piece. */
