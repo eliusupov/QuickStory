@@ -170,8 +170,7 @@ public final class Bot {
             BotMobs.releaseAll(c);
             c.closePlayerInteractions();
             c.getMap().removePlayer(c);
-            c.getClient().getChannelServer().removePlayer(c);
-            c.saveCharToDB();
+            c.getClient().getChannelServer().removePlayer(c); // no save: he stays in memory; the autosave and the clean stop persist him
             BotClient bc = new BotClient(c.getWorld(), channel);
             bc.setAccID(accountId);
             bc.setPlayer(c);
