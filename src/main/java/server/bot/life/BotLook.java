@@ -19,9 +19,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 
-/** What a bot buys with the NX it picked up: a pet, then magnet + pouch, then a store permit, then clothing. Instant cash shop purchase, no packets. */
+/** What a bot buys with the NX it picked up: a pet, then magnet + pouch and a pet equip, then clothing; the store permit's price stays in his pocket. Instant cash shop purchase, no packets. */
 final class BotLook {
     // behaviour, not game data: the spending order and which clothing slots a bot buys
     private static final int MAGNET = 1812000;
@@ -45,27 +47,45 @@ final class BotLook {
 
     /** The SN to buy next, or -1 (nothing left to want, or saving up for it). owned = every item id the bot holds, equipped included. */
     static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed) {
-        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), nx, owned, level, gender, seed);
+        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, false);
     }
 
-    static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, int nx, Set<Integer> owned, int level, int gender, long seed) {
-        if (owned.stream().noneMatch(ItemConstants::isPet)) {
-            Offer pet = cheapest(offers, o -> ItemConstants.isPet(o.itemId()) && !NOT_FIRST_PET.contains(o.itemId()) && fits(o, gender));
-            return pet == null ? -1 : pay(pet, nx);
+    /** A pet (any, drawn by seed, only once the magnet and pouch fit behind it), magnet, pouch, one pet equip it can wear, then the permit and clothing when `looks`. The permit's price is kept back from the pet purchases. */
+    static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, BiPredicate<Integer, Integer> wears, int nx, Set<Integer> owned, int level, int gender, long seed, boolean looks) {
+        Offer permit = !owned.contains(PERMIT) && levelOk(PERMIT, level) ? cheapest(offers, x -> x.itemId() == PERMIT) : null;
+        int spare = nx - (permit == null ? 0 : permit.price());
+        Integer petId = owned.stream().filter(ItemConstants::isPet).findFirst().orElse(null);
+        if (petId == null) {
+            int gear = 0;
+            for (int id : new int[]{MAGNET, POUCH}) {
+                Offer o = owned.contains(id) ? null : cheapest(offers, x -> x.itemId() == id);
+                gear += o == null ? 0 : o.price();
+            }
+            int room = spare - gear;
+            List<Offer> pets = offers.stream().filter(o -> ItemConstants.isPet(o.itemId()) && !NOT_FIRST_PET.contains(o.itemId()) && fits(o, gender) && o.price() <= room)
+                    .sorted(Comparator.comparingInt(Offer::sn)).toList();
+            return pets.isEmpty() ? -1 : pets.get(new Random(seed * 0x9E3779B97F4A7C15L).nextInt(pets.size())).sn();
         }
         for (int id : new int[]{MAGNET, POUCH}) {
             if (!owned.contains(id)) {
                 Offer o = cheapest(offers, x -> x.itemId() == id);
                 if (o != null) {
-                    return pay(o, nx);
+                    return pay(o, spare);
                 }
             }
         }
-        if (!owned.contains(PERMIT) && levelOk(PERMIT, level)) {
-            Offer o = cheapest(offers, x -> x.itemId() == PERMIT);
-            if (o != null) {
-                return pay(o, nx);
+        if (owned.stream().noneMatch(id -> id / 1000 == 1802)) {
+            List<Offer> equips = offers.stream().filter(o -> o.itemId() / 1000 == 1802 && o.price() <= spare && wears.test(o.itemId(), petId))
+                    .sorted(Comparator.comparingInt(Offer::sn)).toList();
+            if (!equips.isEmpty()) {
+                return equips.get(new Random(seed * 0x9E3779B97F4A7C15L + 1).nextInt(equips.size())).sn();
             }
+        }
+        if (!looks) {
+            return -1;
+        }
+        if (permit != null) {
+            return pay(permit, nx);
         }
         for (int slot : slotOrder(seed)) {
             if (heldSlot(owned, slot) || (slot == OVERALL ? heldSlot(owned, TOP) || heldSlot(owned, BOTTOM) : (slot == TOP || slot == BOTTOM) && heldSlot(owned, OVERALL))) {
@@ -89,6 +109,30 @@ final class BotLook {
     static int ticket(int nx) {
         Offer o = cheapest(catalog(), x -> x.itemId() == TICKET);
         return o == null ? -1 : pay(o, nx);
+    }
+
+    /** The cheapest cash pet food (524xxxx) his pet eats that he can pay with his NX, or -1. */
+    static int food(int nx, IntPredicate eats) {
+        Offer o = cheapest(catalog(), x -> x.itemId() / 10000 == 524 && eats.test(x.itemId()));
+        return o == null ? -1 : pay(o, nx);
+    }
+
+    private static final java.util.Map<Integer, Set<Integer>> PET_EQUIP = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Whether the pet equip is made for that pet: Character.wz PetEquip names the pets it fits. */
+    static boolean wearsOn(int equipId, int petId) {
+        return PET_EQUIP.computeIfAbsent(equipId, id -> {
+            Data d = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("PetEquip/0" + id + ".img");
+            Set<Integer> pets = new java.util.HashSet<>();
+            if (d != null) {
+                for (Data c : d.getChildren()) {
+                    if (c.getName().matches("\\d+")) {
+                        pets.add(Integer.parseInt(c.getName()));
+                    }
+                }
+            }
+            return pets;
+        }).contains(petId);
     }
 
     /** The cheapest player-shop permit on sale he can pay with his NX, or -1. */
@@ -164,7 +208,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == PERMIT || id == TICKET) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524) {
             return true;
         }
         for (int s : SLOTS) {

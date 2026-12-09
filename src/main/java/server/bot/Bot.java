@@ -24,6 +24,7 @@ import server.bot.fight.BotTarget;
 import server.bot.fight.BotTiming;
 import server.bot.life.BotBuild;
 import server.bot.life.BotChair;
+import server.bot.life.BotPet;
 import server.bot.life.BotSolo;
 import server.bot.life.BotTravel;
 import server.bot.life.BotTrip;
@@ -90,6 +91,7 @@ public final class Bot {
     public final BotTarget target = new BotTarget(this);
     public final BotCamp camp = new BotCamp(this);
     public final BotLoot loot = new BotLoot(this);
+    public final BotPet pet = new BotPet(this);
     public final BotEngage engage = new BotEngage(this);
     public volatile long ownerHitAt;
     public volatile boolean stay; // set by BotBrain: do not copy the leader's moves
@@ -274,6 +276,7 @@ public final class Bot {
             strangers.pruneAvoid(now);
         }
         BotMobs.tick(bot, now);
+        pet.tick(now);
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
         if (field == null) {

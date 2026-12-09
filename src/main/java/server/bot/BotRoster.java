@@ -104,6 +104,9 @@ public final class BotRoster {
                 chr.setMapTransitionComplete();
                 BotSeed.clean(chr);
                 BotChair.give(chr);
+                for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
+                    chr.equippedItem((client.inventory.Equip) it); // PlayerLoggedinHandler: the Meso Magnet and Item Pouch flags
+                }
                 chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
                 chr.diseaseExpireTask();
                 chr.skillCooldownTask();
