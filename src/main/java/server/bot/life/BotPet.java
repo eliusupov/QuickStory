@@ -52,7 +52,7 @@ public final class BotPet {
     static final int WING_BOOTS = 1812004, MAGIC_SCALES = 1812006;
 
     // equipped slots the real client used (inventoryitems of the players' pets): accessory, Item Pouch, Meso Magnet
-    static final int ACCESSORY_SLOT = -114, POUCH_SLOT = -122, MAGNET_SLOT = -123;
+    static final int ACCESSORY_SLOT = -114, POUCH_SLOT = -122, MAGNET_SLOT = -123, WING_BOOTS_SLOT = -126;
 
     private static final SpawnPetHandler SPAWN_PET = new SpawnPetHandler();
     private static final ItemMoveHandler MOVE = new ItemMoveHandler();
@@ -139,7 +139,7 @@ public final class BotPet {
     }
 
     static int slotOf(int itemId) {
-        return itemId == 1812000 ? MAGNET_SLOT : itemId == 1812001 ? POUCH_SLOT : itemId / 1000 == 1802 ? ACCESSORY_SLOT : 0;
+        return itemId == 1812000 ? MAGNET_SLOT : itemId == 1812001 ? POUCH_SLOT : itemId == WING_BOOTS ? WING_BOOTS_SLOT : itemId / 1000 == 1802 ? ACCESSORY_SLOT : 0;
     }
 
     /** The pet out of the cash inventory through the spawn-pet packet; null when one is out already or none is held. */
