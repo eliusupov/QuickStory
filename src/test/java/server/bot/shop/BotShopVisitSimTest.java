@@ -88,6 +88,22 @@ class BotShopVisitSimTest {
     }
 
     @Test
+    void aPartyQuestMemberDropsTheRunAndSellsNothing() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            s.bot.getInventory(InventoryType.ETC).addItem(new Item(4000000, (short) 0, (short) 20));
+            BotShop shopper = s.self.shopper;
+            assertTrue(shopper.start(s.bot, s.owner, BotClock.now(), shop, new Point(0, 0), false));
+            s.bot.setEventInstance(Mockito.mock(scripting.event.EventInstanceManager.class));
+            BotClock.advance(100);
+            assertEquals(null, shopper.tick(s.bot, s.owner, BotClock.now()));
+            assertFalse(shopper.running());
+            assertEquals(20, s.bot.getInventory(InventoryType.ETC).countById(4000000));
+        }
+    }
+
+    @Test
     void aFreshMagicianBuysAndWearsAWandInsteadOfTheBeginnersSword() throws Exception {
         try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.MAGICIAN, 8)) {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());

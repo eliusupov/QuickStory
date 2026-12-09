@@ -344,10 +344,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (BotKpq.tick(this, pos, now)) {
-            return;
-        }
-        if (follow.followMap(lead, now)) {
+        if (follow.followMap(lead, now) || BotKpq.tick(this, pos, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
@@ -379,6 +376,9 @@ public final class Bot {
         circuit.follow = follow;
         engage.fighting = false;
         engage.returning = false;
+        if (bot.getMapId() == BotKpq.kerning() && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
+            shopper.restock(bot); // in the lobby with his party: stocked before the leader starts
+        }
     }
 
     public Item weapon() {
