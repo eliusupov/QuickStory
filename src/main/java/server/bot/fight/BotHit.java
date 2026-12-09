@@ -187,6 +187,13 @@ public final class BotHit {
         return e == null ? 0 : e.getValue();
     }
 
+    /** The client's shot test on a mob: its feet column inside the box and the box over its body (stand / move / fly frame 0 lt / rb above the feet). */
+    static boolean reaches(server.life.Monster m, Rectangle box) {
+        Rectangle b = info(m.getId()).bounds();
+        Point p = m.getPosition();
+        return p.x >= box.x && p.x <= box.x + box.width && p.y + b.y <= box.y + box.height && p.y + b.y + b.height >= box.y;
+    }
+
     /** Mob.wz art faces left; facing right mirrors x around the mob. */
     private static Rectangle box(Info i, Point p, boolean left, Rectangle r) {
         boolean mirror = !left && !i.noFlip;

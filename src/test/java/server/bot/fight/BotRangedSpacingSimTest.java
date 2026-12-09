@@ -80,11 +80,28 @@ class BotRangedSpacingSimTest {
             System.out.println("[jump " + job + "] shots " + n[0] + " airborne " + n[1] + " rate " + rate);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
             assertTrue(n[0] >= 60, "BUG: only " + n[0] + " attacks");
-            if (job == Job.FIGHTER) {
-                assertTrue(rate < 0.12, "BUG: warrior jump-attacks " + rate);
-            } else {
-                assertTrue(rate > 0.05 && rate < 0.6, "BUG: " + job + " jump-attack rate " + rate);
-            }
+            double nominal = BotRanged.Spacing.of(job.getId()).jumpAttackRate();
+            assertTrue(Math.abs(rate - nominal) < 0.12, "BUG: " + job + " jump-attack rate " + rate + " vs " + nominal);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void assassinJumpsToShootAMobOnTheLedgeAbove() throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(-130, 125), new Point(-150, 125), Job.ASSASSIN, 40)) {
+            Bot.rng = new java.util.Random(7);
+            s.mob(PIG, -20, 65);
+            int[] low = {0};
+            int[] n = {0};
+            s.run(20_000, () -> {
+                int now = shots(s);
+                if (now > n[0]) {
+                    n[0] = now;
+                    low[0] += s.bot.getPosition().y > 70 ? 1 : 0;
+                }
+                return low[0] > 0;
+            });
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertTrue(low[0] > 0, "BUG: never shot the ledge mob from below, " + n[0] + " shots");
         }
     }
 
