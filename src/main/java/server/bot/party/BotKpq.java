@@ -192,6 +192,8 @@ public final class BotKpq {
         int targetOid;
         int home = -1; // the spawn platform he hunts on
         long homeEmptyAt;
+        int toldLeft = -1; // the coupons still missing he last told the party
+        long toldAt;
     }
 
     /** True when he is busy with the quest this tick; false: he plays on as a party member who follows the leader. */
@@ -238,11 +240,15 @@ public final class BotKpq {
         Character c = b.bot;
         int q = eim.gridCheck(c);
         if (q == 0) { // his pass is the leader's; then he helps kill and leaves the coupons to the others
-            if (c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, now)) {
+            if (c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
+                if (c.getItemQuantity(PASS, false) == 0) {
+                    say(c, "pass is at ur feet");
+                }
                 return true;
             }
             int left = c.getItemQuantity(COUPON, false);
-            if (left > 0 && drop(b, run, COUPON, left, now)) {
+            Character mate = left > 0 ? shortest(b, eim, map) : null; // his leftovers to the teammate nearest his count
+            if (left > 0 && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
                 return true;
             }
             hunt(b, run, map, pos, now, id -> false);
@@ -253,8 +259,15 @@ public final class BotKpq {
             return talk(b, run, CLOTO, map, pos, now);
         }
         int have = c.getItemQuantity(COUPON, false);
-        if (have > answers[q - 1]) {
-            return drop(b, run, COUPON, have - answers[q - 1], now);
+        int missing = answers[q - 1] - have;
+        if (missing > 0 && missing != run.toldLeft && (run.toldLeft < 0 || now - run.toldAt >= SAY_MIN_MS)) { // his count in party chat: when he gets the question, then now and then
+            say(c, run.toldLeft < 0 ? "need " + missing + " coupons" : missing + " more");
+            run.toldLeft = missing;
+            run.toldAt = now;
+        }
+        if (missing < 0) { // the extras go to the teammate nearest to his count, else down where he stands
+            Character mate = shortest(b, eim, map);
+            return mate != null ? deliver(b, run, mate, map, pos, COUPON, -missing, now) : drop(b, run, COUPON, -missing, now);
         }
         if (have == answers[q - 1]) {
             return talk(b, run, CLOTO, map, pos, now);
@@ -272,7 +285,7 @@ public final class BotKpq {
                 has += it.getItem().getQuantity();
             }
         }
-        if (b.bot.getItemQuantity(PASS, false) > 0 && has < need && deliver(b, run, lead, map, pos, PASS, now)) {
+        if (b.bot.getItemQuantity(PASS, false) > 0 && has < need && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
             return true;
         }
         return lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS);
@@ -314,12 +327,36 @@ public final class BotKpq {
     }
 
     /** Walks to the leader and drops all he holds of the item at his feet. */
-    private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, long now) {
+    private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, int qty, long now) {
         Point to = lead.getPosition();
         if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {
             return b.move.inMotion() || b.move.go(map, pos, to, DROP_STOP_X);
         }
-        return drop(b, run, itemId, Integer.MAX_VALUE, now);
+        return drop(b, run, itemId, qty, now);
+    }
+
+    /** The bot of his party on this map still short of coupons who needs the fewest, or null. */
+    private static Character shortest(Bot b, EventInstanceManager eim, MapleMap map) {
+        int[] answers = script().answers();
+        Character best = null;
+        int bestLeft = Integer.MAX_VALUE;
+        for (Bot o : server.bot.BotRoster.bots()) {
+            Character m = o.bot;
+            int q = m == null || o == b || m.getMap() != map ? -1 : eim.gridCheck(m);
+            int left = q >= 1 && q <= answers.length ? answers[q - 1] - m.getItemQuantity(COUPON, false) : 0;
+            if (left > 0 && left < bestLeft) {
+                best = m;
+                bestLeft = left;
+            }
+        }
+        return best;
+    }
+
+    /** One line in party chat, the way the client sends it. */
+    private static void say(Character c, String text) {
+        if (c.getParty() != null) {
+            c.getWorldServer().partyChat(c.getParty(), text, c.getName());
+        }
     }
 
     /** The client's drop: the item-move packet to the ground. */
@@ -363,10 +400,11 @@ public final class BotKpq {
         if (cur != null && cur.isAlive() && !b.target.ignores(cur.getObjectId()) && walk(nav, here, reach, pos, cur.getPosition()) < Long.MAX_VALUE) {
             return cur;
         }
-        Set<Integer> held = new java.util.HashSet<>();
+        Set<Integer> held = new java.util.HashSet<>(), taken = new java.util.HashSet<>();
         for (Bot o : server.bot.BotRoster.bots()) {
             if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
                 held.add(o.kpq.home);
+                taken.add(o.kpq.targetOid);
             }
         }
         Monster home = null, free = null, any = null;
@@ -376,12 +414,15 @@ public final class BotKpq {
                 continue;
             }
             long d = walk(nav, here, reach, pos, m.getPosition());
+            if (taken.contains(m.getObjectId()) && d < Long.MAX_VALUE) { // a teammate's mob only when nothing else is left
+                d += 1_000_000;
+            }
             int p = nav == null ? -1 : nav.platformAt(m.getPosition());
             if (p == run.home && p >= 0 && d < homeD) {
                 home = m;
                 homeD = d;
             }
-            if (!held.contains(p) && d < freeD) {
+            if (!held.contains(p) && !taken.contains(m.getObjectId()) && d < freeD) {
                 free = m;
                 freeD = d;
             }
