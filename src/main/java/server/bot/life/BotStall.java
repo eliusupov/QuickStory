@@ -9,6 +9,7 @@ import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
+import server.bot.brain.BotBrain;
 import server.bot.shop.BotTrade;
 import server.bot.shop.BotValue;
 import server.CashShop;
@@ -17,6 +18,7 @@ import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MapleMap;
 import server.maps.PlayerShop;
+import server.maps.PlayerShopItem;
 import server.maps.Portal;
 
 import java.awt.Point;
@@ -26,6 +28,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import tools.PacketCreator;
 
 /** A resident's Free Market player shop: walk to a free spot in a room, create, fill and open the shop through the real handler, close it at the end. */
 final class BotStall {
@@ -33,7 +36,7 @@ final class BotStall {
     // behaviour, not game data
     private static final String[] DESC = {"cheap, pm me", "selling stuff", "scrolls and gear", "everything must go", "good prices", "buy pls"};
     private static final int SPOT_STEP_PX = 40, NEAR_X_PX = 8, NEAR_Y_PX = 60;
-    private static final long WALK_GIVE_UP_MS = 180_000;
+    private static final long WALK_GIVE_UP_MS = 180_000, SHOUT_MIN_MS = 60_000, SHOUT_MAX_MS = 240_000;
     // PlayerShop.addItem and PlayerInteractionHandler.canPlaceStore limits
     private static final int SHOP_SLOTS = 16, RANGE_SQ = 23000, PORTAL_PX = 120;
     private static final InventoryType[] TYPES = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
@@ -43,6 +46,7 @@ final class BotStall {
     private Point spot;
     private long walkStart = -1;
     private boolean open;
+    private long shoutAt;
 
     BotStall(BotTrade.Values values) {
         this.values = values;
@@ -125,6 +129,7 @@ final class BotStall {
     /** True while the shop session owns him; false when it cannot be (or can no longer be) held, and he plays on. */
     boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (open) {
+            shout(c, map, now);
             return c.getPlayerShop() != null;
         }
         if (spot == null) {
@@ -146,6 +151,28 @@ final class BotStall {
             b.move.go(map, pos, spot, NEAR_X_PX / 2);
         }
         return true;
+    }
+
+    /** Now and then he calls out one thing of his shop in the room's chat, as sellers do. */
+    private void shout(Character c, MapleMap map, long now) {
+        PlayerShop shop = c.getPlayerShop();
+        if (shop == null || shop.getItems().isEmpty()) {
+            return;
+        }
+        Random rng = Bot.rng();
+        if (shoutAt == 0) {
+            shoutAt = now + rng.nextInt((int) SHOUT_MIN_MS);
+        }
+        if (now < shoutAt) {
+            return;
+        }
+        shoutAt = now + SHOUT_MIN_MS + rng.nextInt((int) (SHOUT_MAX_MS - SHOUT_MIN_MS));
+        PlayerShopItem it = shop.getItems().get(rng.nextInt(shop.getItems().size()));
+        int p = it.getPrice();
+        String say = "S> " + ItemInformationProvider.getInstance().getName(it.getItem().getItemId()) + " "
+                + (p >= 1_000_000 ? p / 1_000_000 + "m" : p >= 1000 ? p / 1000 + "k" : p) + " in my shop";
+        BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
+        map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
     }
 
     private boolean create(Character c) {
