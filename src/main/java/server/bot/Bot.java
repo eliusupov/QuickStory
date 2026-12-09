@@ -1382,6 +1382,11 @@ public final class Bot {
         }
     }
 
+    /** He gave up on this mob or drop for now (no way to it, no progress). */
+    boolean ignores(int oid) {
+        return ignored.getOrDefault(oid, 0L) > BotClock.now();
+    }
+
     Item weapon() {
         return bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
     }
@@ -1468,8 +1473,10 @@ public final class Bot {
             note("target", "loot " + id);
             lootId = id;
             goal = loot.getPosition();
-            boolean walking = go(map, pos, goal, 10);
-            if (loot.age() >= PICK_MS && (!walking || inPickupRange(pos, goal, loot))) {
+            go(map, pos, goal, 10);
+            if (noWay) {
+                ignored.put(id, now + 3000);
+            } else if (inPickupRange(pos, goal, loot)) { // like the client: only what lies in his pick-up box, never from afar
                 bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
                     if (loot.getOwnerId() > 0 && loot.getOwnerId() != bot.getId() && !bot.isPartyMember(loot.getOwnerId())) {
@@ -1562,6 +1569,7 @@ public final class Bot {
             lastPlatform = plat;
             bestDist = dist;
             progressAt = now;
+            stuckSince = stuckSince == 0 ? now : stuckSince; // the first target: no 'stuck since the epoch'
         }
         if (acted || dist < bestDist - 5) {
             bestDist = Math.min(bestDist, dist);

@@ -44,6 +44,7 @@ final class BotKpq {
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
+    private static final long RESPAWN_MS = 15_000; // KerningPQ.js respawnStages: the stage's mobs respawn every 15 s
     private static final String SAY = "J > pq %s %d";
 
     /** Lobby spelling of a job (its second-job branch for the later jobs). */
@@ -181,6 +182,8 @@ final class BotKpq {
         long talkAt, dropAt;
         boolean rewardTried;
         int targetOid;
+        int home = -1; // the spawn platform he hunts on
+        long homeEmptyAt;
     }
 
     /** True when he is busy with the quest this tick; false: he plays on as a party member who follows the leader. */
@@ -201,6 +204,8 @@ final class BotKpq {
             run.map = map.getId();
             run.rewardTried = false;
             run.targetOid = 0;
+            run.home = -1;
+            run.homeEmptyAt = 0;
         }
         int last = s.bonusMap() - s.firstMap();
         boolean cleared = eim.getProperty(stage + "stageclear") != null;
@@ -224,8 +229,16 @@ final class BotKpq {
     private static boolean stage1(Bot b, Run run, EventInstanceManager eim, Character lead, MapleMap map, Point pos, long now) {
         Character c = b.bot;
         int q = eim.gridCheck(c);
-        if (q == 0) {
-            return c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, now);
+        if (q == 0) { // his pass is the leader's; then he helps kill and leaves the coupons to the others
+            if (c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, now)) {
+                return true;
+            }
+            int left = c.getItemQuantity(COUPON, false);
+            if (left > 0 && drop(b, run, COUPON, left, now)) {
+                return true;
+            }
+            hunt(b, run, map, pos, now, id -> false);
+            return true;
         }
         int[] answers = script().answers();
         if (q < 0 || q > answers.length) {
@@ -235,7 +248,11 @@ final class BotKpq {
         if (have > answers[q - 1]) {
             return drop(b, run, COUPON, have - answers[q - 1], now);
         }
-        return have == answers[q - 1] ? talk(b, run, CLOTO, map, pos, now) : hunt(b, run, map, pos, now, id -> id == COUPON);
+        if (have == answers[q - 1]) {
+            return talk(b, run, CLOTO, map, pos, now);
+        }
+        hunt(b, run, map, pos, now, id -> id == COUPON); // nothing in reach: he waits for the respawn where he is, not back at the leader
+        return true;
     }
 
     /** The passes the slimes drop go to the leader's feet until he has what Cloto asks for. */
@@ -316,39 +333,94 @@ final class BotKpq {
     /** Kills the nearest mob of the map and loots what `want` accepts (and mesos), through the bot's own fight. */
     private static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want) {
         run.hunt = true;
-        Monster mob = mob(run, map, pos);
-        MapItem loot = loot(b, map, pos, want);
+        if (b.inMotion()) { // on a rope or in the air the hop in progress keeps its keys, like talk and deliver
+            return true;
+        }
+        BotNav nav = BotNav.of(map);
+        int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
+        Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
+        IntPredicate reachable = p -> p == here || reach.containsKey(p);
+        Monster mob = mob(b, run, map, pos, nav, here, reach, now);
+        MapItem loot = loot(b, map, pos, want, nav, reachable);
         if (mob == null && loot == null) {
-            return false;
+            return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
         b.fight(map, pos, now, mob, loot);
         return true;
     }
 
-    private static Monster mob(Run run, MapleMap map, Point pos) {
+    /** His own spawn platform, one no other bot of the map holds while there is one: the mob nearest by walk there; with that platform empty he waits there up to one respawn of the stage, then takes the nearest mob elsewhere and holds its platform. Never a mob he cannot reach or gave up on. */
+    private static Monster mob(Bot b, Run run, MapleMap map, Point pos, BotNav nav, int here, Map<Integer, BotNav.Edge> reach, long now) {
         Monster cur = run.targetOid == 0 ? null : map.getMonsterByOid(run.targetOid);
-        if (cur != null && cur.isAlive()) {
+        if (cur != null && cur.isAlive() && !b.ignores(cur.getObjectId()) && walk(nav, here, reach, pos, cur.getPosition()) < Long.MAX_VALUE) {
             return cur;
         }
-        Monster best = null;
-        long bestD = Long.MAX_VALUE;
-        for (Monster m : map.getAllMonsters()) {
-            long d = Math.abs(m.getPosition().x - pos.x) + 2L * Math.abs(m.getPosition().y - pos.y);
-            if (m.isAlive() && !m.getStats().isFriendly() && d < bestD) {
-                best = m;
-                bestD = d;
+        Set<Integer> held = new java.util.HashSet<>();
+        for (Bot o : Bot.bots()) {
+            if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
+                held.add(o.kpq.home);
             }
+        }
+        Monster home = null, free = null, any = null;
+        long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
+        for (Monster m : map.getAllMonsters()) {
+            if (!m.isAlive() || m.getStats().isFriendly() || b.ignores(m.getObjectId())) {
+                continue;
+            }
+            long d = walk(nav, here, reach, pos, m.getPosition());
+            int p = nav == null ? -1 : nav.platformAt(m.getPosition());
+            if (p == run.home && p >= 0 && d < homeD) {
+                home = m;
+                homeD = d;
+            }
+            if (!held.contains(p) && d < freeD) {
+                free = m;
+                freeD = d;
+            }
+            if (d < anyD) {
+                any = m;
+                anyD = d;
+            }
+        }
+        Monster best = home;
+        if (home != null) {
+            run.homeEmptyAt = now;
+        } else if (run.home < 0 || now - run.homeEmptyAt >= RESPAWN_MS) {
+            best = free != null ? free : any;
+            run.home = best == null || nav == null ? -1 : nav.platformAt(best.getPosition());
+            run.homeEmptyAt = now;
         }
         run.targetOid = best == null ? 0 : best.getObjectId();
         return best;
     }
 
-    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want) {
+    /** Length of his walk to `to` along the route's hops (MAX_VALUE: no route). */
+    private static long walk(BotNav nav, int here, Map<Integer, BotNav.Edge> reach, Point pos, Point to) {
+        if (nav == null) {
+            return Math.abs(to.x - pos.x) + 2L * Math.abs(to.y - pos.y);
+        }
+        int dest = nav.platformAt(to);
+        java.util.List<BotNav.Edge> hops = here < 0 ? null : dest == here ? java.util.List.of() : BotNav.path(reach, here, dest);
+        if (hops == null) {
+            return Long.MAX_VALUE;
+        }
+        long d = 0;
+        int x = pos.x, y = pos.y;
+        for (BotNav.Edge e : hops) {
+            d += Math.abs(e.x() - x) + Math.abs(e.toY() - y);
+            x = e.landX();
+            y = e.toY();
+        }
+        return d + Math.abs(to.x - x) + Math.abs(to.y - y);
+    }
+
+    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable) {
         Character c = b.bot;
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
+                    && !b.ignores(it.getObjectId()) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
                     && (it.getMeso() > 0 || want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
                 if (d < bestD) {
