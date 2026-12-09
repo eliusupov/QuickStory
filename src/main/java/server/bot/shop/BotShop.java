@@ -120,6 +120,14 @@ public final class BotShop {
             errand = null;
             acts.clear();
         }
+        if (bot.getEventInstance() != null) { // a party quest member never leaves for a shop; he came stocked
+            asked = false;
+            visit = false;
+            if (phase != 0) {
+                finish();
+            }
+            return null;
+        }
         if (phase == 0 && visit && bot.getMap().isTown()) {
             visit = false;
             scrolls = start(bot, leader, now, visitShop(bot), safeSpot(bot), false);
@@ -297,7 +305,7 @@ public final class BotShop {
 
     /** The leader asked about restocking: the normal run starts on the next tick when he holds less than a full stack of a potion kind. True when he is on it (or already was). */
     public boolean restock(Character bot) {
-        asked = phase == 0 && worth(bot);
+        asked = phase == 0 && (worth(bot) || lowAmmo(bot));
         return asked || phase != 0;
     }
 
@@ -517,8 +525,9 @@ public final class BotShop {
         Item least = BotSupply.least(bot, t, keep);
         if (least != null) {
             long before = bot.getMeso();
-            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(least.getPosition(), least.getItemId(), least.getQuantity())), bot.getClient());
-            BotEvents.emit(bot, BotEvents.Kind.SELL, least.getItemId(), least.getQuantity(), (int) (bot.getMeso() - before), 0);
+            short qty = least.getQuantity(); // the sale empties the item
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopSell(least.getPosition(), least.getItemId(), qty)), bot.getClient());
+            BotEvents.emit(bot, BotEvents.Kind.SELL, least.getItemId(), qty, (int) (bot.getMeso() - before), 0);
         }
         return least != null && bot.getInventory(t).getItem(least.getPosition()) != least; // a refused sale ends the loop
     }
