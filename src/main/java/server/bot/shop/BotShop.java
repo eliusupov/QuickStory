@@ -377,11 +377,11 @@ public final class BotShop {
     }
 
 
-    /** The equips a shop sells that his gear share of the mesos pays (BUDGET is the potions'; all of it for a bare-handed bot): item id -> price. */
+    /** The equips a shop sells that his spendable mesos pay (all of them for a bare-handed bot): item id -> price. */
     private static Map<Integer, Long> equips(Character bot, Shop shop) {
         Map<Integer, Long> out = new HashMap<>();
-        double share = weaponId(bot) == 0 ? 1 : 1 - BUDGET;
-        shop.getItems().stream().filter(i -> i.getPrice() > 1 && i.getPrice() <= bot.getMeso() * share && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
+        long budget = weaponId(bot) == 0 ? bot.getMeso() : BotPlan.of(bot).spendable();
+        shop.getItems().stream().filter(i -> i.getPrice() > 1 && i.getPrice() <= budget && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)
                 .forEach(i -> out.put(i.getItemId(), (long) i.getPrice()));
         return out;
     }
@@ -436,13 +436,13 @@ public final class BotShop {
     }
 
 
-    /** The index of the equip on sale (a stall's items and prices) that is a real upgrade within his gear share of the mesos, else -1. */
+    /** The index of the equip on sale (a stall's items and prices) that is a real upgrade within his spendable mesos, else -1. */
     public int upgrade(Character bot, List<Item> items, List<Long> prices) {
-        return BotGear.upgrade(bot, mobs(bot), items, prices, (long) (bot.getMeso() * (1 - BUDGET)));
+        return BotGear.upgrade(bot, mobs(bot), items, prices, BotPlan.of(bot).spendable());
     }
 
     /** Gear is scored against the mobs he trains on: the ones of the last map that had any (towns have none). */
-    private List<BotGear.Mob> mobs(Character bot) {
+    List<BotGear.Mob> mobs(Character bot) {
         int[] here = bot.getMap() == null ? new int[0] : bot.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray();
         if (here.length > 0 && home == 0) { // a shop town's field is not where he trains
             fought = here;
@@ -632,8 +632,12 @@ public final class BotShop {
                 return false;
             }
             bot.setShop(st.shop());
+            long before = bot.getMeso();
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) st.index(), itemId, (short) 1)), bot.getClient());
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+            if (bot.getMeso() < before) {
+                BotEvents.emit(bot, BotEvents.Kind.BUY, itemId, 1, (int) (before - bot.getMeso()), 0);
+            }
         }
         return bot.getInventory(InventoryType.USE).findById(itemId) != null;
     }
