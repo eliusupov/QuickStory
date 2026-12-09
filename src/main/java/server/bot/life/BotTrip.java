@@ -61,12 +61,12 @@ public final class BotTrip {
                     return true;
                 }
                 BotNav nav = BotNav.of(map);
-                int up = b.move.noWay || b.body == null ? -1 : b.move.route.toSpot(nav, b.body, nav.platformOf(b.body.phys, pos), to);
+                int up = nav == null || b.move.noWay || b.body == null ? -1 : b.move.route.toSpot(nav, b.body, nav.platformOf(b.body.phys, pos), to);
                 if (up >= 0) {
                     b.move.keys |= up;
                     return true;
                 }
-                if (!b.move.noWay) {
+                if (nav != null && !b.move.noWay) {
                     return true;
                 }
                 int dest = b.travel.dest(); // owner: no way on foot is an edge case to fix: he warps there and the case is logged (NAV_FAIL c=1)

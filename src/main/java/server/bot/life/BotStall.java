@@ -72,7 +72,7 @@ final class BotStall {
         List<Item> out = new ArrayList<>();
         for (InventoryType t : TYPES) {
             for (Item it : c.getInventory(t)) {
-                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isUnmerchable(it.getItemId())) {
+                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isCash(it.getItemId())) {
                     out.add(it);
                 }
             }
