@@ -238,6 +238,9 @@ public final class BotDeal {
             if (d != null) {
                 d.done = true;
             }
+            for (Item gave : s[0].getItems()) {
+                BotAsk.sold(bot.getId(), gave.getItemId());
+            }
             if (d != null && d.terms != null) {
                 long in = s[1].getMeso();
                 BotMarket.impl.get().done(bot, s[1].getChr().getId(), s[0].getItems(), s[0].getMeso(), s[1].getItems(), in - Trade.getFee(in), true);
@@ -250,6 +253,7 @@ public final class BotDeal {
     public static void sold(Character owner, int buyer, int item, int qty, int price) {
         if (owner.getClient() instanceof BotClient) {
             BotEvents.emit(owner, BotEvents.Kind.SHOP_SALE, buyer, item, qty, price);
+            BotAsk.sold(owner.getId(), item);
         }
     }
 

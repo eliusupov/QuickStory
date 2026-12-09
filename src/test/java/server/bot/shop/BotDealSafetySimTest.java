@@ -81,7 +81,7 @@ class BotDealSafetySimTest {
 
     @Test
     void inviteInAFightIsAcceptedOutOfMobReachAndReinvitedOnce() throws Exception {
-        try (BotSim s = new BotSim(MAP, new Point(250, 215), new Point(150, 215), FIGHTER_SKILLS)) {
+        try (BotSim s = new BotSim(true, MAP, new Point(250, 215), new Point(150, 215), FIGHTER_SKILLS)) {
             s.kit(4000, 1500, 100, 100);
             s.mob(PIG, 250, 215);
             s.mob(PIG, 300, 215);
