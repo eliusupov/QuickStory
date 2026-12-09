@@ -69,6 +69,7 @@ public abstract class BotNavGraph {
     private final List<Foothold> floorList = new ArrayList<>();
     private final Map<Integer, Foothold> wall = new HashMap<>(); // vertical footholds
     final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
+    private final Map<Integer, List<Foothold>> floorsOf = new HashMap<>(); // platform id -> its floors, in floorList order
     final Map<Integer, List<Edge>> graph = new HashMap<>();
     public final Map<Integer, Plat> plats = new HashMap<>();
     final List<int[]> ropes = new ArrayList<>(); // {x, y1, y2, ladder}
@@ -122,6 +123,9 @@ public abstract class BotNavGraph {
         }
         floorList.addAll(floors);
         for (Foothold f : floors) {
+            floorsOf.computeIfAbsent(platformOf.get(f.getId()), k -> new ArrayList<>()).add(f);
+        }
+        for (Foothold f : floors) {
             int[] s = span.computeIfAbsent(platformOf.get(f.getId()), k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
             s[0] = Math.min(s[0], Math.min(f.getX1(), f.getX2()));
             s[1] = Math.max(s[1], Math.max(f.getX1(), f.getX2()));
@@ -167,14 +171,14 @@ public abstract class BotNavGraph {
                 }
             }
         }
-        graph.values().forEach(this::keepCarried);
+        graph.values().parallelStream().forEach(this::keepCarried); // each list is judged alone, on read-only data
     }
 
     /** The floor of platform `p` at x whose height is nearest `y`, or null. */
     Foothold floorAt(int p, int x, int y) {
         Foothold best = null;
-        for (Foothold f : floorList) {
-            if (platformOf.get(f.getId()) == p && Math.min(f.getX1(), f.getX2()) <= x && x <= Math.max(f.getX1(), f.getX2())
+        for (Foothold f : floorsOf.getOrDefault(p, List.of())) {
+            if (Math.min(f.getX1(), f.getX2()) <= x && x <= Math.max(f.getX1(), f.getX2())
                     && (best == null || Math.abs(footingY(f, x) - y) < Math.abs(footingY(best, x) - y))) {
                 best = f;
             }

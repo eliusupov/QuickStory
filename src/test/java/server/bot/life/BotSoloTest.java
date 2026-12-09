@@ -40,7 +40,7 @@ class BotSoloTest {
 
     private static double score(BotTravel.Fighter f, Integer... mobs) {
         List<BotTravel.Mob> all = List.of(SNAIL, TOUGH, DEADLY, HIGH);
-        return BotTravelMap.score(new BotTravel.Node(List.of(), Set.of(), List.of(mobs), false), f, all::get);
+        return BotTravelMap.score(new BotTravel.Node(List.of(), Set.of(), List.of(mobs), false, true), f, all::get);
     }
 
     @Test

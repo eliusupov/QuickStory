@@ -51,6 +51,11 @@ public final class BotSolo {
         return t;
     });
 
+    /** Returns once every training-map choice started so far is done (tests: no real-time waiting). */
+    public static void awaitChoices() throws Exception {
+        CHOOSER.submit(() -> { }).get();
+    }
+
     private final Bot b;
     private int choice = -1; // the training map
     private int choiceLevel; // the level it was chosen for
