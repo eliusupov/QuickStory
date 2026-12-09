@@ -34,7 +34,6 @@ public final class BotBuild {
     private static final int INT = 256;
     private static final int LUK = 512;
     // v84 Skill.wz ids; constants.skills still has the old v83 ones for these
-    private static final int IRON_BODY = 1001003;
     private static final int POWER_STRIKE = 1001004;
     private static final int SLASH_BLAST = 1001005;
     private static final int NIMBLE_BODY = 4000000;
@@ -47,200 +46,236 @@ public final class BotBuild {
     public record Branch(int main, int sec, int cap, int[] alt, int[][] sp, int[][] spAlt) {
     }
 
-    // https://www.digitaltq.com/maplestory-fighter-crusader-hero-pre-big-bang-skill-build-guide
-    // 1st/2nd job: the well-known classic order (no classic page for it); 3rd/4th job rows from the guide above.
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-warrior-skills/ , .../2008/09/14/maplestory-fighter-skills/ , .../2008/09/19/maplestory-crusader-skills/ , .../2008/09/11/maplestory-hero-skills/
     private static final Branch FIGHTER = new Branch(STR, DEX, 0, new int[]{131, 141},
             new int[][]{
-                    {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {IRON_BODY, 20}, {Fighter.SWORD_MASTERY, 20},
-                    {Fighter.SWORD_BOOSTER, 20}, {Fighter.FINAL_ATTACK_SWORD, 30}, {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30},
-                    {Crusader.COMBO, 30}, {Crusader.SWORD_COMA, 30}, {Crusader.SWORD_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 20},
-                    {Crusader.IMPROVING_MPREC, 11}, {Hero.RUSH, 1}, {Hero.BRANDISH, 10}, {Hero.ADVANCED_COMBO, 10}, {Hero.MAPLE_WARRIOR, 10},
-                    {Hero.BRANDISH, 30}, {Hero.ADVANCED_COMBO, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 30},
-                    {Hero.ENRAGE, 30}, {Hero.ACHILLES, 30}, {Hero.RUSH, 30}, {Hero.HEROS_WILL, 5}, {Hero.GUARDIAN, 26},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Fighter.SWORD_MASTERY, 19}, {Fighter.FINAL_ATTACK_SWORD, 30}, {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30},
+                    {Fighter.SWORD_MASTERY, 20}, {Fighter.SWORD_BOOSTER, 20},
+                    {Crusader.COMBO, 30}, {Crusader.SWORD_COMA, 30}, {Crusader.SWORD_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 7},
+                    {Crusader.IMPROVING_MPREC, 20}, {Crusader.ARMOR_CRASH, 11},
+                    {Hero.RUSH, 1}, {Hero.ADVANCED_COMBO, 1}, {Hero.BRANDISH, 30}, {Hero.ADVANCED_COMBO, 30}, {Hero.STANCE, 20},
+                    {Hero.MAPLE_WARRIOR, 9}, {Hero.RUSH, 10}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.ENRAGE, 30}, {Hero.RUSH, 30},
+                    {Hero.GUARDIAN, 30}, {Hero.ACHILLES, 30}, {Hero.HEROS_WILL, 5}, {Hero.MAPLE_WARRIOR, 30},
             },
             new int[][]{
-                    {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 20}, {SLASH_BLAST, 20}, {IRON_BODY, 20}, {Fighter.AXE_MASTERY, 20},
-                    {Fighter.AXE_BOOSTER, 20}, {Fighter.FINAL_ATTACK_AXE, 30}, {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30}, {Crusader.COMBO, 30},
-                    {Crusader.AXE_COMA, 30}, {Crusader.AXE_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 20},
-                    {Crusader.IMPROVING_MPREC, 11}, {Hero.RUSH, 1}, {Hero.BRANDISH, 10}, {Hero.ADVANCED_COMBO, 10}, {Hero.MAPLE_WARRIOR, 10},
-                    {Hero.BRANDISH, 30}, {Hero.ADVANCED_COMBO, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 30},
-                    {Hero.ENRAGE, 30}, {Hero.ACHILLES, 30}, {Hero.RUSH, 30}, {Hero.HEROS_WILL, 5}, {Hero.GUARDIAN, 26},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Fighter.AXE_MASTERY, 19}, {Fighter.FINAL_ATTACK_AXE, 30}, {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30},
+                    {Fighter.AXE_MASTERY, 20}, {Fighter.AXE_BOOSTER, 20},
+                    {Crusader.COMBO, 30}, {Crusader.AXE_COMA, 30}, {Crusader.AXE_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 7},
+                    {Crusader.IMPROVING_MPREC, 20}, {Crusader.ARMOR_CRASH, 11},
+                    {Hero.RUSH, 1}, {Hero.ADVANCED_COMBO, 1}, {Hero.BRANDISH, 30}, {Hero.ADVANCED_COMBO, 30}, {Hero.STANCE, 20},
+                    {Hero.MAPLE_WARRIOR, 9}, {Hero.RUSH, 10}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.ENRAGE, 30}, {Hero.RUSH, 30},
+                    {Hero.GUARDIAN, 30}, {Hero.ACHILLES, 30}, {Hero.HEROS_WILL, 5}, {Hero.MAPLE_WARRIOR, 30},
             });
 
-    // https://www.digitaltq.com/maplestory-page-white-knight-paladin-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-page-skills/ , .../2008/09/19/maplestory-white-knight-skills/ , .../2008/09/19/maplestory-paladin-skills/
     private static final Branch PAGE = new Branch(STR, DEX, 50, new int[]{132, 142},
             new int[][]{
-                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 1}, {SLASH_BLAST, 20}, {POWER_STRIKE, 20},
-                    {Page.SWORD_MASTERY, 5}, {Page.SWORD_BOOSTER, 8}, {Page.SWORD_MASTERY, 20}, {Page.SWORD_BOOSTER, 20}, {Page.POWER_GUARD, 27},
-                    {Page.THREATEN, 20}, {Page.BW_MASTERY, 20}, {WhiteKnight.SWORD_FIRE_CHARGE, 30}, {WhiteKnight.SWORD_ICE_CHARGE, 30},
-                    {WhiteKnight.SWORD_LIT_CHARGE, 30}, {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.MAGIC_CRASH, 20},
-                    {WhiteKnight.IMPROVING_MP_RECOVERY, 11}, {Paladin.RUSH, 1}, {Paladin.ADVANCED_CHARGE, 10}, {Paladin.MAPLE_WARRIOR, 10},
-                    {Paladin.HEAVENS_HAMMER, 30}, {Paladin.BLAST, 30}, {Paladin.STANCE, 30}, {Paladin.MAPLE_WARRIOR, 20},
-                    {Paladin.SWORD_HOLY_CHARGE, 20}, {Paladin.MAPLE_WARRIOR, 30}, {Paladin.ACHILLES, 30}, {Paladin.RUSH, 30},
-                    {Paladin.HEROS_WILL, 5}, {Paladin.GUARDIAN, 26},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Page.SWORD_MASTERY, 19}, {Page.FINAL_ATTACK_SWORD, 30}, {Page.THREATEN, 20}, {Page.POWER_GUARD, 30},
+                    {Page.SWORD_MASTERY, 20}, {Page.SWORD_BOOSTER, 20},
+                    {WhiteKnight.SWORD_ICE_CHARGE, 1}, {WhiteKnight.SWORD_FIRE_CHARGE, 30}, {WhiteKnight.SWORD_ICE_CHARGE, 30},
+                    {WhiteKnight.SWORD_LIT_CHARGE, 30}, {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.IMPROVING_MP_RECOVERY, 20},
+                    {WhiteKnight.MAGIC_CRASH, 11},
+                    {Paladin.RUSH, 1}, {Paladin.SWORD_HOLY_CHARGE, 20}, {Paladin.BLAST, 30}, {Paladin.MAPLE_WARRIOR, 9}, {Paladin.STANCE, 5},
+                    {Paladin.ADVANCED_CHARGE, 10}, {Paladin.HEAVENS_HAMMER, 30}, {Paladin.STANCE, 30}, {Paladin.RUSH, 30},
+                    {Paladin.HEROS_WILL, 1}, {Paladin.ACHILLES, 30}, {Paladin.GUARDIAN, 30}, {Paladin.MAPLE_WARRIOR, 30},
+                    {Paladin.HEROS_WILL, 5},
             },
             new int[][]{
-                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 1}, {SLASH_BLAST, 20}, {POWER_STRIKE, 20},
-                    {Page.BW_MASTERY, 5}, {Page.BW_BOOSTER, 8}, {Page.BW_MASTERY, 20}, {Page.BW_BOOSTER, 20}, {Page.POWER_GUARD, 27},
-                    {Page.THREATEN, 20}, {WhiteKnight.BW_FIRE_CHARGE, 30}, {WhiteKnight.BW_ICE_CHARGE, 30}, {WhiteKnight.BW_LIT_CHARGE, 30},
-                    {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.MAGIC_CRASH, 20}, {WhiteKnight.IMPROVING_MP_RECOVERY, 11}, {Paladin.RUSH, 1},
-                    {Paladin.ADVANCED_CHARGE, 10}, {Paladin.MAPLE_WARRIOR, 10}, {Paladin.HEAVENS_HAMMER, 30}, {Paladin.BLAST, 30},
-                    {Paladin.STANCE, 30}, {Paladin.MAPLE_WARRIOR, 20}, {Paladin.BW_HOLY_CHARGE, 20}, {Paladin.MAPLE_WARRIOR, 30},
-                    {Paladin.ACHILLES, 30}, {Paladin.RUSH, 30}, {Paladin.HEROS_WILL, 5}, {Paladin.GUARDIAN, 26},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Page.BW_MASTERY, 19}, {Page.FINAL_ATTACK_BW, 30}, {Page.THREATEN, 20}, {Page.POWER_GUARD, 30},
+                    {Page.BW_MASTERY, 20}, {Page.BW_BOOSTER, 20},
+                    {WhiteKnight.BW_ICE_CHARGE, 1}, {WhiteKnight.BW_FIRE_CHARGE, 30}, {WhiteKnight.BW_ICE_CHARGE, 30},
+                    {WhiteKnight.BW_LIT_CHARGE, 30}, {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.IMPROVING_MP_RECOVERY, 20},
+                    {WhiteKnight.MAGIC_CRASH, 11},
+                    {Paladin.RUSH, 1}, {Paladin.BW_HOLY_CHARGE, 20}, {Paladin.BLAST, 30}, {Paladin.MAPLE_WARRIOR, 9}, {Paladin.STANCE, 5},
+                    {Paladin.ADVANCED_CHARGE, 10}, {Paladin.HEAVENS_HAMMER, 30}, {Paladin.STANCE, 30}, {Paladin.RUSH, 30},
+                    {Paladin.HEROS_WILL, 1}, {Paladin.ACHILLES, 30}, {Paladin.GUARDIAN, 30}, {Paladin.MAPLE_WARRIOR, 30},
+                    {Paladin.HEROS_WILL, 5},
             });
 
-    // https://www.digitaltq.com/maplestory-spearman-dragon-knight-dark-knight-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-spearman-skills/ , .../2008/09/19/maplestory-dragon-knight-skills/ , .../2008/09/10/maplestory-dark-knight-skills/
     private static final Branch SPEARMAN = new Branch(STR, DEX, 50, new int[]{144},
             new int[][]{
-                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 1}, {SLASH_BLAST, 20}, {POWER_STRIKE, 20},
-                    {Spearman.SPEAR_MASTERY, 20}, {Spearman.SPEAR_BOOSTER, 8}, {Spearman.HYPER_BODY, 30}, {Spearman.SPEAR_BOOSTER, 20},
-                    {DragonKnight.SPEAR_CRUSHER, 30}, {DragonKnight.DRAGON_BLOOD, 20}, {DragonKnight.SPEAR_DRAGON_FURY, 30},
-                    {DragonKnight.ELEMENTAL_RESISTANCE, 20}, {DragonKnight.SACRIFICE, 3}, {DragonKnight.DRAGON_ROAR, 30},
-                    {DragonKnight.POWER_CRASH, 18}, {DarkKnight.RUSH, 1}, {DarkKnight.BERSERK, 10}, {DarkKnight.MAPLE_WARRIOR, 10},
-                    {DarkKnight.BEHOLDER, 10}, {DarkKnight.BERSERK, 20}, {DarkKnight.AURA_OF_BEHOLDER, 10}, {DarkKnight.STANCE, 30},
-                    {DarkKnight.ACHILLES, 30}, {DarkKnight.MAPLE_WARRIOR, 20}, {DarkKnight.BERSERK, 30}, {DarkKnight.AURA_OF_BEHOLDER, 25},
-                    {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.MAPLE_WARRIOR, 30}, {DarkKnight.MONSTER_MAGNET, 30}, {DarkKnight.RUSH, 30},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Spearman.SPEAR_MASTERY, 19}, {Spearman.SPEAR_BOOSTER, 6}, {Spearman.FINAL_ATTACK_SPEAR, 30}, {Spearman.SPEAR_MASTERY, 20},
+                    {Spearman.IRON_WILL, 3}, {Spearman.HYPER_BODY, 30}, {Spearman.SPEAR_BOOSTER, 20}, {Spearman.IRON_WILL, 20},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 1}, {DragonKnight.SPEAR_CRUSHER, 30}, {DragonKnight.DRAGON_BLOOD, 20},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 10}, {DragonKnight.SACRIFICE, 3}, {DragonKnight.DRAGON_ROAR, 30},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 20}, {DragonKnight.SPEAR_DRAGON_FURY, 30}, {DragonKnight.POWER_CRASH, 18},
+                    {DarkKnight.RUSH, 1}, {DarkKnight.BEHOLDER, 10}, {DarkKnight.MAPLE_WARRIOR, 9}, {DarkKnight.AURA_OF_BEHOLDER, 25},
+                    {DarkKnight.ACHILLES, 10}, {DarkKnight.STANCE, 20}, {DarkKnight.ACHILLES, 20}, {DarkKnight.STANCE, 30},
+                    {DarkKnight.BERSERK, 20}, {DarkKnight.RUSH, 11}, {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.ACHILLES, 30},
+                    {DarkKnight.HEROS_WILL, 1}, {DarkKnight.MAPLE_WARRIOR, 30}, {DarkKnight.BERSERK, 30}, {DarkKnight.RUSH, 30},
+                    {DarkKnight.MONSTER_MAGNET, 30},
             },
             new int[][]{
-                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 1}, {SLASH_BLAST, 20}, {POWER_STRIKE, 20},
-                    {Spearman.POLEARM_MASTERY, 20}, {Spearman.POLEARM_BOOSTER, 8}, {Spearman.HYPER_BODY, 30}, {Spearman.POLEARM_BOOSTER, 20},
-                    {DragonKnight.POLE_ARM_CRUSHER, 30}, {DragonKnight.DRAGON_BLOOD, 20}, {DragonKnight.POLE_ARM_DRAGON_FURY, 30},
-                    {DragonKnight.ELEMENTAL_RESISTANCE, 20}, {DragonKnight.SACRIFICE, 3}, {DragonKnight.DRAGON_ROAR, 30},
-                    {DragonKnight.POWER_CRASH, 18}, {DarkKnight.RUSH, 1}, {DarkKnight.BERSERK, 10}, {DarkKnight.MAPLE_WARRIOR, 10},
-                    {DarkKnight.BEHOLDER, 10}, {DarkKnight.BERSERK, 20}, {DarkKnight.AURA_OF_BEHOLDER, 10}, {DarkKnight.STANCE, 30},
-                    {DarkKnight.ACHILLES, 30}, {DarkKnight.MAPLE_WARRIOR, 20}, {DarkKnight.BERSERK, 30}, {DarkKnight.AURA_OF_BEHOLDER, 25},
-                    {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.MAPLE_WARRIOR, 30}, {DarkKnight.MONSTER_MAGNET, 30}, {DarkKnight.RUSH, 30},
+                    {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 13}, {SLASH_BLAST, 12}, {POWER_STRIKE, 20},
+                    {SLASH_BLAST, 20}, {Warrior.IMPROVED_HPREC, 11},
+                    {Spearman.POLEARM_MASTERY, 19}, {Spearman.POLEARM_BOOSTER, 6}, {Spearman.FINAL_ATTACK_POLEARM, 30}, {Spearman.POLEARM_MASTERY, 20},
+                    {Spearman.IRON_WILL, 3}, {Spearman.HYPER_BODY, 30}, {Spearman.POLEARM_BOOSTER, 20}, {Spearman.IRON_WILL, 20},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 1}, {DragonKnight.POLE_ARM_DRAGON_FURY, 30}, {DragonKnight.DRAGON_BLOOD, 20},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 10}, {DragonKnight.SACRIFICE, 3}, {DragonKnight.DRAGON_ROAR, 30},
+                    {DragonKnight.ELEMENTAL_RESISTANCE, 20}, {DragonKnight.SACRIFICE, 30}, {DragonKnight.POWER_CRASH, 18},
+                    {DarkKnight.RUSH, 1}, {DarkKnight.BEHOLDER, 10}, {DarkKnight.MAPLE_WARRIOR, 9}, {DarkKnight.AURA_OF_BEHOLDER, 25},
+                    {DarkKnight.ACHILLES, 10}, {DarkKnight.STANCE, 20}, {DarkKnight.ACHILLES, 20}, {DarkKnight.STANCE, 30},
+                    {DarkKnight.BERSERK, 20}, {DarkKnight.RUSH, 11}, {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.ACHILLES, 30},
+                    {DarkKnight.HEROS_WILL, 1}, {DarkKnight.MAPLE_WARRIOR, 30}, {DarkKnight.BERSERK, 30}, {DarkKnight.RUSH, 30},
+                    {DarkKnight.MONSTER_MAGNET, 30},
             });
 
-    // https://www.digitaltq.com/maplestory-fire-poison-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/08/17/maplestory-magician-skills/ , .../2008/08/17/maplestory-fire-poison-wizard-skills/ , .../2008/09/19/maplestory-3rd-job-fire-poison-skills/ (no 4th-job page: rows kept from digitaltq)
     private static final Branch FIRE_POISON = new Branch(INT, LUK, 0, new int[]{},
             new int[][]{
                     {Magician.ENERGY_BOLT, 1}, {Magician.IMPROVED_MP_RECOVERY, 5}, {Magician.IMPROVED_MAX_MP_INCREASE, 10},
-                    {Magician.IMPROVED_MP_RECOVERY, 16}, {Magician.MAGIC_CLAW, 20}, {Magician.MAGIC_GUARD, 20}, {FPWizard.TELEPORT, 1},
-                    {FPWizard.FIRE_ARROW, 30}, {FPWizard.TELEPORT, 7}, {FPWizard.MP_EATER, 20}, {FPWizard.MEDITATION, 20}, {FPWizard.TELEPORT, 20},
-                    {FPWizard.POISON_BREATH, 30}, {FPMage.ELEMENT_AMPLIFICATION, 1}, {FPMage.EXPLOSION, 1}, {FPMage.POISON_MIST, 30},
-                    {FPMage.SPELL_BOOSTER, 12}, {FPMage.EXPLOSION, 30}, {FPMage.SPELL_BOOSTER, 20}, {FPMage.ELEMENT_AMPLIFICATION, 30},
-                    {FPMage.PARTIAL_RESISTANCE, 20}, {FPMage.SEAL, 20}, {FPMage.ELEMENT_COMPOSITION, 1}, {FPArchMage.METEOR_SHOWER, 10},
-                    {FPArchMage.MAPLE_WARRIOR, 10}, {FPArchMage.METEOR_SHOWER, 30}, {FPArchMage.MAPLE_WARRIOR, 20}, {FPArchMage.PARALYZE, 30},
-                    {FPArchMage.MAPLE_WARRIOR, 30}, {FPArchMage.ELQUINES, 30}, {FPArchMage.INFINITY, 30}, {FPArchMage.FIRE_DEMON, 30},
-                    {FPArchMage.MANA_REFLECTION, 30}, {FPArchMage.BIG_BANG, 30}, {FPArchMage.HEROS_WILL, 1},
+                    {Magician.MAGIC_CLAW, 11}, {Magician.IMPROVED_MP_RECOVERY, 9}, {Magician.MAGIC_CLAW, 20}, {Magician.IMPROVED_MP_RECOVERY, 16},
+                    {Magician.MAGIC_GUARD, 20},
+                    {FPWizard.TELEPORT, 1}, {FPWizard.POISON_BREATH, 30}, {FPWizard.TELEPORT, 20}, {FPWizard.SLOW, 20}, {FPWizard.MP_EATER, 20},
+                    {FPWizard.MEDITATION, 20}, {FPWizard.FIRE_ARROW, 12},
+                    {FPMage.ELEMENT_AMPLIFICATION, 3}, {FPMage.SEAL, 1}, {FPMage.POISON_MIST, 30}, {FPMage.SPELL_BOOSTER, 11}, {FPMage.SEAL, 20},
+                    {FPMage.EXPLOSION, 30}, {FPMage.ELEMENT_AMPLIFICATION, 30}, {FPMage.ELEMENT_COMPOSITION, 30},
+                    {FPArchMage.METEOR_SHOWER, 10}, {FPArchMage.MAPLE_WARRIOR, 10}, {FPArchMage.METEOR_SHOWER, 30}, {FPArchMage.MAPLE_WARRIOR, 20},
+                    {FPArchMage.PARALYZE, 30}, {FPArchMage.MAPLE_WARRIOR, 30}, {FPArchMage.ELQUINES, 30}, {FPArchMage.INFINITY, 30},
+                    {FPArchMage.FIRE_DEMON, 30}, {FPArchMage.MANA_REFLECTION, 30}, {FPArchMage.BIG_BANG, 30}, {FPArchMage.HEROS_WILL, 1},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-ice-lightning-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/08/17/maplestory-magician-skills/ , .../2008/08/18/maplestory-icelightning-wizard-skills/ , .../2008/09/19/maplestory-3rd-job-ice-lightning-skills/ (no 4th-job page: rows kept from digitaltq)
     private static final Branch ICE_LIGHTNING = new Branch(INT, LUK, 0, new int[]{},
             new int[][]{
                     {Magician.ENERGY_BOLT, 1}, {Magician.IMPROVED_MP_RECOVERY, 5}, {Magician.IMPROVED_MAX_MP_INCREASE, 10},
-                    {Magician.IMPROVED_MP_RECOVERY, 16}, {Magician.MAGIC_CLAW, 20}, {Magician.MAGIC_GUARD, 20}, {ILWizard.TELEPORT, 1},
-                    {ILWizard.THUNDERBOLT, 30}, {ILWizard.TELEPORT, 7}, {ILWizard.MP_EATER, 20}, {ILWizard.MEDITATION, 20}, {ILWizard.TELEPORT, 20},
-                    {ILWizard.COLD_BEAM, 30}, {ILWizard.SLOW, 1}, {ILMage.ELEMENT_AMPLIFICATION, 1}, {ILMage.ICE_STRIKE, 30},
-                    {ILMage.SPELL_BOOSTER, 12}, {ILMage.ELEMENT_AMPLIFICATION, 30}, {ILMage.SPELL_BOOSTER, 20}, {ILMage.ELEMENT_COMPOSITION, 30},
-                    {ILMage.PARTIAL_RESISTANCE, 20}, {ILMage.SEAL, 20}, {ILArchMage.BLIZZARD, 10}, {ILArchMage.MAPLE_WARRIOR, 10},
-                    {ILArchMage.BLIZZARD, 30}, {ILArchMage.MAPLE_WARRIOR, 20}, {ILArchMage.CHAIN_LIGHTNING, 30}, {ILArchMage.MAPLE_WARRIOR, 30},
-                    {ILArchMage.IFRIT, 30}, {ILArchMage.INFINITY, 30}, {ILArchMage.ICE_DEMON, 30}, {ILArchMage.MANA_REFLECTION, 30},
-                    {ILArchMage.BIG_BANG, 30}, {ILArchMage.HEROS_WILL, 1},
+                    {Magician.MAGIC_CLAW, 11}, {Magician.IMPROVED_MP_RECOVERY, 9}, {Magician.MAGIC_CLAW, 20}, {Magician.IMPROVED_MP_RECOVERY, 16},
+                    {Magician.MAGIC_GUARD, 20},
+                    {ILWizard.TELEPORT, 1}, {ILWizard.COLD_BEAM, 30}, {ILWizard.MP_EATER, 3}, {ILWizard.MEDITATION, 20}, {ILWizard.THUNDERBOLT, 30},
+                    {ILWizard.TELEPORT, 20}, {ILWizard.MP_EATER, 20}, {ILWizard.SLOW, 1},
+                    {ILMage.ICE_STRIKE, 30}, {ILMage.ELEMENT_AMPLIFICATION, 3}, {ILMage.SPELL_BOOSTER, 20}, {ILMage.ELEMENT_AMPLIFICATION, 30},
+                    {ILMage.ELEMENT_COMPOSITION, 30}, {ILMage.SEAL, 20}, {ILMage.PARTIAL_RESISTANCE, 20}, {ILMage.THUNDER_SPEAR, 1},
+                    {ILArchMage.BLIZZARD, 10}, {ILArchMage.MAPLE_WARRIOR, 10}, {ILArchMage.BLIZZARD, 30}, {ILArchMage.MAPLE_WARRIOR, 20},
+                    {ILArchMage.CHAIN_LIGHTNING, 30}, {ILArchMage.MAPLE_WARRIOR, 30}, {ILArchMage.IFRIT, 30}, {ILArchMage.INFINITY, 30},
+                    {ILArchMage.ICE_DEMON, 30}, {ILArchMage.MANA_REFLECTION, 30}, {ILArchMage.BIG_BANG, 30}, {ILArchMage.HEROS_WILL, 1},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-cleric-priest-bishop-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/08/17/maplestory-magician-skills/ , .../2008/08/18/maplestory-cleric-skills/ , .../2008/09/19/maplestory-priest-skills/ , .../2008/09/19/maplestory-bishop-skills/ (page ends at level 145: rest kept from digitaltq)
     private static final Branch CLERIC = new Branch(INT, LUK, 0, new int[]{},
             new int[][]{
                     {Magician.ENERGY_BOLT, 1}, {Magician.IMPROVED_MP_RECOVERY, 5}, {Magician.IMPROVED_MAX_MP_INCREASE, 10},
-                    {Magician.IMPROVED_MP_RECOVERY, 16}, {Magician.MAGIC_CLAW, 20}, {Magician.MAGIC_GUARD, 20}, {Cleric.TELEPORT, 1},
-                    {Cleric.HEAL, 30}, {Cleric.MP_EATER, 20}, {Cleric.INVINCIBLE, 5}, {Cleric.BLESS, 20}, {Cleric.TELEPORT, 20},
-                    {Cleric.INVINCIBLE, 20}, {Cleric.HOLY_ARROW, 11}, {Priest.DISPEL, 3}, {Priest.HOLY_SYMBOL, 30}, {Priest.MYSTIC_DOOR, 1},
-                    {Priest.SHINING_RAY, 30}, {Priest.SUMMON_DRAGON, 30}, {Priest.ELEMENTAL_RESISTANCE, 20}, {Priest.DISPEL, 20},
-                    {Priest.MYSTIC_DOOR, 20}, {Priest.DOOM, 1}, {Bishop.GENESIS, 30}, {Bishop.MAPLE_WARRIOR, 30}, {Bishop.RESURRECTION, 1},
-                    {Bishop.BAHAMUT, 30}, {Bishop.ANGEL_RAY, 30}, {Bishop.RESURRECTION, 10}, {Bishop.INFINITY, 30}, {Bishop.MANA_REFLECTION, 30},
-                    {Bishop.HOLY_SHIELD, 30}, {Bishop.BIG_BANG, 21},
+                    {Magician.MAGIC_CLAW, 11}, {Magician.IMPROVED_MP_RECOVERY, 9}, {Magician.MAGIC_CLAW, 20}, {Magician.IMPROVED_MP_RECOVERY, 16},
+                    {Magician.MAGIC_GUARD, 20},
+                    {Cleric.TELEPORT, 1}, {Cleric.HEAL, 30}, {Cleric.MP_EATER, 20}, {Cleric.TELEPORT, 20}, {Cleric.INVINCIBLE, 20},
+                    {Cleric.BLESS, 20}, {Cleric.HOLY_ARROW, 11},
+                    {Priest.SHINING_RAY, 1}, {Priest.DISPEL, 3}, {Priest.HOLY_SYMBOL, 2}, {Priest.MYSTIC_DOOR, 1}, {Priest.HOLY_SYMBOL, 30},
+                    {Priest.ELEMENTAL_RESISTANCE, 13}, {Priest.SHINING_RAY, 30}, {Priest.ELEMENTAL_RESISTANCE, 20}, {Priest.DISPEL, 20},
+                    {Priest.MYSTIC_DOOR, 16}, {Priest.DOOM, 20}, {Priest.SUMMON_DRAGON, 15},
+                    {Bishop.GENESIS, 1}, {Bishop.RESURRECTION, 1}, {Bishop.MAPLE_WARRIOR, 9}, {Bishop.INFINITY, 30}, {Bishop.GENESIS, 8},
+                    {Bishop.BAHAMUT, 30}, {Bishop.MAPLE_WARRIOR, 30}, {Bishop.ANGEL_RAY, 30}, {Bishop.RESURRECTION, 10}, {Bishop.GENESIS, 30},
+                    {Bishop.MANA_REFLECTION, 30}, {Bishop.HOLY_SHIELD, 30}, {Bishop.BIG_BANG, 21},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-archer-hunter-ranger-bowmaster-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-bowman-skills/ , .../2008/09/19/maplestory-hunter-skills/ , .../2008/09/19/maplestory-ranger-skills/ (no usable 4th-job order: rows kept from digitaltq)
     private static final Branch HUNTER = new Branch(DEX, STR, 50, new int[]{},
             new int[][]{
-                    {Archer.ARROW_BLOW, 1}, {Archer.DOUBLE_SHOT, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8},
-                    {Archer.DOUBLE_SHOT, 20}, {Archer.CRITICAL_SHOT, 20}, {Archer.FOCUS, 9}, {Hunter.ARROW_BOMB, 1}, {Hunter.BOW_MASTERY, 5},
-                    {Hunter.BOW_BOOSTER, 7}, {Hunter.BOW_MASTERY, 20}, {Hunter.SOUL_ARROW, 3}, {Hunter.ARROW_BOMB, 30}, {Hunter.BOW_BOOSTER, 20},
-                    {Hunter.POWER_KNOCKBACK, 20}, {Hunter.SOUL_ARROW, 20}, {Archer.FOCUS, 19}, {Ranger.STRAFE, 30}, {Ranger.MORTAL_BLOW, 5},
-                    {Ranger.ARROW_RAIN, 30}, {Ranger.PUPPET, 5}, {Ranger.SILVER_HAWK, 30}, {Ranger.PUPPET, 20}, {Ranger.THRUST, 20},
-                    {Ranger.MORTAL_BLOW, 20}, {Bowmaster.HURRICANE, 10}, {Bowmaster.SHARP_EYES, 10}, {Bowmaster.MAPLE_WARRIOR, 10},
+                    {Archer.ARROW_BLOW, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8}, {Archer.CRITICAL_SHOT, 20},
+                    {Archer.DOUBLE_SHOT, 20}, {Archer.FOCUS, 9},
+                    {Hunter.ARROW_BOMB, 1}, {Hunter.BOW_MASTERY, 19}, {Hunter.BOW_BOOSTER, 6}, {Hunter.SOUL_ARROW, 3}, {Hunter.FINAL_ATTACK, 30},
+                    {Hunter.ARROW_BOMB, 30}, {Hunter.BOW_BOOSTER, 20}, {Hunter.SOUL_ARROW, 20}, {Hunter.BOW_MASTERY, 20},
+                    {Ranger.STRAFE, 30}, {Ranger.MORTAL_BLOW, 5}, {Ranger.ARROW_RAIN, 30}, {Ranger.PUPPET, 5}, {Ranger.SILVER_HAWK, 30},
+                    {Ranger.INFERNO, 27}, {Ranger.PUPPET, 20}, {Ranger.MORTAL_BLOW, 14},
+                    {Bowmaster.HURRICANE, 10}, {Bowmaster.SHARP_EYES, 10}, {Bowmaster.MAPLE_WARRIOR, 10},
                     {Bowmaster.BOW_EXPERT, 10}, {Bowmaster.SHARP_EYES, 20}, {Bowmaster.HURRICANE, 20}, {Bowmaster.BOW_EXPERT, 20},
                     {Bowmaster.SHARP_EYES, 30}, {Bowmaster.HURRICANE, 30}, {Bowmaster.BOW_EXPERT, 30}, {Bowmaster.MAPLE_WARRIOR, 20},
                     {Bowmaster.CONCENTRATE, 30}, {Bowmaster.PHOENIX, 30}, {Bowmaster.MAPLE_WARRIOR, 30}, {Bowmaster.DRAGONS_BREATH, 30},
                     {Bowmaster.HAMSTRING, 30}, {Bowmaster.HEROS_WILL, 1},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-archer-crossbowman-sniper-marksman-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-bowman-skills/ , .../2008/09/15/maplestory-crossbow-skills/ , .../2008/09/19/maplestory-sniper-skills/ (no 4th-job page: rows kept from digitaltq)
     private static final Branch CROSSBOWMAN = new Branch(DEX, STR, 50, new int[]{},
             new int[][]{
-                    {Archer.ARROW_BLOW, 1}, {Archer.DOUBLE_SHOT, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8},
-                    {Archer.DOUBLE_SHOT, 20}, {Archer.CRITICAL_SHOT, 20}, {Archer.FOCUS, 9}, {Crossbowman.IRON_ARROW, 1},
-                    {Crossbowman.CROSSBOW_MASTERY, 5}, {Crossbowman.CROSSBOW_BOOSTER, 7}, {Crossbowman.CROSSBOW_MASTERY, 20},
-                    {Crossbowman.SOUL_ARROW, 3}, {Crossbowman.IRON_ARROW, 30}, {Crossbowman.CROSSBOW_BOOSTER, 20}, {Crossbowman.POWER_KNOCKBACK, 20},
-                    {Crossbowman.SOUL_ARROW, 20}, {Archer.FOCUS, 19}, {Sniper.BLIZZARD, 1}, {Sniper.STRAFE, 30}, {Sniper.MORTAL_BLOW, 5},
-                    {Sniper.ARROW_ERUPTION, 30}, {Sniper.BLIZZARD, 21}, {Sniper.PUPPET, 14}, {Sniper.GOLDEN_EAGLE, 30}, {Sniper.PUPPET, 19},
-                    {Sniper.THRUST, 16}, {Marksman.MARKSMAN_BOOST, 1}, {Marksman.DRAGONS_BREATH, 1}, {Marksman.PIERCING_ARROW, 1},
+                    {Archer.ARROW_BLOW, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8}, {Archer.CRITICAL_SHOT, 20},
+                    {Archer.DOUBLE_SHOT, 20}, {Archer.FOCUS, 9},
+                    {Crossbowman.IRON_ARROW, 1}, {Crossbowman.CROSSBOW_MASTERY, 19}, {Crossbowman.CROSSBOW_BOOSTER, 5}, {Crossbowman.SOUL_ARROW, 5},
+                    {Crossbowman.IRON_ARROW, 15}, {Crossbowman.FINAL_ATTACK, 30}, {Crossbowman.IRON_ARROW, 30}, {Crossbowman.CROSSBOW_BOOSTER, 15},
+                    {Crossbowman.POWER_KNOCKBACK, 10}, {Crossbowman.CROSSBOW_MASTERY, 20}, {Crossbowman.CROSSBOW_BOOSTER, 20},
+                    {Crossbowman.SOUL_ARROW, 20},
+                    {Sniper.BLIZZARD, 1}, {Sniper.STRAFE, 30}, {Sniper.MORTAL_BLOW, 5}, {Sniper.ARROW_ERUPTION, 10}, {Sniper.BLIZZARD, 11},
+                    {Sniper.PUPPET, 6}, {Sniper.ARROW_ERUPTION, 30}, {Sniper.PUPPET, 12}, {Sniper.BLIZZARD, 21}, {Sniper.GOLDEN_EAGLE, 20},
+                    {Sniper.PUPPET, 20}, {Sniper.GOLDEN_EAGLE, 30}, {Sniper.MORTAL_BLOW, 15}, {Sniper.THRUST, 5},
+                    {Marksman.MARKSMAN_BOOST, 1}, {Marksman.DRAGONS_BREATH, 1}, {Marksman.PIERCING_ARROW, 1},
                     {Marksman.FROST_PREY, 1}, {Marksman.SHARP_EYES, 10}, {Marksman.PIERCING_ARROW, 30}, {Marksman.MAPLE_WARRIOR, 10},
                     {Marksman.MARKSMAN_BOOST, 30}, {Marksman.SHARP_EYES, 20}, {Marksman.MAPLE_WARRIOR, 20}, {Marksman.SNIPE, 30},
                     {Marksman.SHARP_EYES, 30}, {Marksman.FROST_PREY, 30}, {Marksman.MAPLE_WARRIOR, 30}, {Marksman.DRAGONS_BREATH, 30},
                     {Marksman.BLIND, 28}, {Marksman.HEROS_WILL, 1},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-thief-assassin-hermit-night-lord-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-thief-skills/ , .../2008/09/19/maplestory-assassin-skills/ , .../2008/09/19/maplestory-hermit-skills/ , .../2008/09/19/maplestory-night-lord-skills/
     private static final Branch ASSASSIN = new Branch(LUK, DEX, 70, new int[]{},
             new int[][]{
                     {Rogue.LUCKY_SEVEN, 1}, {NIMBLE_BODY, 3}, {KEEN_EYES, 8}, {Rogue.LUCKY_SEVEN, 20}, {NIMBLE_BODY, 20}, {Rogue.DISORDER, 3},
-                    {Rogue.DARK_SIGHT, 10}, {Assassin.CLAW_MASTERY, 5}, {Assassin.CLAW_BOOSTER, 8}, {Assassin.CRITICAL_THROW, 30},
-                    {Assassin.HASTE, 20}, {Assassin.CLAW_MASTERY, 20}, {Assassin.CLAW_BOOSTER, 20}, {Assassin.ENDURE, 3}, {Assassin.DRAIN, 28},
-                    {Hermit.AVENGER, 1}, {Hermit.SHADOW_PARTNER, 30}, {Hermit.AVENGER, 5}, {Hermit.FLASH_JUMP, 20}, {Hermit.AVENGER, 30},
-                    {Hermit.ALCHEMIST, 20}, {Hermit.MESO_UP, 20}, {Hermit.SHADOW_WEB, 20}, {Assassin.ENDURE, 14}, {NightLord.MAPLE_WARRIOR, 10},
-                    {NightLord.TRIPLE_THROW, 10}, {NightLord.SHADOW_STARS, 10}, {NightLord.SHADOW_SHIFTER, 10}, {NightLord.TRIPLE_THROW, 20},
-                    {NightLord.SHADOW_STARS, 20}, {NightLord.SHADOW_SHIFTER, 20}, {NightLord.VENOMOUS_STAR, 7}, {NightLord.TRIPLE_THROW, 30},
-                    {NightLord.MAPLE_WARRIOR, 20}, {NightLord.SHADOW_STARS, 30}, {NightLord.SHADOW_SHIFTER, 30}, {NightLord.VENOMOUS_STAR, 27},
-                    {NightLord.MAPLE_WARRIOR, 30}, {NightLord.TAUNT, 30}, {NightLord.NINJA_AMBUSH, 30}, {NightLord.NINJA_STORM, 30},
-                    {NightLord.HEROS_WILL, 4},
+                    {Rogue.DARK_SIGHT, 10},
+                    {Assassin.CLAW_MASTERY, 3}, {Assassin.CRITICAL_THROW, 30}, {Assassin.CLAW_MASTERY, 5}, {Assassin.CLAW_BOOSTER, 5},
+                    {Assassin.HASTE, 20}, {Assassin.ENDURE, 3}, {Assassin.DRAIN, 4}, {Assassin.CLAW_MASTERY, 20}, {Assassin.CLAW_BOOSTER, 20},
+                    {Assassin.DRAIN, 28},
+                    {Hermit.SHADOW_PARTNER, 30}, {Hermit.AVENGER, 5}, {Hermit.FLASH_JUMP, 14}, {Hermit.ALCHEMIST, 11}, {Hermit.AVENGER, 21},
+                    {Hermit.FLASH_JUMP, 20}, {Hermit.AVENGER, 30}, {Hermit.ALCHEMIST, 20}, {Hermit.MESO_UP, 20}, {Hermit.SHADOW_WEB, 20},
+                    {Hermit.SHADOW_MESO, 11},
+                    {NightLord.VENOMOUS_STAR, 20}, {NightLord.SHADOW_SHIFTER, 5}, {NightLord.NINJA_AMBUSH, 20}, {NightLord.SHADOW_STARS, 10},
+                    {NightLord.TRIPLE_THROW, 21}, {NightLord.SHADOW_STARS, 30}, {NightLord.NINJA_AMBUSH, 30}, {NightLord.VENOMOUS_STAR, 30},
+                    {NightLord.MAPLE_WARRIOR, 20}, {NightLord.NINJA_STORM, 30}, {NightLord.SHADOW_SHIFTER, 10}, {NightLord.TAUNT, 20}, {NightLord.TRIPLE_THROW, 30},
+                    {NightLord.SHADOW_SHIFTER, 30}, {NightLord.MAPLE_WARRIOR, 30}, {NightLord.HEROS_WILL, 4},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-rogue-bandit-chief-bandit-shadower-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/14/maplestory-thief-skills/ , .../2008/09/19/maplestory-bandit-skills/ , .../2008/09/19/maplestory-chief-bandit-skills/ , .../2008/09/19/maplestory-shadower-skills/
     private static final Branch BANDIT = new Branch(LUK, DEX, 70, new int[]{},
             new int[][]{
-                    {Rogue.DOUBLE_STAB, 20}, {NIMBLE_BODY, 20}, {Rogue.DISORDER, 3}, {Rogue.DARK_SIGHT, 18}, {Bandit.DAGGER_MASTERY, 1},
-                    {Bandit.SAVAGE_BLOW, 12}, {Bandit.DAGGER_MASTERY, 5}, {Bandit.DAGGER_BOOSTER, 8}, {Bandit.SAVAGE_BLOW, 30},
-                    {Bandit.DAGGER_MASTERY, 20}, {Bandit.HASTE, 20}, {Bandit.DAGGER_BOOSTER, 20}, {Bandit.STEAL, 30}, {Rogue.DARK_SIGHT, 19},
-                    {ChiefBandit.ASSAULTER, 1}, {ChiefBandit.CHAKRA, 3}, {ChiefBandit.MESO_EXPLOSION, 30}, {ChiefBandit.BAND_OF_THIEVES, 30},
-                    {ChiefBandit.MESO_GUARD, 20}, {ChiefBandit.ASSAULTER, 30}, {ChiefBandit.PICKPOCKET, 20}, {ChiefBandit.CHAKRA, 21},
-                    {Shadower.BOOMERANG_STEP, 1}, {Shadower.VENOMOUS_STAB, 1}, {Shadower.SHADOW_SHIFTER, 1}, {Shadower.SMOKE_SCREEN, 1},
-                    {Shadower.MAPLE_WARRIOR, 10}, {Shadower.BOOMERANG_STEP, 30}, {Shadower.ASSASSINATE, 30}, {Shadower.MAPLE_WARRIOR, 20},
-                    {Shadower.SMOKE_SCREEN, 10}, {Shadower.SHADOW_SHIFTER, 30}, {Shadower.SMOKE_SCREEN, 30}, {Shadower.MAPLE_WARRIOR, 30},
-                    {Shadower.TAUNT, 30}, {Shadower.VENOMOUS_STAB, 30}, {Shadower.HEROS_WILL, 5}, {Shadower.NINJA_AMBUSH, 26},
+                    {Rogue.DOUBLE_STAB, 20}, {NIMBLE_BODY, 20}, {Rogue.DISORDER, 3}, {Rogue.DARK_SIGHT, 18},
+                    {Bandit.DAGGER_MASTERY, 19}, {Bandit.SAVAGE_BLOW, 30}, {Bandit.DAGGER_BOOSTER, 5}, {Bandit.HASTE, 20},
+                    {Bandit.DAGGER_BOOSTER, 20}, {Bandit.DAGGER_MASTERY, 20}, {Bandit.ENDURE, 20}, {Bandit.STEAL, 9},
+                    {ChiefBandit.ASSAULTER, 1}, {ChiefBandit.BAND_OF_THIEVES, 18}, {ChiefBandit.ASSAULTER, 30}, {ChiefBandit.CHAKRA, 3},
+                    {ChiefBandit.MESO_GUARD, 7}, {ChiefBandit.MESO_EXPLOSION, 30}, {ChiefBandit.PICKPOCKET, 20}, {ChiefBandit.MESO_GUARD, 20},
+                    {ChiefBandit.BAND_OF_THIEVES, 30}, {ChiefBandit.CHAKRA, 20}, {ChiefBandit.SHIELD_MASTERY, 1},
+                    {Shadower.BOOMERANG_STEP, 1}, {Shadower.VENOMOUS_STAB, 1}, {Shadower.SHADOW_SHIFTER, 1}, {Shadower.ASSASSINATE, 1},
+                    {Shadower.MAPLE_WARRIOR, 1}, {Shadower.BOOMERANG_STEP, 30}, {Shadower.VENOMOUS_STAB, 30}, {Shadower.SHADOW_SHIFTER, 30},
+                    {Shadower.ASSASSINATE, 30}, {Shadower.MAPLE_WARRIOR, 20}, {Shadower.TAUNT, 2}, {Shadower.SMOKE_SCREEN, 30},
+                    {Shadower.NINJA_AMBUSH, 30}, {Shadower.TAUNT, 30}, {Shadower.MAPLE_WARRIOR, 30}, {Shadower.HEROS_WILL, 5},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-pirate-brawler-marauder-buccaneer-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/19/maplestory-pirate-skills/ , .../2008/09/19/maplestory-infighter-skills/ , .../2008/09/19/maplestory-buccaneer-skills/ , .../2008/11/21/maplestory-viper-buccaneer-skills-skill-build/
     private static final Branch BRAWLER = new Branch(STR, DEX, 70, new int[]{},
             new int[][]{
-                    {Pirate.FLASH_FIST, 1}, {Pirate.SOMERSAULT_KICK, 20}, {Pirate.DASH, 10}, {Pirate.BULLET_TIME, 20}, {Pirate.FLASH_FIST, 11},
-                    {Brawler.IMPROVE_MAX_HP, 10}, {Brawler.BACK_SPIN_BLOW, 3}, {Brawler.KNUCKLER_MASTERY, 5}, {Brawler.KNUCKLER_BOOSTER, 10},
-                    {Brawler.KNUCKLER_MASTERY, 20}, {Brawler.BACK_SPIN_BLOW, 20}, {Brawler.CORKSCREW_BLOW, 20}, {Brawler.DOUBLE_UPPERCUT, 20},
-                    {Brawler.KNUCKLER_BOOSTER, 20}, {Brawler.MP_RECOVERY, 10}, {Brawler.OAK_BARREL, 1}, {Marauder.ENERGY_CHARGE, 40},
-                    {Marauder.ENERGY_BLAST, 30}, {Marauder.STUN_MASTERY, 20}, {Marauder.ENERGY_DRAIN, 20}, {Marauder.TRANSFORMATION, 20},
-                    {Brawler.OAK_BARREL, 10}, {Pirate.FLASH_FIST, 20}, {Buccaneer.SPEED_INFUSION, 1}, {Buccaneer.DRAGON_STRIKE, 10},
-                    {Buccaneer.SPEED_INFUSION, 12}, {Buccaneer.DRAGON_STRIKE, 30}, {Buccaneer.MAPLE_WARRIOR, 13},
-                    {Buccaneer.SUPER_TRANSFORMATION, 1}, {Buccaneer.BARRAGE, 1}, {Buccaneer.DEMOLITION, 30}, {Buccaneer.BARRAGE, 30},
-                    {Buccaneer.SUPER_TRANSFORMATION, 10}, {Buccaneer.MAPLE_WARRIOR, 23}, {Buccaneer.TIME_LEAP, 1}, {Buccaneer.ENERGY_ORB, 30},
-                    {Buccaneer.MAPLE_WARRIOR, 30}, {Buccaneer.SNATCH, 30}, {Buccaneer.SPEED_INFUSION, 20}, {Buccaneer.TIME_LEAP, 28},
+                    {Pirate.SOMERSAULT_KICK, 20}, {Pirate.BULLET_TIME, 20}, {Pirate.FLASH_FIST, 20},
+                    {Brawler.IMPROVE_MAX_HP, 10}, {Brawler.BACK_SPIN_BLOW, 1}, {Brawler.CORKSCREW_BLOW, 1}, {Brawler.KNUCKLER_MASTERY, 5},
+                    {Brawler.KNUCKLER_BOOSTER, 6}, {Brawler.KNUCKLER_MASTERY, 19}, {Brawler.CORKSCREW_BLOW, 20}, {Brawler.DOUBLE_UPPERCUT, 20},
+                    {Brawler.BACK_SPIN_BLOW, 20}, {Brawler.KNUCKLER_BOOSTER, 20}, {Brawler.MP_RECOVERY, 10}, {Brawler.KNUCKLER_MASTERY, 20},
+                    {Brawler.OAK_BARREL, 1},
+                    {Marauder.STUN_MASTERY, 19}, {Marauder.ENERGY_CHARGE, 16}, {Marauder.ENERGY_BLAST, 8}, {Marauder.ENERGY_CHARGE, 26},
+                    {Marauder.ENERGY_BLAST, 22}, {Marauder.ENERGY_CHARGE, 40}, {Marauder.ENERGY_BLAST, 30}, {Marauder.TRANSFORMATION, 20},
+                    {Marauder.SHOCKWAVE, 30}, {Marauder.ENERGY_DRAIN, 11}, {Marauder.STUN_MASTERY, 20},
+                    {Buccaneer.BARRAGE, 1}, {Buccaneer.DRAGON_STRIKE, 1}, {Buccaneer.SPEED_INFUSION, 1}, {Buccaneer.TIME_LEAP, 1},
+                    {Buccaneer.SPEED_INFUSION, 11}, {Buccaneer.DRAGON_STRIKE, 20}, {Buccaneer.BARRAGE, 10}, {Buccaneer.DRAGON_STRIKE, 30},
+                    {Buccaneer.SUPER_TRANSFORMATION, 5}, {Buccaneer.BARRAGE, 30}, {Buccaneer.SUPER_TRANSFORMATION, 20}, {Buccaneer.DEMOLITION, 30},
+                    {Buccaneer.SNATCH, 6}, {Buccaneer.MAPLE_WARRIOR, 10}, {Buccaneer.SNATCH, 20}, {Buccaneer.ENERGY_ORB, 30},
+                    {Buccaneer.MAPLE_WARRIOR, 20}, {Buccaneer.TIME_LEAP, 30}, {Buccaneer.SPEED_INFUSION, 20}, {Buccaneer.MAPLE_WARRIOR, 30},
+                    {Buccaneer.SNATCH, 30},
             }, null);
 
-    // https://www.digitaltq.com/maplestory-pirate-gunslinger-outlaw-corsair-pre-big-bang-skill-build-guide
+    // AyumiLove pre-Big Bang blog: https://ayumilovemaple.wordpress.com/2008/09/19/maplestory-pirate-skills/ , .../2008/09/19/maplestory-gunslinger-skills/ , .../2008/09/19/maplestory-valkyrie-skills/ , .../2008/11/17/maplestory-captain-corsair-skill-build/
     private static final Branch GUNSLINGER = new Branch(DEX, STR, 70, new int[]{},
             new int[][]{
-                    {Pirate.DOUBLE_SHOT, 20}, {Pirate.DASH, 10}, {Pirate.BULLET_TIME, 20}, {Pirate.SOMERSAULT_KICK, 11},
-                    {Gunslinger.INVISIBLE_SHOT, 1}, {Gunslinger.GUN_MASTERY, 5}, {Gunslinger.GUN_BOOSTER, 10}, {Gunslinger.GUN_MASTERY, 20},
-                    {Gunslinger.INVISIBLE_SHOT, 20}, {Gunslinger.WINGS, 5}, {Gunslinger.RECOIL_SHOT, 20}, {Gunslinger.GUN_BOOSTER, 20},
-                    {Gunslinger.WINGS, 10}, {Gunslinger.BLANK_SHOT, 20}, {Gunslinger.GRENADE, 11}, {Outlaw.BURST_FIRE, 20},
-                    {Outlaw.ICE_SPLITTER, 26}, {Outlaw.GAVIOTA, 4}, {Outlaw.OCTOPUS, 1}, {Outlaw.HOMING_BEACON, 1}, {Outlaw.FLAME_THROWER, 30},
-                    {Outlaw.OCTOPUS, 30}, {Outlaw.HOMING_BEACON, 30}, {Outlaw.GAVIOTA, 15}, {Corsair.BATTLE_SHIP, 1}, {Corsair.BATTLESHIP_CANNON, 1},
-                    {Corsair.RAPID_FIRE, 1}, {Corsair.BULLSEYE, 1}, {Corsair.BATTLESHIP_CANNON, 30}, {Corsair.MAPLE_WARRIOR, 10},
-                    {Corsair.BULLSEYE, 20}, {Corsair.MAPLE_WARRIOR, 20}, {Corsair.BATTLESHIP_TORPEDO, 1}, {Corsair.BATTLE_SHIP, 10},
-                    {Corsair.RAPID_FIRE, 30}, {Corsair.WRATH_OF_THE_OCTOPI, 1}, {Corsair.BATTLESHIP_TORPEDO, 27}, {Corsair.AERIAL_STRIKE, 30},
-                    {Corsair.WRATH_OF_THE_OCTOPI, 20}, {Corsair.MAPLE_WARRIOR, 30}, {Corsair.ELEMENTAL_BOOST, 30}, {Corsair.HYPNOTIZE, 13},
+                    {Pirate.DASH, 1}, {Pirate.DOUBLE_SHOT, 20}, {Pirate.BULLET_TIME, 20}, {Pirate.DASH, 10}, {Pirate.SOMERSAULT_KICK, 11},
+                    {Gunslinger.GUN_MASTERY, 20}, {Gunslinger.INVISIBLE_SHOT, 20}, {Gunslinger.WINGS, 5}, {Gunslinger.RECOIL_SHOT, 20}, {Gunslinger.GUN_BOOSTER, 20},
+                    {Gunslinger.BLANK_SHOT, 20}, {Gunslinger.WINGS, 10}, {Gunslinger.GRENADE, 11},
+                    {Outlaw.BURST_FIRE, 20}, {Outlaw.OCTOPUS, 21}, {Outlaw.ICE_SPLITTER, 21}, {Outlaw.OCTOPUS, 30}, {Outlaw.GAVIOTA, 30},
+                    {Outlaw.ICE_SPLITTER, 30}, {Outlaw.FLAME_THROWER, 11}, {Outlaw.HOMING_BEACON, 30},
+                    {Corsair.ELEMENTAL_BOOST, 1}, {Corsair.WRATH_OF_THE_OCTOPI, 1}, {Corsair.AERIAL_STRIKE, 1}, {Corsair.BATTLE_SHIP, 1},
+                    {Corsair.BATTLESHIP_CANNON, 30}, {Corsair.BATTLESHIP_TORPEDO, 1}, {Corsair.HYPNOTIZE, 1}, {Corsair.AERIAL_STRIKE, 30},
+                    {Corsair.RAPID_FIRE, 30}, {Corsair.BULLSEYE, 20}, {Corsair.ELEMENTAL_BOOST, 16}, {Corsair.WRATH_OF_THE_OCTOPI, 20},
+                    {Corsair.ELEMENTAL_BOOST, 30}, {Corsair.MAPLE_WARRIOR, 20}, {Corsair.BATTLESHIP_TORPEDO, 30}, {Corsair.HYPNOTIZE, 20},
+                    {Corsair.MAPLE_WARRIOR, 30},
             }, null);
 
     /** Branch by 2nd-job line (job / 10). */
