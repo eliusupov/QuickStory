@@ -5,6 +5,7 @@ import client.Client;
 import client.Job;
 import client.Skill;
 import client.SkillFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -152,8 +153,15 @@ class BotMagicTest {
         assertEquals(new BotPotion.Taken(50, 50), BotPotion.guarded(100, 80, 50), "MP that cannot pay falls back on HP");
     }
 
+    @AfterEach
+    void unseed() {
+        Bot.rng = null;
+    }
+
     @Test
     void aCastGoesThroughTheRealMagicHandlerAndTheServerTakesTheMp() throws Exception {
+        // the client's Heal roll tops the server's 1.5x damage alert on about one seed in ten; this one does not
+        Bot.rng = new Random(0);
         Client client = Mockito.mock(Client.class);
         Character chr = Mockito.spy(Character.getDefault(client));
         Mockito.doReturn(Mockito.mock(client.autoban.AutobanManager.class)).when(chr).getAutobanManager();

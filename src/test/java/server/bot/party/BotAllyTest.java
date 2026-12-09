@@ -61,6 +61,19 @@ class BotAllyTest {
     }
 
     @Test
+    void anEarlierSimsHealDoesNotBlockTheNextOne() throws Exception {
+        try (BotSim s = cleric()) {
+            party(s, s.player(2, new Point(100, 215)), 300);
+            assertTrue(BotAlly.tick(s.self, BotClock.now()));
+            BotClock.advance(60_000);
+        }
+        try (BotSim s = cleric()) {
+            party(s, s.player(2, new Point(100, 215)), 300);
+            assertEquals(HEAL, BotAlly.pick(s.bot, BotAlly.Role.of(230), BotClock.now()).skill());
+        }
+    }
+
+    @Test
     void decisionRows() throws Exception {
         try (BotSim s = cleric()) {
             Character ally = party(s, s.player(2, new Point(100, 215)), 1000);
