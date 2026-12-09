@@ -98,20 +98,20 @@ class BotBuildTest {
     }
 
     @Test
-    void spPutIntoAnotherBranchsSkillsIsMisspentAndTheBranchsOwnIsNot() {
-        var assassin = BotBuild.LINES.get(41);
-        var bandit = BotBuild.LINES.get(42);
-        assertTrue(BotBuild.misspent(assassin, 4001334), "Double Stab on the Assassin plan");
-        assertTrue(BotBuild.misspent(bandit, 4001344), "Lucky Seven on the Bandit plan");
-        assertTrue(BotBuild.misspent(BotBuild.LINES.get(52), 5001001), "Flash Fist for a Gunslinger");
-        assertTrue(BotBuild.misspent(BotBuild.LINES.get(12), 1001003), "Iron Body for a Page");
-        assertFalse(BotBuild.misspent(assassin, 4001344));
-        assertFalse(BotBuild.misspent(bandit, 4001334));
-        assertFalse(BotBuild.misspent(BotBuild.LINES.get(11), 1001003));
-        assertFalse(BotBuild.misspent(assassin, 1002), "beginner skills are never refunded");
-        for (var b : BotBuild.LINES.values()) {
-            for (int[] row : b.sp()) {
-                assertFalse(BotBuild.misspent(b, row[0]), "own row " + row[0]);
+    void spInASiblingBranchsSkillIsMisspentOthersAreNot() {
+        assertTrue(BotBuild.misspent(41, 4001334), "Double Stab on the Assassin plan");
+        assertTrue(BotBuild.misspent(42, 4001344), "Lucky Seven on the Bandit plan");
+        assertTrue(BotBuild.misspent(52, 5001001), "Flash Fist for a Gunslinger");
+        assertFalse(BotBuild.misspent(41, 4001344));
+        assertFalse(BotBuild.misspent(42, 4001334));
+        assertFalse(BotBuild.misspent(51, 5001001));
+        assertFalse(BotBuild.misspent(12, 1001003), "warriors keep shared 1st-job picks");
+        assertFalse(BotBuild.misspent(11, 1000000));
+        assertFalse(BotBuild.misspent(41, 1002), "beginner skills are never refunded");
+        assertFalse(BotBuild.misspent(31, 4001334), "another class's skill is not a sibling's");
+        for (int line : BotBuild.LINES.keySet()) {
+            for (int[] row : BotBuild.LINES.get(line).sp()) {
+                assertFalse(BotBuild.misspent(line, row[0]), "own row " + row[0]);
             }
         }
     }
