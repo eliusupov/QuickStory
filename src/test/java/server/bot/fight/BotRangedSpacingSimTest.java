@@ -1,0 +1,108 @@
+package server.bot.fight;
+
+import client.Job;
+import client.SkillFactory;
+import net.opcodes.SendOpcode;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import server.bot.Bot;
+import server.bot.BotSim;
+import server.life.Monster;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Shooters stand off at the weapon's reach: most shots leave from far out, few from under the job's engage_min_px. */
+class BotRangedSpacingSimTest {
+    private static final int PIG = 4240000;
+
+    @BeforeAll
+    static void init() {
+        BotSim.initOnce();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.class, names = {"ASSASSIN", "HUNTER", "CROSSBOWMAN", "GUNSLINGER"})
+    void shotsLeaveFromFarOut(Job job) throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, 40).live(7)) {
+            s.live.respawn = false;
+            s.bot.changeSkillLevel(SkillFactory.getSkill(4000001), (byte) 8, 8, -1);
+            s.bot.changeSkillLevel(SkillFactory.getSkill(3000002), (byte) 8, 8, -1);
+            for (int x : new int[]{500, 700}) {
+                s.mob(PIG, x, 215).addHp(60000);
+            }
+            int wt = BotFight.weaponType(s.self.weapon().getItemId());
+            int range = BotRanged.basicRangePx(s.bot, wt);
+            int min = BotRanged.Spacing.of(job.getId()).engageMinPx();
+            List<Integer> dist = new ArrayList<>();
+            int[] seen = {0, -1};
+            s.run(120_000, () -> {
+                int n = shots(s);
+                if (n > seen[0]) {
+                    seen[0] = n;
+                    dist.add(seen[1]);
+                }
+                seen[1] = s.bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).mapToInt(m -> Math.abs(m.getPosition().x - s.bot.getPosition().x)).min().orElse(-1);
+                return dist.size() >= 40 || s.bot.getMap().getAllMonsters().stream().noneMatch(Monster::isAlive);
+            });
+            dist.sort(null);
+            long close = dist.stream().filter(d -> d < min).count();
+            long far = dist.stream().filter(d -> d >= range * 0.4).count();
+            System.out.println("[spacing " + job + "] weapon " + s.self.weapon().getItemId() + " range " + range + " engageMin " + min + " shots " + dist.size()
+                    + " p10 " + p(dist, 10) + " median " + p(dist, 50) + " p90 " + p(dist, 90) + " under-min " + close + " beyond-40% " + far);
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertTrue(dist.size() >= 15, "BUG: only " + dist.size() + " shots");
+            assertTrue(far * 100 >= dist.size() * 70, "BUG: " + job + " shoots from close up, median " + p(dist, 50) + " of range " + range);
+            assertTrue(close * 100 <= dist.size() * 10, "BUG: " + job + " shoots from under engageMin " + min + ": " + close + " of " + dist.size());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.class, names = {"ASSASSIN", "GUNSLINGER", "FIGHTER"})
+    void jumpAttacksFollowTheClass(Job job) throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), job, 40)) {
+            Bot.rng = new java.util.Random(7);
+            s.mob(PIG, 840, 215);
+            int[] n = {0, 0, 0};
+            s.run(90_000, () -> {
+                int now = shots(s);
+                if (now > n[0]) {
+                    n[0] = now;
+                    n[1] += s.self.body.phys.onGround() ? 0 : 1;
+                }
+                return n[0] >= 120;
+            });
+            double rate = n[1] / (double) Math.max(1, n[0]);
+            System.out.println("[jump " + job + "] shots " + n[0] + " airborne " + n[1] + " rate " + rate);
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertTrue(n[0] >= 60, "BUG: only " + n[0] + " attacks");
+            if (job == Job.FIGHTER) {
+                assertTrue(rate < 0.12, "BUG: warrior jump-attacks " + rate);
+            } else {
+                assertTrue(rate > 0.05 && rate < 0.6, "BUG: " + job + " jump-attack rate " + rate);
+            }
+        }
+    }
+
+    private static int p(List<Integer> sorted, int pct) {
+        return sorted.isEmpty() ? -1 : sorted.get(Math.min(sorted.size() - 1, sorted.size() * pct / 100));
+    }
+
+    private static int shots(BotSim s) {
+        int n = 0;
+        synchronized (s.ownerClient) {
+            for (byte[] p : s.ownerClient.got) {
+                int op = (p[0] & 0xFF) | (p[1] & 0xFF) << 8;
+                int id = (p[2] & 0xFF) | (p[3] & 0xFF) << 8 | (p[4] & 0xFF) << 16 | (p[5] & 0xFF) << 24;
+                if ((op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.CLOSE_RANGE_ATTACK.getValue()) && id == s.bot.getId()) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+}

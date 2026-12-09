@@ -20,6 +20,7 @@ public final class BotEngage {
     public static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
     static final int BODY_PX = 10; // BotFight.box margin: a mob this close is inside the swing box on either side
+    private static final int HOP_PX = 100; // platform he needs ahead of a jump attack so he lands on it
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
 
     private final Bot b;
@@ -187,7 +188,9 @@ public final class BotEngage {
                 engageAt = now + b.style.reactMinMs() + (long) (Bot.rng().nextDouble() * b.style.reactSpreadMs());
             }
             if (facing && now >= engageAt) {
-                attack(sw);
+                if (!jumpShot(map, pos, sw)) {
+                    attack(sw);
+                }
                 acted = true;
             }
         } else if (loot != null && (grab || mob == null || b.loot.lootMode(now, BotTarget.awayFrom(map, pos, mob) || loot.age() >= BotLoot.LOOT_LATE_MS || BotLoot.lootFirst(b.style, pos, mob, loot.getPosition(), loot.getObjectId() == b.loot.lootId)))) {
@@ -224,6 +227,26 @@ public final class BotEngage {
             }
         }
         b.target.stuck(id, pos, goal, acted, now);
+    }
+
+    /** Launches a jump attack with the class's jump_attack_rate: forward at the target, or (shooters) away from it, firing at the top of the jump; false when he stays and swings. */
+    private boolean jumpShot(MapleMap map, Point pos, BotAttack.Swing sw) {
+        BotRanged.Spacing sp = BotRanged.Spacing.of(b.bot.getJob().getId());
+        BotNav nav = BotNav.of(map);
+        int k = b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
+        if (k < 0 || !b.can(BotGate.Action.JUMP) || Bot.rng().nextDouble() >= sp.jumpAttackRate()) {
+            return false;
+        }
+        boolean toward = BotAttack.family(b.bot.getJob().getId(), weaponId()) != BotRanged.INSTANCE || Bot.rng().nextBoolean();
+        boolean left = toward == sw.left();
+        BotNav.Plat pl = nav.plats.get(k);
+        if (left ? pos.x - HOP_PX < pl.x1() : pos.x + HOP_PX > pl.x2()) {
+            return false;
+        }
+        b.move.passKeys = left ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        b.move.airSwing = true;
+        b.move.jump();
+        return true;
     }
 
     /** A mob inside the swing box's body margin (BotFight.box): hit from either side, even while he walks off a platform. */
