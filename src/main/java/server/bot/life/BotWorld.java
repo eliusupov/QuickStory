@@ -496,6 +496,10 @@ public final class BotWorld {
             sell |= inv.getNumFreeSlot() == 0;
         }
         BotLife.Activity a = BotLife.next(r.type, new BotLife.State(r.pace.ratio(), todayH(r, today), BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
+        BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
+        if (kpq != null) {
+            a = BotLife.Activity.TOWN;
+        }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
         r.actEnd = now + (BotLife.ACTIVITY_MIN_MIN + Bot.rng().nextInt(BotLife.ACTIVITY_MAX_MIN - BotLife.ACTIVITY_MIN_MIN + 1)) * MINUTE_MS;
@@ -510,7 +514,7 @@ public final class BotWorld {
                 int room = fm ? BotStall.room(Bot.rng(), FM_CHANNEL) : -1;
                 r.stall = room > 0 ? new BotStall(BotTrade.REAL) : null;
                 r.townMap = room > 0 ? room : fm ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
-                r.lobby = a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
+                r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();
                     b.changeChannel(FM_CHANNEL);

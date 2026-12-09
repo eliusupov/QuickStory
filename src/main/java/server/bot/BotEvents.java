@@ -70,7 +70,7 @@ public final class BotEvents {
 
     public enum Via { PORTAL, GOTO, BOAT, FOLLOW, DEATH, WARP }
 
-    record Row(int charId, long at, int kind, int map, int a, int b, int c, int d, String txt) { }
+    public record Row(int charId, long at, int kind, int map, int a, int b, int c, int d, String txt) { }
 
     static final long RETAIN_MS = 14L * 24 * 3600 * 1000;
     private static final int QUEUE_MAX = 200_000;
@@ -91,7 +91,7 @@ public final class BotEvents {
     }
 
     /** Sim seam: events go to `out` and are written on flush(). */
-    static void capture(Consumer<List<Row>> out) {
+    public static void capture(Consumer<List<Row>> out) {
         writer = out;
         on = out != null;
     }
@@ -109,7 +109,7 @@ public final class BotEvents {
                 txt == null || txt.length() <= 255 ? txt : txt.substring(0, 255)));
     }
 
-    static void flush() {
+    public static void flush() {
         List<Row> rows = new ArrayList<>();
         Row r;
         while (rows.size() < 20 * BATCH && (r = QUEUE.poll()) != null) {

@@ -190,8 +190,10 @@ public final class BotEngage {
             b.note("target", "loot " + id);
             b.loot.lootId = id;
             goal = loot.getPosition();
-            boolean walking = b.move.go(map, pos, goal, 10);
-            if (loot.age() >= BotLoot.PICK_MS && (!walking || BotLoot.inPickupRange(pos, goal, loot))) {
+            b.move.go(map, pos, goal, 10);
+            if (b.move.noWay) {
+                b.target.ignored.put(id, now + 3000);
+            } else if (BotLoot.inPickupRange(pos, goal, loot)) { // like the client: only what lies in his pick-up box, never from afar
                 b.loot.pickUp(loot, id, now);
                 acted = true;
             }

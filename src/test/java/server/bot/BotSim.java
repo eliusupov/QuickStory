@@ -139,23 +139,9 @@ public final class BotSim implements AutoCloseable {
         }
         map = mapOf(mapId);
         Character b = job == null ? fighter(botClient, 53, "SimBot", skillsAndLevels) : BotSimBuild.make(botClient, map, 53, "SimBot", job, level);
-        bot = warps ? Mockito.mock(Character.class, Mockito.withSettings().spiedInstance(b).defaultAnswer(Mockito.CALLS_REAL_METHODS).stubOnly()) : b;
+        bot = b;
         if (warps) {
-            Mockito.doAnswer(i -> {
-                warp(bot, i.getArgument(0), i.getArgument(1));
-                return null;
-            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(Point.class));
-            Mockito.doAnswer(i -> {
-                MapleMap to = i.getArgument(0);
-                server.maps.Portal pto = i.getArgument(1);
-                warp(bot, to, (pto != null ? pto : to.getPortal(0)).getPosition());
-                return null;
-            }).when(bot).changeMap(Mockito.any(MapleMap.class), Mockito.any(server.maps.Portal.class));
-            Mockito.doAnswer(i -> {
-                MapleMap to = mapOf(i.getArgument(0));
-                warp(bot, to, to.getRandomPlayerSpawnpoint().getPosition());
-                return null;
-            }).when(bot).changeMap(Mockito.anyInt());
+            BotSimWarp.install(bot, this);
         }
         owner = Character.getDefault(ownerClient);
         setField(owner, "id", 1);
@@ -473,6 +459,7 @@ public final class BotSim implements AutoCloseable {
     @Override
     public void close() throws Exception {
         try {
+            BotSimWarp.remove(bot);
             BotRoster.unregister(self);
             extra.forEach(BotRoster::unregister);
             Bot.rng = null;

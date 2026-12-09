@@ -42,6 +42,11 @@ public final class BotTarget {
     private int bestDist;
     private int lastPlatform;
     public final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
+
+    /** He gave up on this mob or drop for now (no way to it, no progress). */
+    public boolean ignores(int oid) {
+        return ignored.getOrDefault(oid, 0L) > BotClock.now();
+    }
     public int farmPlatform = -1;
 
     public BotTarget(Bot b) {
@@ -96,6 +101,7 @@ public final class BotTarget {
             lastPlatform = plat;
             bestDist = dist;
             progressAt = now;
+            stuckSince = stuckSince == 0 ? now : stuckSince; // the first target: no 'stuck since the epoch'
         }
         if (acted || dist < bestDist - 5) {
             bestDist = Math.min(bestDist, dist);

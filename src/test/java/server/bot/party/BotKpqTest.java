@@ -183,7 +183,7 @@ class BotKpqTest {
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
             Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
             Mockito.when(eim.getPlayerCount()).thenReturn(3);
-            Mockito.doReturn(eim).when(s.bot).getEventInstance();
+            s.bot.setEventInstance(eim);
 
             assertTrue(s.run(20_000, () -> grid.containsKey(s.bot.getId())), "he asks Cloto for his question " + s.tickErrors);
             int q = grid.get(s.bot.getId());
@@ -215,7 +215,7 @@ class BotKpqTest {
             s.bot.setPosition(ground);
             Character lead = leader(s, new Point(ground.x + 100, ground.y));
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-            Mockito.doReturn(eim).when(s.bot).getEventInstance();
+            s.bot.setEventInstance(eim);
             s.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 2));
             assertTrue(s.run(30_000, () -> s.bot.getItemQuantity(BotKpq.PASS, false) == 0), "the passes go down " + s.tickErrors + " bot " + s.bot.getPosition() + " lead " + lead.getPosition() + " plat " + BotNav.of(s.map).platformAt(s.bot.getPosition()) + "/" + BotNav.of(s.map).platformAt(lead.getPosition()) + " body " + (s.self.body != null));
             assertEquals(2, onFloor(s, BotKpq.PASS));
@@ -225,7 +225,7 @@ class BotKpqTest {
 
     /** The drop rows the database is seeded with (152-drop-data.sql) for these mobs, put where the real drop path reads them. */
     @SuppressWarnings("unchecked")
-    private static void realDrops(int... mobIds) throws Exception {
+    static void realDrops(int... mobIds) throws Exception {
         String sql = Files.readString(Path.of("src", "main", "resources", "db", "data", "152-drop-data.sql"));
         Matcher m = Pattern.compile("\\((\\d+), (\\d+), (\\d+), (\\d+), (\\d+), (\\d+)\\)").matcher(sql);
         Map<Integer, List<MonsterDropEntry>> cache = (Map<Integer, List<MonsterDropEntry>>) field(MonsterInformationProvider.getInstance(), "drops");
@@ -279,7 +279,7 @@ class BotKpqTest {
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
             Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
             Mockito.when(eim.getPlayerCount()).thenReturn(3);
-            Mockito.doReturn(eim).when(s.bot).getEventInstance();
+            s.bot.setEventInstance(eim);
 
             int[] most = {0};
             assertTrue(s.run(400_000, () -> {
@@ -315,6 +315,28 @@ class BotKpqTest {
         }
     }
 
+    /** Loot is taken like the client takes it: only once the drop lies in the pick-up box at his feet, never from where he stands (the coupon hunt of stage 1). */
+    @Test
+    void lootIsPickedUpOnlyInsideThePickupBox() throws Exception {
+        try (BotSim s = new BotSim(false, STAGE1, new Point(100, -341), new Point(100, -341), Job.WARRIOR, 24)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            s.bot.setMapTransitionComplete();
+            Character lead = leader(s, new Point(100, -341));
+            Map<Integer, Integer> grid = new HashMap<>(Map.of(s.bot.getId(), 7));
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
+            s.bot.setEventInstance(eim);
+            s.map.spawnItemDrop(server.life.LifeFactory.getMonster(9300001), lead, new Item(BotKpq.COUPON, (short) 0, (short) 1), new Point(-20, -341), (byte) 0, false);
+            MapItem it = floor(s, BotKpq.COUPON);
+            int[] at = {Integer.MAX_VALUE};
+            assertTrue(s.run(20_000, () -> {
+                at[0] = s.bot.getPosition().x;
+                return it.isPickedUp();
+            }), "he walks to it and takes it: bot " + s.bot.getPosition() + " drop " + it.getPosition() + " " + s.tickErrors);
+            assertTrue(Math.abs(at[0] - it.getPosition().x) <= 25, "taken at " + at[0] + " for a drop at " + it.getPosition().x);
+        }
+    }
+
     /** The real player who leads: a character whose client answers getPlayer, as the map's drop packets ask it. */
     private static Character leader(BotSim s, Point at) throws Exception {
         Character lead = s.player(7, at);
@@ -324,7 +346,7 @@ class BotKpqTest {
     }
 
     /** The bot is logged in the world like in the game (the loot rolls only for players who are). */
-    private static void online(Character c) throws Exception {
+    static void online(Character c) throws Exception {
         ((java.util.concurrent.atomic.AtomicBoolean) field(c, "awayFromWorld")).set(false);
     }
 
@@ -353,7 +375,7 @@ class BotKpqTest {
         EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
         Mockito.when(eim.getMapInstance(Mockito.anyInt())).thenAnswer(i -> s.mapOf(i.<Integer>getArgument(0)));
         Mockito.when(eim.giveEventReward(Mockito.any())).thenReturn(true);
-        Mockito.doReturn(eim).when(s.bot).getEventInstance();
+        s.bot.setEventInstance(eim);
         return eim;
     }
 
