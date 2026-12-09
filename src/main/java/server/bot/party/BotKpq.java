@@ -12,7 +12,6 @@ import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
 import server.bot.BotPackets;
-import server.bot.life.BotHangout;
 import server.bot.life.BotTown;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
@@ -28,7 +27,9 @@ import java.awt.Point;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -47,8 +48,9 @@ public final class BotKpq {
     static final int COUPON = 4001007, PASS = 4001008;
 
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_CAP = 24, LOBBY_SPOTS = 13, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
+    private static final int LOBBY_CAP = 24, LOBBY_GAP_PX = 45, LOBBY_PLATS = 6, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
     private static final int LOW_BAND_PCT = 30, MID_BAND_PCT = 6, HIGH_BAND_PCT = 2; // per town activity of a bot in the level range
+    private static final long IDLE_MIN_MS = 20_000, IDLE_MAX_MS = 90_000;
     private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
@@ -68,6 +70,8 @@ public final class BotKpq {
             Map.entry(500, "pirate"), Map.entry(510, "brawler"), Map.entry(520, "gs"));
 
     private static final Set<Integer> LOBBY = ConcurrentHashMap.newKeySet();
+    private static final Map<Integer, Point> SPOTS = new ConcurrentHashMap<>(); // lobby bot -> where he stands
+    private static final Map<Integer, List<Point>> CANDIDATES = new ConcurrentHashMap<>();
     private static final ItemMoveHandler ITEM_MOVE = new ItemMoveHandler();
     private static final NPCTalkHandler NPC_TALK = new NPCTalkHandler();
     private static volatile Script script;
@@ -161,7 +165,8 @@ public final class BotKpq {
 
     public static final class Lobby {
         private final int charId;
-        private long sayAt;
+        private long sayAt, idleAt;
+        private Point at;
 
         public Lobby(int charId) {
             this.charId = charId;
@@ -169,6 +174,7 @@ public final class BotKpq {
 
         public void leave() {
             LOBBY.remove(charId);
+            SPOTS.remove(charId);
         }
 
         /** His line when it is time and he stands in Kerning City on channel 1 (where the lobby is), else null. */
@@ -186,18 +192,83 @@ public final class BotKpq {
             return phrase(c.getJob().getId(), c.getLevel());
         }
 
-        /** Where he stands: on the ground beside Lakelis, each bot at his own place. */
+        /** Where he stands: beside Lakelis, each bot at a spot of his own (no two within a click's width). */
         public Point spot(MapleMap map) {
-            BotNav nav = BotNav.of(map);
-            for (BotTown.Spot s : BotTown.spots(map.getId())) {
-                if (s.kind() == BotTown.Kind.NPC && s.seat() == LAKELIS && nav != null) {
-                    int off = (Math.floorMod(charId, LOBBY_SPOTS) - LOBBY_SPOTS / 2) * BotHangout.GAP_PX;
-                    Point g = nav.groundNear(s.x() + off, s.y(), 40);
-                    return g != null ? g : new Point(s.x(), s.y());
+            if (at == null) {
+                at = claim(map, null, Integer.MAX_VALUE);
+            }
+            return at;
+        }
+
+        /** Now and then a small thing real players do while they wait; a shift moves his spot to a free one close by. */
+        public Idle idle(MapleMap map, long now, Random rnd) {
+            if (idleAt == 0) {
+                idleAt = now + IDLE_MIN_MS / 2 + (long) (rnd.nextDouble() * IDLE_MIN_MS);
+            }
+            if (now < idleAt || at == null) {
+                return Idle.NONE;
+            }
+            idleAt = now + IDLE_MIN_MS + (long) (rnd.nextDouble() * (IDLE_MAX_MS - IDLE_MIN_MS));
+            return switch (rnd.nextInt(3)) {
+                case 0 -> Idle.JUMP;
+                case 1 -> Idle.TURN;
+                default -> {
+                    Point to = claim(map, at, LOBBY_GAP_PX * 3);
+                    at = to == null ? at : to;
+                    yield Idle.SHIFT;
+                }
+            };
+        }
+
+        /** The free candidate nearest Lakelis (within `reach` of `from` when given); a spot he already holds is skipped. */
+        private Point claim(MapleMap map, Point from, int reach) {
+            synchronized (SPOTS) {
+                for (Point p : candidates(map)) {
+                    if ((from == null || p.distance(from) <= reach && p.distance(from) > 0) && free(p)) {
+                        SPOTS.put(charId, p);
+                        return p;
+                    }
                 }
             }
             return null;
         }
+
+        private boolean free(Point p) {
+            return SPOTS.entrySet().stream().noneMatch(e -> e.getKey() != charId && e.getValue().distance(p) < LOBBY_GAP_PX);
+        }
+    }
+
+    public enum Idle { NONE, JUMP, TURN, SHIFT }
+
+    /** Ground points around Lakelis, nearest first: the ground on both sides, then the platforms near it. */
+    static List<Point> candidates(MapleMap map) {
+        return CANDIDATES.computeIfAbsent(map.getId(), id -> {
+            BotNav nav = BotNav.of(map);
+            List<Point> out = new ArrayList<>();
+            for (BotTown.Spot s : BotTown.spots(id)) {
+                if (s.kind() == BotTown.Kind.NPC && s.seat() == LAKELIS && nav != null) {
+                    Point g = nav.groundNear(s.x(), s.y(), 40);
+                    g = g != null ? g : new Point(s.x(), s.y());
+                    for (int x = -LOBBY_CAP * LOBBY_GAP_PX; x <= LOBBY_CAP * LOBBY_GAP_PX; x += LOBBY_GAP_PX) {
+                        Point p = nav.groundNear(g.x + x, g.y, 40);
+                        if (p != null) {
+                            out.add(p);
+                        }
+                    }
+                    for (BotNav.Plat pl : nav.platformAt(g) < 0 ? List.<BotNav.Plat>of() : nav.near(nav.platformAt(g), g, LOBBY_PLATS)) {
+                        for (int x = pl.x1() + LOBBY_GAP_PX / 2; x <= pl.x2(); x += LOBBY_GAP_PX) {
+                            Point p = nav.groundNear(x, pl.y(), 10);
+                            if (p != null) {
+                                out.add(p);
+                            }
+                        }
+                    }
+                    Point at = g;
+                    out.sort(java.util.Comparator.comparingDouble(p -> p.distance(at)));
+                }
+            }
+            return List.copyOf(out);
+        });
     }
 
     // ---- the quest ----
