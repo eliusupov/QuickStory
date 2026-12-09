@@ -2,6 +2,7 @@ package server.bot;
 
 import client.Character;
 import client.inventory.Item;
+import server.bot.fight.BotMobDrive;
 import server.life.LifeFactory;
 import server.life.Monster;
 
@@ -12,11 +13,11 @@ import java.util.Random;
 
 /**
  * Live-play mobs for BotSim. In the game the owner's client runs the mobs until the bot leads the aggro, then the server does
- * (BotMobs, the same code the game runs). Here the owner's client is a BotMobs.Drive that only wanders: walk 1.5-4.5 s then
+ * (BotMobs, the same code the game runs). Here the owner's client is a BotMobDrive that only wanders: walk 1.5-4.5 s then
  * stand 1-3 s with a 1 in 3 chance to turn (sim-only assumption, no data). Also sim-only: respawn RESPAWN_MS after death,
  * a kill drops one meso pile and sometimes one item.
  */
-final class BotSimMobs {
+public final class BotSimMobs {
     static final long RESPAWN_MS = 8000;
     static final int ETC_ITEM = 4000000; // Blue Snail Shell: a drop that fits any bag
 
@@ -24,25 +25,25 @@ final class BotSimMobs {
         final int id;
         final Point home;
         Monster mob;
-        BotMobs.Drive drive;
+        BotMobDrive drive;
         long respawnAt;
 
         Life(Monster m, Point home) {
             this.id = m.getId();
             this.home = home;
             this.mob = m;
-            this.drive = new BotMobs.Drive(m, false);
+            this.drive = new BotMobDrive(m, false);
         }
     }
 
     private final BotSim s;
     private final Random rnd;
     private final List<Life> lives = new ArrayList<>();
-    int kills, drops;
+    public int kills, drops;
     /** false: a kill drops only what the map's own drop path rolls (real drop rows in MonsterInformationProvider). */
-    boolean fakeDrops = true;
+    public boolean fakeDrops = true;
     /** false: a dead mob stays dead, like the Kerning stage 5 mobs (mobTime -1). */
-    boolean respawn = true;
+    public boolean respawn = true;
 
     BotSimMobs(BotSim s, long seed) {
         this.s = s;
@@ -62,7 +63,7 @@ final class BotSimMobs {
                     Monster m = LifeFactory.getMonster(l.id);
                     s.map.spawnMonsterOnGroundBelow(m, l.home);
                     l.mob = m;
-                    l.drive = new BotMobs.Drive(m, false);
+                    l.drive = new BotMobDrive(m, false);
                 }
                 continue;
             }

@@ -31,8 +31,8 @@ import net.server.world.World;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.ChatLogger;
-import server.bot.Bot;
-import server.bot.BotBrain;
+import server.bot.BotHooks;
+import server.bot.brain.BotBrain;
 import tools.PacketCreator;
 
 public final class MultiChatHandler extends AbstractPacketHandler {
@@ -82,6 +82,6 @@ public final class MultiChatHandler extends AbstractPacketHandler {
     }
 
     private static void ownerChat(Character player, String text, BotBrain.Chat chat) {
-        Bot.onChat(player, text, chat, null);
+        BotHooks.onChat(player, text, chat, null);
     }
 }

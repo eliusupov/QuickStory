@@ -6,6 +6,7 @@ import client.Job;
 import client.inventory.InventoryType;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import server.bot.life.BotSeed;
 import server.maps.MapleMap;
 import tools.Randomizer;
 

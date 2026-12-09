@@ -1,0 +1,83 @@
+package server.bot.shop;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BotGearTest {
+    private static final BotGear.Stats Z = BotGear.Stats.ZERO;
+    private static final int GLOVE_ATT = 2040807;
+    private static final int CHAOS = 2049100;
+    private static final int DARK_GLOVE = 2040808;
+
+    private static BotGear.Stats s(int luk, int watk, int wdef) {
+        return new BotGear.Stats(0, 0, 0, luk, watk, 0, wdef, 0, 0, 0);
+    }
+
+    /** Assassin level 70 (claw, mastery step 10) against one mob he always hits. */
+    private static BotGear.Me thief() {
+        var mob = new BotGear.Mob(70, 20, 20, 0, 100, 100, 0);
+        return new BotGear.Me(410, 70, 0, 1472000, 10, 10, new BotGear.Stats(30, 80, 4, 120, 60, 0, 0, 0, 0, 0), List.of(mob));
+    }
+
+    private static BotGear.Piece piece(int id, int slot, BotGear.Stats st, int slots, long value) {
+        return new BotGear.Piece(id, slot, st, slots, 0, value, 0, false, null);
+    }
+
+    @Test
+    void reqJobAndWeaponTypeBlockWhatHisClassCannotWear() {
+        var me = thief();
+        assertFalse(BotGear.canWear(me, new BotGear.Req(2, 0, 0, 0, 0, 0, 0), 1372000), "mage wand, reqJob mage");
+        assertFalse(BotGear.canWear(me, new BotGear.Req(0, 0, 0, 0, 0, 0, 0), 1372000), "a wand is not a thief weapon");
+        assertTrue(BotGear.canWear(me, new BotGear.Req(8, 50, 0, 0, 0, 100, 0), 1472000));
+        assertFalse(BotGear.canWear(me, new BotGear.Req(8, 50, 0, 0, 0, 121, 0), 1472000), "needs 121 LUK");
+        assertFalse(BotGear.canWear(me, new BotGear.Req(-1, 0, 0, 0, 0, 0, 0), 1002001), "beginner only");
+        assertTrue(BotGear.canWear(me, new BotGear.Req(0, 0, 0, 0, 0, 0, 0), 1002001));
+    }
+
+    @Test
+    void attackBeatsLukWhenTheNumbersSayAndDefenseBreaksTies() {
+        var me = thief();
+        var worn = piece(1472001, -11, s(0, 20, 0), 0, 0);
+        var strong = piece(1472002, -11, s(0, 30, 0), 0, 0);
+        var lucky = piece(1472003, -11, s(10, 24, 0), 0, 0);
+        assertEquals(strong, BotGear.best(me, List.of(worn), List.of(lucky, strong), 0).get(-11));
+        assertTrue(BotGear.damage(me.swap(worn, strong)) > BotGear.damage(me.swap(worn, lucky)));
+        var hat = piece(1002001, -1, s(0, 0, 5), 0, 0);
+        var tough = piece(1002002, -1, s(0, 0, 40), 0, 0);
+        var plain = piece(1002003, -1, Z, 0, 0);
+        assertEquals(tough, BotGear.best(me, List.of(hat), List.of(plain, tough), 0).get(-1));
+        assertTrue(BotGear.best(me, List.of(hat), List.of(plain), 0).isEmpty());
+    }
+
+    private static BotScrolls.Market market(Map<Integer, Integer> owned) {
+        Map<Integer, BotScrolls.Scroll> info = Map.of(
+                GLOVE_ATT, new BotScrolls.Scroll(GLOVE_ATT, 100, 0, false, s(0, 2, 0)),
+                DARK_GLOVE, new BotScrolls.Scroll(DARK_GLOVE, 30, 50, false, s(0, 5, 0)),
+                CHAOS, new BotScrolls.Scroll(CHAOS, 60, 0, true, Z));
+        return new BotScrolls.Market(owned, Map.of(), 0, 5, info::get, (sc, eq) -> true);
+    }
+
+    @Test
+    void attackScrollComesBeforeChaosOnAGloveWithNoAttack() {
+        var me = thief();
+        var glove = piece(1082002, -8, Z, 2, 1000);
+        var both = BotScrolls.plan(me, List.of(glove), market(Map.of(GLOVE_ATT, 1, CHAOS, 1)), BotGear.Play.AGGRESSIVE);
+        assertEquals(List.of(new BotScrolls.Step(GLOVE_ATT, -8, false), new BotScrolls.Step(CHAOS, -8, false)), both);
+        assertTrue(BotScrolls.plan(me, List.of(glove), market(Map.of(CHAOS, 1)), BotGear.Play.AGGRESSIVE).isEmpty(), "chaos cannot raise a 0 stat");
+    }
+
+    @Test
+    void carefulSkipsTheDarkScrollAggressiveTakesIt() {
+        var me = thief();
+        var glove = piece(1082002, -8, s(0, 3, 0), 1, 1000);
+        var mk = market(Map.of(DARK_GLOVE, 1));
+        assertTrue(BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.CAREFUL).isEmpty());
+        assertEquals(List.of(new BotScrolls.Step(DARK_GLOVE, -8, false)), BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.AGGRESSIVE));
+    }
+}

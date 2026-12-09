@@ -1,5 +1,11 @@
 package server.bot;
 
+import server.bot.life.BotBook;
+import server.bot.life.BotSolo;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTravelMap;
+import server.bot.life.BotZones;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Comparator;
@@ -18,12 +24,12 @@ class BotSoloProgressTest {
     private static BotTravel.Fighter F;
 
     private static double worth(int map) {
-        return BotTravel.score(BotTravel.node(map), F, BotTravel::mob) / BotTravel.node(map).mobs().size();
+        return BotTravelMap.score(BotTravelMap.node(map), F, BotTravelMap::mob) / BotTravelMap.node(map).mobs().size();
     }
 
     private static double best() {
-        return BotTravel.reach(HOME, true, true).keySet().stream().filter(m -> !BotTravel.node(m).mobs().isEmpty()
-                && BotZones.trainable(m, BotTravel.node(m).mobs()) && BotZones.fits(LEVEL, m)).mapToDouble(BotSoloProgressTest::worth).max().orElse(0);
+        return BotTravelMap.reach(HOME, true, true).keySet().stream().filter(m -> !BotTravelMap.node(m).mobs().isEmpty()
+                && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && BotZones.fits(LEVEL, m)).mapToDouble(BotSoloProgressTest::worth).max().orElse(0);
     }
 
     @org.junit.jupiter.api.BeforeAll
@@ -38,12 +44,12 @@ class BotSoloProgressTest {
     }
 
     private static double mean(int map) {
-        return BotTravel.node(map).mobs().stream().mapToInt(id -> BotTravel.mob(id).level()).average().orElse(1000);
+        return BotTravelMap.node(map).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(1000);
     }
 
     private static int lowest() {
-        return BotTravel.reach(HOME, true, true).keySet().stream()
-                .filter(m -> !BotTravel.node(m).mobs().isEmpty() && BotZones.trainable(m, BotTravel.node(m).mobs()) && BotZones.fits(LEVEL, m) && worth(m) > 0)
+        return BotTravelMap.reach(HOME, true, true).keySet().stream()
+                .filter(m -> !BotTravelMap.node(m).mobs().isEmpty() && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && BotZones.fits(LEVEL, m) && worth(m) > 0)
                 .min(Comparator.comparingDouble(BotSoloProgressTest::mean)).orElseThrow();
     }
 
@@ -63,8 +69,8 @@ class BotSoloProgressTest {
 
     @Test
     void theMonsterBookKeepsHimOnAnOutleveledMapUntilItsCardsAreFullThenMovesOn() {
-        int low = lowest(), other = BotTravel.reach(HOME, true, true).keySet().stream().filter(m -> m != low && !BotTravel.node(m).mobs().isEmpty()
-                && BotZones.trainable(m, BotTravel.node(m).mobs()) && BotZones.fits(LEVEL, m) && worth(m) >= BotSolo.STAY_SHARE * best()).findFirst().orElseThrow();
+        int low = lowest(), other = BotTravelMap.reach(HOME, true, true).keySet().stream().filter(m -> m != low && !BotTravelMap.node(m).mobs().isEmpty()
+                && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && BotZones.fits(LEVEL, m) && worth(m) >= BotSolo.STAY_SHARE * best()).findFirst().orElseThrow();
         int[] card = {2380000};
         java.util.function.IntFunction<int[]> cardsOf = m -> m == low || m == other ? card : new int[0];
         boolean[] out = new boolean[1];

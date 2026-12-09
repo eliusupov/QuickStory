@@ -96,7 +96,7 @@ public class Monster extends AbstractLoadedLife {
     private int mp;
     private WeakReference<Character> controller = new WeakReference<>(null);
     private boolean controllerHasAggro, controllerKnowsAboutAggro, controllerHasPuppet;
-    private volatile boolean botDriven; // the bot leads the aggro: no player controller, server.bot.BotMobs moves it
+    private volatile boolean botDriven; // the bot leads the aggro: no player controller, server.bot.fight.BotMobs moves it
     private final Collection<MonsterListener> listeners = new LinkedList<>();
     private final EnumMap<MonsterStatus, MonsterStatusEffect> stati = new EnumMap<>(MonsterStatus.class);
     private final ArrayList<MonsterStatus> alreadyBuffed = new ArrayList<>();
@@ -1988,7 +1988,7 @@ public class Monster extends AbstractLoadedLife {
         try {
             if (botDriven) {
                 botDriven = false;
-                server.bot.BotMobs.release(this);
+                server.bot.fight.BotMobs.release(this);
             }
             chrController = getActiveController();
             hadAggro = isControllerHasAggro();
@@ -2027,7 +2027,7 @@ public class Monster extends AbstractLoadedLife {
             } finally {
                 aggroUpdateLock.unlock();
             }
-            server.bot.BotMobs.take(this, newController);
+            server.bot.fight.BotMobs.take(this, newController);
             return;
         }
         if (aggroUpdateLock.tryLock()) {

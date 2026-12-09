@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.move.BotBody;
+
 import client.inventory.InventoryType;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
@@ -10,7 +12,7 @@ import java.util.List;
  * The bodies (no opcode) a client sends for item moves, scrolls, NPC shops, trade / player shop, chairs, emotes and pets, laid out as the
  * server's own handlers read them. Builders marked "unconfirmed" were never recorded from the real client: handler read order only.
  */
-final class BotActs {
+public final class BotActs {
     /** Player interaction modes (PlayerInteractionHandler.Action). */
     static final int PI_CREATE = 0, PI_INVITE = 2, PI_DECLINE = 3, PI_VISIT = 4, PI_CHAT = 6, PI_EXIT = 0xA, PI_OPEN_STORE = 0xB,
             PI_SET_ITEMS = 0xF, PI_SET_MESO = 0x10, PI_CONFIRM = 0x11, PI_ADD_ITEM = 0x16, PI_BUY = 0x17;
@@ -21,7 +23,7 @@ final class BotActs {
      * (FaceExpressionHandler: itemid = 5159992 + id): 8 Queasy, 9 Panicky, 10 Sweetness, 11 Smoochies, 12 Wink, 13 Ouch, 14 Sparkling Eyes,
      * 15 Flaming, 16 Ray, 17 Goo Goo, 18 Whoa Whoa, 19 Constant Sigh, 20 Drool, 21 Dragon Breath, 22 Bleh. The recorded client sent only 0.
      */
-    static final int EMOTE_FIRST = 1, EMOTE_LAST_FREE = 7;
+    public static final int EMOTE_FIRST = 1, EMOTE_LAST_FREE = 7;
 
     private BotActs() {
     }
@@ -37,14 +39,14 @@ final class BotActs {
     }
 
     /** Double-click on an NPC: NPCTalkHandler reads the object id. */
-    static OutPacket npcTalk(int oid) {
+    public static OutPacket npcTalk(int oid) {
         OutPacket o = out();
         o.writeInt(oid);
         return o;
     }
 
     // unconfirmed: handler read order only
-    static OutPacket equip(int tick, short src, short eqSlot, boolean cash) {
+    public static OutPacket equip(int tick, short src, short eqSlot, boolean cash) {
         return itemMove(tick, InventoryType.EQUIP, src, (short) (cash ? eqSlot - 100 : eqSlot), (short) 1);
     }
 
@@ -59,7 +61,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket drop(int tick, InventoryType type, short src, short qty) {
+    public static OutPacket drop(int tick, InventoryType type, short src, short qty) {
         return itemMove(tick, type, src, (short) 0, qty);
     }
 
@@ -74,7 +76,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket scroll(int tick, short scrollSlot, short equipSlot, boolean whiteScroll) {
+    public static OutPacket scroll(int tick, short scrollSlot, short equipSlot, boolean whiteScroll) {
         OutPacket o = out();
         o.writeInt(tick);
         o.writeShort(scrollSlot);
@@ -84,7 +86,7 @@ final class BotActs {
     }
 
     /** Recorded: 13 bytes `00 0A00 E06E1F00 E803 02000000`; the handler ignores the trailing int, its meaning is unconfirmed (recorded as 2). */
-    static OutPacket shopBuy(short slot, int itemId, short qty) {
+    public static OutPacket shopBuy(short slot, int itemId, short qty) {
         OutPacket o = out();
         o.writeByte(0);
         o.writeShort(slot);
@@ -95,7 +97,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopSell(short slot, int itemId, short qty) {
+    public static OutPacket shopSell(short slot, int itemId, short qty) {
         OutPacket o = out();
         o.writeByte(1);
         o.writeShort(slot);
@@ -105,7 +107,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopRecharge(short slot) {
+    public static OutPacket shopRecharge(short slot) {
         OutPacket o = out();
         o.writeByte(2);
         o.writeShort(slot);
@@ -113,19 +115,19 @@ final class BotActs {
     }
 
     /** Recorded: `03`. */
-    static OutPacket shopLeave() {
+    public static OutPacket shopLeave() {
         return mode(3);
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeCreate() {
+    public static OutPacket tradeCreate() {
         OutPacket o = mode(PI_CREATE);
         o.writeByte(3);
         return o;
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeInvite(int cid) {
+    public static OutPacket tradeInvite(int cid) {
         OutPacket o = mode(PI_INVITE);
         o.writeInt(cid);
         return o;
@@ -133,7 +135,7 @@ final class BotActs {
 
     /** Accepts a pending trade invite (no body). */
     // unconfirmed: handler read order only
-    static OutPacket tradeAccept() {
+    public static OutPacket tradeAccept() {
         return mode(PI_VISIT);
     }
 
@@ -143,7 +145,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeItem(InventoryType type, short pos, short qty, int tradeSlot) {
+    public static OutPacket tradeItem(InventoryType type, short pos, short qty, int tradeSlot) {
         OutPacket o = mode(PI_SET_ITEMS);
         o.writeByte(type.getType());
         o.writeShort(pos);
@@ -153,19 +155,19 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeMeso(int meso) {
+    public static OutPacket tradeMeso(int meso) {
         OutPacket o = mode(PI_SET_MESO);
         o.writeInt(meso);
         return o;
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeConfirm() {
+    public static OutPacket tradeConfirm() {
         return mode(PI_CONFIRM);
     }
 
     // unconfirmed: handler read order only
-    static OutPacket tradeChat(String text) {
+    public static OutPacket tradeChat(String text) {
         OutPacket o = mode(PI_CHAT);
         o.writeString(text);
         return o;
@@ -173,13 +175,13 @@ final class BotActs {
 
     /** Cancels a trade, closes a player shop. */
     // unconfirmed: handler read order only
-    static OutPacket miniRoomExit() {
+    public static OutPacket miniRoomExit() {
         return mode(PI_EXIT);
     }
 
     /** `permitId` is the 514xxxx item in the CASH inventory; the 3 bytes after the description are unconfirmed (zeros). */
     // unconfirmed: handler read order only
-    static OutPacket shopCreate(String desc, int permitId) {
+    public static OutPacket shopCreate(String desc, int permitId) {
         OutPacket o = mode(PI_CREATE);
         o.writeByte(4);
         o.writeString(desc);
@@ -191,7 +193,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopAddItem(InventoryType type, short slot, short bundles, short perBundle, int price) {
+    public static OutPacket shopAddItem(InventoryType type, short slot, short bundles, short perBundle, int price) {
         OutPacket o = mode(PI_ADD_ITEM);
         o.writeByte(type.getType());
         o.writeShort(slot);
@@ -202,7 +204,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket shopOpen() {
+    public static OutPacket shopOpen() {
         OutPacket o = mode(PI_OPEN_STORE);
         o.writeByte(1);
         return o;
@@ -224,7 +226,7 @@ final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket useChair(int itemId) {
+    public static OutPacket useChair(int itemId) {
         OutPacket o = out();
         o.writeInt(itemId);
         return o;
@@ -232,21 +234,21 @@ final class BotActs {
 
     /** -1 stands up, 0..seats-1 sits on the map seat. */
     // unconfirmed: handler read order only
-    static OutPacket cancelChair(int id) {
+    public static OutPacket cancelChair(int id) {
         OutPacket o = out();
         o.writeShort(id);
         return o;
     }
 
     /** Recorded only as 0 (the server ignores it); see EMOTE_* for the ids. */
-    static OutPacket emote(int id) {
+    public static OutPacket emote(int id) {
         OutPacket o = out();
         o.writeInt(id);
         return o;
     }
 
     // unconfirmed: handler read order only
-    static OutPacket spawnPet(int tick, int cashSlot, boolean lead) {
+    public static OutPacket spawnPet(int tick, int cashSlot, boolean lead) {
         OutPacket o = out();
         o.writeInt(tick);
         o.writeByte(cashSlot);

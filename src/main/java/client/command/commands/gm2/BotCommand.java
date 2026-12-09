@@ -3,6 +3,7 @@ package client.command.commands.gm2;
 import client.Client;
 import client.command.Command;
 import server.bot.Bot;
+import server.bot.BotRoster;
 
 public class BotCommand extends Command {
     {
@@ -14,10 +15,10 @@ public class BotCommand extends Command {
         if (params.length != 1 || !(params[0].equals("on") || params[0].equals("off"))) {
             c.getPlayer().yellowMessage("Syntax: !bot on|off");
         } else if (params[0].equals("on")) {
-            String err = Bot.spawn(c.getPlayer());
+            String err = BotRoster.spawn(c.getPlayer());
             c.getPlayer().yellowMessage(err != null ? err : "Bot is on.");
         } else {
-            Bot.despawn(Bot.BOT_CHAR_ID);
+            BotRoster.despawn(BotRoster.BOT_CHAR_ID);
             c.getPlayer().yellowMessage("Bot is off.");
         }
     }

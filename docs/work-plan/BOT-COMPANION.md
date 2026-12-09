@@ -29,24 +29,136 @@ char 53, account `eliusupov5` id 18). Then the same recipe for one character per
 - Healing comes from potions. Out of potions: potion run, but only when his mesos pay for at least one of the shop's best potion of a kind he is low on; broke, he keeps farming for mesos and goes as soon as he can afford one. Low HP and no HP potion: he stands still and lets the natural regen work (no fights, no following) until HP is back over the line.
 - Need something? Go get it, don't ask the owner (e.g. launch the client yourself under a
   registry backup to dump decrypted v84 code). The v84 client is `D:/games/MapleStory/MapleStory.exe`.
+- Common game knowledge (e.g. KPQ) is followed without asking the owner.
+- Agents run only targeted tests; the full suite runs once before a merge.
+- Files are split for readability (~400 lines aim, not a cap), one job per file, grouped in feature folders.
 
-## Architecture (`src/main/java/server/bot/`)
+## Architecture / file map (`src/main/java/server/bot/`)
 
-| file | role |
-|---|---|
-| `Bot` | lifecycle (`!bot on|off`), tick (50 ms), modes FOLLOW (replay owner moves) / FIGHT / farm |
-| `BotClient` | fake client: no socket, packets dropped |
-| `BotPhysics` | API over the ported v84 client engine `VecCtrlUser` (`VecSpace` space, `VecCtrl` base; Physics.img constants), 30 ms tick; ground mobs: `VecCtrlMob` in `BotMobs` (bot-client-formulas.md J) |
-| `BotBody` | key presses -> physics -> client-like movement packets |
-| `BotNav` | platform graph (footholds, ropes, in-map portals), BFS route -> keys |
-| `BotFight` | target choice, accuracy/avoid, skill choice by expected value, ranges from Skill.wz |
-| `BotTiming` | attack/cast timing from Character.wz / Skill.wz / weapon speed |
-| `BotPackets` | incoming-packet builders (close/ranged/magic attack, hits), round-trip tested |
-| `BotHit` | client-like hit detection (mob body/attack boxes from Mob.wz) |
-| `BotBuild` | AP/SP on level up (classic guide order, per job) |
-| `BotShop` | potion run: announce, safe platform, buy from return-town potion shop |
-| `BotFarm` | whole-map farming: circuit over spawn platforms (see Farming below) |
-| `BotBrain` | LLM (LM Studio `qwen3-8b`, :1234): any chat -> one action from a fixed list; notes file `bots/<name>.md` |
+Tests mirror the folders under `src/test/java/server/bot/`. Class names are unchanged by the folders, so `grep -r BotX src` still finds everything.
+
+Folders: `server.bot` core | `fight` | `move` | `physics` | `life` | `shop` | `party` | `brain`. A folder only holds what its feature needs; members used across folders are `public`, the rest stays package-private.
+
+### `server.bot` (core: lifecycle, tick, server hooks, shared bodies)
+
+- `Bot.java` - one bot: shared state, `step()` (tick order), `think()` (decision cascade), stop/channel change, `note()` decision log
+- `BotRoster.java` - registry of live bots, spawn/despawn, per-map tick pool (`tickAll`)
+- `BotHooks.java` - server-to-bot events: player move, map change, owner hit, mob attack, party invite, chat routing
+- `BotClient.java` - fake client (no socket, packets dropped)
+- `BotClock.java` - bot time (tests swap in a manual clock)
+- `BotStats.java` - per-minute counters, flushed to summary rows
+- `BotEvents.java` - `bot_event` rows (rare events + one summary per minute), batched writes
+- `BotPackets.java` - bodies of the client attack/damage packets (+ `in()`), round-trip tested
+- `BotActs.java` - bodies for item, scroll, NPC shop, trade, player shop, chair, emote, pet packets
+- `BotTruth.java` - records real-client packets to the truth log, for parity tests
+
+### `fight/` (what he does to mobs and what mobs do to him)
+
+- `fight/BotEngage.java` - farm/fight step: swing vs loot vs walk to mob, hop, return to leader/spot
+- `fight/BotTarget.java` - which mob; ownership, stuck handling, ignore list
+- `fight/BotCamp.java` - crowd camp spots and party platforms
+- `fight/BotFarm.java` - platform circuit per map (see Farming)
+- `fight/BotLoot.java` - which drop and when to take it, pickup
+- `fight/BotRest.java` - low HP and no potion: rope/platform rest; lose-window retreat
+- `fight/BotAttack.java` - weapon-family interface (choose + send an attack)
+- `fight/BotMelee.java` - close-range attacks: weapon-box swings, melee skills, send
+- `fight/BotRanged.java` - bow/crossbow/claw/gun attacks, ammo spending, spacing habits
+- `fight/BotMagic.java` - wand/staff attacks: best spell by expected damage per second
+- `fight/BotKeydown.java` - keydown and special attacks (Big Bang, Corkscrew, Piercing Arrow, Hurricane, ...)
+- `fight/BotMesoExplosion.java` - Meso Explosion pile pick, damage, send
+- `fight/BotAmmo.java` - projectile rules and ammo side of a shop run
+- `fight/BotFight.java` - accuracy/avoid, hit chance, damage, skill value pick, mob/weapon WZ lookups
+- `fight/BotFightMagic.java` - magic damage line formulas (caster, skill, mob)
+- `fight/BotFightPhys.java` - physical damage line formulas (striker, move, mob)
+- `fight/BotTiming.java` - attack/cast animation timing from WZ
+- `fight/BotHurt.java` - damage taken, invincibility window, death/respawn
+- `fight/BotHit.java` - client-like mob hit detection (body/attack boxes from Mob.wz)
+- `fight/BotHazard.java` - fall and map-obstacle damage
+- `fight/BotGate.java` - what mob-skill debuffs forbid (move, jump, attack, skill)
+- `fight/BotHeal.java` - drinking potions/cures and the HEAL_OVER_TIME natural recovery send
+- `fight/BotRegen.java` - natural recovery formulas
+- `fight/BotBuff.java` - self buffs
+- `fight/BotStyle.java` - playstyle constants per class
+- `fight/BotMobs.java` - server-side controller for mobs a bot leads aggro on
+- `fight/BotMobDrive.java` - one driven mob
+
+### `move/` (keys, routes, platform graph, body)
+
+- `move/BotMove.java` - keys to body: `go`, `walk`, `jump`, hop in progress, movement send
+- `move/BotRoute.java` - the hop across platforms in progress and its keys
+- `move/BotNav.java` - platform graph queries: path, BFS, spots
+- `move/BotNavGraph.java` - builds the graph from footholds, ropes, portals
+- `move/BotBody.java` - keys to physics to client-like movement packets
+- `move/BotSkillMove.java` - Teleport / Flash Jump as the client sends them
+
+### `physics/` (ports of the v84 client engine; 1:1 with client classes, do not restructure)
+
+- `physics/BotPhysics.java` - key/state API over the client engine for one bot
+- `physics/VecSpace.java` - foothold/ladder store and queries (CWvsPhysicalSpace2D)
+- `physics/VecSpaceLoader.java` - builds a VecSpace from the Map.wz export
+- `physics/VecFhTree.java` - R*-tree behind VecSpace foothold queries
+- `physics/VecCtrl.java` - client CVecCtrl base engine; one `updateActive()` = one 30 ms step (chains the four files below)
+- `physics/VecCtrlBase.java` - CVecCtrl state, vtable hooks, predicates, position setters
+- `physics/VecCtrlJump.java` - jump, impact, fall-down and attach-change steps
+- `physics/VecCtrlCalc.java` - CalcWalk / CalcFloat velocity integration
+- `physics/VecCtrlCollide.java` - collision detection (walk/float) and map-bound clamping
+- `physics/VecCtrlUser.java` - player controller (key sampling, rope grab, fall damage)
+- `physics/VecCtrlMob.java` - ground-mob controller
+
+### `life/` (what a resident does with his day)
+
+- `life/BotSolo.java` - solo life: training map choice, job advance, rest after death
+- `life/BotWorld.java` - residents' day: sessions, login/save, favourites, tick/decide/end
+- `life/BotWorldTown.java` - town life: where he stands, hangout, errands, KPQ call
+- `life/BotLife.java` - director rules: personality, daily pace, rotation
+- `life/BotZones.java` - level-zone tables
+- `life/BotTravel.java` - map-to-map walking and trip rules
+- `life/BotTravelMap.java` - map graph, routes, training-map fit
+- `life/BotTrip.java` - one trip step (warm route, walk, mob met)
+- `life/BotTown.java` - town "look alive" decisions: sit, chair, emote, spots
+- `life/BotHangout.java` - town hangouts: 2-6 bots sit side by side at a social spot
+- `life/BotStall.java` - Free Market player shop: spot, create, fill, open, close
+- `life/BotErrand.java` - town errands: Gachapon ticket, Regular Cab, pet out of the cash inventory
+- `life/BotLook.java` - what he buys with picked-up NX: pet, magnet, permit, clothes
+- `life/BotPet.java` - pet needs: food, loot it may pick, where it stands
+- `life/BotChair.java` - sit on the Relaxer and stand up through the real handlers
+- `life/BotCreate.java` - resident creation and login at start
+- `life/BotSeed.java` - level-up of fresh bots
+- `life/BotBuild.java` - AP/SP per job
+- `life/BotBook.java` - Monster Book goal
+
+### `shop/` (potions, gear, money, trade)
+
+- `shop/BotShop.java` - potion/shop run state machine
+- `shop/BotShopData.java` - pure lookups: kinds, best option, shops, budget
+- `shop/BotSupply.java` - cures, buff pills, best shop potion, buy order
+- `shop/BotPotion.java` - when and what he drinks
+- `shop/BotGear.java` - gear choice by real numbers
+- `shop/BotScrolls.java` - scroll policy
+- `shop/BotValue.java` - item worth from server data
+- `shop/BotTrade.java` - trade/haggling state machine
+- `shop/BotTradeText.java` - trade chat parsing and wording
+- `shop/BotDeal.java` - trade window with a real player
+
+### `party/` (with a leader or a group)
+
+- `party/BotFollow.java` - replay of the leader's moves and map changes
+- `party/BotAlly.java` - casts on party members: Heal, Dispel, party buffs
+- `party/BotSummon.java` - summons: cast and attack
+- `party/BotKpq.java` - Kerning PQ lobby and stages
+- `party/BotKpqPuzzle.java` - KPQ stages 2-4
+
+### `brain/` (chat, LLM, notes)
+
+- `brain/BotBrain.java` - owner chat to an LLM action; memory
+- `brain/BotBrainLlm.java` - prompt, HTTP call, answer parsing
+- `brain/BotSocial.java` - greeting and ask-party rules
+- `brain/BotStrangers.java` - shy/avoid/told, "go away"
+- `brain/BotData.java` - notes and life state storage
+
+### Tests (`src/test/java/server/bot/`)
+
+- Each `BotXTest` sits in the folder of `BotX`. Cross-feature sims and helpers (`BotSim*`, `BotProbe`, `BotMaps`, `BotEval*`, other `*SimTest`) stay in the core folder.
 
 Principles: the bot "acts" by feeding synthetic client packets into the REAL handlers, so damage,
 EXP, buffs, saves work as for players. Every packet type has a round-trip test through the

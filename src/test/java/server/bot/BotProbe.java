@@ -5,6 +5,11 @@ import client.BuffStat;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.opcodes.SendOpcode;
+import server.bot.fight.BotTarget;
+import server.bot.fight.BotTiming;
+import server.bot.move.BotBody;
+import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
 import server.life.Monster;
 
 import java.awt.Point;
@@ -21,7 +26,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /** Watches one BotSim run tick by tick (call tick() from the run loop) and turns it into the numbers BotEval judges. */
-final class BotProbe {
+public final class BotProbe {
     static final int STUCK_MS = 2000; // no swing and no motion for this long while a mob is reachable = one stuck episode
     static final int TARGET_FLIP_MS = 5000; // mob A -> B -> A inside this = indecision (same window as BotLogCheck)
     static final int FLIP_FLOP_MS = 400; // facing A -> B -> A inside this = one flip-flop
@@ -67,7 +72,7 @@ final class BotProbe {
     }
 
     /** HP potions of any kind in the bag. */
-    static int hpPotions(Character c) {
+    public static int hpPotions(Character c) {
         return BotShopData.count(BotShopData.uses(c), BotShopData.Kind.HP);
     }
 
@@ -84,10 +89,14 @@ final class BotProbe {
     // ---- the Bot's private state, read the way a debugger would ------------------------------------------------
 
     private Object get(String name) {
+        return get(s.self, name);
+    }
+
+    private static Object get(Object from, String name) {
         try {
-            Field f = Bot.class.getDeclaredField(name);
+            Field f = from.getClass().getDeclaredField(name);
             f.setAccessible(true);
-            return f.get(s.self);
+            return f.get(from);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -113,7 +122,7 @@ final class BotProbe {
     }
 
     int targetId() {
-        return (int) get("targetId");
+        return (int) get(s.self.target, "targetId");
     }
 
     long swingUntil() {
@@ -126,9 +135,9 @@ final class BotProbe {
 
     private boolean farmable(Monster m) {
         try {
-            Method f = Bot.class.getDeclaredMethod("farmable", Monster.class);
+            Method f = BotTarget.class.getDeclaredMethod("farmable", Monster.class);
             f.setAccessible(true);
-            return (boolean) f.invoke(s.self, m);
+            return (boolean) f.invoke(s.self.target, m);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

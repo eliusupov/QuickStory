@@ -1,5 +1,9 @@
 package server.bot;
 
+import server.bot.brain.BotBrain;
+import server.bot.fight.BotFarm;
+import server.bot.move.BotNav;
+
 import client.Character;
 import client.Skill;
 import client.SkillFactory;

@@ -29,8 +29,8 @@ import net.packet.InPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.ChatLogger;
-import server.bot.Bot;
-import server.bot.BotBrain;
+import server.bot.BotHooks;
+import server.bot.brain.BotBrain;
 import tools.PacketCreator;
 import tools.PacketCreator.WhisperFlag;
 
@@ -106,7 +106,7 @@ public final class WhisperHandler extends AbstractPacketHandler {
 
         target.sendPacket(PacketCreator.getWhisperReceive(user.getName(), user.getClient().getChannel() - 1, user.isGM(), message));
 
-        Bot.onChat(user, message, BotBrain.Chat.WHISPER, target);
+        BotHooks.onChat(user, message, BotBrain.Chat.WHISPER, target);
 
         boolean hidden = target.isHidden() && target.gmLevel() > user.gmLevel();
         user.sendPacket(PacketCreator.getWhisperResult(target.getName(), !hidden));

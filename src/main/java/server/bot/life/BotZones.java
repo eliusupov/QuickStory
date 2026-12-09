@@ -1,0 +1,194 @@
+package server.bot.life;
+
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import server.maps.MiniDungeonInfo;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Where residents of each level train and hang out, as the classic game's crowd does: one table, used for the weight of a training
+ * map (BotSolo.choose) and of a town (BotLife.pickTown, BotSeed.place). A zone is the map id's area code (map / 1,000,000).
+ */
+public final class BotZones {
+    /** `lo`..`hi` is the level range of the crowd, `peakLo`..`peakHi` where it is thickest; `town` is the zone's town, 0 for none. */
+    record Zone(String name, int[] areas, int town, int lo, int peakLo, int peakHi, int hi) {
+        boolean has(int area) {
+            for (int a : areas) {
+                if (a == area) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    static final int FREE_MARKET = 910000000, HENESYS = 100000000, ELLINIA = 101000000, PERION = 102000000, KERNING = 103000000, LITH = 104000000, SLEEPYWOOD = 105040300;
+
+    static final double STRAY = 0.05; // share of picks that ignore the level band: someone passing through, a high level back in a low town
+    static final double OTHER = 0.3; // areas not in the table (Singapore, Zipangu, Ariant ...)
+    static final double OUTSIDE = 0.05; // level fit past the ends of a zone's crowd
+    private static final double EDGE = 0.3;
+
+    static final List<Zone> ZONES = List.of(
+            new Zone("Victoria", new int[]{100, 101, 102, 104, 105, 106, 107, 108, 109, 120}, 0, 1, 1, 30, 35),
+            new Zone("Kerning", new int[]{103}, 0, 15, 21, 30, 35),
+            new Zone("Ludibrium", new int[]{220, 221, 222}, 220000000, 30, 35, 45, 50),
+            new Zone("Orbis", new int[]{200}, 200000000, 30, 45, 55, 60),
+            new Zone("El Nath", new int[]{211}, 211000000, 50, 55, 65, 70),
+            new Zone("Aqua Road", new int[]{230}, 230000000, 50, 55, 70, 75),
+            new Zone("New Leaf City", new int[]{600, 601, 610, 611}, 600000000, 30, 40, 60, 70),
+            new Zone("Leafre", new int[]{240}, 240000000, 70, 75, 110, 120),
+            new Zone("Mu Lung", new int[]{250}, 250000000, 70, 75, 100, 110),
+            new Zone("Herb Town", new int[]{251}, 251000000, 70, 75, 100, 110),
+            new Zone("Temple of Time", new int[]{270}, 270000100, 100, 105, 160, 200));
+
+    /** Towns every level visits, with their weight (before the level fit): the Free Market most, then Henesys and Kerning. */
+    static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
+
+    static final int CAP_MIN = 3, CAP_MAX = 12;
+    static final double MOBS_PER_BOT = 4; // mobs standing on the map for each bot, so every bot always has one in reach
+    static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
+    static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay
+    static final double MIN_RESPAWN_S = 5; // Cosmic's delay at mobTime 0 (MapleMap.mobInterval); mobTime N > 0 is N seconds; mobRate is not used by the server
+
+    private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
+    private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
+            {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
+    private static final int EVENT_AREA = 900;
+    private static final Map<Integer, Boolean> WALKABLE = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
+
+    static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
+
+    /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
+    public static boolean fits(int level, int map) {
+        double mean = BotTravelMap.node(map).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE);
+        return level >= mean - BAND_BELOW && (level <= mean + BAND_ABOVE || mean - BAND_BELOW >= OPEN_FROM);
+    }
+
+    /** False for maps nobody grinds on: event, PQ / instance, quest-only, mini dungeon, boss and job-test maps. `mobs` are the ids on its spawn list. */
+    public static boolean trainable(int map, Collection<Integer> mobs) {
+        if (map / 1_000_000 >= EVENT_AREA || NO_AREAS.contains(map / 1_000_000) || MiniDungeonInfo.isDungeonMap(map)) {
+            return false;
+        }
+        for (int[] r : NO_MAPS) {
+            if (map >= r[0] && map <= r[1]) {
+                return false;
+            }
+        }
+        int odd = 0;
+        for (int id : mobs) {
+            if (id >= 9_000_000 && id < 9_400_000 || id >= 8_500_000 && id < 8_600_000 || id >= 8_800_000 && id < 8_900_000) { // event / test mobs, bosses
+                odd++;
+            }
+        }
+        return odd * 2 <= mobs.size() && walkable(map);
+    }
+
+    /** False for swim and fly maps, which BotNav cannot walk (its own check). */
+    public static boolean walkable(int map) {
+        return WALKABLE.computeIfAbsent(map, id -> {
+            Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
+            return img != null && DataTool.getIntConvert("info/swim", img, 0) != 1 && DataTool.getIntConvert("info/fly", img, 0) != 1;
+        });
+    }
+
+    /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
+    public static int capOf(int map) {
+        return CAPS.computeIfAbsent(map, id -> {
+            Data img = BotTravelMap.map(id);
+            String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
+            Data m = link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
+            if (m == null || m.getChildByPath("life") == null || m.getChildByPath("foothold") == null) {
+                return CAP_MIN;
+            }
+            Map<Integer, String> groupOf = new HashMap<>();
+            Map<String, Integer> length = new HashMap<>();
+            for (Data layer : m.getChildByPath("foothold")) {
+                for (Data group : layer) {
+                    for (Data fh : group) {
+                        String key = layer.getName() + "/" + group.getName();
+                        groupOf.put(Integer.parseInt(fh.getName()), key);
+                        length.merge(key, Math.abs(DataTool.getInt("x2", fh, 0) - DataTool.getInt("x1", fh, 0)), Integer::sum);
+                    }
+                }
+            }
+            double standing = 0;
+            Set<String> used = new HashSet<>();
+            for (Data l : m.getChildByPath("life")) {
+                int mobTime = DataTool.getInt("mobTime", l, 0);
+                if ("m".equals(DataTool.getString(l.getChildByPath("type"))) && mobTime != -1) {
+                    standing += KILL_S / (KILL_S + Math.max(mobTime, MIN_RESPAWN_S));
+                    used.add(groupOf.get(DataTool.getInt("fh", l, 0)));
+                }
+            }
+            double px = used.stream().filter(length::containsKey).mapToInt(length::get).sum();
+            return Math.max(CAP_MIN, Math.min(CAP_MAX, (int) Math.round(Math.min(standing / MOBS_PER_BOT, px / PX_PER_BOT))));
+        });
+    }
+
+    /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */
+    static double room(int bots, int cap) {
+        return Math.max(0, 1 - (double) bots / cap);
+    }
+
+    private BotZones() {
+    }
+
+    static Zone zone(int mapId) {
+        int area = mapId / 1_000_000;
+        for (Zone z : ZONES) {
+            if (z.has(area)) {
+                return z;
+            }
+        }
+        return null;
+    }
+
+    /** 1 where the level is in the zone's thick of the crowd, falling to EDGE at its ends and OUTSIDE past them. */
+    static double fit(int level, Zone z) {
+        if (level >= z.peakLo() && level <= z.peakHi()) {
+            return 1;
+        }
+        if (level < z.lo() || level > z.hi()) {
+            return OUTSIDE;
+        }
+        double span = level < z.peakLo() ? z.peakLo() - z.lo() : z.hi() - z.peakHi();
+        double away = level < z.peakLo() ? z.peakLo() - level : level - z.peakHi();
+        return 1 - (1 - EDGE) * away / Math.max(1, span);
+    }
+
+    /** Weight of training on `map` for a bot of `level`. */
+    static double training(int level, int map) {
+        Zone z = zone(map);
+        return z == null ? OTHER : fit(level, z);
+    }
+
+    /** The towns a bot of this level may hang out in, with their weight. */
+    static List<double[]> towns(int level) {
+        List<double[]> out = new ArrayList<>();
+        out.add(new double[]{FREE_MARKET, FM_WEIGHT});
+        out.add(new double[]{HENESYS, HOME_WEIGHT});
+        out.add(new double[]{KERNING, HOME_WEIGHT});
+        Zone victoria = ZONES.get(0);
+        for (int t : new int[]{ELLINIA, PERION, LITH, SLEEPYWOOD}) {
+            out.add(new double[]{t, SMALL_TOWN_WEIGHT * fit(level, victoria)});
+        }
+        for (Zone z : ZONES) {
+            if (z.town() != 0 && walkable(z.town())) {
+                out.add(new double[]{z.town(), ZONE_TOWN_WEIGHT * fit(level, z)});
+            }
+        }
+        return out;
+    }
+}

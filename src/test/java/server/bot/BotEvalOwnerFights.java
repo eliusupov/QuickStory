@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.move.BotNav;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +46,7 @@ class BotEvalOwnerFights {
                 long now = BotClock.now();
                 if (now - hitAt[0] > 700) {
                     hitAt[0] = now;
-                    Bot.onOwnerHit(s.owner);
+                    BotHooks.onOwnerHit(s.owner);
                     count[0]++;
                 }
                 p.tick();

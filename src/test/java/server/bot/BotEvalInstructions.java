@@ -7,6 +7,10 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
+import server.bot.brain.BotBrain;
+import server.bot.brain.BotBrainLlm;
+import server.bot.fight.BotFarm;
+import server.bot.move.BotNav;
 import server.life.Monster;
 
 import java.awt.Point;
@@ -353,9 +357,9 @@ final class BotEvalInstructions {
         LoggerContext ctx = (LoggerContext) LogManager.getContext(false);
         Tap tap = new Tap();
         tap.start();
-        org.apache.logging.log4j.core.config.LoggerConfig brain = new org.apache.logging.log4j.core.config.LoggerConfig("server.bot.BotBrain", org.apache.logging.log4j.Level.INFO, false);
+        org.apache.logging.log4j.core.config.LoggerConfig brain = new org.apache.logging.log4j.core.config.LoggerConfig("server.bot.brain.BotBrain", org.apache.logging.log4j.Level.INFO, false);
         brain.addAppender(tap, null, null); // the test config logs nothing; only this logger, only into the tap
-        ctx.getConfiguration().addLogger("server.bot.BotBrain", brain);
+        ctx.getConfiguration().addLogger("server.bot.brain.BotBrain", brain);
         ctx.updateLoggers();
         List<Outcome> outs = new ArrayList<>();
         long t0 = System.currentTimeMillis();
@@ -364,7 +368,7 @@ final class BotEvalInstructions {
                 outs.add(one(ph, tap));
             }
         } finally {
-            ctx.getConfiguration().removeLogger("server.bot.BotBrain");
+            ctx.getConfiguration().removeLogger("server.bot.brain.BotBrain");
             ctx.updateLoggers();
             Files.deleteIfExists(Path.of("bots", "SimBot.md"));
             try {

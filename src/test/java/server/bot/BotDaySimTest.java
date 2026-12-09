@@ -1,5 +1,11 @@
 package server.bot;
 
+import server.bot.life.BotSolo;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTravelMap;
+import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
+
 import client.Character;
 import client.Job;
 import client.Skill;
@@ -95,7 +101,7 @@ class BotDaySimTest {
         long w0 = System.nanoTime();
         int map;
         try (BotSim probe = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), sp.job(), sp.level())) {
-            map = BotTravel.trainingMap(100000000, BotTravel.Fighter.of(probe.bot), false, m -> false);
+            map = BotTravelMap.trainingMap(100000000, BotTravel.Fighter.of(probe.bot), false, m -> false);
         }
         assertTrue(map > 0, "a training map");
         try (BotSim s = new BotSim(true, map, new Point(0, 0), new Point(0, 0), sp.job(), sp.level()).live(7)) {

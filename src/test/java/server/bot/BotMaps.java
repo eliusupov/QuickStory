@@ -14,12 +14,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A MapleMap stand-in that carries a real map's footholds (read from Map.wz the way MapFactory does) and no portals. */
-final class BotMaps {
+public final class BotMaps {
     private BotMaps() {
     }
 
     /** Every foothold of the map's WZ data, walls included. */
-    static List<Foothold> all(int id) {
+    public static List<Foothold> all(int id) {
         Data src = img(id);
         List<Foothold> all = new ArrayList<>();
         for (Data root : src.getChildByPath("foothold")) {
@@ -37,7 +37,7 @@ final class BotMaps {
     }
 
     /** Ropes and ladders as {x, y1, y2}. */
-    static List<int[]> ropes(int id) {
+    public static List<int[]> ropes(int id) {
         List<int[]> out = new ArrayList<>();
         Data ropes = img(id).getChildByPath("ladderRope");
         if (ropes != null) {
@@ -49,7 +49,7 @@ final class BotMaps {
     }
 
     /** Where the map's portal of that name stands. */
-    static Point portal(int id, String name) {
+    public static Point portal(int id, String name) {
         for (Data p : img(id).getChildByPath("portal")) {
             if (name.equals(DataTool.getString(p.getChildByPath("pn"), ""))) {
                 return new Point(DataTool.getInt(p.getChildByPath("x")), DataTool.getInt(p.getChildByPath("y")));
@@ -64,7 +64,7 @@ final class BotMaps {
         return link.isEmpty() ? img : DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + Integer.parseInt(link) / 100000000 + "/" + String.format("%09d", Integer.parseInt(link)) + ".img");
     }
 
-    static MapleMap real(int id) {
+    public static MapleMap real(int id) {
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
         Data src = link.isEmpty() ? img : DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + Integer.parseInt(link) / 100000000 + "/" + String.format("%09d", Integer.parseInt(link)) + ".img");

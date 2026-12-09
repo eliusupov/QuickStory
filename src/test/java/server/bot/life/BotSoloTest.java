@@ -1,0 +1,157 @@
+package server.bot.life;
+
+import server.bot.Bot;
+import server.bot.BotTrainingSpreadTest;
+import server.bot.brain.BotData;
+import server.bot.fight.BotFight;
+import server.bot.fight.BotHit;
+
+import client.Character;
+import client.Client;
+import client.Job;
+import client.inventory.Inventory;
+import client.inventory.InventoryType;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import scripting.AbstractPlayerInteraction;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class BotSoloTest {
+    static final BotTravel.Fighter BEGINNER =new BotTravel.Fighter(new BotFight.Attacker(12, 5, 4.0, 17, 0, 6, 1, 1302000, 6, 0, 0),
+            50, 0, 0, 0, new BotHit.Body(1, 0, 12, 5, 4, 4));
+    static final BotTravel.Fighter WARRIOR =new BotTravel.Fighter(new BotFight.Attacker(120, 50, 4.0, 100, 3, 150, 40, 1302000, 6, 0, 0),
+            2500, 60, 30, 30, new BotHit.Body(40, 110, 120, 50, 4, 30));
+    private static final BotTravel.Mob SNAIL = new BotTravel.Mob(1, 8, 3, 12, 0, 0, 0);
+    private static final BotTravel.Mob TOUGH = new BotTravel.Mob(2, 100_000, 99, 5, 0, 0, 0); // survivable, never dies in few swings
+    private static final BotTravel.Mob HIGH = new BotTravel.Mob(40, 8, 3, 1, 0, 0, 0); // harmless but 39 levels above a beginner: BotTarget.farmable skips it
+    private static final BotTravel.Mob DEADLY = new BotTravel.Mob(50, 1000, 999, 150, 0, 0, 0);
+
+    private static double score(BotTravel.Fighter f, Integer... mobs) {
+        List<BotTravel.Mob> all = List.of(SNAIL, TOUGH, DEADLY, HIGH);
+        return BotTravelMap.score(new BotTravel.Node(List.of(), Set.of(), List.of(mobs), false), f, all::get);
+    }
+
+    @Test
+    void mapScoreIsExpOfMobsHeKillsAndZeroWithAnUnsurvivableMob() {
+        assertTrue(score(BEGINNER, 0, 0) > 0);
+        assertEquals(score(BEGINNER, 0, 0), score(BEGINNER, 0, 0, 1), 1e-9); // a mob he cannot kill adds nothing
+        assertEquals(0, score(BEGINNER, 0, 0, 2));
+        assertEquals(0, score(BEGINNER, 2));
+        assertEquals(score(BEGINNER, 0), score(BEGINNER, 0, 3), 1e-9); // a mob over his level + 10 adds nothing
+        assertTrue(score(WARRIOR, 0, 0, 2) > score(WARRIOR, 0, 0) + 100);
+    }
+
+    /** Real Map.wz / Mob.wz: the first call parses ~300 maps. */
+    @Tag("sim")
+    @Test
+    void chosenMapFollowsHisDamageRange() {
+        int weak = BotTravelMap.trainingMap(10000, BEGINNER, false, m -> false);
+        assertTrue(weak > 0, "a map");
+        assertTrue(BotTravelMap.node(weak).mobs().stream().allMatch(id -> BotTravelMap.survives(BEGINNER, mob(id))));
+        assertTrue(maxLevel(weak) <= 2, "level 1-2 mobs, got " + maxLevel(weak));
+        int strong = BotTravelMap.trainingMap(10000, WARRIOR, false, m -> false);
+        assertTrue(maxLevel(strong) > maxLevel(weak), "stronger fighter, harder map: " + strong + " vs " + weak);
+        assertTrue(BotTravelMap.trainingMap(10000, BEGINNER, false, m -> m == weak) != weak, "avoided map is skipped");
+    }
+
+    private static BotTravel.Mob mob(int id) {
+        try {
+            var m = BotTravel.class.getDeclaredMethod("mob", int.class);
+            m.setAccessible(true);
+            return (BotTravel.Mob) m.invoke(null, id);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static int maxLevel(int map) {
+        return BotTravelMap.node(map).mobs().stream().mapToInt(id -> mob(id).level()).max().orElse(0);
+    }
+
+    @Test
+    void beginnerAtTenBecomesWarriorPerHisPlanLineThenSpends() throws Exception {
+        BotData.CACHE.clear();
+        try (var db = org.mockito.Mockito.mockStatic(tools.DatabaseConnection.class)) {
+            db.when(tools.DatabaseConnection::getConnection).thenReturn(mock(java.sql.Connection.class, org.mockito.Answers.RETURNS_DEEP_STUBS));
+            AbstractPlayerInteraction pi = mock(AbstractPlayerInteraction.class);
+            when(pi.canGetFirstJob(anyInt())).thenReturn(true);
+            when(pi.canHoldAll(anyList(), anyList())).thenReturn(true);
+            Client client = mock(Client.class);
+            when(client.getAbstractPlayerInteraction()).thenReturn(pi);
+            Character chr = mock(Character.class);
+            Job[] job = {Job.BEGINNER};
+            when(chr.getJob()).thenAnswer(i -> job[0]);
+            when(chr.getLevel()).thenReturn(10);
+            when(chr.getName()).thenReturn("SoloTestBot");
+            when(chr.getClient()).thenReturn(client);
+            when(client.getPlayer()).thenReturn(chr);
+            when(chr.getRemainingSps()).thenReturn(new int[10]);
+            when(chr.getInventory(InventoryType.EQUIPPED)).thenReturn(mock(Inventory.class));
+            doAnswer(i -> {
+                job[0] = i.getArgument(0);
+                return null;
+            }).when(chr).changeJob(org.mockito.ArgumentMatchers.any());
+            Bot b = new Bot();
+            b.solo.job(chr, 0);
+            verify(chr).changeJob(Job.WARRIOR);
+            verify(chr).getRemainingAp(); // BotBuild.spend ran as a Warrior
+            assertEquals("plan: 100 110 111 112\n", BotData.notes(0));
+            assertEquals(List.of(100, 110, 111, 112), BotSolo.plan(0));
+            BotData.notes(0, "plan: 100 120\n");
+            assertEquals(List.of(100, 120), BotSolo.plan(0));
+        } finally {
+            BotData.CACHE.clear();
+        }
+    }
+
+    @Test
+    void residentsWithNobodyAroundScatterOverTheBestMaps() {
+        java.util.Set<Integer> picked = new java.util.HashSet<>();
+        for (int i = 0; i < 60; i++) {
+            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Set.of(), Set.of(), Map.of()));
+        }
+        assertTrue(picked.size() >= 3, "picked " + picked);
+    }
+
+    @Test
+    void theEmptierFittingMapIsPickedAndAnOverCapMapIsLeft() {
+        int a = 104040001, b = 104040002, level = 12;
+        assertTrue(BotZones.fits(level, a) && BotZones.fits(level, b));
+        BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
+        Map<Integer, Integer> load = Map.of(a, BotZones.capOf(a) * 9 / 10, b, BotZones.capOf(b) / 10);
+        int picksA = 0, picksB = 0;
+        for (int i = 0; i < 400; i++) {
+            int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            picksA += m == a ? 1 : 0;
+            picksB += m == b ? 1 : 0;
+        }
+        assertTrue(picksB > 3 * picksA, "crowded " + picksA + " empty " + picksB);
+        for (int i = 0; i < 20; i++) {
+            assertTrue(BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), Map.of(a, BotZones.capOf(a)), i * 31L, a) != a, "stayed on a map over its cap");
+        }
+    }
+
+    @Test
+    void aMapThatBeatHimIsSkippedForHalfAnHourAndANormalLeaveDoesNotShortenIt() throws Exception {
+        Bot b = new Bot();
+        java.lang.reflect.Field f = BotSolo.class.getDeclaredField("choice");
+        f.setAccessible(true);
+        f.setInt(b.solo, 103000101);
+        b.solo.lost(1000);
+        assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
+        b.solo.leave(2000);
+        assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
+    }
+}

@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.move.BotNav;
+
 import client.Job;
 
 import java.awt.Point;
