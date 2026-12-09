@@ -83,8 +83,9 @@ public final class BotTarget {
 
     public List<Monster> inBox(MapleMap map, Rectangle box, Point pos, int cap) {
         List<Monster> out = new ArrayList<>();
-        for (MapObject o : map.getMapObjectsInRect(box, List.of(MapObjectType.MONSTER))) {
-            if (o instanceof Monster m && farmable(m)) {
+        Rectangle feetBelow = new Rectangle(box.x, box.y, box.width, 10_000); // a mob's feet may lie below the box while its body is in it: BotHit.reaches decides
+        for (MapObject o : map.getMapObjectsInRect(feetBelow, List.of(MapObjectType.MONSTER))) {
+            if (o instanceof Monster m && BotHit.reaches(m, box) && farmable(m)) {
                 out.add(m);
             }
         }

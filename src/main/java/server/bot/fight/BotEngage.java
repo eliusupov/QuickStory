@@ -225,7 +225,10 @@ public final class BotEngage {
                 hopRollId = id;
                 hop = Bot.rng().nextDouble() < b.style.hopChance();
             }
-            if (!b.move.go(map, pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
+            if (ledgeShot(pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
+                b.move.airSwing = true;
+                b.move.jump();
+            } else if (!b.move.go(map, pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
                 // no swing reaches it from here (sw is null): on his own platform, close in until one does (mob on a lower step, body out of the box)
                 if (!(BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.move.walk(map, pos, goal, ARRIVE_PX))) {
                     b.move.idle(map, pos, goal);
@@ -237,6 +240,14 @@ public final class BotEngage {
             }
         }
         b.target.stuck(id, pos, goal, acted, now);
+    }
+
+    /** A mob on a ledge above him, within the jump's rise and in reach sideways: he jumps and shoots it instead of walking round. */
+    private boolean ledgeShot(Point pos, Point mob, int reachPx) {
+        int above = pos.y - mob.y;
+        double apex = BotPhysics.JUMP_PX_S * BotPhysics.JUMP_PX_S / (2 * BotPhysics.GRAVITY_PX_S2);
+        return b.body != null && b.body.phys.onGround() && above >= BotRanged.Spacing.of(b.bot.getJob().getId()).jumpAttackIfTargetAbovePx() && above <= apex
+                && Math.abs(mob.x - pos.x) <= reachPx && b.can(BotGate.Action.JUMP);
     }
 
     /** Launches a jump attack with the class's jump_attack_rate: forward at the target, or (shooters) away from it, firing at the top of the jump; false when he stays and swings. */
