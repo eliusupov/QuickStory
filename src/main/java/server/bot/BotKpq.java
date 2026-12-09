@@ -121,6 +121,16 @@ final class BotKpq {
         return new Lobby(c.getId());
     }
 
+    /** The lobby is short of people and he fits it (low band): his next activity is the lobby. */
+    static Lobby wanted(Character c, Random rnd) {
+        int level = c.getLevel();
+        if (LOBBY.size() >= LOBBY_CAP || level < script().minLevel() || level > LOW_BAND_MAX_LEVEL || phrase(c.getJob().getId(), level) == null
+                || rnd.nextInt(100) >= LOW_BAND_PCT || !LOBBY.add(c.getId())) {
+            return null;
+        }
+        return new Lobby(c.getId());
+    }
+
     static final class Lobby {
         private final int charId;
         private long sayAt;
