@@ -302,12 +302,11 @@ final class BotSolo {
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravel.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
         double floor = STAY_SHARE * best;
-        List<Integer> killable = open.stream().filter(x -> worth.get(x) > 0).toList(); // never a map he only survives: he deals nothing there and the mobs out-hit him
-        List<Integer> fresh = killable.stream().filter(x -> worth.get(x) >= floor).toList();
+        List<Integer> fresh = open.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0).toList();
         List<Integer> wanted = book == null ? List.of() : fresh.stream().filter(x -> book.missing(x) > 0).toList();
         int m = draw(wanted, load, worth, legs, taste);
         m = m >= 0 ? m : draw(fresh, load, worth, legs, taste);
-        m = m >= 0 ? m : draw(killable, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
+        m = m >= 0 ? m : draw(open, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
         if (m < 0 && stays) {
             return current;
         }
