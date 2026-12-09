@@ -107,7 +107,11 @@ public final class BotWorldTown {
         Point to = r.lobby.spot(map);
         b.note("mode", "town: kpq lobby");
         if (!b.move.inMotion() && to != null) {
-            b.move.go(map, pos, to, WALK_STOP_PX);
+            switch (r.lobby.idle(map, now, Bot.rng())) {
+                case JUMP -> b.move.jump();
+                case TURN -> b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
+                default -> b.move.go(map, pos, r.lobby.spot(map), WALK_STOP_PX);
+            }
         }
         return true;
     }

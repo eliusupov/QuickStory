@@ -97,6 +97,34 @@ class BotKpqTest {
     }
 
     @Test
+    void lobbyBotsStandOnGroundAtLeastAClickApart() throws Exception {
+        try (BotSim s = new BotSim(103000000, new Point(0, 0), new Point(0, 0))) {
+            BotNav nav = BotNav.of(s.map);
+            List<BotKpq.Lobby> lobbies = new java.util.ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                lobbies.add(new BotKpq.Lobby(1000 + i));
+            }
+            Random rnd = new Random(5);
+            for (long now = 0; now < 600_000; now += 5_000) {
+                for (BotKpq.Lobby l : lobbies) {
+                    l.spot(s.map);
+                    l.idle(s.map, now, rnd);
+                }
+            }
+            List<Point> at = lobbies.stream().map(l -> l.spot(s.map)).toList();
+            for (int i = 0; i < at.size(); i++) {
+                Point p = at.get(i);
+                assertNotNull(p);
+                assertEquals(p, nav.groundNear(p.x, p.y, 10), "on ground " + p);
+                for (int j = i + 1; j < at.size(); j++) {
+                    assertTrue(p.distance(at.get(j)) >= 40, p + " vs " + at.get(j));
+                }
+            }
+            lobbies.forEach(BotKpq.Lobby::leave);
+        }
+    }
+
+    @Test
     void lobbyJoinIsRareAndOnlyForTheLevelRange() {
         Character in = chatter(1, 103000000, 24, Job.THIEF);
         Character out = chatter(1, 103000000, 15, Job.THIEF);
