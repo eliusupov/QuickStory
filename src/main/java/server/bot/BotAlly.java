@@ -262,11 +262,11 @@ final class BotAlly {
         return sk.getEffect(lv);
     }
 
-    /** Buffs keep MP over the same 30% line as Bot.nextBuff; heals, dispels, resurrections and requests only need to be payable. */
+    /** Buffs keep MP over the same 30% line as BotBuff.nextBuff; heals, dispels, resurrections and requests only need to be payable. */
     private static boolean pays(Character me, StatEffect e, boolean keepLine) {
         int mp = me.getMp() - e.getMpCon();
-        return mp >= 0 && (!keepLine || !Bot.low(mp, me.getCurrentMaxMp(), 30))
-                && (e.getHpCon() == 0 || !Bot.low(me.getHp() - e.getHpCon(), me.getCurrentMaxHp(), 50));
+        return mp >= 0 && (!keepLine || !BotBuff.low(mp, me.getCurrentMaxMp(), 30))
+                && (e.getHpCon() == 0 || !BotBuff.low(me.getHp() - e.getHpCon(), me.getCurrentMaxHp(), 50));
     }
 
     /** The skill's own box (lt / rb mirrored by facing, as StatEffect does), else the profile's reach. */

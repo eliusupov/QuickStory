@@ -73,7 +73,7 @@ class BotFreshSimTest {
             s.bot.setPosition(BotEval.stand(s, busy, busy.cx()));
             s.bot.updateMaxHpMaxMp(500, 100);
             s.bot.updateHpMp(5, 100);
-            assertTrue(s.self.resting());
+            assertTrue(s.self.rest.resting());
             s.run(120_000, () -> false);
             int on = nav.platformAt(s.bot.getPosition());
             boolean calm = !nav.mobPlatforms(s.map).contains(on);

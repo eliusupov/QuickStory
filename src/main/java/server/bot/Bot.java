@@ -3,26 +3,15 @@ package server.bot;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
-import client.Skill;
-import client.inventory.Equip;
-import client.inventory.Inventory;
 import client.inventory.manipulator.InventoryManipulator;
 import client.inventory.InventoryType;
 import client.inventory.Item;
-import net.packet.ByteBufOutPacket;
-import net.packet.OutPacket;
 import net.server.Server;
-import net.server.channel.handlers.ChangeMapHandler;
-import net.server.channel.handlers.HealOvertimeHandler;
-import net.server.channel.handlers.SpecialMoveHandler;
-import net.server.channel.handlers.TakeDamageHandler;
-import net.server.channel.handlers.UseItemHandler;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import client.command.commands.gm2.ReachCommand;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
-import server.StatEffect;
 import server.life.Monster;
 import server.maps.FieldLimit;
 import server.maps.MapItem;
@@ -46,8 +35,6 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
-import java.util.function.IntPredicate;
 
 /** One bot: the state its helpers share, the tick order (step) and the decision cascade (think). */
 public final class Bot {
@@ -56,14 +43,7 @@ public final class Bot {
     static final int DELAY_MS = 1000;
     static final int IDLE_MS = 60_000;
     private static final double DARKNESS_HIT = 0.2; // client: darkness lets a line hit with 20% chance, else 0, whatever ACC
-    private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage, -0x5dc after a miss
-    private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final int FARM_RADIUS = 400;
-    private static final long LOSE_WINDOW_MS = 120_000;
-    private static final int LOSE_POTS = 10, LOSE_KILLS = 3; // behaviour: this many potions drunk for fewer kills in a window means the map is too hard, he moves on
-    private static final long REST_MAX_MS = 30_000; // behaviour: resting on a rope or platform lasts this long, then he heals in town
-    private static final int LOSE_RATIO = 3; // behaviour: potions burning while he takes this many times the damage he deals is a lost map whatever the kills
-    private static final double RETREAT_HP = 0.8; // he goes back to fighting at this share of his HP
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int PICK_MS = 1500;
     static final int CLOSE_PX = 80;
@@ -83,11 +63,6 @@ public final class Bot {
     private static final long AVOID_MS = 1_800_000; // behaviour: a map he was told to leave (or found crowded) is skipped this long
     private static final long ROTATE_MS = 120_000; // behaviour: a party member thinks about changing platform this often
     private static final double ROTATE_CHANCE = 0.3; // behaviour: and does so with this chance, when the map has room
-    private static final TakeDamageHandler HURT = new TakeDamageHandler();
-    private static final UseItemHandler USE_ITEM = new UseItemHandler();
-    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
-    private static final HealOvertimeHandler HEAL = new HealOvertimeHandler();
-    private static final ChangeMapHandler CHANGE_MAP = new ChangeMapHandler();
     static volatile java.util.Random rng; // tests seed it, shared by every bot
 
     static java.util.Random rng() {
@@ -102,10 +77,7 @@ public final class Bot {
     final BotStats stats = new BotStats();
     private long navFail;
     private boolean noWay; // the last go() found no route
-    private int hitByOid;
-    private long hitAt;
     private int lastLevel, lastJob;
-    private int lastHitBy;
     int via; // how he reached the map he is on (BotEvents.Via)
     private long levelAt;
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
@@ -129,6 +101,10 @@ public final class Bot {
     int partyPlat = -1; // the platform he fights on while in a party
     private long rotateAt;
     final BotSolo solo = new BotSolo(this);
+    final BotHurt hurt = new BotHurt(this);
+    final BotHeal heal = new BotHeal(this);
+    final BotBuff buff = new BotBuff(this);
+    final BotRest rest = new BotRest(this);
     volatile long ownerHitAt;
     volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
@@ -139,7 +115,7 @@ public final class Bot {
     private long lootModeAt;
     BotStyle style = BotStyle.DEFAULT; // read once per tick
     private boolean fighting;
-    private boolean returning;
+    boolean returning;
     long swingUntil; // body held still (no keys) until a swing or cast animation ends
     private long engageAt;
     private int targetId; // the mob he is working on; kept until it is gone or clearly worse than another
@@ -147,10 +123,6 @@ public final class Bot {
     private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
     private long meetUntil;
     private long noMobAt;
-    private long windowAt;
-    private long windowKills, winDealt, winTaken, restSince;
-    private int windowPots, drunk;
-    private boolean retreat;
     private int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
     private boolean airSwing; // swing at the top of the current jump, when a mob is in reach by then
@@ -170,15 +142,7 @@ public final class Bot {
     private int lastPlatform;
     private long lastFightAt;
     private final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
-    private long invincibleUntil;
-    private int hazardX, hazardY;
     int keyMap;
-    private long deadAt;
-    private long regenAt;
-    private long hpRegenMs;
-    private long mpRegenMs;
-    final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
-    private long drinkAt;
     int castMp; // MP cost of the last attack he chose
     private String lastError;
     private int farmPlatform = -1;
@@ -189,22 +153,13 @@ public final class Bot {
     BotBody body; // null on maps the physics cannot simulate: he only replays the leader's moves
     private MapleMap bodyMap;
     private Point bodyAt;
-    private final BotRoute route = new BotRoute(this::note); // hop being crossed
-    private int keys; // held this tick
+    final BotRoute route = new BotRoute(this::note); // hop being crossed
+    int keys; // held this tick
     private long replayAt;
     private final Map<String, String> notes = new ConcurrentHashMap<>();
-    private final Map<Integer, Long> buffRetryAt = new ConcurrentHashMap<>();
-    private static final long HANG_GRAB_MS = 20_000, NO_ROPE_MS = 120_000;
-    private BotNav.Edge hangEdge;
-    private int hangY;
-    private long hangSince;
-    private long noRopeUntil;
 
     /** One leader action; data is the raw movement packet body, null for a map change. */
     record Move(long at, int mapId, Point pos, int stance, byte[] data) {
-    }
-
-    record Swipe(long due, Monster mob, int attack) {
     }
 
     Bot() {
@@ -237,9 +192,9 @@ public final class Bot {
             circuit.reset();
             swingUntil = 0;
             queue.clear();
-            swipes.clear();
-            deadAt = 0;
-            invincibleUntil = 0;
+            hurt.swipes.clear();
+            hurt.deadAt = 0;
+            hurt.invincibleUntil = 0;
             if (b != null) {
                 try {
                     b.getClient().forceDisconnect();
@@ -320,10 +275,6 @@ public final class Bot {
         return sameMap && hasTarget && now - ownerHitAt < IDLE_MS;
     }
 
-    static boolean low(int cur, int max, int pct) {
-        return cur * 100L < (long) max * pct;
-    }
-
     void tick() {
         Character c = bot;
         org.slf4j.MDC.put("bot", c == null ? "" : c.getName());
@@ -379,20 +330,10 @@ public final class Bot {
             levelAt = now;
         }
         if (!bot.isAlive()) {
-            if (deadAt == 0) {
-                deadAt = now;
-                BotEvents.emit(bot, BotEvents.Kind.DEATH, lastHitBy, bot.getCurrentMaxHp(), BotStats.pots(bot) >> 16, BotStats.pots(bot) & 0xffff);
-                BotMobs.releaseAll(bot);
-                Character lead = leader();
-                if (lead != null) {
-                    lead.dropMessage(5, "Your bot died.");
-                }
-            } else if (now - deadAt >= DEATH_MS) {
-                respawn();
-            }
+            hurt.dead(now);
             return;
         }
-        deadAt = 0;
+        hurt.deadAt = 0;
         MapleMap map = bot.getMap();
         if (map.getId() != arrivedMap) {
             arrive(map, now);
@@ -421,8 +362,8 @@ public final class Bot {
             BotChair.stand(bot);
         }
         drive(map, now);
-        hazards(map, now);
-        regen(map, now);
+        hurt.hazards(map, now);
+        heal.regen(map, now);
     }
 
     private int weaponId() {
@@ -453,89 +394,12 @@ public final class Bot {
             }
         }
         stats.dealt += hp;
-        winDealt += hp;
+        rest.winDealt += hp;
         stats.skill(sw.skill(), sw.fx() == null ? 0 : sw.fx().getMpCon(), sw.mobs().size());
     }
 
     boolean can(BotGate.Action a) {
         return BotGate.can(a, bot::hasDisease);
-    }
-
-    /** The death dialog's OK: the client asks to change map to the return map and the server revives him there (EXP loss and buffs are the server's). */
-    private void respawn() {
-        OutPacket o = new ByteBufOutPacket();
-        o.writeByte(1);
-        o.writeInt(bot.getMap().getReturnMapId());
-        o.writeString("");
-        o.writeByte(0);
-        o.writeByte(0);
-        o.writeByte(0);
-        via = BotEvents.Via.DEATH.ordinal();
-        CHANGE_MAP.handlePacket(BotPackets.in(o), bot.getClient());
-        bot.setMapTransitionComplete();
-        deadAt = 0;
-        invincibleUntil = 0;
-        swipes.clear();
-        BotWorld.respawned(bot.getId());
-        Character lead = leader();
-        if (lead != null) {
-            followMapChange(lead);
-        }
-    }
-
-    /** The client's recovery (v84 TryRecovery): the HP timer only runs while he stands still and is hurt, the MP timer runs in any pose (owner truth: MP ticks every 10 s while walking or hanging on a rope); stunned freezes both. At the interval HEAL_OVER_TIME goes through the real handler. */
-    private void regen(MapleMap map, long now) {
-        long dt = Math.min(now - regenAt, 200);
-        regenAt = now;
-        if (body == null || bot.hasDisease(Disease.STUN)) {
-            return;
-        }
-        boolean still = body.phys.state() == BotPhysics.STAND && now >= swingUntil;
-        java.util.function.IntUnaryOperator lvl = bot::getSkillLevel;
-        if (still && bot.getHp() < bot.getCurrentMaxHp()) {
-            hpRegenMs += dt;
-        }
-        if (bot.getMp() < bot.getCurrentMaxMp()) {
-            mpRegenMs += dt;
-        }
-        int hp = 0;
-        int mp = 0;
-        if (hpRegenMs >= BotRegen.hpInterval(lvl)) {
-            hpRegenMs = 0;
-            hp = Math.max(BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery()), BotChair.recovery(bot));
-        }
-        if (mpRegenMs >= BotRegen.INTERVAL_MS) {
-            mpRegenMs = 0;
-            mp = BotRegen.mp(BotRegen.mpBonus(lvl, bot.getLevel()), map.getRecovery());
-        }
-        for (int[] amounts : new int[][]{{hp, 0}, {0, mp}}) { // the client sends its HP and MP timers as separate packets
-            if (amounts[0] > 0 || amounts[1] > 0) {
-                HEAL.handlePacket(BotPackets.in(BotRegen.packet(Server.getInstance().getCurrentTimestamp(), amounts[0], amounts[1])), bot.getClient());
-            }
-        }
-    }
-
-    /** Fall landing and Map.wz obstacles, as TAKE_DAMAGE -3 through the real handler; one hit per invincibility window. */
-    private void hazards(MapleMap map, long now) {
-        if (body == null) {
-            return;
-        }
-        int fallMs = body.phys.takeFallMs(), prevX = hazardX, prevY = hazardY;
-        hazardX = body.phys.xi();
-        hazardY = body.phys.yi();
-        if (!vulnerable(now, invincibleUntil)) {
-            return;
-        }
-        BotHazard.Hit h = BotHazard.fallFree(map.getId()) ? null : BotHazard.fall(fallMs, body.phys.facingRight());
-        if (h == null) {
-            h = BotHazard.trap(BotHazard.obstacles(map.getId()), hazardX, hazardY, prevX, prevY, bot.getHp(), now, rng());
-        }
-        if (h == null) {
-            return;
-        }
-        HURT.handlePacket(BotPackets.in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), bot.getClient());
-        invincibleUntil = now + BotHazard.INVINCIBLE_MS;
-        body.knocked(h.vx(), h.vy());
     }
 
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
@@ -580,66 +444,11 @@ public final class Bot {
         }
     }
 
-    /** Hanging on a rope to rest, until HP is back or he can buy potions; then down again. True while it owns the tick. */
-    private boolean hang(MapleMap map, long now) {
-        BotNav nav = BotNav.of(map);
-        if (hangEdge == null || nav == null || body == null) {
-            return false;
-        }
-        boolean stay = resting() && !tired(now) && (retreat || !BotShop.affordable(bot) && !shopper.running()) && leader() == null;
-        if (stay && !body.phys.climbing() && now - hangSince > HANG_GRAB_MS) { // the rope would not take him
-            hangEdge = null;
-            noRopeUntil = now + NO_ROPE_MS;
-            return false;
-        }
-        int k = route.hang(nav, body, hangEdge, hangY, stay);
-        if (k < 0) {
-            hangEdge = null;
-            return false;
-        }
-        note("mode", stay ? "rest: hanging on a rope" : "rest over: down the rope");
-        keys |= k;
-        return true;
-    }
-
-    /** Low on HP with no HP potion, or retreating from a map that beats him: he stays out of fights until regen lifts him over the line (RETREAT_HP when retreating). */
-    boolean resting() {
-        int max = bot.getCurrentMaxHp();
-        if (retreat && (bot.getHp() >= max * RETREAT_HP || BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP) > 0 // potions: he drinks and goes on
-                || tired(BotClock.now()) && bot.getMap().getAllMonsters().isEmpty())) { // safe in town: he heals and shops from there
-            retreat = false;
-        }
-        boolean low = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), max, 0);
-        boolean r = retreat && bot.getHp() < max * RETREAT_HP || low && BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP) == 0;
-        restSince = r ? (restSince == 0 ? BotClock.now() : restSince) : 0;
-        return r;
-    }
-
-    private boolean tired(long now) {
-        return restSince > 0 && now - restSince > REST_MAX_MS;
-    }
-
-    /** Every LOSE_WINDOW_MS: potions burning on a map that beats him (few kills, or he takes far more than he deals) means he retreats and picks another map, on the way to it too. */
-    private void judge(long now) {
-        if (now - windowAt < LOSE_WINDOW_MS) {
-            return;
-        }
-        if (windowAt > 0 && farmSpot == null && leader() == null && !stay && drunk - windowPots >= LOSE_POTS
-                && (stats.killsEver - windowKills < LOSE_KILLS || winTaken > LOSE_RATIO * winDealt)) {
-            retreat = true;
-            solo.lost(now);
-        }
-        winDealt = winTaken = 0;
-        windowAt = now;
-        windowKills = stats.killsEver;
-        windowPots = drunk;
-    }
-
     private void think(MapleMap map, Point pos, long now) {
         brain.expire(now);
-        drink(map, pos, now);
-        judge(now);
-        touch(map, pos, now);
+        heal.drink(map, pos, now);
+        rest.judge(now);
+        hurt.touch(map, pos, now);
         if (now < swingUntil) {
             return;
         }
@@ -653,7 +462,7 @@ public final class Bot {
             note("mode", "kerning PQ puzzle");
             return;
         }
-        if (hang(map, now)) {
+        if (rest.hang(map, now)) {
             return;
         }
         Character lead = leader();
@@ -729,40 +538,12 @@ public final class Bot {
                 return;
             }
         }
-        buffTick(now);
+        buff.tick(now);
         if (BotAlly.tick(this, now) || BotSummon.tick(this, now)) {
             return;
         }
-        if (resting()) { // out of HP potions and low: natural regen, on a platform no mob can reach, else in town
-            queue.removeIf(m -> m.data() != null);
-            returning = false;
-            BotNav nav = BotNav.of(map);
-            int on = nav == null ? -1 : nav.platformAt(pos);
-            if (tired(now) && lead == null && farmSpot == null) { // regen is too slow to wait out: he heals and buys potions in town
-                note("mode", "rest: to town");
-                if (!travel.active()) {
-                    solo.toTown(map.getReturnMap().getId());
-                }
-                return;
-            }
-            Point haven = on < 0 ? null : nav.calmSpot(map, on, pos);
-            BotNav.Edge rope = on < 0 || now < noRopeUntil ? null : nav.hangRope(on, pos);
-            if (rope != null && (haven == null || Math.abs(rope.x() - pos.x) < Math.abs(haven.x - pos.x) + Math.abs(haven.y - pos.y))) {
-                hangEdge = rope; // a rope nearer than any calm platform: hang out of the mobs' reach
-                hangY = BotNav.hangY(rope, nav.plats.get(on));
-                hangSince = now;
-                note("mode", "rest: to the rope");
-            } else if (haven != null) {
-                note("mode", "rest: low HP, no potions");
-                if (!inMotion() && !go(map, pos, haven, 10)) {
-                    BotChair.rest(bot);
-                }
-            } else {
-                note("mode", "rest: no calm platform");
-                if (on >= 0 && lead == null && farmSpot == null && !travel.active()) {
-                    solo.toTown(map.getReturnMap().getId());
-                }
-            }
+        if (rest.resting()) {
+            rest.tick(map, pos, now, lead);
             return;
         }
         boolean here = sameMap || farmSpot != null || lead == null;
@@ -1050,7 +831,7 @@ public final class Bot {
         }
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
                 && m.getLevel() <= bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
-                && (m.getObjectId() == hitByOid && BotClock.now() - hitAt < 5000 // a mob hitting him he fights back, whoever's it is
+                && (m.getObjectId() == hurt.hitByOid && BotClock.now() - hurt.hitAt < 5000 // a mob hitting him he fights back, whoever's it is
                     || (farmSpot == null || Math.abs(m.getPosition().x - farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
     }
 
@@ -1243,51 +1024,6 @@ public final class Bot {
         }
     }
 
-    /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
-    private void buffTick(long now) {
-        if (!can(BotGate.Action.SKILL)) {
-            return;
-        }
-        Skill sk = nextBuff(bot, style, castMp, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> note("buff", why));
-        if (sk == null) {
-            return;
-        }
-        int lv = bot.getSkillLevel(sk);
-        OutPacket o = new ByteBufOutPacket();
-        o.writeInt(0);
-        o.writeInt(sk.getId());
-        o.writeByte(lv);
-        CAST.handlePacket(BotPackets.in(o), bot.getClient());
-        boolean up = bot.hasBuffFromSourceid(sk.getId());
-        stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
-        log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
-        if (!up) {
-            buffRetryAt.put(sk.getId(), now + 30_000);
-        }
-        Item w = weapon();
-        BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), bot.getLevel(), attackSpeed(w));
-        swingUntil = mv == null ? 0 : now + mv.totalMs();
-    }
-
-    /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */
-    static Skill nextBuff(Character chr, BotStyle st, int castMp, IntPredicate skipped, Consumer<String> why) {
-        for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
-            int lv = chr.getSkillLevel(sk);
-            StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
-            if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
-                    || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId())
-                    || chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
-                continue;
-            }
-            if (low(chr.getMp() - e.getMpCon(), chr.getCurrentMaxMp(), 30) || e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 50)) {
-                why.accept("buff " + sk.getId() + " waits: no MP/HP above the potion line");
-                continue;
-            }
-            return sk;
-        }
-        return null;
-    }
-
     /** One INFO line per change of a decision topic (mode, target, skill, buff, route), prefix [bot], for reading the owner's report from the log. */
     void note(String topic, String msg) {
         if (!msg.equals(notes.put(topic, msg))) {
@@ -1327,168 +1063,6 @@ public final class Bot {
 
     static double lineChance(boolean darkness, double chance) {
         return darkness ? DARKNESS_HIT : chance;
-    }
-
-    static boolean vulnerable(long now, long invincibleUntil) {
-        return now >= invincibleUntil;
-    }
-
-    /** Mob body or mob attack overlapping him, like the client's check; at most one hit per invincibility window. */
-    private void touch(MapleMap map, Point pos, long now) {
-        BotHit.Hit hit = null;
-        Monster by = null;
-        for (java.util.Iterator<Swipe> it = swipes.iterator(); it.hasNext(); ) {
-            Swipe s = it.next();
-            if (s.due() <= now) {
-                it.remove();
-                if (hit == null && vulnerable(now, invincibleUntil) && (hit = BotHit.attacking(s.mob(), s.attack(), pos.x, pos.y)) != null) {
-                    by = s.mob();
-                }
-            }
-        }
-        if (hit == null && vulnerable(now, invincibleUntil)) {
-            for (Monster m : map.getAllMonsters()) {
-                if ((hit = BotHit.touching(m, pos.x, pos.y)) != null) {
-                    by = m;
-                    break;
-                }
-            }
-        }
-        if (hit == null) {
-            return;
-        }
-        int job = bot.getJob().getId();
-        boolean miss = BotHit.dodged(by.getId(), avoid(), by.getLevel(), bot.getLevel(), job, hit.magic(), rng());
-        int damage = miss ? 0 : hit.damage(defense(hit.magic()), BotHit.standardPdd(job, bot.getLevel()), by.getLevel(), body(), rng());
-        boolean knockedLeft = hit.direction() == 1;
-        OutPacket p = hit.attack() < 0 ? BotPackets.touch(damage, by.getId(), by.getObjectId(), knockedLeft)
-                : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
-        HURT.handlePacket(BotPackets.in(p), bot.getClient());
-        lastHitBy = by.getId();
-        hitByOid = by.getObjectId();
-        hitAt = BotClock.now();
-        if (!miss) {
-            stats.taken += damage;
-            winTaken += damage;
-            if (damage * 10L >= bot.getCurrentMaxHp() * 3L) {
-                BotEvents.emit(bot, BotEvents.Kind.BIG_HIT, by.getId(), damage, (int) (damage * 100L / bot.getCurrentMaxHp()), 0);
-            }
-        }
-        invincibleUntil = now + INVINCIBLE_MS; // SetDamaged 0x9973a4: a miss opens the same 1500 ms window (counter -1500, counts up to 0)
-        if (miss) {
-            return;
-        }
-        if (body != null && !standsFirm()) {
-            int v = bot.getBuffedValue(BuffStat.POWERGUARD) != null ? 200 : 270;
-            body.knocked(knockedLeft ? -v : v, -v);
-        }
-    }
-
-    /** Power Stance: SetDamaged 0x996d2f rolls rand % 100 against the stance percent; below it he takes the damage without the knockback. */
-    private boolean standsFirm() {
-        Integer stance = bot.getBuffedValue(BuffStat.STANCE);
-        return stance != null && rng().nextInt(100) < Math.min(100, stance);
-    }
-
-    private BotHit.Body body() {
-        return new BotHit.Body(bot.getLevel(), bot.getJob().getId(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk());
-    }
-
-    /** Class base avoid (BotFight.baseAvoid, v84 client) + worn avoid + AVOID buff. */
-    private double avoid() {
-        double sum = BotFight.baseAvoid(bot.getJob().getId(), bot.getTotalDex(), bot.getTotalLuk()) + buff(BuffStat.AVOID);
-        for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
-            if (it instanceof Equip e) {
-                sum += e.getAvoid();
-            }
-        }
-        return sum;
-    }
-
-    /** Worn weapon / magic defense plus the WDEF / MDEF buff (Iron Body etc.). Power Guard, Magic Guard etc. are applied by TakeDamageHandler. */
-    private int defense(boolean magic) {
-        int sum = buff(magic ? BuffStat.MDEF : BuffStat.WDEF);
-        for (Item it : bot.getInventory(InventoryType.EQUIPPED)) {
-            if (it instanceof Equip e) {
-                sum += magic ? e.getMdef() : e.getWdef();
-            }
-        }
-        return sum;
-    }
-
-    private int buff(BuffStat stat) {
-        Integer v = bot.getBuffedValue(stat);
-        return v == null ? 0 : v;
-    }
-
-    /** The mobs he fights: the ones on his platform. */
-    private static List<Monster> fought(MapleMap map, Point pos) {
-        BotNav nav = BotNav.of(map);
-        int here = nav == null ? -1 : nav.platformAt(pos);
-        List<Monster> out = new ArrayList<>();
-        for (Monster m : map.getAllMonsters()) {
-            if (here >= 0 && nav.platformAt(m.getPosition()) == here) {
-                out.add(m);
-            }
-        }
-        return out;
-    }
-
-    /** Drinks by BotPotion's lines (hardest nearby hit, next casts), the potion that fits the gap, through the real item-use handler. */
-    private void drink(MapleMap map, Point pos, long now) {
-        if (now < drinkAt) {
-            return;
-        }
-        java.util.Set<Disease> ill = BotSupply.curable(bot);
-        BotSupply.Cure cure = ill.isEmpty() ? null : BotSupply.cure(ill, BotSupply.cures(bot));
-        if (cure != null) {
-            useItem(cure.slot(), cure.itemId());
-            drinkAt = now + BotPotion.cooldownMs(rng());
-            return;
-        }
-        int maxHp = bot.getCurrentMaxHp();
-        int maxMp = bot.getCurrentMaxMp();
-        Integer guard = bot.getBuffedValue(BuffStat.MAGIC_GUARD);
-        // without Magic Guard the hit only moves the HP line between the class floor and his max HP
-        boolean hitMatters = guard != null || bot.getHp() >= BotPotion.hpLine(bot.getJob().getId(), maxHp, 0) && bot.getHp() < maxHp;
-        int hit = !hitMatters ? 0 : BotPotion.strongestHit(fought(map, pos), defense(false), defense(true), BotHit.standardPdd(bot.getJob().getId(), bot.getLevel()), body());
-        BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, bot.getMp());
-        boolean needHp = bot.getHp() < BotPotion.hpLine(bot.getJob().getId(), maxHp, g.hp());
-        boolean needMp = bot.getMp() < Math.min(maxMp, BotPotion.mpLine(castMp, maxMp) + g.mp());
-        if (!needHp && !needMp) {
-            return;
-        }
-        Inventory inv = bot.getInventory(InventoryType.USE);
-        List<BotPotion.Cand> have = new ArrayList<>();
-        short limit = inv.getSlotLimit();
-        for (short s = 1; s <= limit; s++) {
-            Item it = inv.getItem(s);
-            StatEffect e = it == null ? null : BotShopData.effect(it.getItemId());
-            if (e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0)) {
-                have.add(BotPotion.cand(s, e, maxHp, maxMp));
-            }
-        }
-        BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - bot.getHp(), maxMp - bot.getMp());
-        if (c == null && now - outAt > 60_000) {
-            outAt = now;
-            BotEvents.emit(bot, BotEvents.Kind.OUT, needHp ? 0 : 1, 0, 0, 0);
-        }
-        if (c != null) {
-            useItem(c.slot(), inv.getItem(c.slot()).getItemId());
-            stats.hpPots += c.hp() > 0 ? 1 : 0;
-            drunk += c.hp() > 0 ? 1 : 0;
-            stats.mpPots += c.mp() > 0 ? 1 : 0;
-            shopper.drank(c.hp(), c.mp());
-            drinkAt = now + BotPotion.cooldownMs(rng());
-        }
-    }
-
-    private void useItem(short slot, int itemId) {
-        OutPacket o = new ByteBufOutPacket();
-        o.writeInt(0);
-        o.writeShort(slot);
-        o.writeInt(itemId);
-        USE_ITEM.handlePacket(BotPackets.in(o), bot.getClient());
     }
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */

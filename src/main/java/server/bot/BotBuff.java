@@ -1,0 +1,76 @@
+package server.bot;
+
+import client.Character;
+import client.Skill;
+import client.inventory.Item;
+import net.packet.ByteBufOutPacket;
+import net.packet.OutPacket;
+import net.server.channel.handlers.SpecialMoveHandler;
+import server.StatEffect;
+
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
+
+/** Keeps his learned self-buff skills up. */
+final class BotBuff {
+    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
+
+    private final Bot b;
+    private final Map<Integer, Long> buffRetryAt = new ConcurrentHashMap<>();
+
+    BotBuff(Bot b) {
+        this.b = b;
+    }
+
+    static boolean low(int cur, int max, int pct) {
+        return cur * 100L < (long) max * pct;
+    }
+
+    /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
+    void tick(long now) {
+        if (!b.can(BotGate.Action.SKILL)) {
+            return;
+        }
+        Skill sk = nextBuff(b.bot, b.style, b.castMp, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> b.note("buff", why));
+        if (sk == null) {
+            return;
+        }
+        int lv = b.bot.getSkillLevel(sk);
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(0);
+        o.writeInt(sk.getId());
+        o.writeByte(lv);
+        CAST.handlePacket(BotPackets.in(o), b.bot.getClient());
+        boolean up = b.bot.hasBuffFromSourceid(sk.getId());
+        b.stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
+        Bot.log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
+        if (!up) {
+            buffRetryAt.put(sk.getId(), now + 30_000);
+        }
+        Item w = b.weapon();
+        BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), b.bot.getLevel(), b.attackSpeed(w));
+        b.swingUntil = mv == null ? 0 : now + mv.totalMs();
+    }
+
+    /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */
+    static Skill nextBuff(Character chr, BotStyle st, int castMp, IntPredicate skipped, Consumer<String> why) {
+        for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
+            int lv = chr.getSkillLevel(sk);
+            StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
+            if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
+                    || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId())
+                    || chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
+                continue;
+            }
+            if (low(chr.getMp() - e.getMpCon(), chr.getCurrentMaxMp(), 30) || e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 50)) {
+                why.accept("buff " + sk.getId() + " waits: no MP/HP above the potion line");
+                continue;
+            }
+            return sk;
+        }
+        return null;
+    }
+}

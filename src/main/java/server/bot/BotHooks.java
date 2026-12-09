@@ -52,7 +52,7 @@ public final class BotHooks {
     public static void onMobAttack(Monster m, int attack) {
         for (Bot b : BotRoster.bots()) {
             if (b.bot != null && m.getMap() == b.bot.getMap()) {
-                b.swipes.add(new Bot.Swipe(BotClock.now() + BotHit.delay(m, attack), m, attack));
+                b.hurt.swipes.add(new BotHurt.Swipe(BotClock.now() + BotHit.delay(m, attack), m, attack));
             }
         }
     }

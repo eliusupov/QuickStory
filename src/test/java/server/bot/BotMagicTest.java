@@ -136,7 +136,7 @@ class BotMagicTest {
         Character chr = mage(Job.FP_MAGE, 900, new int[]{MAGIC_GUARD, 10}, new int[]{MEDITATION, 10}, new int[]{SPELL_BOOSTER, 10});
         Set<Integer> picked = new HashSet<>();
         for (int i = 0; i < 4; i++) {
-            Skill sk = Bot.nextBuff(chr, BotStyle.DEFAULT, 0, picked::contains, why -> { });
+            Skill sk = BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, picked::contains, why -> { });
             if (sk != null) {
                 picked.add(sk.getId());
             }

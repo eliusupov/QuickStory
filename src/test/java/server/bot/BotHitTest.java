@@ -118,9 +118,9 @@ class BotHitTest {
     @Test
     void oneHitPerInvincibilityWindow() {
         long until = 10_000 + 2000;
-        assertTrue(Bot.vulnerable(10_000, 0));
-        assertFalse(Bot.vulnerable(10_000 + 1999, until));
-        assertTrue(Bot.vulnerable(until, until));
+        assertTrue(BotHurt.vulnerable(10_000, 0));
+        assertFalse(BotHurt.vulnerable(10_000 + 1999, until));
+        assertTrue(BotHurt.vulnerable(until, until));
     }
 
     @Test

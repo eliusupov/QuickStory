@@ -150,20 +150,20 @@ class BotSkillsTest {
         Set<Integer> up = new java.util.HashSet<>();
         List<Integer> order = new ArrayList<>();
         Skill sk;
-        while ((sk = Bot.nextBuff(chr, BotStyle.DEFAULT, 0, up::contains, s -> { })) != null) {
+        while ((sk = BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, up::contains, s -> { })) != null) {
             up.add(sk.getId());
             order.add(sk.getId());
             Mockito.when(chr.hasBuffFromSourceid(sk.getId())).thenReturn(true);
         }
         assertEquals(Set.of(NIMBLE_FEET, IRON_BODY, SWORD_BOOSTER), Set.copyOf(order), order.toString());
         Mockito.when(chr.hasBuffFromSourceid(NIMBLE_FEET)).thenReturn(false); // expired: recast
-        assertEquals(NIMBLE_FEET, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> false, s -> { }).getId());
+        assertEquals(NIMBLE_FEET, BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, id -> false, s -> { }).getId());
     }
 
     @Test
     void buffsWaitForMpAboveThePotionLine() {
         List<String> why = new ArrayList<>();
-        assertNull(Bot.nextBuff(basher(1000, 120), BotStyle.DEFAULT, 0, id -> false, why::add)); // 441 * 30% = 132
+        assertNull(BotBuff.nextBuff(basher(1000, 120), BotStyle.DEFAULT, 0, id -> false, why::add)); // 441 * 30% = 132
         assertTrue(why.get(0).contains("potion line"));
     }
 
@@ -216,11 +216,11 @@ class BotSkillsTest {
         chr.getSkills().put(recovery, new Character.SkillEntry((byte) 2, 0, -1));
         Mockito.when(chr.getSkillLevel(recovery)).thenReturn((byte) 2);
         List<Integer> order = new ArrayList<>();
-        Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> { order.add(id); return false; }, s -> { });
+        BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, id -> { order.add(id); return false; }, s -> { });
         Set<Integer> picked = new HashSet<>();
         Character c2 = chr;
         for (int i = 0; i < 6; i++) {
-            Skill sk = Bot.nextBuff(c2, BotStyle.DEFAULT, 0, picked::contains, s -> { });
+            Skill sk = BotBuff.nextBuff(c2, BotStyle.DEFAULT, 0, picked::contains, s -> { });
             if (sk == null) {
                 break;
             }
@@ -229,7 +229,7 @@ class BotSkillsTest {
         assertTrue(picked.contains(NIMBLE_FEET), picked.toString());
         assertTrue(!picked.contains(1001), picked.toString());
         Mockito.when(chr.getJob()).thenReturn(Job.BEGINNER);
-        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, id -> id != 1001, s -> { }).getId(), "a real beginner still casts Recovery");
+        assertEquals(1001, BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, id -> id != 1001, s -> { }).getId(), "a real beginner still casts Recovery");
     }
 
     @Test
@@ -240,7 +240,7 @@ class BotSkillsTest {
         Server server = Server.getInstance();
         server.forceUpdateCurrentTime();
         java.util.function.IntPredicate onlyRecovery = id -> id != 1001;
-        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId());
+        assertEquals(1001, BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId());
         new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
         assertTrue(chr.hasBuffFromSourceid(1001) && chr.skillIsCooling(1001));
         long first = server.getCurrentTime();
@@ -253,7 +253,7 @@ class BotSkillsTest {
         fullMp(chr);
         assertTrue(!chr.hasBuffFromSourceid(1001), "buff ended");
         assertTrue(chr.skillIsCooling(1001));
-        assertNull(Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }), "no recast while cooling");
+        assertNull(BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }), "no recast while cooling");
         new SpecialMoveHandler().handlePacket(BotPackets.in(cast(1001, 2)), chr.getClient());
         assertTrue(!chr.hasBuffFromSourceid(1001), "the handler refuses a cast on cooldown");
 
@@ -261,7 +261,7 @@ class BotSkillsTest {
             server.updateCurrentTime();
         }
         chr.expireCooldowns();
-        assertEquals(1001, Bot.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId(), "cooldown over: recast");
+        assertEquals(1001, BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, onlyRecovery, s -> { }).getId(), "cooldown over: recast");
     }
 
     @Test

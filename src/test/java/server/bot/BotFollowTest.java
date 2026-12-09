@@ -33,9 +33,9 @@ class BotFollowTest {
         assertFalse(Bot.fighting(60_000 + Bot.IDLE_MS, 60_000, true, true));
         assertFalse(Bot.fighting(61_000, 60_000, false, true));
         assertFalse(Bot.fighting(61_000, 60_000, true, false));
-        assertFalse(Bot.low(1000, 2000, 50));
-        assertTrue(Bot.low(999, 2000, 50));
-        assertTrue(Bot.low(29, 100, 30));
-        assertFalse(Bot.low(30, 100, 30));
+        assertFalse(BotBuff.low(1000, 2000, 50));
+        assertTrue(BotBuff.low(999, 2000, 50));
+        assertTrue(BotBuff.low(29, 100, 30));
+        assertFalse(BotBuff.low(30, 100, 30));
     }
 }

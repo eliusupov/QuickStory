@@ -129,7 +129,7 @@ final class BotSummon {
                 continue;
             }
             StatEffect e = sk.getEffect(lv);
-            if (e == null || bot.getMp() - e.getMpCon() < BotPotion.mpLine(0, bot.getCurrentMaxMp()) || Bot.low(bot.getMp() - e.getMpCon(), bot.getCurrentMaxMp(), 30) || !hasReagent(bot, id, lv)) {
+            if (e == null || bot.getMp() - e.getMpCon() < BotPotion.mpLine(0, bot.getCurrentMaxMp()) || BotBuff.low(bot.getMp() - e.getMpCon(), bot.getCurrentMaxMp(), 30) || !hasReagent(bot, id, lv)) {
                 continue;
             }
             Point at = pos;

@@ -46,7 +46,7 @@ final class BotMelee implements BotAttack {
         }
         String no = chr.hasDisease(Disease.SEAL) ? "sealed" : chr.skillIsCooling(sk.getId()) ? "cooling down"
                 : chr.getMp() < e.getMpCon() ? "no MP (need " + e.getMpCon() + ", have " + chr.getMp() + ")"
-                : e.getHpCon() > 0 && Bot.low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 30) ? "no HP (cost " + e.getHpCon() + ")" : null;
+                : e.getHpCon() > 0 && BotBuff.low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 30) ? "no HP (cost " + e.getHpCon() + ")" : null;
         if (no != null) {
             why.accept("skill " + sk.getId() + " skipped: " + no);
             return null;
