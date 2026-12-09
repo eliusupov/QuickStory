@@ -2,6 +2,8 @@ package server.bot;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import server.bot.fight.BotFight;
+import server.bot.fight.BotHit;
 import server.ItemInformationProvider;
 import server.life.LifeFactory;
 import server.life.Monster;

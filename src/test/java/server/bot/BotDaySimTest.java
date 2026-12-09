@@ -1,5 +1,11 @@
 package server.bot;
 
+import server.bot.life.BotSolo;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTravelMap;
+import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
+
 import client.Character;
 import client.Job;
 import client.Skill;

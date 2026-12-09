@@ -1,0 +1,109 @@
+package server.bot.move;
+
+import client.Character;
+import client.Skill;
+import client.SkillFactory;
+import net.packet.ByteBufOutPacket;
+import net.packet.OutPacket;
+import net.server.channel.handlers.SpecialMoveHandler;
+import server.bot.BotPackets;
+import server.bot.shop.BotPotion;
+import server.StatEffect;
+
+import java.awt.Point;
+
+/**
+ * Movement skills as the v84 client uses them. Teleport (CUserLocal 0x995c92) and Flash Jump (0x9ab9d2) send SPECIAL_MOVE (0x5b: tick, skill id,
+ * level, a short; no position, they are not in 0x9ad4e4's list) and a movement fragment: type 4 at the landing, type 6 with the velocity before the
+ * impulse. Rush (1121006 / 1221007 / 1321003) is a close-range attack with a type 9 fragment: open, it needs BotMelee.
+ */
+final class BotSkillMove {
+    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
+    static final int[] TELEPORT = {2101002, 2201002, 2301001};
+    static final int FLASH_JUMP = 4111006;
+    static final int TELEPORT_MIN_LEG = 400; // bot-playstyles.md travel_skill_min_leg_px, first profile
+    static final int FLASH_MIN_LEG = 250;
+    private static final int GROUND_TOL = 80; // the client's Teleport looks 0x50 px above and below for the floor
+
+    private BotSkillMove() {
+    }
+
+    /** SPECIAL_MOVE body for a skill without a position. The trailing short's value is unconfirmed (0x9ad31a computes it). */
+    static OutPacket cast(int skill, int level) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(0);
+        o.writeInt(skill);
+        o.writeByte(level);
+        o.writeShort(0);
+        return o;
+    }
+
+    /** Skill.wz: range 130 up to level 10, then +2 a level (150 at 20). */
+    static int teleportRange(int level) {
+        return 130 + 2 * Math.max(0, level - 10);
+    }
+
+    /** Flash Jump's impulse in px/s (v84 0x9abb9c: 350 + 40 * (level / 4) sideways, 250 + 20 * (level / 4) up). */
+    static int[] flashImpulse(int level, boolean right) {
+        int q = level / 4;
+        return new int[]{(right ? 1 : -1) * (350 + 40 * q), -(250 + 20 * q)};
+    }
+
+    /** Where a Teleport hop from `from` toward `goal` lands: a full range hop sideways onto a floor, null when the leg is short or no floor is there. */
+    static Point hop(BotNav nav, Point from, Point goal, int range, int minLeg) {
+        int dx = goal.x - from.x;
+        return nav == null || Math.abs(dx) < minLeg ? null : nav.groundNear(from.x + Integer.signum(dx) * range, from.y, GROUND_TOL);
+    }
+
+    private static Skill learned(Character chr, int... ids) {
+        for (int id : ids) {
+            Skill sk = SkillFactory.getSkill(id);
+            if (sk != null && chr.getSkillLevel(sk) > 0) {
+                return sk;
+            }
+        }
+        return null;
+    }
+
+    private static boolean pays(Character chr, StatEffect e, int castMp) {
+        return chr.getMp() - e.getMpCon() >= BotPotion.mpLine(castMp, chr.getCurrentMaxMp());
+    }
+
+    /** Casts through the real handler; true when MP was spent. */
+    private static boolean send(Character chr, Skill sk, int lv) {
+        int mp = chr.getMp();
+        CAST.handlePacket(BotPackets.in(cast(sk.getId(), lv)), chr.getClient());
+        return chr.getMp() < mp;
+    }
+
+    /** One Teleport hop toward `goal` from the ground. True when he hopped. */
+    static boolean tryTeleport(Character chr, BotBody body, BotNav nav, Point goal, int castMp) {
+        Skill sk = learned(chr, TELEPORT);
+        if (sk == null || body.busy()) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        Point to = hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(lv), TELEPORT_MIN_LEG);
+        if (to == null || !pays(chr, sk.getEffect(lv), castMp) || !send(chr, sk, lv)) {
+            return false;
+        }
+        body.teleport(to.x, to.y, true);
+        return true;
+    }
+
+    /** Flash Jump in mid-air, facing the way of a long horizontal leg to `goal`. True when he flashed. */
+    static boolean tryFlashJump(Character chr, BotBody body, Point goal, int castMp) {
+        Skill sk = learned(chr, FLASH_JUMP);
+        int dx = goal.x - body.phys.xi();
+        if (sk == null || body.phys.onGround() || body.phys.climbing() || Math.abs(dx) < FLASH_MIN_LEG || (dx > 0) != body.phys.facingRight()) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        if (!pays(chr, sk.getEffect(lv), castMp) || !send(chr, sk, lv)) {
+            return false;
+        }
+        int[] v = flashImpulse(lv, dx > 0);
+        body.flashJump(v[0], v[1]);
+        return true;
+    }
+}

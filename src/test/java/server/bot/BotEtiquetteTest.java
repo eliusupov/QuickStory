@@ -5,6 +5,7 @@ import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import server.bot.move.BotNav;
 import server.life.Monster;
 import server.maps.MapItem;
 import server.maps.MapObject;

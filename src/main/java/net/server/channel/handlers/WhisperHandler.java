@@ -30,7 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.ChatLogger;
 import server.bot.BotHooks;
-import server.bot.BotBrain;
+import server.bot.brain.BotBrain;
 import tools.PacketCreator;
 import tools.PacketCreator.WhisperFlag;
 

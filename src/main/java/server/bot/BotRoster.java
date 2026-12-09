@@ -4,6 +4,9 @@ import client.Character;
 import net.server.Server;
 import net.server.channel.Channel;
 import net.server.world.World;
+import server.bot.life.BotBuild;
+import server.bot.life.BotChair;
+import server.bot.life.BotSeed;
 import server.TimerManager;
 import tools.DatabaseConnection;
 
@@ -20,7 +23,7 @@ import java.util.concurrent.ScheduledFuture;
 public final class BotRoster {
     public static final int BOT_CHAR_ID = 53;
     private static final int BOT_ACCOUNT_ID = 18;
-    static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>(); // by character id
+    public static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>(); // by character id
     private static ScheduledFuture<?> task;
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
     private static long overAt; // last over-budget log, rate-limited
@@ -31,7 +34,7 @@ public final class BotRoster {
         t.setDaemon(true);
         return t;
     });
-    static final ThreadLocal<List<Bot>> GROUP = new ThreadLocal<>(); // on a bot-tick thread: the bots of the map being ticked
+    public static final ThreadLocal<List<Bot>> GROUP = new ThreadLocal<>(); // on a bot-tick thread: the bots of the map being ticked
 
     private BotRoster() {
     }
@@ -126,7 +129,7 @@ public final class BotRoster {
         }
     }
 
-    static Character character(int charId) {
+    public static Character character(int charId) {
         Bot b = BOTS.get(charId);
         return b == null ? null : b.bot;
     }
@@ -152,7 +155,7 @@ public final class BotRoster {
         BOTS.values().remove(b);
     }
 
-    static List<Bot> bots() {
+    public static List<Bot> bots() {
         return new ArrayList<>(BOTS.values());
     }
 

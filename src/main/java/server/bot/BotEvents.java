@@ -68,7 +68,7 @@ public final class BotEvents {
         ERRAND // a 0 gacha / 1 taxi / 2 pet, b item or map, c cost, d npc
     }
 
-    enum Via { PORTAL, GOTO, BOAT, FOLLOW, DEATH, WARP }
+    public enum Via { PORTAL, GOTO, BOAT, FOLLOW, DEATH, WARP }
 
     record Row(int charId, long at, int kind, int map, int a, int b, int c, int d, String txt) { }
 
@@ -84,7 +84,7 @@ public final class BotEvents {
     private BotEvents() { }
 
     /** Starts the flush every second and the daily purge; before this (and in the sim) events are dropped. */
-    static void start() {
+    public static void start() {
         on = true;
         TimerManager.getInstance().register(BotEvents::flush, 1000);
         TimerManager.getInstance().register(BotEvents::purge, 24L * 3600 * 1000, 60_000);

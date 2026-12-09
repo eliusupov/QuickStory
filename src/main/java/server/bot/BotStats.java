@@ -2,31 +2,32 @@ package server.bot;
 
 import client.Character;
 import client.inventory.InventoryType;
+import server.bot.shop.BotShopData;
 import server.bot.BotEvents.Kind;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /** One bot's counters for the minute (farm, combat, skills, moves, tick time); flush() turns them into the summary rows. Touched by his tick only. */
-final class BotStats {
+public final class BotStats {
     static final long MINUTE_MS = 60_000;
     static final long PERF_MS = 300_000;
     static final long SNAPSHOT_MS = 600_000;
 
-    long killsEver;
-    long kills, mesos, items, dealt, taken, tickNs, worstNs;
-    int hpPots, mpPots, jumps, climbs, flips;
+    public long killsEver;
+    public long kills, mesos, items, dealt, taken, tickNs, worstNs;
+    public int hpPots, mpPots, jumps, climbs, flips;
     private final Map<Integer, int[]> skills = new HashMap<>(); // skill -> casts, mp spent, hits
     private long minuteAt, snapshotAt, perfAt;
     private int lastExp;
 
     /** HP potions left in the high half, MP potions in the low half. */
-    static int pots(Character c) {
+    public static int pots(Character c) {
         var uses = BotShopData.uses(c);
         return Math.min(0x7fff, BotShopData.count(uses, BotShopData.Kind.HP)) << 16 | Math.min(0xffff, BotShopData.count(uses, BotShopData.Kind.MP));
     }
 
-    void skill(int skillId, int mp, int hits) {
+    public void skill(int skillId, int mp, int hits) {
         int[] s = skills.computeIfAbsent(skillId, k -> new int[3]);
         s[0]++;
         s[1] += mp;

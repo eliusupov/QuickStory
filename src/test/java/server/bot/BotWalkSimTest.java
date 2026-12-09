@@ -5,6 +5,10 @@ import net.opcodes.SendOpcode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import server.bot.fight.BotFight;
+import server.bot.move.BotBody;
+import server.bot.move.BotMove;
+import server.bot.physics.BotPhysics;
 import server.life.Monster;
 
 import java.awt.Point;

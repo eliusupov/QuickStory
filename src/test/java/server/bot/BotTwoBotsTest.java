@@ -4,6 +4,7 @@ import client.Character;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import server.bot.fight.BotMobs;
 import server.life.Monster;
 
 import java.awt.Point;

@@ -2,6 +2,7 @@ package server.bot;
 
 import client.Character;
 import client.inventory.Item;
+import server.bot.fight.BotMobDrive;
 import server.life.LifeFactory;
 import server.life.Monster;
 
@@ -16,7 +17,7 @@ import java.util.Random;
  * stand 1-3 s with a 1 in 3 chance to turn (sim-only assumption, no data). Also sim-only: respawn RESPAWN_MS after death,
  * a kill drops one meso pile and sometimes one item.
  */
-final class BotSimMobs {
+public final class BotSimMobs {
     static final long RESPAWN_MS = 8000;
     static final int ETC_ITEM = 4000000; // Blue Snail Shell: a drop that fits any bag
 
@@ -38,11 +39,11 @@ final class BotSimMobs {
     private final BotSim s;
     private final Random rnd;
     private final List<Life> lives = new ArrayList<>();
-    int kills, drops;
+    public int kills, drops;
     /** false: a kill drops only what the map's own drop path rolls (real drop rows in MonsterInformationProvider). */
-    boolean fakeDrops = true;
+    public boolean fakeDrops = true;
     /** false: a dead mob stays dead, like the Kerning stage 5 mobs (mobTime -1). */
-    boolean respawn = true;
+    public boolean respawn = true;
 
     BotSimMobs(BotSim s, long seed) {
         this.s = s;

@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.fight.BotFight;
+
 import client.BuffStat;
 import client.Character;
 import client.inventory.Equip;

@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.life.BotTravelMap;
+
 import client.Job;
 import net.server.Server;
 import org.junit.jupiter.api.BeforeAll;

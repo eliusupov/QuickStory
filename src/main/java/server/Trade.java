@@ -108,7 +108,7 @@ public class Trade {
         locked.set(true);
         partner.getChr().sendPacket(PacketCreator.getTradeConfirmation());
         if (partner.getChr().getClient() instanceof server.bot.BotClient) {
-            server.bot.BotDeal.confirmed(partner.getChr(), chr);
+            server.bot.shop.BotDeal.confirmed(partner.getChr(), chr);
         }
     }
 
@@ -195,7 +195,7 @@ public class Trade {
             if (partner != null) {
                 partner.getChr().sendPacket(PacketCreator.getTradeMesoSet((byte) 1, this.meso));
                 if (partner.getChr().getClient() instanceof server.bot.BotClient) {
-                    server.bot.BotDeal.changed(partner.getChr(), chr);
+                    server.bot.shop.BotDeal.changed(partner.getChr(), chr);
                 }
             }
         } else {
@@ -224,7 +224,7 @@ public class Trade {
         if (partner != null) {
             partner.getChr().sendPacket(PacketCreator.getTradeChat(chr, message, false));
             if (partner.getChr().getClient() instanceof server.bot.BotClient) {
-                server.bot.BotDeal.heard(partner.getChr(), chr, message);
+                server.bot.shop.BotDeal.heard(partner.getChr(), chr, message);
             }
         }
     }
@@ -361,7 +361,7 @@ public class Trade {
             }
 
             logTrade(local, partner);
-            server.bot.BotDeal.completed(local, partner);
+            server.bot.shop.BotDeal.completed(local, partner);
             local.completeTrade();
             partner.completeTrade();
 
@@ -494,7 +494,7 @@ public class Trade {
 
                 c1.sendPacket(PacketCreator.getTradeStart(c1.getClient(), c1.getTrade(), (byte) 0));
                 if (c2.getClient() instanceof server.bot.BotClient) {
-                    server.bot.BotDeal.invited(c2, c1);
+                    server.bot.shop.BotDeal.invited(c2, c1);
                 } else {
                     c2.sendPacket(PacketCreator.tradeInvite(c1));
                 }

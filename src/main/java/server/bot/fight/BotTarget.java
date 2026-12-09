@@ -1,0 +1,222 @@
+package server.bot.fight;
+
+import client.Character;
+import server.bot.Bot;
+import server.bot.BotClock;
+import server.bot.BotEvents;
+import server.bot.BotRoster;
+import server.bot.move.BotNav;
+import server.life.Monster;
+import server.maps.MapObject;
+import server.maps.MapObjectType;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Which mob he works on, what counts as his, and when he gives up on one. */
+public final class BotTarget {
+    private static final int FARM_RADIUS = 400;
+    private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
+    static final int CLOSE_PX = 80;
+    private static final int STUCK_TARGET_MS = 5000;
+    private static final int STUCK_LEAVE = 5; // this many dropped targets within STUCK_LEAVE_MS: he cannot work this map
+    private static final long STUCK_LEAVE_MS = 60_000;
+    private static final int STUCK_FOLLOW_MS = 20_000;
+
+    private final Bot b;
+    int targetId; // the mob he is working on; kept until it is gone or clearly worse than another
+    private long noMobAt;
+    public long followUntil;
+    long progressAt;
+    private long stuckFrom;
+    private int stuckDrops;
+    long stuckSince;
+    private int progressId;
+    private int bestDist;
+    private int lastPlatform;
+    public final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
+    public int farmPlatform = -1;
+
+    public BotTarget(Bot b) {
+        this.b = b;
+    }
+
+    public boolean farmable(Monster m) {
+        if (b.kpq.hunt) {
+            return m.isAlive() && !m.getStats().isFriendly();
+        }
+        return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
+                && m.getLevel() <= b.bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
+                && (m.getObjectId() == b.hurt.hitByOid && BotClock.now() - b.hurt.hitAt < 5000 // a mob hitting him he fights back, whoever's it is
+                    || (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
+    }
+
+    /** Him, his leader and his party: whose damage on a mob does not make it someone else's. */
+    private boolean ours(int id) {
+        Character lead = b.leader();
+        return id == b.bot.getId() || lead != null && id == lead.getId() || b.bot.isPartyMember(id);
+    }
+
+    /** Another bot on this map fights it or drives its aggro. */
+    private boolean claimed(Monster m) {
+        List<Bot> group = BotRoster.GROUP.get();
+        for (Bot o : group != null ? group : BotRoster.BOTS.values()) {
+            if (o != b && o.bot != null && o.bot.getMap() == b.bot.getMap() && o.engage.fighting && o.target.targetId == m.getObjectId()) {
+                return true;
+            }
+        }
+        BotMobDrive d = BotMobs.drive(m);
+        return d != null && d.by != null && d.by != b.bot;
+    }
+
+    public List<Monster> inBox(MapleMap map, Rectangle box, Point pos, int cap) {
+        List<Monster> out = new ArrayList<>();
+        for (MapObject o : map.getMapObjectsInRect(box, List.of(MapObjectType.MONSTER))) {
+            if (o instanceof Monster m && farmable(m)) {
+                out.add(m);
+            }
+        }
+        out.sort(Comparator.comparingInt(m -> Math.abs(m.getPosition().x - pos.x)));
+        return out.subList(0, Math.min(cap, out.size()));
+    }
+
+    /** No progress toward the current target for 5 s: drop it for a while; for 20 s: give up fighting and follow. */
+    void stuck(int id, Point pos, Point goal, boolean acted, long now) {
+        int dist = Math.abs(goal.x - pos.x) + Math.abs(goal.y - pos.y);
+        int plat = BotNav.of(b.bot.getMap()).platformAt(pos);
+        if (id != progressId || plat != lastPlatform) {
+            progressId = id;
+            lastPlatform = plat;
+            bestDist = dist;
+            progressAt = now;
+        }
+        if (acted || dist < bestDist - 5) {
+            bestDist = Math.min(bestDist, dist);
+            progressAt = stuckSince = now;
+        } else if (now - stuckSince > STUCK_FOLLOW_MS && b.leader() != null) { // a solo bot has no one to follow: he only drops the target
+            BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - stuckSince), plat);
+            followUntil = now + 60_000;
+            progressAt = stuckSince = now;
+        } else if (now - progressAt > STUCK_TARGET_MS) {
+            BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - progressAt), plat);
+            ignored.put(id, now + 30_000);
+            progressAt = now;
+            if (now - stuckFrom > STUCK_LEAVE_MS) {
+                stuckFrom = now;
+                stuckDrops = 0;
+            }
+            if (++stuckDrops >= STUCK_LEAVE && b.leader() == null && b.farmSpot == null && !b.stay) {
+                stuckDrops = 0;
+                b.solo.lost(now);
+            }
+        }
+    }
+
+    /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
+    Monster target(MapleMap map, Point pos) {
+        b.circuit.off();
+        BotNav nav = BotNav.of(map);
+        int here = nav.platformAt(pos);
+        if (here < 0) {
+            return null;
+        }
+        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        Map<Integer, List<Monster>> byPlatform = new HashMap<>();
+        for (Monster m : map.getAllMonsters()) {
+            int p = farmable(m) ? nav.platformAt(m.getPosition()) : -1;
+            if (p == here || reach.containsKey(p)) {
+                byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
+            }
+        }
+        for (Character p : b.strangers.around(map, false)) { // keeps off the platform another player stands on
+            byPlatform.remove(nav.platformAt(p.getPosition()));
+        }
+        if (b.farmSpot == null && b.leader() == null && !b.stay) {
+            long now = BotClock.now();
+            if (!byPlatform.isEmpty()) {
+                noMobAt = 0;
+            } else if (noMobAt == 0) {
+                noMobAt = now;
+            } else if (now - noMobAt >= NO_MOB_MS) {
+                noMobAt = 0;
+                b.solo.leave(now);
+            }
+        }
+        if (b.farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
+            return keep(nearest(b.style, byPlatform.getOrDefault(nav.platformAt(b.farmSpot), List.of()), pos, targetId));
+        }
+        if (b.bot.getParty() != null && !b.circuit.follow) { // in a party each member holds one platform
+            int plat = b.camp.partyPlatform(nav, map, pos, byPlatform, BotClock.now());
+            return keep(nearest(b.style, byPlatform.getOrDefault(plat, List.of()), pos, targetId));
+        }
+        b.camp.spotBack = null;
+        if (b.leader() == null && !b.circuit.follow && !b.circuit.ordered()) {
+            List<Bot> mates = b.camp.mates(map);
+            if (b.camp.crowded(map, mates)) {
+                Monster m = b.camp.camp(nav, map, mates, pos, here, reach, byPlatform);
+                if (b.camp.spot != null) {
+                    return m;
+                }
+            }
+        }
+        b.camp.spot = null;
+        int dest = b.circuit.follow ? -1 : b.circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
+        Monster close = dest == here ? null : nearest(b.style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
+        if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
+            return keep(close);
+        }
+        if (dest >= 0) {
+            return keep(nearest(b.style, byPlatform.getOrDefault(dest, List.of()), pos, targetId));
+        }
+        if (byPlatform.containsKey(here)) { // what is on his own platform first, then the busiest
+            farmPlatform = here;
+        } else if (!byPlatform.containsKey(farmPlatform)) {
+            farmPlatform = -1;
+            for (int p : byPlatform.keySet()) {
+                if (farmPlatform < 0 || byPlatform.get(p).size() > byPlatform.get(farmPlatform).size()) {
+                    farmPlatform = p;
+                }
+            }
+        }
+        return keep(nearest(b.style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
+    }
+
+    Monster keep(Monster m) {
+        targetId = m == null ? 0 : m.getObjectId();
+        return m;
+    }
+
+    /** The nearest mob by walk (all of `ms` share a platform), but the current one (`keep` = its object id) stays while it is within KEEP_NEAR_PX or KEEP_TARGET_PX of the nearest: one that walked off is dropped for the nearer. */
+    static Monster nearest(BotStyle st, List<Monster> ms, Point pos, int keep) {
+        Monster best = null;
+        Monster current = null;
+        for (Monster m : ms) {
+            if (best == null || Math.abs(m.getPosition().x - pos.x) < Math.abs(best.getPosition().x - pos.x)) {
+                best = m;
+            }
+            if (m.getObjectId() == keep) {
+                current = m;
+            }
+        }
+        return current != null && Math.abs(current.getPosition().x - pos.x) <= Math.max(st.keepNearPx(), Math.abs(best.getPosition().x - pos.x) + st.keepTargetPx()) ? current : best;
+    }
+
+    /** The mob is on another platform: nothing left to fight here, so his loot comes first. */
+    static boolean awayFrom(MapleMap map, Point pos, Monster mob) {
+        return BotNav.of(map).platformAt(mob.getPosition()) != BotNav.of(map).platformAt(pos);
+    }
+
+    /** A farm spot on another platform that he can reach: he goes there before fighting anything. */
+    public static boolean awayFromSpot(BotNav nav, Point pos, Point spot) {
+        int here = nav == null || spot == null ? -1 : nav.platformAt(pos);
+        int dest = here < 0 ? -1 : nav.platformAt(spot);
+        return dest >= 0 && dest != here && nav.bfs(here).containsKey(dest);
+    }
+}

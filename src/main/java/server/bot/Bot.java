@@ -7,6 +7,36 @@ import client.inventory.Item;
 import net.server.Server;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
+import server.bot.brain.BotBrain;
+import server.bot.brain.BotStrangers;
+import server.bot.fight.BotBuff;
+import server.bot.fight.BotCamp;
+import server.bot.fight.BotEngage;
+import server.bot.fight.BotFarm;
+import server.bot.fight.BotGate;
+import server.bot.fight.BotHeal;
+import server.bot.fight.BotHurt;
+import server.bot.fight.BotLoot;
+import server.bot.fight.BotMobs;
+import server.bot.fight.BotRest;
+import server.bot.fight.BotStyle;
+import server.bot.fight.BotTarget;
+import server.bot.fight.BotTiming;
+import server.bot.life.BotBuild;
+import server.bot.life.BotChair;
+import server.bot.life.BotSolo;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTrip;
+import server.bot.life.BotWorld;
+import server.bot.move.BotBody;
+import server.bot.move.BotMove;
+import server.bot.party.BotAlly;
+import server.bot.party.BotFollow;
+import server.bot.party.BotKpq;
+import server.bot.party.BotKpqPuzzle;
+import server.bot.party.BotSummon;
+import server.bot.physics.BotPhysics;
+import server.bot.shop.BotShop;
 import server.maps.FieldLimit;
 import server.maps.MiniDungeonInfo;
 import server.maps.MapleMap;
@@ -21,63 +51,63 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** One bot: the state its helpers share, the tick order (step) and the decision cascade (think). */
 public final class Bot {
-    static final Logger log = LoggerFactory.getLogger(Bot.class);
+    public static final Logger log = LoggerFactory.getLogger(Bot.class);
 
-    static volatile java.util.Random rng; // tests seed it, shared by every bot
+    public static volatile java.util.Random rng; // tests seed it, shared by every bot
 
-    static java.util.Random rng() {
+    public static java.util.Random rng() {
         java.util.Random r = rng;
         return r != null ? r : ThreadLocalRandom.current();
     }
 
     int accountId;
-    volatile Character bot;
+    public volatile Character bot;
     volatile boolean quit;
-    final BotStats stats = new BotStats();
+    public final BotStats stats = new BotStats();
     private int lastLevel, lastJob;
-    int via; // how he reached the map he is on (BotEvents.Via)
+    public int via; // how he reached the map he is on (BotEvents.Via)
     private long levelAt;
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
-    volatile Character leader;
+    public volatile Character leader;
     /** Default true: he farms the map himself. */
-    volatile boolean farm = true;
-    final BotFarm circuit = new BotFarm();
-    final BotShop shopper = new BotShop();
+    public volatile boolean farm = true;
+    public final BotFarm circuit = new BotFarm();
+    public final BotShop shopper = new BotShop();
     final BotBrain brain = new BotBrain(this);
-    final BotKpq.Run kpq = new BotKpq.Run();
-    final BotTravel travel = new BotTravel();
+    public final BotKpq.Run kpq = new BotKpq.Run();
+    public final BotTravel travel = new BotTravel();
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
-    final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
-    final BotSolo solo = new BotSolo(this);
-    final BotHurt hurt = new BotHurt(this);
+    public final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
+    public final BotSolo solo = new BotSolo(this);
+    public final BotHurt hurt = new BotHurt(this);
     final BotHeal heal = new BotHeal(this);
     final BotBuff buff = new BotBuff(this);
-    final BotRest rest = new BotRest(this);
-    final BotStrangers strangers = new BotStrangers(this);
-    final BotFollow follow = new BotFollow(this);
+    public final BotRest rest = new BotRest(this);
+    public final BotStrangers strangers = new BotStrangers(this);
+    public final BotFollow follow = new BotFollow(this);
     final BotTrip trip = new BotTrip(this);
-    final BotMove move = new BotMove(this);
-    final BotTarget target = new BotTarget(this);
-    final BotCamp camp = new BotCamp(this);
-    final BotLoot loot = new BotLoot(this);
-    final BotEngage engage = new BotEngage(this);
-    volatile long ownerHitAt;
-    volatile boolean stay; // set by BotBrain: do not copy the leader's moves
-    volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
+    public final BotMove move = new BotMove(this);
+    public final BotTarget target = new BotTarget(this);
+    public final BotCamp camp = new BotCamp(this);
+    public final BotLoot loot = new BotLoot(this);
+    public final BotEngage engage = new BotEngage(this);
+    public volatile long ownerHitAt;
+    public volatile boolean stay; // set by BotBrain: do not copy the leader's moves
+    public volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
     final Map<String, Long> rejectAt = new java.util.HashMap<>();
     final java.util.concurrent.atomic.AtomicBoolean ticking = new java.util.concurrent.atomic.AtomicBoolean();
-    BotStyle style = BotStyle.DEFAULT; // read once per tick
-    long swingUntil; // body held still (no keys) until a swing or cast animation ends
-    long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
-    boolean backstep; // a shooter steps back from a mob inside engage_min_px after this shot (BotRanged.away)
-    long outAt;
+    public BotStyle style = BotStyle.DEFAULT; // read once per tick
+    public long swingUntil; // body held still (no keys) until a swing or cast animation ends
+    public long planSeed = rng().nextLong(); // one human-chance roll per swing, not per tick
+    public boolean backstep; // a shooter steps back from a mob inside engage_min_px after this shot (BotRanged.away)
+    public long outAt;
     int keyMap;
-    int castMp; // MP cost of the last attack he chose
+    public int castMp; // MP cost of the last attack he chose
     private String lastError;
-    BotBody body; // null on maps the physics cannot simulate: he only replays the leader's moves
+    public BotBody body; // null on maps the physics cannot simulate: he only replays the leader's moves
     private final Map<String, String> notes = new ConcurrentHashMap<>();
 
-    Bot() {
+    public Bot() {
     }
 
     /** Safe to call any time, any number of times: state is reset first, so a failing disconnect cannot leave a half-dead bot behind. */
@@ -127,7 +157,7 @@ public final class Bot {
     }
 
     /** A player's channel change (Client.changeChannel, then PlayerLoggedinHandler on the other side) with no socket between; he stays where he stands. */
-    void changeChannel(int channel) {
+    public void changeChannel(int channel) {
         synchronized (Bot.class) {
             Character c = bot;
             if (c == null || channel == c.getClient().getChannel() || Server.getInstance().getChannel(c.getWorld(), channel) == null || !c.isAlive()
@@ -164,7 +194,7 @@ public final class Bot {
     }
 
     /** Who he follows now: his party's leader when that is someone else, else the player who last told him to follow; null when nobody. */
-    Character leader() {
+    public Character leader() {
         Character b = bot;
         Party party = b == null ? null : b.getParty();
         if (party != null) {
@@ -268,7 +298,7 @@ public final class Bot {
         heal.regen(map, now);
     }
 
-    boolean can(BotGate.Action a) {
+    public boolean can(BotGate.Action a) {
         return BotGate.can(a, bot::hasDisease);
     }
 
@@ -340,7 +370,7 @@ public final class Bot {
         engage.tick(map, pos, now, lead, sameMap);
     }
 
-    void mapChanged() {
+    public void mapChanged() {
         farmSpot = null;
         boolean follow = circuit.follow;
         circuit.reset();
@@ -349,12 +379,12 @@ public final class Bot {
         engage.returning = false;
     }
 
-    Item weapon() {
+    public Item weapon() {
         return bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
     }
 
     /** One INFO line per change of a decision topic (mode, target, skill, buff, route), prefix [bot], for reading the owner's report from the log. */
-    void note(String topic, String msg) {
+    public void note(String topic, String msg) {
         if (!msg.equals(notes.put(topic, msg))) {
             log.info("[bot] {}: {}", topic, msg);
             Long last = rejectAt.get(msg);
@@ -369,16 +399,16 @@ public final class Bot {
         }
     }
 
-    String mode() {
+    public String mode() {
         return notes.getOrDefault("mode", "");
     }
 
-    int attackSpeed(Item w) {
+    public int attackSpeed(Item w) {
         return BotTiming.speed(BotTiming.weaponSpeed(w == null ? 0 : w.getItemId()), bot.getBuffedValue(BuffStat.BOOSTER));
     }
 
     /** First byte of every attack: 1 until his first map change after login, 0 after (v84 client truth log: 150 of 429 attacks 1, the rest 0, flipping at CHANGE_MAP). */
-    int fieldKey() {
+    public int fieldKey() {
         if (bot.getMapId() != keyMap) {
             keyMap = -1;
         }

@@ -557,7 +557,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                                 if (trade.getPartner() != null) {
                                     trade.getPartner().getChr().sendPacket(PacketCreator.getTradeItemAdd((byte) 1, tradeItem));
                                     if (trade.getPartner().getChr().getClient() instanceof server.bot.BotClient) {
-                                        server.bot.BotDeal.changed(trade.getPartner().getChr(), chr);
+                                        server.bot.shop.BotDeal.changed(trade.getPartner().getChr(), chr);
                                     }
                                 }
                             }

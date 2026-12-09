@@ -1,5 +1,8 @@
 package server.bot;
 
+import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
+
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import org.junit.jupiter.api.AfterAll;

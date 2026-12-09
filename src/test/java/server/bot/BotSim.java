@@ -11,6 +11,8 @@ import net.opcodes.SendOpcode;
 import net.packet.Packet;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import server.bot.fight.BotMobs;
+import server.bot.move.BotNav;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -40,14 +42,14 @@ import java.util.function.BooleanSupplier;
  * Only the DB and sockets are fake. Time is BotClock's manual clock, advanced STEP_MS per tick with no sleeping,
  * so a sim runs as fast as the CPU allows and every wait ends early on success.
  */
-final class BotSim implements AutoCloseable {
-    static final int STEP_MS = 16;
+public final class BotSim implements AutoCloseable {
+    public static final int STEP_MS = 16;
 
     /** Packet capture: what the bot's client and the owner's client would have been sent. */
-    static final class CapClient extends BotClient {
-        final List<byte[]> got = new ArrayList<>();
+    public static final class CapClient extends BotClient {
+        public final List<byte[]> got = new ArrayList<>();
 
-        CapClient() {
+        public CapClient() {
             super(0, 1);
         }
 
@@ -58,39 +60,39 @@ final class BotSim implements AutoCloseable {
     }
 
     final CapClient botClient = new CapClient();
-    final CapClient ownerClient = new CapClient();
-    final Character bot;
-    final Character owner;
-    final MapleMap map;
+    public final CapClient ownerClient = new CapClient();
+    public final Character bot;
+    public final Character owner;
+    public final MapleMap map;
     /** {mob id, x, y} of the mobs the map spawns by itself (removed from the sim; a scenario may re-place them). */
-    final List<int[]> natives = new ArrayList<>();
+    public final List<int[]> natives = new ArrayList<>();
     private final Map<Integer, MapleMap> maps = new java.util.HashMap<>();
     private final MockedStatic<DatabaseConnection> db;
     private MockedStatic<Server> server;
     private MockedStatic<ShopFactory> shops;
-    final Bot self;
+    public final Bot self;
     final List<Bot> extra = new ArrayList<>();
     private final List<Monster> mobs = new ArrayList<>();
-    BotSimMobs live;
-    final List<Throwable> tickErrors = new ArrayList<>();
+    public BotSimMobs live;
+    public final List<Throwable> tickErrors = new ArrayList<>();
     
-    static void initOnce() {
+    public static void initOnce() {
         TimerManager.getInstance().start();
         ThreadManager.getInstance().start();
         SkillFactory.loadAllSkills();
     }
 
-    BotSim(int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+    public BotSim(int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
         this(false, mapId, botAt, ownerAt, skillsAndLevels);
     }
 
     /** warps = true: the bot (a spy) and the owner can change maps in the sim (`warp`, `ownerWarp`); the real changeMap needs a channel server. */
-    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
+    public BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, int... skillsAndLevels) throws Exception {
         this(warps, mapId, botAt, ownerAt, null, 0, skillsAndLevels);
     }
 
     /** The bot is a real character of this job and level (BotSimBuild): its own stats, skills, HP/MP, gear and potions, no kit() or stats() needed. */
-    BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level) throws Exception {
+    public BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level) throws Exception {
         this(warps, mapId, botAt, ownerAt, job, level, new int[0]);
     }
 
@@ -179,7 +181,7 @@ final class BotSim implements AutoCloseable {
     }
 
     /** The map loaded once per sim, without its own mobs (their {id, x, y} go to `natives` for the first map). */
-    MapleMap mapOf(int id) throws Exception {
+    public MapleMap mapOf(int id) throws Exception {
         MapleMap m = maps.get(id);
         if (m == null) {
             m = MapFactory.loadMapFromWz(id, 0, 1, null);
@@ -195,7 +197,7 @@ final class BotSim implements AutoCloseable {
     }
 
     /** What changeMapInternal ends up doing for the bot's logic: leave the old map, enter the new one, tell Bot. */
-    void warp(Character ch, MapleMap to, Point at) {
+    public void warp(Character ch, MapleMap to, Point at) {
         try {
             @SuppressWarnings("unchecked")
             Collection<Character> from = (Collection<Character>) getField(ch.getMap(), "characters");
@@ -260,7 +262,7 @@ final class BotSim implements AutoCloseable {
     }
 
     /** A player with a real (non-bot) client on the map: the only kind that can control mobs. */
-    Character player(int id, Point at) throws Exception {
+    public Character player(int id, Point at) throws Exception {
         Character ch = Character.getDefault(Mockito.mock(client.Client.class));
         setField(ch, "id", id);
         ch.setName("Player" + id);
@@ -276,11 +278,11 @@ final class BotSim implements AutoCloseable {
     }
 
     /** Equips a sword, gives max HP/MP and potions; call after construction. */
-    void kit(int hp, int mp, int hpPotions, int mpPotions) {
+    public void kit(int hp, int mp, int hpPotions, int mpPotions) {
         kit(bot, hp, mp, hpPotions, mpPotions);
     }
 
-    void kit(Character bot, int hp, int mp, int hpPotions, int mpPotions) {
+    public void kit(Character bot, int hp, int mp, int hpPotions, int mpPotions) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         Equip sword = (Equip) ii.getEquipById(1302000);
         sword.setPosition((short) -11);
@@ -297,13 +299,13 @@ final class BotSim implements AutoCloseable {
     }
 
     /** Seeds the bot's RNG too, so a run replays. Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
-    BotSim live(long seed) {
+    public BotSim live(long seed) {
         live = new BotSimMobs(this, seed);
         Bot.rng = new java.util.Random(seed);
         return this;
     }
 
-    Monster mob(int id, int x, int y) {
+    public Monster mob(int id, int x, int y) {
         Monster m = LifeFactory.getMonster(id);
         map.spawnMonsterOnGroundBelow(m, new Point(x, y));
         if (live != null) {
@@ -315,12 +317,12 @@ final class BotSim implements AutoCloseable {
         return m;
     }
 
-    int platform() {
+    public int platform() {
         return BotNav.of(map).platformAt(bot.getPosition());
     }
 
     /** Ticks the real Bot loop until `until` holds or maxMs of sim time passed. */
-    boolean run(long maxMs, BooleanSupplier until) throws Exception {
+    public boolean run(long maxMs, BooleanSupplier until) throws Exception {
         long end = BotClock.now() + maxMs;
         do {
             for (Monster m : mobs) {
@@ -355,13 +357,13 @@ final class BotSim implements AutoCloseable {
     }
 
     /** A second bot on the same map, led by the owner; run() ticks it after the first. */
-    Bot addBot(int id, String name, Point at) throws Exception {
+    public Bot addBot(int id, String name, Point at) throws Exception {
         CapClient c = new CapClient();
         return addBot(fighter(c, id, name), c, at, true);
     }
 
     /** Another bot of any job and level (BotSimBuild), same map, led by the owner. */
-    Bot addBot(int id, String name, Point at, Job job, int level) throws Exception {
+    public Bot addBot(int id, String name, Point at, Job job, int level) throws Exception {
         CapClient c = new CapClient();
         return addBot(BotSimBuild.make(c, map, id, name, job, level), c, at, false);
     }
@@ -396,7 +398,7 @@ final class BotSim implements AutoCloseable {
 
     // ---- packet decoding -------------------------------------------------------------------------------------
 
-    static int opcode(byte[] p) {
+    public static int opcode(byte[] p) {
         return (p[0] & 0xFF) | (p[1] & 0xFF) << 8;
     }
 
@@ -454,7 +456,7 @@ final class BotSim implements AutoCloseable {
         throw new NoSuchFieldException(name);
     }
 
-    static void setField(Object o, String name, Object v) throws Exception {
+    public static void setField(Object o, String name, Object v) throws Exception {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);

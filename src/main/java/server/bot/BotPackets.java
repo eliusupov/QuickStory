@@ -23,20 +23,20 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** The bodies (no opcode) a real v84 client sends for attacks and damage taken, laid out as the server's own parsers read them. */
-final class BotPackets {
+public final class BotPackets {
     /** One mob in an attack: oid, where it stands, ms until its damage shows, one damage value per line (0 = miss), the client's animation bytes. */
-    record Hit(int oid, Point pos, int delayMs, int[] damage, int hitAction, int foreAction, int frame, int stat) {
+    public record Hit(int oid, Point pos, int delayMs, int[] damage, int hitAction, int foreAction, int frame, int stat) {
     }
 
     /** `option` is the client's flag byte (8 = Shadow Partner), `action` a BotTiming code, `fieldKey` the first byte (1 until the first map change after login, then 0). */
-    record Attack(int skill, int charge, int option, int action, boolean left, int speed, int fieldKey, List<Hit> hits) {
+    public record Attack(int skill, int charge, int option, int action, boolean left, int speed, int fieldKey, List<Hit> hits) {
     }
 
     /**
      * The mob's foreAction byte, v84 client (0x98c722..0x98c738): facing << 7 | action id. Facing is the move packet's low bit, forced 1 for a noFlip
      * mob (0x679efc). The id is the raw move action >> 1 mapped by 0x67ac66: 1 -> 0, 2 -> 1, 3 -> 2, 6 -> 3, 16 -> 38, anything else -> 1.
      */
-    static int foreAction(int stance, boolean noFlip) {
+    public static int foreAction(int stance, boolean noFlip) {
         int id = switch (stance >> 1) {
             case 1 -> 0;
             case 2 -> 1;
@@ -51,23 +51,23 @@ final class BotPackets {
     private BotPackets() {
     }
 
-    static OutPacket closeRange(Attack a) {
+    public static OutPacket closeRange(Attack a) {
         return attack(a, false, false);
     }
 
-    static OutPacket ranged(Attack a) {
+    public static OutPacket ranged(Attack a) {
         return attack(a, true, false);
     }
 
-    static OutPacket magic(Attack a) {
+    public static OutPacket magic(Attack a) {
         return attack(a, false, true);
     }
 
-    static InPacket in(OutPacket o) {
+    public static InPacket in(OutPacket o) {
         return in(o.getBytes());
     }
 
-    static InPacket in(byte[] b) {
+    public static InPacket in(byte[] b) {
         return new ByteBufInPacket(Unpooled.wrappedBuffer(b));
     }
 
@@ -132,12 +132,12 @@ final class BotPackets {
     }
 
     /** Mob contact: damage-from -1. */
-    static OutPacket touch(int damage, int mobId, int oid, boolean knockedLeft) {
+    public static OutPacket touch(int damage, int mobId, int oid, boolean knockedLeft) {
         return hurt(-1, damage, mobId, oid, knockedLeft);
     }
 
     /** A mob's attack: `attackIndex` is its Mob.wz attack(N+1), so 0 is attack1. */
-    static OutPacket mobAttack(int attackIndex, int damage, int mobId, int oid, boolean knockedLeft) {
+    public static OutPacket mobAttack(int attackIndex, int damage, int mobId, int oid, boolean knockedLeft) {
         return hurt(attackIndex, damage, mobId, oid, knockedLeft);
     }
 

@@ -5,6 +5,8 @@ import client.Job;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import server.bot.life.BotTown;
+import server.bot.move.BotNav;
 import server.maps.MapleMap;
 
 import java.awt.Point;

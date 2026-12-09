@@ -1,5 +1,11 @@
 package server.bot;
 
+import server.bot.life.BotBook;
+import server.bot.life.BotSolo;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTravelMap;
+import server.bot.life.BotZones;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Comparator;

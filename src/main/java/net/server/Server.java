@@ -966,7 +966,7 @@ public class Server {
             ch.reloadEventScriptManager();
         }
 
-        server.bot.BotCreate.startResidents();
+        server.bot.life.BotCreate.startResidents();
     }
 
     private ChannelDependencies registerChannelDependencies() {

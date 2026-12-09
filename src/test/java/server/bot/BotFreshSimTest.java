@@ -7,6 +7,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import server.bot.brain.BotBrain;
+import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
 import server.Shop;
 import server.ShopFactory;
 

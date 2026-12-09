@@ -1,5 +1,7 @@
 package server.bot;
 
+import server.bot.party.BotFollow;
+
 import client.Character;
 import client.Client;
 import client.command.commands.gm2.BotCommand;

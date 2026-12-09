@@ -5,6 +5,12 @@ import net.server.coordinator.world.InviteCoordinator;
 import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
+import server.bot.brain.BotBrain;
+import server.bot.fight.BotHit;
+import server.bot.fight.BotHurt;
+import server.bot.life.BotWorld;
+import server.bot.party.BotAlly;
+import server.bot.party.BotFollow;
 import server.life.Monster;
 
 import java.awt.Point;
@@ -13,8 +19,8 @@ import java.util.List;
 
 /** Server-to-bot events: player moves and map changes, owner hit, mob attacks, party invites and chat. */
 public final class BotHooks {
-    static final int SCREEN_W = 800; // behaviour: about one v84 800x600 screen picks the bot a map chat is meant for
-    static final int SCREEN_H = 600;
+    public static final int SCREEN_W = 800; // behaviour: about one v84 800x600 screen picks the bot a map chat is meant for
+    public static final int SCREEN_H = 600;
 
     private BotHooks() {
     }

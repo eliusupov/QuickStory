@@ -5,6 +5,8 @@ import client.inventory.Item;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import server.bot.move.BotNav;
+import server.bot.shop.BotPotion;
 import server.ItemInformationProvider;
 import server.life.Monster;
 import server.maps.MapItem;
