@@ -30,7 +30,7 @@ import java.util.Set;
 
 /** Pure shop lookups: potion kinds, best-value options, shop and NPC discovery, budget shares. */
 public final class BotShopData {
-    public enum Kind {HP, MP, MIXED, SCROLL, OTHER}
+    public enum Kind {HP, MP, MIXED, SCROLL, AMMO, OTHER}
 
     public record Use(short slot, int qty, Kind kind) {
     }
@@ -145,6 +145,9 @@ public final class BotShopData {
         if (itemId / 10000 == 204) {
             return Kind.SCROLL;
         }
+        if (ItemConstants.isRechargeable(itemId) || ItemConstants.isArrow(itemId)) {
+            return Kind.AMMO; // never sold for room
+        }
         StatEffect e = effect(itemId);
         if (e != null) {
             boolean hp = e.getHp() > 0 || e.getHpRate() > 0;
@@ -208,11 +211,12 @@ public final class BotShopData {
         }
         return hpDrunk + mpDrunk == 0 ? byClass : hpDrunk / (double) (hpDrunk + mpDrunk);
     }
-    // behaviour, not game data (owner): spend part of the meso and keep the rest; even a rich player holds 1k-3k of a potion
+    // behaviour, not game data (owner): spend part of the meso and keep the rest
     static final double BUDGET = 0.4;
 
+    /** A player carries a few hundred of a potion, not a bag full. */
     static int room(Character bot, int itemId) {
-        int held = 1000 + Math.floorMod(bot.getId(), 3) * 1000;
+        int held = 200 + Math.floorMod(bot.getId(), 3) * 100;
         return Math.max(0, held - bot.getItemQuantity(itemId, false));
     }
 

@@ -48,6 +48,17 @@ class BotShopTest {
     }
 
     @Test
+    void starsAndArrowsAreNeverSoldForRoomAndPotionsStayAFewHundred() {
+        assertEquals(Kind.AMMO, BotShopData.kind(2070015));
+        assertEquals(Kind.AMMO, BotShopData.kind(2060000));
+        assertEquals(List.of((short) 2), BotShop.sellOrder(List.of(new Use((short) 1, 376, Kind.AMMO), new Use((short) 2, 1, Kind.OTHER))));
+        Character c = Mockito.mock(Character.class);
+        Mockito.when(c.getId()).thenReturn(3071);
+        Mockito.when(c.getItemQuantity(2000000, false)).thenReturn(50);
+        assertEquals(350, BotShopData.room(c, 2000000));
+    }
+
+    @Test
     void picksBestRestorePerMeso() {
         Option small = new Option(0, 1, 50, 50);
         Option big = new Option(1, 2, 300, 600);
