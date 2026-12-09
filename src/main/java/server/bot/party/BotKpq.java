@@ -347,7 +347,7 @@ public final class BotKpq {
                 return true;
             }
             Point near = nearest(b, map, pos, to); // no way to him: as near as he gets, and he waits there
-            if (near != null && Math.abs(near.x - pos.x) > DROP_STOP_X) {
+            if (near != null && (Math.abs(near.x - pos.x) > DROP_STOP_X || Math.abs(near.y - pos.y) > DROP_NEAR_Y)) {
                 b.move.go(map, pos, near, DROP_STOP_X);
             }
             return true;

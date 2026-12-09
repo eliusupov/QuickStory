@@ -119,7 +119,8 @@ class BotKpqRunSimTest {
                 why.append("\n ").append(b.bot.getName()).append(" lv").append(b.bot.getLevel()).append(" grid ").append(grid.get(b.bot.getId()))
                         .append(" coupons ").append(b.bot.getItemQuantity(BotKpq.COUPON, false)).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false))
                         .append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp()).append(" at ").append(b.bot.getPosition())
-                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode());
+                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
+                        .append(" noWay ").append(b.move.noWay);
             }
             System.out.println("KPQ run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", nav fails " + navFails + ", stuck " + stucks + why);
             assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " " + s.tickErrors + why);
@@ -171,15 +172,18 @@ class BotKpqRunSimTest {
             long start = BotClock.now();
             // the spawn ledge has no way back up: the bots bring every pass as near as they get and wait; then he steps over to Cloto's side
             boolean waiting = s.run(20 * 60_000, () -> bots.stream().mapToInt(b -> b.bot.getItemQuantity(BotKpq.PASS, false)).sum() >= need
-                    && bots.stream().allMatch(b -> b.bot.getPosition().distance(lead.getPosition()) < 450 && b.body != null && b.body.phys.onGround()));
+                    && bots.stream().allMatch(b -> b.bot.getItemQuantity(BotKpq.PASS, false) == 0 || b.bot.getPosition().distance(lead.getPosition()) < 450 && b.body != null && b.body.phys.onGround()));
             System.out.println("KPQ stage 5 waiting by the ledge: " + waiting + " after " + (BotClock.now() - start) / 1000 + " s sim");
-            lead.setPosition(new Point(200, -2715));
+            if (waiting) {
+                lead.setPosition(new Point(200, -2715));
+            }
             boolean done = waiting && s.run(60_000, () -> passesAtLeader(s, lead) >= need);
             System.out.println("KPQ stage 5 run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", at leader " + passesAtLeader(s, lead));
             StringBuilder why = new StringBuilder();
             for (Bot b : bots) {
                 why.append("\n ").append(b.bot.getName()).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false)).append(" at ").append(b.bot.getPosition())
-                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode());
+                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
+                        .append(" noWay ").append(b.move.noWay);
             }
             for (MapObject o : s.map.getMapObjects()) {
                 if (o instanceof MapItem it && !it.isPickedUp()) {
