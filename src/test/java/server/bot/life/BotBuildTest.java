@@ -38,6 +38,19 @@ class BotBuildTest {
     }
 
     @Test
+    void sixtyPercentOfFightersAndPagesTakeATwoHandedWeapon() {
+        int two = 0;
+        for (int id = 1; id <= 1000; id++) {
+            boolean t = BotBuild.handFits(id, 110, 140);
+            assertEquals(t, BotBuild.handFits(id, 120, 142));
+            assertEquals(!t, BotBuild.handFits(id, 110, 130));
+            two += t ? 1 : 0;
+            assertTrue(BotBuild.handFits(id, 130, 143) && BotBuild.handFits(id, 410, 133));
+        }
+        assertTrue(two > 560 && two < 640, "two-handed " + two);
+    }
+
+    @Test
     void branchByJobAndFirstJobByWeapon() {
         assertSame(BotBuild.LINES.get(11), BotBuild.branch(112, 0));
         assertSame(BotBuild.LINES.get(12), BotBuild.branch(100, 142));

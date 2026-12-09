@@ -297,6 +297,24 @@ public final class BotBuild {
         });
     }
 
+    /** The job whose branch he builds and whose weapon types he wears: at 1st job the 2nd job of his plan, else his own job. */
+    public static int lineJob(Character chr) {
+        int job = chr.getJob().getId();
+        List<Integer> plan = job > 0 && job % 100 == 0 ? BotSolo.plan(chr.getId()) : List.of();
+        return plan.size() > 1 && plan.get(0) == job ? plan.get(1) : job;
+    }
+
+    static final int TWO_HANDED_PERCENT = 60;
+
+    /** Fighters and Pages (job / 10 of 11, 12): 60% of them, by id, take a two-handed weapon for a new pick, the rest a one-handed one with a shield. Any other weapon type fits. */
+    public static boolean handFits(int charId, int lineJob, int type) {
+        if (lineJob / 10 != 11 && lineJob / 10 != 12 || type < 130 || type > 142) {
+            return true;
+        }
+        boolean two = new java.util.Random(charId * 0x9E3779B97F4A7C15L + 7).nextInt(100) < TWO_HANDED_PERCENT;
+        return two == (type >= 140);
+    }
+
     static int[][] table(Branch b, int weaponType) {
         if (b.spAlt() != null) {
             for (int t : b.alt()) {
@@ -368,7 +386,7 @@ public final class BotBuild {
                 BotEvents.emit(chr, BotEvents.Kind.SP, s[0], chr.getSkillLevel(s[0]), 0, 0);
             }
         }
-        Branch b = branch(job, type);
+        Branch b = branch(lineJob(chr), type);
         if (b == null) {
             return;
         }
