@@ -42,9 +42,9 @@ public final class BotCreate {
 
     static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
-    static final int RESIDENTS = 2200; // owner decision: how many bots live in the world
+    static final int RESIDENTS = 2300; // owner decision: how many bots live in the world
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest are Night Lords (owner)
-    static final int ONLINE_MAX = 2200; // all of them are online at all times
+    static final int ONLINE_MAX = 2300; // all of them are online at all times
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
     static final int WORLD = 0;
