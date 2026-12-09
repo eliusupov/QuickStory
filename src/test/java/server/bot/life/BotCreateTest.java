@@ -112,14 +112,15 @@ class BotCreateTest {
             Server srv = Mockito.mock(Server.class);
             server.when(Server::getInstance).thenReturn(srv);
 
-            List<int[]> first = BotCreate.ensure(0, 1);
-            int n = BotCreate.RESIDENTS;
+            int[] some = java.util.stream.IntStream.concat(java.util.stream.IntStream.range(0, 5), java.util.stream.IntStream.of(BotCreate.SPREAD)).toArray(); // one per branch, and a Night Lord
+            List<int[]> first = BotCreate.ensure(0, 1, some);
+            int n = some.length;
             assertEquals(n, first.size());
             assertEquals(n, count("INSERT INTO accounts (name, password, birthday, tempban)"));
             assertEquals(n, count("UPDATE characters SET gm = 0 WHERE id = ?"));
             assertEquals(n, chars.size(), "unique names");
             assertEquals(n, accounts.size());
-            assertTrue(accounts.containsKey("bot1") && accounts.containsKey("bot" + n));
+            assertTrue(accounts.containsKey("bot1") && accounts.containsKey("bot" + (BotCreate.SPREAD + 1)));
             ArgumentCaptor<Character> made = ArgumentCaptor.forClass(Character.class);
             Mockito.verify(srv, Mockito.times(n)).createCharacterEntry(made.capture());
             for (Character c : made.getAllValues()) {
@@ -136,7 +137,7 @@ class BotCreateTest {
                 assertTrue(BotData.notes(r[0]).startsWith("plan: "), "plan noted");
             }
 
-            List<int[]> second = BotCreate.ensure(0, 1);
+            List<int[]> second = BotCreate.ensure(0, 1, some);
             assertEquals(n, second.size());
             assertEquals(n, count("INSERT INTO accounts (name, password, birthday, tempban)"), "a second start creates none");
             Mockito.verify(srv, Mockito.times(n)).createCharacterEntry(Mockito.any());

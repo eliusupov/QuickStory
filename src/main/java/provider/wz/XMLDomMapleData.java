@@ -42,17 +42,22 @@ import java.util.Iterator;
 import java.util.List;
 
 public class XMLDomMapleData implements Data {
+    private static final ThreadLocal<DocumentBuilder> BUILDER = ThreadLocal.withInitial(() -> {
+        try {
+            return DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        } catch (ParserConfigurationException e) {
+            throw new RuntimeException(e);
+        }
+    });
     private final Node node;
     private Path imageDataDir;
 
     public XMLDomMapleData(FileInputStream fis, Path imageDataDir) {
         try {
-            DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
-            DocumentBuilder documentBuilder = documentBuilderFactory.newDocumentBuilder();
+            DocumentBuilder documentBuilder = BUILDER.get();
+            documentBuilder.reset();
             Document document = documentBuilder.parse(fis);
             this.node = document.getFirstChild();
-        } catch (ParserConfigurationException e) {
-            throw new RuntimeException(e);
         } catch (SAXException e) {
             throw new RuntimeException(e);
         } catch (IOException e) {

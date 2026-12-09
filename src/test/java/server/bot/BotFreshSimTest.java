@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import server.bot.brain.BotBrain;
+import server.bot.life.BotSolo;
 import server.bot.move.BotNav;
 import server.bot.shop.BotShopData;
 import server.Shop;
@@ -147,14 +148,15 @@ class BotFreshSimTest {
                 server.maps.MapleMap town = s.mapOf(towns[i % towns.length]);
                 s.warp(b.bot, town, new Point(town.getRandomPlayerSpawnpoint().getPosition()));
             }
-            long t0 = BotClock.now(), shopped = -1, deadline = System.currentTimeMillis() + 180_000;
-            while (System.currentTimeMillis() < deadline && (shopped < 0 || bots.stream().anyMatch(b -> b.solo.map() < 0))) {
+            long t0 = BotClock.now(), shopped = -1;
+            while (BotClock.now() - t0 < 180_000 && (shopped < 0 || bots.stream().anyMatch(b -> b.solo.map() < 0))) {
                 s.run(1000, () -> false);
-                Thread.sleep(30); // the training map is chosen on a real thread
+                BotSolo.awaitChoices(); // the training map is chosen on a real thread
                 if (shopped < 0 && bots.stream().allMatch(b -> BotShopData.count(BotShopData.uses(b.bot), BotShopData.Kind.HP) > 0)) {
                     shopped = BotClock.now() - t0;
                 }
             }
+            s.run(10_000, () -> false); // the last to choose sets off on his next ticks
             assertTrue(shopped >= 0 && shopped <= 180_000, "all shopped after " + shopped + " ms");
             for (Bot b : bots) {
                 String who = b.bot.getName() + " in " + b.bot.getMapId() + " mode " + b.mode();

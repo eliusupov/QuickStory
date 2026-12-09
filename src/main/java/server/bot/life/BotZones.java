@@ -1,9 +1,7 @@
 package server.bot.life;
 
 import provider.Data;
-import provider.DataProviderFactory;
 import provider.DataTool;
-import provider.wz.WZFiles;
 import server.maps.MiniDungeonInfo;
 
 import java.util.ArrayList;
@@ -65,7 +63,6 @@ public final class BotZones {
     private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
             {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
     private static final int EVENT_AREA = 900;
-    private static final Map<Integer, Boolean> WALKABLE = new ConcurrentHashMap<>();
     private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
 
     static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
@@ -97,10 +94,7 @@ public final class BotZones {
 
     /** False for swim and fly maps, which BotNav cannot walk (its own check). */
     public static boolean walkable(int map) {
-        return WALKABLE.computeIfAbsent(map, id -> {
-            Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData("Map/Map" + id / 100000000 + "/" + String.format("%09d", id) + ".img");
-            return img != null && DataTool.getIntConvert("info/swim", img, 0) != 1 && DataTool.getIntConvert("info/fly", img, 0) != 1;
-        });
+        return BotTravelMap.node(map).walkable();
     }
 
     /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */

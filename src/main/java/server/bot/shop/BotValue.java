@@ -133,17 +133,21 @@ public final class BotValue {
         if (placed != null) {
             return placed;
         }
-        Set<Integer> out = new HashSet<>();
+        Set<Integer> out = java.util.concurrent.ConcurrentHashMap.newKeySet();
         try (Stream<Path> files = Files.walk(WZFiles.MAP.getFile().resolve("Map"))) {
-            for (Path f : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".img.xml"))::iterator) {
-                String xml = Files.readString(f);
-                for (Pattern p : new Pattern[]{NPC_TYPE_FIRST, NPC_ID_FIRST}) {
-                    Matcher m = p.matcher(xml);
-                    while (m.find()) {
-                        out.add(Integer.parseInt(m.group(1)));
+            files.filter(p -> p.toString().endsWith(".img.xml")).toList().parallelStream().forEach(f -> {
+                try {
+                    String xml = Files.readString(f);
+                    for (Pattern p : new Pattern[]{NPC_TYPE_FIRST, NPC_ID_FIRST}) {
+                        Matcher m = p.matcher(xml);
+                        while (m.find()) {
+                            out.add(Integer.parseInt(m.group(1)));
+                        }
                     }
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
                 }
-            }
+            });
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

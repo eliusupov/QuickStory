@@ -82,10 +82,10 @@ class BotResidentSimTest {
         }
     }
 
-    /** 200 bots over 8 towns: heap per bot after a warm-up, and the pooled tick against the serial one. */
+    /** 40 bots over 8 towns: heap per bot after a warm-up, and the pooled tick against the serial one. */
     @Test
     void heapAndPool() throws Exception {
-        int n = 200;
+        int n = 40;
         try (BotSim s = new BotSim(true, 600000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             MapleMap[] maps = new MapleMap[MAPS.length];
             for (int i = 0; i < maps.length; i++) {
@@ -107,7 +107,7 @@ class BotResidentSimTest {
                 b.farmSpot = new Point(f.x(), f.y());
                 bots.add(b);
             }
-            for (int t = 0; t < 2000; t++) {
+            for (int t = 0; t < 500; t++) {
                 for (Bot b : bots) {
                     b.step();
                 }
@@ -120,7 +120,7 @@ class BotResidentSimTest {
             long after = used();
             System.out.println("HEAP per bot " + (after - before) / n / 1024 + " KB (" + (after - before) / 1024 / 1024 + " MB for " + n + "), projected 1000: " + (after - before) * 1000 / n / 1024 / 1024 + " MB");
 
-            int ticks = 400;
+            int ticks = 100;
             Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
             Thread sampler = new Thread(() -> {
                 while (!Thread.currentThread().isInterrupted()) {

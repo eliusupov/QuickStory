@@ -24,7 +24,6 @@ package server.maps;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedList;
 import java.util.List;
 
 /**
@@ -35,7 +34,8 @@ public class FootholdTree {
     private FootholdTree ne = null;
     private FootholdTree sw = null;
     private FootholdTree se = null;
-    private final List<Foothold> footholds = new LinkedList<>();
+    private final List<Foothold> footholds = new ArrayList<>();
+    private volatile int[][] xRanges; // x1s and x2s of `footholds`, rebuilt when its size changes
     private final Point p1;
     private final Point p2;
     private final Point center;
@@ -95,24 +95,32 @@ public class FootholdTree {
         }
     }
 
-    private List<Foothold> getRelevants(Point p) {
-        return getRelevants(p, new ArrayList<>());
-    }
-
-    private List<Foothold> getRelevants(Point p, List<Foothold> list) {
-        list.addAll(footholds);
-        if (nw != null) {
-            if (p.x <= center.x && p.y <= center.y) {
-                nw.getRelevants(p, list);
-            } else if (p.x > center.x && p.y <= center.y) {
-                ne.getRelevants(p, list);
-            } else if (p.x <= center.x && p.y > center.y) {
-                sw.getRelevants(p, list);
-            } else {
-                se.getRelevants(p, list);
+    private void collectXMatches(Point p, List<Foothold> list) {
+        int[][] xs = xRanges;
+        if (xs == null || xs[0].length != footholds.size()) {
+            xs = new int[2][footholds.size()];
+            for (int i = 0; i < xs[0].length; i++) {
+                xs[0][i] = footholds.get(i).getX1();
+                xs[1][i] = footholds.get(i).getX2();
+            }
+            xRanges = xs;
+        }
+        for (int i = 0; i < xs[0].length; i++) {
+            if (xs[0][i] <= p.x && xs[1][i] >= p.x) {
+                list.add(footholds.get(i));
             }
         }
-        return list;
+        if (nw != null) {
+            if (p.x <= center.x && p.y <= center.y) {
+                nw.collectXMatches(p, list);
+            } else if (p.x > center.x && p.y <= center.y) {
+                ne.collectXMatches(p, list);
+            } else if (p.x <= center.x && p.y > center.y) {
+                sw.collectXMatches(p, list);
+            } else {
+                se.collectXMatches(p, list);
+            }
+        }
     }
 
     private Foothold findWallR(Point p1, Point p2) {
@@ -158,13 +166,8 @@ public class FootholdTree {
     }
 
     public Foothold findBelow(Point p) {
-        List<Foothold> relevants = getRelevants(p);
         List<Foothold> xMatches = new ArrayList<>();
-        for (Foothold fh : relevants) {
-            if (fh.getX1() <= p.x && fh.getX2() >= p.x) {
-                xMatches.add(fh);
-            }
-        }
+        collectXMatches(p, xMatches);
         Collections.sort(xMatches);
         for (Foothold fh : xMatches) {
             if (!fh.isWall()) {

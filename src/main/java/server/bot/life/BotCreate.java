@@ -169,11 +169,16 @@ public final class BotCreate {
 
     /** Creates the residents that do not exist yet. Returns {character id, account id, 1 when new else 0, resident number} for all of them. */
     static List<int[]> ensure(int world, int channel) throws SQLException {
+        return ensure(world, channel, java.util.stream.IntStream.range(0, RESIDENTS).toArray());
+    }
+
+    /** The same for the given resident numbers (0-based). */
+    static List<int[]> ensure(int world, int channel, int[] numbers) throws SQLException {
         List<int[]> out = new ArrayList<>();
         BotData.importFiles(notes);
         Path fresh = notes.resolve(".fresh-start-1");
         boolean restart = !Files.exists(fresh); // owner: every resident starts over once as a new level-1 Beginner
-        for (int i = 0; i < RESIDENTS; i++) {
+        for (int i : numbers) {
             String account = ACCOUNT + (i + 1);
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
             int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ?", accId);

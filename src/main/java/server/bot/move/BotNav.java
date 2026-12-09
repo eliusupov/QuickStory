@@ -192,13 +192,17 @@ public final class BotNav extends BotNavGraph {
 
     /** Edge used to first reach each platform (from itself is absent). */
     public static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from) {
+        return bfs(g, from, java.util.Set.of());
+    }
+
+    private static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from, java.util.Set<Edge> avoid) {
         Map<Integer, Edge> prev = new HashMap<>();
         ArrayDeque<Integer> q = new ArrayDeque<>();
         q.add(from);
         while (!q.isEmpty()) {
             int p = q.poll();
             for (Edge e : g.getOrDefault(p, List.of())) {
-                if (e.to() != from && !prev.containsKey(e.to())) {
+                if (e.to() != from && !prev.containsKey(e.to()) && !avoid.contains(e)) {
                     prev.put(e.to(), e);
                     q.add(e.to());
                 }
@@ -233,21 +237,14 @@ public final class BotNav extends BotNavGraph {
 
     /** Next move on the way from `from` to `to` without the edges in `avoid`: after a miss another way across (a straight-up jump for a running one, the other side), else the takeoff nearest to x. Once every hop onto that platform missed, the route goes round by another. */
     Edge step(int from, int to, int x, java.util.Set<Edge> avoid) {
-        Map<Integer, List<Edge>> g = graph;
-        if (!avoid.isEmpty()) {
-            g = new HashMap<>();
-            for (Map.Entry<Integer, List<Edge>> en : graph.entrySet()) {
-                g.put(en.getKey(), en.getValue().stream().filter(e -> !avoid.contains(e)).toList());
-            }
-        }
-        List<Edge> route = path(avoid.isEmpty() ? bfs(from) : bfs(g, from), from, to);
+        List<Edge> route = path(avoid.isEmpty() ? bfs(from) : bfs(graph, from, avoid), from, to);
         if (route == null || route.isEmpty()) {
             return null;
         }
         int next = route.get(0).to();
         Edge best = null;
-        for (Edge e : g.get(from)) {
-            if (e.to() == next && (best == null || alike(e, avoid) < alike(best, avoid)
+        for (Edge e : graph.get(from)) {
+            if (e.to() == next && !avoid.contains(e) && (best == null || alike(e, avoid) < alike(best, avoid)
                     || alike(e, avoid) == alike(best, avoid) && Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
                 best = e;
             }
