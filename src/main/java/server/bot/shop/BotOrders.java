@@ -2,6 +2,8 @@ package server.bot.shop;
 
 import client.Character;
 
+import constants.inventory.ItemConstants;
+import server.ItemInformationProvider;
 import server.bot.BotClock;
 import server.bot.BotRoster;
 
@@ -25,16 +27,52 @@ public final class BotOrders {
             if (!ids.isEmpty()) {
                 return ids.contains(itemId);
             }
+            if (!inCat(itemId)) {
+                return false;
+            }
+            boolean equip = itemId / 1000000 == 1;
+            if (!equip && percent == 0) {
+                return true;
+            }
+            Map<String, Integer> st = ItemInformationProvider.getInstance().getEquipStats(itemId);
+            if (st == null) {
+                return false;
+            }
+            if (percent > 0 && st.get("success") != percent) {
+                return false;
+            }
+            if (equip) {
+                int branch = job >= 100 ? job / 100 % 10 : job; // 1 warrior .. 5 pirate
+                int req = st.get("reqJob");
+                if (branch > 0 && req > 0 && (req & 1 << (branch - 1)) == 0) {
+                    return false;
+                }
+                int lv = st.get("reqLevel");
+                return level == 0 || lv <= level && lv >= level - LEVEL_WINDOW;
+            }
+            return true;
+        }
+
+        private boolean inCat(int id) {
             return switch (cat) {
-                case STAR -> constants.inventory.ItemConstants.isThrowingStar(itemId);
-                case BULLET -> constants.inventory.ItemConstants.isBullet(itemId);
-                case ARROW -> constants.inventory.ItemConstants.isArrow(itemId);
-                case SCROLL -> itemId / 10000 == 204;
-                case POTION -> itemId / 10000 == 200;
-                case ORE -> itemId / 1000 >= 4010 && itemId / 1000 <= 4021;
-                case EQUIP -> itemId / 1000000 == 1;
+                case STAR -> ItemConstants.isThrowingStar(id);
+                case BULLET -> ItemConstants.isBullet(id);
+                case ARROW -> ItemConstants.isArrow(id);
+                case SCROLL -> id / 10000 == 204;
+                case ELIXIR -> ItemConstants.isPotion(id) && elixir(id);
+                case POTION -> ItemConstants.isPotion(id) && !elixir(id);
+                case ORE -> id / 1000 >= 4010 && id / 1000 <= 4021;
+                case BOOK -> ItemConstants.isMasteryBook(id) || id / 10000 == 228;
+                case WEAPON -> ItemConstants.isWeapon(id);
+                case ARMOR -> id / 1000000 == 1 && !ItemConstants.isWeapon(id) && (id / 10000 == 100 || id / 10000 >= 104 && id / 10000 <= 110);
+                case EQUIP -> id / 1000000 == 1;
                 default -> false;
             };
+        }
+
+        private static boolean elixir(int id) {
+            String n = ItemInformationProvider.getInstance().getName(id);
+            return n != null && n.toLowerCase().contains("elixir");
         }
     }
 
@@ -42,6 +80,7 @@ public final class BotOrders {
                         int qty, long price, boolean each, boolean openToOffers, int channel, int mapId, long at, String raw) {
     }
 
+    static final int LEVEL_WINDOW = 10;
     static final long EXPIRY_MS = 10 * 60_000L;
     static final int PER_POSTER = 5, PER_MAP = 200;
 

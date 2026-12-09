@@ -93,6 +93,30 @@ class BotOrdersTest {
     }
 
     @Test
+    void categoryFiltersUseWz() {
+        var ii = server.ItemInformationProvider.getInstance();
+        int war = ii.getAllItems().stream().map(p -> p.getLeft()).filter(id -> id / 1000000 == 1
+                && ii.getEquipStats(id) != null && ii.getEquipStats(id).get("reqJob") == 1).findFirst().orElseThrow();
+        assertTrue(new Target(Set.of(), Cat.EQUIP, 1, 0, 0, null).fits(war));
+        assertTrue(new Target(Set.of(), Cat.EQUIP, 100, 0, 0, null).fits(war));
+        assertFalse(new Target(Set.of(), Cat.EQUIP, 3, 0, 0, null).fits(war));
+        assertTrue(new Target(Set.of(), Cat.WEAPON, 100, 0, 0, null).fits(1302000));
+        assertFalse(new Target(Set.of(), Cat.ARMOR, 0, 0, 0, null).fits(1302000));
+        assertTrue(new Target(Set.of(), Cat.ARMOR, 0, 0, 0, null).fits(1082002));
+        int lv = ii.getEquipLevelReq(1302000) + 5;
+        assertTrue(new Target(Set.of(), Cat.WEAPON, 1, lv, 0, null).fits(1302000));
+        assertFalse(new Target(Set.of(), Cat.WEAPON, 1, lv + 20, 0, null).fits(1302000));
+        int pct = ii.getEquipStats(2040001).get("success");
+        assertTrue(new Target(Set.of(), Cat.SCROLL, 0, 0, pct, null).fits(2040001));
+        assertFalse(new Target(Set.of(), Cat.SCROLL, 0, 0, pct + 1, null).fits(2040001));
+        assertTrue(new Target(Set.of(), Cat.ELIXIR, 0, 0, 0, null).fits(2000004));
+        assertFalse(new Target(Set.of(), Cat.ELIXIR, 0, 0, 0, null).fits(2000000));
+        assertTrue(new Target(Set.of(), Cat.POTION, 0, 0, 0, null).fits(2000000));
+        assertFalse(new Target(Set.of(), Cat.POTION, 0, 0, 0, null).fits(2000004));
+        assertTrue(new Target(Set.of(), Cat.BOOK, 0, 0, 0, null).fits(2290000));
+    }
+
+    @Test
     void basicSellsPricedAndAcceptable() throws Exception {
         try (BotSim s = new BotSim(100020000, new Point(0, 215), new Point(50, 215))) {
             Character bot = s.bot;
