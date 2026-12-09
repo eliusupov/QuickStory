@@ -71,7 +71,9 @@ final class BotStall {
         List<Item> out = new ArrayList<>();
         for (InventoryType t : TYPES) {
             for (Item it : c.getInventory(t)) {
-                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isCash(it.getItemId())) {
+                int id = it.getItemId();
+                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isCash(id)
+                        && !ii.isQuestItem(id) && !ii.isPartyQuestItem(id) && !BotAsk.npc(c.getId(), id)) {
                     out.add(it);
                 }
             }
