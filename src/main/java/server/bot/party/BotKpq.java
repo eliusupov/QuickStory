@@ -353,7 +353,7 @@ public final class BotKpq {
         if (mob == null && loot == null) {
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
-        b.engage.fight(map, pos, now, mob, loot);
+        b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
         return true;
     }
 

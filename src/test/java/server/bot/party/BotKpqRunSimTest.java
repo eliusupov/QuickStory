@@ -113,7 +113,7 @@ class BotKpqRunSimTest {
         try (BotSim s = new BotSim(false, stage5, spawn, spawn, Job.BOWMAN, 23)) {
             Server srv = Server.getInstance();
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-            Character lead = s.player(7, new Point(300, -435)); // he fights down by King Slime with the party; the passes go to Cloto with him later
+            Character lead = s.player(7, new Point(spawn)); // he waits at the stage spawn by Cloto
             Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
             List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 22), s.addBot(55, "SimWarrior", new Point(spawn), Job.WARRIOR, 24));
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1); // the stage's in-map portals go through the real changeMap: it asks the channel's player storage
@@ -150,6 +150,45 @@ class BotKpqRunSimTest {
                 }
             }
             assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " of " + need + " kills " + s.live.kills + " lead plat " + BotNav.of(s.map).platformAt(lead.getPosition()) + " " + s.tickErrors + why);
+        }
+    }
+
+    /** The leader kills a Ligator on the far side of the map: a bot short of coupons leaves the Ligators by him and fetches that coupon. */
+    @Test
+    void aBotFetchesTheCouponOfTheLeadersKill() throws Exception {
+        try (BotSim s = new BotSim(false, STAGE1, new Point(100, -341), new Point(100, -341), Job.WARRIOR, 24)) {
+            Server srv = Server.getInstance();
+            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
+            Character lead = s.player(7, new Point(-600, -211));
+            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+            Map<Integer, Integer> grid = new HashMap<>(Map.of(s.bot.getId(), 7));
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
+            s.self.leader = lead;
+            s.bot.setMapTransitionComplete();
+            BotKpqTest.online(s.bot);
+            BotKpqTest.online(lead);
+            s.bot.setEventInstance(eim);
+            BotKpqTest.realDrops(9300001);
+            s.live(3).live.fakeDrops = false;
+            for (int x : new int[]{20, 120, 200}) { // Ligators on his own platform keep him busy
+                s.mob(9300001, x, -345);
+            }
+            MapItem coupon = null;
+            for (int i = 0; i < 50 && coupon == null; i++) {
+                server.life.Monster m = server.life.LifeFactory.getMonster(9300001);
+                s.map.spawnMonsterOnGroundBelow(m, new Point(-600, -211));
+                s.map.damageMonster(lead, m, m.getHp());
+                for (MapObject o : s.map.getMapObjects()) {
+                    if (o instanceof MapItem it && it.getItemId() == BotKpq.COUPON && it.getPosition().x < -300) {
+                        coupon = it;
+                    }
+                }
+            }
+            MapItem far = coupon;
+            assertTrue(far != null, "the leader's kill dropped a coupon");
+            assertTrue(s.run(60_000, () -> far.isPickedUp()), "picked up: " + far.isPickedUp() + " bot at " + s.bot.getPosition() + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false));
+            assertTrue(s.bot.getItemQuantity(BotKpq.COUPON, false) >= 1, "the bot has it");
         }
     }
 
