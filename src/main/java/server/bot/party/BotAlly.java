@@ -248,6 +248,7 @@ public final class BotAlly {
         o.writeByte(p.level());
         o.writeShort(0); // the two bytes the owner's client sends after the level on Nimble Feet (client-truth.log); other skills unconfirmed
         BotCast.send(me, o, now);
+        b.swingUntil = Math.max(b.swingUntil, now + BotCast.GAP_MS);
         boolean done = me.getMp() < mp;
         log.info("[bot] ally: cast skill {} lv{}{}", p.skill(), p.level(), done ? " ok" : " had no effect, retry in 30s");
         if (!done) {
