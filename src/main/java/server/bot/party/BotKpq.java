@@ -280,7 +280,7 @@ public final class BotKpq {
         int map;
         long talkAt, dropAt;
         boolean rewardTried;
-        int targetOid;
+        int targetOid, lootOid;
         int home = -1; // the spawn platform he hunts on
         long homeEmptyAt;
         int toldLeft = -1; // the coupons still missing he last told the party
@@ -304,7 +304,7 @@ public final class BotKpq {
         if (run.map != map.getId()) {
             run.map = map.getId();
             run.rewardTried = false;
-            run.targetOid = 0;
+            run.targetOid = run.lootOid = 0;
             run.home = -1;
             run.homeEmptyAt = 0;
         }
@@ -536,11 +536,11 @@ public final class BotKpq {
             return true;
         }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
-        MapItem loot = loot(b, map, pos, want, nav, reachable, here);
+        MapItem loot = loot(b, run, map, pos, want, nav, reachable, here, reach);
         if (mob == null && loot == null) {
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
-        b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
+        b.engage.fight(map, pos, now, mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before walking to the next mob: it may lie far off, from someone else's kill
         return true;
     }
 
@@ -618,21 +618,33 @@ public final class BotKpq {
         return d + Math.abs(to.x - x) + Math.abs(to.y - y);
     }
 
-    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here) {
+    private static MapItem loot(Bot b, Run run, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here, Map<Integer, BotNav.Edge> reach) {
         Character c = b.bot;
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
+        Set<Integer> claimed = new java.util.HashSet<>();
+        for (Bot o : server.bot.BotRoster.bots()) {
+            if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
+                claimed.add(o.kpq.lootOid);
+            }
+        }
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
                     && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
                     && (it.getMeso() > 0 ? nav == null || nav.platformAt(it.getPosition()) == here : want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
-                long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
+                long d = walk(nav, here, reach, pos, it.getPosition());
+                if (it.getObjectId() == run.lootOid) {
+                    d = -1;
+                } else if (claimed.contains(it.getObjectId()) && d < Long.MAX_VALUE) { // a teammate is on his way to it
+                    d += 1_000_000;
+                }
                 if (d < bestD) {
                     best = it;
                     bestD = d;
                 }
             }
         }
+        run.lootOid = best == null ? 0 : best.getObjectId();
         return best;
     }
 }
