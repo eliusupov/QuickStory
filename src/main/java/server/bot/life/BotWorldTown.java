@@ -4,7 +4,6 @@ import client.Character;
 import constants.game.GameConstants;
 import constants.id.MapId;
 import net.server.channel.handlers.CancelChairHandler;
-import net.server.channel.handlers.FaceExpressionHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClock;
@@ -33,7 +32,6 @@ public final class BotWorldTown {
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final int HANGOUT_PCT = 35, HANG_NEAR_PX = 8, HANG_NEAR_Y_PX = 60; // share of arrivals in a town that sit with a crowd; the same "near" as BotTown
     private static final long HANG_WALK_MS = 180_000; // gives up on a seat he cannot reach
-    private static final FaceExpressionHandler EMOTE = new FaceExpressionHandler();
     private static final CancelChairHandler CHAIR = new CancelChairHandler();
 
     private BotWorldTown() {}
@@ -71,7 +69,6 @@ public final class BotWorldTown {
             r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
             switch (a.kind()) {
                 case HOP -> b.move.jump();
-                case EMOTE -> EMOTE.handlePacket(BotPackets.in(BotActs.emote(a.arg())), c.getClient());
                 case SIT -> CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(a.arg())), c.getClient());
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
@@ -152,10 +149,6 @@ public final class BotWorldTown {
             if (say != null) {
                 BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
                 map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
-            }
-            int face = r.talk.emote(now, Bot.rng());
-            if (face > 0) {
-                EMOTE.handlePacket(BotPackets.in(BotActs.emote(face)), c.getClient());
             }
         }
         return true;

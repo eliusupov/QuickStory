@@ -17,14 +17,6 @@ public final class BotActs {
     static final int PI_CREATE = 0, PI_INVITE = 2, PI_DECLINE = 3, PI_VISIT = 4, PI_CHAT = 6, PI_EXIT = 0xA, PI_OPEN_STORE = 0xB,
             PI_SET_ITEMS = 0xF, PI_SET_MESO = 0x10, PI_CONFIRM = 0x11, PI_ADD_ITEM = 0x16, PI_BUY = 0x17;
 
-    /**
-     * Face expression ids. 1..7 follow the Face.wz expression order (hit, smile, troubled, cry, angry, bewildered, stunned); keymap F1..F7 =
-     * type 6 actions 100..106 (the action = 100 + emote - 1 mapping is unconfirmed). Above 7 the id is the cash item 5160000 + id - 8
-     * (FaceExpressionHandler: itemid = 5159992 + id): 8 Queasy, 9 Panicky, 10 Sweetness, 11 Smoochies, 12 Wink, 13 Ouch, 14 Sparkling Eyes,
-     * 15 Flaming, 16 Ray, 17 Goo Goo, 18 Whoa Whoa, 19 Constant Sigh, 20 Drool, 21 Dragon Breath, 22 Bleh. The recorded client sent only 0.
-     */
-    public static final int EMOTE_FIRST = 1, EMOTE_LAST_FREE = 7;
-
     private BotActs() {
     }
 
@@ -248,7 +240,7 @@ public final class BotActs {
         return o;
     }
 
-    /** Recorded only as 0 (the server ignores it); see EMOTE_* for the ids. */
+    /** Recorded only as 0 (the server ignores it); ids in BotMood. */
     public static OutPacket emote(int id) {
         OutPacket o = out();
         o.writeInt(id);

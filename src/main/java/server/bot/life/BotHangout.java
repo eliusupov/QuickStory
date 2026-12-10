@@ -52,7 +52,7 @@ public final class BotHangout {
 
     // Behaviour constants, not game formulas:
     public static final int MIN_SIZE = 2, MAX_SIZE = 6, GAP_PX = 40; // a Relaxer is about this wide
-    static final long CHAT_MIN_MS = 120_000, CHAT_MAX_MS = 360_000, EMOTE_MIN_MS = 40_000, EMOTE_MAX_MS = 150_000;
+    static final long CHAT_MIN_MS = 120_000, CHAT_MAX_MS = 360_000;
     static final long STAY_MIN_MS = 240_000, STAY_MAX_MS = 720_000;
 
     /** The NPCs (Npc.wz ids) the crowd gathers around, per map: Henesys town / Market / Park, Ellinia tree tops, Lith Harbor dock, Kerning subway entrance, FM entrance. */
@@ -355,13 +355,12 @@ public final class BotHangout {
         return STAY_MIN_MS + (long) (r.nextDouble() * (STAY_MAX_MS - STAY_MIN_MS));
     }
 
-    /** When one seated bot next speaks and emotes; the caller asks once a tick. */
+    /** When one seated bot next speaks; the caller asks once a tick. */
     static final class Talk {
-        private long chatAt, emoteAt;
+        private long chatAt;
 
         Talk(long now, Random r) {
             chatAt = now + gap(r, 0, CHAT_MAX_MS);
-            emoteAt = now + gap(r, 0, EMOTE_MAX_MS);
         }
 
         String chat(long now, Random r) {
@@ -371,15 +370,6 @@ public final class BotHangout {
             chatAt = now + gap(r, CHAT_MIN_MS, CHAT_MAX_MS);
             int i = r.nextInt(LINES.length + 2);
             return i < LINES.length ? LINES[i] : BotSocial.text(i == LINES.length ? BotSocial.Intent.GREET : BotSocial.Intent.ASK_PARTY, r);
-        }
-
-        /** An emotion id of the free set, or 0. */
-        int emote(long now, Random r) {
-            if (now < emoteAt) {
-                return 0;
-            }
-            emoteAt = now + gap(r, EMOTE_MIN_MS, EMOTE_MAX_MS);
-            return BotActs.EMOTE_FIRST + r.nextInt(BotActs.EMOTE_LAST_FREE - BotActs.EMOTE_FIRST + 1);
         }
 
         private static long gap(Random r, long lo, long hi) {
