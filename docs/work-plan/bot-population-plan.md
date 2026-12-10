@@ -46,7 +46,7 @@ All numbers are behaviour constants in `BotLife`, tunable in one place.
 
 **Owner decisions (2026-12-10).** No EXP change at all: the lever is playtime. Online stays flat at `ONLINE_MAX` 2300 (no daily wave). No pool cap. Gift is mesos only. The server is up only 1-2 h most days (sometimes left open), so all budgets count online minutes, not wall time.
 
-**Playtime budget.** Each account has a daily play budget by habit: casual 45-90 min, regular 90-180, hardcore 180-360 (stable per account, a little jitter per day), summed over all its characters for the calendar day. `Pace.playedToday` (in `bot_data.life`, reset at midnight) tracks it. A character over budget gets weight 0 and his session ends at the next safe minute. That alone sets the leveling speed: level 30 takes days, not one evening.
+**Playtime budget.** Each account has a daily play budget by habit: casual 60-120 min, regular 180-240, hardcore 300-360 (stable per account, a little jitter per day), summed over all its characters for the calendar day. `Pace.playedToday` (in `bot_data.life`, reset at midnight) tracks it. A character over budget gets weight 0 and his session ends at the next safe minute. That alone sets the leveling speed: level 30 takes days, not one evening.
 
 **Online target.** Each minute `minute()` logs in `min(ONLINE_MAX - online, LOGINS_PER_MINUTE)` characters drawn by weight. If too few offline characters have weight > 0, the ones with the least overspend today fill the gap (the count never drops), and that shortfall drives creation (below).
 

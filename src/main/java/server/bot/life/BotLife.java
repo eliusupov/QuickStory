@@ -34,7 +34,7 @@ public final class BotLife {
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
     private static final double[] HABIT_SHARE = {0.50, 0.35, 0.15};
     private static final int[] HABIT_WEIGHT = {1, 3, 8};
-    private static final int[][] BUDGET_MIN = {{45, 90}, {90, 180}, {180, 360}};
+    private static final int[][] BUDGET_MIN = {{60, 120}, {180, 240}, {300, 360}};
     private static final int[][] SESSION_MIN = {{40, 80}, {60, 150}, {120, 300}};
     private static final double BUDGET_JITTER = 0.1;
     private static final long REST_DEAD_MS = 45L * 60_000, REST_RAMP_MS = 2L * 3600_000, OVERDUE_MS = 36L * 3600_000;
