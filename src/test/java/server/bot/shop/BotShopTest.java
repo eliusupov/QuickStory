@@ -54,8 +54,18 @@ class BotShopTest {
         assertEquals(List.of((short) 2), BotShop.sellOrder(List.of(new Use((short) 1, 376, Kind.AMMO), new Use((short) 2, 1, Kind.OTHER))));
         Character c = Mockito.mock(Character.class);
         Mockito.when(c.getId()).thenReturn(3071);
-        Mockito.when(c.getItemQuantity(2000000, false)).thenReturn(50);
-        assertEquals(350, BotShopData.room(c, 2000000));
+        assertEquals(400, BotShopData.carry(c));
+    }
+
+    @Test
+    void aVisitNeverBuysBackWhatTheCarryLimitSold() {
+        client.inventory.Item weak = new client.inventory.Item(2000000, (short) 1, (short) 100);
+        client.inventory.Item strong = new client.inventory.Item(2000001, (short) 2, (short) 350);
+        List<Use> held = List.of(new Use((short) 1, 100, Kind.HP), new Use((short) 2, 350, Kind.HP));
+        assertEquals(0, BotShopData.room(400, held, Kind.HP), "the kind is over the carry: no id of it is bought");
+        assertEquals(50, BotSupply.excess(List.of(weak, strong), 400, it -> it.getItemId()).get(0).qty());
+        assertEquals(0, BotShopData.room(400, List.of(new Use((short) 1, 50, Kind.HP), new Use((short) 2, 350, Kind.HP)), Kind.HP), "sold down to the carry: still nothing");
+        assertEquals(350, BotShopData.room(400, List.of(new Use((short) 1, 50, Kind.HP), new Use((short) 2, 900, Kind.MP)), Kind.HP));
     }
 
     @Test

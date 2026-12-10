@@ -215,9 +215,13 @@ public final class BotShopData {
     // behaviour, not game data (owner): spend part of the meso and keep the rest
     static final double BUDGET = 0.4;
 
-    /** A player carries a few hundred of a potion, not a bag full. */
+    /** A player carries a few hundred potions of a kind, not a bag full: counted over the whole kind, as BotSupply.sellList sells what exceeds it, so a visit never buys back what it sold. */
     static int room(Character bot, int itemId) {
-        return Math.max(0, carry(bot) - bot.getItemQuantity(itemId, false));
+        return room(carry(bot), uses(bot), kind(itemId));
+    }
+
+    static int room(int carry, List<Use> uses, Kind kind) {
+        return Math.max(0, carry - count(uses, kind));
     }
 
     static int carry(Character bot) {
