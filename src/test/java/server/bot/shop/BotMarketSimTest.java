@@ -1,0 +1,461 @@
+package server.bot.shop;
+
+import client.Character;
+import client.inventory.Item;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import server.Trade;
+import server.bot.BotClock;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
+
+/** Deterministic market simulation: a population of traders drives the real BotPrices, BotAsk, BotTrade and BotPlan.judge on a manual clock. */
+class BotMarketSimTest {
+    static final long HOUR = 3_600_000L;
+    static final int N = 200;
+
+    record Kind(int id, int shop, long npc, long farm, int slotMax) {
+        double model() {
+            return shop > 0 ? shop * 0.75 : farm;
+        }
+
+        Item item(int qty) {
+            return new Item(id, (short) 0, (short) qty);
+        }
+    }
+
+    static final Kind POTION = new Kind(2000000, 50, 10, 0, 1);
+    static final Kind SCROLL = new Kind(2040001, 10_000, 2_000, 0, 1);
+    static final Kind EQUIP = new Kind(1302000, -1, 5_000, 200_000, 1);
+    static final Kind MID_STAR = new Kind(2070006, -1, 100, 4_000_000, 800);
+    static final Kind RARE_STAR = new Kind(2070011, -1, 100, 100_000_000, 800);
+    static final List<Kind> KINDS = List.of(POTION, SCROLL, EQUIP, MID_STAR, RARE_STAR);
+    static final Map<Integer, Kind> BY_ID = new HashMap<>();
+
+    static {
+        KINDS.forEach(k -> BY_ID.put(k.id(), k));
+    }
+
+    private final Map<Integer, Set<Integer>> held = new HashMap<>();
+
+    @BeforeEach
+    void setUp() {
+        BotClock.useManual(1_000_000_000_000L);
+        fresh();
+    }
+
+    @AfterEach
+    void tearDown() {
+        BotPrices.reset();
+        BotAsk.reset();
+        BotClock.useSystem();
+    }
+
+    /** What a JVM restart does: all market memory gone, our item data back. */
+    void fresh() {
+        BotPrices.reset();
+        BotAsk.reset();
+        held.clear();
+        BotPrices.src = new BotPrices.Source() {
+            public int shopPrice(int id) {
+                return BY_ID.get(id).shop();
+            }
+
+            public long npcSell(int id) {
+                return BY_ID.get(id).npc();
+            }
+
+            public long farm(int id) {
+                return BY_ID.get(id).farm();
+            }
+
+            public double quality(Item item) {
+                return 1;
+            }
+
+            public long now() {
+                return BotClock.now();
+            }
+        };
+    }
+
+    /** Sets or clears one trader's want of one kind, keeping the rest of his plan. */
+    void want(int trader, Kind k, boolean on) {
+        Set<Integer> s = held.computeIfAbsent(trader, t -> new HashSet<>());
+        if (on ? s.add(k.id()) : s.remove(k.id())) {
+            BotPrices.want(trader, new HashSet<>(s));
+        }
+    }
+
+    void wantAll(Kind k, boolean on) {
+        for (int t = 0; t < N; t++) {
+            want(t, k, on);
+        }
+    }
+
+    static void listAll(Kind k) {
+        for (int o = 0; o < N; o++) {
+            BotPrices.seen(o, k.id());
+        }
+    }
+
+    static void hours(double h) {
+        BotClock.advance(Math.round(h * HOUR));
+    }
+
+    static long fair(Kind k) {
+        return BotPrices.fair(k.item(1));
+    }
+
+    static long lowest(Kind k) {
+        return Math.max(Math.round(0.5 * k.model()) - 1, BotPrices.floor(k.id()));
+    }
+
+    static long highest(Kind k) {
+        long cap = Math.round(3 * k.model()) + 1;
+        return k.shop() > 0 ? Math.min(cap, k.shop() - 1) : cap;
+    }
+
+    static void inBounds(Kind k, long f, String when) {
+        assertTrue(f >= lowest(k) && f <= highest(k), k.id() + " " + when + ": fair " + f + " outside [" + lowest(k) + ", " + highest(k) + "], model " + k.model());
+    }
+
+    @Test
+    void steadyStateStaysFinitePositiveAndWithinHalfToTripleBase() {
+        Random rng = new Random(1);
+        for (int hour = 0; hour < 7 * 24; hour++) {
+            for (Kind k : KINDS) {
+                double wantP = rng.nextDouble() * 0.3, listP = rng.nextDouble() * 0.3;
+                for (int t = 0; t < N; t++) {
+                    want(t, k, rng.nextDouble() < wantP);
+                    if (rng.nextDouble() < listP) {
+                        BotPrices.seen(t, k.id());
+                    }
+                }
+                int qty = k.slotMax() > 1 ? k.slotMax() : 1 + rng.nextInt(50);
+                BotPrices.sold(k.item(qty), qty, Math.round(fair(k) * qty * (0.2 + rng.nextDouble() * 3)));
+                long f = fair(k);
+                inBounds(k, f, "hour " + hour);
+                long total = Math.multiplyExact(f, 30_000L);
+                assertTrue(total > 0, k.id() + " price x quantity overflowed: " + total);
+                BotTrade.Band b = BotPrices.range(k.item(1));
+                assertTrue(b.floor() > 0 && b.floor() <= f && f <= b.ceil(), k.id() + " band " + b + " around " + f);
+            }
+            hours(1);
+        }
+    }
+
+    @Test
+    void starValueIsFinitePositiveAndCapped() {
+        long prev = 0;
+        for (int watk = 0; watk <= 400; watk += 5) {
+            long v = BotValue.starValue(-1, watk, 200);
+            assertTrue(v > 0 && v <= BotValue.CAP && v >= prev, "watk " + watk + " value " + v + " after " + prev);
+            prev = v;
+        }
+        assertEquals(BotValue.CAP, BotValue.starValue(-1, Integer.MAX_VALUE / 2, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void demandShockRisesGraduallyThenEasesBack() {
+        for (Kind k : KINDS) {
+            fresh();
+            long base = fair(k);
+            double top = 3 * k.model();
+            wantAll(k, true);
+            long prev = base;
+            for (int h = 1; h <= 48; h++) {
+                hours(1);
+                long f = fair(k);
+                inBounds(k, f, "shock hour " + h);
+                assertTrue(f >= prev, k.id() + " shock hour " + h + ": fell " + prev + " -> " + f);
+                assertTrue(f - prev <= (top - prev) / 2 + 1, k.id() + " shock hour " + h + ": rose " + prev + " -> " + f + ", half-life allows " + (top - prev) / 2);
+                prev = f;
+            }
+            assertTrue(prev >= Math.min(0.99 * top, k.shop() > 0 ? k.shop() - 1 : top) - 1, k.id() + " never reached the ceiling: " + prev + " of " + top);
+            wantAll(k, false);
+            for (int h = 1; h <= 24; h++) {
+                hours(1);
+                long f = fair(k);
+                assertTrue(f <= prev, k.id() + " ease hour " + h + ": rose " + prev + " -> " + f);
+                prev = f;
+            }
+            assertEquals(base, prev, 0.01 * base + 1, k.id() + " did not return to base after demand left");
+        }
+    }
+
+    @Test
+    void supplyFloodSinksGraduallyAndStopsAtHalf() {
+        for (Kind k : KINDS) {
+            fresh();
+            long base = fair(k);
+            double bottom = 0.5 * k.model();
+            long prev = base;
+            for (int h = 1; h <= 48; h++) {
+                listAll(k);
+                hours(1);
+                long f = fair(k);
+                inBounds(k, f, "flood hour " + h);
+                assertTrue(f <= prev, k.id() + " flood hour " + h + ": rose " + prev + " -> " + f);
+                assertTrue(prev - f <= (prev - bottom) / 2 + 1, k.id() + " flood hour " + h + ": fell " + prev + " -> " + f + ", half-life allows " + (prev - bottom) / 2);
+                prev = f;
+            }
+            assertTrue(prev <= Math.max(bottom * 1.01, BotPrices.floor(k.id())) + 1, k.id() + " did not sink to the bottom: " + prev);
+            hours(24);
+            assertEquals(base, fair(k), 0.01 * base + 1, k.id() + " did not recover after the flood left");
+        }
+    }
+
+    /** Heterogeneous traders: each wants an item only while fair is within his limit, each lists only while fair covers his reserve. */
+    @Test
+    void priceFeedbackIntoDemandAndSupplySettlesWithoutOscillation() {
+        Random rng = new Random(4);
+        int ticks = 7 * 24 * 4, settled = 3 * 24 * 4;
+        int n = KINDS.size();
+        double[][] limit = new double[N][n], reserve = new double[N][n];
+        boolean[][] wish = new boolean[N][n], stock = new boolean[N][n];
+        for (int t = 0; t < N; t++) {
+            for (int i = 0; i < n; i++) {
+                double m = KINDS.get(i).model();
+                limit[t][i] = m * (0.7 + rng.nextDouble() * 1.5);
+                reserve[t][i] = m * (0.4 + rng.nextDouble() * 1.2);
+                wish[t][i] = rng.nextBoolean();
+                stock[t][i] = rng.nextDouble() < 0.3;
+            }
+        }
+        double[][] series = new double[n][ticks];
+        for (int tick = 0; tick < ticks; tick++) {
+            for (int i = 0; i < n; i++) {
+                Kind k = KINDS.get(i);
+                long f = fair(k);
+                series[i][tick] = f;
+                inBounds(k, f, "tick " + tick);
+                boolean traded = false;
+                for (int t = 0; t < N; t++) {
+                    want(t, k, wish[t][i] && f <= limit[t][i]);
+                    if (stock[t][i] && f >= reserve[t][i]) {
+                        BotPrices.seen(t, k.id());
+                        traded |= wish[t][i] && f <= limit[t][i];
+                    }
+                }
+                if (traded) {
+                    BotPrices.sold(k.item(1), 1, f);
+                }
+            }
+            BotClock.advance(HOUR / 4);
+        }
+        for (int i = 0; i < n; i++) {
+            Kind k = KINDS.get(i);
+            double lo = Double.MAX_VALUE, hi = 0, last = series[i][settled];
+            int reversals = 0, dir = 0;
+            for (int tick = settled; tick < ticks; tick++) {
+                lo = Math.min(lo, series[i][tick]);
+                hi = Math.max(hi, series[i][tick]);
+                double d = series[i][tick] - last;
+                if (Math.abs(d) > 0.005 * k.model() + 1) {
+                    int s = d > 0 ? 1 : -1;
+                    reversals += dir != 0 && s != dir ? 1 : 0;
+                    dir = s;
+                    last = series[i][tick];
+                }
+            }
+            double tol = 0.1 * k.model() + 2;
+            assertTrue(hi - lo <= tol, k.id() + " still swings " + lo + ".." + hi + " over the last 4 days (tolerance " + tol + ")");
+            assertTrue(reversals <= 4, k.id() + " reversed direction " + reversals + " times over the last 4 days, range " + lo + ".." + hi);
+        }
+    }
+
+    /** Worst case: everyone shares one limit, so demand switches on and off at once. It may chatter around the limit but never leaves the bounds. */
+    @Test
+    void identicalBuyersStayInBoundsAndNearTheirLimit() {
+        Kind k = EQUIP;
+        double limit = 1.5 * k.model();
+        for (int tick = 0; tick < 7 * 24 * 4; tick++) {
+            long f = fair(k);
+            inBounds(k, f, "tick " + tick);
+            wantAll(k, f <= limit);
+            BotClock.advance(HOUR / 4);
+        }
+        long f = fair(k);
+        assertTrue(Math.abs(f - limit) <= 0.5 * k.model(), "chatter ended at " + f + ", limit " + limit);
+    }
+
+    @Test
+    void noAskUnderTheFloorAndNoFlipAboveHisOwnAsk() {
+        Random rng = new Random(5);
+        for (Kind k : KINDS) {
+            fresh();
+            for (int phase = 0; phase < 3; phase++) {
+                if (phase == 1) {
+                    wantAll(k, true);
+                } else if (phase == 2) {
+                    wantAll(k, false);
+                    listAll(k);
+                }
+                hours(30);
+                long fair = fair(k);
+                for (int bot = 1; bot <= 300; bot++) {
+                    BotTrade.Trader tr = BotTrade.trader(bot);
+                    BotAsk.reset();
+                    int qty = k.slotMax() > 1 ? k.slotMax() : 1 + rng.nextInt(20);
+                    double scale = k.slotMax() > 1 ? qty / (double) k.slotMax() : qty;
+                    long ask = BotAsk.plan(bot, List.of(k.item(qty)), tr, values(), 0, false, new Random(bot), env(), BotClock.now()).get(0).ask();
+                    long ceil = k.shop() > 0 ? Math.round((k.shop() - 1) * scale) : Long.MAX_VALUE;
+                    long floor = Math.min(Math.max(1, Math.round(BotPrices.floor(k.id()) * scale)), ceil);
+                    assertTrue(ask >= floor, k.id() + " " + tr + " asks " + ask + " under the floor " + floor + " (fair " + fair + " x " + scale + ")");
+                    assertTrue(ask <= ceil, k.id() + " " + tr + " asks " + ask + " over the shop ceiling " + ceil);
+                    long seen = BotPrices.perceived(bot(bot), k.item(1));
+                    assertTrue(Math.abs(seen - fair) <= 0.1 * fair + 1, k.id() + " bot " + bot + " perceives " + seen + " of fair " + fair);
+                    long flip = Math.round(BotPlan.FLIP_BUY * BotPlan.LO * seen) - Trade.getFee(seen);
+                    if (tr != BotTrade.Trader.GENEROUS) {
+                        assertTrue(flip * scale <= ask, k.id() + " bot " + bot + " would flip-buy at " + flip * scale + " but asks " + ask + " himself");
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void judgeFlipsOnlyInsideTheMarginAcrossMarketPhases() {
+        try (MockedStatic<tools.DatabaseConnection> db = BotPlanTest.noRows();
+             MockedStatic<BotValue> bv = Mockito.mockStatic(BotValue.class, Mockito.CALLS_REAL_METHODS);
+             MockedStatic<BotScrolls> sc = Mockito.mockStatic(BotScrolls.class)) {
+            bv.when(BotValue::shopPrices).thenReturn(Map.of(SCROLL.id(), SCROLL.shop()));
+            bv.when(() -> BotValue.shopPrice(anyInt())).thenAnswer(i -> (int) i.getArgument(0) == SCROLL.id() ? SCROLL.shop() : -1);
+            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap(), any())).thenReturn(List.of());
+            int flips = 0;
+            Item s = SCROLL.item(1);
+            for (int phase = 0; phase < 3; phase++) {
+                if (phase == 1) {
+                    wantAll(SCROLL, true);
+                } else if (phase == 2) {
+                    wantAll(SCROLL, false);
+                    listAll(SCROLL);
+                }
+                hours(30);
+                for (int id = 1000; id < 1300; id++) {
+                    Character c = BotPlanTest.bot(id, id, 2_000_000_000L, true);
+                    BotPlan.stale(id);
+                    long seen = BotPrices.perceived(c, s);
+                    long max = Math.round(BotPlan.FLIP_BUY * BotPlan.LO * seen) - Trade.getFee(seen);
+                    BotPlan.Verdict ok = BotPlan.judge(c, s, 1, Math.max(1, max), 0);
+                    BotPlan.Verdict over = BotPlan.judge(c, s, 1, max + 1, 0);
+                    assertEquals(BotPlan.Verdict.SKIP, over, "bot " + id + " takes " + (max + 1) + " over the flip margin " + max);
+                    if (ok.kind() == BotPlan.Kind.FLIP) {
+                        flips++;
+                        assertTrue(ok.limit() <= max && ok.limit() < seen, "flip limit " + ok.limit() + " vs margin " + max + ", seen " + seen);
+                    }
+                }
+            }
+            assertTrue(flips > 0, "no bot ever flipped, the check proved nothing");
+        }
+    }
+
+    @Test
+    void starsAndBulletsPriceByStackTheRestByPiece() {
+        BotTrade.Values v = values();
+        BotTrade.Trader t = BotTrade.Trader.FAIR;
+        for (Kind k : KINDS) {
+            BotPrices.reset();
+            fresh();
+            BotTrade.Band one = BotTrade.band(t, v, k.item(1), 0);
+            if (k.slotMax() > 1) {
+                int half = k.slotMax() / 2;
+                BotTrade.Band full = BotTrade.band(t, v, k.item(k.slotMax()), 0), part = BotTrade.band(t, v, k.item(half), 0);
+                assertEquals(1.0, BotTrade.units(v, k.item(k.slotMax())), 1e-9);
+                assertEquals(0.5, BotTrade.units(v, k.item(half)), 1e-9);
+                assertEquals(full.ceil() / 2.0, part.ceil(), 1.5, k.id() + " half stack");
+                assertEquals(full.ceil() / (double) k.slotMax(), one.ceil(), 1.5, k.id() + " one star is a slotMax-th of the stack price");
+            } else {
+                assertEquals(5.0, BotTrade.units(v, k.item(5)), 1e-9);
+                assertEquals(one.ceil() * 5.0, BotTrade.band(t, v, k.item(5), 0).ceil(), 5, k.id() + " per piece");
+            }
+        }
+        BotTrade.Band huge = BotTrade.band(t, v, RARE_STAR.item(RARE_STAR.slotMax() * 40), 0);
+        assertTrue(huge.floor() > 0 && huge.ceil() > huge.floor() && huge.ceil() > Integer.MAX_VALUE, "40 rare stacks overflowed: " + huge);
+    }
+
+    @Test
+    void restartResetsPressureToOne() {
+        Kind k = EQUIP;
+        long base = fair(k);
+        wantAll(k, true);
+        hours(12);
+        long hot = fair(k);
+        assertTrue(hot > 1.5 * base, "shock did not lift the price: " + base + " -> " + hot);
+        fresh();
+        assertEquals(base, fair(k), "a fresh state must start at base after a shock");
+        for (int h = 0; h < 12; h++) {
+            listAll(k);
+            hours(1);
+        }
+        long cold = fair(k);
+        assertTrue(cold < 0.75 * base, "flood did not sink the price: " + base + " -> " + cold);
+        fresh();
+        assertEquals(base, fair(k), "a fresh state must start at base after a flood");
+    }
+
+    static BotTrade.Values values() {
+        return new BotTrade.Values() {
+            public int shopPrice(int id) {
+                return BY_ID.get(id).shop();
+            }
+
+            public long value(Item it, int job) {
+                return BotPrices.fair(it);
+            }
+
+            public boolean valuable(int id) {
+                return true;
+            }
+
+            public int reqJob(int id) {
+                return 0;
+            }
+
+            public int reqLevel(int id) {
+                return 0;
+            }
+
+            public int slotMax(int id) {
+                return BY_ID.get(id).slotMax();
+            }
+        };
+    }
+
+    static BotAsk.Env env() {
+        return new BotAsk.Env() {
+            public long fair(Item it) {
+                return BotPrices.fair(it);
+            }
+
+            public long floor(int id) {
+                return BotPrices.floor(id);
+            }
+
+            public int slotMax(int id) {
+                return BY_ID.get(id).slotMax();
+            }
+        };
+    }
+
+    static Character bot(int id) {
+        Character c = Mockito.mock(Character.class);
+        Mockito.when(c.getId()).thenReturn(id);
+        return c;
+    }
+}
