@@ -60,6 +60,7 @@ public final class BotKpq {
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
     private static final long RESPAWN_MS = 15_000; // KerningPQ.js respawnStages: the stage's mobs respawn every 15 s
     private static final long LOOT_WAIT_MS = 60_000; // behavior: a coupon off his platform waits this long for someone nearer before he leaves his mobs for it
+    private static final int DETOUR_PX = 800; // behavior: a platform nobody holds is passed over when the nearest one is this much nearer by walk (a bot knocked off must not trek the whole stage to the last free ledge)
     private static final long SHUN_MS = 30_000; // behavior: a platform he was knocked off is not his home again this long
     private static final String SAY = "J > pq %s %d";
 
@@ -593,8 +594,9 @@ public final class BotKpq {
         if (now < run.shunnedUntil) {
             held.add(run.shunned);
         }
-        Monster home = null, free = null, any = null;
-        long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
+        Monster home = null, free = null, near = null, any = null;
+        long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, nearD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
+        int shunned = now < run.shunnedUntil ? run.shunned : -2;
         for (Monster m : map.getAllMonsters()) {
             if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId()) || neverHits(b.bot, m.getId(), m.getLevel())) {
                 continue;
@@ -612,6 +614,10 @@ public final class BotKpq {
                 free = m;
                 freeD = d;
             }
+            if (p != shunned && d < nearD) {
+                near = m;
+                nearD = d;
+            }
             if (d < anyD) {
                 any = m;
                 anyD = d;
@@ -621,7 +627,7 @@ public final class BotKpq {
         if (home != null) {
             run.homeEmptyAt = now;
         } else if (run.home < 0 || now - run.homeEmptyAt >= RESPAWN_MS) {
-            best = free != null ? free : any;
+            best = free != null && (near == null || freeD <= nearD + DETOUR_PX) ? free : near != null ? near : any;
             run.home = best == null || nav == null ? -1 : nav.platformAt(best.getPosition());
             run.homeEmptyAt = now;
         }

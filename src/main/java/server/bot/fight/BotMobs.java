@@ -45,7 +45,7 @@ public final class BotMobs {
     static final int ATTACK1 = 12; // MOVE_LIFE raw activity 24..41 (MoveLifeHandler)
 
     private static final Map<Monster, BotMobDrive> driven = new ConcurrentHashMap<>();
-    private static final Map<Character, Set<Monster>> byBot = new ConcurrentHashMap<>(); // may hold stale mobs, tick() drops them; a global lock here made every bot's tick wait on the others
+    private static final Map<Character, Set<Monster>> byBot = new ConcurrentHashMap<>(); // may hold stale mobs, tick() drops them; a global lock here made every bot's tick wait on the others; insertion order, so the shared rng is drawn in the same mob order every run
 
     private BotMobs() {
     }
@@ -58,7 +58,7 @@ public final class BotMobs {
             return n;
         });
         if (d.by == by) {
-            byBot.computeIfAbsent(by, b -> ConcurrentHashMap.newKeySet()).add(m);
+            byBot.computeIfAbsent(by, b -> new java.util.concurrent.CopyOnWriteArraySet<>()).add(m);
         }
     }
 

@@ -102,9 +102,9 @@ class BotKpqRunSimTest {
                 for (int[] n : s.natives) {
                     s.mob(n[0], n[1], n[2]);
                 }
-                Map<Bot, long[]> st = new HashMap<>(); // taken at last tick, hit time, knocked-off time, knock-offs, longest away ms, on-home ms, hunting ms
+                Map<Bot, long[]> st = new HashMap<>(); // taken at last tick, hit time, knocked-off time, knock-offs, longest away ms, on-home ms, hunting ms, last on home
                 for (Bot b : bots) {
-                    st.put(b, new long[7]);
+                    st.put(b, new long[8]);
                 }
                 long[] last = {BotClock.now()};
                 s.run(4 * 60_000, () -> {
@@ -124,11 +124,12 @@ class BotKpqRunSimTest {
                         v[6] += dt;
                         if (here == home) {
                             v[5] += dt;
+                            v[7] = now;
                             if (v[2] > 0) {
                                 v[4] = Math.max(v[4], now - v[2]);
                                 v[2] = 0;
                             }
-                        } else if (v[2] == 0 && now - v[1] < 1500) { // off his platform right after a hit: knocked off
+                        } else if (v[2] == 0 && now - v[1] < 1500 && now - v[7] < 3000 && v[7] > 0) { // off the platform he held right after a hit: knocked off (the walk from the spawn to his platform is no knock-off)
                             v[2] = now;
                             v[3]++;
                         }

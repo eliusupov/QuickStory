@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Live LM Studio check: natural owner phrasings -> the right action, no invented actions or facts. Skipped when LM Studio is down. */
-@Tag("sim")
+@Tag("eval")
 class BotBrainLlmTest {
     private static final int RUNS = 2;
     private static final String WORLD = "FACTS (the only true things about you): level 35 FIGHTER. Map Ant Tunnel 2. HP 812/1100, MP 140/200, potions HP x62 MP x31, restock needed (under a full stack): yes."

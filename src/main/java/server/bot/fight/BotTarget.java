@@ -206,7 +206,7 @@ public final class BotTarget {
         b.camp.spot = null;
         int dest = b.circuit.follow ? -1 : b.circuit.dest(nav, map, here, byPlatform.keySet(), BotClock.now());
         Monster close = dest == here ? null : nearest(b.style, byPlatform.getOrDefault(here, List.of()), pos, targetId);
-        if (close != null && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through
+        if (close != null && !b.circuit.leaving() && Math.abs(close.getPosition().x - pos.x) <= CLOSE_PX) { // a mob next to him on his way out is fought, not walked through; unless the dwell cap or the owner sent him off
             return keep(close);
         }
         if (dest >= 0) {
