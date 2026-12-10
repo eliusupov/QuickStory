@@ -17,6 +17,8 @@ import net.server.Server;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotSim;
+import server.bot.move.BotBody;
+import server.bot.physics.BotPhysics;
 import server.bot.shop.BotTrade;
 import server.maps.PlayerShop;
 import server.maps.PlayerShopItem;
@@ -72,6 +74,16 @@ class BotStallSimTest {
             assertNotNull(spot);
             s.bot.setPosition(spot);
             BotStall stall = new BotStall(V, 1, s.map, spot);
+            BotBody onRope = new BotBody(BotPhysics.Field.of(new int[][]{{1, -400, 0, 400, 0, 0, 0}}, new int[][]{{0, -298, 0, 1}}, false, 1.0, null), 0, 0, 0);
+            for (int i = 1; i <= 40 && !onRope.phys.climbing(); i++) {
+                onRope.advance(i * 50L, BotPhysics.UP);
+            }
+            assertTrue(onRope.phys.climbing());
+            s.self.body = onRope;
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, BotClock.now()));
+            assertNull(s.bot.getPlayerShop(), "no shop on a rope");
+
+            s.self.body = new BotBody(BotPhysics.forMap(s.map), spot.x, spot.y, BotClock.now());
             assertTrue(stall.tick(s.self, s.bot, s.map, spot, BotClock.now()));
 
             PlayerShop shop = s.bot.getPlayerShop();

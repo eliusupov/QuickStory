@@ -37,7 +37,7 @@ final class BotStall {
     static final int FIRST_ROOM = 910000001, LAST_ROOM = 910000022;
     // behaviour, not game data
     private static final String[] DESC = {"cheap, pm me", "selling stuff", "scrolls and gear", "everything must go", "good prices", "buy pls"};
-    private static final int SPOT_STEP_PX = 40, NEAR_X_PX = 8, NEAR_Y_PX = 60, SLACK_PX = 2 * NEAR_X_PX;
+    private static final int SPOT_STEP_PX = 40, NEAR_X_PX = 8, NEAR_Y_PX = 12, SLACK_PX = 2 * NEAR_X_PX;
     private static final long WALK_GIVE_UP_MS = 180_000, SHOUT_MIN_MS = 60_000, SHOUT_MAX_MS = 240_000;
     // PlayerShop.addItem and PlayerInteractionHandler.canPlaceStore limits
     private static final int SHOP_SLOTS = 16, RANGE_SQ = 23000, PORTAL_PX = 120;
@@ -189,7 +189,8 @@ final class BotStall {
         if (walkStart < 0) {
             walkStart = now;
         }
-        if (Math.abs(pos.x - spot.x) <= NEAR_X_PX && Math.abs(pos.y - spot.y) <= NEAR_Y_PX) {
+        boolean standing = b.body != null && b.body.phys.onGround() && !b.body.phys.climbing() && !b.move.inMotion();
+        if (standing && Math.abs(pos.x - spot.x) <= NEAR_X_PX && Math.abs(pos.y - spot.y) <= NEAR_Y_PX) {
             open = create(c);
             return open;
         }
