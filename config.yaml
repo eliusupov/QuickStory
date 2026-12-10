@@ -7,7 +7,7 @@ worlds:
     server_message: Welcome to Scania!
     event_message: Check the new shop at the free market npc Inkwell
     why_am_i_recommended: Welcome to Scania!
-    channels: 6
+    channels: 4
     exp_rate: 1
     meso_rate: 10
     drop_rate: 1
