@@ -721,7 +721,7 @@ public class Monster extends AbstractLoadedLife {
         }
 
         long totalDamage = maxHpPlusHeal.get();
-        int mobExp = Math.round(getExp() * MOB_EXP_SHARE);
+        int mobExp = getExp();
         float expPerDmg = ((float) mobExp) / totalDamage;
 
         Map<Integer, Float> personalRatio = new HashMap<>();
@@ -810,11 +810,15 @@ public class Monster extends AbstractLoadedLife {
         return (int) Math.round(exp);    // operations on float point are not point-precise... thanks IxianMace for noticing -1 EXP gains
     }
 
+    private static float killRate(Character attacker) {
+        return Math.max(1f, attacker.getExpRate() * MOB_EXP_SHARE); // owner rate: never below 1x
+    }
+
     private void giveExpToCharacter(Character attacker, Float personalExp, Float partyExp, boolean white, boolean hasPartySharers) {
         if (attacker.isAlive()) {
             if (personalExp != null) {
                 personalExp *= getStatusExpMultiplier(attacker, hasPartySharers);
-                personalExp *= attacker.getExpRate();
+                personalExp *= killRate(attacker);
             } else {
                 personalExp = 0.0f;
             }
@@ -828,7 +832,7 @@ public class Monster extends AbstractLoadedLife {
 
             if (partyExp != null) {
                 partyExp *= getStatusExpMultiplier(attacker, hasPartySharers);
-                partyExp *= attacker.getExpRate();
+                partyExp *= killRate(attacker);
                 partyExp *= YamlConfig.config.server.PARTY_BONUS_EXP_RATE;
             } else {
                 partyExp = 0.0f;
