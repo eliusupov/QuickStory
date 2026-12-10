@@ -78,7 +78,7 @@ public final class BotAsk {
 
     static void seen(int charId, Item item, long total, Env env) {
         long unit = Math.round(total / scale(item, env));
-        long now = System.currentTimeMillis();
+        long now = server.bot.BotClock.now();
         SEEN.merge(key(charId, item.getItemId()), new Seen(unit, now),
                 (o, n) -> now - o.at > SEEN_MS || n.unit < o.unit ? n : o);
     }
@@ -91,7 +91,7 @@ public final class BotAsk {
     /** True once an item went unsold for too long: it belongs to the NPC now, not the stall. */
     public static boolean npc(int charId, int itemId) {
         Entry e = ASKS.get(key(charId, itemId));
-        return e != null && e.npc && System.currentTimeMillis() - e.at < ENTRY_MS;
+        return e != null && e.npc && server.bot.BotClock.now() - e.at < ENTRY_MS;
     }
 
     private static boolean stackPriced(int id) {
@@ -111,7 +111,7 @@ public final class BotAsk {
     public static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
         List<BotTrade.Priced> out = new ArrayList<>();
         boolean fm = mistakeRoom(c.getClient().getChannel(), c.getMapId());
-        for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), fm, rng, real(c), System.currentTimeMillis())) {
+        for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), fm, rng, real(c), server.bot.BotClock.now())) {
             out.add(new BotTrade.Priced(l.item(), l.ask()));
             BotEvents.emit(c, BotEvents.Kind.SHOP_LIST, l.item().getItemId(), l.item().getQuantity(),
                     (int) Math.min(l.ask(), Integer.MAX_VALUE), (int) Math.min(l.fair(), Integer.MAX_VALUE), l.mistake() ? "mistake" : "");
