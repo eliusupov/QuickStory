@@ -2,6 +2,7 @@
 s>	intent	SELL
 wts	intent	SELL
 b>	intent	BUY
+w>	intent	BUY
 wtb	intent	BUY
 lf>	intent	BUY
 t>	intent	TRADE

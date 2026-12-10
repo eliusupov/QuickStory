@@ -93,7 +93,7 @@ public final class BotHangout {
     }
 
     /** What an advert says and the order it must parse back to. */
-    record Ad(String text, boolean sell, int itemId, long price, boolean each) {
+    record Ad(String text, boolean sell, int itemId, int qty, long price, boolean each) {
     }
 
     private static final class Rate {
@@ -114,6 +114,16 @@ public final class BotHangout {
         if (!advertMap(map) || !due(bot.getId(), map, now, rng)) {
             return null;
         }
+        List<Ad> ads = ads(bot, rng);
+        Ad a = ads.isEmpty() ? null : ads.get(rng.nextInt(ads.size()));
+        if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
+            return null;
+        }
+        return BotOrders.post(bot, a.text()).isEmpty() ? null : a.text();
+    }
+
+    /** What the bot really sells and wants, as adverts that parse back. */
+    static List<Ad> ads(Character bot, Random rng) {
         BotMarket m = BotMarket.impl.get();
         Style st = Style.of(bot.getId());
         List<Ad> ads = new ArrayList<>();
@@ -125,11 +135,7 @@ public final class BotHangout {
             ads.add(id > 0 ? ad(st, false, id, w.qty(), w.open()) : null);
         }
         ads.removeIf(a -> a == null);
-        Ad a = ads.isEmpty() ? null : ads.get(rng.nextInt(ads.size()));
-        if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
-            return null;
-        }
-        return BotOrders.post(bot, a.text()).isEmpty() ? null : a.text();
+        return ads;
     }
 
     private static boolean advertMap(int map) {
@@ -187,10 +193,10 @@ public final class BotHangout {
         }
         String tail = TAIL[st.tail() % TAIL.length];
         sb.append(tail.isEmpty() ? "" : " " + tail);
-        return new Ad(sb.toString(), sell, itemId, shown, each);
+        return new Ad(sb.toString(), sell, itemId, qty, shown, each);
     }
 
-    private static String itemText(int itemId, int form) {
+    static String itemText(int itemId, int form) {
         String name = ItemInformationProvider.getInstance().getName(itemId);
         if (form % 2 == 1 && name != null) {
             String n = name.toLowerCase(Locale.ROOT);
@@ -236,7 +242,7 @@ public final class BotHangout {
     }
 
     /** "5m", "850k", "1.2m" (two significant digits); null under 1k, which chat does not read as a price. */
-    private static String money(long p) {
+    static String money(long p) {
         long r = round2(p);
         if (r < 1000) {
             return null;

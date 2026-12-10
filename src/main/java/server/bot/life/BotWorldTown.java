@@ -63,6 +63,9 @@ public final class BotWorldTown {
             r.seat = Bot.rng().nextInt(100) < HANGOUT_PCT ? join(r, c, map, now) : null;
         }
         boolean hung = r.seat != null && hangout(r, c, map, pos, now);
+        if (!hung && spam(b, r, c, map, pos, now)) {
+            return true;
+        }
         if (!hung && now >= r.townAt) {
             r.townAt = now + BotWorld.TICK_MS;
             BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, BotTown.spots(map.getId())), Bot.rng());
@@ -112,6 +115,24 @@ public final class BotWorldTown {
                 case TURN -> b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
                 default -> b.move.go(map, pos, r.lobby.spot(map), WALK_STOP_PX);
             }
+        }
+        return true;
+    }
+
+    /** A Free Market stander who spams the map chat stands still, turning about now and then; false when he does not spam. */
+    private static boolean spam(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
+        BotSpam.Out o = BotSpam.tick(c, now, Bot.rng());
+        if (o.say() != null) {
+            BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, o.say());
+            map.broadcastMessage(PacketCreator.getChatText(c.getId(), o.say(), false, 0));
+        }
+        if (!o.hold()) {
+            return false;
+        }
+        b.note("mode", "town: free market spam");
+        r.walkTo = null;
+        if (!b.move.inMotion() && Bot.rng().nextInt(10) == 0) {
+            b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
         }
         return true;
     }
