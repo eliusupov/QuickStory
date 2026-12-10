@@ -111,6 +111,12 @@ final class BotLook {
         return o == null ? -1 : pay(o, nx);
     }
 
+    /** The cheapest on-sale line of that item he can pay with his NX (a salon coupon, say), or -1. */
+    static int snFor(int itemId, int nx) {
+        Offer o = cheapest(catalog(), x -> x.itemId() == itemId);
+        return o == null ? -1 : pay(o, nx);
+    }
+
     /** The cheapest cash pet food (524xxxx) his pet eats that he can pay with his NX, or -1. */
     static int food(int nx, IntPredicate eats) {
         Offer o = cheapest(catalog(), x -> x.itemId() / 10000 == 524 && eats.test(x.itemId()));
@@ -208,7 +214,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515) {
             return true;
         }
         for (int s : SLOTS) {
