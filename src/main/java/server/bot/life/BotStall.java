@@ -217,10 +217,10 @@ final class BotStall {
             return;
         }
         shoutAt = now + SHOUT_MIN_MS + rng.nextInt((int) (SHOUT_MAX_MS - SHOUT_MIN_MS));
-        PlayerShopItem it = shop.getItems().get(rng.nextInt(shop.getItems().size()));
-        int p = it.getPrice();
-        String say = "S> " + ItemInformationProvider.getInstance().getName(it.getItem().getItemId()) + " "
-                + (p >= 1_000_000 ? p / 1_000_000 + "m" : p >= 1000 ? p / 1000 + "k" : p) + " in my shop";
+        String say = BotHangout.advert(c, rng);
+        if (say == null) {
+            return;
+        }
         BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
         map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
     }
