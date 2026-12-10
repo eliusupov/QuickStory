@@ -105,7 +105,7 @@ public final class BotWorld {
         // the tick thread's
         BotLife.Activity act;
         long actEnd;
-        boolean ran;
+        boolean ran, shopFailed;
         int townMap = -1;
         BotTown town;
         BotStall stall;
@@ -778,7 +778,8 @@ public final class BotWorld {
         if (r.act == BotLife.Activity.SHOP || r.act == BotLife.Activity.SELL) { // the visit is the activity: over when it is done
             if (b.shopper.running()) {
                 r.ran = true;
-            } else if (r.ran) {
+            } else if (r.ran || !b.shopper.pending()) { // done, or nothing to do: back to training
+                r.shopFailed = !r.ran;
                 r.actEnd = now;
             }
         }
@@ -828,8 +829,9 @@ public final class BotWorld {
 
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
-        boolean sell = BotSupply.sellDue(c);
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.lowOnSupplies(c), sell, BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
+        boolean skip = r.shopFailed; // the last shop or sell visit found nothing to do: not again at once
+        r.shopFailed = false;
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && BotShop.lowOnSupplies(c), !skip && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;

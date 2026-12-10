@@ -88,6 +88,65 @@ class BotShopVisitSimTest {
     }
 
     @Test
+    void aSellActivityWithPotionsInOrderStillSellsTheJam() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            Mockito.doAnswer(i -> {
+                Client c = i.getArgument(0);
+                short slot = i.getArgument(2);
+                c.getPlayer().getInventory(i.<InventoryType>getArgument(1)).removeSlot(slot);
+                return null;
+            }).when(shop).sell(Mockito.any(Client.class), Mockito.any(InventoryType.class), Mockito.anyShort(), Mockito.anyShort());
+            int[] n = s.natives.get(0);
+            s.mob(n[0], n[1], n[2]);
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            use.addItem(new Item(2000002, (short) 0, (short) 300));
+            use.addItem(new Item(2000003, (short) 0, (short) 300));
+            var etc = s.bot.getInventory(InventoryType.ETC);
+            for (int id = 4000000; etc.getNumFreeSlot() >= BotSupply.TIGHT; id++) {
+                etc.addItem(new Item(id, (short) 0, (short) 1));
+            }
+            assertFalse(BotShop.lowOnSupplies(s.bot));
+            assertTrue(BotSupply.sellDue(s.bot));
+            int junk = etc.list().size();
+
+            BotShop shopper = s.self.shopper;
+            assertTrue(shopper.restock(s.bot));
+            assertTrue(shopper.pending());
+            BotClock.advance(100);
+            shopper.tick(s.bot, s.owner, BotClock.now());
+            assertFalse(shopper.pending());
+            assertTrue(shopper.running(), "the sell run starts");
+            for (int i = 0; i < 600 && shopper.running(); i++) {
+                BotClock.advance(100);
+                shopper.tick(s.bot, s.owner, BotClock.now());
+                shopper.arrived(BotClock.now());
+            }
+            assertTrue(etc.list().size() < junk, "junk sold");
+        }
+    }
+
+    @Test
+    void aBotWithNothingToDoStartsNoRun() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            use.addItem(new Item(2000002, (short) 0, (short) 300));
+            use.addItem(new Item(2000003, (short) 0, (short) 300));
+            BotShop shopper = s.self.shopper;
+            assertFalse(shopper.restock(s.bot));
+            assertFalse(shopper.pending());
+        }
+    }
+
+    @Test
     void aPartyQuestMemberDropsTheRunAndSellsNothing() throws Exception {
         try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
