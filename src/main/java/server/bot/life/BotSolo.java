@@ -127,7 +127,7 @@ public final class BotSolo {
             t.cancel();
             ourDest = -1;
         }
-        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.rest.resting() && b.avoid.getOrDefault(choice, 0L) <= now) {
+        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.rest.resting() && !b.shopper.running() && b.avoid.getOrDefault(choice, 0L) <= now) {
             t.to(choice, blocked(now));
             ourDest = choice;
             b.note("mode", "travel to training map " + choice);
@@ -137,7 +137,7 @@ public final class BotSolo {
 
     /** No calm platform to rest on: his own trip to the town; he trains again once he has recovered. */
     public void toTown(int town) {
-        if (ourDest < 0 && orderDest < 0) {
+        if (orderDest < 0) {
             b.travel.to(town, blocked(BotClock.now()));
             ourDest = town;
         }
@@ -161,8 +161,10 @@ public final class BotSolo {
                     BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
                 }
                 choice = m;
-                ourDest = -1;
-                b.travel.cancel();
+                if (!b.shopper.running()) { // a shop trip goes on: he trains after it
+                    ourDest = -1;
+                    b.travel.cancel();
+                }
                 if (hopTo > 0) { // the same map has fewer bots on another channel (back from the Free Market on channel 1, say)
                     b.changeChannel(hopTo);
                 }
