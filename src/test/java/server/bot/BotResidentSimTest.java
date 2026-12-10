@@ -28,7 +28,7 @@ class BotResidentSimTest {
         BotSim.initOnce();
     }
 
-    /** New Leaf City: residents walk to their town spots; no step is a warp and they do not all end up in one place. */
+    /** New Leaf City: residents walk to their town spots; no step is a warp (an in-map portal hop is a walk) and they do not all end up in one place. */
     @Test
     void nlcBotsWalkAndSpread() throws Exception {
         try (BotSim s = new BotSim(true, 600000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
@@ -51,9 +51,12 @@ class BotResidentSimTest {
             for (int t = 0; t < 120_000 / BotSim.STEP_MS; t++) {
                 s.run(BotSim.STEP_MS, () -> false);
                 for (int i = 0; i < bots.size(); i++) {
+                    final int idx = i;
                     Point p = new Point(bots.get(i).bot.getPosition());
                     if (last[i] != null) {
-                        assertTrue(p.distance(last[i]) < 80, "bot " + i + " warped " + last[i] + " -> " + p);
+                        boolean hop = s.map.getPortals().stream().anyMatch(q -> q.getTargetMapId() == s.map.getId() && q.getPosition().distance(last[idx]) < 40
+                                && s.map.getPortal(q.getTarget()).getPosition().distance(p) < 80);
+                        assertTrue(hop || p.distance(last[i]) < 80, "bot " + i + " warped " + last[i] + " -> " + p + " mode=" + bots.get(i).mode());
                     }
                     last[i] = p;
                 }
