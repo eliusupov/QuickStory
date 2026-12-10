@@ -21,7 +21,8 @@ class BotSalonTest {
         assertEquals(BotSalon.Change.CUT, first(T, 2, hair, face, skin, seed, false, false));
         assertEquals(BotSalon.Change.FACE, first(T, 2, hair, face, skin, seed, true, false));
         assertNull(first(T, 2, hair, face, skin, seed, true, true));
-        assertEquals(BotSalon.Change.SKIN, first(T, 1, hair, face, skin + 1, seed, false, false));
+        assertEquals(BotSalon.Change.SKIN, first(T, 2, hair, face, skin + 1, seed, false, false));
+        assertNull(first(T, 1, hair, face, skin + 1, seed, false, false));
         assertEquals(BotSalon.Change.LENS, first(T, 1, hair, face + 100, skin + 1, seed, false, false));
         assertEquals(BotSalon.Change.DYE, first(T, 1, hair + 1, face + 100, skin + 1, seed, false, false));
     }

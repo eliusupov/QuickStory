@@ -58,7 +58,7 @@ final class BotSalon {
         return false;
     }
 
-    /** What he still wants changed, in order: hair colour, lens, skin, then (zeal 2) a haircut and a face; the first one his town offers is done. */
+    /** What he still wants changed, in order: hair colour, lens, then (zeal 2) skin, a haircut and a face; the first one his town offers is done. */
     static List<Change> wants(BotStyle.Theme t, int zeal, int hair, int face, int skin, long seed, boolean cut, boolean faced) {
         List<Change> l = new ArrayList<>();
         if (hair % 10 != BotStyle.pick(t.hair, seed)) {
@@ -67,7 +67,7 @@ final class BotSalon {
         if (face / 100 % 10 != BotStyle.pick(t.lens, seed)) {
             l.add(Change.LENS);
         }
-        if (skin != BotStyle.pick(t.skin, seed)) {
+        if (zeal == 2 && skin != BotStyle.pick(t.skin, seed)) { // only the all-out few restyle their skin: the creation mix stays
             l.add(Change.SKIN);
         }
         if (zeal == 2 && !cut) {
