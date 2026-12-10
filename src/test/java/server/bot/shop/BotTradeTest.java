@@ -24,6 +24,7 @@ class BotTradeTest {
     static final int SCROLL = 2040001;   // sold in a shop, 10,000
     static final int RARE = 1472000;     // no shop, value 100,000
     static final int POTION = 2000000;   // junk, 50
+    static final int STAR = 2070006;
     static final int GEM = 4020000;      // valuable, never a gift
 
     static final Values V = new Values() {
@@ -36,6 +37,7 @@ class BotTradeTest {
                 case SCROLL -> 10_000;
                 case RARE -> 100_000;
                 case GEM -> 50_000;
+                case STAR -> 4_000_000;
                 default -> 50;
             };
         }
@@ -51,7 +53,20 @@ class BotTradeTest {
         public int reqLevel(int id) {
             return 0;
         }
+
+        public int slotMax(int id) {
+            return 800;
+        }
     };
+
+    @Test
+    void starsArePricedPerStackNotPerStar() {
+        Trader t = Trader.values()[0];
+        Item full = new Item(STAR, (short) 0, (short) 800);
+        Item half = new Item(STAR, (short) 0, (short) 400);
+        assertEquals(BotTrade.band(t, V, full, 0).ceil(), 2 * BotTrade.band(t, V, half, 0).ceil());
+        assertTrue(BotTrade.band(t, V, full, 0).ceil() <= Math.round(4_000_000 * t.ceil) + 1);
+    }
 
     static Item item(int id) {
         return new Item(id, (short) 0, (short) 1);
