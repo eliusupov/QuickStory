@@ -1,0 +1,226 @@
+# phrase	kind	value. Kinds: intent (strong side), ask (weak side, needs an item), mod, stop (not an order), skip (filler), scroll (slot:stat), stat, slot, name (WZ name, ~ = contains), cat, job (reqJob bit)
+s>	intent	SELL
+wts	intent	SELL
+b>	intent	BUY
+wtb	intent	BUY
+t>	intent	TRADE
+wtt	intent	TRADE
+sell	ask	SELL
+selling	ask	SELL
+for sale	ask	SELL
+buy	ask	BUY
+buying	ask	BUY
+lf	ask	BUY
+looking for	ask	BUY
+need	ask	BUY
+anyone selling	ask	BUY
+anyone sell	ask	BUY
+any1 selling	ask	BUY
+anybody selling	ask	BUY
+who selling	ask	BUY
+who sell	ask	BUY
+anyone got	ask	BUY
+anyone have	ask	BUY
+trading	ask	TRADE
+trade	ask	TRADE
+pc	ask	PRICE_CHECK
+price check	ask	PRICE_CHECK
+how much	ask	PRICE_CHECK
+c/o	mod	offer
+s/b	mod	offer
+a/w	mod	offer
+offer	mod	offer
+obo	mod	offer
+nego	mod	offer
+negotiable	mod	offer
+ea	mod	each
+each	mod	each
+per	mod	each
+clean	mod	clean
+dark	mod	dark
+cursed	mod	dark
+party	stop	-
+pt	stop	-
+pq	stop	-
+kpq	stop	-
+lpq	stop	-
+help	stop	-
+guild	stop	-
+member	stop	-
+ppl	stop	-
+people	stop	-
+friend	stop	-
+buddy	stop	-
+drink	stop	-
+broke	stop	-
+carry	stop	-
+leech	stop	-
+partner	stop	-
+ride	stop	-
+gf	stop	-
+bf	stop	-
+time	stop	-
+quest	stop	-
+pass	stop	-
+exp	stop	-
+meso	stop	-
+nx	stop	-
+nothing	stop	-
+more	stop	-
+gonna	stop	-
+brb	stop	-
+i	skip	-
+me	skip	-
+my	skip	-
+you	skip	-
+u	skip	-
+ur	skip	-
+the	skip	-
+a	skip	-
+an	skip	-
+to	skip	-
+for	skip	-
+of	skip	-
+is	skip	-
+it	skip	-
+in	skip	-
+at	skip	-
+with	skip	-
+w	skip	-
+pls	skip	-
+plz	skip	-
+please	skip	-
+pm	skip	-
+cheap	skip	-
+fast	skip	-
+quick	skip	-
+lol	skip	-
+any	skip	-
+some	skip	-
+anyone	skip	-
+have	skip	-
+got	skip	-
+want	skip	-
+still	skip	-
+good	skip	-
+nice	skip	-
+item	skip	-
+stuff	skip	-
+here	skip	-
+fm	skip	-
+ch	skip	-
+room	skip	-
+price	skip	-
+hmu	skip	-
+also	skip	-
+or	skip	-
+gfa	scroll	glove:att
+cgfa	scroll	glove:att
+gfd	scroll	glove:dex
+cape int	scroll	cape:int
+cape luk	scroll	cape:luk
+helm int	scroll	helmet:int
+helm def	scroll	helmet:def
+shoe jump	scroll	shoe:jump
+shoe speed	scroll	shoe:speed
+overall dex	scroll	overall:dex
+overall int	scroll	overall:int
+wa	stat	att
+watk	stat	att
+atk	stat	att
+attack	stat	att
+ma	stat	matt
+matk	stat	matt
+magic	stat	matt
+accuracy	stat	acc
+avoid	stat	avoid
+avo	stat	avoid
+spd	stat	speed
+wdef	stat	def
+ohs	slot	onehandedsword
+1hs	slot	onehandedsword
+ohbw	slot	onehandedbw
+1hbw	slot	onehandedbw
+oha	slot	onehandedaxe
+1ha	slot	onehandedaxe
+2hs	slot	twohandedsword
+ths	slot	twohandedsword
+2hbw	slot	twohandedbw
+2ha	slot	twohandedaxe
+pa	slot	polearm
+pole arm	slot	polearm
+xbow	slot	crossbow
+helm	slot	helmet
+hat	slot	helmet
+top	slot	topwear
+bottom	slot	bottomwear
+pants	slot	bottomwear
+ova	slot	overall
+boots	slot	shoe
+knux	slot	knuckle
+ilbi	name	Ilbi Throwing-Stars
+steely	name	Steely Throwing-Knives
+subi	name	Subi Throwing-Stars
+wolbi	name	Wolbi Throwing-Stars
+mokbi	name	Mokbi Throwing-Stars
+kumbi	name	Kumbi Throwing-Stars
+tobi	name	Tobi Throwing-Stars
+hwabi	name	Hwabi Throwing-Stars
+crystal ilbi	name	Crystal Ilbi Throwing-Stars
+wg	name	~work gloves
+work glove	name	~work gloves
+cs	name	Chaos Scroll 60%
+chaos	name	Chaos Scroll 60%
+chaos scroll	name	Chaos Scroll 60%
+ws	name	White Scroll
+white scroll	name	White Scroll
+css	name	~clean slate scroll
+clean slate	name	~clean slate scroll
+zhelm	name	Zakum Helmet
+zak helm	name	Zakum Helmet
+pac	name	Pink Adventurer Cape
+yac	name	Yellow Adventurer Cape
+elixir	name	Elixir
+elix	name	Elixir
+power elixir	name	Power Elixir
+pe	name	Power Elixir
+mana elixir	name	Mana Elixir
+red pot	name	Red Potion
+orange pot	name	Orange Potion
+white pot	name	White Potion
+blue pot	name	Blue Potion
+speed pot	name	Speed Potion
+warrior pot	name	Warrior Potion
+mr	name	The Magic Rock
+magic rock	name	The Magic Rock
+sr	name	The Summoning Rock
+summoning rock	name	The Summoning Rock
+pot	cat	POTION
+potion	cat	POTION
+hp pot	cat	POTION
+mp pot	cat	POTION
+scroll	cat	SCROLL
+star	cat	STAR
+throwing star	cat	STAR
+bullet	cat	BULLET
+arrow	cat	ARROW
+ore	cat	ORE
+book	cat	BOOK
+mastery book	cat	BOOK
+gear	cat	EQUIP
+equip	cat	EQUIP
+eq	cat	EQUIP
+weapon	cat	WEAPON
+wep	cat	WEAPON
+armor	cat	ARMOR
+warrior	job	1
+war	job	1
+mage	job	2
+magician	job	2
+archer	job	4
+bowman	job	4
+thief	job	8
+sin	job	8
+bandit	job	8
+pirate	job	16
+brawler	job	16
