@@ -173,7 +173,7 @@ public final class BotTown {
             } else if (now - walkStart > WALK_GIVE_UP_MS) {
                 return depart(r);
             } else {
-                return new Act(Do.WALK, to, 0);
+                return new Act(r.nextInt(HOP_ONE_IN) == 0 ? Do.HOP : Do.WALK, to, 0); // a jump only on the way, never in place
             }
         }
         if (now >= until) {
@@ -191,9 +191,6 @@ public final class BotTown {
             afk = true;
             until = now + range(r, AFK_MIN_MS, AFK_MAX_MS);
             return new Act(Do.AFK, null, 0);
-        }
-        if (!sat && r.nextInt(HOP_ONE_IN) == 0) {
-            return new Act(Do.HOP, null, 0);
         }
         return new Act(Do.STAND, null, 0);
     }

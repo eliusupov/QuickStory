@@ -210,9 +210,8 @@ public final class BotKpq {
                 return Idle.NONE;
             }
             idleAt = now + IDLE_MIN_MS + (long) (rnd.nextDouble() * (IDLE_MAX_MS - IDLE_MIN_MS));
-            return switch (rnd.nextInt(3)) {
-                case 0 -> Idle.JUMP;
-                case 1 -> Idle.TURN;
+            return switch (rnd.nextInt(2)) {
+                case 0 -> Idle.TURN;
                 default -> {
                     Point to = claim(map, at, LOBBY_GAP_PX * 3);
                     at = to == null ? at : to;
@@ -239,7 +238,7 @@ public final class BotKpq {
         }
     }
 
-    public enum Idle { NONE, JUMP, TURN, SHIFT }
+    public enum Idle { NONE, TURN, SHIFT }
 
     /** Ground points around Lakelis, nearest first: the ground on both sides, then the platforms near it. */
     static List<Point> candidates(MapleMap map) {
