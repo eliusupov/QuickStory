@@ -84,9 +84,14 @@ public final class BotLoot {
     }
 
     /** Another bot's drop that is free for all and whose owner is not within a screen of it, or any drop whose owner left the map. A real player's drops are his while he is on the map. */
+    static boolean human(MapleMap map, int id) {
+        Character c = map.getCharacterById(id);
+        return c != null && !(c.getClient() instanceof BotClient);
+    }
+
     static boolean abandoned(MapleMap map, MapItem it) {
         Character owner = map.getCharacterById(it.getOwnerId());
-        if (owner != null && !(owner.getClient() instanceof BotClient)) {
+        if (human(map, it.getOwnerId())) {
             return false;
         }
         return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
@@ -121,7 +126,7 @@ public final class BotLoot {
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2 && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
-                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
+                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) && !human(map, it.getOwnerId()) || abandoned(map, it))
                     && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
