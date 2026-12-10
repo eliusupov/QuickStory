@@ -18,7 +18,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - 30% female: `FEMALE_PCT`, `life/BotCreate.java`.
 - Skin: 56% light, 24% pale, 10% tan, 10% dark: `BotCreate.skin`.
 - Cash taste (`life/BotStyle.java`): zeal 0 = 40% no look, 1 = 50% themed outfit and colours, 2 = 10% all-out (every slot, haircut, face). 8 themes: CUTE, DARK, SCHOOL, STREET, ROYAL, SPORTY, WINTER, ORIENTAL.
-- Skin restyle at the salon: code lets every themed bot (zeal 1 and 2) change skin to its theme's skin (`life/BotSalon.java` `wants`). Owner rule "only the all-out ~10%" is NOT enforced yet.
+- Skin restyle at the salon: only the all-out (zeal 2, ~10%) bots change skin, so the creation mix holds (`life/BotSalon.java` `wants`).
 
 ## Cash fashion
 - Bots buy only with NX they earned from NX cards; seeded bots start plain: `life/BotLook.java`, `life/BotPet.java`.
@@ -45,7 +45,8 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Stage 1: in the invincibility window after a hit the bot steps toward the middle, off the edge the next knockback would throw him over (edge 110 px): `party/BotKpq.java`.
 - Stage 5: a waiting bot stops 30 px short of the ledge edge.
 - No jumping in place: town hops only while walking, the lobby idle never jumps (`life/BotTown.java`).
-- NOT in code: "brace through knockback, then walk to the middle" and "melee jump only to push past a mob" (no such logic found).
+- Brace ("tank through"): when `BotPhysics.knockLanding` says a hit would throw him off the platform, he walks through the mob toward the middle, then resumes attacking; failed hops avoided 30 s: `fight/BotEngage.brace`, `BotRoute`.
+- Melee jump attacks only to push through a mob standing between him and his target, never in place: `fight/BotEngage.blocked`.
 
 ## Behaviour
 - Emotes only in reaction to chat and events, never at random: `Bot.java`.
