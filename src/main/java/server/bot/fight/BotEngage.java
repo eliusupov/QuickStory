@@ -166,7 +166,8 @@ public final class BotEngage {
 
     /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
-        if (brace(map, pos, loot != null && (needed || mob == null) ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
+        boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
+        if (brace(map, pos, loot != null && (grab || mob == null) ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
             b.target.stuck(mob != null ? mob.getObjectId() : loot != null ? loot.getObjectId() : 0, pos, pos, true, now);
             return;
         }
@@ -180,7 +181,6 @@ public final class BotEngage {
         boolean acted = false;
         int id;
         Point goal;
-        boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
         if (!grab && sw == null && mob != null && mob.getObjectId() == engaged && now < engageAt && !leaving) { // turned to it a moment ago: he waits for it, he does not walk off and turn back
             id = engaged;
             goal = mob.getPosition();
@@ -270,7 +270,7 @@ public final class BotEngage {
             if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(mp.x - pos.x) <= THREAT_PX && Math.abs(mp.y - pos.y) <= THREAT_PX && nav.platformAt(mp) == here) {
                 boolean left = mp.x > pos.x; // the knockback goes away from the mob, he holds against it
                 Point land = b.body.phys.knockLanding(left ? -v : v, -v, left ? BotPhysics.RIGHT : BotPhysics.LEFT);
-                if (land == null || nav.platformAt(land) != here && (fighting || land.y > Math.max(pos.y, goal.y))) {
+                if (land == null || nav.platformAt(land) != here && (fighting || nav.platformAt(land) != nav.platformAt(goal) && land.y > Math.max(pos.y, goal.y))) {
                     b.note("plan", "brace: toward the middle of platform " + here);
                     return b.move.walk(map, pos, p.centre(), ARRIVE_PX);
                 }
