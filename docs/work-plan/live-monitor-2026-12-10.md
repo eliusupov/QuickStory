@@ -31,3 +31,12 @@ Source: `bot_event` (SELECT only). Live jar is about master~4 (38661695b), fresh
 ## Left unfixed
 
 Everything above except 4 (on master).
+
+## After 09:17 restart (09:17-09:40, 23 min)
+
+- Kerning/Perion login bots: 191; with BUY 142, with TRAIN_PICK 129 (before 0/834).
+- Deaths 86 (24 bots); 3+ deaths: 4 bots (before 23); max 44 deaths on one bot (before 6 bots at 21-40); 14 bots died with 0 pots then BUY again.
+- Frozen minutes (a=0, b>=100): 583 bot-min, 322 bots, 8131 pots (before 723/338 in ~40 min).
+- STUCK 2743 (before 3808 in ~45 min); top maps 103000101 346, 800010000 233, 100040003 208, 100040004 205.
+- ERROR rows 1 (NullPointerException in client.Character); console "Exception" lines 1 (InventoryType.ordinal() type null); "bot is null" 0 (before 2).
+- Level-ups 1139.
