@@ -100,6 +100,7 @@ import scripting.AbstractPlayerInteraction;
 import scripting.event.EventInstanceManager;
 import scripting.item.ItemScriptManager;
 import server.CashShop;
+import server.bot.BotClient;
 import server.bot.BotHooks;
 import server.ExpLogger;
 import server.ExpLogger.ExpLogRecord;
@@ -1794,7 +1795,7 @@ public class Character extends AbstractCharacterObject {
         map.removePlayer(this);
         if (client.getChannelServer().getPlayerStorage().getCharacterById(getId()) != null) {
             map = to;
-            setPosition(pos);
+            setPosition(getClient() instanceof BotClient ? to.groundUnder(pos) : pos);
             map.addPlayer(this);
             visitMap(map);
 
