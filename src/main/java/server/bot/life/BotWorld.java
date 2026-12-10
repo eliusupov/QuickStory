@@ -806,11 +806,16 @@ public final class BotWorld {
         }
         if (r.stallDue) {
             r.stallDue = false;
+            int open = BotStall.channel();
+            if (open > 0) {
+                b.changeChannel(open); // the channel switch on the decision fails in a map that forbids it
+            }
             if (BotStall.claim(r, BotTrade.REAL, c.getClient().getChannel()) != null) {
                 r.townMap = r.stall.room.getId();
                 b.travel.to(r.townMap);
                 return false;
             }
+            BotStall.fail(c, "no free place");
         }
         if (r.stall != null) {
             if (r.stall.tick(b, c, map, pos, now)) {
@@ -854,8 +859,11 @@ public final class BotWorld {
                     b.changeChannel(channel);
                 }
                 boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == channel;
-                r.stallDue = open > 0 && fm;
-                r.townMap = a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
+                if (a == BotLife.Activity.FMSHOP && open == 0) {
+                    BotStall.fail(c, "no free place");
+                }
+                r.stallDue = open > 0;
+                r.townMap = town;
                 r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm && !fmLogin ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();
@@ -902,6 +910,9 @@ public final class BotWorld {
         b.shopper.gearVisit(false);
         if (c.getChair() >= 0) {
             CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
+        }
+        if (r.stallDue || r.stall != null && !r.stall.open) {
+            BotStall.fail(c, "left before it opened");
         }
         r.stallDue = false;
         if (r.stall != null) {

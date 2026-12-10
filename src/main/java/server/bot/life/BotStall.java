@@ -52,7 +52,7 @@ final class BotStall {
     final MapleMap room;
     final Point spot;
     private long walkStart = -1;
-    private boolean open;
+    boolean open;
     private long shoutAt;
 
     BotStall(BotTrade.Values values, int channel, MapleMap room, Point spot) {
@@ -242,7 +242,7 @@ final class BotStall {
         return true;
     }
 
-    private static boolean fail(Character c, String why) {
+    static boolean fail(Character c, String why) {
         BotEvents.emit(c, BotEvents.Kind.REJECT, 3, 0, 0, 0, "shop open: " + why);
         return false;
     }
