@@ -128,10 +128,12 @@ public final class BotCreate {
         }
     }
 
-    /** Creation skins 0 light, 3 pale: residents after the first 1000 are male and light, about 1 in 5 pale (owner). */
+    /** Owner mix: 80% white (light 70% of that, pale 30%), the rest tan or dark. */
     static int skin(int roll) {
-        return roll < 80 ? 0 : 3;
+        return roll < 56 ? 0 : roll < 80 ? 3 : roll < 90 ? 1 : 2;
     }
+
+    static final int FEMALE_PCT = 30;
 
     static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
@@ -305,7 +307,7 @@ public final class BotCreate {
         bc.setAccountName(account);
         Server.getInstance().loadAccountCharacters(bc); // what a login does: the server learns the account
         Random r = new Random();
-        int gender = 0; // new residents are male: the first 1000 came out about half female
+        int gender = r.nextInt(100) < FEMALE_PCT ? 1 : 0;
         int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
         int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin(r.nextInt(100)), l[3], l[4], l[5], l[6], gender);
         if (status != 0) {

@@ -223,4 +223,8 @@
         <sqlFile path="db/wipe-bots.sql"/>
     </changeSet>
 
+    <changeSet id="bot-wipe-gender-skin-mix" author="owner">
+        <sqlFile path="db/wipe-bots.sql"/>
+    </changeSet>
+
 </databaseChangeLog>
