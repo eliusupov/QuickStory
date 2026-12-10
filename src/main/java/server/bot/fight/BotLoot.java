@@ -89,6 +89,19 @@ public final class BotLoot {
         return c != null && !(c.getClient() instanceof BotClient);
     }
 
+    /** A real player's drop, whoever it is booked to: his, one he dropped, or a party drop of a party with a real player on the map. A bot's own drops are never his. */
+    public static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it) {
+        if (map == null || it.getOwnerId() == bot.getId()) {
+            return false;
+        }
+        if (human(map, it.getOwnerId())) {
+            return true;
+        }
+        Character owner = map.getCharacterById(it.getOwnerId());
+        int party = owner != null ? owner.getPartyId() : it.getPartyOwnerId();
+        return party > 0 && map.getCharacters().stream().anyMatch(c -> c.getPartyId() == party && !(c.getClient() instanceof BotClient));
+    }
+
     static boolean abandoned(MapleMap map, MapItem it) {
         Character owner = map.getCharacterById(it.getOwnerId());
         if (human(map, it.getOwnerId())) {
@@ -125,8 +138,8 @@ public final class BotLoot {
         int bestCost = Integer.MAX_VALUE;
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2 && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
-                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) && !human(map, it.getOwnerId()) || abandoned(map, it))
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && !belongsToPlayer(map, b.bot, it) && it.age() >= PICK_MS / 2 && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
+                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
                 int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);

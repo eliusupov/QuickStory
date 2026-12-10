@@ -354,7 +354,7 @@ public final class BotPet {
             }
             boolean meso = m.getMeso() > 0;
             boolean mine = m.getOwnerId() == chr.getId() || m.getPartyOwnerId() == chr.getPartyId(); // as the packet's owner type: MapItem.hasClientsideOwnership without the expiry
-            if (m.isPickedUp() || m.isPlayerDrop() || m.age() < LOOT_DELAY_MS || !(meso ? r.mesos() : r.items()) || !m.canBePickedBy(chr) || skip.test(m)
+            if (m.isPickedUp() || m.isPlayerDrop() || m.age() < LOOT_DELAY_MS || !(meso ? r.mesos() : r.items()) || !m.canBePickedBy(chr) || server.bot.fight.BotLoot.belongsToPlayer(chr.getMap(), chr, m) || skip.test(m)
                     || !mine && m.getDropType() < 2 && !(scales && m.age() > OWNER_MS)
                     || (meso ? excluded.contains(Integer.MAX_VALUE) : excluded.contains(m.getItem().getItemId()))
                     || !meso && !InventoryManipulator.checkSpace(chr.getClient(), m.getItemId(), m.getItem().getQuantity(), "")) {
