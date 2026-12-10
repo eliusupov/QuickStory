@@ -1,0 +1,99 @@
+package server.bot.life;
+
+import tools.DatabaseConnection;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import server.ItemInformationProvider;
+import server.bot.BotClock;
+import server.bot.shop.BotTradeParse;
+
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BotAdvertTest {
+    // ilbi, steely, red potion, mana elixir, chaos, white scroll, a glove scroll, work gloves, a sword, a claw
+    static final int[] ITEMS = {2070006, 2070005, 2000000, 2000004, 2049100, 2340000, 2040804, 1082002, 1302000, 1472000};
+
+    @BeforeAll
+    static void wz() {
+        try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class)) {
+            db.when(DatabaseConnection::getConnection).thenThrow(new SQLException("no database in tests"));
+            ItemInformationProvider.getInstance();
+        }
+        BotTradeParse.parse("S> ilbis 8m", true);
+    }
+
+    @Test
+    void everyPartCombinationParsesBack() {
+        List<String> bad = new ArrayList<>();
+        int total = 0;
+        for (int id : ITEMS) {
+            for (boolean sell : new boolean[]{true, false}) {
+                for (int qty : new int[]{1, 300}) {
+                    for (long price : new long[]{850_000, 5_000_000, 1_230_000, 40_000, 700}) {
+                        for (int p = 0; p < 4; p++) {
+                            for (int i = 0; i < 4; i++) {
+                                for (int f = 0; f < BotHangout.PRICE_FORMS; f++) {
+                                    for (int t = 0; t < 4; t++) {
+                                        total++;
+                                        BotHangout.Style st = new BotHangout.Style(p, i, f, t);
+                                        BotHangout.Ad a = BotHangout.line(st, sell, id, qty, price);
+                                        if (!BotHangout.parsesBack(a)) {
+                                            bad.add(a.text() + " | " + a);
+                                        }
+                                        assertNotNull(BotHangout.ad(st, sell, id, qty, price), a.text());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("raw misses " + bad.size() + " of " + total);
+        bad.stream().distinct().limit(25).forEach(System.out::println);
+        assertTrue(bad.size() * 20 < total, "too many raw misses");
+    }
+
+    @Test
+    void rateLimits() {
+        BotClock.useManual(10_000_000L);
+        Random r = new Random(1);
+        int map = 910000000;
+        long max = BotHangout.ADVERT_MAX_MS;
+        assertFalse(BotHangout.due(1, map, BotClock.now(), r));
+        BotClock.advance(max + 1);
+        assertTrue(BotHangout.due(1, map, BotClock.now(), r));
+        assertTrue(BotHangout.speak(1, map, "S> a 1m", BotClock.now(), r));
+        assertFalse(BotHangout.due(1, map, BotClock.now(), r));
+        long t = BotClock.now() + 2 * max;
+        assertTrue(BotHangout.speak(1, map, "S> a 1m", t, r));
+        assertFalse(BotHangout.speak(1, map, "S> a 1m", t + max, r));
+        assertFalse(BotHangout.due(1, map, t + 2 * max, r));
+        assertTrue(BotHangout.due(1, map, t + BotHangout.SILENCE_MS + max, r));
+        int map2 = 910000001;
+        long base = t + 10 * BotHangout.SILENCE_MS;
+        for (int bot = 10; bot < 15; bot++) {
+            BotHangout.due(bot, map2, base - 2 * max, r);
+        }
+        int said = 0;
+        for (int bot = 10; bot < 15; bot++) {
+            long now = base + (bot - 10) * (BotHangout.MAP_GAP_MS + 1);
+            if (BotHangout.due(bot, map2, now, r) && BotHangout.speak(bot, map2, "S> x" + bot, now, r)) {
+                said++;
+            }
+        }
+        assertEquals(BotHangout.MAP_BOTS, said);
+        assertFalse(BotHangout.due(10, map2, base + 5, r));
+        BotClock.useSystem();
+    }
+}
