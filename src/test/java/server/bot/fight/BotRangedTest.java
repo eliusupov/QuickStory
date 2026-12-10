@@ -47,7 +47,7 @@ import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
 
 class BotRangedTest {
-    private static final int BOW = 1452000, ARROW = 2060000, ARROW_BLOW = 3001004, HURRICANE = 3121004;
+    private static final int CROSSBOW = 1462000, BOW = 1452000, ARROW = 2060000, ARROW_BLOW = 3001004, HURRICANE = 3121004;
     private static final Path TRUTH = Path.of("D:/games/MapleStory/Server/Cosmic/logs/client-truth.log");
 
     private static MockedStatic<DatabaseConnection> db;
@@ -232,15 +232,16 @@ class BotRangedTest {
 
     @Test
     void theBallDelayFollowsTheRecordedRowsWithinAFewMs() throws IOException {
-        BotTiming.Move mv = BotTiming.move(ARROW_BLOW, BOW, 31, 5, false, 0);
-        assertEquals(22, mv.code(), "the recorded action byte of a bow shot");
+        BotTiming.Move[] mv = {BotTiming.move(ARROW_BLOW, BOW, 31, 5, false, 0), BotTiming.move(ARROW_BLOW, CROSSBOW, 31, 5, false, 0)};
+        assertEquals(22, mv[0].code(), "the recorded action byte of a bow shot, 23 for a crossbow");
+        assertEquals(23, mv[1].code());
         int rows = 0, close = 0;
         for (Row r : recorded()) {
             ByteBuffer b = ByteBuffer.wrap(r.b()).order(ByteOrder.LITTLE_ENDIAN);
             if (b.getInt(18) != ARROW_BLOW) {
                 continue;
             }
-            int predicted = mv.hitMs() + BotRanged.BALL_LEAD_MS + (int) Math.round(BotRanged.TRAVEL_MS_PER_PX * Math.abs(b.getShort(60) - b.getShort(78)));
+            int predicted = mv[b.get(39) - 22].hitMs() + BotRanged.BALL_LEAD_MS + (int) Math.round(BotRanged.TRAVEL_MS_PER_PX * Math.abs(b.getShort(60) - b.getShort(78)));
             close += Math.abs(b.getShort(68) - predicted) <= 25 ? 1 : 0;
             rows++;
         }
