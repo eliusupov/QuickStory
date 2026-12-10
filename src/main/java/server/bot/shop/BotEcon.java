@@ -41,11 +41,27 @@ public final class BotEcon implements BotMarket {
                 }
                 return new Interest(BotOrders.Side.BUY, item(id, qty), id, qty, w.open(), limit);
             }
-            return null;
+            return flip(bot, o, qty, named);
         }
         if (o.side() == BotOrders.Side.BUY) {
             Offer best = sells(bot).stream().filter(s -> fits(o.target(), s.item().getItemId())).min(Comparator.comparingLong(Offer::ask)).orElse(null);
             return best == null ? null : new Interest(BotOrders.Side.SELL, best.item(), best.item().getItemId(), best.qty(), best.ask(), best.floor());
+        }
+        return null;
+    }
+
+    /** A merchant answers an S> that names an item and a price: he opens under it and haggles up to his flip limit. */
+    private static Interest flip(Character bot, BotOrders.Order o, int qty, long named) {
+        long open = Math.round(BotPlan.OPEN * named);
+        if (!BotMerchant.is(bot.getId()) || open <= 0) {
+            return null;
+        }
+        for (int id : o.target().ids()) {
+            Item item = item(id, qty);
+            BotPlan.Verdict v = BotPlan.judge(bot, item, qty, open, o.posterId());
+            if (v.kind() == BotPlan.Kind.FLIP) {
+                return new Interest(BotOrders.Side.BUY, item, id, qty, open, v.limit());
+            }
         }
         return null;
     }
@@ -111,6 +127,7 @@ public final class BotEcon implements BotMarket {
             BotPrices.sold(gave.get(0), gave.get(0).getQuantity(), gotMesosNet);
         } else if (got.size() == 1 && gave.isEmpty() && gaveMesos > 0) {
             BotPrices.sold(got.get(0), got.get(0).getQuantity(), gaveMesos);
+            BotMerchant.bought(bot, got.get(0), gaveMesos);
         }
         BotPlan.stale(bot.getId());
     }

@@ -321,6 +321,10 @@ class BotMarketSimTest {
                     long seen = BotPrices.perceived(bot(bot), k.item(1));
                     assertTrue(Math.abs(seen - fair) <= 0.1 * fair + 1, k.id() + " bot " + bot + " perceives " + seen + " of fair " + fair);
                     long flip = Math.round(BotPlan.FLIP_BUY * BotPlan.LO * seen) - Trade.getFee(seen);
+                    if (BotMerchant.is(bot)) {
+                        long buy = Math.round(BotMerchant.FLIP.buy() * seen) - Trade.getFee(seen);
+                        assertTrue(buy * scale <= ask, k.id() + " merchant " + bot + " would buy at " + buy * scale + " but asks " + ask + " himself");
+                    }
                     if (tr != BotTrade.Trader.GENEROUS) {
                         assertTrue(flip * scale <= ask, k.id() + " bot " + bot + " would flip-buy at " + flip * scale + " but asks " + ask + " himself");
                     }
@@ -348,6 +352,9 @@ class BotMarketSimTest {
                 }
                 hours(30);
                 for (int id = 1000; id < 1300; id++) {
+                    if (BotMerchant.is(id)) {
+                        continue;
+                    }
                     Character c = BotPlanTest.bot(id, id, 2_000_000_000L, true);
                     BotPlan.stale(id);
                     long seen = BotPrices.perceived(c, s);
@@ -362,6 +369,38 @@ class BotMarketSimTest {
                 }
             }
             assertTrue(flips > 0, "no bot ever flipped, the check proved nothing");
+        }
+    }
+
+    /** Merchants buy underpriced listings and relist: prices stay in bounds, and each cycle earns at most what the seller gave away. */
+    @Test
+    void merchantsBuyingAndRelistingKeepPricesBoundedAndEarnOnlyTheSellersGap() {
+        Random rng = new Random(6);
+        for (Kind k : KINDS) {
+            fresh();
+            long stolen = 0, profit = 0;
+            Item stack = k.item(k.slotMax());
+            for (int hour = 0; hour < 7 * 24; hour++) {
+                long fair = fair(k);
+                long listed = Math.round(fair * (0.3 + rng.nextDouble() * 0.9));
+                for (int bot = 1; bot <= 300; bot++) {
+                    long seen = BotPrices.perceived(bot(bot), k.item(1));
+                    long limit = Math.round(BotMerchant.FLIP.buy() * seen) - Trade.getFee(seen);
+                    if (!BotMerchant.is(bot) || listed > limit) {
+                        continue;
+                    }
+                    BotAsk.reset();
+                    long ask = BotAsk.plan(bot, List.of(stack), BotTrade.trader(bot), values(), 0, false, new Random(bot), env(), BotClock.now()).get(0).ask();
+                    assertTrue(listed + Trade.getFee(ask) <= ask, k.id() + " merchant " + bot + " buys at " + listed + " and asks " + ask);
+                    profit += ask - Trade.getFee(ask) - listed;
+                    stolen += fair - listed;
+                    BotPrices.sold(stack, stack.getQuantity(), ask);
+                    break;
+                }
+                inBounds(k, fair(k), "merchants hour " + hour);
+                hours(1);
+            }
+            assertTrue(profit <= stolen + 0.25 * 7 * 24 * fair(k), k.id() + " merchants made " + profit + " from a gap of " + stolen);
         }
     }
 

@@ -10,6 +10,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
+import server.bot.shop.BotMerchant;
 import server.bot.brain.BotBrain;
 import server.bot.move.BotNav;
 import server.bot.party.BotKpq;
@@ -29,6 +30,7 @@ public final class BotWorldTown {
     private static final long LOBBY_LINE_GAP_MS = 1500; // the lobby reads lively, not as a wall: at most one line per this in the map
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
+    private static final int MERCHANT_ERRAND_PCT = 70; // a merchant scouts the rooms this share of his next moves
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final int HANGOUT_PCT = 35, HANG_NEAR_PX = 8, HANG_NEAR_Y_PX = 60; // share of arrivals in a town that sit with a crowd; the same "near" as BotTown
@@ -257,7 +259,7 @@ public final class BotWorldTown {
     /** The map of a trip out of this town, or 0: a shop building, or the Free Market (BotTravel finds the way); he takes one now and then, some often, some rarely. */
     private static int errandFor(BotWorld.Res r, Character c, Random rnd) {
         MapleMap map = c.getMap();
-        if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT)) {
+        if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= (BotMerchant.is(r.charId) ? MERCHANT_ERRAND_PCT : ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT))) {
             return 0;
         }
         if (map.getId() == MapId.FM_ENTRANCE) {
