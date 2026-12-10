@@ -91,6 +91,20 @@ class BotNavTest {
         assertEquals(1, path.get(0).hop());
     }
 
+    /** Live NAV_FAIL gaps: a ladder whose foot stands 1 px off its floor, a step onto a ledge from stacked floors, a rope jumped to from a ledge beside it (and a catch chain from there), a step onto the rim of a floor. */
+    @Test
+    void liveNavGapsAreWalkable() {
+        for (int[] c : new int[][]{{105050200, 24, 425}, {103030000, 185, 87}, {107000500, 5, 154}, {120010000, 24, 27}, {200000000, 393, 279}}) {
+            assertTrue(reaches(c[0], c[1], c[2]), c[0] + ": " + c[1] + " -> " + c[2]);
+        }
+    }
+
+    @Test
+    void aLadderBeyondTheLedgeIsCaughtByARunningJump() {
+        BotNav nav = BotNav.of(BotMaps.real(200000000));
+        assertTrue(nav.graph.get(70).stream().anyMatch(e -> e.to() == 314 && e.grabX() == 2739 && e.kind() == BotNav.Kind.LADDER));
+    }
+
     @Test
     void describesAndPicksPlatformsRelativeToTheBot() {
         BotNav.Plat up = new BotNav.Plat(2, 0, 300, 150, 100);

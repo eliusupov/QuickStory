@@ -37,7 +37,8 @@ class BotRopeTest {
         List<BotNav.Edge> out = new ArrayList<>();
         for (List<BotNav.Edge> es : nav.graph.values()) {
             for (BotNav.Edge e : es) {
-                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.hop() == 0 && e.toY() < nav.plats.get(e.from()).y()) {
+                if ((e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && e.hop() == 0 && e.toY() < nav.plats.get(e.from()).y()
+                        && e.grabX() == BotNav.Edge.NO_GRAB && nav.graph.get(e.to()).stream().anyMatch(b -> b.to() == e.from() && b.x() == e.x())) { // stood at the rope's x, with a way back down
                     out.add(e);
                 }
             }

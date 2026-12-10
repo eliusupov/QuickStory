@@ -332,12 +332,14 @@ public final class BotBody {
         return d < 0 ? LEFT : d > 0 ? RIGHT : 0;
     }
 
-    private boolean onVia, viaUp; // on, or off, the second rope of a catch edge
+    private boolean onVia, viaUp, roped; // on, or off, the second rope of a catch edge; roped: has hung on a rope since he left the floor
 
     /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on; air steering is only what physics allows. */
     int keys(BotNav.Edge e, BotNav.Plat from) {
         int x = phys.xi(), y = phys.yi();
         int[] via = e.via();
+        roped = phys.climbing() || roped && !phys.onGround();
+        int air = e.grabX() != BotNav.Edge.NO_GRAB && !roped ? e.grabX() : e.landX(); // before the rope that stands off the floor's end he steers to it
         if (via != null && phys.climbing() && x == via[0]) { // caught the second rope: on to its way off
             if (!onVia) {
                 onVia = true;
@@ -352,7 +354,7 @@ public final class BotBody {
             onVia = false;
         }
         if (via != null && !phys.onGround() && !phys.climbing()) { // UP held in the air catches the second rope as he falls past it
-            int to = onVia ? via[3] : e.landX();
+            int to = onVia ? via[3] : air;
             int steer = Math.abs(to - x) > AIR_DEADBAND ? side(to - x) : 0;
             return (onVia ? 0 : UP) | steer;
         }
@@ -366,7 +368,7 @@ public final class BotBody {
         }
         if (!phys.onGround()) {
             boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && (e.toY() < y || from != null && e.toY() >= from.y() && e.grabY() != Integer.MAX_VALUE) && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
-            int steer = Math.abs(e.landX() - x) > AIR_DEADBAND ? side(e.landX() - x) : 0;
+            int steer = Math.abs(air - x) > AIR_DEADBAND ? side(air - x) : 0;
             double vx = phys.hspeedPxPerSec();
             if (steer == LEFT && vx > 0 || steer == RIGHT && vx < 0) { // the opposite key turns him in mid-air: a player just lets go
                 steer = 0;
@@ -377,7 +379,7 @@ public final class BotBody {
         boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;
         switch (e.kind()) {
             case JUMP -> {
-                return jumpKeys(e, from, x, d, still);
+                return jumpKeys(e.x(), e.landX(), from, x, d, still);
             }
             case DROP -> {
                 if (e.landX() != e.x()) { // walk off the end
@@ -400,6 +402,9 @@ public final class BotBody {
                 return Math.abs(d) > ARRIVE ? approach(d) : 0;
             }
             default -> { // rope, ladder
+                if (e.grabX() != BotNav.Edge.NO_GRAB) {
+                    return jumpKeys(e.x(), e.grabX(), from, x, d, still);
+                }
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);
                 }
@@ -425,28 +430,28 @@ public final class BotBody {
     }
 
     /** Run up from behind the takeoff so he leaves it at walking speed, which is what the platform graph assumed. */
-    private int jumpKeys(BotNav.Edge e, BotNav.Plat from, int x, int d, boolean still) {
-        int dir = Integer.signum(e.landX() - e.x());
+    private int jumpKeys(int takeX, int landX, BotNav.Plat from, int x, int d, boolean still) {
+        int dir = Integer.signum(landX - takeX);
         if (dir == 0) {
             if (Math.abs(d) > ARRIVE) {
                 return approach(d);
             }
-            boolean atEnd = from != null && Math.min(e.x() - from.x1(), from.x2() - e.x()) <= ARRIVE;
+            boolean atEnd = from != null && Math.min(takeX - from.x1(), from.x2() - takeX) <= ARRIVE;
             if (atEnd && still && Math.abs(d) > UNDER) { // a ledge beside the end is only a few px wide: go all the way under it
                 return side(d);
             }
             return still ? JUMP : 0;
         }
-        int start = e.x() - dir * RUN_UP;
+        int start = takeX - dir * RUN_UP;
         if (from != null) {
             start = Math.max(from.x1() + ARRIVE, Math.min(from.x2() - ARRIVE, start));
         }
-        int rel = (x - e.x()) * dir;
-        if (backing && rel > (start - e.x()) * dir + ARRIVE) {
+        int rel = (x - takeX) * dir;
+        if (backing && rel > (start - takeX) * dir + ARRIVE) {
             return approach(start - x);
         }
         backing = false;
-        boolean atEnd = from != null && (dir > 0 ? from.x2() - e.x() : e.x() - from.x1()) <= ARRIVE;
+        boolean atEnd = from != null && (dir > 0 ? from.x2() - takeX : takeX - from.x1()) <= ARRIVE;
         if (rel < -(atEnd ? Math.max(LEAD, (int) Math.ceil(Math.abs(phys.hspeedPxPerSec()) * stepMs / 1000)) : 0)) { // the jump starts at his current x: leave late rather than early
             return side(dir);
         }
@@ -456,7 +461,7 @@ public final class BotBody {
         if (still && rel >= 0 && from != null && (dir < 0 ? x <= from.x1() + 2 : x >= from.x2() - 2)) {
             return JUMP | side(dir); // a wall at the takeoff stops the run: jump off it and steer over in the air
         }
-        if (rel <= (start - e.x()) * dir + ARRIVE) { // the ledge ends behind the takeoff: no room to back into, he runs up from here
+        if (rel <= (start - takeX) * dir + ARRIVE) { // the ledge ends behind the takeoff: no room to back into, he runs up from here
             return side(dir);
         }
         backing = true;
