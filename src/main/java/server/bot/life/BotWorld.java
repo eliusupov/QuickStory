@@ -23,6 +23,7 @@ import server.bot.brain.BotSocial;
 import server.bot.fight.BotAttack;
 import server.bot.party.BotKpq;
 import server.bot.shop.BotDeal;
+import server.bot.shop.BotPlan;
 import server.bot.shop.BotShop;
 import server.bot.shop.BotSupply;
 import server.bot.shop.BotTrade;
@@ -100,6 +101,9 @@ public final class BotWorld {
         long seatStart, seatEnd;
         int hangRoll = -1; // the map he last rolled a hangout for
         BotKpq.Lobby lobby; // his Kerning Party Quest lobby visit, while he has one
+        BotBrowse trip; // his Free Market shopping trip, while on one
+        long tripAt; // when his last one started
+        final Map<Integer, Long> looked = new HashMap<>(); // stall owner -> when he last looked at that stall
 
         Res(int charId, int accId, String name, int job) {
             this.charId = charId;
@@ -330,6 +334,7 @@ public final class BotWorld {
         r.lastExp = c.getExp();
         r.savedAt = now;
         r.act = null;
+        r.tripAt = now - (long) (Bot.rng().nextDouble() * TRIP_MAX_MIN * MINUTE_MS);
         r.on = true;
     }
 
@@ -491,7 +496,8 @@ public final class BotWorld {
         }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
-        r.actEnd = now + (BotLife.ACTIVITY_MIN_MIN + Bot.rng().nextInt(BotLife.ACTIVITY_MAX_MIN - BotLife.ACTIVITY_MIN_MIN + 1)) * MINUTE_MS;
+        int lo = a == BotLife.Activity.FMSHOP ? FMSHOP_MIN_MIN : BotLife.ACTIVITY_MIN_MIN, hi = a == BotLife.Activity.FMSHOP ? FMSHOP_MAX_MIN : BotLife.ACTIVITY_MAX_MIN;
+        r.actEnd = now + (lo + Bot.rng().nextInt(hi - lo + 1)) * MINUTE_MS;
         switch (a) {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
@@ -513,16 +519,33 @@ public final class BotWorld {
                     r.townMap = BotKpq.kerning();
                     b.changeChannel(FM_CHANNEL);
                 }
+                if (a != BotLife.Activity.FMSHOP && r.lobby == null && tripDue(r, now) && !BotPlan.of(c).wants().isEmpty()) {
+                    b.changeChannel(FM_CHANNEL);
+                    if (c.getClient().getChannel() == FM_CHANNEL) { // a shopping trip to the Free Market, then his town
+                        r.errandHome = r.townMap;
+                        r.errandMap = MapId.FM_ENTRANCE;
+                        r.errandEnd = 0;
+                    }
+                }
                 b.solo.off = true;
                 if (gearVisit(a, Bot.rng().nextDouble())) {
                     b.shopper.gearVisit(true);
                 }
-                if (c.getMapId() != r.townMap) {
-                    b.travel.to(r.townMap);
+                int to = r.errandMap >= 0 ? r.errandMap : r.townMap;
+                if (c.getMapId() != to) {
+                    b.travel.to(to);
                 }
             }
             default -> { }
         }
+    }
+
+    static final int FMSHOP_MIN_MIN = 20, FMSHOP_MAX_MIN = 60; // behaviour: a stall session
+    static final int TRIP_MIN_MIN = 30, TRIP_MAX_MIN = 90; // behaviour: per bot, his shopping trips are this far apart
+
+    /** His last Free Market trip is older than his own gap (30-90 min, fixed per bot). */
+    static boolean tripDue(Res r, long now) {
+        return now - r.tripAt >= (TRIP_MIN_MIN + Math.floorMod(r.charId * 7919L, TRIP_MAX_MIN - TRIP_MIN_MIN + 1)) * MINUTE_MS;
     }
 
     static final double GEAR_CHANCE = 0.4; // behaviour: a town or AFK activity starts with a gear visit (trade, wear, scroll) this often
@@ -541,6 +564,10 @@ public final class BotWorld {
         if (r.stall != null) {
             BotStall.close(c);
             r.stall = null;
+        }
+        if (r.trip != null) {
+            r.trip.leave(c);
+            r.trip = null;
         }
         r.town = null;
         if (r.lobby != null) {
