@@ -20,7 +20,7 @@ class BotDressTest {
         assertEquals(-109, slot(1102000, true));
         assertEquals(0, slot(1702000, true), "weapon cover needs a weapon");
         assertEquals(-111, slot(1702000, true, -11));
-        assertEquals(-113, slot(1112100, true, -112));
+        assertEquals(-13, slot(1112100, true, -12));
         assertEquals(0, slot(1000001, true, -101));
     }
 

@@ -142,7 +142,7 @@ public final class BotPet {
         }
     }
 
-    /** The empty slot the item goes into, 0 for none: pet items, and cash equips in their normal slot - 100 (EquipSlot.isAllowed). */
+    /** The empty slot the item goes into, 0 for none: pet items, and cash equips in their normal slot - 100 (EquipSlot.isAllowed), rings in the ring slots as worn rings sit in the db. */
     static int slotOf(int itemId, boolean cash, IntPredicate empty) {
         int slot = petSlot(itemId);
         if (slot == 0 && cash) {
@@ -167,7 +167,7 @@ public final class BotPet {
             case 108 -> -108;
             case 110 -> -109;
             case 170 -> -111;
-            case 111 -> IntStream.of(-112, -113, -115, -116).filter(empty).findFirst().orElse(0);
+            case 111 -> IntStream.of(-12, -13, -15, -16).filter(empty).findFirst().orElse(0);
             default -> 0;
         };
     }
