@@ -120,7 +120,7 @@ public final class BotValue {
         List<int[]> scrolls = shops.get(SCROLL_SHOP);
         Set<Integer> scrollIds = new HashSet<>();
         if (scrolls != null) {
-            scrolls.forEach(r -> scrollIds.add(r[0]));
+            scrolls.stream().filter(r -> BotItems.exists(r[0])).forEach(r -> scrollIds.add(r[0]));
         }
         index = new Index(shopPrices(shops, npcOf, shops.isEmpty() ? Set.of() : placedNpcs()), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
         return index;
@@ -377,6 +377,9 @@ public final class BotValue {
     public static Fate fate(Character c, Item item) {
         int id = item.getItemId();
         int cls = id / 10000;
+        if (!BotItems.exists(id)) { // NPC only: never a stall or an advert
+            return Fate.SELL;
+        }
         if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
             return Fate.KEEP;
         }

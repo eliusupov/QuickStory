@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotAdvertTest {
     // ilbi, steely, red potion, mana elixir, chaos, white scroll, a glove scroll, work gloves, a sword, a claw
-    static final int[] ITEMS = {2070006, 2070005, 2000000, 2000004, 2049100, 2340000, 2040804, 1082002, 1302000, 1472000};
+    static final int[] ITEMS = {2070006, 2070005, 2000000, 2000004, 2049100, 2340000, 2040801, 1082002, 1302000, 1472000};
 
     @BeforeAll
     static void wz() {
@@ -95,5 +95,14 @@ class BotAdvertTest {
         assertEquals(BotHangout.MAP_BOTS, said);
         assertFalse(BotHangout.due(10, map2, base + 5, r));
         BotClock.useSystem();
+    }
+
+    @Test
+    void noAdvertNamesAnItemTheOwnerRemoved() {
+        server.bot.shop.BotOrders.Target scrolls = new server.bot.shop.BotOrders.Target(java.util.Set.of(), server.bot.shop.BotOrders.Cat.SCROLL, 0, 0, 0, null);
+        for (int seed = 0; seed < 2000; seed++) {
+            int id = BotHangout.pick(scrolls, new Random(seed));
+            assertTrue(id == 0 || server.bot.shop.BotItems.exists(id), "scroll advert " + id);
+        }
     }
 }

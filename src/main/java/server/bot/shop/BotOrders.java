@@ -25,6 +25,9 @@ public final class BotOrders {
     /** ids non-empty = those items; else the category with its filters (0 = any). */
     public record Target(Set<Integer> ids, Cat cat, int job, int level, int percent, String spec) {
         public boolean fits(int itemId) {
+            if (!BotItems.exists(itemId)) {
+                return false;
+            }
             if (!ids.isEmpty()) {
                 return ids.contains(itemId);
             }

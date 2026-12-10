@@ -9,6 +9,7 @@ import net.server.Server;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotEvents;
+import server.bot.shop.BotItems;
 import server.bot.move.BotNav;
 import server.bot.shop.BotShop;
 import server.bot.shop.BotShopData;
@@ -327,7 +328,7 @@ public final class BotBrain {
             Inventory i = bot.getInventory(type);
             for (short s = 1; s <= i.getSlotLimit() && inv.length() < 400; s++) {
                 Item it = i.getItem(s);
-                if (it != null) {
+                if (it != null && BotItems.exists(it.getItemId())) {
                     inv.append(ii.getName(it.getItemId())).append(" x").append(it.getQuantity()).append(", ");
                 }
             }

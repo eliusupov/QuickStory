@@ -428,6 +428,9 @@ public final class BotTrade {
         }
 
         boolean fits(int id) {
+            if (!BotItems.exists(id)) {
+                return false;
+            }
             if (id / 10000 == 204) {
                 if (asker.worn() != null && !asker.worn().isEmpty()) {
                     return asker.worn().stream().anyMatch(w -> ScrollHandler.canScroll(id, w));

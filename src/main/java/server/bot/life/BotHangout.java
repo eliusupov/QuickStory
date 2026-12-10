@@ -5,6 +5,7 @@ import server.ItemInformationProvider;
 import server.bot.BotActs;
 import server.bot.BotClock;
 import server.bot.party.BotKpq;
+import server.bot.shop.BotItems;
 import server.bot.shop.BotMarket;
 import server.bot.shop.BotOrders;
 import server.bot.shop.BotOrders.Order;
@@ -142,12 +143,12 @@ public final class BotHangout {
         return NPCS.containsKey(map) || map >= 910000000 && map <= 910000022 || map == BotKpq.kerning();
     }
 
-    private static int pick(Target t, Random rng) {
+    static int pick(Target t, Random rng) {
         if (!t.ids().isEmpty()) {
             return t.ids().stream().skip(rng.nextInt(t.ids().size())).findFirst().get();
         }
         List<Integer> ids = FITTING.computeIfAbsent(t, k -> ItemInformationProvider.getInstance().getAllItems().stream()
-                .map(p -> p.getLeft()).filter(id -> id >= 1000000 && id / 1000000 != 5 && t.fits(id)).toList());
+                .map(p -> p.getLeft()).filter(id -> id >= 1000000 && id / 1000000 != 5 && BotItems.exists(id) && t.fits(id)).toList());
         return ids.isEmpty() ? 0 : ids.get(rng.nextInt(ids.size()));
     }
 

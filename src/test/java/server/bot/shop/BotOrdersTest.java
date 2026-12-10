@@ -106,9 +106,9 @@ class BotOrdersTest {
         int lv = ii.getEquipLevelReq(1302000) + 5;
         assertTrue(new Target(Set.of(), Cat.WEAPON, 1, lv, 0, null).fits(1302000));
         assertFalse(new Target(Set.of(), Cat.WEAPON, 1, lv + 20, 0, null).fits(1302000));
-        int pct = ii.getEquipStats(2040001).get("success");
-        assertTrue(new Target(Set.of(), Cat.SCROLL, 0, 0, pct, null).fits(2040001));
-        assertFalse(new Target(Set.of(), Cat.SCROLL, 0, 0, pct + 1, null).fits(2040001));
+        int pct = ii.getEquipStats(2043001).get("success");
+        assertTrue(new Target(Set.of(), Cat.SCROLL, 0, 0, pct, null).fits(2043001));
+        assertFalse(new Target(Set.of(), Cat.SCROLL, 0, 0, pct + 1, null).fits(2043001));
         assertTrue(new Target(Set.of(), Cat.ELIXIR, 0, 0, 0, null).fits(2000004));
         assertFalse(new Target(Set.of(), Cat.ELIXIR, 0, 0, 0, null).fits(2000000));
         assertTrue(new Target(Set.of(), Cat.POTION, 0, 0, 0, null).fits(2000000));

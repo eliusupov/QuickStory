@@ -109,10 +109,8 @@ class BotTradeParseTest {
     @Test
     void scrollGrammarSplitsBySuccess() {
         Set<Integer> gfa = BotTradeParse.scrolls("glove", "att", 0, false);
-        assertTrue(gfa.contains(2040804) && gfa.contains(2040805) && gfa.size() >= 3, gfa.toString());
-        assertTrue(BotTradeParse.parse("S> gfa 60", true).get(0).target().ids().contains(2040804));
-        assertEquals(Set.of(), BotTradeParse.parse("S> gfa 60", true).get(0).target().ids().stream()
-                .filter(id -> id == 2040805).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(gfa.contains(2040821) && gfa.size() >= 3 && !gfa.contains(2040804) && !gfa.contains(2040805), gfa.toString());
+        assertTrue(BotTradeParse.parse("S> gfa 60", true).stream().noneMatch(o -> o.target().ids().contains(2040804)));
     }
 
     @Test

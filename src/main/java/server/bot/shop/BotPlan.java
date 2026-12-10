@@ -148,7 +148,7 @@ public final class BotPlan {
 
     /** price is the total for qty. */
     public static Verdict judge(Character bot, Item item, int qty, long price, int sellerId) {
-        if (item == null || qty <= 0 || price <= 0 || !tradeable(item) || sameAccount(bot, sellerId)
+        if (item == null || !BotItems.exists(item.getItemId()) || qty <= 0 || price <= 0 || !tradeable(item) || sameAccount(bot, sellerId)
                 || bot.getInventory(ItemConstants.getInventoryType(item.getItemId())).getNumFreeSlot() == 0) { // ponytail: a free slot, stacking ignored
             return Verdict.SKIP;
         }
@@ -299,7 +299,7 @@ public final class BotPlan {
     private static Map<Integer, Long> scrollPrices() {
         Map<Integer, Long> out = new HashMap<>();
         BotValue.shopPrices().forEach((id, p) -> {
-            if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
+            if ((id / 10000 == 204 || id == ItemId.WHITE_SCROLL) && BotItems.exists(id)) {
                 out.put(id, (long) p);
             }
         });

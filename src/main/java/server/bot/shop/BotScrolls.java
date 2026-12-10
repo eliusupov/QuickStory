@@ -153,7 +153,7 @@ final class BotScrolls {
 
     /** Scroll data from Item.wz, null for anything that is not a plain stat or chaos scroll with known odds. */
     static Scroll scroll(int id) {
-        Map<String, Integer> m = id / 10000 == 204 && !ItemConstants.isCleanSlate(id) && !ItemConstants.isModifierScroll(id)
+        Map<String, Integer> m = id / 10000 == 204 && BotItems.exists(id) && !ItemConstants.isCleanSlate(id) && !ItemConstants.isModifierScroll(id)
                 ? ItemInformationProvider.getInstance().getEquipStats(id) : null;
         if (m == null || m.get("success") == 0) {
             return null;

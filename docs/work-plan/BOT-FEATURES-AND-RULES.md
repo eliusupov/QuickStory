@@ -55,6 +55,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Market and prices
 - Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.
+- Bots never want, advertise, buy or list items in `ItemConstants.ITEMS_TO_FILTER_OUT` (removed from the game); one already held goes to an NPC: `shop/BotItems.java`.
 - A planned scroll is bought only when the plan needs more than he holds (an owned chaos scroll no longer triggers a buy): `shop/BotPlan.java`.
 - Stars priced per full stack: shop-sold stacks at 1.5x the NPC price; drop-only stacks 15,000 at attack 17, x1.75 per attack point: `shop/BotValue.java`.
 - Trader types GENEROUS 0.9-1.0, FAIR 1.0-1.1, GREEDY 1.1-1.25 of fair; undercut 1-5%: `shop/BotTrade.java`, `shop/BotAsk.java`.

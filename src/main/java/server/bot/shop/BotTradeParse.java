@@ -334,7 +334,7 @@ public final class BotTradeParse {
             Data rates = DataProviderFactory.getDataProvider(WZFiles.ITEM).getData("Consume/0204.img");
             for (Pair<Integer, String> p : ii.getAllItems()) {
                 int id = p.getLeft();
-                if (id < 1000000 || id / 1000000 == 5 || p.getRight() == null || p.getRight().equals("NO-NAME")) {
+                if (id < 1000000 || id / 1000000 == 5 || !BotItems.exists(id) || p.getRight() == null || p.getRight().equals("NO-NAME")) {
                     continue;
                 }
                 String name = p.getRight().toLowerCase(Locale.ROOT).trim();

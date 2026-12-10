@@ -39,7 +39,7 @@ class BotMarketSimTest {
     }
 
     static final Kind POTION = new Kind(2000000, 50, 10, 0, 1);
-    static final Kind SCROLL = new Kind(2040001, 10_000, 2_000, 0, 1);
+    static final Kind SCROLL = new Kind(2043001, 10_000, 2_000, 0, 1);
     static final Kind EQUIP = new Kind(1302000, -1, 5_000, 200_000, 1);
     static final Kind MID_STAR = new Kind(2070006, -1, 100, 4_000_000, 800);
     static final Kind RARE_STAR = new Kind(2070011, -1, 100, 100_000_000, 800);

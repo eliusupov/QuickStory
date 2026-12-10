@@ -97,7 +97,7 @@ public final class BotMerchant {
             Item it = BotEcon.item(id, 1);
             long seen = BotPrices.perceived(c, it);
             long cap = Math.round(FLIP.buy() * seen) - Trade.getFee(seen);
-            long limit = cap > 0 && BotPlan.tradeable(it) ? BotPlan.flipLimit(c, id, seen, cap, plan) : 0;
+            long limit = cap > 0 && BotItems.exists(id) && BotPlan.tradeable(it) ? BotPlan.flipLimit(c, id, seen, cap, plan) : 0;
             if (limit > 0) {
                 out.add(new BotMarket.Want(new BotOrders.Target(Set.of(id), BotPlan.cat(id), 0, 0, 0, ""), 1, limit, limit));
             }

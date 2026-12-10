@@ -663,7 +663,7 @@ public final class BotShop {
             for (int i = 0; s != null && i < s.getItems().size(); i++) {
                 ShopItem it = s.getItems().get(i);
                 Stock old = out.get(it.getItemId());
-                if ((it.getItemId() / 10000 == 204 || it.getItemId() == ItemId.WHITE_SCROLL) && it.getPrice() > 0 && (old == null || it.getPrice() < old.price())) {
+                if ((it.getItemId() / 10000 == 204 || it.getItemId() == ItemId.WHITE_SCROLL) && BotItems.exists(it.getItemId()) && it.getPrice() > 0 && (old == null || it.getPrice() < old.price())) {
                     out.put(it.getItemId(), new Stock(s, i, it.getPrice()));
                 }
             }
