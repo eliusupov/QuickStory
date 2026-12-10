@@ -146,6 +146,8 @@ class BotSoloTest {
     @Test
     void aMapThatBeatHimIsSkippedForHalfAnHourAndANormalLeaveDoesNotShortenIt() throws Exception {
         Bot b = new Bot();
+        b.bot = mock(Character.class);
+        when(b.bot.getMapId()).thenReturn(103000101);
         java.lang.reflect.Field f = BotSolo.class.getDeclaredField("choice");
         f.setAccessible(true);
         f.setInt(b.solo, 103000101);
@@ -153,6 +155,49 @@ class BotSoloTest {
         assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
         b.solo.leave(2000);
         assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(103000101));
+    }
+
+    @Test
+    void noFreeMobOnTheWayDoesNotGiveUpTheTrainingMap() throws Exception {
+        Bot b = new Bot();
+        b.bot = mock(Character.class);
+        java.lang.reflect.Field f = BotSolo.class.getDeclaredField("choice");
+        f.setAccessible(true);
+        f.setInt(b.solo, 103000101);
+        when(b.bot.getMapId()).thenReturn(103000000);
+        b.solo.leave(1000);
+        assertTrue(b.avoid.isEmpty());
+        when(b.bot.getMapId()).thenReturn(103000101);
+        b.solo.leave(1000);
+        assertEquals(1000 + BotSolo.AVOID_MS, b.avoid.get(103000101));
+    }
+
+    @Test
+    void anotherControllersTripEndingIsNoFailureOfHisOwn() throws Exception {
+        Character chr = mock(Character.class);
+        when(chr.getMap()).thenReturn(mock(server.maps.MapleMap.class));
+        when(chr.getJob()).thenReturn(Job.BEGINNER);
+        when(chr.getLevel()).thenReturn(5);
+        when(chr.getClient()).thenReturn(mock(Client.class));
+        when(chr.getMapId()).thenReturn(100000000);
+        Bot b = new Bot();
+        b.bot = chr;
+        for (String n : new String[]{"restUntil", "bookAt", "capAt", "retryAt"}) {
+            java.lang.reflect.Field f = BotSolo.class.getDeclaredField(n);
+            f.setAccessible(true);
+            f.setLong(b.solo, 1_000_000);
+        }
+        for (String n : new String[]{"choice", "choiceLevel", "ourDest"}) {
+            java.lang.reflect.Field f = BotSolo.class.getDeclaredField(n);
+            f.setAccessible(true);
+            f.setInt(b.solo, n.equals("choiceLevel") ? 5 : 100030300);
+        }
+        b.travel.to(120000000); // an errand takes the trip, then ends
+        b.solo.tick(1000);
+        b.travel.cancel();
+        b.solo.tick(2000);
+        b.solo.tick(3000);
+        assertTrue(b.avoid.isEmpty(), "avoided " + b.avoid);
     }
 
     @Test
