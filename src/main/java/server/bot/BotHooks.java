@@ -84,6 +84,9 @@ public final class BotHooks {
         if (speaker.getClient() instanceof BotClient) {
             return;
         }
+        if (chat == BotBrain.Chat.MAP) {
+            server.bot.life.BotSpam.said(speaker, text, BotClock.now());
+        }
         if (server.bot.shop.BotTradeChat.heard(speaker, text, chat, target)) {
             return;
         }

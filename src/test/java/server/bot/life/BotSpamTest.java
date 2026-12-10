@@ -90,4 +90,14 @@ class BotSpamTest {
         assertTrue(lines <= 10 * 1000 / BotSpam.MAP_GAP_MS + 1, "lines " + lines);
         assertTrue(BotSpam.allow(2L << 32 | 910000000, 0));
     }
+
+    @Test
+    void slotMovesAnOverlappedSpammerAndLeavesAClearOneAlone() {
+        List<BotSpam.Balloon> near = List.of(new BotSpam.Balloon(100, 0, 150));
+        Integer to = BotSpam.pick(110, 0, 150, near, x -> true);
+        assertTrue(to != null && Math.abs(to - 100) >= 150 - BotSpam.OVERLAP_OK_PX && Math.abs(to - 110) <= BotSpam.MAX_STEPS * BotSpam.STEP_PX, "to " + to);
+        assertEquals(null, BotSpam.pick(110, 0, 150, List.of(new BotSpam.Balloon(100, 300, 150)), x -> true));
+        assertEquals(null, BotSpam.pick(500, 0, 150, near, x -> true));
+        assertEquals(null, BotSpam.pick(110, 0, 150, near, x -> false));
+    }
 }

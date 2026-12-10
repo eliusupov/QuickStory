@@ -3,8 +3,11 @@ package server.bot.life;
 import client.Character;
 import constants.game.GameConstants;
 import constants.id.MapId;
+import server.bot.move.BotNav;
 import server.bot.shop.BotOrders;
+import server.maps.MapleMap;
 
+import java.awt.Point;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,14 +16,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntPredicate;
 
 /** Free Market standers who spam the map chat the classic way, from what they really sell and want; each keeps one style for the visit. */
-final class BotSpam {
+public final class BotSpam {
     enum Style { REPEAT, ALTERNATE, CAPS, PRICE_CHECK, BURST }
 
-    /** hold = he stands still while spamming; say = a line for the map chat now. */
-    record Out(boolean hold, String say) {
-        static final Out NONE = new Out(false, null);
+    /** hold = he stands still while spamming; say = a line for the map chat now; to = he first steps to this x (a free slot). */
+    record Out(boolean hold, String say, Integer to) {
+        static final Out NONE = new Out(false, null, null);
     }
 
     static final int SPAM_PCT = 40, MAX_CHARS = 70;
@@ -59,23 +63,126 @@ final class BotSpam {
         if (s.ads.isEmpty()) {
             return Out.NONE;
         }
-        if (!s.due(now) || !allow((long) c.getClient().getChannel() << 32 | map, now)) {
-            return new Out(true, null);
+        if (!s.due(now) || !s.place.ready(c, now) || !allow((long) c.getClient().getChannel() << 32 | map, now)) {
+            return new Out(true, null, s.place.to);
         }
         String say = s.say(now, rng);
         if (say != null) {
             BotOrders.post(c, say);
         }
-        return new Out(true, say);
+        s.place.spoke(c, say, now);
+        return new Out(true, say, null);
     }
 
     /** At most one line per MAP_GAP_MS in a map. */
-    static synchronized boolean allow(long mapKey, long now) {
+    static boolean allow(long mapKey, long now) {
+        return allow(mapKey, now, MAP_GAP_MS);
+    }
+
+    public static synchronized boolean allow(long mapKey, long now, long gapMs) {
         if (now < MAP_NEXT.getOrDefault(mapKey, 0L)) {
             return false;
         }
-        MAP_NEXT.put(mapKey, now + MAP_GAP_MS);
+        MAP_NEXT.put(mapKey, now + gapMs);
         return true;
+    }
+
+    // ---- chat balloon slots: a talker takes about his text's width over his head, so two talkers stand apart ----
+
+    static final int CHAR_PX = 6, MAX_BALLOON_PX = 200, OVERLAP_OK_PX = 24, STEP_PX = 24, MAX_STEPS = 8, SAME_PLAT_Y = 30, ARRIVE_PX = 8;
+    static final long BALLOON_MS = 10_000, WALK_MS = 6000;
+
+    record Balloon(int x, int y, int w) {
+    }
+
+    private record Talk(Character who, int w, long until) {
+    }
+
+    private static final Map<Integer, Talk> TALKS = new ConcurrentHashMap<>();
+
+    static int width(String text) {
+        return Math.min(MAX_BALLOON_PX, text.length() * CHAR_PX);
+    }
+
+    /** `c` just spoke `text` on the map (a bot here, a real player from BotHooks.onChat). */
+    public static void said(Character c, String text, long now) {
+        TALKS.put(c.getId(), new Talk(c, width(text), now + BALLOON_MS));
+    }
+
+    /** Where `c`, about to speak a balloon `width` wide, should stand to be read: null when his spot is clear, else a free x a few steps along his platform. */
+    static Integer slot(Character c, int width, long now) {
+        TALKS.values().removeIf(t -> t.until() < now);
+        MapleMap map = c.getMap();
+        List<Balloon> others = new ArrayList<>();
+        for (Talk t : TALKS.values()) {
+            if (t.who() != c && t.who().getMap() == map) {
+                others.add(new Balloon(t.who().getPosition().x, t.who().getPosition().y, t.w()));
+            }
+        }
+        BotNav nav = BotNav.of(map);
+        Point at = c.getPosition();
+        int plat = nav == null ? -1 : nav.platformAt(at);
+        return pick(at.x, at.y, width, others, x -> plat >= 0 && nav.groundNear(x, at.y, 10) != null && nav.platformAt(new Point(x, at.y)) == plat);
+    }
+
+    static Integer pick(int x, int y, int width, List<Balloon> others, IntPredicate ground) {
+        Balloon first = null;
+        for (Balloon o : others) {
+            if (clash(x, y, width, o)) {
+                first = first == null ? o : first;
+            }
+        }
+        if (first == null) {
+            return null;
+        }
+        int away = x >= first.x() ? 1 : -1;
+        for (int k = 1; k <= MAX_STEPS; k++) {
+            for (int dir : new int[]{away, -away}) {
+                int to = x + dir * k * STEP_PX;
+                if (ground.test(to) && others.stream().noneMatch(o -> clash(to, y, width, o))) {
+                    return to;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean clash(int x, int y, int width, Balloon o) {
+        return Math.abs(y - o.y()) <= SAME_PLAT_Y && Math.abs(x - o.x()) < (width + o.w()) / 2 - OVERLAP_OK_PX;
+    }
+
+    /** One spammer's walk to a free slot before each line. */
+    static final class Place {
+        Integer to;
+        private boolean placed;
+        private int width = MAX_BALLOON_PX * 3 / 4;
+        private long since;
+
+        /** True when he may speak now; false while he walks to `to` (the caller moves him there). */
+        boolean ready(Character c, long now) {
+            if (to != null) {
+                if (Math.abs(c.getPosition().x - to) > ARRIVE_PX && now - since < WALK_MS) {
+                    return false;
+                }
+                to = null;
+                return true;
+            }
+            if (!placed) {
+                placed = true;
+                since = now;
+                to = slot(c, width, now);
+                return to == null;
+            }
+            return true;
+        }
+
+        void spoke(Character c, String say, long now) {
+            placed = false;
+            if (say != null) {
+                width = width(say);
+                said(c, say, now);
+            }
+        }
     }
 
     static final class Spammer {
@@ -83,6 +190,7 @@ final class BotSpam {
         final Style style;
         final long endAt;
         long seen, nextAt, adsAt;
+        final Place place = new Place();
         List<BotHangout.Ad> ads = List.of();
         private String fixed;
         private int step, burst;

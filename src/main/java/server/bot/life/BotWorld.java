@@ -109,6 +109,7 @@ public final class BotWorld {
         boolean stallDue; // he claims a place when he reaches the Free Market
         List<BotTown.Spot> favs = List.of();
         Point walkTo;
+        final BotSpam.Place place = new BotSpam.Place();
         long townAt;
         int townNow = -1, fmRoll = -1; // the map r.town was made for; the map he last rolled the Free Market for
         int errandMap = -1, errandHome = -1; // a trip out of town (a shop, the Free Market, one of its rooms) and back
