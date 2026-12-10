@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -168,6 +169,23 @@ class BotSoloTest {
         when(chr.getMapId()).thenReturn(801010000);
         b.solo.died(1000);
         assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(800010000));
+    }
+
+    @Test
+    void aNewActivityDoesNotTurnHisTripToTheTrainingMapIntoAnOrder() throws Exception {
+        Bot b = new Bot();
+        java.lang.reflect.Field choice = BotSolo.class.getDeclaredField("choice");
+        java.lang.reflect.Field ourDest = BotSolo.class.getDeclaredField("ourDest");
+        choice.setAccessible(true);
+        ourDest.setAccessible(true);
+        choice.setInt(b.solo, 100030300);
+        ourDest.setInt(b.solo, 100030300);
+        b.travel.to(100030300);
+        b.solo.resume();
+        assertFalse(b.travel.active());
+        b.travel.to(120000000); // an order stays
+        b.solo.resume();
+        assertTrue(b.travel.active());
     }
 
     @Test

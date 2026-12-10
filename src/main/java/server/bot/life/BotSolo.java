@@ -445,6 +445,9 @@ public final class BotSolo {
 
     /** Back from town life: forget the trips of the last activity and pick his training map afresh. */
     void resume() {
+        if (ourDest >= 0 && ourDest == choice) { // else the trip, no longer his own, reads as an order: a death on it avoids nothing and he walks on
+            b.travel.cancel();
+        }
         off = false;
         choiceLevel = -1;
         ourDest = -1;
