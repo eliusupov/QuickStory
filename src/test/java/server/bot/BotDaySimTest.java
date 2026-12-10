@@ -33,7 +33,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A bot on its own (no leader) for bot.day.min virtual minutes (default 60) on the map BotTravel picks for his numbers, through the real Bot loop:
+ * A bot on its own (no leader) for bot.day.min virtual minutes (default 2) on the map BotTravel picks for his numbers, through the real Bot loop:
  * prints exceptions, WARN/ERROR logs, idle stretches, skill mix, exp, mesos, bag, ammo, autoban points. -Dbot.day='Fighter' selects by name.
  */
 @Tag("sim")
@@ -97,7 +97,7 @@ class BotDaySimTest {
     void aDayInTheLife(Spec sp) throws Exception {
         captureLogs();
         LOGS.clear();
-        long minutes = Long.getLong("bot.day.min", 60);
+        long minutes = Long.getLong("bot.day.min", 2); // the start of a day (shop run, first fights) for every class; -Dbot.day.min=60 for the long report
         long w0 = System.nanoTime();
         int map;
         try (BotSim probe = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), sp.job(), sp.level())) {
@@ -219,6 +219,7 @@ class BotDaySimTest {
             out.append("warn/error logs ").append(LOGS.size()).append('\n');
             LOGS.stream().distinct().limit(8).forEach(l -> out.append("  ").append(l, 0, Math.min(l.length(), 300)).append('\n'));
             System.out.println(out);
+            assertTrue(s.tickErrors.isEmpty(), "tick errors: " + s.tickErrors.stream().limit(3).map(BotProbe::where).toList());
         }
     }
 
