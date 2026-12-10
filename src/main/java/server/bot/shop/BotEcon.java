@@ -45,21 +45,25 @@ public final class BotEcon implements BotMarket {
         }
         if (o.side() == BotOrders.Side.BUY) {
             Offer best = sells(bot).stream().filter(s -> fits(o.target(), s.item().getItemId())).min(Comparator.comparingLong(Offer::ask)).orElse(null);
-            return best == null ? null : new Interest(BotOrders.Side.SELL, best.item(), best.item().getItemId(), best.qty(), best.ask(), best.floor());
+            if (best == null || o.price() > 0 && BotMerchant.is(bot.getId()) && !BotMerchant.sellsInto(named, best.floor(), total(bot, best.item()))) {
+                return null;
+            }
+            return new Interest(BotOrders.Side.SELL, best.item(), best.item().getItemId(), best.qty(), best.ask(), best.floor());
         }
         return null;
     }
 
-    /** A merchant answers an S> that names an item and a price: he opens under it and haggles up to his flip limit. */
+    /** A merchant answers any S> for an item he can flip: he lowballs under fair (or under the named price) and haggles up to his flip limit. */
     private static Interest flip(Character bot, BotOrders.Order o, int qty, long named) {
-        long open = Math.round(BotPlan.OPEN * named);
-        if (!BotMerchant.is(bot.getId()) || open <= 0) {
+        if (!BotMerchant.is(bot.getId())) {
             return null;
         }
         for (int id : o.target().ids()) {
             Item item = item(id, qty);
+            long open = BotMerchant.bid(total(bot, item));
+            open = named > 0 ? Math.min(open, Math.round(BotPlan.OPEN * named)) : open;
             BotPlan.Verdict v = BotPlan.judge(bot, item, qty, open, o.posterId());
-            if (v.kind() == BotPlan.Kind.FLIP) {
+            if (v.kind() == BotPlan.Kind.FLIP && named <= TOO_DEAR * v.limit()) {
                 return new Interest(BotOrders.Side.BUY, item, id, qty, open, v.limit());
             }
         }
@@ -84,14 +88,21 @@ public final class BotEcon implements BotMarket {
         keep = keep.subList(0, Math.min(SHOP_SLOTS, keep.size()));
         List<Offer> out = new ArrayList<>();
         for (BotTrade.Priced p : BotAsk.list(bot, keep, BotTrade.REAL, new Random(bot.getId()))) {
-            out.add(new Offer(p.item(), p.item().getQuantity(), p.price(), Math.min(p.price(), floor(bot, p.item()))));
+            out.add(BotMerchant.is(bot.getId()) ? BotMerchant.offer(bot, p.item(), p.price(), total(bot, p.item()))
+                    : new Offer(p.item(), p.item().getQuantity(), p.price(), Math.min(p.price(), floor(bot, p.item()))));
         }
         return out;
     }
 
     @Override
     public List<Want> wants(Character bot) {
-        return BotPlan.of(bot).wants();
+        List<Want> own = BotPlan.of(bot).wants();
+        if (!BotMerchant.is(bot.getId())) {
+            return own;
+        }
+        List<Want> all = new ArrayList<>(own);
+        all.addAll(BotMerchant.wants(bot));
+        return all;
     }
 
     @Override
@@ -151,7 +162,7 @@ public final class BotEcon implements BotMarket {
         return t.cat() == c || t.cat() == BotOrders.Cat.EQUIP && (c == BotOrders.Cat.WEAPON || c == BotOrders.Cat.ARMOR);
     }
 
-    private static Item item(int id, int qty) {
+    static Item item(int id, int qty) {
         return ItemConstants.getInventoryType(id) == InventoryType.EQUIP ? ItemInformationProvider.getInstance().getEquipById(id) : new Item(id, (short) 0, (short) qty);
     }
 }

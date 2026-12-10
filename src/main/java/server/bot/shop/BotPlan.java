@@ -204,7 +204,7 @@ public final class BotPlan {
     }
 
     /** A steal he resells: FAIR or GREEDY trader, a permit or NX, under FLIP_MAX held, a quarter of spendable, and he has to notice it. A merchant needs no permit, holds more, notices more and pays more, within his stock budget. */
-    private static long flipLimit(Character c, int id, long seen, long price, BotPlan plan) {
+    static long flipLimit(Character c, int id, long seen, long price, BotPlan plan) {
         boolean merchant = BotMerchant.is(c.getId());
         if (BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !(merchant || permit(c)) || price > FLIP_SHARE * plan.spendable
                 || merchant && !BotMerchant.room(c, price)) {
