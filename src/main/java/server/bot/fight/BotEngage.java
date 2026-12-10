@@ -239,7 +239,8 @@ public final class BotEngage {
                 if (!(BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.move.walk(map, pos, goal, ARRIVE_PX))) {
                     b.move.idle(map, pos, goal);
                 }
-            } else if (hop && Math.abs(goal.x - pos.x) > b.style.hopMinPx() && BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.can(BotGate.Action.JUMP)) { // an air swing needs the mob on his own platform
+            } else if (hop && Math.abs(goal.x - pos.x) > b.style.hopMinPx() && BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.can(BotGate.Action.JUMP)
+                    && (!melee() || blocked(map, pos, goal, id))) { // an air swing needs the mob on his own platform
                 hop = false;
                 b.move.airSwing = true;
                 b.move.jump();
@@ -291,7 +292,7 @@ public final class BotEngage {
         BotRanged.Spacing sp = BotRanged.Spacing.of(b.bot.getJob().getId());
         BotNav nav = BotNav.of(map);
         int k = b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
-        if (k < 0 || !b.can(BotGate.Action.JUMP) || Bot.rng().nextDouble() >= sp.jumpAttackRate()) {
+        if (k < 0 || melee() || !b.can(BotGate.Action.JUMP) || Bot.rng().nextDouble() >= sp.jumpAttackRate()) {
             return false;
         }
         boolean toward = BotAttack.family(b.bot.getJob().getId(), weaponId()) != BotRanged.INSTANCE || Bot.rng().nextBoolean();
@@ -304,6 +305,22 @@ public final class BotEngage {
         b.move.airSwing = true;
         b.move.jump();
         return true;
+    }
+
+    private boolean melee() {
+        return BotAttack.family(b.bot.getJob().getId(), weaponId()) == BotMelee.INSTANCE;
+    }
+
+    /** A mob other than his target stands between him and it: a melee bot jump-attacks forward through it, taking the hit instead of stopping. */
+    private static boolean blocked(MapleMap map, Point pos, Point goal, int targetId) {
+        int lo = Math.min(pos.x, goal.x), hi = Math.max(pos.x, goal.x);
+        for (Monster m : map.getAllMonsters()) {
+            Point mp = m.getPosition();
+            if (m.getObjectId() != targetId && m.isAlive() && !m.getStats().isFriendly() && mp.x > lo && mp.x < hi && Math.abs(mp.y - pos.y) <= THREAT_PX) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A mob inside the swing box's body margin (BotFight.box): hit from either side, even while he walks off a platform. */
