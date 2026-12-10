@@ -40,7 +40,7 @@ public final class BotStats {
     }
 
     /** Called every tick: writes the rows when the minute (or ten minutes) is up. */
-    void flush(Character c, long now) {
+    void flush(Character c, long now, java.util.function.Supplier<String> doing) {
         if (minuteAt == 0) {
             minuteAt = snapshotAt = perfAt = now;
             lastExp = c.getExp();
@@ -54,7 +54,8 @@ public final class BotStats {
                 BotEvents.emit(c, Kind.FARM, (int) kills, gained, (int) mesos, (int) items);
             }
             if (dealt + taken + hpPots + mpPots > 0) {
-                BotEvents.emit(c, Kind.COMBAT, (int) Math.min(dealt, Integer.MAX_VALUE), (int) Math.min(taken, Integer.MAX_VALUE), hpPots, mpPots);
+                BotEvents.emit(c, Kind.COMBAT, (int) Math.min(dealt, Integer.MAX_VALUE), (int) Math.min(taken, Integer.MAX_VALUE), hpPots, mpPots,
+                        dealt == 0 && taken > 0 ? doing.get() : null); // hit without hitting back: what he was doing instead
             }
             skills.forEach((id, s) -> BotEvents.emit(c, Kind.SKILL, id, s[0], s[1], s[2]));
             kills = mesos = items = dealt = taken = 0;

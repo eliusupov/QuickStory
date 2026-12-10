@@ -247,7 +247,7 @@ public final class Bot {
         style = BotStyle.of(bot);
         long now = BotClock.now();
         stats.jumps += body == null ? 0 : body.takeJumps();
-        stats.flush(bot, now);
+        stats.flush(bot, now, () -> mode() + " | " + notes.getOrDefault("plan", "") + " | " + notes.getOrDefault("target", ""));
         if (bot.getLevel() != lastLevel || bot.getJob().getId() != lastJob) {
             if (lastLevel > 0) {
                 if (bot.getJob().getId() != lastJob) {

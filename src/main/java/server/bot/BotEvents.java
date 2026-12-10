@@ -52,7 +52,7 @@ public final class BotEvents {
         SOCIAL, // a player, b intent, c answered
         ERROR, // txt exception class:line
         FARM, // per minute: a kills, b exp, c mesos looted, d items looted
-        COMBAT, // per minute: a dealt, b taken, c hp pots used, d mp pots used
+        COMBAT, // per minute: a dealt, b taken, c hp pots used, d mp pots used; txt mode | plan | target when he dealt 0 but was hit
         SKILL, // per minute and skill: a skill, b casts, c mp spent, d hits
         SNAPSHOT, // per 10 minutes: a level, b mesos, c pots left (hp << 16 | mp), d free slots (equip, use, setup, etc one byte each)
         MOVE, // per 5 minutes (not per minute): a jumps; b climbs, c direction flips, d portal uses are not counted yet
