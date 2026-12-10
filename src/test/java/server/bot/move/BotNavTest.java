@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +48,16 @@ class BotNavTest {
         assertTrue(Math.abs(spot.x - npc.x) <= 60, "spot " + spot);
         Point own = new Point(200, -67);
         assertEquals(own, nav.reachable(door, own));
+    }
+
+    /** New Leaf City's Free Market portal stands on a ledge no platform of the street links to. */
+    @Test
+    void aPortalOnALedgeNoStreetPlatformLinksIsNotReached() {
+        BotNav nav = BotNav.of(BotMaps.real(600000000));
+        Point market = new Point(2021, 18);
+        assertFalse(nav.reaches(nav.platformAt(new Point(4617, 501)), market));
+        assertTrue(nav.reaches(nav.platformAt(market), market));
+        assertTrue(nav.reaches(-1, market));
     }
 
     private static boolean reaches(int map, int from, int to) {

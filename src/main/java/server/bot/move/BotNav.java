@@ -156,6 +156,12 @@ public final class BotNav extends BotNavGraph {
         return f == null || f.isWall() || footingY(f, x) > y + tol ? null : new Point(x, footingY(f, x));
     }
 
+    /** Whether the floor under `at` is one he can walk to from platform `here` (unknown platforms count as yes). */
+    public boolean reaches(int here, Point at) {
+        int under = platformAt(at);
+        return here < 0 || under < 0 || under == here || bfs(here).containsKey(under);
+    }
+
     /** `at` when the floor under it is one he can reach from platform `here`, else the point on the nearest reachable platform (an island or a closed box under an NPC is no spot). */
     public Point reachable(int here, Point at) {
         int under = platformAt(at);
