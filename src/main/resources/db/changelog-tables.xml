@@ -213,4 +213,10 @@
         <sql>UPDATE characters SET map = 180000000, spawnpoint = 0 WHERE id = 59 AND name = 'Xpower'</sql>
     </changeSet>
 
+    <changeSet id="twelve-character-slots-max-storage" author="owner">
+        <addDefaultValue tableName="accounts" columnName="characterslots" defaultValueNumeric="12"/>
+        <sql>UPDATE accounts SET characterslots = 12 WHERE characterslots &lt; 12</sql>
+        <sql>UPDATE storages SET slots = 96 WHERE slots &lt; 96</sql>
+    </changeSet>
+
 </databaseChangeLog>
