@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.bot.Bot;
 import server.bot.BotCast;
-import server.bot.BotClock;
 import server.bot.BotPackets;
 import server.bot.fight.BotBuff;
 import server.bot.fight.BotGate;
@@ -93,7 +92,7 @@ public final class BotAlly {
         }
         int[] a = asked.remove(me.getId());
         Character asker = a == null ? null : me.getMap().getCharacterById(a[0]);
-        if (asker != null && request(b, asker, a[1])) {
+        if (asker != null && request(b, asker, a[1], now)) {
             return true;
         }
         Pick p = pick(me, Role.of(me.getJob().getId()), now);
@@ -133,18 +132,18 @@ public final class BotAlly {
     }
 
     /** A buff or heal an ally asked for ("bless me"): cast when learned, payable and the asker is a living party member in reach (a dead one only for Resurrection). */
-    static boolean request(Bot b, Character asker, int skillId) {
+    static boolean request(Bot b, Character asker, int skillId, long now) {
         Character me = b.bot();
         Role r = me == null ? Role.NONE : Role.of(me.getJob().getId());
         if (!r.serves(skillId) || asker == me || !b.can(BotGate.Action.SKILL) || !me.isAlive() || me.getParty() == null || !me.getParty().equals(asker.getParty())
                 || asker.getMap() != me.getMap() || asker.isAlive() == (skillId == Bishop.RESURRECTION)) {
             return false;
         }
-        StatEffect e = effect(me, skillId, BotClock.now());
+        StatEffect e = effect(me, skillId, now);
         if (e == null || !inBox(me, e, asker, r) || !pays(me, e, false)) {
             return false;
         }
-        return cast(b, new Pick(skillId, me.getSkillLevel(SkillFactory.getSkill(skillId))), BotClock.now());
+        return cast(b, new Pick(skillId, me.getSkillLevel(SkillFactory.getSkill(skillId))), now);
     }
 
     /** The decision alone: priority Resurrection, Heal, Dispel, then the branch's party buffs; null when nobody needs anything or he cannot pay. */
