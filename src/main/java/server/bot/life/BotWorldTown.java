@@ -254,7 +254,7 @@ public final class BotWorldTown {
             return 0;
         }
         if (map.getId() == MapId.FM_ENTRANCE) {
-            return BotStall.busyRoom(rnd, c.getClient().getChannel());
+            return BotBrowse.busyRoom(rnd, c.getClient().getChannel());
         }
         List<Integer> in = BotTown.buildings(map.getId());
         if (in.isEmpty() || rnd.nextInt(3) == 0) {
