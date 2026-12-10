@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.IntFunction;
 
 /**
  * Solo life: with no leader and no order he decides where he is, nothing else (fighting is the farm-map code). He trains on the map
@@ -42,6 +43,7 @@ public final class BotSolo {
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
+    static final int STRETCH = BotZones.BAND_BELOW / 2; // when every map of his band is full he takes one this many levels off it
     static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
@@ -69,6 +71,7 @@ public final class BotSolo {
     private long outSince; // when his map first showed as outleveled while he still lacks its cards
     private boolean collecting; // his training map still has mobs whose card he holds fewer than 5 of
     private volatile long hopAt; // earliest next channel change (or check for room on the other channels)
+    private volatile int wide; // the slack he took a channel change for: his next choice (on that channel) allows it too
     private volatile int hopTo; // the channel his pending choice found room on, 0 for none
     private int ourDest = -1; // the trip he started himself; any other active trip is an order
     private int orderDest = -1;
@@ -206,7 +209,6 @@ public final class BotSolo {
             int from = c.getMapId();
             boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
             int ch = c.getClient().getChannel();
-            Set<Integer> players = BotWorld.playerMaps(ch);
             Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
             int level = c.getLevel();
@@ -216,23 +218,56 @@ public final class BotSolo {
             BotBook.Goal goal = BotBook.of(c);
             pendingGoal = goal;
             pending = CHOOSER.submit(() -> {
-                int m = choose(from, level, f, boat, skip, players, invited, load(ch), b.bot.getId() * 31L, current, goal); // counted here, one choice at a time, so each sees the claims of those before it
+                int slack = wide;
+                wide = 0;
+                Settle r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
+                        now >= hopAt, BotLife.makesDo(b.bot.getId(), Bot.rng())); // counted here, one choice at a time, so each sees the claims of those before it
+                int m = r.map();
                 claim = m;
+                hopTo = r.hop();
+                wide = r.wide();
+                if (r.looked()) {
+                    hopAt = now + (hopTo > 0 ? HOP_MS : 4 * RETRY_MS);
+                }
                 if (m >= 0 && m != current) {
                     hopTo = roomier(m, ch);
-                }
-                if (m < 0 && now >= hopAt) {
-                    for (int o : BotWorld.channels()) {
-                        if (o != ch && choose(from, level, f, boat, skip, BotWorld.playerMaps(o), invited, load(o), b.bot.getId() * 31L, -1) >= 0) {
-                            hopTo = o;
-                            break;
-                        }
-                    }
-                    hopAt = now + (hopTo > 0 ? HOP_MS : 4 * RETRY_MS);
                 }
                 return m;
             });
         }
+    }
+
+    /** `hop` is the channel to change to (0 for none), `wide` the slack his next choice keeps; `looked` when he checked the other channels. */
+    record Settle(int map, int hop, int wide, boolean looked) {
+    }
+
+    /**
+     * His choice on channel `ch` and, when his band is full there, what a player does next: the same maps on another channel, else (if he is the kind to
+     * make do) a map STRETCH levels off his band here, else the same on another channel. Nothing: he does something else in town.
+     */
+    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int current, BotBook.Goal goal, int slack,
+                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, boolean look, boolean makeDo) {
+        int m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, current, goal, slack);
+        if (m >= 0 || !look) {
+            return new Settle(m, 0, 0, false);
+        }
+        int hop = elsewhere(from, level, f, boat, skip, invited, taste, ch, channels, load, players, 0);
+        if (hop > 0 || !makeDo) {
+            return new Settle(-1, hop, 0, true);
+        }
+        m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, -1, null, STRETCH);
+        hop = m < 0 ? elsewhere(from, level, f, boat, skip, invited, taste, ch, channels, load, players, STRETCH) : 0;
+        return new Settle(m, hop, hop > 0 ? STRETCH : 0, true);
+    }
+
+    private static int elsewhere(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int ch, List<Integer> channels,
+                                 IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, int slack) {
+        for (int o : channels) {
+            if (o != ch && choose(from, level, f, boat, skip, players.apply(o), invited, load.apply(o), taste, -1, null, slack) >= 0) {
+                return o;
+            }
+        }
+        return 0;
     }
 
     /** Set when every map and channel is full for a resident: BotWorld gives him something else to do and he tries again after it. */
@@ -376,9 +411,15 @@ public final class BotSolo {
      */
     public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book) {
+        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, book, 0);
+    }
+
+    /** `slack` widens the band of the maps he may pick (BotZones.fits). */
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+                      long taste, int current, BotBook.Goal book, int slack) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
         List<Integer> open = BotTravelMap.reach(from, boat, true).keySet().stream()
-                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && suits(m, level, f, tough))
+                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && suits(m, level, f, tough, slack))
                 .toList();
         Map<Integer, Double> worth = new HashMap<>();
         double best = 0;
@@ -418,8 +459,12 @@ public final class BotSolo {
 
     /** A map he can train on: his level is in its band (BotZones.fits) and he kills its mobs (BotTravelMap.score), or at least survives CLASSIC_HITS hits of the hardest. */
     public static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough) {
+        return suits(map, level, f, tough, 0);
+    }
+
+    static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough, int slack) {
         BotTravel.Node n = BotTravelMap.node(map);
-        return !n.mobs().isEmpty() && BotZones.fits(level, map)
+        return !n.mobs().isEmpty() && BotZones.fits(level, map, slack)
                 && (BotTravelMap.score(n, f, BotTravelMap::mob) > 0 || n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id))));
     }
 

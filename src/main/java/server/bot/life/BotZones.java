@@ -70,8 +70,13 @@ public final class BotZones {
 
     /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
     public static boolean fits(int level, int map) {
+        return fits(level, map, 0);
+    }
+
+    /** As `fits` with the band `slack` levels wider at both ends: a map a bit too easy or too hard, which he takes when the ones that fit are full. */
+    public static boolean fits(int level, int map, int slack) {
         double mean = MEANS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE));
-        return level >= mean - BAND_BELOW && (level <= mean + BAND_ABOVE || mean - BAND_BELOW >= OPEN_FROM);
+        return level >= mean - BAND_BELOW - slack && (level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM);
     }
 
     /** False for maps nobody grinds on: event, PQ / instance, quest-only, mini dungeon, boss and job-test maps. `mobs` are the ids on its spawn list. */

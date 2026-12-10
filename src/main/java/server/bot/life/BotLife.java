@@ -65,6 +65,11 @@ public final class BotLife {
         return d < TYPE_SHARE[0] ? Type.LAZY : d < TYPE_SHARE[0] + TYPE_SHARE[1] ? Type.CAREFUL : Type.AGGRESSIVE;
     }
 
+    /** With his usual map full: whether he makes do with a worse one (else he does something else in town), by how much his kind wants town life. */
+    static boolean makesDo(int charId, Random r) {
+        return r.nextDouble() < 1 - TOWN_WANT[type(charId).ordinal()];
+    }
+
     static double ownerExpPerHour(int level) {
         if (level <= 30) {
             double sum = 0;
