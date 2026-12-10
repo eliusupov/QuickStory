@@ -52,7 +52,7 @@ public final class BotRanged implements BotAttack {
     static final int BALL_LEAD_MS = 14;
     /** Bytes 32..37 of every recorded ranged head (constant over 57 rows); meaning unknown (unconfirmed). */
     static final byte[] HEAD_UNKNOWN = {(byte) 0x92, (byte) 0xB3, (byte) 0xB2, 0x39, (byte) 0xBB, 0x09};
-    private static final int HEAD_BYTE_41 = 3; // constant in every recorded row (unconfirmed)
+    private static final Map<Integer, Integer> HEAD_BYTE_41 = Map.of(22, 3, 23, 4, 86, 9); // by the action code, in every recorded row (v84 truth log: 2145 rows)
     private static final int TAIL_RISE_PX = 28; // recorded tail: player (x, y) twice, the second 28 px higher
 
     /** Skills left out of the ranged pick: mount or mark mechanics, other workers' escape skills, no damage field. */
@@ -249,7 +249,7 @@ public final class BotRanged implements BotAttack {
         t.put(raw);
         t.position(32);
         t.put(HEAD_UNKNOWN);
-        t.put(41, (byte) HEAD_BYTE_41);
+        t.put(41, (byte) (int) HEAD_BYTE_41.getOrDefault(raw[39] & 0xFF, 3));
         t.putInt(43, tick); // client tick; rangedirection (byte 44) is read for key-held skills only
         t.putShort(47, (short) slot); // USE slot of the projectile stack: fits both recorded values (23, 6), unconfirmed
         t.position(raw.length);

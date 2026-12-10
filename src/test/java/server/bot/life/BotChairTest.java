@@ -23,7 +23,7 @@ class BotChairTest {
     @Test
     void aBotGetsTheRelaxerOnceSitsOnItAndStandsUp() throws Exception {
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
-            org.mockito.Mockito.doReturn(true).when(s.bot).isLoggedinWorld();
+            BotSim.setField(s.bot, "awayFromWorld", new java.util.concurrent.atomic.AtomicBoolean(false));
             BotChair.give(s.bot);
             BotChair.give(s.bot);
             assertEquals(1, s.bot.getInventory(client.inventory.InventoryType.SETUP).countById(ItemId.RELAXER));

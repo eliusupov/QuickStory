@@ -94,6 +94,19 @@ public final class BotLoot {
         return it.getMeso() == 0 && (t / 100 == 1 || t == 204 || t == 207);
     }
 
+    /** A prized drop within a screen that he would take now: a trip that can wait waits for it. */
+    public boolean prizeNear(MapleMap map, Point pos) {
+        if (BotNav.of(map) == null) {
+            return false;
+        }
+        MapItem it = nearestLoot(map, pos, false);
+        if (it != null) {
+            return prized(it);
+        }
+        return map.getMapObjectsInRange(pos, BotHooks.SCREEN_W * BotHooks.SCREEN_W / 4.0, List.of(MapObjectType.ITEM)).stream() // a drop still too young to take
+                .anyMatch(o -> o instanceof MapItem m && prized(m) && !m.isPickedUp() && m.age() < PICK_MS / 2);
+    }
+
     MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
         MapItem best = null;
         int bestCost = Integer.MAX_VALUE;

@@ -55,6 +55,7 @@ public final class BotKpq {
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
     private static final int EDGE_PX = 110; // about a Ligator knockback's reach
+    private static final int WAIT_EDGE_X = 30; // where he waits as near as he gets: a walk stops short of the edge by more than its slide
     private static final int LIGATOR = 9300001; // stage 1's mob (Mob.wz)
     private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
@@ -462,7 +463,7 @@ public final class BotKpq {
         Point best = null;
         for (BotNav.Plat p : nav.plats.values()) {
             if (p.id() == here || nav.bfs(here).containsKey(p.id())) {
-                Point at = new Point(Math.max(p.x1() + DROP_STOP_X, Math.min(p.x2() - DROP_STOP_X, to.x)), p.y());
+                Point at = new Point(Math.max(p.x1() + WAIT_EDGE_X, Math.min(p.x2() - WAIT_EDGE_X, to.x)), p.y());
                 if (best == null || at.distance(to) < best.distance(to)) {
                     best = at;
                 }

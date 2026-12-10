@@ -81,7 +81,7 @@ class BotFreshSimTest {
             s.run(120_000, () -> false);
             int on = nav.platformAt(s.bot.getPosition());
             boolean calm = !nav.mobPlatforms(s.map).contains(on);
-            assertTrue(calm || s.self.travel.active(), "rests on a calm platform or walks to town; mode " + s.self.mode() + ", platform " + on);
+            assertTrue(calm || s.self.travel.active() || s.bot.getMapId() != s.map.getId(), "rests on a calm platform or walks to town; mode " + s.self.mode() + ", platform " + on);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }

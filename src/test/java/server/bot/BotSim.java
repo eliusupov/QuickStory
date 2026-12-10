@@ -111,6 +111,7 @@ public final class BotSim implements AutoCloseable {
             server.when(Server::getInstance).thenReturn(srv);
             Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
             Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
+            Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch); // the client's direct lookup, e.g. a portal's map change
             Mockito.when(w.getChannelsSize()).thenReturn(1);
             Mockito.when(w.getExpRate()).thenReturn(1);
             Mockito.when(w.getMesoRate()).thenReturn(1);
@@ -461,12 +462,22 @@ public final class BotSim implements AutoCloseable {
         throw new NoSuchFieldException(name);
     }
 
+    /** A deal left open at the end of a sim would make every later bot with these ids busy for the rest of the JVM. */
+    private void forgetDeals() throws Exception {
+        java.lang.reflect.Field f = server.bot.shop.BotDeal.class.getDeclaredField("DEALS");
+        f.setAccessible(true);
+        Map<?, ?> deals = (Map<?, ?>) f.get(null);
+        deals.remove(bot.getId());
+        extra.forEach(b -> deals.remove(b.bot().getId()));
+    }
+
     @Override
     public void close() throws Exception {
         try {
             BotSimWarp.remove(bot);
             BotRoster.unregister(self);
             extra.forEach(BotRoster::unregister);
+            forgetDeals();
             Bot.rng = null;
         } finally {
             BotClock.useSystem();

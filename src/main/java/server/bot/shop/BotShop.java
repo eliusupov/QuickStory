@@ -76,6 +76,9 @@ public final class BotShop {
     private volatile boolean asked; // the owner asked: the next tick starts a run, cooldown or not
     private volatile boolean visit; // chill time in town: the next tick starts a gear visit (trade, wear, scroll), potions or not
     private boolean scrolls; // this run is a gear visit: only then does he scroll, never between kills
+    private static final long PRIZE_HOLD_MS = 2000;
+    private boolean sale; // this run only sells: a prize in reach comes first
+    private long prizeUntil; // he walks to the prize for a moment past the last look, so a hop or fall does not turn him back
     private Shop shop;
     private int tripMap; // the shop's map while on a trip
     private int home; // the map he left for the trip, 0 when not on one
@@ -159,6 +162,10 @@ public final class BotShop {
                     gear = sellTrip ? townShop(bot) : gear;
                 }
             }
+            if (sellTrip && prizeNear(bot)) {
+                gear = null;
+                sellTrip = false;
+            }
             if (gear == null) {
                 if (!ask && (now < cooldownUntil && !outOfMp(bot) && !outOfHp(bot, now) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
                     return null;
@@ -168,6 +175,7 @@ public final class BotShop {
                     return null;
                 }
             }
+            sale = sellTrip;
             cooldownUntil = gear != null && !sellTrip ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
             if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : townShop(bot), safeSpot(bot), !ask && gear == null)) {
                 brokeUntil = now + 1000;
@@ -175,6 +183,8 @@ public final class BotShop {
             }
         } else if (phase == 1 && now >= nextAt) {
             finish();
+            return null;
+        } else if (phase == 1 && sale && holdForPrize(bot, now)) {
             return null;
         } else if (phase == 4) {
             if (bot.getMapId() == tripMap) {
@@ -212,6 +222,17 @@ public final class BotShop {
             nextAt = now + ACT_MS;
         }
         return spot;
+    }
+
+    private boolean prizeNear(Character bot) {
+        return b.loot.prizeNear(bot.getMap(), bot.getPosition());
+    }
+
+    private boolean holdForPrize(Character bot, long now) {
+        if (prizeNear(bot)) {
+            prizeUntil = now + PRIZE_HOLD_MS;
+        }
+        return now < prizeUntil;
     }
 
     /** No HP potion left: the cooldown ends a minute after the last run, so a bot that keeps dying does not wait out all of it. */

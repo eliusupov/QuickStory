@@ -51,7 +51,6 @@ class BotTravelTest {
             Server srv = Server.getInstance(); // the sim mocks the world chain but not the client's direct channel lookup
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
-            org.mockito.Mockito.doReturn(org.mockito.Mockito.mock(server.CashShop.class)).when(bot).getCashShop();
             BotTravel t = new BotTravel();
             walk(t, bot, 40000); // three portal legs
             assertEquals(40000, bot.getMapId());
