@@ -268,8 +268,8 @@ public final class BotEngage {
         for (Monster m : map.getAllMonsters()) {
             Point mp = m.getPosition();
             if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(mp.x - pos.x) <= THREAT_PX && Math.abs(mp.y - pos.y) <= THREAT_PX && nav.platformAt(mp) == here) {
-                boolean left = mp.x > pos.x; // the knockback goes away from the mob, he holds against it
-                Point land = b.body.phys.knockLanding(left ? -v : v, -v, left ? BotPhysics.RIGHT : BotPhysics.LEFT);
+                boolean left = mp.x > pos.x; // the knockback goes away from the mob; no key held: a swing in progress locks his body
+                Point land = b.body.phys.knockLanding(left ? -v : v, -v, 0);
                 if (land == null || nav.platformAt(land) != here && (fighting || nav.platformAt(land) != nav.platformAt(goal) && land.y > Math.max(pos.y, goal.y))) {
                     b.note("plan", "brace: toward the middle of platform " + here);
                     return b.move.walk(map, pos, p.centre(), ARRIVE_PX);
