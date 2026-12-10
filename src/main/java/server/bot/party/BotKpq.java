@@ -339,7 +339,8 @@ public final class BotKpq {
         Character c = b.bot;
         int q = eim.gridCheck(c);
         if (q == 0) { // his pass is the leader's; then he helps kill and leaves the coupons to the others
-            if (c.getItemQuantity(PASS, false) > 0 && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
+            boolean holding = c.getItemQuantity(PASS, false) > 0;
+            if (holding && reachable(b, map, pos, lead.getPosition()) && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
                 if (c.getItemQuantity(PASS, false) == 0) {
                     say(c, "pass is at ur feet");
                 }
@@ -347,11 +348,16 @@ public final class BotKpq {
             }
             int left = c.getItemQuantity(COUPON, false);
             Character mate = shortest(b, eim, map); // his coupons go to the teammate nearest his count, once they cover what he lacks
-            if (left > 0 && (mate == null || left >= Math.min(left(mate, eim), HANDOVER)) && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
+            boolean toMate = mate != null && reachable(b, map, pos, mate.getPosition());
+            if (left > 0 && (mate == null || toMate && left >= Math.min(left(mate, eim), HANDOVER)) && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
                 return true;
             }
-            if (!hunt(b, run, map, pos, now, id -> mate != null && id == COUPON, true) && left > 0 && mate != null) {
-                deliver(b, run, mate, map, pos, COUPON, left, now);
+            if (!hunt(b, run, map, pos, now, id -> mate != null && id == COUPON, true)) { // nothing to kill or loot: he waits near who he owes his pass or coupons
+                if (holding) {
+                    deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now);
+                } else if (left > 0 && toMate) {
+                    deliver(b, run, mate, map, pos, COUPON, left, now);
+                }
             }
             return true;
         }
@@ -368,14 +374,14 @@ public final class BotKpq {
         }
         if (missing < 0) { // the extras go to the teammate nearest to his count, else down where he stands
             Character mate = shortest(b, eim, map);
-            return mate != null ? deliver(b, run, mate, map, pos, COUPON, -missing, now) : drop(b, run, COUPON, -missing, now);
+            return mate != null && reachable(b, map, pos, mate.getPosition()) ? deliver(b, run, mate, map, pos, COUPON, -missing, now) : drop(b, run, COUPON, -missing, now);
         }
         if (have == answers[q - 1]) {
             return talk(b, run, CLOTO, map, pos, now);
         }
         Character mate = shortest(b, eim, map);
         int mateLeft = mate == null ? 0 : left(mate, eim);
-        if (mate != null && mateLeft < missing && mateLeft <= have) { // the team's coupons finish the nearest pass first
+        if (mate != null && mateLeft < missing && mateLeft <= have && reachable(b, map, pos, mate.getPosition())) { // the team's coupons finish the nearest pass first
             return deliver(b, run, mate, map, pos, COUPON, mateLeft, now);
         }
         hunt(b, run, map, pos, now, id -> id == COUPON, false); // nothing in reach: he waits for the respawn where he is, not back at the leader
@@ -493,6 +499,23 @@ public final class BotKpq {
             }
         }
         return best;
+    }
+
+    /** His answer in chat to "how many more?" in stage 1: his own count from Cloto's question, not the model's guess; null when it is not that question or he has none. */
+    public static String couponReply(Character c, String text) {
+        EventInstanceManager eim = c.getEventInstance();
+        if (eim == null || c.getMapId() != script().firstMap() || !text.matches("(?is).*\\b(how (many|much)|coupons?|tickets?)\\b.*")) {
+            return null;
+        }
+        int q = eim.gridCheck(c), have = c.getItemQuantity(COUPON, false);
+        if (q == 0) {
+            return "got my pass";
+        }
+        if (q < 1 || q > script().answers().length) {
+            return null;
+        }
+        int missing = script().answers()[q - 1] - have;
+        return missing > 0 ? missing + " more" : missing == 0 ? "got all of them" : "got all, " + -missing + " spare";
     }
 
     /** Coupons he still lacks for his question (0 without one). */
@@ -639,7 +662,7 @@ public final class BotKpq {
         }
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
-                    && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())) && (idle || it.age() >= LOOT_WAIT_MS || it.getObjectId() == run.lootOid || nav.platformAt(it.getPosition()) == here))
+                    && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())) && (idle || it.isPlayerDrop() || it.age() >= LOOT_WAIT_MS || it.getObjectId() == run.lootOid || nav.platformAt(it.getPosition()) == here))
                     && (it.getMeso() > 0 ? nav == null || nav.platformAt(it.getPosition()) == here : want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 long d = walk(nav, here, reach, pos, it.getPosition());
                 if (it.getObjectId() == run.lootOid) {

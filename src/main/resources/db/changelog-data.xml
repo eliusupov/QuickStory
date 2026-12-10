@@ -1889,4 +1889,10 @@
     <changeSet id="187" author="shop-claw-tiers">
         <sqlFile path="db/data/187-shop-claw-tiers.sql"/>
     </changeSet>
+    <changeSet id="188" author="kpq-ligator-coupon-always">
+        <sqlFile path="db/data/188-kpq-ligator-coupon-always.sql"/>
+        <rollback>
+            UPDATE drop_data SET chance = 200000 WHERE dropperid = 9300001 AND itemid = 4001007;
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

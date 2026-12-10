@@ -259,13 +259,19 @@ class BotKpqTest {
         String sql = Files.readString(Path.of("src", "main", "resources", "db", "data", "152-drop-data.sql"));
         Matcher m = Pattern.compile("\\((\\d+), (\\d+), (\\d+), (\\d+), (\\d+), (\\d+)\\)").matcher(sql);
         Map<Integer, List<MonsterDropEntry>> cache = (Map<Integer, List<MonsterDropEntry>>) field(MonsterInformationProvider.getInstance(), "drops");
+        String later = Files.readString(Path.of("src", "main", "resources", "db", "data", "188-kpq-ligator-coupon-always.sql"));
+        Matcher up = Pattern.compile("SET chance = (\\d+) WHERE dropperid = (\\d+) AND itemid = (\\d+)").matcher(later);
+        Map<String, Integer> rechanced = new HashMap<>(); // the changeSets after the seed that set a row's chance
+        while (up.find()) {
+            rechanced.put(up.group(2) + "/" + up.group(3), Integer.parseInt(up.group(1)));
+        }
         for (int id : mobIds) {
             cache.put(id, new LinkedList<>());
         }
         while (m.find()) {
             int dropper = Integer.parseInt(m.group(1));
             if (cache.containsKey(dropper) && java.util.Arrays.stream(mobIds).anyMatch(i -> i == dropper)) {
-                cache.get(dropper).add(new MonsterDropEntry(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(6)), Integer.parseInt(m.group(3)),
+                cache.get(dropper).add(new MonsterDropEntry(Integer.parseInt(m.group(2)), rechanced.getOrDefault(m.group(1) + "/" + m.group(2), Integer.parseInt(m.group(6))), Integer.parseInt(m.group(3)),
                         Integer.parseInt(m.group(4)), Short.parseShort(m.group(5))));
             }
         }
@@ -322,7 +328,7 @@ class BotKpqTest {
         }
     }
 
-    /** A Ligator killed by a party member drops a coupon two times in five (its real row, chance 200000 of 1000000, doubled by the server's etc drop rate). */
+    /** Every Ligator killed by a party member drops its coupon (its real row after changeSet 188: chance 1000000 of 1000000, the server's etc drop rate only doubles it). */
     @Test
     void ligatorKillsDropCouponsByTheRealRow() throws Exception {
         try (BotSim s = new BotSim(true, STAGE1, new Point(21, -875), new Point(0, 0), Job.FIGHTER, 70)) {
@@ -341,7 +347,7 @@ class BotKpqTest {
                     }
                 }
             }
-            assertTrue(coupons > kills * 3 / 10 && coupons < kills / 2, "coupons " + coupons + " of " + kills + " kills");
+            assertEquals(kills, coupons, "one coupon a kill");
         }
     }
 
