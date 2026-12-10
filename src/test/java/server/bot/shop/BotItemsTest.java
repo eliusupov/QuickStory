@@ -2,6 +2,7 @@ package server.bot.shop;
 
 import constants.inventory.ItemConstants;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -16,6 +17,7 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +31,23 @@ class BotItemsTest {
         BotTradeParse.parse("S> ilbis 8m", true);
     }
 
+    private static final int TULCUS_DEX = 2040027;
+    private static final int DEF = 2040000;
+
+    @BeforeEach
+    void sold() {
+        BotItems.sold(Set.of(TULCUS_DEX, DEF));
+    }
+
+    @Test
+    void anNpcSoldStatScrollIsAllowedAndADefScrollNever() {
+        assertTrue(BotItems.exists(TULCUS_DEX));
+        assertNotNull(BotScrolls.scroll(TULCUS_DEX));
+        assertFalse(BotItems.exists(DEF));
+        assertNull(BotScrolls.scroll(DEF));
+        assertFalse(BotItems.exists(2040003));
+    }
+
     @Test
     void removedItemsAreNeverPlannedWantedOrParsed() {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
@@ -36,6 +55,9 @@ class BotItemsTest {
         lexScrolls.addAll(BotTradeParse.scrolls(null, null, 0, false));
         BotOrders.Target any = new BotOrders.Target(Set.of(), BotOrders.Cat.SCROLL, 0, 0, 0, null);
         for (int id : ItemConstants.ITEMS_TO_FILTER_OUT) {
+            if (id == TULCUS_DEX) {
+                continue;
+            }
             assertFalse(BotItems.exists(id));
             assertNull(BotScrolls.scroll(id), "scroll plan " + id);
             assertFalse(lexScrolls.contains(id), "lexicon " + id);
@@ -54,6 +76,9 @@ class BotItemsTest {
         Map<Integer, Integer> owned = new HashMap<>();
         Map<Integer, Long> price = new HashMap<>();
         for (int id : ItemConstants.ITEMS_TO_FILTER_OUT) {
+            if (id == TULCUS_DEX) {
+                continue;
+            }
             owned.put(id, 3);
             price.put(id, 1000L);
         }
