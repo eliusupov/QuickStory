@@ -161,7 +161,7 @@ public final class BotSummon {
             }
             Item w = b.weapon();
             BotTiming.Move mv = BotTiming.cast(id, w == null ? 0 : w.getItemId(), bot.getLevel(), b.attackSpeed(w));
-            b.swingUntil = mv == null ? 0 : now + mv.totalMs();
+            b.swingUntil = now + Math.max(BotCast.GAP_MS, mv == null ? 0 : mv.totalMs());
             return true;
         }
         return false;

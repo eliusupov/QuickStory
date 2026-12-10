@@ -53,7 +53,7 @@ public final class BotBuff {
         }
         Item w = b.weapon();
         BotTiming.Move mv = BotTiming.cast(sk.getId(), w == null ? 0 : w.getItemId(), b.bot.getLevel(), b.attackSpeed(w));
-        b.swingUntil = mv == null ? 0 : now + mv.totalMs();
+        b.swingUntil = now + Math.max(BotCast.GAP_MS, mv == null ? 0 : mv.totalMs()); // still while the next cast waits out the gap
     }
 
     /** First learned self-buff (duration and buff stats in its data, any class) that is not up and that he can pay for without dipping under the potion line. */
