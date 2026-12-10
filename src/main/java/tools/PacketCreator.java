@@ -5456,6 +5456,7 @@ public class PacketCreator {
                 p.writeByte(i + 1);
                 addCharLook(p, visitors[i], false);
                 p.writeString(visitors[i].getName());
+                addMiniRoomJobCode(p, visitors[i]);
             }
         }
         p.writeByte(-1);
@@ -5598,6 +5599,7 @@ public class PacketCreator {
         p.writeByte(slot);
         addCharLook(p, chr, false);
         p.writeString(chr.getName());
+        addMiniRoomJobCode(p, chr);
         return p;
     }
 
