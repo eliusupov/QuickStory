@@ -27,6 +27,7 @@ public final class BotMove {
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
+    private static final double APEX_BAND = 0.3; // share of the take-off speed still counted as the top of the jump
     public boolean airSwing; // swing in the air of the current jump as soon as a mob is in reach
     public MapleMap bodyMap;
     public Point bodyAt;
@@ -125,7 +126,7 @@ public final class BotMove {
                 flashGoal = null;
             }
         }
-        if (airSwing && !b.body.phys.climbing()) {
+        if (airSwing && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
             BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
                 b.engage.attack(sw);

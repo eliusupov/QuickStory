@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import server.bot.Bot;
 import server.bot.BotSim;
+import server.bot.physics.BotPhysics;
 import server.life.Monster;
 
 import java.awt.Point;
@@ -62,7 +63,7 @@ class BotRangedSpacingSimTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Job.class, names = {"ASSASSIN", "GUNSLINGER", "FIGHTER"})
+    @EnumSource(value = Job.class, names = {"GUNSLINGER", "FIGHTER"})
     void jumpAttacksFollowTheClass(Job job) throws Exception {
         try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), job, 40)) {
             Bot.rng = new java.util.Random(7);
@@ -86,6 +87,33 @@ class BotRangedSpacingSimTest {
     }
 
     @org.junit.jupiter.api.Test
+    void assassinJumpsThrowsAtTheTopAndJumpsAgain() throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), Job.ASSASSIN, 40)) {
+            Bot.rng = new java.util.Random(7);
+            s.mob(PIG, 840, 215);
+            int[] n = {0, 0, 0, 0, 0}; // throws, airborne throws, throws below the top, jumps, airborne last tick
+            s.run(60_000, () -> {
+                boolean air = !s.self.body.phys.onGround();
+                n[3] += air && n[4] == 0 ? 1 : 0;
+                n[4] = air ? 1 : 0;
+                int now = shots(s);
+                if (now > n[0]) {
+                    n[0] = now;
+                    n[1] += air ? 1 : 0;
+                    n[2] += air && s.self.body.phys.vspeedPxPerSec() < -0.3 * BotPhysics.JUMP_PX_S ? 1 : 0;
+                }
+                return n[0] >= 40;
+            });
+            System.out.println("[jump-throw] throws " + n[0] + " airborne " + n[1] + " early " + n[2] + " jumps " + n[3]);
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertTrue(n[0] >= 40, "BUG: only " + n[0] + " throws");
+            assertTrue(n[1] * 10 >= n[0] * 8, "BUG: only " + n[1] + " of " + n[0] + " throws in the air");
+            assertTrue(n[2] * 10 <= n[0], "BUG: " + n[2] + " throws on the way up, not at the top");
+            assertTrue(n[3] <= n[1] + 3, "BUG: " + n[3] + " jumps for " + n[1] + " air throws");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
     void assassinJumpsToShootAMobOnTheLedgeAbove() throws Exception {
         try (BotSim s = new BotSim(false, 100020000, new Point(-130, 125), new Point(-150, 125), Job.ASSASSIN, 40)) {
             Bot.rng = new java.util.Random(7);
@@ -96,7 +124,7 @@ class BotRangedSpacingSimTest {
                 int now = shots(s);
                 if (now > n[0]) {
                     n[0] = now;
-                    low[0] += s.bot.getPosition().y > 70 ? 1 : 0;
+                    low[0] += s.self.body.phys.onGround() ? 0 : 1;
                 }
                 return low[0] > 0;
             });
