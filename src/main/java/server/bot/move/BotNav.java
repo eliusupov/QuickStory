@@ -99,7 +99,7 @@ public final class BotNav extends BotNavGraph {
         Plat p = plats.get(here);
         Edge best = null;
         for (Edge e : graph.getOrDefault(here, List.of())) {
-            if (p != null && (e.kind() == Kind.ROPE || e.kind() == Kind.LADDER) && e.hop() == 0 && e.toY() < p.y() && hangY(e, p) >= e.toY() + HANG_BELOW_TOP
+            if (p != null && (e.kind() == Kind.ROPE || e.kind() == Kind.LADDER) && e.hop() == 0 && e.grabX() == Edge.NO_GRAB && e.toY() < p.y() && hangY(e, p) >= e.toY() + HANG_BELOW_TOP
                     && (best == null || Math.abs(e.x() - from.x) < Math.abs(best.x() - from.x))) {
                 best = e;
             }
