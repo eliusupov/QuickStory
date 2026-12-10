@@ -17,15 +17,29 @@ public final class BotEcon implements BotMarket {
     /** A named price over this many times his limit: not worth a whisper. */
     static final double TOO_DEAR = 1.3;
     static final int SHOP_SLOTS = 16;
+    /** Items of one ad he judges (an ad can name a whole family). */
+    static final int JUDGED_MAX = 6;
 
     @Override
     public Interest interest(Character bot, BotOrders.Order o) {
+        return look(bot, o).in();
+    }
+
+    @Override
+    public String why(Character bot, BotOrders.Order o) {
+        return look(bot, o).why();
+    }
+
+    private record Look(Interest in, String why) {
+    }
+
+    private Look look(Character bot, BotOrders.Order o) {
         if (o == null || BotPlan.sameAccount(bot, o.posterId())) {
-            return null;
+            return new Look(null, "not wanted");
         }
         BotPlan plan = BotPlan.of(bot);
-        if (plan.spendable() <= 0) {
-            return null;
+        if (plan.spendable() <= 0 && o.side() == BotOrders.Side.SELL) {
+            return new Look(null, "cant afford");
         }
         int qty = Math.max(1, o.qty());
         long named = o.price() * (o.each() ? qty : 1);
@@ -37,37 +51,46 @@ public final class BotEcon implements BotMarket {
                 }
                 long limit = w.limit();
                 if (limit <= 0 || named > TOO_DEAR * limit) {
-                    return null;
+                    return new Look(null, "overpriced");
                 }
-                return new Interest(BotOrders.Side.BUY, item(id, qty), id, qty, w.open(), limit);
+                return new Look(new Interest(BotOrders.Side.BUY, item(id, qty), id, qty, w.open(), limit), null);
             }
-            return flip(bot, o, qty, named);
+            return judged(bot, o, qty, named);
         }
         if (o.side() == BotOrders.Side.BUY) {
             Offer best = sells(bot).stream().filter(s -> fits(o.target(), s.item().getItemId())).min(Comparator.comparingLong(Offer::ask)).orElse(null);
-            if (best == null || o.price() > 0 && BotMerchant.is(bot.getId()) && !BotMerchant.sellsInto(named, best.floor(), total(bot, best.item()))) {
-                return null;
+            if (best == null) {
+                return new Look(null, "not wanted");
             }
-            return new Interest(BotOrders.Side.SELL, best.item(), best.item().getItemId(), best.qty(), best.ask(), best.floor());
+            if (o.price() > 0 && BotMerchant.is(bot.getId()) && !BotMerchant.sellsInto(named, best.floor(), total(bot, best.item()))) {
+                return new Look(null, "overpriced");
+            }
+            return new Look(new Interest(BotOrders.Side.SELL, best.item(), best.item().getItemId(), best.qty(), best.ask(), best.floor()), null);
         }
-        return null;
+        return new Look(null, "not wanted");
     }
 
-    /** A merchant answers any S> for an item he can flip: he lowballs under fair (or under the named price) and haggles up to his flip limit. */
-    private static Interest flip(Character bot, BotOrders.Order o, int qty, long named) {
-        if (!BotMerchant.is(bot.getId())) {
-            return null;
-        }
+    /** What he would use or resell, judged at his own opening bid (a lowball of fair, or under the named price) like a stall's listing; the haggle does the rest. */
+    private static Look judged(Character bot, BotOrders.Order o, int qty, long named) {
+        String why = "not wanted";
+        int tried = 0;
         for (int id : o.target().ids()) {
+            if (tried++ >= JUDGED_MAX) {
+                break;
+            }
             Item item = item(id, qty);
             long open = BotMerchant.bid(total(bot, item));
             open = named > 0 ? Math.min(open, Math.round(BotPlan.OPEN * named)) : open;
             BotPlan.Verdict v = BotPlan.judge(bot, item, qty, open, o.posterId());
-            if (v.kind() == BotPlan.Kind.FLIP && named <= TOO_DEAR * v.limit()) {
-                return new Interest(BotOrders.Side.BUY, item, id, qty, open, v.limit());
+            if (v.kind() == BotPlan.Kind.SKIP) {
+                why = open > BotPlan.of(bot).spendable() ? "cant afford" : why;
+            } else if (named > TOO_DEAR * v.limit()) {
+                why = "overpriced";
+            } else {
+                return new Look(new Interest(BotOrders.Side.BUY, item, id, qty, Math.min(open, v.limit()), v.limit()), null);
             }
         }
-        return null;
+        return new Look(null, why);
     }
 
     @Override

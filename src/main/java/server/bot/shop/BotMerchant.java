@@ -17,7 +17,7 @@ public final class BotMerchant {
     // behaviour, not game data
     static final int SHARE_PCT = 10; // of the FAIR and GREEDY bots: 8% of all
     /** Items held at most, how often he spots a bargain, his buy limit as a share of what he perceives. */
-    static final BotPlan.Flip FLIP = new BotPlan.Flip(6, 0.9, 0.7);
+    static final BotPlan.Flip FLIP = new BotPlan.Flip(6, 0.9, 0.85);
     /** Most of his mesos (stock at cost included) that may be stock. */
     static final double TIED = 0.4;
     /** One-on-one: his first bid as a share of fair, his first ask (110-125%), the least he takes (of fair), his share of the gap conceded a round, B> adverts at most. */

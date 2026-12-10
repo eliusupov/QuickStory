@@ -336,7 +336,7 @@ public final class BotDeal {
     /** Agreed in whispers: go trade. He checks his side first; a "no" is said, not dealt. */
     public static void meet(Character bot, Character partner, Terms terms) {
         String busy = busy(bot);
-        if (busy == null && partner.getTrade() != null) {
+        if (busy == null && tied(partner)) {
             busy = "busy, 1 sec";
         }
         Deal d = new Deal(bot, partner, null, terms);
@@ -564,6 +564,11 @@ public final class BotDeal {
             } else if (now - d.wrongAt >= WRONG_MS) {
                 exit(d);
             }
+    /** In a trade or at a shop: an invite cannot reach him. */
+    static boolean tied(Character p) {
+        return p.getTrade() != null || p.getPlayerShop() != null || p.getHiredMerchant() != null;
+    }
+
             return;
         }
         if (n < t.qty()) {

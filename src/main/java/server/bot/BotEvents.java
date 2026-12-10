@@ -67,7 +67,8 @@ public final class BotEvents {
         PERF, // per minute: a tick ms total, b worst tick ms
         ERRAND, // a 0 gacha / 1 taxi / 2 pet / 3 salon, b item or map (salon: coupon), c cost (salon: new hair/face/skin id), d npc
         SHOP_LIST, // per listed item: a item, b qty, c ask, d fair; txt "mistake" when one
-        SHOP_LOOK // a stall owner, b item bought or 0, c reason, d channel
+        SHOP_LOOK, // a stall owner, b item bought or 0, c reason, d channel
+        AD // a real player, b item, c 0 ignore / 1 whisper / 2 walk / 3 invite / 4 unparsed, d price; txt the reason or the ad
     }
 
     public enum Via { PORTAL, GOTO, BOAT, FOLLOW, DEATH, WARP }

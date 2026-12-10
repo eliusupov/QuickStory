@@ -33,6 +33,7 @@ s/b	mod	offer
 a/w	mod	offer
 offer	mod	offer
 obo	mod	offer
+b/o	mod	offer
 best offer	mod	offer
 nego	mod	offer
 negotiable	mod	offer
@@ -122,6 +123,7 @@ also	skip	-
 or	skip	-
 on	skip	-
 gfa	scroll	glove:att
+ga	scroll	glove:att
 cgfa	scroll	glove:att
 gfd	scroll	glove:dex
 cape int	scroll	cape:int

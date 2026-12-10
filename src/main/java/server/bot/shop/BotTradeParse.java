@@ -33,6 +33,7 @@ public final class BotTradeParse {
     private static final Set<Integer> SUCCESS = Set.of(1, 3, 5, 10, 15, 20, 30, 40, 50, 60, 65, 70, 80, 100);
     private static final Set<String> NAME_STOP = Set.of("for", "of", "the", "a", "an", "s");
     private static final Pattern PRICE = Pattern.compile("(\\d+(?:\\.\\d+)?)(k|m|b|mil|mill|million|bil)");
+    private static final Pattern GLUE_PRICE = Pattern.compile("(\\d+)(k|m)(\\d)");
     private static final Pattern SUFFIX = Pattern.compile("k|m|b|mil|mill|million|bil");
     private static final Pattern NUM = Pattern.compile("\\d+");
     private static final Pattern DEC = Pattern.compile("\\d+(?:\\.\\d+)?");
@@ -250,7 +251,13 @@ public final class BotTradeParse {
         Matcher m = PRICE.matcher(t);
         double v;
         String suf;
-        if (m.matches()) {
+        if (t.equals("half") && SUFFIX.matcher(next).matches()) {
+            v = 0.5;
+            suf = next;
+        } else if ((m = GLUE_PRICE.matcher(t)).matches()) { // 4m5 is 4.5m
+            v = Double.parseDouble(m.group(1) + "." + m.group(3));
+            suf = m.group(2);
+        } else if ((m = PRICE.matcher(t)).matches()) {
             v = Double.parseDouble(m.group(1));
             suf = m.group(2);
         } else if (DEC.matcher(t).matches() && SUFFIX.matcher(next).matches()) {
@@ -598,7 +605,7 @@ public final class BotTradeParse {
                 Matcher m;
                 if (p > 0) {
                     price = p;
-                    j += PRICE.matcher(t).matches() || !SUFFIX.matcher(next).matches() ? 0 : 1;
+                    j += PRICE.matcher(t).matches() || GLUE_PRICE.matcher(t).matches() || !SUFFIX.matcher(next).matches() ? 0 : 1;
                 } else if ((m = PCT.matcher(t)).matches()) {
                     pct = Integer.parseInt(m.group(1));
                 } else if ((m = QTY.matcher(t)).matches()) {

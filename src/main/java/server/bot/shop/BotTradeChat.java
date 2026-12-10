@@ -44,6 +44,8 @@ public final class BotTradeChat {
     static final int WINDOW_MAX = 3;
     static final long BACKOFF_MS = 2 * 60 * 60_000L;           // BotSocial.BACKOFF_MS
     static final int LIST_MAX = 3;
+    static final double SNIPE = 0.75; // a quarter under fair is a steal
+    static final long BARGAIN_SPAN = 5_000; // a price he takes: answered within this much of DELAY_MIN
     // bot_event MAP rows (via PORTAL): 3/4 of portal legs take under 30 s, so 3 legs keep a trip under about 2 min
     static final int MEET_MAX_LEGS = 3;
 
@@ -98,7 +100,9 @@ public final class BotTradeChat {
     /** True = a trade line, handled here; the brain never sees it. */
     public static boolean heard(Character speaker, String text, BotBrain.Chat chat, Character target) {
         if (chat == BotBrain.Chat.MAP) {
-            return !BotOrders.post(speaker, text).isEmpty();
+            List<Order> posted = BotOrders.post(speaker, text);
+            BotAdLog.posted(speaker, text, posted);
+            return !posted.isEmpty();
         }
         if (chat != BotBrain.Chat.WHISPER || target == null || !BotRoster.BOTS.containsKey(target.getId())) {
             return false;
@@ -148,7 +152,8 @@ public final class BotTradeChat {
                     if (!wanted(c, o)) {
                         p.seen.add(c.getId());
                     } else {
-                        p.due.put(c.getId(), now + DELAY_MIN + (long) (Bot.rng().nextDouble() * (DELAY_MAX - DELAY_MIN)));
+                        long wait = bargain(c, o) ? DELAY_MIN + (long) (Bot.rng().nextDouble() * BARGAIN_SPAN) : DELAY_MIN + (long) (Bot.rng().nextDouble() * (DELAY_MAX - DELAY_MIN));
+                        p.due.put(c.getId(), now + wait);
                     }
                     continue;
                 }
@@ -156,10 +161,17 @@ public final class BotTradeChat {
                     p.seen.add(c.getId());
                     continue;
                 }
-                if (now < due || p.sent > 0 && now - p.lastSent < SPACING_MS || !mayStart(c, poster, now)) {
+                if (!mayStart(c, poster, now)) {
+                    BotAdLog.ignored(o, c, "cooldown");
                     continue;
                 }
                 p.sent++;
+        if (BotAdLog.live()) {
+            BotAdLog.flush(now);
+            if (CONVOS.containsKey(c.getId()) || WAITING.containsKey(c.getId()) || leashed(b) || !BotDeal.free(c)) {
+                BotAdLog.busy(c, BotOrders.open(c.getClient().getChannel(), c.getMapId(), now));
+            }
+        }
                 p.lastSent = now;
                 p.seen.add(c.getId());
             }
@@ -188,6 +200,7 @@ public final class BotTradeChat {
             }
             if (w == null) {
                 whisper(bot, who, "1 sec, trading");
+                        BotAdLog.ignored(o, c, BotMarket.impl.get().why(c, o));
             }
             return;
         }
@@ -195,6 +208,10 @@ public final class BotTradeChat {
             if (!BotDeal.free(bot)) {
                 whisper(bot, who, busyLine(bot));
                 return;
+                    BotAdLog.ignored(o, c, "enough answered");
+                    continue;
+                }
+                if (now < due || p.sent > 0 && now - p.lastSent < SPACING_MS) {
             }
             v = new Convo(bot, who, false);
             CONVOS.put(bot.getId(), v);
@@ -207,6 +224,7 @@ public final class BotTradeChat {
         if (live(bot) != null || !BotDeal.free(bot)) {
             return;
         }
+            BotAdLog.reacted(o, c, BotAdLog.WHISPER, "whisper");
         Pending w = WAITING.remove(bot.getId());
         if (w != null && w.who().isLoggedinWorld()) {
             whispered(bot, w.who(), w.text());
@@ -356,6 +374,10 @@ public final class BotTradeChat {
     /** A priced order he does not take at its price may still be answered at his own, but a merchant never sells into a low bid. */
     private static boolean retry(Character bot, Order o) {
         return o.price() > 0 && !(o.side() == Side.BUY && BotMerchant.is(bot.getId()));
+            long named = o.each() ? o.price() * Math.max(1, in.qty()) : o.price();
+            if (in.side() == Side.BUY && steal(v.bot, in, named)) {
+                v.talk.ask = Math.max(v.talk.ask, named); // a steal is taken as named, not haggled down
+            }
     }
 
     private static Order unpriced(Order o) {
@@ -364,6 +386,18 @@ public final class BotTradeChat {
     }
 
     private static void haggle(Convo v, String s, String text) {
+    /** A price this far under fair that he buys at once. */
+    private static boolean steal(Character bot, BotMarket.Interest in, long named) {
+        long fair = Math.round(BotPrices.fair(in.item()) * BotPlan.units(bot, in.itemId(), Math.max(1, in.qty())));
+        return named <= SNIPE * fair && named <= in.limit();
+    }
+
+    /** The named price is one he takes as it stands: a snipe is quick. */
+    private static boolean bargain(Character bot, Order o) {
+        BotMarket.Interest in = o.price() > 0 ? BotMarket.impl.get().interest(bot, o) : null;
+        return in != null && o.price() * (o.each() ? Math.max(1, o.qty()) : 1) <= in.limit();
+    }
+
         double[] n = number(s);
         if (v.typo > 0) {
             long t = v.typo;
@@ -515,6 +549,7 @@ public final class BotTradeChat {
         boolean over = !v.partner.isLoggedinWorld()
                 || (v.st == State.AGREED ? idle > WAIT_MS : v.st == State.MET ? BotDeal.free(bot) : idle > TIMEOUT_MS);
         if (over) {
+            logAd(v, BotDeal.tied(p) ? -1 : BotAdLog.INVITE, "invite");
             end(v);
             return null;
         }
@@ -524,6 +559,7 @@ public final class BotTradeChat {
     private static void end(Convo v) {
         if (CONVOS.remove(v.bot.getId(), v)) {
             TERMS.remove(v.bot.getId());
+            logAd(v, BotAdLog.WHISPER, "other channel");
             if (WAITING.containsKey(v.bot.getId())) {
                 go(() -> next(v.bot));
             }
@@ -531,13 +567,26 @@ public final class BotTradeChat {
     }
 
     /** One open conversation a bot started per player, 3 per 10 min, none while backed off. */
+            logAd(v, BotAdLog.WALK, "walk");
     private static boolean mayStart(Character bot, Character player, long now) {
         Long until = MUTED.get(key(bot, player));
         if (until != null && now < until || player.getTrade() != null) {
             return false;
+        logAd(v, BotAdLog.WHISPER, "too far");
         }
         for (Convo v : CONVOS.values()) {
             if (v.mine && v.partner.getId() == player.getId()) {
+    /** what < 0: he cannot, busy. */
+    private static void logAd(Convo v, int what, String note) {
+        if (v.origin != null) {
+            if (what < 0) {
+                BotAdLog.ignored(v.origin, v.bot, "busy");
+            } else {
+                BotAdLog.reacted(v.origin, v.bot, what, note);
+            }
+        }
+    }
+
                 return false;
             }
         }

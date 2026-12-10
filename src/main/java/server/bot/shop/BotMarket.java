@@ -24,6 +24,11 @@ public interface BotMarket {
     /** null = not interested. */
     Interest interest(Character bot, BotOrders.Order o);
 
+    /** Why interest is null, for the ad log. */
+    default String why(Character bot, BotOrders.Order o) {
+        return "not wanted";
+    }
+
     List<Offer> sells(Character bot);
 
     List<Want> wants(Character bot);
