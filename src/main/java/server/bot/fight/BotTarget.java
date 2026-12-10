@@ -41,6 +41,8 @@ public final class BotTarget {
     long stuckSince;
     private int progressId;
     private int bestDist;
+    private int hurtId; // the mob his swings are on, and the lowest HP it showed
+    private long hurtHp, hurtAt;
     private int lastPlatform;
     public final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
 
@@ -103,6 +105,16 @@ public final class BotTarget {
         }
         out.sort(Comparator.comparingInt(m -> Math.abs(m.getPosition().x - pos.x)));
         return out.subList(0, Math.min(cap, out.size()));
+    }
+
+    /** A swing counts as progress only while the mob loses HP: one he swings at for STUCK_TARGET_MS without a scratch (out of the server's reach, say) is dropped like one he cannot reach. */
+    boolean damaging(Monster m, long now) {
+        if (m.getObjectId() != hurtId || m.getHp() < hurtHp) {
+            hurtId = m.getObjectId();
+            hurtHp = m.getHp();
+            hurtAt = now;
+        }
+        return now - hurtAt <= STUCK_TARGET_MS;
     }
 
     /** No progress toward the current target for 5 s: drop it for a while; for 20 s: give up fighting and follow. */

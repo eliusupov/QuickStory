@@ -3,6 +3,7 @@ package server.bot.fight;
 import client.Character;
 import client.inventory.manipulator.InventoryManipulator;
 import server.bot.Bot;
+import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotHooks;
@@ -82,9 +83,12 @@ public final class BotLoot {
         return Math.abs(mx - pos.x) > (walking ? st.lootDropsPx() : st.lootWaitsPx()) || loot.x >= Math.min(pos.x, mx) && loot.x <= Math.max(pos.x, mx);
     }
 
-    /** Another player's drop that is free for all and whose owner is not within a screen of it: left behind, a real player takes it. */
-    private static boolean abandoned(MapleMap map, MapItem it) {
+    /** Another bot's drop that is free for all and whose owner is not within a screen of it, or any drop whose owner left the map. A real player's drops are his while he is on the map. */
+    static boolean abandoned(MapleMap map, MapItem it) {
         Character owner = map.getCharacterById(it.getOwnerId());
+        if (owner != null && !(owner.getClient() instanceof BotClient)) {
+            return false;
+        }
         return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
     }
 

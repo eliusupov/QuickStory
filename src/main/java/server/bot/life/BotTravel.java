@@ -146,6 +146,7 @@ public final class BotTravel {
     private List<Link> route;
     private int tries;
     private Set<Integer> blocked = Set.of();
+    private final Set<String> dead = new HashSet<>(); // portals of this trip he found he cannot walk to: every later map of the trip routes round them too
 
     /** Start (or redirect) a trip to map `mapId`. */
     public void to(int mapId) {
@@ -158,6 +159,7 @@ public final class BotTravel {
         dest = mapId;
         routeMap = -1;
         tries = 0;
+        dead.clear();
     }
 
     public boolean active() {
@@ -198,7 +200,7 @@ public final class BotTravel {
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
-            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked));
+            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead));
         }
         if (route == null || route.isEmpty()) {
             dest = -1;
@@ -223,7 +225,6 @@ public final class BotTravel {
     /** The route round every first-leg portal he cannot walk to from where he stands (on an island or a ledge the graph does not link): another way when there is one, else as it was (he warps, logged as NAV_FAIL). */
     private List<Link> onFoot(Character bot, List<Link> first) {
         BotNav nav = BotNav.of(bot.getMap());
-        Set<String> dead = new HashSet<>();
         List<Link> r = first;
         while (nav != null && r != null && !r.isEmpty() && r.get(0).kind() == Kind.PORTAL) {
             Portal p = bot.getMap().getPortal(r.get(0).portal());

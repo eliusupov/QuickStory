@@ -6,14 +6,12 @@ import net.packet.InPacket;
 import net.packet.Packet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import server.maps.MapleMap;
 import testutil.HandlerTest;
 import testutil.Packets;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -37,27 +35,18 @@ class HealOvertimeBroadcastTest extends HandlerTest {
         });
     }
 
-    private void prepare(int hpBefore, int hpAfter) {
+    private void prepare() {
         when(chr.isLoggedinWorld()).thenReturn(true);
         when(chr.getAutobanManager()).thenReturn(autoban);
         when(chr.getMap()).thenReturn(map);
         when(map.getRecovery()).thenReturn(1f);
-        when(chr.getHp()).thenReturn(hpBefore, hpAfter);
     }
 
     @Test
-    void nothingShownWhenAlreadyFull() {
-        prepare(100, 100);
+    void naturalRegenIsNeverBroadcastToTheMap() {
+        prepare();
         new HealOvertimeHandler().handlePacket(heal(10), client);
+        verify(chr).addHP(10);
         verify(map, never()).broadcastMessage(any(Character.class), any(Packet.class), eq(false));
-    }
-
-    @Test
-    void shownAmountIsWhatWasActuallyGained() {
-        prepare(95, 100);
-        new HealOvertimeHandler().handlePacket(heal(10), client);
-        ArgumentCaptor<Packet> sent = ArgumentCaptor.forClass(Packet.class);
-        verify(map).broadcastMessage(eq(chr), sent.capture(), eq(false));
-        assertArrayEquals(tools.PacketCreator.showHpHealed(chr.getId(), 5).getBytes(), sent.getValue().getBytes());
     }
 }

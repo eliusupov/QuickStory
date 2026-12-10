@@ -8,7 +8,9 @@ import server.maps.MapItem;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,10 +27,16 @@ class BotTrainSimTest {
     private static int[] farm(int map, Job job, int level) throws Exception {
         BotEval.Case c = new BotEval.Case("train", new BotEval.Spec(job, level, map), map, map);
         try (BotSim s = BotEval.hunt(c)) {
-            s.run(RUN_MS, () -> false);
+            Map<Integer, Long> seen = new HashMap<>(); // the sim's server clock is a mock: a drop's own time is 0, so age is counted from the first second it was seen
+            for (int t = 0; t < RUN_MS / 1000; t++) {
+                s.run(1000, () -> false);
+                for (MapObject o : s.map.getMapObjectsInRange(s.bot.getPosition(), Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
+                    seen.putIfAbsent(o.getObjectId(), BotClock.now());
+                }
+            }
             int left = 0;
             for (MapObject o : s.map.getMapObjectsInRange(s.bot.getPosition(), Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-                if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(s.bot) && BotClock.now() - it.getDropTime() > 10_000) {
+                if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(s.bot) && BotClock.now() - seen.get(it.getObjectId()) > 10_000) {
                     left++;
                 }
             }

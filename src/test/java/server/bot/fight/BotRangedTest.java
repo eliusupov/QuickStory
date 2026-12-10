@@ -27,8 +27,6 @@ import java.awt.Point;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -48,7 +46,7 @@ import static org.mockito.ArgumentMatchers.eq;
 
 class BotRangedTest {
     private static final int CROSSBOW = 1462000, BOW = 1452000, ARROW = 2060000, ARROW_BLOW = 3001004, HURRICANE = 3121004;
-    private static final Path TRUTH = Path.of("D:/games/MapleStory/Server/Cosmic/logs/client-truth.log");
+    private static final String TRUTH = "/client-truth-ranged.log"; // fixed sample of the owner's recorded shots
 
     private static MockedStatic<DatabaseConnection> db;
 
@@ -195,9 +193,12 @@ class BotRangedTest {
     }
 
     private static List<Row> recorded() throws IOException {
-        assumeTrue(Files.exists(TRUTH), "client-truth.log not on this machine");
         List<Row> rows = new ArrayList<>();
-        for (String line : Files.readAllLines(TRUTH)) {
+        String text;
+        try (java.io.InputStream in = BotRangedTest.class.getResourceAsStream(TRUTH)) {
+            text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        for (String line : text.split("\n")) {
             String[] p = line.split("\t");
             if (p.length >= 5 && p[1].equals("RANGED_ATTACK") && p[3].length() / 2 == Integer.parseInt(p[2]) && p[3].length() / 2 == 86) {
                 rows.add(new Row(HexFormat.of().parseHex(p[3]), p[4]));
@@ -222,7 +223,7 @@ class BotRangedTest {
             assertEquals(r.b().length, mine.length);
             for (int i = 0; i < mine.length; i++) {
                 boolean unknowable = i >= 22 && i < 30 || i >= 64 && i < 68 || i >= 74 && i < 78; // random bytes, the mob's second position, the per-hit crc
-                unknowable |= i == 59 && r.b()[i] == 0; // the client's calc-damage stat index of that mob: 1 in 396 of 397 recorded shots
+                unknowable |= i == 59 && r.b()[i] == 0; // the client's calc-damage stat index of that mob: 0 in a few recorded shots
                 if (!unknowable) {
                     assertEquals(r.b()[i], mine[i], "byte " + i + " on map " + r.map());
                 }

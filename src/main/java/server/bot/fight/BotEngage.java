@@ -218,7 +218,7 @@ public final class BotEngage {
                 if (!jumpShot(map, pos, sw)) {
                     attack(sw);
                 }
-                acted = true;
+                acted = b.target.damaging(sw.mobs().get(0), now);
             }
         } else if (loot != null && (grab || mob == null || b.loot.lootMode(now, BotTarget.awayFrom(map, pos, mob) || loot.age() >= BotLoot.LOOT_LATE_MS || BotLoot.lootFirst(b.style, pos, mob, loot.getPosition(), loot.getObjectId() == b.loot.lootId)))) {
             id = loot.getObjectId();
