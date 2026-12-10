@@ -104,6 +104,7 @@ public final class BotWorld {
         // the tick thread's
         BotLife.Activity act;
         long actEnd;
+        boolean ran;
         int townMap = -1;
         BotTown town;
         BotStall stall;
@@ -746,6 +747,12 @@ public final class BotWorld {
 
     // ---- activity (tick thread) ----
 
+    /** A resident BotWorld runs: his idle time is its to fill. */
+    static boolean resident(int charId) {
+        Res r = RES.get(charId);
+        return r != null && r.on;
+    }
+
     public static void respawned(int charId) {
         Res r = RES.get(charId);
         if (r != null) {
@@ -767,7 +774,15 @@ public final class BotWorld {
             }
             return false;
         }
-        if (r.act == null || now >= r.actEnd) {
+        if (r.act == BotLife.Activity.SHOP || r.act == BotLife.Activity.SELL) { // the visit is the activity: over when it is done
+            if (b.shopper.running()) {
+                r.ran = true;
+            } else if (r.ran) {
+                r.actEnd = now;
+            }
+        }
+        boolean atTown = r.act == BotLife.Activity.TOWN || r.act == BotLife.Activity.AFK || r.act == BotLife.Activity.FMSHOP;
+        if (r.act == null || now >= r.actEnd || !atTown && b.solo.full()) {
             decide(b, r, c, now);
         }
         if (r.act != BotLife.Activity.TOWN && r.act != BotLife.Activity.AFK && r.act != BotLife.Activity.FMSHOP) {
@@ -813,13 +828,14 @@ public final class BotWorld {
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
         boolean sell = BotSupply.sellDue(c);
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId())), Bot.rng());
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.lowOnSupplies(c), sell, BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
         }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
+        r.ran = false;
         int lo = a == BotLife.Activity.FMSHOP ? FMSHOP_MIN_MIN : BotLife.ACTIVITY_MIN_MIN, hi = a == BotLife.Activity.FMSHOP ? FMSHOP_MAX_MIN : BotLife.ACTIVITY_MAX_MIN;
         r.actEnd = now + (lo + Bot.rng().nextInt(hi - lo + 1)) * MINUTE_MS;
         switch (a) {

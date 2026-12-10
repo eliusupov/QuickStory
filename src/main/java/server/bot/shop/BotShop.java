@@ -107,6 +107,11 @@ public final class BotShop {
         return s != null && affordable(count(uses, Kind.HP), count(uses, Kind.MP), bot.getMeso(), BotShopData.best(bot, s, Kind.HP), BotShopData.best(bot, s, Kind.MP));
     }
 
+    /** A shop run he needs: low on a potion kind he can pay for, or on ammo with a meso to spend. */
+    public static boolean lowOnSupplies(Character bot) {
+        return affordable(bot) || lowAmmo(bot) && bot.getMeso() > 0;
+    }
+
     /** Slots to sell for room, in order: other use items, then scrolls. Anything that restores HP or MP is never sold. */
     static List<Short> sellOrder(List<Use> uses) {
         List<Short> out = new ArrayList<>();

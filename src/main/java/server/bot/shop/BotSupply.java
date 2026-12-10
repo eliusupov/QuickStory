@@ -176,7 +176,12 @@ public final class BotSupply {
     // behaviour: a tab with fewer free slots than this is tight: junk stays on the floor and a shop visit is due
     public static final int TIGHT = 5;
 
-    /** Enough to sell, or a tight tab with something to sell in it. */
+    /** Low on potions or ammo and too poor to buy any: selling is the way to mesos. */
+    private static boolean brokeForSupplies(Character chr) {
+        return (BotShop.needed(BotShopData.uses(chr)) || BotShop.lowAmmo(chr)) && !BotShop.affordable(chr);
+    }
+
+    /** Enough to sell, a tight tab with something to sell in it, or sales he needs for his supplies. */
     public static boolean sellDue(Character chr) {
         List<Sale> sales = sellList(chr);
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
@@ -184,7 +189,7 @@ public final class BotSupply {
                 return true;
             }
         }
-        return sales.size() >= SELL_COUNT || BotValue.shortOfMesos(chr) && !sales.isEmpty();
+        return sales.size() >= SELL_COUNT || BotValue.shortOfMesos(chr) && !sales.isEmpty() && brokeForSupplies(chr);
     }
 
     /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is within what he perceives and can spend. */

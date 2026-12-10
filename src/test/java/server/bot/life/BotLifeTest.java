@@ -42,15 +42,17 @@ class BotLifeTest {
     }
 
     @Test
-    void trainingShareIsTenThirtyFiftyPercent() {
+    void aResidentWithNoNeedTrainsUnlessHeWantsTownLifeAndNeverWhenFull() {
         Random r = new Random(2);
-        double[] want = {0.10, 0.30, 0.50};
+        double[] want = {0.60, 0.70, 0.85};
         for (BotLife.Type t : BotLife.Type.values()) {
-            int train = 0;
+            int train = 0, full = 0;
             for (int i = 0; i < 10000; i++) {
                 train += BotLife.next(t, new BotLife.State(false, false, true), r) == BotLife.Activity.TRAIN ? 1 : 0;
+                full += BotLife.next(t, new BotLife.State(false, false, true, false, true), r) == BotLife.Activity.TRAIN ? 1 : 0;
             }
             assertEquals(want[t.ordinal()] * 10000, train, 300, t.toString());
+            assertEquals(0, full);
         }
     }
 

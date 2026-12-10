@@ -171,6 +171,8 @@ public final class BotSolo {
                 if (hopTo > 0) { // every map of his channel is full: he changes channel like a player
                     b.changeChannel(hopTo);
                     retryAt = now;
+                } else if (BotWorld.resident(c.getId())) {
+                    full = true;
                 } else {
                     afk(c, now);
                 }
@@ -228,6 +230,19 @@ public final class BotSolo {
                 return m;
             });
         }
+    }
+
+    /** Set when every map and channel is full for a resident: BotWorld gives him something else to do and he tries again after it. */
+    private volatile boolean full;
+
+    boolean full() {
+        return full;
+    }
+
+    boolean takeFull() {
+        boolean f = full;
+        full = false;
+        return f;
     }
 
     /** Every map and channel is full: he goes to a town and sits on his chair a while, as a player does, then tries again. */

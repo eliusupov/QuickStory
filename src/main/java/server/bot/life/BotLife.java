@@ -22,19 +22,24 @@ public final class BotLife {
 
     public enum Activity {OFFLINE, TRAIN, TOWN, SHOP, SELL, AFK, FMSHOP}
 
-    record State(boolean needSupply, boolean sellDue, boolean shopWorthy, boolean merchant) {
+    /** `full`: no training map has room for him. */
+    record State(boolean needSupply, boolean sellDue, boolean shopWorthy, boolean merchant, boolean full) {
+        State(boolean needSupply, boolean sellDue, boolean shopWorthy, boolean merchant) {
+            this(needSupply, sellDue, shopWorthy, merchant, false);
+        }
+
         State(boolean needSupply, boolean sellDue, boolean shopWorthy) {
-            this(needSupply, sellDue, shopWorthy, false);
+            this(needSupply, sellDue, shopWorthy, false, false);
         }
     }
 
     // Behaviour constants, not game formulas:
     private static final double[] TYPE_SHARE = {0.30, 0.45, 0.25};
     private static final double MERCHANT_TRAIN = 0.4, MERCHANT_FM = 3; // a merchant trains this share as often and weighs Free Market time this many times
-    private static final double[] TRAIN_SHARE = {0.10, 0.30, 0.50}; // owner: share of a resident's activities that is training; the rest is town life
+    private static final double[] TOWN_WANT = {0.40, 0.30, 0.15}; // how often a resident wants town life (company, the Free Market, a rest) when nothing else is due; otherwise he trains
     static final int[] SESSIONS_PER_DAY = {1, 2, 3};
-    // TOWN, SHOP, AFK, FMSHOP weights per type
-    private static final int[][] SPLIT = {{40, 10, 40, 10}, {35, 25, 25, 15}, {30, 30, 15, 25}};
+    // TOWN, AFK, FMSHOP weights per type
+    private static final int[][] SPLIT = {{40, 40, 10}, {35, 25, 15}, {30, 15, 25}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
     private static final double[] HABIT_SHARE = {0.50, 0.35, 0.15};
@@ -152,24 +157,21 @@ public final class BotLife {
         if (s.sellDue()) {
             return Activity.SELL;
         }
-        if (r.nextDouble() < TRAIN_SHARE[t.ordinal()] * (s.merchant() ? MERCHANT_TRAIN : 1)) {
+        if (!s.full() && r.nextDouble() < (1 - TOWN_WANT[t.ordinal()]) * (s.merchant() ? MERCHANT_TRAIN : 1)) {
             return Activity.TRAIN;
         }
         int[] w = SPLIT[t.ordinal()].clone();
         if (s.merchant()) {
-            w[3] *= MERCHANT_FM;
+            w[2] *= MERCHANT_FM;
         } else if (!s.shopWorthy()) {
-            w[0] += w[3];
-            w[3] = 0;
+            w[0] += w[2];
+            w[2] = 0;
         }
-        int pick = r.nextInt(w[0] + w[1] + w[2] + w[3]);
+        int pick = r.nextInt(w[0] + w[1] + w[2]);
         if ((pick -= w[0]) < 0) {
             return Activity.TOWN;
         }
-        if ((pick -= w[1]) < 0) {
-            return Activity.SHOP;
-        }
-        return (pick - w[2]) < 0 ? Activity.AFK : Activity.FMSHOP;
+        return pick - w[1] < 0 ? Activity.AFK : Activity.FMSHOP;
     }
 
     static List<Integer> logins(Map<Integer, Double> budgetLeftH, int need, Random r) {
