@@ -438,6 +438,9 @@ public final class BotTradeParse {
         Set<Integer> named(String name) {
             if (name.startsWith("~")) {
                 String p = name.substring(1).toLowerCase(Locale.ROOT);
+                if (exact.containsKey(p)) { // "work gloves" is the item of that name, not every colour of it
+                    return exact.get(p);
+                }
                 Set<Integer> out = new LinkedHashSet<>();
                 names.forEach((id, n) -> {
                     if (n.contains(p)) {

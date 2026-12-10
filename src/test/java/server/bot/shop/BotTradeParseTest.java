@@ -159,4 +159,13 @@ class BotTradeParseTest {
                     .filter(l -> !l.isBlank() && !l.startsWith("#")).toList();
         }
     }
+
+    @Test
+    void workGlovesIsTheWorkGlovesNotEveryColourOfThem() {
+        for (String ad : new String[]{"S> work gloves", "S> work glove", "S> wg 100k"}) {
+            Set<Integer> ids = BotTradeParse.parse(ad, true).get(0).target().ids();
+            assertEquals(Set.of(1082002), ids, ad);
+        }
+        assertEquals(Set.of(1082149), BotTradeParse.parse("S> bwg", true).get(0).target().ids());
+    }
 }

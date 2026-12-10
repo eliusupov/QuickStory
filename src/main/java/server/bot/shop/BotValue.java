@@ -73,7 +73,7 @@ public final class BotValue {
     }
 
     /** Everything read from the DB and WZ once. */
-    private record Index(Map<Integer, Integer> shopPrice, Set<Integer> scrollShop, Map<Integer, List<Drop>> drops,
+    private record Index(Map<Integer, Integer> shopPrice, Map<Integer, Integer> cheapest, Set<Integer> scrollShop, Map<Integer, List<Drop>> drops,
                          Map<Integer, Double> mesosPerKill, double avgMesosPerKill, List<Drop> global) {
     }
 
@@ -122,7 +122,7 @@ public final class BotValue {
         if (scrolls != null) {
             scrolls.stream().filter(r -> BotItems.exists(r[0])).forEach(r -> scrollIds.add(r[0]));
         }
-        index = new Index(shopPrices(shops, npcOf, shops.isEmpty() ? Set.of() : placedNpcs()), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
+        index = new Index(shopPrices(shops, npcOf, shops.isEmpty() ? Set.of() : placedNpcs()), cheapest(shops), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
         return index;
     }
 
@@ -192,6 +192,105 @@ public final class BotValue {
         return out;
     }
 
+    /** Cheapest price per item over every shop row above 1 meso, placed or not: what the item costs anyone who asks an NPC for it. */
+    static Map<Integer, Integer> cheapest(Map<Integer, List<int[]>> shops) {
+        Map<Integer, Integer> out = new HashMap<>();
+        shops.values().forEach(rows -> rows.stream().filter(r -> r[1] > 1).forEach(r -> out.merge(r[0], r[1], Math::min)));
+        return out;
+    }
+
+    private static Map<Integer, Long> crafts;
+
+    /** Cheapest crafting-NPC cost per item: the fee plus each material at its own value; a recipe with a material of unknown value is skipped. */
+    private static synchronized Map<Integer, Long> crafts() {
+        if (crafts != null) {
+            return crafts;
+        }
+        Map<Integer, Long> out = new HashMap<>();
+        for (BotRecipes.Recipe r : BotRecipes.all()) {
+            long total = r.fee();
+            for (Map.Entry<Integer, Integer> m : r.mats().entrySet()) {
+                int shop = index().cheapest().getOrDefault(m.getKey(), 0);
+                long v = base(m.getKey());
+                v = shop > 0 ? Math.min(v, shop) : v;
+                total = v > 0 ? total + v * m.getValue() : -1;
+                if (total < 0) {
+                    break;
+                }
+            }
+            if (total > 0) {
+                out.merge(r.item(), total, Math::min);
+            }
+        }
+        crafts = out;
+        return out;
+    }
+
+    /** The most anything but a scrolled or rare-stat copy is worth: the cheapest way to get it from an NPC (shop price or crafting cost), or for an equip nothing is worse than at a lower price; -1 when none (and for stars, priced by attack). */
+    static long cap(int itemId) {
+        if (ItemConstants.isThrowingStar(itemId)) {
+            return -1;
+        }
+        long own = direct(itemId);
+        long dom = itemId / 1000000 == 1 ? dominated(itemId) : -1;
+        return own > 0 && dom > 0 ? Math.min(own, dom) : Math.max(own, dom);
+    }
+
+    private static long direct(int itemId) {
+        long shop = index().cheapest().getOrDefault(itemId, -1);
+        long craft = crafts().getOrDefault(itemId, -1L);
+        return shop > 0 && craft > 0 ? Math.min(shop, craft) : Math.max(shop, craft);
+    }
+
+    private static final Map<Integer, Long> DOMINATED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static Map<Integer, List<Integer>> npcEquips;
+
+    /** Cheapest direct price among the same kind of equip an NPC provides that is no worse in any stat, level need or job and has as many slots. */
+    private static long dominated(int id) {
+        return DOMINATED.computeIfAbsent(id, k -> {
+            Map<Integer, List<Integer>> pool = npcEquips();
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            Map<String, Integer> x = ii.getEquipStats(id);
+            long best = -1;
+            for (int y : pool.getOrDefault(id / 10000, List.of())) {
+                Map<String, Integer> w = y == id || x == null ? null : ii.getEquipStats(y);
+                long price = w == null ? -1 : direct(y);
+                if (price > 0 && (best < 0 || price < best) && noWorse(w, x)) {
+                    best = price;
+                }
+            }
+            return best;
+        });
+    }
+
+    private static synchronized Map<Integer, List<Integer>> npcEquips() {
+        if (npcEquips == null) {
+            Set<Integer> ids = new HashSet<>(index().cheapest().keySet());
+            ids.addAll(crafts().keySet());
+            npcEquips = new HashMap<>();
+            ids.stream().filter(i -> i / 1000000 == 1 && BotItems.exists(i)).forEach(i -> npcEquips.computeIfAbsent(i / 10000, k -> new ArrayList<>()).add(i));
+        }
+        return npcEquips;
+    }
+
+    /** Every stat at least, every requirement at most, the same job (or open to all) and as many scroll slots. */
+    private static boolean noWorse(Map<String, Integer> y, Map<String, Integer> x) {
+        for (Map.Entry<String, Integer> e : x.entrySet()) {
+            String k = e.getKey();
+            int a = y.getOrDefault(k, 0), b = e.getValue();
+            boolean ok = switch (k) {
+                case "reqJob" -> a == 0 || a == b;
+                case "reqLevel", "reqSTR", "reqDEX", "reqINT", "reqLUK", "reqPOP" -> a <= b;
+                case "tuc" -> a >= b;
+                default -> !java.lang.Character.isUpperCase(k.charAt(0)) || a >= b;
+            };
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Scrolls Tulcus sells. */
     static Set<Integer> scrollShop() {
         return index().scrollShop();
@@ -239,8 +338,14 @@ public final class BotValue {
         return Math.min(CAP, Math.round(STAR_BASE * Math.pow(STAR_STEP, watk + reqLevel / STAR_LEVEL_STEP - 17)));
     }
 
-    /** Unit value in mesos of a fresh item (base stats). */
+    /** Unit value in mesos of a fresh item (base stats), never above its cheapest NPC price or crafting cost. */
     static long value(int itemId) {
+        long v = base(itemId);
+        long cap = cap(itemId);
+        return cap > 0 ? Math.min(v, cap) : v;
+    }
+
+    static long base(int itemId) {
         if (ItemConstants.isThrowingStar(itemId)) {
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             return starValue(shopPrice(itemId), ii.getWatkForProjectile(itemId), ii.getEquipLevelReq(itemId));

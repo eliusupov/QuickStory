@@ -40,6 +40,11 @@ public final class BotPrices {
         double quality(Item item);
 
         long now();
+
+        /** The most a clean copy is worth, -1 for none. */
+        default long cap(int id) {
+            return shopPrice(id);
+        }
     }
 
     static final Source REAL = new Source() {
@@ -66,6 +71,10 @@ public final class BotPrices {
 
         public long now() {
             return BotClock.now();
+        }
+
+        public long cap(int id) {
+            return BotValue.cap(id);
         }
     };
 
@@ -105,8 +114,8 @@ public final class BotPrices {
             }
         }
         double x = Math.max(floor(id), mixed * src.quality(item));
-        int shop = BotValue.touched(item) ? -1 : src.shopPrice(id);
-        return Math.round(shop > 0 ? Math.min(shop - 1, x) : x);
+        long cap = BotValue.touched(item) ? -1 : src.cap(id);
+        return Math.round(cap > 0 ? Math.min(cap - 1, x) : x);
     }
 
     /** Scarce climbs, flooded sinks: sqrt of wanters over listings, eased toward it by an hour half-life. */
