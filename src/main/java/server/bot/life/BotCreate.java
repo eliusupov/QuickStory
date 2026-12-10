@@ -35,6 +35,18 @@ import java.util.Random;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
+    static int quotaLeft(int madeToday) {
+        return 0;
+    }
+
+    static String altName(String main, java.util.Random r) {
+        return null;
+    }
+
+    static Character alt(int accId, Character main) {
+        return null;
+    }
+
     /** Creation skins 0 light, 3 pale: residents after the first 1000 are male and light, about 1 in 5 pale (owner). */
     static int skin(int roll) {
         return roll < 80 ? 0 : 3;

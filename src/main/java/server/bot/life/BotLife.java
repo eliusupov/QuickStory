@@ -63,6 +63,9 @@ public final class BotLife {
     public static final class Pace {
         public double onlineH;
         public double ownerH;
+        public long offAt;
+        public int trades;
+        public int playedToday;
         LocalDate day;
         double todayH;
         public final Map<Integer, Integer> parties = new TreeMap<>();
@@ -178,8 +181,30 @@ public final class BotLife {
         return r.nextDouble() < FAVOURITE_ONLINE;
     }
 
-    static boolean favourite(boolean buddy, int parties) {
+    static boolean favourite(boolean buddy, int parties, int trades) {
         return buddy || parties >= FAVOURITE_PARTIES;
+    }
+
+    enum Habit { EVENING, DAY, NIGHT }
+
+    static Habit habit(int accId) {
+        return Habit.EVENING;
+    }
+
+    static int budgetMin(int accId, LocalDate day) {
+        return Integer.MAX_VALUE;
+    }
+
+    static int sessionMin(int accId, Random r) {
+        return 120;
+    }
+
+    static double weight(int accId, long offMs, int playedTodayMin, boolean isProtected, int level) {
+        return 1.0;
+    }
+
+    static boolean overdue(long offMs) {
+        return false;
     }
 
     static boolean newcomerDue(long elapsedMs, Random r) {

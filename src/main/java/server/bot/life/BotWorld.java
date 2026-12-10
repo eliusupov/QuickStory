@@ -54,6 +54,9 @@ import java.util.regex.Pattern;
  * online one does (BotLife decides; training is BotSolo's, town life is run here).
  */
 public final class BotWorld {
+    public static void traded(int botId, int playerId) {
+    }
+
     private static final Logger log = LoggerFactory.getLogger(BotWorld.class);
 
     // Behaviour constants, not game formulas:
@@ -253,7 +256,7 @@ public final class BotWorld {
                 buddies.add(id);
             }
             for (Res r : RES.values()) {
-                if (BotLife.favourite(buddies.contains(r.charId), r.pace.parties.getOrDefault(p.getId(), 0)) && BotLife.favouriteOnline(Bot.rng())) {
+                if (BotLife.favourite(buddies.contains(r.charId), r.pace.parties.getOrDefault(p.getId(), 0), r.pace.trades) && BotLife.favouriteOnline(Bot.rng())) {
                     r.keepers.add(p.getId());
                     if (!r.on && BotAttack.playable(r.job)) {
                         login(r, now);
