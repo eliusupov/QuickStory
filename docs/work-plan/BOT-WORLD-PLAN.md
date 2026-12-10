@@ -121,7 +121,7 @@ Done per class = its branch checklist in `bot-playstyles.md` passes as BotSim ca
 ### Item value (used by phases 4 and 5)
 One shared valuation, computed from the server's own data, never a hand-made list:
 - Sold in a shop (scroll shop, Inkwell, bookshop, town shops): the shop price is the value; a bot sells under it. Every scroll in the scroll shop counts as valuable.
-- Not sold anywhere: value from how rare it really is on this server = `drop_data` chance x the owner's multipliers in `MapleMap.dropItemsFromMonsterOnMap` (equips x6, scrolls x12, stars/bullets x10, mastery books x5, cards x6, etc x2 or off, arrows off, filtered items off; bosses lower) x drop rate, and how hard the dropping mobs are. The multipliers are read from one function shared with the drop code, not copied.
+- Not sold anywhere: value from how rare it really is on this server = `drop_data` chance x the owner's multipliers in `MapleMap.dropItemsFromMonsterOnMap` (equips x3, scrolls x4, stars/bullets x4, mastery books x2, cards x6, etc x2 or off, arrows off, filtered items off; bosses lower) x drop rate, and how hard the dropping mobs are. The multipliers are read from one function shared with the drop code, not copied.
 - Throwing stars and bullets are always valuable.
 - Equips: on top of rarity, how far above average the roll is in the stats that matter for its class (claw: attack, then LUK; the rest ignored), and scrolled upgrades.
 - Keep or sell: a bot keeps valuable items and sells the rest to an NPC (or leaves it). Scrolls first: one he can use on his own gear he uses; one he can't use but that is valuable he keeps to sell to players (asked, or in his Free Market shop).

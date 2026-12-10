@@ -1,0 +1,69 @@
+# Bot features and rules (source of truth)
+
+One line per decided rule, with the number and the file that owns it. Paths are under `src/main/java/server/bot/` unless noted. Details live in the plan docs next to this file; if a plan contradicts this page, the code wins and this page follows the code.
+
+## Population
+- 2300 residents, 2300 online at all times (flat, no daily wave): `RESIDENTS` / `ONLINE_MAX`, `life/BotCreate.java`. Fill 500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
+- To scale: change those two numbers and `channels` in `config.yaml` (now 5 for Scania), then wipe.
+- Every account (player or bot) has 12 character slots and a 96-slot storage: changeSet in `src/main/resources/db/changelog-tables.xml`.
+- Play budget per day by habit: casual 60-120 min, regular 180-240, hardcore 300-360, fresh pick each day in 15 min steps; offline 36 h = logged in first: `life/BotLife.java`.
+- Map crowding: 10 mobs per bot, cap 3-12 bots per training map, spread over channels: `life/BotZones.java`.
+- Off-hours: no code slows farming when no real player is online. The only quiet mode is bot-to-bot deals running without delay or walking when no real player is on the map (`shop/BotDeal.java`).
+
+## Fresh start
+- Wipe = a Liquibase changeSet with a NEW id each time that runs `src/main/resources/db/wipe-bots.sql` (last: `bot-wipe-gender-skin-mix`), or `wipe-bots.cmd` at the repo root (server stopped, asks YES, gzips a backup first). Real players keep their data; accounts named `bot...` are the bots.
+- Names are class-free, player-style: `life/BotNames.java`.
+
+## Looks
+- 30% female: `FEMALE_PCT`, `life/BotCreate.java`.
+- Skin: 56% light, 24% pale, 10% tan, 10% dark: `BotCreate.skin`.
+- Cash taste (`life/BotStyle.java`): zeal 0 = 40% no look, 1 = 50% themed outfit and colours, 2 = 10% all-out (every slot, haircut, face). 8 themes: CUTE, DARK, SCHOOL, STREET, ROYAL, SPORTY, WINTER, ORIENTAL.
+- Skin restyle at the salon: code lets every themed bot (zeal 1 and 2) change skin to its theme's skin (`life/BotSalon.java` `wants`). Owner rule "only the all-out ~10%" is NOT enforced yet.
+
+## Cash fashion
+- Bots buy only with NX they earned from NX cards; seeded bots start plain: `life/BotLook.java`, `life/BotPet.java`.
+- Spend order by personality (`BotStyle.spender`): greedy traders permit first, fashion bots look first, the rest a pet first.
+- Salons (Henesys, Kerning, Orbis, Ludibrium): coupon from the Cash Shop, then the NPC script (hair colour, lens, skin; zeal 2 also a haircut and a face), one change per visit, town maps only: `life/BotSalon.java`.
+- Pets: pet + Meso Magnet + Item Pouch + a pet equip, summoned, fed, loots via PetLootHandler; Wing Boots with them. Pets walk at the owner's speed.
+- Cash rings go in the ring slots worn rings use; bots wear the cash equips they buy.
+
+## Rates
+- Mob exp share 0.5 (half of every kill's exp; quests and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.
+- Quest exp: 1x under level 40, 2x from 40, 3x from 70: `GameConstants.getQuestExpRateForLevel`.
+- Drops (`MapleMap.dropMultiplier`, normal / boss): equips 3 / 0.3, scrolls 4 / 0.4 (Chaos 60% unchanged), stars and bullets 4 / 0.4, mastery books 2 / 0.5, cards 6 / 1, ETC 2, mesos 1.5 / 0.15, arrows 0.
+
+## Free Market
+- Stalls fill channel 1 first, then 2.. when full; room 1 first (rooms 910000001-022); spots outward from the door `out00`, 8 px grid, tight; a shop opens only standing on the spot's foothold, never on a rope or in the air; claim on arrival, online claims only: `life/BotStall.java`.
+- Stall titles: ~410 FM-style names (30 chars max): `life/BotShopNames.java`.
+- Stall owners shout every 60-240 s: `BotStall`.
+- FM standers (40%) spam map chat in bursts, one of five styles per visit (REPEAT, ALTERNATE, CAPS, PRICE_CHECK, BURST), 600 ms map gap, 70 chars max: `life/BotSpam.java`.
+- Chat balloon slots: a talker takes about his text's width (6 px a char, 200 px max) and talkers stand apart, FM spammers and KPQ lobby alike: `BotSpam.slot`.
+- Real players' shops and hired merchants draw 2.5x the bot visits: `REAL_WEIGHT`, `life/BotBrowse.java`.
+
+## KPQ
+- Lobby spam: bursts of 3-6 lines, 3-6 s apart, then a 20-60 s pause: `party/BotKpqLobbySpam.java`.
+- Stage 1: in the invincibility window after a hit the bot steps toward the middle, off the edge the next knockback would throw him over (edge 110 px): `party/BotKpq.java`.
+- Stage 5: a waiting bot stops 30 px short of the ledge edge.
+- No jumping in place: town hops only while walking, the lobby idle never jumps (`life/BotTown.java`).
+- NOT in code: "brace through knockback, then walk to the middle" and "melee jump only to push past a mob" (no such logic found).
+
+## Behaviour
+- Emotes only in reaction to chat and events, never at random: `Bot.java`.
+- Bots pick the best-damage skill; ties only within 3%: `fight/`.
+- Bots in a party quest never shop; they stock up before it and keep PQ items.
+
+## Market and prices
+- Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.
+- A planned scroll is bought only when the plan needs more than he holds (an owned chaos scroll no longer triggers a buy): `shop/BotPlan.java`.
+- Stars priced per full stack: shop-sold stacks at 1.5x the NPC price; drop-only stacks 15,000 at attack 17, x1.75 per attack point: `shop/BotValue.java`.
+- Trader types GENEROUS 0.9-1.0, FAIR 1.0-1.1, GREEDY 1.1-1.25 of fair; undercut 1-5%: `shop/BotTrade.java`, `shop/BotAsk.java`.
+- Scrolled equips: value = clean + the sure scrolls' cost + a luck premium; dead slots cost 0.5 each. A 100%-scroll result is worth only what it cost, no premium; only luck (successes above the failing scroll's expected) earns one: `shop/BotScrolled.java`.
+- Craftsmen scroll to sell and gamble only at positive expected value: `shop/BotCraft.java`.
+- Merchants: 10% of FAIR and GREEDY bots (~8% of all) buy underpriced listings and relist above cost; 1:1 trades lowball at 0.65, open high at 1.10-1.25 of fair, 3 B> adverts: `shop/BotMerchant.java`.
+- Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).
+
+## Tests
+- `src/test/java/server/bot/shop/BotMarketSimTest.java` is the future-proof market simulation; run it after any price or trade change.
+
+## Monitoring
+- `docs/work-plan/live-monitor-2026-12-10.md` does not exist in this tree.
