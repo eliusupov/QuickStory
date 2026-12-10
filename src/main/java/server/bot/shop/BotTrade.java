@@ -185,7 +185,7 @@ public final class BotTrade {
     /** Per-stack floor and ceiling. A shop-sold item stays strictly under its shop price, whatever the value says. */
     public static Band band(Trader t, Values v, Item it, int job) {
         long unit = Math.max(1, v.value(it, job));
-        long shop = v.shopPrice(it.getItemId());
+        long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
         long ceil = shop > 0 ? Math.min(Math.round(t.shopCap * shop), shop - 1) : Math.round(unit * t.ceil);
         ceil = Math.max(1, ceil);
         long floor = Math.min(Math.max(1, Math.round(t.floor * unit)), ceil);
@@ -211,7 +211,7 @@ public final class BotTrade {
         List<Priced> out = new ArrayList<>();
         for (Item it : keep) {
             Band b = band(t, v, it, job);
-            long shop = v.shopPrice(it.getItemId());
+            long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
             long q = Math.max(1, it.getQuantity());
             long p;
             if (shop > 0) {

@@ -129,7 +129,7 @@ public final class BotAsk {
             double scale = scale(it, env);
             long unitFair = env.fair(it) > 0 ? env.fair(it) : Math.max(1, v.value(it, job));
             long fair = Math.round(unitFair * scale);
-            long shop = v.shopPrice(id);
+            long shop = BotValue.touched(it) ? -1 : v.shopPrice(id);
             long ceil = shop > 0 ? Math.max(1, Math.round((shop - 1) * scale)) : Long.MAX_VALUE;
             long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
             long cost = Math.min(ceil, Math.round(BotMerchant.floor(charId, id) * scale));
