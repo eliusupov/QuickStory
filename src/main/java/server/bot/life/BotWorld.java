@@ -39,6 +39,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -54,7 +56,12 @@ import java.util.regex.Pattern;
  * online one does (BotLife decides; training is BotSolo's, town life is run here).
  */
 public final class BotWorld {
+    /** A completed trade with a real player: it counts toward his being a favourite. */
     public static void traded(int botId, int playerId) {
+        Res r = RES.get(botId);
+        if (r != null) {
+            r.pace.trades++;
+        }
     }
 
     private static final Logger log = LoggerFactory.getLogger(BotWorld.class);
@@ -65,6 +72,10 @@ public final class BotWorld {
     private static final int LOGINS_PER_MINUTE = 500; // owner: residents come online in batches of 500
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
+    private static final int LOGOUTS_PER_MINUTE = 40, PENDING_ALTS_MAX = 3, ALT_LEVEL = 30;
+    private static final long KEEP_MAX_MS = 6 * 60 * MINUTE_MS, BREAK_MIN_MIN = 30, BREAK_MAX_MIN = 60;
+    private static final long LEASH_QUIET_MS = 5 * MINUTE_MS, NO_CREATE_MS = 10 * MINUTE_MS, FAIL_HOLD_MS = 10 * MINUTE_MS, ALT_WAIT_MS = 30 * MINUTE_MS;
+    private static final double FIRST_MIN = 0.3, FIRST_MAX = 1.5; // the first session after a start, so the boot crowd does not leave together
 
     static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
     private static final BotSocial SOCIAL = new BotSocial();
@@ -82,6 +93,8 @@ public final class BotWorld {
         BotLife.Pace pace;
         volatile boolean on;
         long savedAt;
+        long onSince, sessionEnd, holdUntil, leashedAt;
+        boolean first = true, summoned, guard;
         final Set<Integer> keepers = ConcurrentHashMap.newKeySet();
         final Set<Integer> partied = new HashSet<>();
         int lastLevel, lastExp;
@@ -131,6 +144,7 @@ public final class BotWorld {
             return;
         }
         minuteAt = BotClock.now() - MINUTE_MS;
+        boot(BotClock.now(), LocalDate.now(), madeToday());
         BotEvents.start();
         server.bot.shop.BotMarket.impl.set(new server.bot.shop.BotEcon());
         server.bot.shop.BotTradeParse.warm();
@@ -139,13 +153,15 @@ public final class BotWorld {
 
     private static void load() throws SQLException {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job "
+             PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job, c.level AS lvl "
                      + "FROM accounts a JOIN characters c ON c.accountid = a.id WHERE a.name LIKE 'bot%'");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 int cid = rs.getInt("cid");
                 if (RESIDENT.matcher(rs.getString("acname")).matches() && !RES.containsKey(cid)) {
-                    RES.put(cid, new Res(cid, rs.getInt("acc"), rs.getString("cname"), rs.getInt("job")));
+                    Res r = new Res(cid, rs.getInt("acc"), rs.getString("cname"), rs.getInt("job"));
+                    r.lastLevel = rs.getInt("lvl");
+                    RES.put(cid, r);
                 }
             }
         }
@@ -256,10 +272,20 @@ public final class BotWorld {
                 buddies.add(id);
             }
             for (Res r : RES.values()) {
-                if (BotLife.favourite(buddies.contains(r.charId), r.pace.parties.getOrDefault(p.getId(), 0), r.pace.trades) && BotLife.favouriteOnline(Bot.rng())) {
+                if (!BotLife.favourite(buddies.contains(r.charId), r.pace.parties.getOrDefault(p.getId(), 0), r.pace.trades)) {
+                    continue;
+                }
+                r.guard = true;
+                if (BotLife.favouriteOnline(Bot.rng())) {
                     r.keepers.add(p.getId());
-                    if (!r.on && BotAttack.playable(r.job)) {
-                        login(r, now);
+                    if (!r.on && BotAttack.playable(r.job) && now >= r.holdUntil) {
+                        Res other = onlineOf(r.accId);
+                        if (other == null) {
+                            enter(LIVE, r, now, Bot.rng());
+                        } else {
+                            r.summoned = true; // the account's other character leaves at his next safe minute
+                            other.sessionEnd = now;
+                        }
                     }
                 }
             }
@@ -281,7 +307,6 @@ public final class BotWorld {
             if (c == null) {
                 continue;
             }
-            r.pace.online(1.0 / 60, today);
             r.pace.gained(c.getLevel(), gained(r.lastLevel, r.lastExp, c.getLevel(), c.getExp()));
             r.lastLevel = c.getLevel();
             r.lastExp = c.getExp();
@@ -294,45 +319,320 @@ public final class BotWorld {
                     }
                 }
             }
-            if (now - r.savedAt >= SAVE_MS) {
-                save(r);
-            }
             if (!leashed(b)) {
                 social(b, c, r, players, now);
             }
         }
-        int online = 0;
-        for (Res r : RES.values()) {
-            online += r.on ? 1 : 0;
+        rotate(LIVE, now, today, Bot.rng());
+    }
+
+    // ---- rotation ----
+
+    /** What rotation does to the live world; a headless sim swaps it. */
+    interface Port {
+        boolean login(Res r, long now);
+
+        boolean leashed(Res r);
+
+        /** Not safe to log out: a deal, a stall, the KPQ lobby, an event, dead, or travelling. */
+        boolean busy(Res r);
+
+        /** Logs him out; with `alt` the account opens an alt first. Returns the alt's character id or 0. */
+        int logout(Res r, boolean alt);
+
+        int newcomer();
+
+        void save(Res r);
+    }
+
+    private static final Port LIVE = new Port() {
+        @Override
+        public boolean login(Res r, long now) {
+            return BotWorld.login(r, now);
         }
-        int need = Math.min(BotCreate.ONLINE_MAX - online, LOGINS_PER_MINUTE);
-        if (need > 0) {
-            Map<Integer, Double> left = new HashMap<>();
-            for (Res r : RES.values()) {
-                if (!r.on && BotAttack.playable(r.job)) {
-                    left.put(r.charId, 1.0);
+
+        @Override
+        public boolean leashed(Res r) {
+            Bot b = BotRoster.BOTS.get(r.charId);
+            return b == null || BotWorld.leashed(b);
+        }
+
+        @Override
+        public boolean busy(Res r) {
+            Bot b = BotRoster.BOTS.get(r.charId);
+            Character c = b == null ? null : b.bot;
+            return c == null || !BotDeal.free(c) || r.stall != null || r.lobby != null || c.getEventInstance() != null || !c.isAlive() || b.travel.active();
+        }
+
+        @Override
+        public int logout(Res r, boolean alt) {
+            Bot b = BotRoster.BOTS.get(r.charId);
+            Character c = b == null ? null : b.bot;
+            int made = 0;
+            if (alt && c != null) {
+                Character a = BotCreate.alt(r.accId, c);
+                if (a != null) {
+                    c.saveCharToDB(); // the gift left his purse
+                    made = a.getId();
+                    reload();
                 }
             }
-            for (int id : BotLife.logins(left, need, Bot.rng())) {
-                login(RES.get(id), now);
-            }
+            BotHangout.leave(r.charId);
+            BotRoster.despawn(r.charId);
+            return made;
         }
-        if (BotLife.newcomerDue(MINUTE_MS, Bot.rng())) {
+
+        @Override
+        public int newcomer() {
             try {
-                BotCreate.newcomer();
+                int[] made = BotCreate.newcomer();
+                if (made == null) {
+                    return 0;
+                }
                 load();
+                return made[0];
             } catch (SQLException | RuntimeException e) {
                 log.error("bots: newcomer not created", e);
+                return 0;
+            }
+        }
+
+        @Override
+        public void save(Res r) {
+            BotWorld.save(r);
+        }
+    };
+
+    private static long startedAt;
+    private static LocalDate madeDay = LocalDate.MIN;
+    private static int madeToday, pendingAlts;
+    private static long pendingSince;
+
+    /** A server start: first sessions are scaled, nothing is created for a while, and the day's creations so far are known. */
+    static void boot(long now, LocalDate day, int made) {
+        startedAt = now;
+        madeDay = day;
+        madeToday = made;
+        pendingAlts = 0;
+        for (Res r : RES.values()) {
+            r.first = true;
+        }
+    }
+
+    private static int madeToday() {
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE 'bot%' AND c.createdate >= ?")) {
+            ps.setTimestamp(1, java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay()));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            log.warn("bots: today's creations not counted", e);
+            return 0;
+        }
+    }
+
+    private static void reload() {
+        try {
+            load();
+        } catch (SQLException e) {
+            log.error("bots: residents not reloaded", e);
+        }
+    }
+
+    private static Res onlineOf(int accId) {
+        for (Res r : RES.values()) {
+            if (r.on && r.accId == accId) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static int played(Res r, LocalDate today) {
+        return today.equals(r.pace.day) ? r.pace.playedToday : 0;
+    }
+
+    private static boolean isProtected(Res r) {
+        return r.guard || BotLife.favourite(false, r.pace.parties.values().stream().max(Integer::compare).orElse(0), r.pace.trades);
+    }
+
+    /** One minute of rotation: playtime accrues, the due and safe leave, then the fill brings the online count back to ONLINE_MAX. */
+    static void rotate(Port p, long now, LocalDate today, Random rng) {
+        if (!today.equals(madeDay)) {
+            madeDay = today;
+            madeToday = 0;
+        }
+        List<Res> on = new ArrayList<>();
+        for (Res r : RES.values()) {
+            if (r.on) {
+                r.pace.online(1.0 / 60, today);
+                r.pace.offAt = now;
+                if (now - r.savedAt >= SAVE_MS) {
+                    p.save(r);
+                }
+                on.add(r);
+            }
+        }
+        Map<Integer, Integer> played = new HashMap<>(), budget = new HashMap<>(), main = new HashMap<>(), lowest = new HashMap<>();
+        Set<Integer> busy = new HashSet<>();
+        for (Res r : RES.values()) {
+            played.merge(r.accId, played(r, today), Integer::sum);
+            budget.computeIfAbsent(r.accId, a -> BotLife.budgetMin(a, today));
+            main.merge(r.accId, r.charId, Math::min);
+            lowest.merge(r.accId, r.lastLevel, Math::min);
+            if (r.on) {
+                busy.add(r.accId);
+            }
+        }
+        Set<Integer> spare = new HashSet<>(); // accounts that could send an under-budget character to replace an over-budget one
+        for (Res r : RES.values()) {
+            if (!r.on && !busy.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job) && played.get(r.accId) < budget.get(r.accId)) {
+                spare.add(r.accId);
+            }
+        }
+        int underFree = spare.size();
+        List<Res> due = new ArrayList<>();
+        for (Res r : on) {
+            if (p.leashed(r)) {
+                r.leashedAt = now;
+                continue;
+            }
+            boolean kept = !r.keepers.isEmpty() && now - r.onSince < KEEP_MAX_MS;
+            boolean over = played.get(r.accId) >= budget.get(r.accId);
+            if (!kept && now - r.leashedAt >= LEASH_QUIET_MS && (over || now >= r.sessionEnd)) {
+                due.add(r);
+            }
+        }
+        due.sort(Comparator.comparingInt((Res r) -> budget.get(r.accId) - played.get(r.accId)));
+        int out = 0;
+        for (Res r : due) {
+            boolean over = played.get(r.accId) >= budget.get(r.accId) && now < r.sessionEnd;
+            if (out >= LOGOUTS_PER_MINUTE) {
+                break;
+            }
+            if (over && underFree <= 0 || p.busy(r)) { // over budget alone leaves only while an under-budget one can take his place
+                continue;
+            }
+            underFree -= over ? 1 : 0;
+            boolean alt = pendingAlts > 0 && BotCreate.quotaLeft(madeToday) > 0 && r.charId == main.get(r.accId) && lowest.get(r.accId) >= ALT_LEVEL
+                    && (BotLife.habit(r.accId) == BotLife.Habit.HARDCORE || now - pendingSince >= ALT_WAIT_MS);
+            r.pace.offAt = now;
+            int made = p.logout(r, alt);
+            r.on = false;
+            p.save(r);
+            if (!r.keepers.isEmpty()) {
+                r.holdUntil = now + (BREAK_MIN_MIN + rng.nextInt((int) (BREAK_MAX_MIN - BREAK_MIN_MIN) + 1)) * MINUTE_MS;
+            }
+            if (made != 0) {
+                madeToday++;
+                pendingAlts--;
+                Res a = RES.get(made);
+                if (a != null) {
+                    a.holdUntil = now + MINUTE_MS; // he logs on a minute after the main leaves
+                }
+            }
+            out++;
+        }
+        fill(p, now, rng, played, budget);
+    }
+
+    private static void fill(Port p, long now, Random rng, Map<Integer, Integer> played, Map<Integer, Integer> budget) {
+        int online = 0;
+        Set<Integer> taken = new HashSet<>();
+        for (Res r : RES.values()) {
+            if (r.on || r.pace.offAt == now) { // online, or left this minute: the account is not free yet
+                online += r.on ? 1 : 0;
+                taken.add(r.accId);
+            }
+        }
+        int need = Math.min(BotCreate.ONLINE_MAX - online, LOGINS_PER_MINUTE);
+        if (need <= 0) {
+            return;
+        }
+        List<Res> offline = new ArrayList<>();
+        for (Res r : RES.values()) {
+            if (!r.on && !taken.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job)) {
+                offline.add(r);
+            }
+        }
+        Collections.shuffle(offline, rng);
+        List<Res> picks = new ArrayList<>();
+        Set<Integer> accs = new HashSet<>();
+        offline.stream().filter(r -> r.summoned || BotLife.overdue(now - r.pace.offAt))
+                .sorted(Comparator.comparing((Res r) -> !r.summoned).thenComparingLong(r -> r.pace.offAt))
+                .forEach(r -> {
+                    if (picks.size() < need && accs.add(r.accId)) {
+                        picks.add(r);
+                    }
+                });
+        int urgent = picks.size();
+        Map<Integer, Res> best = new HashMap<>(); // one character per account: the one he plays most
+        Map<Integer, Double> weights = new HashMap<>();
+        for (Res r : offline) {
+            if (accs.contains(r.accId)) {
+                continue;
+            }
+            double w = played.get(r.accId) >= budget.get(r.accId) ? 0
+                    : BotLife.weight(r.accId, now - r.pace.offAt, played.get(r.accId), isProtected(r), r.lastLevel);
+            Res had = best.get(r.accId);
+            if (had == null || w > weights.get(had.charId)) {
+                best.put(r.accId, r);
+                weights.put(r.charId, w);
+            }
+        }
+        Map<Integer, Res> byId = new HashMap<>();
+        Map<Integer, Double> drawn = new HashMap<>();
+        for (Res r : best.values()) {
+            byId.put(r.charId, r);
+            drawn.put(r.charId, weights.get(r.charId));
+        }
+        for (int id : BotLife.logins(drawn, need - picks.size(), rng)) {
+            picks.add(byId.remove(id));
+        }
+        List<Res> rest = new ArrayList<>(byId.values()); // too few with weight: the least overspent fill the gap
+        rest.sort(Comparator.comparingInt((Res r) -> played.get(r.accId) - budget.get(r.accId)));
+        int short_ = Math.max(0, need - picks.size());
+        int over = short_ - Math.min(short_, rest.size());
+        for (Res r : rest.subList(0, Math.min(short_, rest.size()))) {
+            picks.add(r);
+            over += played.get(r.accId) >= budget.get(r.accId) ? 1 : 0;
+        }
+        for (Res r : picks) {
+            enter(p, r, now, rng);
+        }
+        if (over > 0 && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
+            if (rng.nextInt(3) == 0 || pendingAlts >= PENDING_ALTS_MAX) {
+                madeToday += p.newcomer() != 0 ? 1 : 0;
+            } else {
+                pendingSince = pendingAlts == 0 ? now : pendingSince;
+                pendingAlts++;
             }
         }
     }
 
-    private static void login(Res r, long now) {
+    /** Logs him in and starts his session. */
+    static boolean enter(Port p, Res r, long now, Random rng) {
+        if (!p.login(r, now)) {
+            r.holdUntil = now + FAIL_HOLD_MS;
+            return false;
+        }
+        double scale = r.first ? FIRST_MIN + (FIRST_MAX - FIRST_MIN) * rng.nextDouble() : 1;
+        r.first = false;
+        r.summoned = false;
+        r.on = true;
+        r.onSince = now;
+        r.pace.offAt = now;
+        r.sessionEnd = now + (long) (BotLife.sessionMin(r.accId, rng) * scale * MINUTE_MS);
+        return true;
+    }
+
+    private static boolean login(Res r, long now) {
         String err = BotRoster.spawn(r.charId, r.accId, BotCreate.WORLD, lessCrowded());
         Character c = err == null ? BotRoster.character(r.charId) : null;
         if (c == null) {
             log.warn("[bot {}] not logged in: {}", r.name, err);
-            return;
+            return false;
         }
         synchronized (Bot.class) { // no tick while he is moved
             BotSeed.place(c, BotSolo.plan(c.getId()).get(0));
@@ -345,7 +645,7 @@ public final class BotWorld {
         r.savedAt = now;
         r.act = null;
         r.tripAt = now - (long) (Bot.rng().nextDouble() * TRIP_MAX_MIN * MINUTE_MS);
-        r.on = true;
+        return true;
     }
 
     private static void save(Res r) {

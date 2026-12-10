@@ -234,6 +234,7 @@ public final class BotDeal {
             if (!(bot.getClient() instanceof BotClient)) {
                 continue;
             }
+            if (!(s[1].getChr().getClient() instanceof BotClient)) BotWorld.traded(bot.getId(), s[1].getChr().getId());
             List<Item> items = s[0].getItems().isEmpty() ? s[1].getItems() : s[0].getItems();
             Item it = items.isEmpty() ? null : items.get(0);
             Deal d = DEALS.get(bot.getId());
