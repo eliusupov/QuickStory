@@ -1895,4 +1895,11 @@
             UPDATE drop_data SET chance = 200000 WHERE dropperid = 9300001 AND itemid = 4001007;
         </rollback>
     </changeSet>
+    <changeSet id="189" author="restore-longboi-permit">
+        <comment>LongBoi lost two Regular Store Permits and 1800 NX to USE_ERASE_PERMIT_ON_OPENSHOP; one permit back as a cash shop gift, NX refunded</comment>
+        <sql>
+            INSERT INTO gifts (`to`, `from`, message, sn, ringid) VALUES (8023, 'GM', 'Sorry about your permit!', 50100000, -1);
+            UPDATE accounts SET nxCredit = nxCredit + 1800 WHERE id = 19;
+        </sql>
+    </changeSet>
 </databaseChangeLog>
