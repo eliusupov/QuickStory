@@ -1,11 +1,12 @@
 package server.bot.party;
 
+import server.bot.life.BotBurst;
+
 import java.util.Random;
 
 /** A lobby bot's chat the way players spam it: a burst of 3-6 lines a few seconds apart, a pause, then again. */
 final class BotKpqLobbySpam {
-    static final int MIN_LINES = 3, MAX_LINES = 6;
-    static final long LINE_MIN_MS = 3000, LINE_MAX_MS = 6000, PAUSE_MIN_MS = 20_000, PAUSE_MAX_MS = 60_000, FIRST_MAX_MS = 30_000;
+    static final long FIRST_MAX_MS = 30_000;
     private static final int LEADER_PCT = 30, REPEAT_PCT = 30, TYPO_PCT = 12;
 
     // %1$s job, %2$d level, %3$d-%4$d level band, %5$s a job he wants
@@ -17,7 +18,7 @@ final class BotKpqLobbySpam {
     private static final String[] NOOB = {"beginner", "noob"};
 
     private boolean leader;
-    private int left;
+    private final BotBurst burst = new BotBurst();
     private long at = -1;
     private String last;
 
@@ -31,11 +32,9 @@ final class BotKpqLobbySpam {
 
     /** His next line (job null = beginner); schedules the one after. */
     String say(int level, String job, long now, Random rnd) {
-        left = left == 0 ? MIN_LINES + rnd.nextInt(MAX_LINES - MIN_LINES + 1) : left;
         String line = last != null && rnd.nextInt(100) < REPEAT_PCT ? last : typo(make(level, job, rnd), rnd);
         last = line;
-        left--;
-        at = now + (left == 0 ? span(PAUSE_MIN_MS, PAUSE_MAX_MS, rnd) : span(LINE_MIN_MS, LINE_MAX_MS, rnd));
+        at = now + burst.said(rnd);
         return line;
     }
 
@@ -52,9 +51,5 @@ final class BotKpqLobbySpam {
             return line;
         }
         return line.substring(0, i) + line.charAt(i + 1) + line.charAt(i) + line.substring(i + 2);
-    }
-
-    private static long span(long lo, long hi, Random rnd) {
-        return lo + (long) (rnd.nextDouble() * (hi - lo));
     }
 }

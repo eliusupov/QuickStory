@@ -18,7 +18,7 @@ import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
 
-/** Free Market standers who spam the map chat the classic way, from what they really sell and want; each keeps one style for the visit. */
+/** Free Market standers who spam the map chat the classic way (bursts, then a pause: BotBurst), from what they really sell and want; each keeps one style for the visit. */
 public final class BotSpam {
     enum Style { REPEAT, ALTERNATE, CAPS, PRICE_CHECK, BURST }
 
@@ -193,7 +193,8 @@ public final class BotSpam {
         final Place place = new Place();
         List<BotHangout.Ad> ads = List.of();
         private String fixed;
-        private int step, burst;
+        private int step;
+        private final BotBurst burst = new BotBurst();
 
         Spammer(boolean on, Style style, long now, Random rng) {
             this.on = on;
@@ -219,7 +220,6 @@ public final class BotSpam {
             switch (style) {
                 case REPEAT -> {
                     say = fixed(rng);
-                    nextAt = now + gap(rng, 4000, 8000);
                 }
                 case ALTERNATE -> {
                     say = switch (step++ % 3) {
@@ -227,26 +227,19 @@ public final class BotSpam {
                         case 1 -> trade(ads, false, 1, rng);
                         default -> CALL[rng.nextInt(CALL.length)];
                     };
-                    nextAt = now + gap(rng, 5000, 9000);
                 }
                 case CAPS -> {
                     say = caps(rng);
-                    nextAt = now + gap(rng, 4000, 8000);
                 }
                 case PRICE_CHECK -> {
                     say = priceCheck(rng);
-                    nextAt = now + gap(rng, 6000, 12_000);
                 }
                 default -> {
-                    if (burst == 0) {
-                        burst = 3 + rng.nextInt(2);
-                        fixed = null;
-                    }
+                    fixed = burst.starts() ? null : fixed;
                     say = fixed(rng);
-                    burst--;
-                    nextAt = now + (burst == 0 ? gap(rng, 20_000, 40_000) : gap(rng, 1500, 2500));
                 }
             }
+            nextAt = now + burst.said(rng);
             return say != null && say.length() <= MAX_CHARS ? say : null;
         }
 
@@ -280,10 +273,6 @@ public final class BotSpam {
                     return a.text();
             }
         }
-    }
-
-    private static long gap(Random rng, long lo, long hi) {
-        return lo + (long) (rng.nextDouble() * (hi - lo));
     }
 
     private static String price(BotHangout.Ad a) {

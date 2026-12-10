@@ -73,6 +73,35 @@ class BotSpamTest {
     }
 
     @Test
+    void everyStyleSpamsInBurstsThenPauses() {
+        for (BotSpam.Style style : BotSpam.Style.values()) {
+            for (int seed = 0; seed < 10; seed++) {
+                Random rng = new Random(seed);
+                BotSpam.Spammer s = new BotSpam.Spammer(true, style, 0, rng);
+                s.setAds(ads(), Long.MAX_VALUE);
+                List<Long> at = new ArrayList<>();
+                for (long now = 0; now < 900_000; now += 500) {
+                    if (s.due(now)) {
+                        s.say(now, rng);
+                        at.add(now);
+                    }
+                }
+                int run = 1, bursts = 0;
+                for (int i = 1; i < at.size(); i++) {
+                    if (at.get(i) - at.get(i - 1) < BotBurst.PAUSE_MIN_MS) {
+                        assertTrue(++run <= BotBurst.MAX_LINES, style + " seed " + seed + " run " + run);
+                    } else {
+                        assertTrue(run >= BotBurst.MIN_LINES, style + " seed " + seed + " run " + run);
+                        run = 1;
+                        bursts++;
+                    }
+                }
+                assertTrue(bursts >= 5, style + " bursts " + bursts);
+            }
+        }
+    }
+
+    @Test
     void parserReadsWantAndPriceCheckLines() {
         assertEquals(Side.BUY, BotTradeParse.parse("W> Hwabi, paying 10m", true).get(0).side());
         assertEquals(Side.SELL, BotTradeParse.parse("S> Ilbi 4m, Steely 1.2m, pm me", true).get(0).side());

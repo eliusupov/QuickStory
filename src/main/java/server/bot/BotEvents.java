@@ -55,7 +55,7 @@ public final class BotEvents {
         COMBAT, // per minute: a dealt, b taken, c hp pots used, d mp pots used
         SKILL, // per minute and skill: a skill, b casts, c mp spent, d hits
         SNAPSHOT, // per 10 minutes: a level, b mesos, c pots left (hp << 16 | mp), d free slots (equip, use, setup, etc one byte each)
-        MOVE, // per minute: a jumps, b climbs, c direction flips, d portal uses
+        MOVE, // per 5 minutes (not per minute): a jumps; b climbs, c direction flips, d portal uses are not counted yet
         IDLE, // a ms, b mode
         REJECT, // a opcode, b reason
         AUTOBAN, // a type, b points

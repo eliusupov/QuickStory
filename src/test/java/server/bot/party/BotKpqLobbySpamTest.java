@@ -2,6 +2,8 @@ package server.bot.party;
 
 import org.junit.jupiter.api.Test;
 
+import server.bot.life.BotBurst;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -26,11 +28,11 @@ class BotKpqLobbySpamTest {
             int run = 1, bursts = 0;
             for (int i = 1; i < at.size(); i++) {
                 long gap = at.get(i) - at.get(i - 1);
-                if (gap < BotKpqLobbySpam.PAUSE_MIN_MS) {
+                if (gap < BotBurst.PAUSE_MIN_MS) {
                     run++;
-                    assertTrue(run <= BotKpqLobbySpam.MAX_LINES, "seed " + seed + " run " + run);
+                    assertTrue(run <= BotBurst.MAX_LINES, "seed " + seed + " run " + run);
                 } else {
-                    assertTrue(run >= BotKpqLobbySpam.MIN_LINES, "seed " + seed + " run " + run);
+                    assertTrue(run >= BotBurst.MIN_LINES, "seed " + seed + " run " + run);
                     run = 1;
                     bursts++;
                 }
