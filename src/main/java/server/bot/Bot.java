@@ -298,7 +298,7 @@ public final class Bot {
             BotChair.stand(bot);
         }
         if (body != null) {
-            body.seated = bot.getChair() >= 0;
+            body.seated = bot.getChair() >= 1000000; // an item chair the client draws under him; a map seat only shows the pose, so off its exact spot he sat on air
         }
         move.drive(map, now);
         hurt.hazards(map, now);
