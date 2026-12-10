@@ -36,7 +36,6 @@ public final class BotLife {
     private static final int[] HABIT_WEIGHT = {1, 3, 8};
     private static final int[][] BUDGET_MIN = {{60, 120}, {180, 240}, {300, 360}};
     private static final int[][] SESSION_MIN = {{40, 80}, {60, 150}, {120, 300}};
-    private static final double BUDGET_JITTER = 0.1;
     private static final long REST_DEAD_MS = 45L * 60_000, REST_RAMP_MS = 2L * 3600_000, OVERDUE_MS = 36L * 3600_000;
     private static final int FAVOURITE_TRADES = 2, YOUNG_LEVEL = 30;
     private static final double FAVOURITE_ONLINE = 0.8;
@@ -216,9 +215,8 @@ public final class BotLife {
     }
 
     static int budgetMin(int accId, LocalDate day) {
-        int base = between(BUDGET_MIN[habit(accId).ordinal()], seeded(accId * 0x9E3779B97F4A7C15L + 2));
-        double jitter = (seeded(accId * 31L + day.toEpochDay()).nextDouble() * 2 - 1) * BUDGET_JITTER;
-        return (int) Math.round(base * (1 + jitter));
+        int[] range = BUDGET_MIN[habit(accId).ordinal()];
+        return range[0] + 15 * seeded(accId * 31L + day.toEpochDay()).nextInt((range[1] - range[0]) / 15 + 1); // a new pick each day, in 15 min steps
     }
 
     static int sessionMin(int accId, Random r) {
