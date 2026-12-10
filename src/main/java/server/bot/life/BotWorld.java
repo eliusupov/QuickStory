@@ -129,6 +129,8 @@ public final class BotWorld {
         }
         minuteAt = BotClock.now() - MINUTE_MS;
         BotEvents.start();
+        server.bot.shop.BotMarket.impl.set(new server.bot.shop.BotEcon());
+        server.bot.shop.BotTradeParse.warm();
         task = TimerManager.getInstance().register(BotWorld::run, TICK_MS);
     }
 
@@ -169,6 +171,12 @@ public final class BotWorld {
             if (now - minuteAt >= MINUTE_MS) {
                 minuteAt = now;
                 minute(now, today, players, bots);
+            }
+            for (Res r : RES.values()) {
+                Bot b = r.on ? bots.get(r.charId) : null;
+                if (b != null) {
+                    server.bot.shop.BotTradeChat.scan(b, b.bot, now);
+                }
             }
         } catch (Throwable e) {
             log.error("bots: world tick failed", e);
@@ -289,7 +297,6 @@ public final class BotWorld {
             if (!leashed(b)) {
                 social(b, c, r, players, now);
             }
-            server.bot.shop.BotTradeChat.scan(b, c, now);
         }
         int online = 0;
         for (Res r : RES.values()) {

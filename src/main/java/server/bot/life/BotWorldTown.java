@@ -103,6 +103,7 @@ public final class BotWorldTown {
     /** Stands beside Lakelis and now and then calls for a party, as players do at the Kerning PQ entrance. */
     private static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         String say = r.lobby.chat(c, now, Bot.rng());
+        say = say != null && Bot.rng().nextInt(3) == 0 ? orAdvert(c, say) : say;
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
@@ -147,6 +148,7 @@ public final class BotWorldTown {
         r.walkTo = there ? null : to;
         if (there) {
             String say = r.talk.chat(now, Bot.rng());
+            say = say != null && Bot.rng().nextInt(3) == 0 ? orAdvert(c, say) : say;
             if (say != null) {
                 BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
                 map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
@@ -157,6 +159,11 @@ public final class BotWorldTown {
             }
         }
         return true;
+    }
+
+    private static String orAdvert(Character c, String say) {
+        String ad = BotHangout.advert(c, Bot.rng());
+        return ad != null ? ad : say;
     }
 
     private static boolean sitDown(Character c) {
