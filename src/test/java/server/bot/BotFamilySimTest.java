@@ -43,6 +43,9 @@ class BotFamilySimTest {
     @EnumSource(value = Job.class, names = {"FIGHTER", "HUNTER", "ASSASSIN", "GUNSLINGER", "FP_WIZARD", "CLERIC", "BRAWLER"})
     void killsWithItsSkills(Job job) throws Exception {
         try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, 30)) {
+            for (Item spare : new ArrayList<>(s.bot.getInventory(InventoryType.EQUIP).list())) {
+                s.bot.getInventory(InventoryType.EQUIP).removeSlot(spare.getPosition()); // nothing to sell: a seeded bag's spares send him on a shop run before he swings
+            }
             List<Monster> mobs = new ArrayList<>();
             for (int x : new int[]{330, 380, 430}) {
                 mobs.add(s.mob(PIG, x, 215));
