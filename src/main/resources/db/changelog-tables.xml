@@ -219,4 +219,8 @@
         <sql>UPDATE storages SET slots = 96 WHERE slots &lt; 96</sql>
     </changeSet>
 
+    <changeSet id="bot-wipe-fresh-start" author="owner">
+        <sqlFile path="db/wipe-bots.sql"/>
+    </changeSet>
+
 </databaseChangeLog>
