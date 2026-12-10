@@ -220,9 +220,9 @@ public final class BotTrade {
         final List<Item> keep, stock;
         final List<Item> bundle = new ArrayList<>();
         Memory mem;
-        long ask, floor;
+        long ask, floor, limit;
         int rounds;
-        boolean done, desperate;
+        boolean done, desperate, buying;
 
         Talk(Trader t, Values v, Memory mem, int botJob, Asker asker, List<Item> keep, List<Item> stock) {
             this.t = t;
@@ -234,7 +234,24 @@ public final class BotTrade {
             this.stock = stock;
         }
 
+        /** Buy mode: `ask` is his bid, from `open` up to `limit`, never above it. */
+        void buy(long open, long limit) {
+            buying = true;
+            this.limit = limit;
+            ask = Math.min(limit, roundDown(open));
+            rounds = 0;
+            done = false;
+        }
+
         Reply move(Move m) {
+            if (buying) {
+                return switch (m.kind()) {
+                    case OFFER, COUNTER -> done ? Reply.of(Out.SMALLTALK, 0) : bid(m.mesos());
+                    case ACCEPT -> done ? Reply.of(Out.SMALLTALK, 0) : close(ask);
+                    case REJECT -> done ? Reply.of(Out.SMALLTALK, 0) : bid(Long.MAX_VALUE);
+                    default -> Reply.of(Out.SMALLTALK, 0);
+                };
+            }
             switch (m.kind()) {
                 case ASK_PRICE:
                     if (m.item() != null) {
@@ -315,6 +332,24 @@ public final class BotTrade {
             long next = ask - Math.round(share * (ask - (m >= floor ? m : floor)));
             next = Math.max(next, Math.max(floor, m + 1));
             ask = Math.min(ask, roundUp(next));
+            return Reply.of(Out.COUNTER, ask);
+        }
+
+        /** The seller asks `m`: take it when it is at or under his bid, else raise toward min(m, limit); decline at maxRounds. */
+        private Reply bid(long m) {
+            rounds++;
+            if (m <= ask) {
+                return close(m);
+            }
+            if (m <= limit && rounds >= t.maxRounds) {
+                return close(m);
+            }
+            if (rounds >= t.maxRounds) {
+                done = true;
+                return Reply.of(Out.DECLINE, 0);
+            }
+            long next = ask + Math.round(t.concede * (Math.min(m, limit) - ask));
+            ask = Math.min(limit, Math.max(ask, roundDown(next)));
             return Reply.of(Out.COUNTER, ask);
         }
 

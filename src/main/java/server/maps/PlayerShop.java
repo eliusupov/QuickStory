@@ -287,6 +287,7 @@ public class PlayerShop extends AbstractMapObject {
 
                         if (canBuy(c, newItem)) {
                             c.getPlayer().gainMeso(-price, false);
+                            server.bot.shop.BotPrices.sold(newItem, newItem.getQuantity(), price);
                             price -= Trade.getFee(price);  // thanks BHB for pointing out trade fees not applying here
                             owner.gainMeso(price, true);
 

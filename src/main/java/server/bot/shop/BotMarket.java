@@ -1,9 +1,18 @@
 package server.bot.shop;
 
 import client.Character;
+import client.inventory.Equip;
+import client.inventory.InventoryType;
 import client.inventory.Item;
+import constants.inventory.ItemConstants;
+import server.ItemInformationProvider;
+import server.bot.Bot;
+import server.bot.BotRoster;
+import server.bot.fight.BotFight;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** What a bot wants, sells and pays: Feature B implements it, trade chat only asks. */
@@ -37,29 +46,99 @@ public interface BotMarket {
 
     /** Today's logic only. */
     final class Basic implements BotMarket {
+        private static final InventoryType[] BAGS = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
+        private static final int STAR = 2070000;
+
+        private static int job(Character bot) {
+            return bot.getJob().getId();
+        }
+
+        private static BotTrade.Trader trader(Character bot) {
+            return BotTrade.trader(bot.getId());
+        }
+
+        private static List<Item> keep(Character bot) {
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            List<Item> out = new ArrayList<>();
+            for (InventoryType t : BAGS) {
+                for (Item it : bot.getInventory(t)) {
+                    if (!ii.isUnmerchable(it.getItemId()) && !ii.isDropRestricted(it.getItemId()) && BotValue.fate(bot, it) == BotValue.Fate.KEEP) {
+                        out.add(it);
+                    }
+                }
+            }
+            return out;
+        }
+
+        private static boolean claw(Character bot) {
+            return BotFight.weaponType(BotShopData.weaponId(bot)) == 47;
+        }
+
         @Override
         public Interest interest(Character bot, BotOrders.Order o) {
+            if (o.side() == BotOrders.Side.BUY) {
+                for (Offer f : sells(bot)) {
+                    if (o.target().fits(f.item().getItemId())) {
+                        return new Interest(BotOrders.Side.SELL, f.item(), f.item().getItemId(), f.qty(), f.ask(), f.floor());
+                    }
+                }
+                return null;
+            }
+            if (o.side() != BotOrders.Side.SELL) {
+                return null;
+            }
+            for (int id : o.target().ids()) {
+                Item it = ItemConstants.getInventoryType(id) == InventoryType.EQUIP
+                        ? ItemInformationProvider.getInstance().getEquipById(id) : new Item(id, (short) 0, (short) Math.max(1, o.qty()));
+                BotTrade.Band b = price(bot, it, BotOrders.Side.BUY);
+                Bot bb = BotRoster.BOTS.get(bot.getId());
+                boolean ok = it instanceof Equip
+                        ? bb != null && bb.shopper.upgrade(bot, List.of(it), List.of(b.ceil())) >= 0
+                        : BotSupply.fairStar(bot, it, b.ceil());
+                if (ok) {
+                    return new Interest(BotOrders.Side.BUY, it, id, it.getQuantity(), b.floor(), b.ceil());
+                }
+            }
             return null;
         }
 
         @Override
         public List<Offer> sells(Character bot) {
-            return List.of();
+            List<Offer> out = new ArrayList<>();
+            for (Item it : keep(bot)) {
+                BotTrade.Band b = price(bot, it, BotOrders.Side.SELL);
+                out.add(new Offer(it, it.getQuantity(), BotTrade.ask(trader(bot), BotTrade.REAL, BotTrade.Memory.NONE, it, job(bot)), b.floor()));
+            }
+            return out;
         }
 
         @Override
         public List<Want> wants(Character bot) {
-            return List.of();
+            if (!claw(bot)) {
+                return List.of();
+            }
+            Item ref = new Item(STAR, (short) 0, (short) ItemInformationProvider.getInstance().getSlotMax(bot.getClient(), STAR));
+            BotTrade.Band b = price(bot, ref, BotOrders.Side.BUY);
+            return List.of(new Want(new BotOrders.Target(Set.of(), BotOrders.Cat.STAR, job(bot), bot.getLevel(), 0, null),
+                    ref.getQuantity(), b.floor(), b.ceil()));
         }
 
         @Override
         public BotTrade.Band price(Character bot, Item item, BotOrders.Side side) {
-            return null;
+            return BotTrade.band(trader(bot), BotTrade.REAL, item, job(bot));
         }
 
         @Override
         public boolean acceptable(Character bot, List<Item> give, long giveMesos, List<Item> get, long getMesosNet) {
-            return false;
+            return worth(bot, give) + giveMesos <= worth(bot, get) + getMesosNet;
+        }
+
+        private static long worth(Character bot, List<Item> items) {
+            long sum = 0;
+            for (Item it : items) {
+                sum += BotValue.value(it, job(bot)) * Math.max(1, it.getQuantity());
+            }
+            return sum;
         }
 
         @Override

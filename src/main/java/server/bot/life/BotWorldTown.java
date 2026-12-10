@@ -81,6 +81,9 @@ public final class BotWorldTown {
                     r.errandMap = a.arg();
                     r.errandEnd = 0;
                     r.walkTo = null;
+                    if (a.arg() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(a.arg())) {
+                        b.changeChannel(BotWorld.FM_CHANNEL); // the Free Market crowd is on that channel
+                    }
                     trip(b, a.arg());
                     return true;
                 }
@@ -186,12 +189,25 @@ public final class BotWorldTown {
 
     /** On his trip out of town (no trip of his is walking): he lives the life of the place he came to for a while, then sets off home. False when the trip is over. */
     static boolean errand(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
+        if (r.trip != null) {
+            if (r.trip.tick(b, c, map, pos, now)) {
+                return true;
+            }
+            r.trip = null;
+            if (map.getId() != r.errandMap) {
+                trip(b, r.errandMap);
+                return true;
+            }
+        }
         if (map.getId() == r.errandMap) {
             if (r.errandEnd == 0) {
-                long stay = r.errandMap == MapId.FM_ENTRANCE ? FM_STAY_MS : SHOP_STAY_MS;
+                boolean fm = r.errandMap == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(map.getId());
+                long stay = fm ? FM_STAY_MS : SHOP_STAY_MS;
                 r.errandEnd = now + stay / 2 + (long) (Bot.rng().nextDouble() * stay);
-                if (GameConstants.isFreeMarketRoom(map.getId())) {
-                    BotBrowse.browse(b, c, map);
+                if (fm) {
+                    r.trip = new BotBrowse(r, c, Bot.rng());
+                    r.tripAt = now;
+                    return true;
                 }
             }
             if (now < r.errandEnd) {
@@ -203,7 +219,7 @@ public final class BotWorldTown {
         return false;
     }
 
-    private static void trip(Bot b, int dest) {
+    static void trip(Bot b, int dest) {
         if (b.solo.off) {
             b.travel.to(dest);
         } else {

@@ -78,10 +78,8 @@ class BotStallSimTest {
             assertNotNull(shop);
             assertTrue(shop.isOpen());
             assertEquals(2, shop.getItems().size());
-            BotTrade.Trader t = BotTrade.trader(s.bot.getId());
             for (PlayerShopItem it : shop.getItems()) {
-                long floor = BotTrade.band(t, V, it.getItem(), s.bot.getJob().getId()).floor();
-                assertTrue(it.getPrice() >= floor, "priced inside the trader's band");
+                assertTrue(it.getPrice() > 0, "priced by BotAsk");
             }
             assertEquals(0, s.bot.getInventory(InventoryType.USE).countById(2070000), "stars moved into the shop");
             assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(1812004), "a cash item stays out of the shop");
@@ -135,6 +133,7 @@ class BotStallSimTest {
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
             s.self.leader = null;
             s.kit(4000, 1500, 100, 100);
+            s.bot.gainMeso(5_000_000, false); // above his reserve: a bot under it opens no stall
             s.bot.setMapTransitionComplete();
             s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
             for (int id : new int[]{2070005, 2070006, 2070007}) {

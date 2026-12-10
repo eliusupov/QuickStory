@@ -173,9 +173,6 @@ public final class BotSupply {
     // behaviour, not game data: this many items to sell, or a full bag, and he goes to a shop
     static final int SELL_COUNT = 10;
 
-    // behaviour: scrolls of one kind kept for the stall
-    static final int FEW_SCROLLS = 5;
-
     // behaviour: a tab with fewer free slots than this is tight: junk stays on the floor and a shop visit is due
     public static final int TIGHT = 5;
 
@@ -190,10 +187,7 @@ public final class BotSupply {
         return sales.size() >= SELL_COUNT || BotValue.shortOfMesos(chr) && !sales.isEmpty();
     }
 
-    // behaviour: the most he pays for a stall's stars, times what the same stack is worth
-    static final int STAR_PRICE_X = 2;
-
-    /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is fair and within his gear share of the mesos. */
+    /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is within what he perceives and can spend. */
     public static boolean fairStar(Character chr, Item stack, long price) {
         int id = stack.getItemId();
         int wid = BotShopData.weaponId(chr);
@@ -207,8 +201,8 @@ public final class BotSupply {
                 own = Math.max(own, ii.getWatkForProjectile(it.getItemId()));
             }
         }
-        long fair = BotValue.value(id) * stack.getQuantity() / Math.max(1, ii.getSlotMax(chr.getClient(), id)) * STAR_PRICE_X;
-        return (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(chr)) && price <= fair && price <= chr.getMeso() * (1 - BotShopData.BUDGET);
+        long hi = Math.round(BotPlan.HI * BotPrices.perceived(chr, stack) * BotPlan.units(chr, id, stack.getQuantity()));
+        return (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(chr)) && price <= hi && price <= BotPlan.of(chr).spendable();
     }
 
     /** A drop he would only sell, while its tab is tight: left lying, as a player ignores junk. */
@@ -272,9 +266,7 @@ public final class BotSupply {
             for (short s = 1; s <= inv.getSlotLimit(); s++) {
                 Item it = inv.getItem(s);
                 BotValue.Fate f = it == null ? null : BotValue.fate(chr, it);
-                if (f == BotValue.Fate.KEEP && it.getItemId() / 10000 == 204 && it.getQuantity() > FEW_SCROLLS) { // a few scrolls for the stall, the rest to the NPC
-                    out.add(new Sale(t, s, (short) (it.getQuantity() - FEW_SCROLLS)));
-                } else if (f == BotValue.Fate.SELL && !kept(t, it, ammo)) {
+                if (f == BotValue.Fate.SELL && !kept(t, it, ammo)) {
                     out.add(new Sale(t, s, it.getQuantity()));
                 }
             }
