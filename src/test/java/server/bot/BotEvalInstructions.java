@@ -9,6 +9,7 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotBrainLlm;
+import server.bot.brain.BotConvo;
 import server.bot.fight.BotFarm;
 import server.bot.move.BotNav;
 import server.life.Monster;
@@ -181,7 +182,7 @@ final class BotEvalInstructions {
             BotBrain brain = s.self.brain;
             brain.via = BotBrain.Chat.MAP;
             brain.speaker = s.owner;
-            brain.chat.clear();
+            BotConvo.clear();
             String facts = brain.world(s.bot);
             int labelOf2 = brain.labels.size() > 1 ? brain.labels.get(1) : -2;
             int seen = s.ownerClient.got.size();
@@ -357,6 +358,7 @@ final class BotEvalInstructions {
         LoggerContext ctx = (LoggerContext) LogManager.getContext(false);
         Tap tap = new Tap();
         tap.start();
+        server.bot.brain.BotVoice.live = false;
         org.apache.logging.log4j.core.config.LoggerConfig brain = new org.apache.logging.log4j.core.config.LoggerConfig("server.bot.brain.BotBrain", org.apache.logging.log4j.Level.INFO, false);
         brain.addAppender(tap, null, null); // the test config logs nothing; only this logger, only into the tap
         ctx.getConfiguration().addLogger("server.bot.brain.BotBrain", brain);
@@ -368,6 +370,7 @@ final class BotEvalInstructions {
                 outs.add(one(ph, tap));
             }
         } finally {
+            server.bot.brain.BotVoice.live = true;
             ctx.getConfiguration().removeLogger("server.bot.brain.BotBrain");
             ctx.updateLoggers();
             Files.deleteIfExists(Path.of("bots", "SimBot.md"));

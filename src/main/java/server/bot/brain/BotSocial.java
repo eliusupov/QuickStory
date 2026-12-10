@@ -24,7 +24,7 @@ public final class BotSocial {
             Intent.GREET, new String[]{"hi", "yo", "hey", "hello"},
             Intent.COMMENT, new String[]{"nice map", "this place is crowded", "so many mobs here", "grinding is slow lol"},
             Intent.ASK_PARTY, new String[]{"party?", "wanna party", "want to party up?", "party anyone?"},
-            Intent.OFFER_TRADE, new String[]{"need anything? i have some stuff", "got some spare items, want any?", "i have extra stuff if you need", "wanna trade?"});
+            Intent.OFFER_TRADE, new String[]{"i got some spare stuff", "got some spare items, want any?", "have extra stuff if u want it", "wanna trade?"});
 
     private final Map<Long, Long> lastInitiation = new HashMap<>();
     private final Map<Long, Long> pending = new HashMap<>();

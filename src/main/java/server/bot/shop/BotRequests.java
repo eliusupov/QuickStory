@@ -6,11 +6,12 @@ import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotBrainLlm;
+import server.bot.brain.BotLlmGateway;
+import server.bot.brain.BotVoice;
 import server.bot.shop.BotOrders.Order;
 import server.bot.shop.BotOrders.Side;
 import server.bot.shop.BotTrade.In;
 import server.bot.shop.BotTrade.Out;
-import tools.PacketCreator;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -49,10 +50,10 @@ public final class BotRequests {
     private static final Pattern KIND = Pattern.compile("\\b(TRADE_ME|GIVE|BUY|SELL|PRICE)\\b");
     private static final Pattern ITEM = Pattern.compile("\"item\"\\s*:\\s*\"([^\"]*)\"");
 
-    static Model model = text -> BotBrainLlm.ask("You read one chat line a Maple Story player says to another player and say what he wants from that player. "
+    static Model model = text -> BotBrainLlm.ask(BotLlmGateway.Prio.DIRECT, null, MODEL_MS, "You read one chat line a Maple Story player says to another player and say what he wants from that player. "
             + "Answer with ONE JSON object only: {\"intent\": X, \"item\": \"the item name as said, or empty\"}. X is exactly one of: "
             + "TRADE_ME (wants a trade window opened), GIVE (asks for a free item), BUY (wants to buy something from him), SELL (wants to sell something to him), "
-            + "PRICE (asks what something costs or is worth), NONE (anything else).", text);
+            + "PRICE (asks what something costs or is worth), NONE (anything else).", text, 60);
     static Executor pool = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-requests");
         t.setDaemon(true);
@@ -223,9 +224,9 @@ public final class BotRequests {
     /** In the chat he was asked in. */
     private static void say(Character bot, Character to, BotBrain.Chat chat, String text) {
         if (chat == BotBrain.Chat.MAP) {
-            bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), text, false, 0));
+            BotVoice.map(bot, text);
         } else {
-            to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
+            BotVoice.whisper(bot, to, text, 0);
         }
     }
 }

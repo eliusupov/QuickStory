@@ -13,6 +13,7 @@ import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
+import server.bot.brain.BotVoice;
 import server.bot.life.BotTravel;
 import server.bot.life.BotTravelMap;
 import server.bot.shop.BotOrders.Order;
@@ -683,9 +684,7 @@ public final class BotTradeChat {
     }
 
     private static void whisper(Character bot, Character to, String text) {
-        if (!(to.getClient() instanceof BotClient)) {
-            to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
-        }
+        BotVoice.whisper(bot, to, text, 0);
     }
 
     /** 8m, 1.2m, 900k, 500. */

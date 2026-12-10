@@ -1,0 +1,188 @@
+package server.bot.brain;
+
+import client.Character;
+import server.bot.BotClient;
+import tools.PacketCreator;
+
+import java.util.Random;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+
+/** How a bot types: a stable per-bot persona applied to every outgoing line (LLM or template), a typing delay, and a filter for what a 2005 player would never say. No LLM here. */
+public final class BotVoice {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotVoice.class);
+    private static final ScheduledExecutorService LATER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "bot-voice");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Tests switch the persona and the delay off to read plain text. */
+    public static volatile boolean live = true;
+
+    // behaviour, not game data: typing speed of a casual player
+    static final int THINK_MIN_MS = 500, THINK_SPREAD_MS = 1500;
+    static final int CHAR_MIN_MS = 150, CHAR_SPREAD_MS = 150;
+    static final int TYPING_MAX_MS = 5000;
+    static final int MAX_SENTENCE_WORDS = 12;
+
+    enum Caps { LOWER, SENTENCE, SHOUT }
+
+    enum End { PLAIN, DOTS, EXCL }
+
+    /** typoPct and emoPct are per word / per line chances; slang indexes SLANG; emo indexes EMOTES. */
+    record Persona(Caps caps, End end, int slang, int typoPct, int emo, int emoPct, int typingSpeed) {
+    }
+
+    private static final String[][] SLANG = { // you, your, are, please, thanks, okay
+            {"u", "ur", "r", "pls", "ty", "k"},
+            {"u", "ur", "r", "plz", "thx", "ok"},
+            {"you", "your", "are", "please", "thanks", "ok"},
+            {"ya", "ur", "r", "plz", "ty", "kk"}};
+    private static final String[][] EMOTES = {{":P", "xD", "lol"}, {":D", "^^", "haha"}, {"xD", "lol", ":)"}, {"lol", ":P", "heh"}};
+    private static final Pattern[] SLANG_FROM = {Pattern.compile("(?i)\\byou\\b"), Pattern.compile("(?i)\\byour\\b"), Pattern.compile("(?i)\\bare\\b"),
+            Pattern.compile("(?i)\\bplease\\b"), Pattern.compile("(?i)\\bthanks?\\b"), Pattern.compile("(?i)\\b(?:okay|ok|k)\\b")};
+
+    // what a 2005 player does not say; the last group is machinery that must never reach a chat window
+    private static final Pattern ASSISTANT = Pattern.compile("(?is).*(hey there|how'?s (?:your|it|the|everything)|how are you|how'?re you|need anything|anything else|anything i can|"
+            + "(?:i'?d|i would|i will|i'?ll) be (?:happy|glad|delighted)|happy to help|glad to help|\\bcertainly\\b|\\babsolutely\\b|of course|feel free|let me know|"
+            + "how can i|\\bassist|my pleasure|great question|sure thing|hope (?:you|this)|day going|have a (?:great|nice|wonderful) day|\\bas an ai\\b|[—–]).*");
+    private static final Pattern LEAK = Pattern.compile("(?is).*(brain offline|something broke|did not get that|\\bexception\\b|stack ?trace|\\bnull\\b|\\bhttp \\d{3}\\b|"
+            + "\\bjson\\b|java\\.|lm studio|language model|\\bllm\\b|[{}]).*");
+
+    private BotVoice() {
+    }
+
+    /** Same bot, same persona, always. */
+    static Persona persona(int botId) {
+        Random r = new Random(botId * 0x9E3779B97F4A7C15L + 0x51ED270B);
+        int c = r.nextInt(100);
+        int e = r.nextInt(100);
+        return new Persona(c < 60 ? Caps.LOWER : c < 90 ? Caps.SENTENCE : Caps.SHOUT, e < 50 ? End.PLAIN : e < 75 ? End.DOTS : End.EXCL,
+                r.nextInt(SLANG.length), new int[]{0, 2, 5}[r.nextInt(3)], r.nextInt(EMOTES.length), new int[]{0, 10, 25}[r.nextInt(3)], r.nextInt(CHAR_SPREAD_MS + 1));
+    }
+
+    /** Words, never numbers: any token with a digit is left as it is. */
+    static String style(int botId, String line, Random r) {
+        Persona p = persona(botId);
+        String s = line.strip();
+        String[] to = SLANG[p.slang()];
+        for (int i = 0; i < SLANG_FROM.length; i++) {
+            s = SLANG_FROM[i].matcher(s).replaceAll(to[i]);
+        }
+        StringBuilder out = new StringBuilder();
+        String[] words = s.split(" ");
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (r.nextInt(100) < p.typoPct() && i > 0 && typable(w)) {
+                w = typo(w, r);
+            }
+            out.append(i == 0 ? "" : " ").append(w);
+        }
+        s = out.toString();
+        s = switch (p.caps()) {
+            case LOWER -> s.toLowerCase();
+            case SENTENCE -> s.isEmpty() ? s : java.lang.Character.toUpperCase(s.charAt(0)) + s.substring(1);
+            case SHOUT -> s.split(" ").length <= 4 ? s.toUpperCase() : s.toLowerCase();
+        };
+        s = switch (p.end()) {
+            case PLAIN -> s.replaceAll("[.!]+$", "");
+            case DOTS -> s.matches(".*[.!?]$") ? s : s + (r.nextInt(3) == 0 ? ".." : "");
+            case EXCL -> s.replaceAll("\\.+$", "") + (s.matches(".*[.!?]$") || r.nextInt(3) != 0 ? "" : "!");
+        };
+        if (s.split(" ").length <= 8 && r.nextInt(100) < p.emoPct()) {
+            s += " " + EMOTES[p.emo()][r.nextInt(EMOTES[p.emo()].length)];
+        }
+        return s;
+    }
+
+    private static boolean typable(String w) {
+        return w.length() >= 4 && w.chars().allMatch(java.lang.Character::isLowerCase);
+    }
+
+    private static String typo(String w, Random r) {
+        int i = 1 + r.nextInt(w.length() - 2);
+        return switch (r.nextInt(3)) {
+            case 0 -> w.substring(0, i) + w.charAt(i + 1) + w.charAt(i) + w.substring(i + 2);
+            case 1 -> w.substring(0, i) + w.substring(i + 1);
+            default -> w.substring(0, i) + w.charAt(i) + w.substring(i);
+        };
+    }
+
+    /** Milliseconds from his line arriving to the reply showing: a think pause plus typing, minus what the LLM already took. */
+    static long delayMs(int botId, String line, long spentMs, Random r) {
+        int chars = Math.min(line.length(), 200);
+        long typing = Math.min(TYPING_MAX_MS, (long) chars * (CHAR_MIN_MS + persona(botId).typingSpeed()));
+        return Math.max(0, THINK_MIN_MS + r.nextInt(THINK_SPREAD_MS) + typing - spentMs);
+    }
+
+    /** True for a model line a 2005 player would not write: assistant register, dashes, a long sentence, or machine words. Use before sending model text. */
+    public static boolean rejects(String line) {
+        if (line == null || ASSISTANT.matcher(line).matches() || LEAK.matcher(line).matches()) {
+            return true;
+        }
+        for (String sentence : line.split("[.!?]+")) {
+            if (!sentence.isBlank() && sentence.trim().split("\\s+").length > MAX_SENTENCE_WORDS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True for text that must never be shown in chat whoever wrote it. */
+    static boolean leaks(String line) {
+        return LEAK.matcher(line).matches();
+    }
+
+    /** The one way out for a bot line: styled, delayed by typing time, never an error. spentMs: time already used since the player's line. */
+    public static void deliver(int botId, String line, long spentMs, Consumer<String> send) {
+        if (line == null || line.isBlank()) {
+            return;
+        }
+        if (leaks(line)) {
+            log.info("[bot {}] blocked line: {}", botId, line);
+            return;
+        }
+        if (!live) {
+            send.accept(line);
+            return;
+        }
+        Random r = ThreadLocalRandom.current();
+        String out = style(botId, line, r);
+        long wait = delayMs(botId, out, spentMs, r);
+        Runnable go = () -> {
+            try {
+                send.accept(out);
+            } catch (RuntimeException e) {
+                log.info("[bot {}] send failed: {}", botId, e.toString());
+            }
+        };
+        if (wait <= 0) {
+            go.run();
+        } else {
+            LATER.schedule(go, wait, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** In-window trade chat is typed at once (the deal steps run in order): the line in his voice, or null when it must not be shown. */
+    public static String styled(int botId, String line) {
+        if (line == null || line.isBlank() || leaks(line)) {
+            return null;
+        }
+        return live ? style(botId, line, ThreadLocalRandom.current()) : line;
+    }
+
+    public static void map(Character bot, String line) {
+        deliver(bot.getId(), line, 0, s -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0)));
+    }
+
+    /** A whisper to a real player; bots get none. */
+    public static void whisper(Character bot, Character to, String line, long spentMs) {
+        if (!(to.getClient() instanceof BotClient)) {
+            deliver(bot.getId(), line, spentMs, s -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s)));
+        }
+    }
+}

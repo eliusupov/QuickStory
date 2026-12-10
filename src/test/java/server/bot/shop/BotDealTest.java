@@ -39,6 +39,7 @@ class BotDealTest {
 
     @BeforeAll
     static void init() {
+        server.bot.brain.BotVoice.live = false;
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
@@ -46,6 +47,7 @@ class BotDealTest {
 
     @AfterAll
     static void done() {
+        server.bot.brain.BotVoice.live = true;
         BotDeal.run = was;
     }
 

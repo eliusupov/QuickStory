@@ -26,6 +26,8 @@ public final class BotBrainLlm {
     public static final String MODEL = "qwen3-8b";
     static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "free", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120;
+    static BotLlmGateway gateway = new BotLlmGateway(System::currentTimeMillis); // tests swap it
 
     static String system(String who, String world, String inv, String notes, Deque<String> chat) {
         return system(who, world, inv, notes, chat, false);
@@ -78,11 +80,27 @@ public final class BotBrainLlm {
                 + "Notes the owner taught you:\n" + notes;
     }
 
-    /** The 8B model sometimes answers blank or off-list: one retry before giving up. */
+    /** A stranger's first lines (about 200 tokens): no platforms, inventory or notes, and only the actions a stranger can really ask for. */
+    static String systemShort(String who, String facts, Deque<String> chat) {
+        return "You are " + who + ", a regular MapleStory player playing on your own. Another player talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
+                + "usually 2-8 words, with your own mood. Greetings get a greeting back. Never an assistant line (how is your day going, need anything, how can i help), never a bare k or ok to chit-chat, never mention being an AI or bot, "
+                + "no emoji. State ONLY facts from FACTS: if asked something not there, say you do not know or dodge casually. Insults get a player's reaction, not politeness.\n"
+                + facts
+                + "Answer with ONE JSON object only: {\"action\":\"say\",\"arg\":\"\",\"say\":\"your chat line\"}. "
+                + "Actions: say (just chat), follow (he asks you to come to him), stay (stand still), leave (told to go away), free (released). Write your own fresh words.\n"
+                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat));
+    }
+
     static String askValid(String system, String user, Character bot, List<Integer> labels) throws Exception {
-        String content = ask(system, user);
-        if (parse(content) == null) {
-            String again = ask(system, user);
+        return askValid(system, user, bot, labels, 60_000, FULL_TOKENS);
+    }
+
+    /** The 8B model sometimes answers blank or off-list: one retry before giving up. */
+    static String askValid(String system, String user, Character bot, List<Integer> labels, long budgetMs, int maxTokens) throws Exception {
+        long end = System.currentTimeMillis() + budgetMs;
+        String content = ask(system, user, maxTokens, budgetMs);
+        if (parse(content) == null && end - System.currentTimeMillis() > 1000) {
+            String again = ask(system, user, maxTokens, end - System.currentTimeMillis());
             if (parse(again) != null || content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
                 content = again;
             }
@@ -178,10 +196,34 @@ public final class BotBrainLlm {
     }
 
     public static String ask(String system, String user) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.6,\"max_tokens\":1000,\"messages\":["
+        return ask(system, user, FULL_TOKENS, 60_000);
+    }
+
+    /** Through the gateway: blocks until the answer, and throws when there is none in time (breaker open, queue full, late). Callers fall back to a template. */
+    public static String ask(BotLlmGateway.Prio prio, String key, long deadlineMs, String system, String user, int maxTokens) throws Exception {
+        try {
+            return gateway.submit(prio, key, deadlineMs, budget -> ask(system, user, maxTokens, budget)).get(deadlineMs + 500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw e.getCause() instanceof Exception c ? c : e;
+        }
+    }
+
+    /** The HTTP call to LM Studio; tests swap it for a fake model. */
+    interface Backend {
+        String run(String system, String user, int maxTokens, long timeoutMs) throws Exception;
+    }
+
+    static Backend backend = BotBrainLlm::http;
+
+    static String ask(String system, String user, int maxTokens, long timeoutMs) throws Exception {
+        return backend.run(system, user, maxTokens, timeoutMs);
+    }
+
+    private static String http(String system, String user, int maxTokens, long timeoutMs) throws Exception {
+        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.6,\"max_tokens\":" + maxTokens + ",\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},"
                 + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
-        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(60))
+        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofMillis(Math.max(500, timeoutMs)))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() != 200) {

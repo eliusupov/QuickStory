@@ -21,6 +21,7 @@ import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotData;
 import server.bot.brain.BotSocial;
+import server.bot.brain.BotVoice;
 import server.bot.fight.BotAttack;
 import server.bot.party.BotKpq;
 import server.bot.shop.BotDeal;
@@ -731,7 +732,7 @@ public final class BotWorld {
         r.seen = near;
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
-            c.getMap().broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            BotVoice.map(c, say);
             if (offerTo != null) {
                 BotDeal.offer(c, offerTo);
             }

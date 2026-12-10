@@ -15,6 +15,7 @@ import provider.wz.WZFiles;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
+import server.bot.brain.BotVoice;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
@@ -168,7 +169,7 @@ public final class BotDeal {
                 default -> {
                 }
             }
-            feed(bot, BotActs.tradeChat(BotTradeText.say(r, d.talk.t, text, facts(d))));
+            typed(bot, BotTradeText.say(r, d.talk.t, text, facts(d)));
             MEM.put(key(bot, player), d.talk.mem);
             if (m.kind() == BotTrade.In.CANCEL || r.kind() == BotTrade.Out.DECLINE && d.talk.done) {
                 exit(d);
@@ -202,6 +203,12 @@ public final class BotDeal {
     }
 
     /** The window as the server has it, for the decision code's replies and the model's prompt. */
+    /** What the server says is in the window with this player and the last offer; empty when none is open. */
+    public static String tradeFacts(Character bot, Character who) {
+        Deal d = deal(bot, who);
+        return d == null ? "" : facts(d);
+    }
+
     static String facts(Deal d) {
         Trade mine = d.bot.getTrade(), theirs = d.player.getTrade();
         if (mine == null || theirs == null) {
@@ -601,6 +608,13 @@ public final class BotDeal {
         return d != null && d.player == player && bot.getTrade() != null ? d : null;
     }
 
+    private static void typed(Character bot, String text) {
+        String s = BotVoice.styled(bot.getId(), text);
+        if (s != null) {
+            feed(bot, BotActs.tradeChat(s));
+        }
+    }
+
     private static void feed(Character bot, OutPacket o) {
         PI.handlePacket(BotPackets.in(o), bot.getClient());
     }
@@ -812,16 +826,14 @@ public final class BotDeal {
         }
         Trade t = d.bot.getTrade();
         if (t != null && t.isFullTrade()) {
-            feed(d.bot, BotActs.tradeChat(text));
+            typed(d.bot, text);
         } else {
             whisper(d.bot, d.player, text);
         }
     }
 
     private static void whisper(Character bot, Character to, String text) {
-        if (!(to.getClient() instanceof BotClient)) {
-            to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
-        }
+        BotVoice.whisper(bot, to, text, 0);
     }
 
     /** What a client sends to decline an invite (BotActs keeps its builder package-private). */

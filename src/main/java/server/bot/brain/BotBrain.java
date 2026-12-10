@@ -7,6 +7,7 @@ import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import net.server.Server;
 import server.bot.Bot;
+import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.shop.BotItems;
@@ -38,14 +39,15 @@ public final class BotBrain {
         return t;
     });
 
-    private static final int CHAT_LINES = 10;
+    private static final int FULL_AFTER_LINES = 4; // a stranger 2 turns deep gets the full prompt
+    private static final long REPLY_DEADLINE_MS = 8_000, WHISPER_DEADLINE_MS = 20_000; // an answer later than this is not sent
+    private static final String[] UNSURE = {"?", "hm", "wat", "huh", "idk"};
     private static final int NOTES_MAX_CHARS = 8000; // about 2k tokens
     private final AtomicReference<Message> pending = new AtomicReference<>();
     private final Bot self;
     public List<Integer> labels = List.of(); // platform ids behind P1, P2, ... of the last prompt
     public Chat via = Chat.PARTY; // where the bot answers; only touched on the bot-brain thread
     public Character speaker; // who he answers; only touched on the bot-brain thread
-    public final Deque<String> chat = new ArrayDeque<>(); // only touched on the single bot-brain thread
     public static final long ORDER_MS = 180_000; // an order from a stranger holds this long after his last chat
     private volatile Character orderBy; // the stranger whose order holds (null: none, or the order is a party member's or buddy's)
     private volatile long orderAt;
@@ -53,7 +55,7 @@ public final class BotBrain {
     /** The kind of chat spoken in; the bot answers in the same one. */
     public enum Chat { MAP, PARTY, BUDDY, GUILD, WHISPER }
 
-    private record Message(String text, Chat via, Character speaker) {
+    private record Message(String text, Chat via, Character speaker, long at) {
     }
 
     /** arg: map id / item name or id / note / spoken text; say: what the bot answers. */
@@ -65,28 +67,88 @@ public final class BotBrain {
     }
 
     public void onChat(Character from, String text, Chat chat) {
+        if (from.getClient() instanceof BotClient) {
+            return; // only real players reach the model; bots talk in templates
+        }
         spoke(from);
-        pending.set(new Message(text, chat, from)); // a message still waiting while the LLM is busy is replaced by the newer one
+        pending.set(new Message(text, chat, from, System.currentTimeMillis())); // a line still waiting is replaced by the newer one
         POOL.execute(() -> {
             Message latest = pending.getAndSet(null);
-            if (latest == null) {
-                return;
-            }
-            via = latest.via();
-            speaker = latest.speaker();
-            Character me = self.bot();
-            org.slf4j.MDC.put("bot", me == null ? "" : me.getName());
-            try {
-                BotEvents.emit(me, BotEvents.Kind.CHAT_IN, latest.speaker().getId(), latest.via().ordinal(), 0, 0, latest.text());
-                handle(latest.text());
-            } catch (Exception e) {
-                reply("Something broke: " + e);
-            } finally {
-                org.slf4j.MDC.remove("bot");
+            if (latest != null) {
+                begin(latest);
             }
         });
     }
 
+    /** Sets who he answers and in which chat; the bot-brain thread only. */
+    private void aim(Message m, List<Integer> labs) {
+        via = m.via();
+        speaker = m.speaker();
+        labels = labs;
+        org.slf4j.MDC.put("bot", self.bot() == null ? "" : self.bot().getName());
+    }
+
+    private void begin(Message m) {
+        Character me = self.bot();
+        aim(m, labels);
+        try {
+            BotEvents.emit(me, BotEvents.Kind.CHAT_IN, m.speaker().getId(), m.via().ordinal(), 0, 0, m.text());
+            if (me == null) {
+                return;
+            }
+            String coupons = server.bot.party.BotKpq.couponReply(me, m.text());
+            if (coupons != null) {
+                remember("him: " + m.text());
+                reply(coupons, m.at());
+                return;
+            }
+            boolean shortPrompt = isStranger(me, m.speaker()) && BotConvo.lines(me.getId(), m.speaker().getId()).size() < FULL_AFTER_LINES;
+            String system = prompt(me);
+            List<Integer> labs = labels;
+            BotLlmGateway.Prio prio = m.speaker().getTrade() != null || me.getTrade() != null ? BotLlmGateway.Prio.TRADE
+                    : m.via() != Chat.MAP || self.leader() == m.speaker() || m.text().toLowerCase().contains(me.getName().toLowerCase()) ? BotLlmGateway.Prio.DIRECT : BotLlmGateway.Prio.AMBIENT;
+            long deadline = m.via() == Chat.WHISPER ? WHISPER_DEADLINE_MS : REPLY_DEADLINE_MS;
+            BotBrainLlm.gateway.submit(prio, me.getId() + "/" + m.speaker().getId(), deadline,
+                    budget -> BotBrainLlm.askValid(system, m.text(), me, labs, budget, shortPrompt ? BotBrainLlm.SHORT_TOKENS : BotBrainLlm.FULL_TOKENS))
+                    .whenCompleteAsync((content, err) -> done(m, labs, prio, content, err), POOL);
+        } catch (Exception e) {
+            log.info("[bot {}] chat: failed: {}", me == null ? "" : me.getName(), e.toString());
+            fallback(m);
+        } finally {
+            org.slf4j.MDC.remove("bot");
+        }
+    }
+
+    private void done(Message m, List<Integer> labs, BotLlmGateway.Prio prio, String content, Throwable err) {
+        Character me = self.bot();
+        aim(m, labs);
+        try {
+            int took = (int) (System.currentTimeMillis() - m.at());
+            BotEvents.emit(me, BotEvents.Kind.LLM, took, (int) BotBrainLlm.gateway.lastWaitMs(), content == null || content.isBlank() ? 0 : 1, prio.ordinal());
+            if (err != null || content == null) {
+                log.info("[bot {}] chat: no answer: {}", me == null ? "" : me.getName(), err == null ? "empty" : err.toString());
+                if (!(err instanceof BotLlmGateway.Unavailable u && u.silent)) {
+                    fallback(m); // a late or overtaken answer is dropped in silence; a model that is down uses the pool
+                }
+                return;
+            }
+            act(m.text(), content, m.at());
+        } catch (Exception e) {
+            log.info("[bot {}] chat: failed: {}", me == null ? "" : me.getName(), e.toString());
+            fallback(m);
+        } finally {
+            org.slf4j.MDC.remove("bot");
+        }
+    }
+
+    /** The model is down, slow or broken: a short pool line in a direct chat, silence in ambient map chat. Never an error text. */
+    private void fallback(Message m) {
+        if (m.via() != Chat.MAP || self.leader() == m.speaker()) {
+            reply(UNSURE[java.util.concurrent.ThreadLocalRandom.current().nextInt(UNSURE.length)], m.at());
+        }
+    }
+
+    /** Synchronous, for tests and evals. */
     public void handle(String text) throws Exception {
         Character bot = self.bot();
         if (bot == null) {
@@ -94,29 +156,26 @@ public final class BotBrain {
         }
         String coupons = server.bot.party.BotKpq.couponReply(bot, text);
         if (coupons != null) {
-            remember("owner: " + text);
-            reply(coupons);
+            remember("him: " + text);
+            reply(coupons, 0);
             return;
         }
-        String content;
         long asked = System.nanoTime();
-        try {
-            content = BotBrainLlm.askValid(prompt(bot), text, bot, labels);
-            BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, content.isBlank() ? 0 : 1, 0);
-        } catch (Exception e) {
-            BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, 0, 0);
-            log.info("[bot {}] chat: brain offline: {}", bot.getName(), e.toString());
-            reply("Brain offline.");
-            return;
-        }
-        if (content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
+        String content = BotBrainLlm.askValid(prompt(bot), text, bot, labels);
+        BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, content.isBlank() ? 0 : 1, 0);
+        act(text, content, 0);
+    }
+
+    private void act(String text, String content, long at) throws Exception {
+        Character bot = self.bot();
+        if (bot == null || content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
             return; // empty answer: say nothing
         }
-        remember("owner: " + text);
+        remember("him: " + text);
         Action a = BotBrainLlm.parse(content);
         if (a == null) {
             log.info("[bot {}] chat: unusable LLM answer: {}", bot.getName(), content.replaceAll("\\s+", " "));
-            reply("I did not get that.");
+            fallback(new Message(text, via, speaker, at));
             return;
         }
         String say = a.say().strip();
@@ -124,6 +183,8 @@ public final class BotBrain {
         say = BotBrainLlm.noCodeNames(say);
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
+        } else if (BotVoice.rejects(say)) { // assistant register, a dash, a long sentence: an order is still acknowledged, chit-chat gets silence
+            say = a.action().equals("say") ? "" : "k";
         }
         if (!Set.of("say", "give_item", "restock", "remember", "leave", "go_to_map").contains(a.action())) {
             self.travel.cancel(); // an order that is not a trip ends the trip
@@ -173,14 +234,14 @@ public final class BotBrain {
                 if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it skips the summary and is put back
                     String plan = all.lines().filter(l -> l.startsWith("plan:")).map(l -> l + "\n").collect(java.util.stream.Collectors.joining());
                     String rest = all.lines().filter(l -> !l.startsWith("plan:")).collect(java.util.stream.Collectors.joining("\n"));
-                    BotData.notes(bot.getId(), plan + BotBrainLlm.ask("Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
-                            rest).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n");
+                    BotData.notes(bot.getId(), plan + BotBrainLlm.ask(BotLlmGateway.Prio.AMBIENT, null, 30_000, "Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
+                            rest, BotBrainLlm.FULL_TOKENS).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n");
                 }
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
         log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
-        reply(say);
+        reply(say, at);
     }
 
     public void spoke(Character from) {
@@ -235,7 +296,7 @@ public final class BotBrain {
         Point pos = bot.getPosition();
         int here = nav == null ? -1 : nav.platformAt(pos);
         if (here < 0) {
-            return "cant path around here (no platform under me)";
+            return "cant get there rn";
         }
         List<BotNav.Plat> ps = nav.near(here, pos, 30);
         ps = ps.subList(1, ps.size());
@@ -251,7 +312,7 @@ public final class BotBrain {
             to = to != null && to.id() != here && nav.bfs(here).containsKey(to.id()) ? to : null;
         }
         if (to == null) {
-            return "cant get there from here (no route to " + a.arg().trim() + ")";
+            return "cant get there from here";
         }
         self.stay = false;
         self.farmSpot = null; // a one-off move: after it he goes on round the map
@@ -294,13 +355,14 @@ public final class BotBrain {
     }
 
     private void remember(String line) {
-        chat.add(line);
-        while (chat.size() > CHAT_LINES) {
-            chat.poll();
+        Character bot = self.bot();
+        if (bot != null && speaker != null) {
+            BotConvo.add(bot.getId(), speaker.getId(), line);
         }
     }
 
-    private void reply(String text) {
+    /** at: when his line arrived (0 = now); the typing delay starts from there. */
+    private void reply(String text, long at) {
         if (text == null || text.isBlank()) {
             return;
         }
@@ -308,23 +370,45 @@ public final class BotBrain {
         BotEvents.emit(self.bot(), BotEvents.Kind.CHAT_OUT, via == null ? 0 : via.ordinal(), 0, 0, 0, text);
         Character to = speaker;
         Character bot = self.bot();
+        Chat chat = via;
         if (to == null || bot == null) {
             return;
         }
-        switch (via) {
-            case MAP -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), text, false, 0));
-            case PARTY -> {
-                if (to.getParty() != null) {
-                    to.getWorldServer().partyChat(to.getParty(), text, bot.getName());
+        BotVoice.deliver(bot.getId(), text, at == 0 ? 0 : System.currentTimeMillis() - at, s -> {
+            switch (chat) {
+                case MAP -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0));
+                case PARTY -> {
+                    if (to.getParty() != null) {
+                        to.getWorldServer().partyChat(to.getParty(), s, bot.getName());
+                    }
                 }
+                case BUDDY -> to.getWorldServer().buddyChat(new int[]{to.getId()}, bot.getId(), bot.getName(), s);
+                case GUILD -> Server.getInstance().guildChat(to.getGuildId(), bot.getName(), bot.getId(), s);
+                case WHISPER -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
             }
-            case BUDDY -> to.getWorldServer().buddyChat(new int[]{to.getId()}, bot.getId(), bot.getName(), text);
-            case GUILD -> Server.getInstance().guildChat(to.getGuildId(), bot.getName(), bot.getId(), text);
-            case WHISPER -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, text));
-        }
+        });
+    }
+
+    private boolean isStranger(Character bot, Character from) {
+        return from != null && from != self.leader() && !bot.isPartyMember(from);
     }
 
     private String prompt(Character bot) throws Exception {
+        Character from = speaker;
+        boolean stranger = isStranger(bot, from);
+        Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
+        String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
+        int train = self.solo.map();
+        String who = bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name();
+        if (stranger && history.size() < FULL_AFTER_LINES) {
+            labels = List.of();
+            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + bot.getMap().getMapName()
+                    + ". HP " + bot.getHp() * 100 / Math.max(1, bot.getCurrentMaxHp()) + "%. Doing: " + (self.mode().isEmpty() ? "farming" : self.mode()) + ".");
+            if (train >= 0) {
+                f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
+            }
+            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + "\n", history);
+        }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
         for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.EQUIP)) {
@@ -336,19 +420,18 @@ public final class BotBrain {
                 }
             }
         }
-        String notes = BotData.notes(bot.getId());
-        Character from = speaker;
-        boolean stranger = from != null && from != self.leader() && !bot.isPartyMember(from);
+        String notes = stranger ? null : BotData.notes(bot.getId()); // what the owner taught stays with the owner
         String world = world(bot);
-        int train = self.solo.map();
         if (stranger && !self.mode().isEmpty()) {
             world += "Right now (overrides Doing above): " + self.mode() + ".\n";
         }
         if (stranger && train >= 0) {
             world += "You train at " + bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName() + ".\n";
         }
-        return BotBrainLlm.system(bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name(), world, inv.toString(),
-                notes == null ? "(none)" : notes, chat, stranger);
+        if (!trade.isEmpty()) {
+            world += "Trade window (true, from the server): " + trade + "\n";
+        }
+        return BotBrainLlm.system(who, world, inv.toString(), notes == null ? "(none)" : notes, history, stranger);
     }
 
     /** Position, leader, mode, potions and the platforms around him, compact; sets `labels`. */

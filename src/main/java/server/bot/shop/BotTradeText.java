@@ -1,6 +1,8 @@
 package server.bot.shop;
 
 import server.bot.brain.BotBrainLlm;
+import server.bot.brain.BotLlmGateway;
+import server.bot.brain.BotVoice;
 import server.ItemInformationProvider;
 import server.bot.shop.BotTrade.In;
 import server.bot.shop.BotTrade.Move;
@@ -24,6 +26,13 @@ final class BotTradeText {
     private static final Pattern TRUST = Pattern.compile("(?s).*\\b(trust|u go first|you go first|give first|pay (?:u |you )?(?:after|later)|ill pay after|send first)\\b.*");
     /** What an assistant says and a 2005 player never does. */
     private static final Pattern ASSISTANT = Pattern.compile("(?is).*(hey there|how'?s (?:your|it|the) |how are you|need anything|anything else|assist|help you|day going|!).*");
+    static final long LLM_MS = 4_000; // slower than this: the template or the keywords answer
+
+    /** Facts mean a window is open with him: he goes first. */
+    private static BotLlmGateway.Prio prio(String facts) {
+        return facts == null || facts.isEmpty() ? BotLlmGateway.Prio.DIRECT : BotLlmGateway.Prio.TRADE;
+    }
+
     static boolean words = true; // tests turn the model off
 
     /** First amount in the text ("50k", "1.5m", "4m5", "half mil", "50,000"), -1 if none. */
@@ -85,7 +94,7 @@ final class BotTradeText {
                 + "ASK_PRICE (asks the price), OFFER (offers an amount of mesos), COUNTER (answers your price with a different amount), ACCEPT (agrees to your price), REJECT (refuses, no amount), "
                 + "ADD_ITEM (wants another item added), SWAP (offers their item for yours), ASK_GIFT (asks politely for a free item), WANT_OFFERS (asks what you have for them), CANCEL (leaves the deal), CHAT (anything else).";
         for (int i = 0; i < 2; i++) {
-            In in = parseMove(BotBrainLlm.ask(system, text));
+            In in = parseMove(BotBrainLlm.ask(prio(facts), null, LLM_MS, system, text, 20));
             if (in != null) {
                 return in;
             }
@@ -147,8 +156,8 @@ final class BotTradeText {
                     + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
                     + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
             String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just answer about the trade, no prices");
-            String out = BotBrainLlm.ask(system, user).replaceAll("(?s)<think>.*?</think>", "").trim();
-            if (!out.isEmpty() && numbersOk(out, r) && !ASSISTANT.matcher(out).matches()) {
+            String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
+            if (!out.isEmpty() && numbersOk(out, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
                 return out;
             }
         } catch (Exception e) {

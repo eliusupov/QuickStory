@@ -54,6 +54,7 @@ class BotPlayerAdSimTest {
 
     @BeforeAll
     static void init() throws Exception {
+        server.bot.brain.BotVoice.live = false;
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
@@ -88,6 +89,7 @@ class BotPlayerAdSimTest {
 
     @AfterAll
     static void done() throws Exception {
+        server.bot.brain.BotVoice.live = true;
         sim.close();
         BotDeal.run = was;
         BotTradeChat.words = true;
