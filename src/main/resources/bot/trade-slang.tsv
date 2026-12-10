@@ -1,8 +1,9 @@
-# phrase	kind	value. Kinds: intent (strong side), ask (weak side, needs an item), mod, stop (not an order), skip (filler), scroll (slot:stat), stat, slot, name (WZ name, ~ = contains), cat, job (job id: 100 warrior .. 500 pirate)
+# phrase	kind	value. Kinds: word (alias, read as that word), intent (strong side), ask (weak side, needs an item), mod, stop (not an order), skip (filler), scroll (slot:stat), stat, slot, name (WZ name, ~ = contains), cat, job (job id: 100 warrior .. 500 pirate)
 s>	intent	SELL
 wts	intent	SELL
 b>	intent	BUY
 wtb	intent	BUY
+lf>	intent	BUY
 t>	intent	TRADE
 wtt	intent	TRADE
 sell	ask	SELL
@@ -31,6 +32,7 @@ s/b	mod	offer
 a/w	mod	offer
 offer	mod	offer
 obo	mod	offer
+best offer	mod	offer
 nego	mod	offer
 negotiable	mod	offer
 ea	mod	each
@@ -79,6 +81,7 @@ a	skip	-
 an	skip	-
 to	skip	-
 for	skip	-
+on	skip	-
 more	skip	-
 shop	skip	-
 store	skip	-
@@ -116,13 +119,12 @@ price	skip	-
 hmu	skip	-
 also	skip	-
 or	skip	-
+on	skip	-
 gfa	scroll	glove:att
 cgfa	scroll	glove:att
 gfd	scroll	glove:dex
 cape int	scroll	cape:int
 cape luk	scroll	cape:luk
-helm int	scroll	helmet:int
-helm def	scroll	helmet:def
 shoe jump	scroll	shoe:jump
 shoe speed	scroll	shoe:speed
 overall dex	scroll	overall:dex
@@ -152,8 +154,16 @@ ths	slot	twohandedsword
 pa	slot	polearm
 pole arm	slot	polearm
 xbow	slot	crossbow
-helm	slot	helmet
 hat	slot	helmet
+cap	slot	helmet
+ear	slot	earring
+pendant	slot	pendant
+necklace	slot	pendant
+belt	slot	belt
+eye acc	slot	eye
+eye accessory	slot	eye
+face acc	slot	face
+face accessory	slot	face
 top	slot	topwear
 bottom	slot	bottomwear
 pants	slot	bottomwear
@@ -170,6 +180,7 @@ tobi	name	Tobi Throwing-Stars
 hwabi	name	Hwabi Throwing-Stars
 crystal ilbi	name	Crystal Ilbi Throwing-Stars
 wg	name	~work gloves
+bwg	name	Brown Work Gloves
 work glove	name	~work gloves
 cs	name	Chaos Scroll 60%
 chaos	name	Chaos Scroll 60%
@@ -226,3 +237,5 @@ sin	job	400
 bandit	job	400
 pirate	job	500
 brawler	job	500
+helm	word	helmet
+adv	word	adventurer
