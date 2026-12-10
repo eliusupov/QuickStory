@@ -13,6 +13,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import server.bot.fight.BotMobs;
 import server.bot.move.BotNav;
+import server.bot.shop.BotShopData;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
@@ -182,9 +183,17 @@ public final class BotSim implements AutoCloseable {
                 m.removeMapObject(mob); // only the mobs a scenario places
             }
             maps.put(id, m);
+            if (server == null) { // no channel: townShop's lookup throws (two stack traces a swing) and finds no shop; the cached "none" is the same answer
+                int town = m.getReturnMapId() == constants.id.MapId.NONE ? id : m.getReturnMapId();
+                if (BotShopData.SHOPS.putIfAbsent(town, java.util.Optional.empty()) == null) {
+                    noShop.add(town);
+                }
+            }
         }
         return m;
     }
+
+    private final List<Integer> noShop = new ArrayList<>();
 
     /** What changeMapInternal ends up doing for the bot's logic: leave the old map, enter the new one, tell Bot. */
     public void warp(Character ch, MapleMap to, Point at) {
@@ -478,6 +487,7 @@ public final class BotSim implements AutoCloseable {
             BotRoster.unregister(self);
             extra.forEach(BotRoster::unregister);
             forgetDeals();
+            noShop.forEach(BotShopData.SHOPS::remove);
             Bot.rng = null;
         } finally {
             BotClock.useSystem();
