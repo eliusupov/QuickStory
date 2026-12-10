@@ -63,6 +63,7 @@ public final class BotSolo {
     private Future<Integer> pending;
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
+    private String why; // what made him look for a map, logged with the pick
     private long retryAt, boredAt, bookAt, capAt;
     private BotBook.Goal pendingGoal;
     private long outSince; // when his map first showed as outleveled while he still lacks its cards
@@ -92,12 +93,13 @@ public final class BotSolo {
             lastMap = -1;
             return false;
         }
-        if (t.active() && t.dest() != ourDest) { // a trip somebody ordered
+        if (t.active() && t.dest() != ourDest) { // a trip somebody ordered: his own is gone with it, and its end is no failure of his map
             orderDest = t.dest();
+            ourDest = -1;
             return false;
         }
         if (orderDest >= 0 && !t.active()) { // he trains where the order took him until his next level
-            if (map == orderDest) {
+            if (map == orderDest && BotZones.trainable(map, BotTravelMap.node(map).mobs())) { // a town he was sent through is no map to train on
                 choice = orderDest;
                 choiceLevel = c.getLevel();
                 outSince = 0;
@@ -156,7 +158,7 @@ public final class BotSolo {
             boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
             if (m >= 0) {
                 if (m != choice) {
-                    BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0);
+                    BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0, why);
                 }
                 choice = m;
                 if (!b.shopper.running()) { // a shop trip goes on: he trains after it
@@ -209,6 +211,7 @@ public final class BotSolo {
             pendingLevel = c.getLevel();
             int level = c.getLevel();
             int current = leave ? -1 : choice;
+            why = choice < 0 ? "new" : b.avoid.getOrDefault(choice, 0L) > now ? "avoid" : giveUp ? "cards" : choiceLevel < 0 ? "town" : c.getLevel() != choiceLevel ? "level" : "bored";
             hopTo = 0;
             BotBook.Goal goal = BotBook.of(c);
             pendingGoal = goal;
@@ -297,7 +300,7 @@ public final class BotSolo {
         int map = b.bot.getMapId(), ahead = 0;
         for (Bot o : BotRoster.bots()) {
             Character c = o.bot; // a bot logging out clears it mid-tick
-            if (o != b && c != null && c.getClient().getChannel() == ch && (o.solo.slot() == map || c.getMapId() == map) && rank(c.getId(), map) < rank(b.bot.getId(), map)) {
+            if (o != b && c != null && c.getClient().getChannel() == ch && (o.solo.slot() == map || o.solo.slot() < 0 && c.getMapId() == map) && rank(c.getId(), map) < rank(b.bot.getId(), map)) {
                 ahead++;
             }
         }
@@ -310,7 +313,9 @@ public final class BotSolo {
 
     /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */
     public void leave(long now) {
-        leave(now, AVOID_MS);
+        if (b.bot != null && b.bot.getMapId() == choice) { // no free mob or stretch says something only on his training map
+            leave(now, AVOID_MS);
+        }
     }
 
     /** As `leave` for a map he cannot work: he does not come back to it soon. */
@@ -339,13 +344,8 @@ public final class BotSolo {
             if (o.solo == this || c == null || c.getClient().getChannel() != ch) {
                 continue;
             }
-            int m = o.solo.slot(), at = c.getMapId();
-            if (m >= 0) {
-                out.merge(m, 1, Integer::sum);
-            }
-            if (at != m) { // on his way through
-                out.merge(at, 1, Integer::sum);
-            }
+            int m = o.solo.slot();
+            out.merge(m >= 0 ? m : c.getMapId(), 1, Integer::sum); // a bot with a training map holds that one; one passing through a map holds nothing of it
         }
         return out;
     }

@@ -165,7 +165,7 @@ public final class BotTarget {
         }
         if (b.farmSpot == null && b.leader() == null && !b.stay) {
             long now = BotClock.now();
-            if (!byPlatform.isEmpty()) {
+            if (!byPlatform.isEmpty() || map.getId() != b.solo.map()) { // only his training map can be crowded: the clock does not run on the way
                 noMobAt = 0;
             } else if (noMobAt == 0) {
                 noMobAt = now;
