@@ -33,6 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.function.ToDoubleFunction;
 
 /** A Free Market trip: room by room, he walks up to each stall, visits it, reads it a while and buys what his plan wants. */
 final class BotBrowse {
@@ -42,6 +44,7 @@ final class BotBrowse {
     private static final int NEAR_X_PX = 40, NEAR_Y_PX = 60; // one body from the stall
     private static final long DWELL_MIN_MS = 4_000, DWELL_MAX_MS = 15_000, DWELL_ITEM_MS = 700, DWELL_SPREAD_MS = 2_000;
     private static final long BUY_MIN_MS = 1_000, BUY_SPAN_MS = 2_000, REVISIT_MS = 20 * 60_000, WALK_GIVE_UP_MS = 60_000;
+    private static final double REAL_WEIGHT = 2.5; // a real player's shop gets this many times the attention of a bot's
     static final int BOUGHT = 0, NOTHING = 1, DEAR = 2, NO_MESOS = 3, BAG_FULL = 4, CLOSED = 5; // SHOP_LOOK reasons
     private static final InventoryType[] BAG = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
 
@@ -185,6 +188,7 @@ final class BotBrowse {
         }
         if (buy.price() > left || buy.price() > c.getMeso()) {
             miss = NO_MESOS;
+            server.bot.BotMood.react(c, server.bot.BotMood.Mood.SAD, 60);
             return true;
         }
         if (c.getInventory(buy.it().getItem().getInventoryType()).isFull()) {
@@ -240,21 +244,56 @@ final class BotBrowse {
         Portal door = map.getPortal("out00");
         Point from = door != null ? door.getPosition() : c.getPosition();
         List<MapObject> all = rawStalls(c, map);
-        all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS);
-        all.sort(Comparator.comparingDouble(o -> o.getPosition().distance(from)));
-        return new ArrayDeque<>(all.subList(0, Math.min(STALLS_PER_ROOM, all.size())));
+        all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o));
+        List<MapObject> pick = new ArrayList<>();
+        while (pick.size() < STALLS_PER_ROOM && !all.isEmpty()) {
+            MapObject o = draw(all, BotBrowse::weight, rng);
+            all.remove(o);
+            pick.add(o);
+        }
+        pick.sort(Comparator.comparingDouble(o -> o.getPosition().distance(from)));
+        return new ArrayDeque<>(pick);
+    }
+
+    /** Attention a stall gets: a player's shop (its owner is no resident bot) counts REAL_WEIGHT times a bot's. */
+    static double weight(MapObject o) {
+        return BotWorld.RES.containsKey(owner(o)) ? 1 : REAL_WEIGHT;
+    }
+
+    static <T> T draw(List<T> xs, ToDoubleFunction<T> w, Random rng) {
+        double at = rng.nextDouble() * xs.stream().mapToDouble(w).sum();
+        for (T x : xs) {
+            at -= w.applyAsDouble(x);
+            if (at < 0) {
+                return x;
+            }
+        }
+        return xs.get(xs.size() - 1);
+    }
+
+    /** A room id from `from` up with stalls in it, a room with a player's shop REAL_WEIGHT times as likely, or 0. */
+    static int pickRoom(int from, IntFunction<List<MapObject>> stalls, Random rng) {
+        List<Integer> ids = new ArrayList<>();
+        for (int id = from; id <= BotStall.LAST_ROOM; id++) {
+            if (!stalls.apply(id).isEmpty()) {
+                ids.add(id);
+            }
+        }
+        return ids.isEmpty() ? 0 : draw(ids, id -> stalls.apply(id).stream().mapToDouble(BotBrowse::weight).max().orElse(1), rng);
+    }
+
+    /** A Free Market room with a shop in it to look at, or 0. */
+    static int busyRoom(Random rng, int channel) {
+        return pickRoom(BotStall.FIRST_ROOM, id -> room(channel, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS), rng);
+    }
+
+    private static MapleMap room(int channel, int id) {
+        return Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
     }
 
     /** The next room after `after` on his channel with a stall in it, or 0. */
     private int next(Character c, int after) {
-        int ch = c.getClient().getChannel();
-        for (int id = after + 1; id <= BotStall.LAST_ROOM; id++) {
-            MapleMap m = Server.getInstance().getWorld(BotCreate.WORLD).getChannel(ch).getMapFactory().getMap(id);
-            if (!rawStalls(c, m).isEmpty()) {
-                return id;
-            }
-        }
-        return 0;
+        return pickRoom(after + 1, id -> rawStalls(c, room(c.getClient().getChannel(), id)), rng);
     }
 
     /** Board orders another bot posted on this map: a deal between the two of them when he is interested. */

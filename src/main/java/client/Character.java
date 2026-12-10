@@ -980,13 +980,18 @@ public class Character extends AbstractCharacterObject {
     }
 
     public static boolean canCreateChar(String name) {
+        return nameAllowed(name) && getIdByName(name) < 0;
+    }
+
+    /** The name rules that need no database: no blocked word, 3-12 letters or digits. */
+    public static boolean nameAllowed(String name) {
         String lname = name.toLowerCase();
         for (String nameTest : BLOCKED_NAMES) {
             if (lname.contains(nameTest)) {
                 return false;
             }
         }
-        return getIdByName(name) < 0 && Pattern.compile("[a-zA-Z0-9]{3,12}").matcher(name).matches();
+        return Pattern.compile("[a-zA-Z0-9]{3,12}").matcher(name).matches();
     }
 
     public boolean canDoor() {

@@ -5,7 +5,6 @@ import provider.DataProvider;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
-import server.bot.BotActs;
 import server.bot.move.BotNav;
 import server.ShopFactory;
 
@@ -23,11 +22,11 @@ import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
-/** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), CHAIR = BotChair.sit, STAND_UP = cancelChair(-1), EMOTE = emote(id)). */
+/** Town "look alive" decisions for a resident bot; the caller executes each Act (SIT = cancelChair(seat), CHAIR = BotChair.sit, STAND_UP = cancelChair(-1)). */
 public final class BotTown {
     public enum Kind {SEAT, NPC, PORTAL, SPAWN}
 
-    enum Do {WALK, STAND, HOP, EMOTE, SIT, CHAIR, STAND_UP, AFK, ERRAND}
+    enum Do {WALK, STAND, HOP, SIT, CHAIR, STAND_UP, AFK, ERRAND}
 
     public record Spot(int x, int y, Kind kind, int seat) {
     }
@@ -39,8 +38,8 @@ public final class BotTown {
     private static final int NEAR_PX = 8, NEAR_Y_PX = 60;
     private static final long STAND_MIN_MS = 20_000, STAND_MAX_MS = 150_000;
     private static final long AFK_MIN_MS = 120_000, AFK_MAX_MS = 600_000;
-    private static final long EMOTE_GAP_MS = 60_000, WALK_GIVE_UP_MS = 180_000;
-    private static final int HOP_ONE_IN = 25, CHAIR_ONE_IN = 400, EMOTE_ONE_IN = 40, AFK_ONE_IN = 600;
+    private static final long WALK_GIVE_UP_MS = 180_000;
+    private static final int HOP_ONE_IN = 25, CHAIR_ONE_IN = 400, AFK_ONE_IN = 600;
     private static final int FAVOURITES_MIN = 2, FAVOURITES_MAX = 3;
     private static final int SPREAD_TRIES = 8, INTEREST_PCT = 60, SHOP_PCT = 30, JITTER_PX = 150, SHOP_JITTER_PX = 60, MIN_PLAT_PX = 60, GROUND_TOL = 40;
 
@@ -53,7 +52,7 @@ public final class BotTown {
     private Spot cur;
     private int idx;
     private boolean walking = true, afk, sat;
-    private long until, walkStart = -1, lastEmote = -EMOTE_GAP_MS;
+    private long until, walkStart = -1;
 
     BotTown(List<Spot> favs) {
         this(favs, null, null);
@@ -174,7 +173,7 @@ public final class BotTown {
             } else if (now - walkStart > WALK_GIVE_UP_MS) {
                 return depart(r);
             } else {
-                return new Act(Do.WALK, to, 0);
+                return new Act(r.nextInt(HOP_ONE_IN) == 0 ? Do.HOP : Do.WALK, to, 0); // a jump only on the way, never in place
             }
         }
         if (now >= until) {
@@ -192,13 +191,6 @@ public final class BotTown {
             afk = true;
             until = now + range(r, AFK_MIN_MS, AFK_MAX_MS);
             return new Act(Do.AFK, null, 0);
-        }
-        if (now - lastEmote >= EMOTE_GAP_MS && r.nextInt(EMOTE_ONE_IN) == 0) {
-            lastEmote = now;
-            return new Act(Do.EMOTE, null, BotActs.EMOTE_FIRST + r.nextInt(BotActs.EMOTE_LAST_FREE - BotActs.EMOTE_FIRST + 1));
-        }
-        if (!sat && r.nextInt(HOP_ONE_IN) == 0) {
-            return new Act(Do.HOP, null, 0);
         }
         return new Act(Do.STAND, null, 0);
     }

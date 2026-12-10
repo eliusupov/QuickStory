@@ -61,13 +61,41 @@ class BotPricesTest {
         assertEquals(2_200, BotPrices.floor(SHOPPED));
     }
 
+    private static final long HOUR = 3_600_000L;
+
     @Test
-    void demandCappedAtThirtyPercent() {
-        Set<Integer> ids = Set.of(SHOPPED);
+    void manyWantersNoListingsClimbGraduallyAndBounded() {
+        long base = BotPrices.fair(item(DROP));
         for (int i = 0; i < 20; i++) {
-            BotPrices.want(i, ids);
+            BotPrices.want(i, Set.of(DROP));
         }
-        assertEquals(9_750, BotPrices.fair(item(SHOPPED)));
+        assertEquals(base, BotPrices.fair(item(DROP)));
+        long prev = base;
+        for (int i = 0; i < 40; i++) {
+            clock += HOUR / 2;
+            long f = BotPrices.fair(item(DROP));
+            assertTrue(f >= prev && f <= base * 3);
+            assertTrue(f - prev <= base);
+            prev = f;
+        }
+        assertEquals(base * 3, prev, base * 0.01);
+    }
+
+    @Test
+    void floodOfListingsSinksGraduallyAndBounded() {
+        long base = BotPrices.fair(item(DROP));
+        long prev = base;
+        for (int i = 0; i < 40; i++) {
+            clock += HOUR / 2;
+            for (int o = 0; o < 30; o++) {
+                BotPrices.seen(o, DROP);
+            }
+            long f = BotPrices.fair(item(DROP));
+            assertTrue(f <= prev && f >= base / 2);
+            assertTrue(prev - f <= base / 2);
+            prev = f;
+        }
+        assertEquals(base / 2, prev, base * 0.01);
     }
 
     @Test
@@ -89,22 +117,19 @@ class BotPricesTest {
     }
 
     @Test
-    void demandFromWantersAndSeenListings() {
+    void pressureEasesBackWhenDemandLeaves() {
         long base = BotPrices.fair(item(DROP));
-        BotPrices.want(1, Set.of(DROP));
-        BotPrices.want(2, Set.of(DROP));
-        BotPrices.want(3, Set.of(DROP));
+        for (int i = 0; i < 20; i++) {
+            BotPrices.want(i, Set.of(DROP));
+        }
+        clock += 2 * HOUR;
         long high = BotPrices.fair(item(DROP));
         assertTrue(high > base);
-        BotPrices.want(1, Set.of());
-        BotPrices.want(2, Set.of());
-        BotPrices.want(3, Set.of());
-        for (int o = 0; o < 8; o++) {
-            BotPrices.seen(o, DROP);
+        for (int i = 0; i < 20; i++) {
+            BotPrices.want(i, Set.of());
         }
-        assertTrue(BotPrices.fair(item(DROP)) < base);
-        clock += 2 * 3_600_000L;
-        assertEquals(base, BotPrices.fair(item(DROP)));
+        clock += 20 * HOUR;
+        assertEquals(base, BotPrices.fair(item(DROP)), base * 0.01);
     }
 
     @Test

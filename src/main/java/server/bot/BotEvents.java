@@ -65,7 +65,7 @@ public final class BotEvents {
         OUT, // a kind (0 hp pots, 1 mp pots, 2 ammo, 3 space)
         LLM, // a latency ms, b retries, c usable
         PERF, // per minute: a tick ms total, b worst tick ms
-        ERRAND, // a 0 gacha / 1 taxi / 2 pet, b item or map, c cost, d npc
+        ERRAND, // a 0 gacha / 1 taxi / 2 pet / 3 salon, b item or map (salon: coupon), c cost (salon: new hair/face/skin id), d npc
         SHOP_LIST, // per listed item: a item, b qty, c ask, d fair; txt "mistake" when one
         SHOP_LOOK // a stall owner, b item bought or 0, c reason, d channel
     }
@@ -103,6 +103,7 @@ public final class BotEvents {
     }
 
     public static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
+        BotMood.onEvent(c, k, a, c2);
         if (!on || c == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }

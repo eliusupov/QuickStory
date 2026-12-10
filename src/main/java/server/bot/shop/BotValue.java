@@ -56,6 +56,13 @@ public final class BotValue {
     static final double SCROLL_FAIR = 0.9;
     static final double SCROLL_NPC = 1.3;
 
+    /** A shop-sold star stack goes for this x its NPC price. */
+    static final double STAR_SHOP_PREMIUM = 1.5;
+    /** A drop-only star stack: STAR_BASE at effective attack 17 (Wolbi), x STAR_STEP per attack point; reqLevel / STAR_LEVEL_STEP adds attack points. */
+    static final double STAR_BASE = 15_000;
+    static final double STAR_STEP = 1.75;
+    static final int STAR_LEVEL_STEP = 35;
+
     private static final int SCROLL_SHOP = 1052104;
     private static final int ROLL_MAX = 999999;
     private static final Pattern NPC_TYPE_FIRST = Pattern.compile("name=\"type\" value=\"n\"/>\\s*<string name=\"id\" value=\"(\\d+)\"");
@@ -195,6 +202,11 @@ public final class BotValue {
         return index().shopPrice().getOrDefault(itemId, -1);
     }
 
+    /** The shop price that caps what players pay: none for stars, whose price is starValue. */
+    static int marketShopPrice(int itemId) {
+        return ItemConstants.isThrowingStar(itemId) ? -1 : shopPrice(itemId);
+    }
+
     private static double dropRate(boolean boss) {
         var w = YamlConfig.config.worlds.get(0);
         return boss ? w.boss_drop_rate : w.drop_rate;
@@ -214,8 +226,20 @@ public final class BotValue {
         return Math.min(CAP, Math.max(npcPrice, Math.round(mesosPerKill / Math.min(1, pPerKill))));
     }
 
+    /** Value of one full stack of stars: the NPC price plus a premium when an NPC sells it, else rarity by attack (and level need) up to CAP. */
+    static long starValue(int shop, int watk, int reqLevel) {
+        if (shop > 0) {
+            return Math.round(shop * STAR_SHOP_PREMIUM);
+        }
+        return Math.min(CAP, Math.round(STAR_BASE * Math.pow(STAR_STEP, watk + reqLevel / STAR_LEVEL_STEP - 17)));
+    }
+
     /** Unit value in mesos of a fresh item (base stats). */
     static long value(int itemId) {
+        if (ItemConstants.isThrowingStar(itemId)) {
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            return starValue(shopPrice(itemId), ii.getWatkForProjectile(itemId), ii.getEquipLevelReq(itemId));
+        }
         int shop = shopPrice(itemId);
         if (shop > 0) {
             return shop;

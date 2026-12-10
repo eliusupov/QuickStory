@@ -338,6 +338,8 @@ public class Monster extends AbstractLoadedLife {
         return stats.getMp();
     }
 
+    private static final float MOB_EXP_SHARE = 0.4f; // owner rate: every kill's exp, quests and PQ rewards untouched
+
     public int getExp() {
         return stats.getExp();
     }
@@ -719,7 +721,7 @@ public class Monster extends AbstractLoadedLife {
         }
 
         long totalDamage = maxHpPlusHeal.get();
-        int mobExp = getExp();
+        int mobExp = Math.round(getExp() * MOB_EXP_SHARE);
         float expPerDmg = ((float) mobExp) / totalDamage;
 
         Map<Integer, Float> personalRatio = new HashMap<>();

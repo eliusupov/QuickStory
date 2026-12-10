@@ -4,6 +4,7 @@ import client.Character;
 import client.inventory.Equip;
 import client.inventory.Item;
 import server.ItemInformationProvider;
+import server.bot.BotClock;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
@@ -16,9 +17,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BotPrices {
     private static final double SHOP_SHARE = 0.75;
     private static final double FLOOR_OVER_NPC = 1.1;
-    private static final double DEMAND_STEP = 0.15;
-    private static final double DEMAND_MIN = 0.8;
-    private static final double DEMAND_MAX = 1.3;
+    private static final double PRESSURE_MIN = 0.5;
+    private static final double PRESSURE_MAX = 3.0;
+    private static final long PRESSURE_HALF_LIFE_MS = 3_600_000;
     private static final int MEMORY = 8;
     private static final double MEMORY_WEIGHT = 0.7;
     private static final double OUTLIER_LO = 0.5;
@@ -43,7 +44,7 @@ public final class BotPrices {
 
     static final Source REAL = new Source() {
         public int shopPrice(int id) {
-            return BotValue.shopPrice(id);
+            return BotValue.marketShopPrice(id);
         }
 
         public long npcSell(int id) {
@@ -60,7 +61,7 @@ public final class BotPrices {
         }
 
         public long now() {
-            return System.currentTimeMillis();
+            return BotClock.now();
         }
     };
 
@@ -70,6 +71,8 @@ public final class BotPrices {
     private static final Map<Integer, Set<Integer>> wants = new HashMap<>();
     private static final Map<Integer, Integer> wanters = new ConcurrentHashMap<>();
     private static final Map<Integer, Map<Integer, Long>> seen = new ConcurrentHashMap<>();
+    /** Eased supply/demand multiplier per item: {value, stamp of last easing}. */
+    private static final Map<Integer, double[]> pressure = new ConcurrentHashMap<>();
 
     private BotPrices() {
     }
@@ -83,10 +86,7 @@ public final class BotPrices {
     public static long fair(Item item) {
         int id = item.getItemId();
         double model = model(id);
-        int wanting = wanters.getOrDefault(id, 0);
-        double demand = Math.max(DEMAND_MIN, Math.min(DEMAND_MAX,
-                1 + DEMAND_STEP * Math.log((wanting + 1.0) / (listed(id) + 1.0)) / Math.log(2)));
-        double mixed = model * demand;
+        double mixed = model * pressure(id);
         ArrayDeque<Double> q = sales.get(id);
         if (q != null) {
             double[] v;
@@ -103,6 +103,20 @@ public final class BotPrices {
         double x = Math.max(floor(id), mixed * src.quality(item));
         int shop = src.shopPrice(id);
         return Math.round(shop > 0 ? Math.min(shop - 1, x) : x);
+    }
+
+    /** Scarce climbs, flooded sinks: sqrt of wanters over listings, eased toward it by an hour half-life. */
+    private static double pressure(int id) {
+        double raw = Math.sqrt((wanters.getOrDefault(id, 0) + 1.0) / (listed(id) + 1.0));
+        double target = Math.max(PRESSURE_MIN, Math.min(PRESSURE_MAX, raw));
+        long now = src.now();
+        return pressure.compute(id, (k, s) -> {
+            if (s == null) {
+                return new double[]{1, now};
+            }
+            double keep = Math.pow(0.5, Math.max(0, now - s[1]) / (double) PRESSURE_HALF_LIFE_MS);
+            return new double[]{target + (s[0] - target) * keep, Math.max(now, s[1])};
+        })[0];
     }
 
     /** 0.8 .. 1.2 x fair. */
@@ -172,6 +186,7 @@ public final class BotPrices {
         wants.clear();
         wanters.clear();
         seen.clear();
+        pressure.clear();
         src = REAL;
     }
 }

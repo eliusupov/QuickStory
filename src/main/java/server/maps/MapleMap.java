@@ -720,9 +720,9 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 6.0f;
+            adjustedChanceMultiplier = 3.0f;
             if (boss) {
-                adjustedChanceMultiplier = 0.6f;
+                adjustedChanceMultiplier = 0.3f;
             }
         }
 
@@ -741,29 +741,29 @@ public class MapleMap {
 
          // stars/bullets drop rate
          if (ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId)) {
-            adjustedChanceMultiplier = 10.0f;
+            adjustedChanceMultiplier = 4.0f;
 
             if (boss) {
-                adjustedChanceMultiplier = 1.0f;
+                adjustedChanceMultiplier = 0.4f;
             }
         }
 
         // scroll drop rate
         if (itemId > 2040000 && itemId < 2050000) {
             if (itemId != constants.id.ItemId.CHAOS_SCROll_60) {
-                adjustedChanceMultiplier = 12.0f;
+                adjustedChanceMultiplier = 4.0f;
                 if (boss) {
-                    adjustedChanceMultiplier = 1.2f;
+                    adjustedChanceMultiplier = 0.4f;
                 }
             }
         }
 
         // mastery book drop rate
         if (ItemConstants.isMasteryBook(itemId)) {
-            adjustedChanceMultiplier = 5.0f;
+            adjustedChanceMultiplier = 2.0f;
 
             if (boss) {
-                adjustedChanceMultiplier = 1.0f;
+                adjustedChanceMultiplier = 0.5f;
             }
         }
 
@@ -783,7 +783,7 @@ public class MapleMap {
 
         // mesos drop rate
         if (itemId == 0) {
-            adjustedChanceMultiplier = 1.7f;
+            adjustedChanceMultiplier = boss ? 0.15f : 1.5f;
         }
         return adjustedChanceMultiplier;
     }

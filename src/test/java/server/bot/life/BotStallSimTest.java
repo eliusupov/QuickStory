@@ -17,6 +17,8 @@ import net.server.Server;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotSim;
+import server.bot.move.BotBody;
+import server.bot.physics.BotPhysics;
 import server.bot.shop.BotTrade;
 import server.maps.PlayerShop;
 import server.maps.PlayerShopItem;
@@ -72,6 +74,16 @@ class BotStallSimTest {
             assertNotNull(spot);
             s.bot.setPosition(spot);
             BotStall stall = new BotStall(V, 1, s.map, spot);
+            BotBody onRope = new BotBody(BotPhysics.Field.of(new int[][]{{1, -400, 0, 400, 0, 0, 0}}, new int[][]{{0, -298, 0, 1}}, false, 1.0, null), 0, 0, 0);
+            for (int i = 1; i <= 40 && !onRope.phys.climbing(); i++) {
+                onRope.advance(i * 50L, BotPhysics.UP);
+            }
+            assertTrue(onRope.phys.climbing());
+            s.self.body = onRope;
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, BotClock.now()));
+            assertNull(s.bot.getPlayerShop(), "no shop on a rope");
+
+            s.self.body = new BotBody(BotPhysics.forMap(s.map), spot.x, spot.y, BotClock.now());
             assertTrue(stall.tick(s.self, s.bot, s.map, spot, BotClock.now()));
 
             PlayerShop shop = s.bot.getPlayerShop();
@@ -105,8 +117,9 @@ class BotStallSimTest {
             BotStall st;
             do {
                 r = new BotWorld.Res(1000 + n, 1, "stall" + n, 100);
+                r.on = true;
                 BotWorld.RES.put(r.charId, r);
-                st = BotStall.claim(r, V);
+                st = BotStall.claim(r, V, 1);
                 n++;
             } while (st != null && st.room.getId() == BotStall.FIRST_ROOM);
             for (int i = 0; i < n - 1; i++) {
@@ -114,13 +127,18 @@ class BotStallSimTest {
                 assertTrue(k.spot.distance(door) >= last, "outward from the door");
                 last = k.spot.distance(door);
             }
-            assertTrue(n > 3, "several spots in room 1");
+            assertTrue(n - 1 >= 15, "room 1 packed tight: " + (n - 1));
+            assertNull(BotStall.spot(s.map), "no spot left in room 1 before room 2 is used");
             assertEquals(BotStall.FIRST_ROOM + 1, st.room.getId(), "room 2 once room 1 is full");
             BotWorld.RES.keySet().removeIf(id -> id >= 1000);
 
             BotStall.Place p = BotStall.place(2, (ch, id) -> ch == 2 && id == BotStall.FIRST_ROOM ? new Point() : null);
             assertEquals(2, p.channel());
             assertEquals(BotStall.FIRST_ROOM, p.room());
+            p = BotStall.place(3, (ch, id) -> id == BotStall.FIRST_ROOM + 1 || ch == 2 ? new Point() : null);
+            assertEquals(1, p.channel(), "channel 1 before 2, even in a later room");
+            assertEquals(BotStall.FIRST_ROOM + 1, p.room());
+            assertNull(BotStall.place(3, (ch, id) -> null), "every room of every channel full");
         }
     }
 
@@ -148,13 +166,13 @@ class BotStallSimTest {
                 decide.invoke(null, s.self, r, s.bot, BotClock.now());
             }
             assertEquals(BotLife.Activity.FMSHOP, r.act);
-            assertNotNull(r.stall, "a room with a free spot");
-            assertTrue(r.townMap > BotStall.FIRST_ROOM - 1 && r.townMap <= BotStall.LAST_ROOM);
+            assertTrue(r.stallDue, "he claims his place on reaching the Free Market");
+            assertEquals(constants.id.MapId.FM_ENTRANCE, r.townMap);
             r.actEnd = Long.MAX_VALUE;
             assertNotNull(BotTravelMap.route(100000000, r.townMap, true), "a way to the room");
             assertTrue(s.run(600_000, () -> s.bot.getPlayerShop() != null && s.bot.getPlayerShop().isOpen()),
                     "no shop; at " + s.bot.getMapId() + " " + s.bot.getPosition() + " mode " + s.self.mode());
-            assertEquals(r.townMap, s.bot.getMapId());
+            assertEquals(r.stall.room.getId(), s.bot.getMapId());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             BotWorld.RES.remove(s.bot.getId());
         }

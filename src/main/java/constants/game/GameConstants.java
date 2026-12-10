@@ -788,12 +788,9 @@ public class GameConstants {
     // Quest EXP multiplier by level band: 1x for 1-9, 2x for 10-39, 3x for 40-69, 4x for 70+.
     public static float getQuestExpRateForLevel(int level) {
         if (level >= 70) {
-            return 4.0f;
-        }
-        if (level >= 40) {
             return 3.0f;
         }
-        if (level >= 10) {
+        if (level >= 40) {
             return 2.0f;
         }
         return 1.0f;

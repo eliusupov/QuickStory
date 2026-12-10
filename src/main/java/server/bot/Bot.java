@@ -65,6 +65,7 @@ public final class Bot {
     public volatile Character bot;
     volatile boolean quit;
     public final BotStats stats = new BotStats();
+    public final BotMood mood = new BotMood();
     private int lastLevel, lastJob;
     public int via; // how he reached the map he is on (BotEvents.Via)
     private long levelAt;
@@ -262,6 +263,7 @@ public final class Bot {
             lastJob = bot.getJob().getId();
             levelAt = now;
         }
+        mood.tick(bot, now);
         if (!bot.isAlive()) {
             hurt.dead(now);
             return;

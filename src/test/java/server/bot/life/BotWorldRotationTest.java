@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Rotation on a fake clock with no server: the flat fill, the budget and session logouts, the 36 h rule, one character per account, keepers. */
 class BotWorldRotationTest {
     private static final long MIN = BotWorld.MINUTE_MS, HOUR = 60 * MIN;
-    private static final int RESIDENTS = 2300;
+    private static final int RESIDENTS = 2400;
     private int nextId = 1_000_000;
 
     @BeforeEach

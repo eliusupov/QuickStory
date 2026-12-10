@@ -20,21 +20,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotValueTest {
     @Test
     void dropMultiplierPinsEachClass() {
-        assertEquals(6f, MapleMap.dropMultiplier(1472001, false, true));
-        assertEquals(0.6f, MapleMap.dropMultiplier(1472001, true, true));
+        assertEquals(3f, MapleMap.dropMultiplier(1472001, false, true));
+        assertEquals(0.3f, MapleMap.dropMultiplier(1472001, true, true));
         assertEquals(2f, MapleMap.dropMultiplier(4000000, false, true));
         assertEquals(0f, MapleMap.dropMultiplier(4000000, false, false));
         assertEquals(0f, MapleMap.dropMultiplier(2060000, false, true), "arrows never drop");
-        assertEquals(10f, MapleMap.dropMultiplier(2070000, false, true));
-        assertEquals(1f, MapleMap.dropMultiplier(2070000, true, true));
-        assertEquals(12f, MapleMap.dropMultiplier(2040501, false, true));
-        assertEquals(1.2f, MapleMap.dropMultiplier(2040501, true, true));
+        assertEquals(4f, MapleMap.dropMultiplier(2070000, false, true));
+        assertEquals(0.4f, MapleMap.dropMultiplier(2070000, true, true));
+        assertEquals(4f, MapleMap.dropMultiplier(2040501, false, true));
+        assertEquals(0.4f, MapleMap.dropMultiplier(2040501, true, true));
         assertEquals(1f, MapleMap.dropMultiplier(2049100, false, true), "chaos 60%");
-        assertEquals(5f, MapleMap.dropMultiplier(2290000, false, true));
-        assertEquals(1f, MapleMap.dropMultiplier(2290000, true, true));
+        assertEquals(2f, MapleMap.dropMultiplier(2290000, false, true));
+        assertEquals(0.5f, MapleMap.dropMultiplier(2290000, true, true));
         assertEquals(6f, MapleMap.dropMultiplier(2380000, false, false), "monster card (ETC id): card rule overrides etc");
         assertEquals(1f, MapleMap.dropMultiplier(2380000, true, true));
-        assertEquals(1.7f, MapleMap.dropMultiplier(0, false, true));
+        assertEquals(1.5f, MapleMap.dropMultiplier(0, false, true));
+        assertEquals(0.15f, MapleMap.dropMultiplier(0, true, true));
         assertEquals(0f, MapleMap.dropMultiplier(constants.inventory.ItemConstants.ITEMS_TO_FILTER_OUT.iterator().next(), false, true));
     }
 
@@ -44,6 +45,19 @@ class BotValueTest {
         assertEquals(1500, BotValue.rarityValue(0.01, 10, 1500), "never below the NPC price");
         assertEquals(BotValue.CAP, BotValue.rarityValue(1e-12, 1000, 0));
         assertEquals(40, BotValue.rarityValue(0, 10, 40), "no source: NPC price");
+    }
+
+    @Test
+    void starValueRisesSteeplyWithTier() {
+        long subi = BotValue.starValue(500, 15, 10);
+        long steely = BotValue.starValue(-1, 25, 10);
+        long ilbi = BotValue.starValue(-1, 27, 10);
+        long hwabi = BotValue.starValue(-1, 27, 70);
+        long fury = BotValue.starValue(-1, 30, 70);
+        assertTrue(subi > 500 && subi <= 1000, "shop-sold: modest premium over the NPC");
+        assertTrue(steely > 20 * subi);
+        assertTrue(ilbi >= 3_000_000 && ilbi > 2 * steely);
+        assertTrue(hwabi > 2 * ilbi && fury > 3 * hwabi && fury <= BotValue.CAP);
     }
 
     @Test

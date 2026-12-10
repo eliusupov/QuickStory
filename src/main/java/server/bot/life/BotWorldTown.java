@@ -4,7 +4,6 @@ import client.Character;
 import constants.game.GameConstants;
 import constants.id.MapId;
 import net.server.channel.handlers.CancelChairHandler;
-import net.server.channel.handlers.FaceExpressionHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClock;
@@ -27,13 +26,13 @@ import java.util.Set;
 
 /** The town life of a resident bot: where he stands, hangs out, runs errands and calls for a KPQ party. */
 public final class BotWorldTown {
+    private static final long LOBBY_LINE_GAP_MS = 1500; // the lobby reads lively, not as a wall: at most one line per this in the map
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final int HANGOUT_PCT = 35, HANG_NEAR_PX = 8, HANG_NEAR_Y_PX = 60; // share of arrivals in a town that sit with a crowd; the same "near" as BotTown
     private static final long HANG_WALK_MS = 180_000; // gives up on a seat he cannot reach
-    private static final FaceExpressionHandler EMOTE = new FaceExpressionHandler();
     private static final CancelChairHandler CHAIR = new CancelChairHandler();
 
     private BotWorldTown() {}
@@ -65,13 +64,15 @@ public final class BotWorldTown {
             r.seat = Bot.rng().nextInt(100) < HANGOUT_PCT ? join(r, c, map, now) : null;
         }
         boolean hung = r.seat != null && hangout(r, c, map, pos, now);
+        if (!hung && spam(b, r, c, map, pos, now)) {
+            return true;
+        }
         if (!hung && now >= r.townAt) {
             r.townAt = now + BotWorld.TICK_MS;
             BotTown.Act a = r.town.tick(now, pos, seatTaken(map, c, BotTown.spots(map.getId())), Bot.rng());
-            r.walkTo = a.kind() == BotTown.Do.WALK ? a.to() : null;
+            r.walkTo = a.kind() == BotTown.Do.WALK || a.kind() == BotTown.Do.HOP ? a.to() : null;
             switch (a.kind()) {
                 case HOP -> b.move.jump();
-                case EMOTE -> EMOTE.handlePacket(BotPackets.in(BotActs.emote(a.arg())), c.getClient());
                 case SIT -> CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(a.arg())), c.getClient());
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
@@ -102,20 +103,43 @@ public final class BotWorldTown {
 
     /** Stands beside Lakelis and now and then calls for a party, as players do at the Kerning PQ entrance. */
     private static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
-        String say = r.lobby.chat(c, now, Bot.rng());
-        say = say != null && Bot.rng().nextInt(3) == 0 ? orAdvert(c, say) : say;
+        Point to = r.lobby.spot(map);
+        long mapKey = (long) c.getClient().getChannel() << 32 | map.getId();
+        String say = r.lobby.chat(c, now, Bot.rng(), () -> r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            r.place.spoke(c, say, now);
+        } else if (r.place.to != null && to != null) {
+            r.lobby.shift(new Point(r.place.to, to.y));
+            to = r.lobby.spot(map);
         }
-        Point to = r.lobby.spot(map);
         b.note("mode", "town: kpq lobby");
         if (!b.move.inMotion() && to != null) {
             switch (r.lobby.idle(map, now, Bot.rng())) {
-                case JUMP -> b.move.jump();
                 case TURN -> b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
                 default -> b.move.go(map, pos, r.lobby.spot(map), WALK_STOP_PX);
             }
+        }
+        return true;
+    }
+
+    /** A Free Market stander who spams the map chat stands still, turning about now and then; false when he does not spam. */
+    private static boolean spam(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
+        BotSpam.Out o = BotSpam.tick(c, now, Bot.rng());
+        if (o.say() != null) {
+            BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, o.say());
+            map.broadcastMessage(PacketCreator.getChatText(c.getId(), o.say(), false, 0));
+        }
+        if (!o.hold()) {
+            return false;
+        }
+        b.note("mode", "town: free market spam");
+        r.walkTo = null;
+        if (o.to() != null) {
+            b.move.go(map, pos, new Point(o.to(), pos.y), WALK_STOP_PX);
+        } else if (!b.move.inMotion() && Bot.rng().nextInt(10) == 0) {
+            b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
         }
         return true;
     }
@@ -152,10 +176,6 @@ public final class BotWorldTown {
             if (say != null) {
                 BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
                 map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
-            }
-            int face = r.talk.emote(now, Bot.rng());
-            if (face > 0) {
-                EMOTE.handlePacket(BotPackets.in(BotActs.emote(face)), c.getClient());
             }
         }
         return true;
@@ -241,7 +261,7 @@ public final class BotWorldTown {
             return 0;
         }
         if (map.getId() == MapId.FM_ENTRANCE) {
-            return BotStall.busyRoom(rnd, c.getClient().getChannel());
+            return BotBrowse.busyRoom(rnd, c.getClient().getChannel());
         }
         List<Integer> in = BotTown.buildings(map.getId());
         if (in.isEmpty() || rnd.nextInt(3) == 0) {

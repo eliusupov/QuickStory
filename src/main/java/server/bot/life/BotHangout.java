@@ -52,7 +52,7 @@ public final class BotHangout {
 
     // Behaviour constants, not game formulas:
     public static final int MIN_SIZE = 2, MAX_SIZE = 6, GAP_PX = 40; // a Relaxer is about this wide
-    static final long CHAT_MIN_MS = 120_000, CHAT_MAX_MS = 360_000, EMOTE_MIN_MS = 40_000, EMOTE_MAX_MS = 150_000;
+    static final long CHAT_MIN_MS = 120_000, CHAT_MAX_MS = 360_000;
     static final long STAY_MIN_MS = 240_000, STAY_MAX_MS = 720_000;
 
     /** The NPCs (Npc.wz ids) the crowd gathers around, per map: Henesys town / Market / Park, Ellinia tree tops, Lith Harbor dock, Kerning subway entrance, FM entrance. */
@@ -93,7 +93,7 @@ public final class BotHangout {
     }
 
     /** What an advert says and the order it must parse back to. */
-    record Ad(String text, boolean sell, int itemId, long price, boolean each) {
+    record Ad(String text, boolean sell, int itemId, int qty, long price, boolean each) {
     }
 
     private static final class Rate {
@@ -114,6 +114,16 @@ public final class BotHangout {
         if (!advertMap(map) || !due(bot.getId(), map, now, rng)) {
             return null;
         }
+        List<Ad> ads = ads(bot, rng);
+        Ad a = ads.isEmpty() ? null : ads.get(rng.nextInt(ads.size()));
+        if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
+            return null;
+        }
+        return BotOrders.post(bot, a.text()).isEmpty() ? null : a.text();
+    }
+
+    /** What the bot really sells and wants, as adverts that parse back. */
+    static List<Ad> ads(Character bot, Random rng) {
         BotMarket m = BotMarket.impl.get();
         Style st = Style.of(bot.getId());
         List<Ad> ads = new ArrayList<>();
@@ -125,11 +135,7 @@ public final class BotHangout {
             ads.add(id > 0 ? ad(st, false, id, w.qty(), w.open()) : null);
         }
         ads.removeIf(a -> a == null);
-        Ad a = ads.isEmpty() ? null : ads.get(rng.nextInt(ads.size()));
-        if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
-            return null;
-        }
-        return BotOrders.post(bot, a.text()).isEmpty() ? null : a.text();
+        return ads;
     }
 
     private static boolean advertMap(int map) {
@@ -187,10 +193,10 @@ public final class BotHangout {
         }
         String tail = TAIL[st.tail() % TAIL.length];
         sb.append(tail.isEmpty() ? "" : " " + tail);
-        return new Ad(sb.toString(), sell, itemId, shown, each);
+        return new Ad(sb.toString(), sell, itemId, qty, shown, each);
     }
 
-    private static String itemText(int itemId, int form) {
+    static String itemText(int itemId, int form) {
         String name = ItemInformationProvider.getInstance().getName(itemId);
         if (form % 2 == 1 && name != null) {
             String n = name.toLowerCase(Locale.ROOT);
@@ -236,7 +242,7 @@ public final class BotHangout {
     }
 
     /** "5m", "850k", "1.2m" (two significant digits); null under 1k, which chat does not read as a price. */
-    private static String money(long p) {
+    static String money(long p) {
         long r = round2(p);
         if (r < 1000) {
             return null;
@@ -355,13 +361,12 @@ public final class BotHangout {
         return STAY_MIN_MS + (long) (r.nextDouble() * (STAY_MAX_MS - STAY_MIN_MS));
     }
 
-    /** When one seated bot next speaks and emotes; the caller asks once a tick. */
+    /** When one seated bot next speaks; the caller asks once a tick. */
     static final class Talk {
-        private long chatAt, emoteAt;
+        private long chatAt;
 
         Talk(long now, Random r) {
             chatAt = now + gap(r, 0, CHAT_MAX_MS);
-            emoteAt = now + gap(r, 0, EMOTE_MAX_MS);
         }
 
         String chat(long now, Random r) {
@@ -371,15 +376,6 @@ public final class BotHangout {
             chatAt = now + gap(r, CHAT_MIN_MS, CHAT_MAX_MS);
             int i = r.nextInt(LINES.length + 2);
             return i < LINES.length ? LINES[i] : BotSocial.text(i == LINES.length ? BotSocial.Intent.GREET : BotSocial.Intent.ASK_PARTY, r);
-        }
-
-        /** An emotion id of the free set, or 0. */
-        int emote(long now, Random r) {
-            if (now < emoteAt) {
-                return 0;
-            }
-            emoteAt = now + gap(r, EMOTE_MIN_MS, EMOTE_MAX_MS);
-            return BotActs.EMOTE_FIRST + r.nextInt(BotActs.EMOTE_LAST_FREE - BotActs.EMOTE_FIRST + 1);
         }
 
         private static long gap(Random r, long lo, long hi) {
