@@ -720,9 +720,9 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 2.0f;
+            adjustedChanceMultiplier = 3.0f;
             if (boss) {
-                adjustedChanceMultiplier = 0.2f;
+                adjustedChanceMultiplier = 0.3f;
             }
         }
 
