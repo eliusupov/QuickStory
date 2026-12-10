@@ -11,6 +11,8 @@ import server.bot.shop.BotPotion;
 import server.StatEffect;
 
 import java.awt.Point;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Movement skills as the v84 client uses them. Teleport (CUserLocal 0x995c92) and Flash Jump (0x9ab9d2) send SPECIAL_MOVE (0x5b: tick, skill id,
@@ -24,6 +26,8 @@ final class BotSkillMove {
     static final int TELEPORT_MIN_LEG = 400; // bot-playstyles.md travel_skill_min_leg_px, first profile
     static final int FLASH_MIN_LEG = 250;
     private static final int GROUND_TOL = 80; // the client's Teleport looks 0x50 px above and below for the floor
+    private static final long REFUSED_MS = 5000; // a refused cast (map limit, cooldown) is not retried every tick: the server reads that as SpecialMove spam
+    private static final Map<Integer, Long> refusedAt = new ConcurrentHashMap<>();
 
     private BotSkillMove() {
     }
@@ -75,9 +79,17 @@ final class BotSkillMove {
 
     /** Casts through the real handler; true when MP was spent. */
     private static boolean send(Character chr, Skill sk, int lv) {
+        long now = server.bot.BotClock.now();
+        if (now - refusedAt.getOrDefault(chr.getId(), 0L) < REFUSED_MS) {
+            return false;
+        }
         int mp = chr.getMp();
         CAST.handlePacket(BotPackets.in(cast(sk.getId(), lv)), chr.getClient());
-        return chr.getMp() < mp;
+        if (chr.getMp() < mp) {
+            return true;
+        }
+        refusedAt.put(chr.getId(), now);
+        return false;
     }
 
     /** One Teleport hop toward `goal` from the ground. True when he hopped. */
