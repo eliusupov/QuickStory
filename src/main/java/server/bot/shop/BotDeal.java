@@ -44,7 +44,9 @@ public final class BotDeal {
     private static final PlayerInteractionHandler PI = new PlayerInteractionHandler();
     private static final InventoryType[] BAGS = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
     // behaviour, not game data
-    private static final long IDLE_MS = 2 * 60_000L;
+    private static final long IDLE_MS = 60_000L;
+    private static final long REMEMBER_MS = 5 * 60_000L; // an agreed price outlives a closed window this long
+    private static final long SILENT_MS = 15_000L;       // a window opened and nothing said or put in
     static final long SAFE_MS = 20_000;         // to get out of mob reach before he declines
     static final long WRONG_MS = 30_000;        // a wrong item in the window: he leaves after this
     static final long STEP_MS = 2_000;          // between his window steps, like a person
@@ -52,6 +54,13 @@ public final class BotDeal {
     private static final int ARRIVE_PX = 10;
 
     private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
+    static void clear() {
+        MEM.clear();
+        FAILED.clear();
+        AGREED.clear();
+        DEALS.clear();
+    }
+
     private static final Map<Long, BotTrade.Memory> MEM = new ConcurrentHashMap<>(); // what each bot remembers of each player
     private static final Map<Long, Long> FAILED = new ConcurrentHashMap<>(); // bot+partner -> when a deal failed: he invites no more
 
@@ -65,9 +74,10 @@ public final class BotDeal {
     private static final class Deal {
         final Character bot, player;
         final BotTrade.Talk talk; // null with terms
-        final Terms terms;        // null = haggled in the window
+        volatile Terms terms;     // null = haggled in the window; set once he agreed to buy what is in theirs
         long at = BotClock.now();
-        boolean agreed, gift, confirmed;
+        boolean agreed, gift, confirmed, reacted, asked;
+        String sig = "";
         long price;
         int placed; // items he put in his window
         volatile boolean mine, safe, opening, opened, done, reinvited, instant, told, mesoPut;
@@ -120,12 +130,27 @@ public final class BotDeal {
                 }
                 return;
             }
-            BotTrade.Move m = withItem(d, BotTradeText.read(text), text);
+            d.at = BotClock.now();
+            if (BotTradeText.trust(text)) {
+                say(d, "lol no, use trade");
+                return;
+            }
+            BotTrade.Move m = withItem(d, BotTradeText.read(text, facts(d)), text);
+            if (m.mesos() > 0 && text.toLowerCase().matches("(?s).*(?<![a-z])(after tax|aft tax|net|tax incl\\w*|incl\\w* tax|\\+ ?tax|w/ ?tax)(?![a-z]).*")) {
+                m = new BotTrade.Move(m.kind(), gross(m.mesos()), m.item(), m.upgrade()); // they quote what they receive
+            }
+            if (window(d, text, m)) {
+                return;
+            }
             BotTrade.Reply r = d.talk.move(m);
             switch (r.kind()) {
                 case ACCEPT -> {
                     d.agreed = true;
                     d.price = r.price();
+                    if (d.talk.buying && !theirItems(d).isEmpty()) {
+                        d.terms = buyTerms(d);
+                        AGREED.put(key(bot, player), new long[]{d.terms.itemId(), d.price, BotClock.now() + REMEMBER_MS});
+                    }
                     for (Item it : d.talk.bundle) {
                         put(d, it, it.getQuantity());
                     }
@@ -143,25 +168,166 @@ public final class BotDeal {
                 default -> {
                 }
             }
-            feed(bot, BotActs.tradeChat(BotTradeText.say(r, d.talk.t, text)));
+            feed(bot, BotActs.tradeChat(BotTradeText.say(r, d.talk.t, text, facts(d))));
             MEM.put(key(bot, player), d.talk.mem);
             if (m.kind() == BotTrade.In.CANCEL || r.kind() == BotTrade.Out.DECLINE && d.talk.done) {
                 exit(d);
-            } else {
+            } else if (d.terms == null) {
                 ready(d);
             }
         });
     }
 
+    // ---- what the server says is in the window ----
+
+    private static List<Item> theirItems(Deal d) {
+        Trade t = d.player.getTrade();
+        return t == null ? List.of() : new ArrayList<>(t.getItems());
+    }
+
+    private static String name(int id) {
+        String n = ItemInformationProvider.getInstance().getName(id);
+        return n == null ? "that" : n.toLowerCase();
+    }
+
+    private static String list(List<Item> items) {
+        if (items.isEmpty()) {
+            return "nothing";
+        }
+        List<String> out = new ArrayList<>();
+        for (Item it : items) {
+            out.add(it.getQuantity() + "x " + name(it.getItemId()));
+        }
+        return String.join(", ", out);
+    }
+
+    /** The window as the server has it, for the decision code's replies and the model's prompt. */
+    static String facts(Deal d) {
+        Trade mine = d.bot.getTrade(), theirs = d.player.getTrade();
+        if (mine == null || theirs == null) {
+            return "";
+        }
+        return "He put " + list(theirs.getItems()) + " and " + theirs.getMeso() + " mesos" + (theirs.isLocked() ? " (he confirmed)" : "")
+                + ". You put " + list(mine.getItems()) + " and " + mine.getMeso() + " mesos" + (mine.isLocked() ? " (you confirmed)" : "")
+                + (d.talk != null && d.talk.buying ? ". You are buying what he put; your last bid " + d.talk.ask + " mesos" : d.talk != null && !d.talk.bundle.isEmpty() ? ". You are selling; your last ask " + d.talk.ask + " mesos" : "") + ".";
+    }
+
+    private static Set<Integer> named(String text) {
+        Set<Integer> ids = new HashSet<>();
+        for (BotOrders.Order o : BotTradeParse.parse(text, false)) {
+            ids.addAll(o.target().ids());
+        }
+        return ids;
+    }
+
+    private static Terms buyTerms(Deal d) {
+        Item first = theirItems(d).get(0);
+        int qty = 0;
+        for (Item it : theirItems(d)) {
+            qty += it.getItemId() == first.getItemId() ? it.getQuantity() : 0;
+        }
+        return new Terms(BotOrders.Side.BUY, first.getItemId(), qty, d.price);
+    }
+
+    /** What is in their window decides first: another item than the one he names is noticed; an item he has no quote for is for sale to him. True = answered. */
+    private static boolean window(Deal d, String text, BotTrade.Move m) {
+        List<Item> theirs = theirItems(d);
+        if (theirs.isEmpty() || !d.talk.bundle.isEmpty()) {
+            return false;
+        }
+        Set<Integer> named = m.kind() == BotTrade.In.ACCEPT || m.kind() == BotTrade.In.REJECT ? Set.of() : named(text); // "k" is also an item
+        if (!named.isEmpty() && theirs.stream().noneMatch(i -> named.contains(i.getItemId()))) {
+            say(d, "thats not a " + name(named.iterator().next()) + " lol");
+            return true;
+        }
+        String s = text.toLowerCase();
+        boolean sells = s.matches("(?s).*\\b(selling|wts|sell)\\b(?!\\s+(me|ur|your)).*");
+        if (d.talk.buying) {
+            if (m.kind() == BotTrade.In.CHAT && (sells || !named.isEmpty())) {
+                say(d, BotTradeText.template(BotTrade.Reply.of(BotTrade.Out.COUNTER, d.talk.ask)));
+                return true;
+            }
+            return false;
+        }
+        if (!sells && m.kind() != BotTrade.In.CHAT && m.kind() != BotTrade.In.OFFER && m.kind() != BotTrade.In.COUNTER) {
+            return false;
+        }
+        return bid(d, text, m);
+    }
+
+    /** An item in their window he never quoted: a bid if he wants it, else a no. False = he is buying and the move they made (a price) goes on to the haggle. */
+    private static boolean bid(Deal d, String text, BotTrade.Move m) {
+        List<Item> theirs = theirItems(d);
+        Item it = theirs.get(0);
+        int qty = 0;
+        for (Item x : theirs) {
+            qty += x.getItemId() == it.getItemId() ? x.getQuantity() : 0;
+        }
+        d.reacted = true;
+        BotOrders.Target t = new BotOrders.Target(Set.of(it.getItemId()), BotTradeParse.catOf(it.getItemId()), 0, 0, 0, "");
+        BotMarket.Interest in = BotMarket.impl.get().interest(d.bot, new BotOrders.Order(0, d.player.getId(), d.player.getName(), false,
+                BotOrders.Side.SELL, t, qty, 0, false, false, d.player.getClient().getChannel(), d.player.getMapId(), BotClock.now(), text));
+        if (in == null) {
+            say(d, "not buying that");
+            return true;
+        }
+        d.talk.buy(in.open(), in.limit());
+        d.sig = sig(d);
+        long[] was = AGREED.get(key(d.bot, d.player));
+        if (was != null && was[0] == it.getItemId() && BotClock.now() < was[2]) {
+            d.talk.ask = Math.min(was[1], d.talk.limit); // the window was closed after they agreed: the same price
+        }
+        if (d.bot.getMeso() < d.talk.ask) {
+            say(d, "cant afford, sry");
+            return true;
+        }
+        if (m.mesos() > 0 && (m.kind() == BotTrade.In.OFFER || m.kind() == BotTrade.In.COUNTER)) {
+            return false;
+        }
+        say(d, BotTradeText.say(BotTrade.Reply.of(BotTrade.Out.COUNTER, d.talk.ask), d.talk.t, text, facts(d)));
+        return true;
+    }
+
     public static void changed(Character bot, Character player) {
         go(() -> {
             Deal d = deal(bot, player);
-            if (d != null && d.terms == null) {
+            if (d != null && d.terms != null && d.confirmed && !d.done && !sig(d).equals(d.sig)) {
+                say(d, "nice try"); // he locked on what was there; a change after that is a swap
+                exit(d);
+            } else if (d != null && d.terms == null) {
                 d.at = BotClock.now();
-                ready(d);
+                Trade theirs = d.player.getTrade();
+                if (!d.agreed && d.talk.bundle.isEmpty() && !theirItems(d).isEmpty() && (!d.reacted || d.talk.buying && !sig(d).equals(d.sig))) {
+                    bid(d, "", BotTrade.Move.of(BotTrade.In.CHAT)); // an item put in, with or without a word, or swapped after his bid
+                } else if (d.agreed && !d.talk.buying && theirs != null && theirs.getMeso() > 0 && theirs.getMeso() < d.price) {
+                    say(d, "its " + BotTradeChat.fmt(d.price));
+                } else {
+                    ready(d);
+                }
             }
         });
     }
+
+    private static String sig(Deal d) {
+        Trade t = d.player.getTrade();
+        StringBuilder b = new StringBuilder(t == null ? "" : "m" + t.getMeso() + ",");
+        for (Item it : theirItems(d)) {
+            b.append(it.getItemId()).append('x').append(it.getQuantity()).append(it instanceof client.inventory.Equip e ? "/" + e.getUpgradeSlots() + "/" + e.getLevel() : "").append(',');
+        }
+        return b.toString();
+    }
+
+    /** The net a seller wants after the trade fee -> what the buyer puts in. */
+    static long gross(long net) {
+        for (long g = net, step = Math.max(1, net / 2000); g <= net * 105 / 100 + 1; g += step) {
+            if (g - Trade.getFee(g) >= net) {
+                return g;
+            }
+        }
+        return net;
+    }
+
+    private static final Map<Long, long[]> AGREED = new ConcurrentHashMap<>(); // bot+player -> item, price, until
 
     /** The player pressed confirm. */
     public static void confirmed(Character bot, Character player) {
@@ -176,6 +342,9 @@ public final class BotDeal {
                 return;
             }
             Trade mine = bot.getTrade(), theirs = player.getTrade();
+            if (d.talk.buying) { // a bid is open: never a gift
+                return;
+            }
             if (mine == null || theirs == null || d.confirmed || !mine.getItems().isEmpty() || !d.talk.bundle.isEmpty()
                     || theirs.getMeso() <= 0 && theirs.getItems().isEmpty()) {
                 return;
@@ -197,6 +366,12 @@ public final class BotDeal {
     public static boolean offers(Character bot, Character player) {
         return bot.getTrade() == null && player.getTrade() == null
                 && !talk(bot, player).move(BotTrade.Move.of(BotTrade.In.WANT_OFFERS)).items().isEmpty();
+    }
+
+    /** The player asked for the window: an earlier failed deal does not count. */
+    static void invite(Character bot, Character player) {
+        FAILED.remove(key(bot, player));
+        offer(bot, player);
     }
 
     /** He invites the player to trade (what a client sends: create, then invite), once out of mob reach. */
@@ -221,7 +396,12 @@ public final class BotDeal {
                 if (d.opened && d.bot.getTrade() == null || !d.opened && now > d.by + IDLE_MS) {
                     end(d, d.done);
                 } else if (d.opened && now - d.at > IDLE_MS) {
+                    say(d, "hello? ill go");
                     exit(d);
+                } else if (d.opened && !d.mine && !d.asked && d.terms == null && now - d.at > SILENT_MS && d.talk.bundle.isEmpty()
+                        && d.player.getTrade() != null && d.player.getTrade().getItems().isEmpty() && d.player.getTrade().getMeso() == 0) {
+                    d.asked = true;
+                    say(d, "wat u selling");
                 }
             }
         });
@@ -384,9 +564,19 @@ public final class BotDeal {
         return ok;
     }
 
+    /** In a trade or at a shop: an invite cannot reach him. */
+    static boolean tied(Character p) {
+        return p.getTrade() != null || p.getPlayerShop() != null || p.getHiredMerchant() != null;
+    }
+
     /** May start a deal now. */
     public static boolean free(Character bot) {
         return busy(bot) == null && bot.getTrade() == null;
+    }
+
+    /** What he remembers of this player after a talk that was not in a window. */
+    static void remember(Character bot, Character player, BotTrade.Talk t) {
+        MEM.put(key(bot, player), t.mem);
     }
 
     static BotTrade.Talk talkOf(Character bot) {
@@ -564,11 +754,6 @@ public final class BotDeal {
             } else if (now - d.wrongAt >= WRONG_MS) {
                 exit(d);
             }
-    /** In a trade or at a shop: an invite cannot reach him. */
-    static boolean tied(Character p) {
-        return p.getTrade() != null || p.getPlayerShop() != null || p.getHiredMerchant() != null;
-    }
-
             return;
         }
         if (n < t.qty()) {
@@ -589,6 +774,9 @@ public final class BotDeal {
     /** His side of a deal with terms still holds; else the line he says. */
     private static String check(Deal d) {
         Terms t = d.terms;
+        if (d.player.getLevel() < 15 && d.player.getMesosTraded() + t.price() > 1_000_000) {
+            return "u cant trade that much mesos under lv15";
+        }
         if (t.side() == BotOrders.Side.BUY) {
             if (!d.mesoPut && d.bot.getMeso() < t.price()) {
                 return "not enough mesos rn";
@@ -613,6 +801,7 @@ public final class BotDeal {
 
     private static void confirm(Deal d) {
         d.confirmed = true;
+        d.sig = sig(d);
         feed(d.bot, BotActs.tradeConfirm());
     }
 
@@ -710,7 +899,7 @@ public final class BotDeal {
         return ((long) bot.getId() << 32) | (player.getId() & 0xffffffffL);
     }
 
-    private static BotTrade.Talk talk(Character bot, Character player) {
+    static BotTrade.Talk talk(Character bot, Character player) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Item> keep = new ArrayList<>(), stock = new ArrayList<>();
         for (InventoryType t : BAGS) {

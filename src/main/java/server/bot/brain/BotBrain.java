@@ -273,7 +273,10 @@ public final class BotBrain {
 
     private String give(Character bot, Action a) {
         if (speaker == null || speaker.getMap() != bot.getMap()) {
-            return "I am not on your map.";
+            return "where r u";
+        }
+        if (stranger(bot, speaker)) {
+            return "nope";
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         for (InventoryType type : List.of(InventoryType.USE, InventoryType.ETC, InventoryType.SETUP, InventoryType.EQUIP)) {
@@ -287,7 +290,7 @@ public final class BotBrain {
                 }
             }
         }
-        return "I do not have " + a.arg() + ".";
+        return "dont have any";
     }
 
     private void remember(String line) {

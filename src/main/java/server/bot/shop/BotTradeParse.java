@@ -73,7 +73,7 @@ public final class BotTradeParse {
         }
         Lex lx = lex();
         List<String> toks = new ArrayList<>();
-        for (String t : tokens(text)) {
+        for (String t : tokens(toBot(text))) {
             Matcher m = GLUED.matcher(t);
             String word = m.matches() ? m.group(1) != null ? m.group(1) : m.group(4) : null;
             Hit h = word == null ? null : lx.slang.get(word);
@@ -204,6 +204,13 @@ public final class BotTradeParse {
             out.add(c);
         }
         return new Clause(c.side, c.strong);
+    }
+
+    /** Said to the other player, the verb points at him: "sell me X" / "will u sell X" is the speaker buying, "buy my X" / "wanna buy X" the speaker selling. */
+    private static String toBot(String text) {
+        return text.toLowerCase(Locale.ROOT).replace("'", "")
+                .replaceAll("\\b(?:(?:will|would|can|could|do|did)\\s+)?(?:u|you|ya)\\s+(?:(?:wanna|wana|want to)\\s+)?sell\\b|\\bsell\\s+(?:me|us)\\b|\\b(?:i|ill|i will)\\s+give\\s+(?:u|you|ya)\\b", " wtb ")
+                .replaceAll("\\bbuy\\s+(?:my|mine|from me)\\b|(?<!\\bi )(?<!\\bim )(?<!\\bid )\\b(?:wanna|wana|want to)\\s+buy\\b", " wts ");
     }
 
     static List<String> tokens(String text) {

@@ -263,7 +263,7 @@ public final class BotTrade {
         Reply move(Move m) {
             if (buying) {
                 return switch (m.kind()) {
-                    case OFFER, COUNTER -> done ? Reply.of(Out.SMALLTALK, 0) : bid(m.mesos());
+                    case OFFER, COUNTER -> done || m.mesos() <= 0 ? Reply.of(Out.SMALLTALK, 0) : bid(m.mesos());
                     case ACCEPT -> done ? Reply.of(Out.SMALLTALK, 0) : close(ask);
                     case REJECT -> done ? Reply.of(Out.SMALLTALK, 0) : bid(Long.MAX_VALUE);
                     default -> Reply.of(Out.SMALLTALK, 0);
@@ -286,7 +286,7 @@ public final class BotTrade {
                     return Reply.of(Out.QUOTE, ask);
                 case OFFER:
                 case COUNTER:
-                    return bundle.isEmpty() || done ? Reply.of(Out.SMALLTALK, 0) : offer(m.mesos());
+                    return bundle.isEmpty() || done || m.mesos() <= 0 ? Reply.of(Out.SMALLTALK, 0) : offer(m.mesos());
                 case ACCEPT:
                     return bundle.isEmpty() || done ? Reply.of(Out.SMALLTALK, 0) : close(ask);
                 case REJECT:

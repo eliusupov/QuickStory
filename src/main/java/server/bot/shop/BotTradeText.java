@@ -19,17 +19,27 @@ final class BotTradeText {
     private BotTradeText() {
     }
 
-    private static final Pattern MESOS = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(k|m)?(?![a-z])", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MESOS = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(million|mill|mil|k|m)?(?![a-z])", Pattern.CASE_INSENSITIVE);
+    /** Sellers' words that are not an answer to his offer: the trust trade. */
+    private static final Pattern TRUST = Pattern.compile("(?s).*\\b(trust|u go first|you go first|give first|pay (?:u |you )?(?:after|later)|ill pay after|send first)\\b.*");
+    /** What an assistant says and a 2005 player never does. */
+    private static final Pattern ASSISTANT = Pattern.compile("(?is).*(hey there|how'?s (?:your|it|the) |how are you|need anything|anything else|assist|help you|day going|!).*");
+    static boolean words = true; // tests turn the model off
 
-    /** First amount in the text ("50k", "1.5m", "50,000"), -1 if none. */
+    /** First amount in the text ("50k", "1.5m", "4m5", "half mil", "50,000"), -1 if none. */
     static long mesosIn(String text) {
-        Matcher m = MESOS.matcher(text.replace(",", ""));
+        String t = text.replace(",", "").replaceAll("(?i)\\bhalf\\s*(?:a\\s*)?(?:mil|mill|million|m)\\b", "500k").replaceAll("(?i)\\b(\\d+)m(\\d{1,3})\\b", "$1.$2m");
+        Matcher m = MESOS.matcher(t);
         if (!m.find()) {
             return -1;
         }
         double n = Double.parseDouble(m.group(1));
         String s = m.group(2);
         return Math.round(n * (s == null ? 1 : s.equalsIgnoreCase("k") ? 1_000 : 1_000_000));
+    }
+
+    static boolean trust(String text) {
+        return TRUST.matcher(text.toLowerCase().replace("'", "")).matches();
     }
 
     /** Keyword reading, used when the model's answer is not a valid move. */
@@ -39,7 +49,7 @@ final class BotTradeText {
         if (s.matches("(?s).*\\b(cancel|never ?mind|bye|forget it)\\b.*")) {
             return In.CANCEL;
         }
-        if (s.matches("(?s).*\\b(got anything|anything for me|what do you (have|sell)|selling)\\b.*")) {
+        if (s.matches("(?s).*\\b(got anything|anything for me|what do you (have|sell))\\b.*")) {
             return In.WANT_OFFERS;
         }
         if (s.matches("(?s).*\\b(swap|exchange|trade you|trade for)\\b.*")) {
@@ -51,23 +61,27 @@ final class BotTradeText {
         if (s.matches("(?s).*\\b(also|and the|add)\\b.*") && !num) {
             return In.ADD_ITEM;
         }
-        if (num && s.matches("(?s).*\\b(offer|give|pay|how about|for|final|last)\\b.*|\\s*[\\d.,]+\\s*[km]?\\s*\\??")) {
+        if (num && (s.matches("(?s).*\\b(offer|give|pay|how about|for|final|last|obo|b/o|c/o)\\b.*") || s.replaceAll("(?i)half|mill?(ion)?|[\\d.,km?\\s]", "").isEmpty())) {
             return s.contains("?") || s.contains("how about") ? In.COUNTER : In.OFFER;
         }
-        if (s.matches("(?s).*\\b(deal|ok|okay|fine|accept|yes|yep|sure|done)\\b.*")) {
+        if (s.matches("(?s).*\\b(no deal|no thanks|not ok|nah|nope|too much|too expensive|too low|too high)\\b.*|\\W*no\\b.*")) {
+            return In.REJECT;
+        }
+        if (s.matches("(?s).*\\b(deal|ok|okay|k+|fine|accept|yes|yep|ya|ye|yea|yeah|sure|done|alright|sold|ty|thx|thanks)\\b.*")) {
             return In.ACCEPT;
         }
         if (s.matches("(?s).*\\b(no|nah|nope|too much|too expensive|pass)\\b.*")) {
             return In.REJECT;
         }
-        if (s.matches("(?s).*\\b(price|how much|cost|worth)\\b.*")) {
+        if (s.matches("(?s).*\\b(price|how much|cost|worth|c/o|obo|b/o|pc)\\b.*")) {
             return In.ASK_PRICE;
         }
         return In.CHAT;
     }
 
-    static In readLlm(String text) throws Exception {
-        String system = "You read one chat message from a player in a Maple Story trade with another player and output exactly one move name, nothing else. Moves: "
+    static In readLlm(String text, String facts) throws Exception {
+        String system = "You read one chat message from a player in a Maple Story trade with another player and output exactly one move name, nothing else. "
+                + "A bare ok / k / yes / deal / sure answers your last offer: ACCEPT. What is in the trade window (true, from the server): " + facts + " Moves: "
                 + "ASK_PRICE (asks the price), OFFER (offers an amount of mesos), COUNTER (answers your price with a different amount), ACCEPT (agrees to your price), REJECT (refuses, no amount), "
                 + "ADD_ITEM (wants another item added), SWAP (offers their item for yours), ASK_GIFT (asks politely for a free item), WANT_OFFERS (asks what you have for them), CANCEL (leaves the deal), CHAT (anything else).";
         for (int i = 0; i < 2; i++) {
@@ -93,12 +107,15 @@ final class BotTradeText {
     }
 
     /** The player's text as one move; the amount is always read from the text, never from the model. Attach item context with a new Move afterwards. */
-    static Move read(String text) {
-        In in = null;
-        try {
-            in = readLlm(text);
-        } catch (Exception e) {
-            // model down: keywords
+    static Move read(String text, String facts) {
+        In in = readKeywords(text);
+        if (in == In.CHAT || text.trim().split("\\s+").length > 4) { // a short plain line is read by the rules; the model reads the rest
+            in = null;
+            try {
+                in = words ? readLlm(text, facts) : null;
+            } catch (Exception e) {
+                // model down: keywords
+            }
         }
         if (in == null) {
             in = readKeywords(text);
@@ -112,22 +129,32 @@ final class BotTradeText {
 
     /** The bot's reply as chat text. The model words it from the move and numbers; any number it changes sends us to the plain template. */
     static String say(Reply r, Trader t, String playerText) {
+        return say(r, t, playerText, "");
+    }
+
+    /** facts: what the server says is in the window and the last offer; a line in the assistant register is dropped for the template. */
+    static String say(Reply r, Trader t, String playerText, String facts) {
         String plain = template(r);
         if (r.kind() == Out.SMALLTALK) {
             plain = null;
         }
+        if (!words) {
+            return plain != null ? plain : "?";
+        }
         try {
-            String system = "You are a Maple Story player with a " + t.name().toLowerCase() + " trading style, chatting casually in one short line (max 12 words), no emoji. "
-                    + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Never mention being an AI or bot. Output only the line.";
-            String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just chat back, no prices");
+            String system = "You are a Maple Story player from 2005 with a " + t.name().toLowerCase() + " trading style, in a trade with another player, answering in one short line (max 8 words), lowercase, no emoji, no exclamation marks. "
+                    + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Never mention being an AI or bot. "
+                    + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
+                    + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
+            String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just answer about the trade, no prices");
             String out = BotBrainLlm.ask(system, user).replaceAll("(?s)<think>.*?</think>", "").trim();
-            if (!out.isEmpty() && numbersOk(out, r)) {
+            if (!out.isEmpty() && numbersOk(out, r) && !ASSISTANT.matcher(out).matches()) {
                 return out;
             }
         } catch (Exception e) {
             // model down: template
         }
-        return plain != null ? plain : "hm ok";
+        return plain != null ? plain : "?";
     }
 
     private static boolean numbersOk(String out, Reply r) {
