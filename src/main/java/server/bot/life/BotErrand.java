@@ -9,7 +9,6 @@ import constants.id.NpcId;
 import scripting.npc.NPCScriptManager;
 import server.bot.Bot;
 import server.bot.BotEvents;
-import server.CashShop;
 import server.life.NPC;
 import server.maps.MapleMap;
 
@@ -83,7 +82,7 @@ final class BotErrand {
             return false;
         }
         if (c.getItemQuantity(BotLook.TICKET, false) == 0) {
-            int sn = BotLook.ticket(c.getCashShop().getCash(CashShop.NX_CREDIT));
+            int sn = BotLook.ticket(BotLook.spare(c));
             if (sn < 0 || BotLook.buy(c, sn) == null) {
                 return false;
             }

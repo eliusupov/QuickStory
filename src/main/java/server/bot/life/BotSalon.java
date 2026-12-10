@@ -4,7 +4,6 @@ import client.Character;
 import client.Client;
 import scripting.npc.NPCConversationManager;
 import scripting.npc.NPCScriptManager;
-import server.CashShop;
 import server.bot.BotEvents;
 import server.life.NPC;
 import server.maps.MapleMap;
@@ -123,7 +122,7 @@ final class BotSalon {
     }
 
     private static boolean buy(Character c, int coupon) {
-        int sn = BotLook.snFor(coupon, c.getCashShop().getCash(CashShop.NX_CREDIT));
+        int sn = BotLook.snFor(coupon, BotLook.spare(c));
         return sn >= 0 && BotLook.buy(c, sn) != null;
     }
 

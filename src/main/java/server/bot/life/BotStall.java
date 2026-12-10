@@ -89,13 +89,18 @@ final class BotStall {
         return null;
     }
 
-    /** Spare valuables worth a shop, and a permit in hand or one he can buy with his NX. */
-    static boolean worthy(Character c, BotTrade.Values v) {
+    /** Spare valuables worth a shop. */
+    static boolean goods(Character c, BotTrade.Values v) {
         long sum = 0;
         for (Item it : spare(c, v)) {
             sum += v.value(it, c.getJob().getId()) * Math.max(1, it.getQuantity());
         }
-        return BotTrade.shouldOpenShop(sum, BotTrade.trader(c.getId()))
+        return BotTrade.shouldOpenShop(sum, BotTrade.trader(c.getId()));
+    }
+
+    /** Goods worth a shop, and a permit in hand or one he can buy with his NX. */
+    static boolean worthy(Character c, BotTrade.Values v) {
+        return goods(c, v)
                 && (permit(c) != null || BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel()) >= 0);
     }
 

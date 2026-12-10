@@ -14,6 +14,7 @@ import server.CashShop.CashItemFactory;
 import server.ItemInformationProvider;
 import server.bot.life.BotStyle.Spender;
 import server.bot.life.BotStyle.Theme;
+import server.bot.shop.BotMerchant;
 import server.bot.shop.BotTrade;
 
 import java.util.ArrayList;
@@ -63,11 +64,38 @@ final class BotLook {
         static Taste of(long seed) {
             return new Taste(BotStyle.spender(seed, BotTrade.trader(seed) == BotTrade.Trader.GREEDY), BotStyle.theme(seed), BotStyle.zeal(seed));
         }
+
+        /** The same taste with the permit first: a want that outranks his spender type while he lacks one. */
+        Taste saving() {
+            return new Taste(Spender.TRADER, theme, zeal);
+        }
     }
 
     /** The SN to buy next, or -1 (nothing left to want, or saving up for it). owned = every item id the bot holds, equipped included. */
     static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed) {
-        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, Taste.of(seed));
+        return nextBuy(nx, owned, level, gender, seed, false);
+    }
+
+    /** `permitWanted`: the permit comes before everything else (see wantsPermit). */
+    static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed, boolean permitWanted) {
+        Taste taste = Taste.of(seed);
+        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, permitWanted ? taste.saving() : taste);
+    }
+
+    /** He trades (a merchant, a greedy trader, or holds goods worth a shop), is old enough for the cash store and has no permit: he saves for it and buys it first. */
+    static boolean wantsPermit(Character c) {
+        return levelOk(PERMIT, c.getLevel()) && BotStall.permit(c) == null
+                && (BotMerchant.is(c.getId()) || Taste.of(c.getId()).spender() == Spender.TRADER || BotStall.goods(c, BotTrade.REAL));
+    }
+
+    /** The NX he may spend on what he only likes (a Gachapon ticket, a salon coupon): his NX less the permit he is saving for. */
+    static int spare(Character c) {
+        return left(c.getCashShop().getCash(CashShop.NX_CREDIT), wantsPermit(c), catalog());
+    }
+
+    static int left(int nx, boolean saving, Collection<Offer> offers) {
+        Offer permit = saving ? cheapest(offers, x -> x.itemId() == PERMIT) : null;
+        return permit == null ? nx : nx - permit.price();
     }
 
     /** His pet chain, the store permit and his themed look in the order of his spender type (the look's core pieces first for FASHION). The permit's price is kept back from the pet purchases of a PET bot. */
