@@ -172,8 +172,9 @@ public final class BotNav extends BotNavGraph {
 
     private int lookupPlatform(Point p) {
         Foothold f = tree.findBelow(new Point(p.x, p.y - 3));
-        if (f == null) {
-            f = tree.findBelow(new Point(p.x, p.y - 30));
+        if (f == null || footingY(f, p.x) - p.y > BotTravel.REACH_Y) { // a portal sits a few px under its floor: the near floor, not the one far below
+            Foothold near = tree.findBelow(new Point(p.x, p.y - 30));
+            f = near != null ? near : f;
         }
         return f == null ? -1 : platformOf.getOrDefault(f.getId(), -1);
     }

@@ -63,6 +63,46 @@ class BotFreshSimTest {
         }
     }
 
+    /** Kerning and Perion keep the potion shop in a building behind a stair or ladder; a bot on his way to a training map still goes there first, and again after a respawn. */
+    @Test
+    void trainingBotBuysPotionsInKerningAndPerionTwice() throws Exception {
+        java.util.Map<Integer, Shop> real = new java.util.HashMap<>();
+        try (var db = Mockito.mockStatic(tools.DatabaseConnection.class)) {
+            db.when(tools.DatabaseConnection::getConnection).thenAnswer(i -> java.sql.DriverManager.getConnection("jdbc:mysql://localhost:3306/cosmic", "root", "root"));
+            for (int npc : new int[]{1051000, 1051001, 1051002, 1052001, 1052105, 1021000, 1021001, 1021100, 1022100, 1022000, 1052000, 1022001}) {
+                real.put(npc, Shop.createFromDB(npc, false));
+            }
+        }
+        java.lang.reflect.Field choice = BotSolo.class.getDeclaredField("choice"), ourDest = BotSolo.class.getDeclaredField("ourDest"), level = BotSolo.class.getDeclaredField("choiceLevel");
+        for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{choice, ourDest, level}) {
+            f.setAccessible(true);
+        }
+        for (int[] town : new int[][]{{103000000, 1051002, 103010000}, {102000000, 1021100, 102010000}}) {
+            server.bot.life.BotTravelMap.route(town[0], town[0] + 2, false); // the route warm-up runs on another thread: parse it first
+            server.bot.life.BotTravelMap.route(town[0], town[2], false);
+            BotShopData.SHOPS.clear();
+            try (BotSim s = fresh(town[0])) {
+                Mockito.when(ShopFactory.getInstance().getShopForNPC(Mockito.anyInt())).thenAnswer(i -> real.get(i.<Integer>getArgument(0)));
+                s.self.solo.off = false;
+                for (int round = 0; round < 2; round++) {
+                    s.warp(s.bot, s.map, new Point(s.map.getRandomPlayerSpawnpoint().getPosition()));
+                    s.self.mapChanged();
+                    for (short slot = 1; slot <= 96; slot++) {
+                        s.bot.getInventory(InventoryType.USE).removeSlot(slot);
+                    }
+                    choice.setInt(s.self.solo, town[2]); // on his way to the training map when the shop run starts
+                    ourDest.setInt(s.self.solo, town[2]);
+                    level.setInt(s.self.solo, s.bot.getLevel());
+                    s.self.travel.to(town[2]);
+                    long before = s.bot.getMeso();
+                    s.self.shopper.restock(s.bot);
+                    assertTrue(s.run(300_000, () -> s.bot.getMeso() < before), "round " + round + ": he buys potions in " + town[0] + " before training; mode " + s.self.mode() + ", map " + s.bot.getMapId());
+                }
+            }
+            BotShopData.SHOPS.clear();
+        }
+    }
+
     /** Low HP, no potion: he leaves the mobs for a platform none can reach, or heads for town; he never stands where mobs spawn. */
     @Test
     void lowHpWithoutPotionsDoesNotStandAmongMobs() throws Exception {
