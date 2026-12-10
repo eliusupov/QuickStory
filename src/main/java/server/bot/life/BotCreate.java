@@ -16,9 +16,6 @@ import org.slf4j.LoggerFactory;
 import tools.BCrypt;
 import tools.DatabaseConnection;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.sql.Connection;
@@ -28,6 +25,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -35,16 +33,106 @@ import java.util.Random;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
+    static final int DAILY_MAX = 50; // new characters (accounts and alts) a day
+    static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
+    static final int GIFT_CAP = 5_000_000;
+    private static final String[] TAIL = {"Jr", "Mage", "Alt", "Thief", "Archer", "Warrior", "Pirate"};
+    private static LocalDate day = LocalDate.MIN;
+    private static int made;
+
     static int quotaLeft(int madeToday) {
-        return 0;
+        return Math.max(0, DAILY_MAX - madeToday);
     }
 
-    static String altName(String main, java.util.Random r) {
-        return null;
+    /** Takes one of today's creations; false when the day is used up. */
+    private static synchronized boolean take() {
+        LocalDate today = LocalDate.now();
+        if (!today.equals(day)) {
+            day = today;
+            made = 0;
+        }
+        if (quotaLeft(made) == 0) {
+            return false;
+        }
+        made++;
+        return true;
     }
 
+    private static boolean valid(String n) {
+        return n.length() >= 4 && n.length() <= 12 && Character.canCreateChar(n);
+    }
+
+    /** 60% share a root with the main (DarkWolf: DarkWolfJr, xDarkWolf, WolfMage, DarkWolf2), the rest are fresh names. */
+    static String altName(String main, Random r) {
+        if (r.nextInt(100) < 60) {
+            String root = main;
+            for (String n : NOUN) {
+                if (main.contains(n)) {
+                    root = n;
+                    break;
+                }
+            }
+            for (int i = 0; i < 6; i++) {
+                String s = switch (r.nextInt(4)) {
+                    case 0 -> main + "Jr";
+                    case 1 -> "x" + main;
+                    case 2 -> root + TAIL[r.nextInt(TAIL.length)];
+                    default -> main + (2 + r.nextInt(8));
+                };
+                if (valid(s)) {
+                    return s;
+                }
+            }
+        }
+        return freshName();
+    }
+
+    /** The main gives 10-25% of his mesos, at most 5M, nothing under 200k; returns what he gave (he is charged here). */
+    static int give(Character main, Random r) {
+        int meso = main.getMeso();
+        if (meso < GIFT_FLOOR) {
+            return 0;
+        }
+        int gift = (int) Math.min(GIFT_CAP, (long) meso * (10 + r.nextInt(16)) / 100);
+        main.gainMeso(-gift, false);
+        return gift;
+    }
+
+    /** A level-1 character on the main's account, on another job branch, with START_MESO and the main's gift. Null when the account has no free slot, the day's quota is used or creation fails. */
     static Character alt(int accId, Character main) {
-        return null;
+        try {
+            if (scalar("SELECT characterslots AS id FROM accounts WHERE id = ?", accId) <= scalar("SELECT COUNT(*) AS id FROM characters WHERE accountid = ?", accId) || !take()) {
+                return null;
+            }
+            String account;
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("SELECT name FROM accounts WHERE id = ?")) {
+                ps.setInt(1, accId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    account = rs.getString("name");
+                }
+            }
+            Random r = new Random();
+            int branch = main.getJob().getId() / 100;
+            int[][] others = java.util.Arrays.stream(BRANCHES).filter(l -> l[0] / 100 != branch).toArray(int[][]::new);
+            int[] line = others[r.nextInt(others.length)];
+            int second = line[1 + r.nextInt(line.length - 1)];
+            int[] born = create(account, altName(main.getName(), r), WORLD, BotWorld.lessCrowded());
+            writePlan(born[0], new int[]{line[0], second, second + 1, second + 2});
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("UPDATE characters SET meso = ? WHERE id = ?")) {
+                ps.setInt(1, START_MESO + give(main, r));
+                ps.setInt(2, born[0]);
+                ps.executeUpdate();
+            }
+            BotClient bc = new BotClient(WORLD, BotWorld.lessCrowded());
+            bc.setAccID(accId);
+            return Character.loadCharFromDB(born[0], bc, false);
+        } catch (SQLException | RuntimeException e) {
+            log.error("bots: alt not created", e);
+            return null;
+        }
     }
 
     /** Creation skins 0 light, 3 pale: residents after the first 1000 are male and light, about 1 in 5 pale (owner). */
@@ -58,7 +146,7 @@ public final class BotCreate {
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest are Night Lords (owner)
     static final int ONLINE_MAX = 2300; // all of them are online at all times
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
-    static Path notes = Path.of("bots"); // the fresh-start marker lives here; its old notes / life files are imported into bot_data
+    static Path notes = Path.of("bots"); // old notes / life files here are imported into bot_data
     static final int WORLD = 0;
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
@@ -166,6 +254,9 @@ public final class BotCreate {
 
     /** A new resident: the next account bot<n>, a level-1 Beginner on a random branch path (no seeding). Returns {character id, account id}. */
     static int[] newcomer() throws SQLException {
+        if (!take()) {
+            return null;
+        }
         int n = RESIDENTS + 1;
         while (scalar("SELECT id FROM accounts WHERE name = ?", ACCOUNT + n) >= 0) {
             n++;
@@ -188,22 +279,10 @@ public final class BotCreate {
     static List<int[]> ensure(int world, int channel, int[] numbers) throws SQLException {
         List<int[]> out = new ArrayList<>();
         BotData.importFiles(notes);
-        Path fresh = notes.resolve(".fresh-start-1");
-        boolean restart = !Files.exists(fresh); // owner: every resident starts over once as a new level-1 Beginner
         for (int i : numbers) {
             String account = ACCOUNT + (i + 1);
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
-            int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ?", accId);
-            if (id >= 0 && restart) {
-                String old = Character.getNameById(id);
-                BotClient bc = new BotClient(world, channel);
-                bc.setAccID(accId);
-                Server.getInstance().loadAccountCharacters(bc); // the server must know the account, as on a login
-                if (!bc.deleteCharacter(id, accId)) {
-                    throw new IllegalStateException("fresh start: could not delete " + old);
-                }
-                id = -1;
-            }
+            int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ? ORDER BY id LIMIT 1", accId);
             if (id >= 0) {
                 out.add(new int[]{id, accId, 0, i});
                 continue;
@@ -212,14 +291,6 @@ public final class BotCreate {
             int[] made = create(account, name, world, channel);
             writePlan(made[0], plan(i).path());
             out.add(new int[]{made[0], made[1], 1, i});
-        }
-        if (restart) {
-            try {
-                Files.createDirectories(notes);
-                Files.writeString(fresh, "done", StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new IllegalStateException(e);
-            }
         }
         return out;
     }
