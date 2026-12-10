@@ -305,6 +305,13 @@ public final class BotSolo {
         leave(now, LOST_MS);
     }
 
+    /** Dead on the way to his training map: the route is too hard for him, so he drops that map and picks another. */
+    public void died(long now) {
+        if (b.bot.getMapId() != choice) {
+            lost(now);
+        }
+    }
+
     private void leave(long now, long ms) {
         if (!off && choice >= 0 && orderDest < 0) {
             b.avoid.put(choice, Math.max(b.avoid.getOrDefault(choice, 0L), now + ms));

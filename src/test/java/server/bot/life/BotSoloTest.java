@@ -155,6 +155,22 @@ class BotSoloTest {
     }
 
     @Test
+    void dyingOnTheWayDropsTheTrainingMapButDyingOnItDoesNot() throws Exception {
+        Character chr = mock(Character.class);
+        Bot b = new Bot();
+        b.bot = chr;
+        java.lang.reflect.Field f = BotSolo.class.getDeclaredField("choice");
+        f.setAccessible(true);
+        f.setInt(b.solo, 800010000);
+        when(chr.getMapId()).thenReturn(800010000);
+        b.solo.died(1000);
+        assertTrue(b.avoid.isEmpty());
+        when(chr.getMapId()).thenReturn(801010000);
+        b.solo.died(1000);
+        assertEquals(1000 + BotSolo.LOST_MS, b.avoid.get(800010000));
+    }
+
+    @Test
     void noFreeSpotSendsHimToSitInTownThenHeTriesAgain() throws Exception {
         Character chr = mock(Character.class);
         server.maps.MapleMap town = mock(server.maps.MapleMap.class);

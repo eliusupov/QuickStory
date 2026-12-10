@@ -54,6 +54,7 @@ public final class BotHurt {
             deadAt = now;
             BotEvents.emit(b.bot, BotEvents.Kind.DEATH, lastHitBy, b.bot.getCurrentMaxHp(), BotStats.pots(b.bot) >> 16, BotStats.pots(b.bot) & 0xffff);
             BotMobs.releaseAll(b.bot);
+            b.solo.died(now);
             Character lead = b.leader();
             if (lead != null) {
                 lead.dropMessage(5, "Your bot died.");
