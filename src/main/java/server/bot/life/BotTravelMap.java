@@ -54,6 +54,11 @@ public final class BotTravelMap {
     }
 
     public static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp, Set<Integer> blocked) {
+        return reach(from, boat, warp, blocked, Set.of());
+    }
+
+    /** `dead`: portals ("map>name") he cannot reach on foot, left out of the graph. */
+    public static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead) {
         Map<Integer, List<Link>> seen = new LinkedHashMap<>();
         seen.put(from, List.of());
         List<Integer> level = List.of(from);
@@ -61,7 +66,7 @@ public final class BotTravelMap {
             level.parallelStream().forEach(BotTravelMap::node); // a level's maps parse side by side; the walk below stays in order
             List<Integer> next = new ArrayList<>();
             for (int m : level) {
-                for (Link l : links(m, boat, warp)) {
+                for (Link l : links(m, boat, warp, dead)) {
                     if (seen.size() < MAX_MAPS && !seen.containsKey(l.to()) && !blocked.contains(l.to())) {
                         List<Link> path = new ArrayList<>(seen.get(m));
                         path.add(l);
@@ -84,27 +89,32 @@ public final class BotTravelMap {
     }
 
     public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked) {
+        return route(from, to, boat, blocked, Set.of());
+    }
+
+    public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
         if (!blocked.isEmpty()) {
-            List<Link> clear = search(from, to, boat, blocked);
+            List<Link> clear = search(from, to, boat, blocked, dead);
             if (clear != null) {
                 return clear;
             }
         }
-        return search(from, to, boat, Set.of());
+        return search(from, to, boat, Set.of(), dead);
     }
 
-    private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked) {
-        List<Link> walk = reach(from, boat, false, blocked).get(to);
+    private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
+        List<Link> walk = reach(from, boat, false, blocked, dead).get(to);
         if (walk != null && walk.size() <= WALK_LEGS) {
             return walk;
         }
-        List<Link> any = reach(from, boat, true, blocked).get(to);
+        List<Link> any = reach(from, boat, true, blocked, dead).get(to);
         return any != null ? any : walk;
     }
 
-    private static List<Link> links(int map, boolean boat, boolean warp) {
+    private static List<Link> links(int map, boolean boat, boolean warp, Set<String> dead) {
         Node n = node(map);
         List<Link> out = new ArrayList<>(n.links());
+        out.removeIf(l -> !dead.isEmpty() && l.kind() == Kind.PORTAL && dead.contains(map + ">" + l.portal()));
         if (warp && n.gotoOk()) {
             GOTO_TOWNS.stream().filter(t -> t != map && (t >= MAINLAND || map < MAINLAND)).forEach(t -> out.add(new Link(t, Kind.GOTO, null)));
         }

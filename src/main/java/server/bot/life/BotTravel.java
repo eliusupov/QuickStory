@@ -23,6 +23,7 @@ import server.bot.fight.BotFightMagic;
 import server.bot.fight.BotHit;
 import server.bot.fight.BotMagic;
 import server.bot.fight.BotRanged;
+import server.bot.move.BotNav;
 import server.StatEffect;
 import server.life.NPC;
 import server.maps.FieldLimit;
@@ -197,7 +198,7 @@ public final class BotTravel {
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
-            route = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked);
+            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked));
         }
         if (route == null || route.isEmpty()) {
             dest = -1;
@@ -217,6 +218,22 @@ public final class BotTravel {
                 return new Point(bot.getPosition()); // @goto works anywhere
             }
         }
+    }
+
+    /** The route round every first-leg portal he cannot walk to from where he stands (on an island or a ledge the graph does not link): another way when there is one, else as it was (he warps, logged as NAV_FAIL). */
+    private List<Link> onFoot(Character bot, List<Link> first) {
+        BotNav nav = BotNav.of(bot.getMap());
+        Set<String> dead = new HashSet<>();
+        List<Link> r = first;
+        while (nav != null && r != null && !r.isEmpty() && r.get(0).kind() == Kind.PORTAL) {
+            Portal p = bot.getMap().getPortal(r.get(0).portal());
+            if (p == null || nav.reaches(nav.platformAt(bot.getPosition()), p.getPosition())) {
+                return r;
+            }
+            dead.add(routeMap + ">" + r.get(0).portal());
+            r = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead);
+        }
+        return r == null ? first : r;
     }
 
     private Point drop() {
