@@ -159,6 +159,11 @@ public final class BotPrices {
         }
     }
 
+    /** Items that have changed hands: the ones that resell. */
+    static Set<Integer> traded() {
+        return Set.copyOf(sales.keySet());
+    }
+
     /** The ids a bot's current plan names (demand). */
     public static void want(int charId, Set<Integer> ids) {
         synchronized (wants) {

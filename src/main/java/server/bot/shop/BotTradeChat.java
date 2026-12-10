@@ -289,7 +289,7 @@ public final class BotTradeChat {
             return;
         }
         BotMarket.Interest in = m.interest(v.bot, o);
-        boolean crazy = in == null && o.price() > 0 && (in = m.interest(v.bot, unpriced(o))) != null;
+        boolean crazy = in == null && retry(v.bot, o) && (in = m.interest(v.bot, unpriced(o))) != null;
         if (in == null) {
             String line = generic(v.bot, o);
             whisper(v.bot, v.partner, line != null ? line : o.side() == Side.BUY ? "dont have that" : "nah im good");
@@ -309,6 +309,7 @@ public final class BotTradeChat {
         } else {
             v.talk.buy(in.open(), in.limit());
         }
+        BotMerchant.pace(v.bot, v.talk);
         v.lo = Math.min(in.open(), in.limit());
         v.hi = Math.max(in.open(), in.limit());
         if (o.price() > 0 && !crazy) { // their named price is their first offer
@@ -323,7 +324,7 @@ public final class BotTradeChat {
     /** He would answer this order: interested (at its price or, a crazy one, at his own), or a generic one he can list for. */
     private static boolean wanted(Character bot, Order o) {
         BotMarket m = BotMarket.impl.get();
-        return m.interest(bot, o) != null || o.price() > 0 && m.interest(bot, unpriced(o)) != null || generic(bot, o) != null;
+        return m.interest(bot, o) != null || retry(bot, o) && m.interest(bot, unpriced(o)) != null || generic(bot, o) != null;
     }
 
     /** A generic order ("selling scrolls", "lf pots"): which ones, with his wants or what he has; null = nothing for it. */
@@ -350,6 +351,11 @@ public final class BotTradeChat {
             return names.isEmpty() ? null : "got " + String.join(", ", names);
         }
         return null;
+    }
+
+    /** A priced order he does not take at its price may still be answered at his own, but a merchant never sells into a low bid. */
+    private static boolean retry(Character bot, Order o) {
+        return o.price() > 0 && !(o.side() == Side.BUY && BotMerchant.is(bot.getId()));
     }
 
     private static Order unpriced(Order o) {
@@ -576,6 +582,11 @@ public final class BotTradeChat {
     // ---- words ----
 
     private static String say(BotTrade.Reply r, Character bot, String text) {
+        Convo v = BotMerchant.is(bot.getId()) ? CONVOS.get(bot.getId()) : null;
+        String line = v == null || v.talk == null ? null : BotMerchant.line(r, v.talk, Bot.rng());
+        if (line != null) {
+            return line;
+        }
         return words ? BotTradeText.say(r, BotTrade.trader(bot.getId()), text == null ? "" : text) : BotTradeText.template(r);
     }
 
