@@ -16,6 +16,7 @@ import server.bot.BotRoster;
 import server.bot.fight.BotAmmo;
 import server.bot.life.BotLife;
 import server.life.Monster;
+import server.maps.PlayerShopItem;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -99,14 +100,18 @@ public final class BotPlan {
     public static BotPlan of(Character bot) {
         Cached c = PLANS.get(bot.getId());
         long now = BotClock.now();
-        if (c == null || now - c.at() > REBUILD_MS) {
+        boolean rebuilt = c == null || now - c.at() > REBUILD_MS;
+        if (rebuilt) {
             c = new Cached(now, build(bot));
             PLANS.put(bot.getId(), c);
+        }
+        BotPlan plan = new BotPlan(bot.getMeso(), reserve(bot), c.ranked());
+        if (rebuilt) {
             Set<Integer> ids = new HashSet<>();
-            c.ranked().forEach(r -> ids.addAll(r.want().target().ids()));
+            plan.wants().forEach(w -> ids.addAll(w.target().ids())); // demand is what he can pay: wanting what he cannot afford does not lift a price
             BotPrices.want(bot.getId(), ids);
         }
-        return new BotPlan(bot.getMeso(), reserve(bot), c.ranked());
+        return plan;
     }
 
     /** The plan is rebuilt at the next look. */
@@ -127,13 +132,15 @@ public final class BotPlan {
         return wants;
     }
 
-    /** Full carry of his best HP and MP potion plus one ammo refill. */
+    /** What the next restock needs: ten minutes of his own burn of his best HP and MP potion (what BotShop buys first), plus one ammo refill. The rest of his mesos is his to spend. */
     static long reserve(Character c) {
         long r = 0;
         Shop s = BotShopData.townShop(c);
+        Bot b = BotRoster.BOTS.get(c.getId());
         for (BotShopData.Kind k : s == null ? new BotShopData.Kind[0] : new BotShopData.Kind[]{BotShopData.Kind.HP, BotShopData.Kind.MP}) {
             BotShopData.Option o = BotShopData.best(c, s, k);
-            r += o == null ? 0 : (long) o.price() * BotShopData.carry(c);
+            int held = b == null ? BotShop.LOW : k == BotShopData.Kind.HP ? b.shopper.reserve() : b.shopper.mpReserve();
+            r += o == null ? 0 : (long) o.price() * 2 * held;
         }
         int group = BotSupply.ammoGroup(c);
         for (Item it : group > 0 ? c.getInventory(InventoryType.USE).list() : List.<Item>of()) {
@@ -144,6 +151,27 @@ public final class BotPlan {
             }
         }
         return r;
+    }
+
+    /** A listing he wants at its price, and what the most he would pay leaves over. */
+    public record Buy(PlayerShopItem it, long price, long surplus) {
+    }
+
+    /** What he wants of a stall's listings, the biggest surplus first. */
+    public static List<Buy> read(Character bot, List<PlayerShopItem> stock, int sellerId) {
+        List<Buy> want = new ArrayList<>();
+        for (PlayerShopItem it : stock) {
+            if (!it.isExist() || it.getBundles() <= 0) {
+                continue;
+            }
+            Item item = it.getItem();
+            Verdict v = judge(bot, item, Math.max(1, item.getQuantity()), it.getPrice(), sellerId);
+            if (v.kind() != Kind.SKIP && it.getPrice() <= v.limit()) {
+                want.add(new Buy(it, it.getPrice(), v.limit() - it.getPrice()));
+            }
+        }
+        want.sort(Comparator.comparingLong(Buy::surplus).reversed());
+        return want;
     }
 
     /** price is the total for qty. */

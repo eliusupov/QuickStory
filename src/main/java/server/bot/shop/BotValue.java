@@ -420,10 +420,19 @@ public final class BotValue {
         } else {
             stall = valuable(id) || value(item, c.getJob().getId()) >= VALUABLE_MIN;
         }
-        return stall && !shortOfMesos(c) ? Fate.KEEP : Fate.SELL;
+        return stall && !(shortOfMesos(c) && npcPaysFair(c, item)) ? Fate.KEEP : Fate.SELL;
     }
 
-    /** Under his reserve (potion carry and an ammo refill): quick mesos beat a stall's price. */
+    /** The NPC pays at least this share of what the market pays: under it a quick sale throws a prized item away (a chaos scroll for 100k that sells for millions). */
+    static final double NPC_SHARE = 0.5;
+
+    private static boolean npcPaysFair(Character c, Item item) {
+        int id = item.getItemId();
+        double fair = BotPrices.fair(item) * BotPlan.units(c, id, Math.max(1, item.getQuantity()));
+        return ItemInformationProvider.getInstance().getPrice(id, Math.max(1, item.getQuantity())) >= NPC_SHARE * fair;
+    }
+
+    /** Under his reserve (ten minutes of potions and an ammo refill): quick mesos beat a stall's price when the NPC pays near it. */
     static boolean shortOfMesos(Character c) {
         return c.getMeso() < BotPlan.reserve(c);
     }

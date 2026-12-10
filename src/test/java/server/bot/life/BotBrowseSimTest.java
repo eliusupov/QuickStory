@@ -49,7 +49,7 @@ class BotBrowseSimTest {
 
     /** judge: the scroll up to 50k, the sword up to 100k, the dear scroll up to 50k (listed at 200k), the rest SKIP. */
     private static MockedStatic<BotPlan> plan(long allowance) {
-        MockedStatic<BotPlan> m = Mockito.mockStatic(BotPlan.class);
+        MockedStatic<BotPlan> m = Mockito.mockStatic(BotPlan.class, Mockito.CALLS_REAL_METHODS);
         BotPlan p = Mockito.mock(BotPlan.class);
         Mockito.when(p.allowance()).thenReturn(allowance);
         Mockito.when(p.wants()).thenReturn(List.of(new BotMarket.Want(null, 1, 1, 1)));

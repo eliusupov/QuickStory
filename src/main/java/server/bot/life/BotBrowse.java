@@ -49,8 +49,6 @@ final class BotBrowse {
     static final int BOUGHT = 0, NOTHING = 1, DEAR = 2, NO_MESOS = 3, BAG_FULL = 4, CLOSED = 5; // SHOP_LOOK reasons
     private static final InventoryType[] BAG = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
 
-    private record Buy(PlayerShopItem it, long price, long surplus) {}
-
     private final BotWorld.Res r;
     private final Random rng;
     private int roomsLeft, room, lastMap = -1;
@@ -60,7 +58,7 @@ final class BotBrowse {
     private boolean inside;
     private long walkStart, dwellEnd, nextBuy, left;
     private int bought, miss;
-    private final Deque<Buy> buys = new ArrayDeque<>();
+    private final Deque<BotPlan.Buy> buys = new ArrayDeque<>();
     private final Set<Long> orders = new HashSet<>();
 
     /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
@@ -146,28 +144,15 @@ final class BotBrowse {
     /** He reads every listing and judges it; the wanted ones go in order of surplus. */
     private void read(Character c, List<PlayerShopItem> stock) {
         int seller = owner(at);
-        List<Buy> want = new ArrayList<>();
-        miss = NOTHING;
         for (PlayerShopItem it : stock) {
-            if (!it.isExist() || it.getBundles() <= 0) {
-                continue;
+            if (it.isExist() && it.getBundles() > 0) {
+                BotPrices.seen(seller, it.getItem().getItemId());
+                BotAsk.seen(c, it.getItem(), it.getPrice());
             }
-            Item item = it.getItem();
-            BotPrices.seen(seller, item.getItemId());
-            BotAsk.seen(c, item, it.getPrice());
-            BotPlan.Verdict v = BotPlan.judge(c, item, Math.max(1, item.getQuantity()), it.getPrice(), seller);
-            if (v.kind() == BotPlan.Kind.SKIP) {
-                continue;
-            }
-            if (it.getPrice() > v.limit()) {
-                miss = DEAR;
-                continue;
-            }
-            want.add(new Buy(it, it.getPrice(), v.limit() - it.getPrice()));
         }
-        want.sort(Comparator.comparingLong(Buy::surplus).reversed());
+        miss = NOTHING;
         buys.clear();
-        buys.addAll(want);
+        buys.addAll(BotPlan.read(c, stock, seller));
     }
 
     /** Inside: reads until the dwell is over, then buys one item every 1-3 s, then leaves. */
@@ -178,7 +163,7 @@ final class BotBrowse {
         if (now < nextBuy) {
             return true;
         }
-        Buy buy = buys.poll();
+        BotPlan.Buy buy = buys.poll();
         if (buy == null) {
             return look(c, bought > 0 ? BOUGHT : miss, true);
         }

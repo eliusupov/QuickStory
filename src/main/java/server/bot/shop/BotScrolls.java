@@ -169,7 +169,7 @@ final class BotScrolls {
         return (reqs.isEmpty() || reqs.contains(equipId)) && (ItemConstants.isChaosScroll(scrollId) || ScrollHandler.canScroll(scrollId, equipId));
     }
 
-    /** Scrolls to use now: prices = Tulcus / Inkwell stock (id -> mesos). chaosWorse = worn slots where his last chaos made the item worse. */
+    /** Scrolls to use now, paid from what is left over his supplies reserve: prices = Tulcus / Inkwell stock (id -> mesos). chaosWorse = worn slots where his last chaos made the item worse. */
     static List<Step> plan(Character c, List<Mob> mobs, Play play, Map<Integer, Long> prices, Set<Integer> chaosWorse) {
         Me me = me(c, mobs);
         List<Piece> worn = new ArrayList<>();
@@ -181,7 +181,7 @@ final class BotScrolls {
             owned.merge(it.getItemId(), (int) it.getQuantity(), Integer::sum);
         }
         owned.keySet().removeIf(id -> id / 10000 != 204 && id != ItemId.WHITE_SCROLL);
-        Market mk = new Market(owned, prices, c.getMeso(), YamlConfig.config.server.CHSCROLL_STAT_RANGE, BotScrolls::scroll, BotScrolls::scrollFits);
+        Market mk = new Market(owned, prices, Math.max(0, c.getMeso() - BotPlan.reserve(c)), YamlConfig.config.server.CHSCROLL_STAT_RANGE, BotScrolls::scroll, BotScrolls::scrollFits);
         return plan(me, worn, mk, play);
     }
 }

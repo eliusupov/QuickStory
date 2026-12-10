@@ -91,6 +91,7 @@ public final class BotShop {
     private int hpDrunk;
     private int mpDrunk;
     private final Deque<Long> hpDrinks = new ArrayDeque<>();
+    private final Deque<Long> mpDrinks = new ArrayDeque<>();
     private int startFails;
 
     public BotShop(Bot b) {
@@ -134,18 +135,27 @@ public final class BotShop {
         return affordable(b.bot, reserve()) || lowAmmo(b.bot) && b.bot.getMeso() > 0;
     }
 
-    /** HP potions per minute he drank over the last two minutes. */
-    private double burn() {
+    /** Potions per minute he drank over the last two minutes. */
+    private static double burn(Deque<Long> drinks) {
         long now = BotClock.now();
-        while (!hpDrinks.isEmpty() && now - hpDrinks.peekFirst() > BURN_WINDOW_MS) {
-            hpDrinks.pollFirst();
+        while (!drinks.isEmpty() && now - drinks.peekFirst() > BURN_WINDOW_MS) {
+            drinks.pollFirst();
         }
-        return hpDrinks.size() * 60_000.0 / BURN_WINDOW_MS;
+        return drinks.size() * 60_000.0 / BURN_WINDOW_MS;
+    }
+
+    private double burn() {
+        return burn(hpDrinks);
     }
 
     /** The HP potions he must hold to train: the flat low mark, or RESERVE_MIN minutes of what he drinks when that is more. */
     int reserve() {
         return Math.max(LOW, (int) Math.ceil(burn() * RESERVE_MIN));
+    }
+
+    /** The MP potions he must hold, as reserve() for HP. */
+    int mpReserve() {
+        return Math.max(LOW, (int) Math.ceil(burn(mpDrinks) * RESERVE_MIN));
     }
 
     /** Out of HP potions (or a minute from it at his burn) with mesos to buy: he leaves the fight for the shop at once. */
@@ -531,6 +541,9 @@ public final class BotShop {
             hpDrinks.addLast(BotClock.now());
         }
         mpDrunk += mp > 0 ? 1 : 0;
+        if (mp > 0) {
+            mpDrinks.addLast(BotClock.now());
+        }
     }
 
 
