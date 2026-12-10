@@ -83,6 +83,6 @@ class BotLifeTest {
             }
         }
         assertEquals(800, yes, 50);
-        assertTrue(BotLife.favourite(false, 3) && BotLife.favourite(true, 0) && !BotLife.favourite(false, 2));
+        assertTrue(BotLife.favourite(false, 3, 0) && BotLife.favourite(true, 0, 0) && !BotLife.favourite(false, 2, 0));
     }
 }
