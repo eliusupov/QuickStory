@@ -7,13 +7,13 @@ import client.inventory.Item;
 import constants.inventory.ItemConstants;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
-import net.server.channel.handlers.SpecialMoveHandler;
 import net.server.channel.handlers.SummonDamageHandler;
 import provider.Data;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
 import server.bot.Bot;
+import server.bot.BotCast;
 import server.bot.BotPackets;
 import server.bot.fight.BotBuff;
 import server.bot.fight.BotFight;
@@ -40,7 +40,6 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** Summons: cast through the real SpecialMoveHandler, attacks through the real SummonDamageHandler (v84 client CSummoned::TryDoingAttackManual 0x7c99cf). */
 public final class BotSummon {
-    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
     private static final SummonDamageHandler ATTACK = new SummonDamageHandler();
     private static final net.server.channel.handlers.CancelBuffHandler DISMISS = new net.server.channel.handlers.CancelBuffHandler();
     private static final int PUPPET_MIN_MOBS = 4; // careful column of bot-playstyles.md; BotStyle has no field for these two yet
@@ -125,7 +124,7 @@ public final class BotSummon {
         }
         Point pos = bot.getPosition();
         attack(b, map, pos, now);
-        return now >= b.swingUntil && b.can(BotGate.Action.SKILL) && upkeep(b, map, pos, now);
+        return now >= b.swingUntil && b.can(BotGate.Action.SKILL) && BotCast.ready(bot, now) && upkeep(b, map, pos, now);
     }
 
     private static boolean upkeep(Bot b, MapleMap map, Point pos, long now) {
@@ -154,7 +153,7 @@ public final class BotSummon {
             o.writeShort(at.x);
             o.writeShort(at.y);
             o.writeByte(0); // the byte after the position: the handler needs 5 bytes there, its meaning is unconfirmed
-            CAST.handlePacket(BotPackets.in(o), bot.getClient());
+            BotCast.send(bot, o, now);
             boolean out = bot.getSummonByKey(id) != null;
             Bot.log.info("[bot] summon: cast skill {} lv{} at {},{}{}", id, lv, at.x, at.y, out ? " ok" : " had no effect, retry in 30s");
             if (!out) {

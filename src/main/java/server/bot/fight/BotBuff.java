@@ -5,9 +5,8 @@ import client.Skill;
 import client.inventory.Item;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
-import net.server.channel.handlers.SpecialMoveHandler;
 import server.bot.Bot;
-import server.bot.BotPackets;
+import server.bot.BotCast;
 import server.bot.party.BotSummon;
 import server.bot.shop.BotPotion;
 import server.StatEffect;
@@ -20,8 +19,6 @@ import java.util.function.IntPredicate;
 
 /** Keeps his learned self-buff skills up. */
 public final class BotBuff {
-    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
-
     private final Bot b;
     private final Map<Integer, Long> buffRetryAt = new ConcurrentHashMap<>();
 
@@ -35,7 +32,7 @@ public final class BotBuff {
 
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
     public void tick(long now) {
-        if (!b.can(BotGate.Action.SKILL)) {
+        if (!b.can(BotGate.Action.SKILL) || !BotCast.ready(b.bot, now)) {
             return;
         }
         Skill sk = nextBuff(b.bot, b.style, b.castMp, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> b.note("buff", why));
@@ -47,7 +44,7 @@ public final class BotBuff {
         o.writeInt(0);
         o.writeInt(sk.getId());
         o.writeByte(lv);
-        CAST.handlePacket(BotPackets.in(o), b.bot.getClient());
+        BotCast.send(b.bot, o, now);
         boolean up = b.bot.hasBuffFromSourceid(sk.getId());
         b.stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
         Bot.log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated

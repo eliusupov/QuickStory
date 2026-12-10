@@ -5,7 +5,6 @@ import client.Skill;
 import client.SkillFactory;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
-import net.server.channel.handlers.SpecialMoveHandler;
 import server.bot.BotPackets;
 import server.bot.shop.BotPotion;
 import server.StatEffect;
@@ -20,7 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * impulse. Rush (1121006 / 1221007 / 1321003) is a close-range attack with a type 9 fragment: open, it needs BotMelee.
  */
 final class BotSkillMove {
-    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
     static final int[] TELEPORT = {2101002, 2201002, 2301001};
     static final int FLASH_JUMP = 4111006;
     static final int TELEPORT_MIN_LEG = 400; // bot-playstyles.md travel_skill_min_leg_px, first profile
@@ -80,11 +78,11 @@ final class BotSkillMove {
     /** Casts through the real handler; true when MP was spent. */
     private static boolean send(Character chr, Skill sk, int lv) {
         long now = server.bot.BotClock.now();
-        if (now - refusedAt.getOrDefault(chr.getId(), 0L) < REFUSED_MS) {
+        if (now - refusedAt.getOrDefault(chr.getId(), 0L) < REFUSED_MS || !server.bot.BotCast.ready(chr, now)) {
             return false;
         }
         int mp = chr.getMp();
-        CAST.handlePacket(BotPackets.in(cast(sk.getId(), lv)), chr.getClient());
+        server.bot.BotCast.send(chr, cast(sk.getId(), lv), now);
         if (chr.getMp() < mp) {
             return true;
         }

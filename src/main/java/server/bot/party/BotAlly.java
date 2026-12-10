@@ -11,10 +11,10 @@ import constants.skills.Priest;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
 import net.server.Server;
-import net.server.channel.handlers.SpecialMoveHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.bot.Bot;
+import server.bot.BotCast;
 import server.bot.BotClock;
 import server.bot.BotPackets;
 import server.bot.fight.BotBuff;
@@ -36,7 +36,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class BotAlly {
     private static final Logger log = LoggerFactory.getLogger(BotAlly.class);
-    private static final SpecialMoveHandler CAST = new SpecialMoveHandler();
     private static final long RETRY_MS = 30_000;
     /** What Character.dispelDebuffs removes. */
     private static final Disease[] DISPELLABLE = {Disease.CURSE, Disease.DARKNESS, Disease.POISON, Disease.SEAL, Disease.WEAKEN, Disease.SLOW};
@@ -89,7 +88,7 @@ public final class BotAlly {
     /** At most one cast per call; true when he cast. */
     public static boolean tick(Bot b, long now) {
         Character me = b.bot();
-        if (me == null || !b.can(BotGate.Action.SKILL)) {
+        if (me == null || !b.can(BotGate.Action.SKILL) || !BotCast.ready(me, now)) {
             return false;
         }
         int[] a = asked.remove(me.getId());
@@ -239,6 +238,9 @@ public final class BotAlly {
     }
 
     private static boolean cast(Bot b, Pick p, long now) {
+        if (!BotCast.ready(b.bot(), now)) {
+            return false;
+        }
         Character me = b.bot();
         int mp = me.getMp();
         OutPacket o = new ByteBufOutPacket();
@@ -246,7 +248,7 @@ public final class BotAlly {
         o.writeInt(p.skill());
         o.writeByte(p.level());
         o.writeShort(0); // the two bytes the owner's client sends after the level on Nimble Feet (client-truth.log); other skills unconfirmed
-        CAST.handlePacket(BotPackets.in(o), me.getClient());
+        BotCast.send(me, o, now);
         boolean done = me.getMp() < mp;
         log.info("[bot] ally: cast skill {} lv{}{}", p.skill(), p.level(), done ? " ok" : " had no effect, retry in 30s");
         if (!done) {
