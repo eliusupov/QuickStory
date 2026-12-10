@@ -222,7 +222,15 @@ public class NPCConversationManager extends AbstractPlayerInteraction {
         sendDialogue(PacketCreator.getNPCTalk(npc, (byte) 4, text, "", speaker));
     }
 
+    private int[] lastStyles = new int[0];
+
+    /** The options the script last offered with sendStyle. */
+    public int[] getLastStyles() {
+        return lastStyles;
+    }
+
     public void sendStyle(String text, int[] styles) {
+        lastStyles = styles.clone();
         if (styles.length > 0) {
             sendDialogue(PacketCreator.getNPCTalkStyle(npc, text, styles));
         } else {    // thanks Conrad for noticing empty styles crashing players

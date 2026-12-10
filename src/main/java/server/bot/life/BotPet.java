@@ -120,6 +120,7 @@ public final class BotPet {
             }
         }
         dress(c);
+        BotSalon.visit(c);
         Pet pet = out(c);
         if (pet == null) {
             pet = summon(c);
