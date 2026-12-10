@@ -127,7 +127,7 @@ public final class BotSolo {
             t.cancel();
             ourDest = -1;
         }
-        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.rest.resting() && !b.shopper.running() && b.avoid.getOrDefault(choice, 0L) <= now) {
+        if (choice >= 0 && map != choice && ourDest < 0 && !t.active() && !b.rest.resting() && !b.shopper.running() && !b.shopper.holdsTraining() && b.avoid.getOrDefault(choice, 0L) <= now) {
             t.to(choice, blocked(now));
             ourDest = choice;
             b.note("mode", "travel to training map " + choice);

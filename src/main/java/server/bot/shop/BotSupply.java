@@ -170,9 +170,6 @@ public final class BotSupply {
         return e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0);
     }
 
-    // behaviour, not game data: this many items to sell, or a full bag, and he goes to a shop
-    static final int SELL_COUNT = 10;
-
     // behaviour: a tab with fewer free slots than this is tight: junk stays on the floor and a shop visit is due
     public static final int TIGHT = 5;
 
@@ -181,7 +178,7 @@ public final class BotSupply {
         return (BotShop.needed(BotShopData.uses(chr)) || BotShop.lowAmmo(chr)) && !BotShop.affordable(chr);
     }
 
-    /** Enough to sell, a tight tab with something to sell in it, or sales he needs for his supplies. */
+    /** A tight tab with something to sell in it (stacks take one slot each, so the item count alone is no reason), or sales he needs for his supplies. */
     public static boolean sellDue(Character chr) {
         List<Sale> sales = sellList(chr);
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
@@ -189,7 +186,7 @@ public final class BotSupply {
                 return true;
             }
         }
-        return sales.size() >= SELL_COUNT || BotValue.shortOfMesos(chr) && !sales.isEmpty() && brokeForSupplies(chr);
+        return BotValue.shortOfMesos(chr) && !sales.isEmpty() && brokeForSupplies(chr);
     }
 
     /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is within what he perceives and can spend. */

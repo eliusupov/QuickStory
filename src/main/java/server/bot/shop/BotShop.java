@@ -47,7 +47,10 @@ import java.util.Set;
 
 /** Potion run: when HP or MP potions run low, walk to a monster-free platform, stand there a few seconds, then do the shop visit through the real handlers: sell junk, buy potions / ammo / gear, wear upgrades, scroll. A shop outside his own town is a real trip: travel there, walk to the NPC, shop, go back. */
 public final class BotShop {
-    static final int LOW = 20;
+    static final int LOW = 20; // 5 minutes at the 4 HP potions a minute a trainer of these levels drinks
+    private static final int BURN_WINDOW_MS = 120_000;
+    private static final int RESERVE_MIN = 5; // minutes of his own burn he keeps in the bag: the way to the shop, the buying, the way back
+    private static final int FAIL_HOLD = 5; // failed starts after which a low bag no longer keeps him from training
     private static final int COOLDOWN_MS = 300_000;
     private static final int WEAPON_CHECK_MS = 60_000;
     private static final int RETRY_MS = 60_000;
@@ -87,29 +90,77 @@ public final class BotShop {
     private final Map<Integer, Long> visited = new HashMap<>(); // shop map -> no trip there again until
     private int hpDrunk;
     private int mpDrunk;
+    private final Deque<Long> hpDrinks = new ArrayDeque<>();
+    private int startFails;
 
     public BotShop(Bot b) {
         this.b = b;
     }
 
     static boolean needed(List<Use> uses) {
-        return count(uses, Kind.HP) < LOW || count(uses, Kind.MP) < LOW;
+        return needed(uses, LOW);
+    }
+
+    static boolean needed(List<Use> uses, int hpReserve) {
+        return count(uses, Kind.HP) < hpReserve || count(uses, Kind.MP) < LOW;
     }
 
     /** A run is worth it: a kind he is low on, and his mesos pay for at least one of the shop's best potion of it. */
     public static boolean affordable(int heldHp, int heldMp, long mesos, Option hp, Option mp) {
-        return heldHp < LOW && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos >= mp.price();
+        return affordable(heldHp, LOW, heldMp, mesos, hp, mp);
+    }
+
+    static boolean affordable(int heldHp, int hpReserve, int heldMp, long mesos, Option hp, Option mp) {
+        return heldHp < hpReserve && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos >= mp.price();
     }
 
     public static boolean affordable(Character bot) {
+        return affordable(bot, LOW);
+    }
+
+    static boolean affordable(Character bot, int hpReserve) {
         Shop s = townShop(bot);
         List<Use> uses = uses(bot);
-        return s != null && affordable(count(uses, Kind.HP), count(uses, Kind.MP), bot.getMeso(), BotShopData.best(bot, s, Kind.HP), BotShopData.best(bot, s, Kind.MP));
+        return s != null && affordable(count(uses, Kind.HP), hpReserve, count(uses, Kind.MP), bot.getMeso(), BotShopData.best(bot, s, Kind.HP), BotShopData.best(bot, s, Kind.MP));
     }
 
     /** A shop run he needs: low on a potion kind he can pay for, or on ammo with a meso to spend. */
     public static boolean lowOnSupplies(Character bot) {
         return affordable(bot) || lowAmmo(bot) && bot.getMeso() > 0;
+    }
+
+    /** As the static one, with the HP potions his own burn needs for the trip, not a flat count. */
+    public boolean lowOnSupplies() {
+        return affordable(b.bot, reserve()) || lowAmmo(b.bot) && b.bot.getMeso() > 0;
+    }
+
+    /** HP potions per minute he drank over the last two minutes. */
+    private double burn() {
+        long now = BotClock.now();
+        while (!hpDrinks.isEmpty() && now - hpDrinks.peekFirst() > BURN_WINDOW_MS) {
+            hpDrinks.pollFirst();
+        }
+        return hpDrinks.size() * 60_000.0 / BURN_WINDOW_MS;
+    }
+
+    /** The HP potions he must hold to train: the flat low mark, or RESERVE_MIN minutes of what he drinks when that is more. */
+    int reserve() {
+        return Math.max(LOW, (int) Math.ceil(burn() * RESERVE_MIN));
+    }
+
+    /** Out of HP potions (or a minute from it at his burn) with mesos to buy: he leaves the fight for the shop at once. */
+    public boolean dire() {
+        int held = count(uses(b.bot), Kind.HP);
+        return held <= Math.ceil(burn()) && affordable(b.bot, held + 1);
+    }
+
+    /** A low bag keeps him from heading out to train, unless the shop keeps failing him. */
+    public boolean holdsTraining() {
+        try {
+            return startFails < FAIL_HOLD && lowOnSupplies();
+        } catch (RuntimeException e) {
+            return false; // no channel or inventory (headless sim): no shop data
+        }
     }
 
     /** Slots to sell for room, in order: other use items, then scrolls. Anything that restores HP or MP is never sold. */
@@ -176,10 +227,10 @@ public final class BotShop {
                 sellTrip = false;
             }
             if (gear == null) {
-                if (!ask && (now < cooldownUntil && !outOfMp(bot) && !outOfHp(bot, now) || now < brokeUntil || !needed(uses(bot)) && !lowAmmo(bot))) {
+                if (!ask && (now < cooldownUntil && !outOfMp(bot) && !outOfHp(bot, now) || now < brokeUntil || !needed(uses(bot), reserve()) && !lowAmmo(bot))) {
                     return null;
                 }
-                if (!affordable(bot) && !(lowAmmo(bot) && bot.getMeso() > 0)) { // nothing to buy yet: keep farming for mesos, look again in a second
+                if (!lowOnSupplies()) { // nothing to buy yet: keep farming for mesos, look again in a second
                     brokeUntil = now + 1000;
                     return null;
                 }
@@ -188,8 +239,10 @@ public final class BotShop {
             cooldownUntil = gear != null && !sellTrip ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
             if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : townShop(bot), safeSpot(bot), !ask && gear == null)) {
                 brokeUntil = now + 1000;
+                startFails++;
                 return null;
             }
+            startFails = 0;
         } else if (phase == 1 && now >= nextAt) {
             finish();
             return null;
@@ -252,9 +305,9 @@ public final class BotShop {
         return now < prizeUntil;
     }
 
-    /** No HP potion left: the cooldown ends a minute after the last run, so a bot that keeps dying does not wait out all of it. */
+    /** HP potions under his reserve: the cooldown ends a minute after the last run, so a bot that burns through them does not wait out all of it. */
     private boolean outOfHp(Character bot, long now) {
-        return count(uses(bot), Kind.HP) == 0 && now >= cooldownUntil - COOLDOWN_MS + RETRY_MS;
+        return count(uses(bot), Kind.HP) < reserve() && now >= cooldownUntil - COOLDOWN_MS + RETRY_MS;
     }
 
     /** Owner rule "out means go refill": no MP potion left and MP under the cheapest attack skill he knows, so the run cooldown does not hold him. */
@@ -290,7 +343,7 @@ public final class BotShop {
             tripMap = to;
             home = home == 0 ? bot.getMapId() : home;
             spot = null;
-            if (!needed(uses(bot))) { // potions have their own cooldown; a gear trip must not repeat when it bought nothing
+            if (!needed(uses(bot), reserve())) { // potions have their own cooldown; a gear trip must not repeat when it bought nothing
                 visited.put(to, BotClock.now() + COOLDOWN_MS);
             }
             if (b.solo.off) {
@@ -326,7 +379,7 @@ public final class BotShop {
             return 0;
         }
         int to = BotShopData.shopMap(shop);
-        return to <= 0 ? 0 : visited.getOrDefault(to, 0L) > BotClock.now() ? -1 : to;
+        return to <= 0 ? 0 : visited.getOrDefault(to, 0L) > BotClock.now() && !dire() ? -1 : to;
     }
 
     /** Where the NPC can be reached on foot: its own floor may be an island. */
@@ -474,6 +527,9 @@ public final class BotShop {
     /** Counts a potion he drank, to split the next purchase by what he really uses. */
     public void drank(int hp, int mp) {
         hpDrunk += hp > 0 ? 1 : 0;
+        if (hp > 0) {
+            hpDrinks.addLast(BotClock.now());
+        }
         mpDrunk += mp > 0 ? 1 : 0;
     }
 
@@ -539,7 +595,9 @@ public final class BotShop {
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
-        int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, (long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), capacity(bot, hp.itemId())));
+        long hpMesos = hp == null ? 0 : Math.max((long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), // potions come before the rest of the meso: up to twice his reserve (ten minutes of his burn), all the meso if need be
+                Math.min(bot.getMeso(), (long) Math.max(0, 2 * reserve() - count(uses(bot), Kind.HP)) * hp.price()));
+        int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, hpMesos, capacity(bot, hp.itemId())));
         int mpQty = mp == null ? 0 : Math.min(room(bot, mp.itemId()), quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId())));
         List<BotSupply.Want> potions = new ArrayList<>();
         if (hp != null) {
