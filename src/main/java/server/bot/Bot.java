@@ -75,7 +75,7 @@ public final class Bot {
     public volatile boolean farm = true;
     public final BotFarm circuit = new BotFarm();
     public final BotShop shopper = new BotShop(this);
-    final BotBrain brain = new BotBrain(this);
+    public final BotBrain brain = new BotBrain(this);
     public final BotKpq.Run kpq = new BotKpq.Run();
     public final BotTravel travel = new BotTravel();
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */

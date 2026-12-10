@@ -6603,6 +6603,7 @@ public class Character extends AbstractCharacterObject {
         }
 
         getMap().broadcastMessage(this, PacketCreator.showForeignEffect(getId(), 0), false);
+        server.bot.brain.BotReact.levelUp(this);
         setMPC(new PartyCharacter(this));
         silentPartyUpdate();
 

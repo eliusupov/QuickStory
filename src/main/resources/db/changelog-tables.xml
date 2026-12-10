@@ -227,4 +227,33 @@
         <sqlFile path="db/wipe-bots.sql"/>
     </changeSet>
 
+    <changeSet id="bot-player-1" author="bots">
+        <comment>What each bot remembers of each real player: deals, help, kill steals, a short score.</comment>
+        <sql>
+            CREATE TABLE bot_player
+            (
+                bot_id     INT         NOT NULL,
+                player_id  INT         NOT NULL,
+                name       VARCHAR(13) NOT NULL DEFAULT '',
+                first_met  BIGINT      NOT NULL DEFAULT 0,
+                last_seen  BIGINT      NOT NULL DEFAULT 0,
+                deals      INT         NOT NULL DEFAULT 0,
+                mesos      BIGINT      NOT NULL DEFAULT 0,
+                last_price BIGINT      NOT NULL DEFAULT 0,
+                gifted     BIGINT      NOT NULL DEFAULT 0,
+                fair       INT         NOT NULL DEFAULT 0,
+                scammy     INT         NOT NULL DEFAULT 0,
+                lowballed  INT         NOT NULL DEFAULT 0,
+                helped_him INT         NOT NULL DEFAULT 0,
+                helped_me  INT         NOT NULL DEFAULT 0,
+                ks         INT         NOT NULL DEFAULT 0,
+                score      INT         NOT NULL DEFAULT 0,
+                PRIMARY KEY (bot_id, player_id),
+                KEY idx_bot_player_player (player_id),
+                CONSTRAINT fk_bot_player_bot FOREIGN KEY (bot_id) REFERENCES characters (id) ON DELETE CASCADE,
+                CONSTRAINT fk_bot_player_player FOREIGN KEY (player_id) REFERENCES characters (id) ON DELETE CASCADE
+            )
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

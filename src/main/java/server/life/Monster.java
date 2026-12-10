@@ -575,6 +575,18 @@ public class Monster extends AbstractLoadedLife {
         return takenDamage.containsKey(chr.getId());
     }
 
+    /** Damage taken so far by character id. */
+    public Map<Integer, Long> damageTaken() {
+        lockMonster();
+        try {
+            Map<Integer, Long> out = new HashMap<>();
+            takenDamage.forEach((id, dmg) -> out.put(id, dmg.get()));
+            return out;
+        } finally {
+            unlockMonster();
+        }
+    }
+
     /** True when someone whose character id fails `mine` has damaged it. */
     public boolean damagedByOtherThan(java.util.function.IntPredicate mine) {
         lockMonster();
@@ -866,6 +878,7 @@ public class Monster extends AbstractLoadedLife {
 
     public Character killBy(final Character killer) {
         distributeExperience(killer != null ? killer.getId() : 0);
+        server.bot.brain.BotReact.killed(this, killer);
 
         final Pair<Character, Boolean> lastController = aggroRemoveController();
         final List<Integer> toSpawn = this.getRevives();

@@ -6,6 +6,7 @@ import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import server.bot.brain.BotBrain;
+import server.bot.brain.BotReact;
 import server.bot.fight.BotHit;
 import server.bot.fight.BotHurt;
 import server.bot.life.BotWorld;
@@ -72,6 +73,7 @@ public final class BotHooks {
         BotEvents.emit(invited, BotEvents.Kind.PARTY, 1, lead == null ? 0 : lead.getId(), 0, 0);
         if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
             BotWorld.invitedBy(invited.getId(), lead.getId());
+            BotReact.joined(invited, lead.getPlayer());
             Bot b = BotRoster.BOTS.get(invited.getId());
             if (b != null) {
                 b.shopper.restock(invited); // stocked before the party's quest

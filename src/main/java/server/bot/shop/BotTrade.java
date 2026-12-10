@@ -3,6 +3,7 @@ package server.bot.shop;
 import client.inventory.Item;
 import constants.inventory.ItemConstants;
 import net.server.channel.handlers.ScrollHandler;
+import server.bot.brain.BotRelation;
 import server.bot.life.BotBuild;
 import server.ItemInformationProvider;
 
@@ -45,6 +46,7 @@ public final class BotTrade {
 
     // behaviour, not game data
     static final double BUNDLE_DISCOUNT = 0.05; // off the sum of a bundle's asks
+    static final double FRIEND_STEP = 0.05;     // a friend's extra discount, on top of the regular one
     static final double REGULAR_STEP = 0.03;    // discount per past deal, capped by the trader's regMax
     static final double LOWBALL_STEP = 0.5;     // an offer below floor moves his ask this share of a normal concession
     static final double UPGRADE_BONUS = 1.25;   // their item counts more in a swap when it upgrades his gear
@@ -79,16 +81,28 @@ public final class BotTrade {
         }
     }
 
-    /** What he remembers of one player; the caller stores it. */
-    record Memory(int deals, long mesos, long lastPrice, long gifted, boolean buddy, boolean party) {
+    /** What he remembers of one player; the caller stores it. score and scams come from BotRelation. */
+    record Memory(int deals, long mesos, long lastPrice, long gifted, boolean buddy, boolean party, int score, int scams) {
         static final Memory NONE = new Memory(0, 0, 0, 0, false, false);
 
+        Memory(int deals, long mesos, long lastPrice, long gifted, boolean buddy, boolean party) {
+            this(deals, mesos, lastPrice, gifted, buddy, party, 0, 0);
+        }
+
+        boolean friend() {
+            return score >= BotRelation.FRIEND && scams == 0;
+        }
+
+        boolean scammer() {
+            return scams >= BotRelation.SCAMMER_STRIKES;
+        }
+
         Memory deal(long price) {
-            return new Memory(deals + 1, mesos + price, price, gifted, buddy, party);
+            return new Memory(deals + 1, mesos + price, price, gifted, buddy, party, score, scams);
         }
 
         Memory gift(long worth) {
-            return new Memory(deals, mesos, lastPrice, gifted + worth, buddy, party);
+            return new Memory(deals, mesos, lastPrice, gifted + worth, buddy, party, score, scams);
         }
     }
 
@@ -194,7 +208,7 @@ public final class BotTrade {
     }
 
     static double regularDiscount(Trader t, Memory m) {
-        return Math.min(t.regMax, m.deals() * REGULAR_STEP);
+        return Math.min(t.regMax, m.deals() * REGULAR_STEP) + (m.friend() ? FRIEND_STEP : 0);
     }
 
     static long ask(Trader t, Values v, Memory m, Item it, int job) {
@@ -308,7 +322,7 @@ public final class BotTrade {
 
         /** Gifts of mesos or items worth `worth`: always taken, remembered. */
         Reply receive(long worth) {
-            mem = new Memory(mem.deals(), mem.mesos() + worth, mem.lastPrice(), mem.gifted(), mem.buddy(), mem.party());
+            mem = new Memory(mem.deals(), mem.mesos() + worth, mem.lastPrice(), mem.gifted(), mem.buddy(), mem.party(), mem.score(), mem.scams());
             return Reply.of(Out.ACCEPT, 0);
         }
 
@@ -389,7 +403,10 @@ public final class BotTrade {
         }
 
         private Reply gift(Item asked) {
-            long cap = mem.buddy() ? t.giftBuddy : mem.party() ? t.giftParty : t.gift;
+            if (mem.scammer()) {
+                return Reply.of(Out.DECLINE, 0);
+            }
+            long cap = mem.buddy() || mem.friend() ? t.giftBuddy : mem.party() ? t.giftParty : t.gift;
             Item pick = null;
             long pickWorth = -1;
             for (Item it : stock) {

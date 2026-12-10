@@ -398,6 +398,7 @@ public final class BotBrain {
         boolean stranger = isStranger(bot, from);
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
+        String known = from == null ? "" : BotRelation.get(bot.getId(), from.getId()).line(BotClock.now());
         int train = self.solo.map();
         String who = bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name();
         if (stranger && history.size() < FULL_AFTER_LINES) {
@@ -407,6 +408,7 @@ public final class BotBrain {
             if (train >= 0) {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
             }
+            f.append(' ').append(known);
             return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + "\n", history);
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
@@ -427,6 +429,9 @@ public final class BotBrain {
         }
         if (stranger && train >= 0) {
             world += "You train at " + bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName() + ".\n";
+        }
+        if (!known.isEmpty()) {
+            world += known + "\n";
         }
         if (!trade.isEmpty()) {
             world += "Trade window (true, from the server): " + trade + "\n";

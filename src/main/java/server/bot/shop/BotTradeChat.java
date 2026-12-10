@@ -13,6 +13,7 @@ import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
+import server.bot.brain.BotRelation;
 import server.bot.brain.BotVoice;
 import server.bot.life.BotTravel;
 import server.bot.life.BotTravelMap;
@@ -141,7 +142,9 @@ public final class BotTradeChat {
     static void order(Character bot, Character who, Order o) {
         go(() -> {
             Convo v = live(bot);
-            if (v != null && v.partner.getId() != who.getId()) {
+            if (BotRelation.get(bot.getId(), who.getId()).scammer()) {
+                whisper(bot, who, BotRelation.refusal(Bot.rng()));
+            } else if (v != null && v.partner.getId() != who.getId()) {
                 whisper(bot, who, "1 sec, trading");
             } else if (v == null && !BotDeal.free(bot)) {
                 whisper(bot, who, busyLine(bot));
@@ -252,6 +255,10 @@ public final class BotTradeChat {
             return;
         }
         if (v == null) {
+            if (BotRelation.get(bot.getId(), who.getId()).scammer()) {
+                whisper(bot, who, BotRelation.refusal(Bot.rng()));
+                return;
+            }
             if (!BotDeal.free(bot)) {
                 whisper(bot, who, busyLine(bot));
                 return;
@@ -362,7 +369,7 @@ public final class BotTradeChat {
         }
         v.in = in;
         v.st = State.TERMS;
-        v.talk = new BotTrade.Talk(BotTrade.trader(v.bot.getId()), BotTrade.REAL, BotTrade.Memory.NONE, v.bot.getJob().getId(),
+        v.talk = new BotTrade.Talk(BotTrade.trader(v.bot.getId()), BotTrade.REAL, BotDeal.memory(v.bot, v.partner), v.bot.getJob().getId(),
                 new BotTrade.Asker(v.partner.getJob().getId(), v.partner.getLevel(), List.of()), List.of(), List.of());
         if (in.side() == Side.SELL) {
             v.talk.bundle.add(in.item());

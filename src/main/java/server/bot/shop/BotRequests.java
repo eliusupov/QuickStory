@@ -7,6 +7,7 @@ import server.bot.BotClock;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotBrainLlm;
 import server.bot.brain.BotLlmGateway;
+import server.bot.brain.BotRelation;
 import server.bot.brain.BotVoice;
 import server.bot.shop.BotOrders.Order;
 import server.bot.shop.BotOrders.Side;
@@ -168,7 +169,9 @@ public final class BotRequests {
 
     /** "trade me": a window, when he can. */
     private static void open(Character bot, Character who, BotBrain.Chat chat) {
-        if (!BotDeal.free(bot)) {
+        if (BotRelation.get(bot.getId(), who.getId()).scammer()) {
+            say(bot, who, chat, BotRelation.refusal(Bot.rng()));
+        } else if (!BotDeal.free(bot)) {
             say(bot, who, chat, BotTradeChat.busyLine(bot));
         } else if (bot.getMap() != who.getMap()) {
             say(bot, who, chat, away(bot));
@@ -188,7 +191,11 @@ public final class BotRequests {
             return;
         }
         BotTrade.Talk talk = BotDeal.talk(bot, who);
-        boolean kin = talk.mem.buddy() || talk.mem.party();
+        if (talk.mem.scammer()) {
+            say(bot, who, chat, BotRelation.refusal(Bot.rng()));
+            return;
+        }
+        boolean kin = talk.mem.buddy() || talk.mem.party() || talk.mem.friend();
         if (!kin && Bot.rng().nextDouble() >= STRANGER_GIVE) {
             say(bot, who, chat, NO[Bot.rng().nextInt(NO.length)]);
             return;

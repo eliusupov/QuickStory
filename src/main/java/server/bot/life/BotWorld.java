@@ -20,6 +20,8 @@ import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotData;
+import server.bot.brain.BotReact;
+import server.bot.brain.BotRelation;
 import server.bot.brain.BotSocial;
 import server.bot.brain.BotVoice;
 import server.bot.fight.BotAttack;
@@ -709,15 +711,18 @@ public final class BotWorld {
             if (say != null) {
                 continue;
             }
-            BotSocial.Context ctx = new BotSocial.Context(true, !r.seen.contains(p.getId()),
+            boolean arrived = !r.seen.contains(p.getId());
+            BotRelation.Row rel = arrived ? BotRelation.peek(c.getId(), p.getId()) : BotRelation.Row.NONE;
+            BotSocial.Context ctx = new BotSocial.Context(true, arrived && !rel.scammer(),
                     r.act == BotLife.Activity.TRAIN && b.solo.map() == c.getMapId(), c.getLevel() - p.getLevel(),
-                    r.seen.contains(p.getId()) && BotDeal.offers(c, p));
+                    !arrived && BotDeal.offers(c, p), rel.known());
             BotSocial.Intent i;
             synchronized (SOCIAL) {
                 i = SOCIAL.roll(c.getId(), p.getId(), now, ctx, Bot.rng());
             }
             if (i != null) {
-                say = BotSocial.text(i, Bot.rng());
+                String known = i == BotSocial.Intent.GREET ? BotReact.greeting(rel, Bot.rng()) : null;
+                say = known != null ? known : BotSocial.text(i, Bot.rng());
                 BotEvents.emit(c, BotEvents.Kind.SOCIAL, p.getId(), i.ordinal(), 0, 0);
                 offerTo = i == BotSocial.Intent.OFFER_TRADE ? p : null;
             }

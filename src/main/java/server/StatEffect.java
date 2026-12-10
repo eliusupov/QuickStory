@@ -1252,6 +1252,7 @@ public class StatEffect {
                     affected.protectFromSoulStone(this);
                 } else {
                     applyTo(applyfrom, affected, false, null, useMaxRange, affectedc);
+                    server.bot.brain.BotReact.buffed(applyfrom, affected);
                 }
                 affected.sendPacket(PacketCreator.showOwnBuffEffect(sourceid, 2));
                 affected.getMap().broadcastMessage(affected, PacketCreator.showBuffEffect(affected.getId(), sourceid, 2), false);

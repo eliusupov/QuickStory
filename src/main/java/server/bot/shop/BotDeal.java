@@ -15,6 +15,8 @@ import provider.wz.WZFiles;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
+import server.bot.brain.BotReact;
+import server.bot.brain.BotRelation;
 import server.bot.brain.BotVoice;
 import server.bot.BotClock;
 import server.bot.BotEvents;
@@ -57,6 +59,7 @@ public final class BotDeal {
     private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
     static void clear() {
         MEM.clear();
+        BotRelation.clear();
         FAILED.clear();
         AGREED.clear();
         DEALS.clear();
@@ -77,7 +80,7 @@ public final class BotDeal {
         final BotTrade.Talk talk; // null with terms
         volatile Terms terms;     // null = haggled in the window; set once he agreed to buy what is in theirs
         long at = BotClock.now();
-        boolean agreed, gift, confirmed, reacted, asked;
+        boolean agreed, gift, confirmed, reacted, asked, scammed, lowballed;
         String sig = "";
         long price;
         int placed; // items he put in his window
@@ -105,6 +108,11 @@ public final class BotDeal {
             return;
         }
         go(() -> {
+            if (BotRelation.get(bot.getId(), player.getId()).scammer()) {
+                whisper(bot, player, BotRelation.refusal(Bot.rng()));
+                feed(bot, decline());
+                return;
+            }
             String busy = busy(bot);
             if (busy != null) {
                 whisper(bot, player, busy);
@@ -133,6 +141,10 @@ public final class BotDeal {
             }
             d.at = BotClock.now();
             if (BotTradeText.trust(text)) {
+                if (!d.scammed) {
+                    d.scammed = true;
+                    BotRelation.note(bot.getId(), player, BotRelation.Event.SCAM);
+                }
                 say(d, "lol no, use trade");
                 return;
             }
@@ -142,6 +154,10 @@ public final class BotDeal {
             }
             if (window(d, text, m)) {
                 return;
+            }
+            if (!d.lowballed && !d.talk.buying && (m.kind() == BotTrade.In.OFFER || m.kind() == BotTrade.In.COUNTER) && m.mesos() > 0 && m.mesos() < d.talk.floor) {
+                d.lowballed = true;
+                BotRelation.note(bot.getId(), player, BotRelation.Event.LOWBALL);
             }
             BotTrade.Reply r = d.talk.move(m);
             switch (r.kind()) {
@@ -170,7 +186,7 @@ public final class BotDeal {
                 }
             }
             typed(bot, BotTradeText.say(r, d.talk.t, text, facts(d)));
-            MEM.put(key(bot, player), d.talk.mem);
+            store(bot, player, d.talk.mem);
             if (m.kind() == BotTrade.In.CANCEL || r.kind() == BotTrade.Out.DECLINE && d.talk.done) {
                 exit(d);
             } else if (d.terms == null) {
@@ -361,7 +377,7 @@ public final class BotDeal {
                 worth += BotTrade.REAL.value(it, bot.getJob().getId()) * Math.max(1, it.getQuantity());
             }
             d.talk.receive(worth);
-            MEM.put(key(bot, player), d.talk.mem);
+            store(bot, player, d.talk.mem);
             d.confirmed = true;
             feed(bot, BotActs.tradeConfirm());
         });
@@ -421,7 +437,10 @@ public final class BotDeal {
             if (!(bot.getClient() instanceof BotClient)) {
                 continue;
             }
-            if (!(s[1].getChr().getClient() instanceof BotClient)) BotWorld.traded(bot.getId(), s[1].getChr().getId());
+            if (!(s[1].getChr().getClient() instanceof BotClient)) {
+                BotWorld.traded(bot.getId(), s[1].getChr().getId());
+                BotReact.traded(bot, s[1].getChr(), s[0].getItems().isEmpty() && s[0].getMeso() == 0);
+            }
             List<Item> items = s[0].getItems().isEmpty() ? s[1].getItems() : s[0].getItems();
             Item it = items.isEmpty() ? null : items.get(0);
             Deal d = DEALS.get(bot.getId());
@@ -443,6 +462,7 @@ public final class BotDeal {
     public static void sold(Character owner, int buyer, int item, int qty, int price) {
         if (owner.getClient() instanceof BotClient) {
             BotEvents.emit(owner, BotEvents.Kind.SHOP_SALE, buyer, item, qty, price);
+            BotReact.sold(owner, buyer);
             BotAsk.sold(owner.getId(), item);
         }
     }
@@ -583,7 +603,21 @@ public final class BotDeal {
 
     /** What he remembers of this player after a talk that was not in a window. */
     static void remember(Character bot, Character player, BotTrade.Talk t) {
-        MEM.put(key(bot, player), t.mem);
+        store(bot, player, t.mem);
+    }
+
+    private static void store(Character bot, Character player, BotTrade.Memory m) {
+        MEM.put(key(bot, player), m);
+        BotRelation.deals(bot.getId(), player, m.deals(), m.mesos(), m.lastPrice(), m.gifted());
+    }
+
+    /** What he remembers of this player: the deals (cached, else from bot_player), the score, buddy and party. */
+    static BotTrade.Memory memory(Character bot, Character player) {
+        BotRelation.Row r = BotRelation.get(bot.getId(), player.getId());
+        BotTrade.Memory m = MEM.getOrDefault(key(bot, player), new BotTrade.Memory(r.deals(), r.mesos(), r.lastPrice(), r.gifted(), false, false));
+        boolean buddy = bot.getBuddylist().containsVisible(player.getId());
+        boolean party = bot.getParty() != null && bot.getParty().getMemberById(player.getId()) != null;
+        return new BotTrade.Memory(m.deals(), m.mesos(), m.lastPrice(), m.gifted(), buddy, party, r.score(), r.scammy());
     }
 
     static BotTrade.Talk talkOf(Character bot) {
@@ -931,10 +965,7 @@ public final class BotDeal {
         for (Item it : player.getInventory(InventoryType.EQUIPPED)) {
             worn.add(it.getItemId());
         }
-        BotTrade.Memory m = MEM.getOrDefault(key(bot, player), BotTrade.Memory.NONE);
-        boolean buddy = bot.getBuddylist().containsVisible(player.getId());
-        boolean party = bot.getParty() != null && bot.getParty().getMemberById(player.getId()) != null;
-        m = new BotTrade.Memory(m.deals(), m.mesos(), m.lastPrice(), m.gifted(), buddy, party);
+        BotTrade.Memory m = memory(bot, player);
         BotTrade.Talk t = new BotTrade.Talk(BotTrade.trader(bot.getId()), BotTrade.REAL, m, bot.getJob().getId(),
                 new BotTrade.Asker(player.getJob().getId(), player.getLevel(), worn), keep, stock);
         t.desperate = BotTrade.desperate(new java.util.Random(), bot.getMeso());

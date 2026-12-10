@@ -245,6 +245,37 @@ class BotPlayerAsksSimTest {
         assertEquals(10_000_000, bot.getMeso());
     }
 
+    // ---- what he remembers of the player ----
+
+    private void strikes(int n) {
+        for (int i = 0; i < n; i++) {
+            server.bot.brain.BotRelation.note(bot.getId(), me, server.bot.brain.BotRelation.Event.SCAM);
+        }
+    }
+
+    @Test
+    void aKnownScammerIsRefusedEveryAsk() {
+        rolls(0.0); // a stranger would have got his window
+        strikes(2);
+        say("SimBot can you give me a blue snail shell");
+        assertTrue(heard("no") || heard("not"), heard().toString());
+        assertNull(me.getTrade(), "no window for a scammer");
+        say("SimBot lets trade");
+        assertNull(me.getTrade(), "not even a plain trade me");
+        whisper("trade me");
+        assertNull(me.getTrade());
+        assertEquals(5, bot.getInventory(InventoryType.ETC).countById(SHELL));
+    }
+
+    @Test
+    void aFriendGetsTheGiftEvenOnTheUnluckyRoll() {
+        for (int i = 0; i < 3; i++) {
+            server.bot.brain.BotRelation.note(bot.getId(), me, server.bot.brain.BotRelation.Event.FAIR_DEAL);
+        }
+        say("SimBot can you give me a blue snail shell");
+        assertNotNull(me.getTrade(), "a stranger gets 'no' on this roll, a friend gets a window " + heard());
+    }
+
     // ---- trade me ----
 
     @Test

@@ -8,10 +8,15 @@ import java.util.Random;
 public final class BotSocial {
     public enum Intent {GREET, COMMENT, ASK_PARTY, OFFER_TRADE}
 
-    public record Context(boolean realPlayer, boolean arrived, boolean trainingMap, int levelGap, boolean hasItemForHim) {}
+    public record Context(boolean realPlayer, boolean arrived, boolean trainingMap, int levelGap, boolean hasItemForHim, boolean known) {
+        public Context(boolean realPlayer, boolean arrived, boolean trainingMap, int levelGap, boolean hasItemForHim) {
+            this(realPlayer, arrived, trainingMap, levelGap, hasItemForHim, false);
+        }
+    }
 
     // Behaviour constants, not game formulas:
     private static final double GREET_CHANCE = 0.05;
+    private static final double KNOWN_GREET_CHANCE = 0.4; // he has dealt with this player before
     private static final double OTHER_CHANCE = 0.02;
     private static final int PARTY_LEVEL_GAP = 10;
     private static final long PAIR_COOLDOWN_MS = 30 * 60_000L;
@@ -71,7 +76,7 @@ public final class BotSocial {
 
     private static Intent pick(Context c, Random r) {
         if (c.arrived()) {
-            return r.nextDouble() < GREET_CHANCE ? Intent.GREET : null;
+            return r.nextDouble() < (c.known() ? KNOWN_GREET_CHANCE : GREET_CHANCE) ? Intent.GREET : null;
         }
         Intent pick = null;
         if (r.nextDouble() < OTHER_CHANCE) {
