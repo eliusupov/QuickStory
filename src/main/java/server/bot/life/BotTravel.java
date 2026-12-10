@@ -170,6 +170,15 @@ public final class BotTravel {
         return dest;
     }
 
+    /** The next leg is a teleport (@goto). */
+    boolean warpLeg() {
+        return route != null && !route.isEmpty() && route.get(0).kind() == Kind.GOTO;
+    }
+
+    boolean boatLeg() {
+        return route != null && !route.isEmpty() && route.get(0).kind() == Kind.BOAT;
+    }
+
     public void cancel() {
         dest = -1;
         meetOid = 0;

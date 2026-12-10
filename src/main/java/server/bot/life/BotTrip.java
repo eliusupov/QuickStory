@@ -1,25 +1,32 @@
 package server.bot.life;
 
+import client.Character;
 import server.bot.Bot;
+import server.bot.BotClient;
 import server.bot.BotEvents;
 import server.bot.fight.BotGate;
 import server.bot.fight.BotHit;
 import server.bot.move.BotNav;
 import server.bot.physics.BotPhysics;
+import server.bot.shop.BotPotion;
 import server.life.Monster;
 import server.maps.MapleMap;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
 
 /** One step of a map-to-map trip: warm the route, walk it, deal with a mob met on the way. */
 public final class BotTrip {
+    private static final int SETTLE_MS = 10_000, HIDE_MS = 30_000, VIEW_X = 500, VIEW_Y = 400; // longest he finishes a fight before he sets off, longest he walks to a hiding place before he warps anyway, half the 800x600 screen plus a margin
     private static final int LAND_PX = 25, JUMP_AT_PX = 30, MEET_KILL_MS = 8000; // landing margin past a mob, take-off distance from its near edge, longest stop to kill one on a trip
 
     private final Bot b;
     private String warmKey = "";
     private java.util.concurrent.CompletableFuture<Void> warm;
     private long meetUntil;
+    private long settleSince, killsAtSettle, hideSince;
 
     public BotTrip(Bot b) {
         this.b = b;
@@ -44,18 +51,29 @@ public final class BotTrip {
 
     /** Walks the active trip one tick; true when that took it. */
     public boolean tick(MapleMap map, Point pos, long now) {
+        if (!b.travel.active()) {
+            settleSince = hideSince = 0;
+        }
         if (b.travel.active() && warmed(map)) {
             Point to = b.travel.next(b.bot);
             if (to != null) {
+                if (settling(map, pos, now)) {
+                    return false; // the fight and the loot first: engage takes this tick
+                }
                 if (b.body != null && b.body.phys.onGround() && b.engage.lootOnTrip(map, pos, now)) {
                     b.note("mode", "travel: loot on the way");
                     return true;
                 }
+                boolean warp = b.travel.warpLeg();
+                Point hide = warp ? hideSpot(map, pos, now) : null;
                 b.note("mode", "travel to map " + b.travel.dest());
-                if (b.move.go(map, pos, to, BotTravel.STOP)) {
-                    meet(map, pos, to, now);
+                if (b.move.go(map, pos, hide != null ? hide : to, BotTravel.STOP)) {
+                    if (hide == null) {
+                        meet(map, pos, to, now);
+                    }
                     return true;
                 }
+                b.via = warp ? BotEvents.Via.GOTO.ordinal() : b.travel.boatLeg() ? BotEvents.Via.BOAT.ordinal() : BotEvents.Via.PORTAL.ordinal();
                 if (b.travel.enter(b.bot)) {
                     b.mapChanged();
                     return true;
@@ -69,15 +87,84 @@ public final class BotTrip {
                 if (nav != null && !b.move.noWay) {
                     return true;
                 }
+                Point away = hideSpot(map, pos, now);
+                if (away != null && b.move.go(map, pos, away, BotTravel.STOP)) {
+                    return true;
+                }
                 int dest = b.travel.dest(); // owner: no way on foot is an edge case to fix: he warps there and the case is logged (NAV_FAIL c=1)
                 BotEvents.emit(b.bot, BotEvents.Kind.NAV_FAIL, map.getId(), dest, 1, 0);
                 b.travel.cancel();
+                b.via = BotEvents.Via.WARP.ordinal();
                 b.bot.changeMap(dest);
                 b.mapChanged();
                 return true;
             }
         }
         return false;
+    }
+
+    /** A solo bot who set off in the middle of a fight kills what he is on and takes the drops first, for at most SETTLE_MS. */
+    private boolean settling(MapleMap map, Point pos, long now) {
+        if (b.leader() != null || !b.engage.fighting || fleeing()) {
+            return false;
+        }
+        if (settleSince == 0) {
+            settleSince = now;
+            killsAtSettle = b.stats.killsEver;
+        }
+        boolean done = b.stats.killsEver > killsAtSettle && !b.loot.hasLoot(map, pos);
+        return !done && now - settleSince < SETTLE_MS;
+    }
+
+    /** Low on HP, resting, or just knocked back: he leaves at once, by whatever way is quickest. */
+    private boolean fleeing() {
+        Character c = b.bot;
+        return !c.isAlive() || b.rest.resting() || b.body != null && b.body.phys.hurt()
+                || c.getHp() < BotPotion.hpLine(c.getJob().getId(), c.getCurrentMaxHp(), 0);
+    }
+
+    private static boolean sees(List<Character> viewers, Point at) {
+        for (Character v : viewers) {
+            if (Math.abs(v.getPosition().x - at.x) <= VIEW_X && Math.abs(v.getPosition().y - at.y) <= VIEW_Y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Before a teleport (@goto, or the warp when there is no way on foot): where to walk first so no real player sees him vanish, the nearest
+     * spot on his reachable platforms out of every viewer's screen. Null when he is unseen already, is fleeing, has no such spot, or has walked too long.
+     */
+    private Point hideSpot(MapleMap map, Point pos, long now) {
+        List<Character> viewers = new ArrayList<>();
+        for (Character p : map.getAllPlayers()) {
+            if (p != b.bot && !(p.getClient() instanceof BotClient)) {
+                viewers.add(p);
+            }
+        }
+        BotNav nav = BotNav.of(map);
+        if (viewers.isEmpty() || !sees(viewers, pos) || nav == null || b.body == null || fleeing()) {
+            return null;
+        }
+        hideSince = hideSince == 0 ? now : hideSince;
+        if (now - hideSince > HIDE_MS) {
+            return null;
+        }
+        int here = nav.platformOf(b.body.phys, pos);
+        Point best = null;
+        long near = Long.MAX_VALUE;
+        for (BotNav.Plat p : nav.plats.values()) {
+            for (int x : new int[]{p.x1() + 10, (p.x1() + p.x2()) / 2, p.x2() - 10}) {
+                Point q = new Point(Math.max(p.x1(), Math.min(p.x2(), x)), p.y());
+                long d = Math.abs(q.x - pos.x) + Math.abs(q.y - pos.y);
+                if (d < near && !sees(viewers, q) && nav.reaches(here, q)) {
+                    best = q;
+                    near = d;
+                }
+            }
+        }
+        return best;
     }
 
     /** A mob ahead on his walking line (same platform): per mob he jumps over it, stops and kills it, or walks into it; the trip goes on once it is behind him or dead. */

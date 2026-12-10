@@ -111,6 +111,10 @@ public final class BotLoot {
                 .anyMatch(o -> o instanceof MapItem m && prized(m) && !m.isPickedUp() && m.age() < PICK_MS / 2);
     }
 
+    public boolean hasLoot(MapleMap map, Point pos) {
+        return nearestLoot(map, pos, false) != null;
+    }
+
     MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
         MapItem best = null;
         int bestCost = Integer.MAX_VALUE;
