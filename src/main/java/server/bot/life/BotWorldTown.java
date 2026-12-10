@@ -26,6 +26,7 @@ import java.util.Set;
 
 /** The town life of a resident bot: where he stands, hangs out, runs errands and calls for a KPQ party. */
 public final class BotWorldTown {
+    private static final long LOBBY_LINE_GAP_MS = 1500; // the lobby reads lively, not as a wall: at most one line per this in the map
     private static final int WALK_STOP_PX = 4; // inside BotTown's own "near" distance
     private static final int ERRAND_MIN_PCT = 10, ERRAND_SPAN_PCT = 51; // per bot, this share of his next moves is a trip out of town
     private static final long SHOP_STAY_MS = 60_000, FM_STAY_MS = 300_000; // a trip lasts between half and 1.5 times this
@@ -102,13 +103,17 @@ public final class BotWorldTown {
 
     /** Stands beside Lakelis and now and then calls for a party, as players do at the Kerning PQ entrance. */
     private static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
-        String say = r.lobby.chat(c, now, Bot.rng());
-        say = say != null && Bot.rng().nextInt(3) == 0 ? orAdvert(c, say) : say;
+        Point to = r.lobby.spot(map);
+        long mapKey = (long) c.getClient().getChannel() << 32 | map.getId();
+        String say = r.lobby.chat(c, now, Bot.rng(), () -> r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            r.place.spoke(c, say, now);
+        } else if (r.place.to != null && to != null) {
+            r.lobby.shift(new Point(r.place.to, to.y));
+            to = r.lobby.spot(map);
         }
-        Point to = r.lobby.spot(map);
         b.note("mode", "town: kpq lobby");
         if (!b.move.inMotion() && to != null) {
             switch (r.lobby.idle(map, now, Bot.rng())) {
@@ -131,7 +136,9 @@ public final class BotWorldTown {
         }
         b.note("mode", "town: free market spam");
         r.walkTo = null;
-        if (!b.move.inMotion() && Bot.rng().nextInt(10) == 0) {
+        if (o.to() != null) {
+            b.move.go(map, pos, new Point(o.to(), pos.y), WALK_STOP_PX);
+        } else if (!b.move.inMotion() && Bot.rng().nextInt(10) == 0) {
             b.move.idle(map, pos, new Point(pos.x + (Bot.rng().nextBoolean() ? 1 : -1), pos.y));
         }
         return true;

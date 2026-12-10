@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
@@ -51,7 +52,7 @@ public final class BotKpq {
     private static final int LOBBY_CAP = 24, LOBBY_GAP_PX = 45, LOBBY_PLATS = 6, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
     private static final int LOW_BAND_PCT = 30, MID_BAND_PCT = 6, HIGH_BAND_PCT = 2; // per town activity of a bot in the level range
     private static final long IDLE_MIN_MS = 20_000, IDLE_MAX_MS = 90_000;
-    private static final long SAY_MIN_MS = 60_000, SAY_MAX_MS = 240_000;
+    private static final long SAY_MIN_MS = 60_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
     private static final int EDGE_PX = 110; // about a Ligator knockback's reach
@@ -125,8 +126,12 @@ public final class BotKpq {
 
     /** "J > pq <job> <level>"; null for a job with no lobby spelling. */
     static String phrase(int job, int level) {
-        String j = JOBS.get(job % 100 == 0 ? job : job - job % 10);
+        String j = jobName(job);
         return j == null ? null : String.format(SAY, j, level);
+    }
+
+    static String jobName(int job) {
+        return JOBS.get(job % 100 == 0 ? job : job - job % 10);
     }
 
     /** Whether he spends this town activity in the Kerning lobby: in the level range (mostly the low band), a few at a time. */
@@ -166,8 +171,9 @@ public final class BotKpq {
 
     public static final class Lobby {
         private final int charId;
-        private long sayAt, idleAt;
+        private long idleAt;
         private Point at;
+        private final BotKpqLobbySpam spam = new BotKpqLobbySpam();
 
         public Lobby(int charId) {
             this.charId = charId;
@@ -178,19 +184,25 @@ public final class BotKpq {
             SPOTS.remove(charId);
         }
 
-        /** His line when it is time and he stands in Kerning City on channel 1 (where the lobby is), else null. */
         public String chat(Character c, long now, Random rnd) {
+            return chat(c, now, rnd, () -> true);
+        }
+
+        /** His next line of the burst when it is due, he stands in Kerning City on channel 1 (where the lobby is) and `ready` agrees (a free spot, map line cap); else null. */
+        public String chat(Character c, long now, Random rnd, BooleanSupplier ready) {
             if (c.getClient().getChannel() != 1 || c.getMapId() != kerning() || c.getLevel() < script().minLevel()) {
                 return null;
             }
-            if (sayAt == 0) {
-                sayAt = now + SAY_MIN_MS / 2 + (long) (rnd.nextDouble() * SAY_MIN_MS);
-            }
-            if (now < sayAt) {
+            if (!spam.due(now, rnd) || !ready.getAsBoolean()) {
                 return null;
             }
-            sayAt = now + SAY_MIN_MS + (long) (rnd.nextDouble() * (SAY_MAX_MS - SAY_MIN_MS));
-            return phrase(c.getJob().getId(), c.getLevel());
+            return spam.say(c.getLevel(), jobName(c.getJob().getId()), now, rnd);
+        }
+
+        /** He stands at `to` from now on (a slot clear of another's chat balloon). */
+        public void shift(Point to) {
+            at = to;
+            SPOTS.put(charId, to);
         }
 
         /** Where he stands: beside Lakelis, each bot at a spot of his own (no two within a click's width). */
