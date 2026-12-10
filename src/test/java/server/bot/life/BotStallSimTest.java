@@ -121,6 +121,10 @@ class BotStallSimTest {
             BotStall.Place p = BotStall.place(2, (ch, id) -> ch == 2 && id == BotStall.FIRST_ROOM ? new Point() : null);
             assertEquals(2, p.channel());
             assertEquals(BotStall.FIRST_ROOM, p.room());
+            p = BotStall.place(3, (ch, id) -> id == BotStall.FIRST_ROOM + 1 || ch == 2 ? new Point() : null);
+            assertEquals(1, p.channel(), "channel 1 before 2, even in a later room");
+            assertEquals(BotStall.FIRST_ROOM + 1, p.room());
+            assertNull(BotStall.place(3, (ch, id) -> null), "every room of every channel full");
         }
     }
 
