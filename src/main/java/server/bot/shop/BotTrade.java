@@ -1,6 +1,7 @@
 package server.bot.shop;
 
 import client.inventory.Item;
+import constants.inventory.ItemConstants;
 import net.server.channel.handlers.ScrollHandler;
 import server.bot.life.BotBuild;
 import server.ItemInformationProvider;
@@ -105,11 +106,16 @@ public final class BotTrade {
         int reqJob(int id);
 
         int reqLevel(int id);
+
+        /** Stack size a rechargeable's price is for (stars, bullets); 1 elsewhere. */
+        default int slotMax(int id) {
+            return 1;
+        }
     }
 
     public static final Values REAL = new Values() {
         public int shopPrice(int id) {
-            return BotValue.shopPrice(id);
+            return BotValue.marketShopPrice(id);
         }
 
         public long value(Item item, int job) {
@@ -127,6 +133,10 @@ public final class BotTrade {
 
         public int reqLevel(int id) {
             return ItemInformationProvider.getInstance().getEquipLevelReq(id);
+        }
+
+        public int slotMax(int id) {
+            return ItemInformationProvider.getInstance().getSlotMax(null, id);
         }
     };
 
@@ -167,6 +177,11 @@ public final class BotTrade {
     public record Band(long floor, long ceil) {
     }
 
+    /** Pieces of the item, or full stacks of stars and bullets, whose price is per stack. */
+    static double units(Values v, Item it) {
+        return ItemConstants.isRechargeable(it.getItemId()) ? it.getQuantity() / (double) Math.max(1, v.slotMax(it.getItemId())) : Math.max(1, it.getQuantity());
+    }
+
     /** Per-stack floor and ceiling. A shop-sold item stays strictly under its shop price, whatever the value says. */
     public static Band band(Trader t, Values v, Item it, int job) {
         long unit = Math.max(1, v.value(it, job));
@@ -174,8 +189,8 @@ public final class BotTrade {
         long ceil = shop > 0 ? Math.min(Math.round(t.shopCap * shop), shop - 1) : Math.round(unit * t.ceil);
         ceil = Math.max(1, ceil);
         long floor = Math.min(Math.max(1, Math.round(t.floor * unit)), ceil);
-        long q = Math.max(1, it.getQuantity());
-        return new Band(floor * q, ceil * q);
+        double q = units(v, it);
+        return new Band(Math.round(floor * q), Math.round(ceil * q));
     }
 
     static double regularDiscount(Trader t, Memory m) {
@@ -356,9 +371,9 @@ public final class BotTrade {
         private Reply swap(Item theirs, boolean upgrade) {
             long his = 0;
             for (Item it : bundle) {
-                his += Math.max(1, v.value(it, asker.job())) * Math.max(1, it.getQuantity());
+                his += Math.round(Math.max(1, v.value(it, asker.job())) * units(v, it));
             }
-            double worth = v.value(theirs, botJob) * Math.max(1, theirs.getQuantity()) * (upgrade ? UPGRADE_BONUS : 1);
+            double worth = v.value(theirs, botJob) * units(v, theirs) * (upgrade ? UPGRADE_BONUS : 1);
             double need = his * t.swapRatio;
             if (worth >= need) {
                 return close(0);

@@ -136,7 +136,7 @@ public interface BotMarket {
         private static long worth(Character bot, List<Item> items) {
             long sum = 0;
             for (Item it : items) {
-                sum += BotValue.value(it, job(bot)) * Math.max(1, it.getQuantity());
+                sum += Math.round(BotValue.value(it, job(bot)) * BotTrade.units(BotTrade.REAL, it));
             }
             return sum;
         }

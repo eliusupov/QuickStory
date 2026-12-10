@@ -351,6 +351,9 @@ public class ItemInformationProvider {
 
     private static short getExtraSlotMaxFromPlayer(Client c, int itemId) {
         short ret = 0;
+        if (c == null) {
+            return ret;
+        }
 
         // thanks GMChuck for detecting player sensitive data being cached into getSlotMax
         if (ItemConstants.isThrowingStar(itemId)) {

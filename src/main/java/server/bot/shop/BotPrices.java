@@ -43,7 +43,7 @@ public final class BotPrices {
 
     static final Source REAL = new Source() {
         public int shopPrice(int id) {
-            return BotValue.shopPrice(id);
+            return BotValue.marketShopPrice(id);
         }
 
         public long npcSell(int id) {
