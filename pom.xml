@@ -22,6 +22,7 @@
                 <role>developer</role>
             </roles>
             <properties>
+        <forkCount>6</forkCount> <!-- -DforkCount overrides it: a written-out count ignored the flag -->
                 <discord>ponkcode</discord>
             </properties>
         </developer>
@@ -233,7 +234,7 @@
                 <configuration>
                     <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                     <!-- classes run in parallel JVMs; C1 only: tests are short-lived, C2 warmup never pays back -->
-                    <forkCount>6</forkCount>
+                    <forkCount>${forkCount}</forkCount>
                     <reuseForks>false</reuseForks>
                     <argLine>-XX:TieredStopAtLevel=1</argLine>
                 </configuration>
