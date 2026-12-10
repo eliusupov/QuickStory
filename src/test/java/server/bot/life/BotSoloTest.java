@@ -208,4 +208,32 @@ class BotSoloTest {
         long retry = f.getLong(b.solo);
         assertTrue(retry >= 1000 + BotSolo.AFK_MIN_MS && retry <= 1000 + BotSolo.AFK_MAX_MS);
     }
+
+    @Test
+    void heDoesNotRestInAFieldNorOnATripToTheTownHisWalkIsAfterTheRest() throws Exception {
+        Character chr = mock(Character.class);
+        server.maps.MapleMap field = mock(server.maps.MapleMap.class);
+        when(chr.getMap()).thenReturn(field);
+        when(chr.getJob()).thenReturn(Job.BEGINNER);
+        when(chr.getLevel()).thenReturn(5);
+        Bot b = new Bot();
+        b.bot = chr;
+        when(chr.getMapId()).thenReturn(100000000);
+        for (String n : new String[]{"restUntil", "bookAt", "capAt"}) {
+            java.lang.reflect.Field f = BotSolo.class.getDeclaredField(n);
+            f.setAccessible(true);
+            f.setLong(b.solo, 1_000_000);
+        }
+        for (String n : new String[]{"choice", "choiceLevel"}) {
+            java.lang.reflect.Field f = BotSolo.class.getDeclaredField(n);
+            f.setAccessible(true);
+            f.setInt(b.solo, n.equals("choice") ? 100000000 : 5);
+        }
+        assertFalse(b.solo.tick(1000)); // in a field with nowhere to go: no rest among the mobs
+        server.maps.MapleMap town = mock(server.maps.MapleMap.class);
+        when(town.isTown()).thenReturn(true);
+        when(chr.getMap()).thenReturn(town);
+        b.travel.to(120000000);
+        assertFalse(b.solo.tick(1000)); // on the trip to the town: the trip walks
+    }
 }

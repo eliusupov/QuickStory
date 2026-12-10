@@ -116,11 +116,9 @@ public final class BotSolo {
             restUntil = Bot.rng().nextDouble() < REST_CHANCE ? now + REST_MS : 0;
         }
         pick(c, now);
-        if (now < restUntil) {
+        if (now < restUntil && !t.active() && c.getMap().isTown()) { // not on a trip (its walk comes after this) and not in a field among mobs
             b.note("mode", "rest in town");
-            if (!t.active() && c.getMap().isTown()) {
-                BotChair.sit(c);
-            }
+            BotChair.sit(c);
             return true;
         }
         if (ourDest == choice && t.active() && b.rest.resting()) { // low HP, no potion (a death respawn): rest first, do not walk the trip on into the mobs
