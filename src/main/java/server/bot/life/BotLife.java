@@ -32,6 +32,13 @@ public final class BotLife {
     private static final int[][] SPLIT = {{40, 10, 40, 10}, {35, 25, 25, 15}, {30, 30, 15, 25}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
+    private static final double[] HABIT_SHARE = {0.50, 0.35, 0.15};
+    private static final int[] HABIT_WEIGHT = {1, 3, 8};
+    private static final int[][] BUDGET_MIN = {{45, 90}, {90, 180}, {180, 360}};
+    private static final int[][] SESSION_MIN = {{40, 80}, {60, 150}, {120, 300}};
+    private static final double BUDGET_JITTER = 0.1;
+    private static final long REST_DEAD_MS = 45L * 60_000, REST_RAMP_MS = 2L * 3600_000, OVERDUE_MS = 36L * 3600_000;
+    private static final int FAVOURITE_TRADES = 2, YOUNG_LEVEL = 30;
     private static final double FAVOURITE_ONLINE = 0.8;
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
@@ -78,9 +85,11 @@ public final class BotLife {
             if (!today.equals(day)) {
                 day = today;
                 todayH = 0;
+                playedToday = 0;
             }
             onlineH += h;
             todayH += h;
+            playedToday = (int) Math.round(todayH * 60);
         }
 
         double ratio() {
@@ -104,6 +113,9 @@ public final class BotLife {
                         case "owner" -> p.ownerH = Double.parseDouble(v);
                         case "day" -> p.day = v.isEmpty() ? null : LocalDate.parse(v);
                         case "today" -> p.todayH = Double.parseDouble(v);
+                        case "played" -> p.playedToday = Integer.parseInt(v);
+                        case "off" -> p.offAt = Long.parseLong(v);
+                        case "trade" -> p.trades = Integer.parseInt(v);
                         case "party" -> {
                             for (String e : v.split(",")) {
                                 String[] a = e.split(":");
@@ -125,7 +137,7 @@ public final class BotLife {
             StringBuilder party = new StringBuilder();
             parties.forEach((id, n) -> party.append(party.length() > 0 ? "," : "").append(id).append(':').append(n));
             return "online=" + onlineH + " owner=" + ownerH + " day=" + (day == null ? "" : day)
-                    + " today=" + todayH + " party=" + party + "\n";
+                    + " today=" + todayH + " played=" + playedToday + " off=" + offAt + " trade=" + trades + " party=" + party + "\n";
         }
     }
 
@@ -182,29 +194,48 @@ public final class BotLife {
     }
 
     static boolean favourite(boolean buddy, int parties, int trades) {
-        return buddy || parties >= FAVOURITE_PARTIES;
+        return buddy || parties >= FAVOURITE_PARTIES || trades >= FAVOURITE_TRADES;
     }
 
-    enum Habit { EVENING, DAY, NIGHT }
+    enum Habit { CASUAL, REGULAR, HARDCORE }
+
+    private static Random seeded(long seed) {
+        Random r = new Random(seed);
+        r.nextLong(); // first draws of neighbouring seeds are correlated
+        r.nextLong();
+        return r;
+    }
 
     static Habit habit(int accId) {
-        return Habit.EVENING;
+        double d = seeded(accId * 0x9E3779B97F4A7C15L + 1).nextDouble();
+        return d < HABIT_SHARE[0] ? Habit.CASUAL : d < HABIT_SHARE[0] + HABIT_SHARE[1] ? Habit.REGULAR : Habit.HARDCORE;
+    }
+
+    private static int between(int[] range, Random r) {
+        return range[0] + r.nextInt(range[1] - range[0] + 1);
     }
 
     static int budgetMin(int accId, LocalDate day) {
-        return Integer.MAX_VALUE;
+        int base = between(BUDGET_MIN[habit(accId).ordinal()], seeded(accId * 0x9E3779B97F4A7C15L + 2));
+        double jitter = (seeded(accId * 31L + day.toEpochDay()).nextDouble() * 2 - 1) * BUDGET_JITTER;
+        return (int) Math.round(base * (1 + jitter));
     }
 
     static int sessionMin(int accId, Random r) {
-        return 120;
+        return between(SESSION_MIN[habit(accId).ordinal()], r);
     }
 
     static double weight(int accId, long offMs, int playedTodayMin, boolean isProtected, int level) {
-        return 1.0;
+        if (playedTodayMin >= budgetMin(accId, LocalDate.now())) {
+            return 0;
+        }
+        double rest = Math.min(1.0, Math.max(0, (double) (offMs - REST_DEAD_MS) / REST_RAMP_MS));
+        int boost = isProtected ? 3 : level < YOUNG_LEVEL ? 2 : 1;
+        return HABIT_WEIGHT[habit(accId).ordinal()] * rest * boost;
     }
 
     static boolean overdue(long offMs) {
-        return false;
+        return offMs >= OVERDUE_MS;
     }
 
     static boolean newcomerDue(long elapsedMs, Random r) {
