@@ -20,21 +20,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotValueTest {
     @Test
     void dropMultiplierPinsEachClass() {
-        assertEquals(6f, MapleMap.dropMultiplier(1472001, false, true));
-        assertEquals(0.6f, MapleMap.dropMultiplier(1472001, true, true));
+        assertEquals(2f, MapleMap.dropMultiplier(1472001, false, true));
+        assertEquals(0.2f, MapleMap.dropMultiplier(1472001, true, true));
         assertEquals(2f, MapleMap.dropMultiplier(4000000, false, true));
         assertEquals(0f, MapleMap.dropMultiplier(4000000, false, false));
         assertEquals(0f, MapleMap.dropMultiplier(2060000, false, true), "arrows never drop");
-        assertEquals(10f, MapleMap.dropMultiplier(2070000, false, true));
-        assertEquals(1f, MapleMap.dropMultiplier(2070000, true, true));
-        assertEquals(12f, MapleMap.dropMultiplier(2040501, false, true));
-        assertEquals(1.2f, MapleMap.dropMultiplier(2040501, true, true));
+        assertEquals(4f, MapleMap.dropMultiplier(2070000, false, true));
+        assertEquals(0.4f, MapleMap.dropMultiplier(2070000, true, true));
+        assertEquals(4f, MapleMap.dropMultiplier(2040501, false, true));
+        assertEquals(0.4f, MapleMap.dropMultiplier(2040501, true, true));
         assertEquals(1f, MapleMap.dropMultiplier(2049100, false, true), "chaos 60%");
-        assertEquals(5f, MapleMap.dropMultiplier(2290000, false, true));
-        assertEquals(1f, MapleMap.dropMultiplier(2290000, true, true));
+        assertEquals(2f, MapleMap.dropMultiplier(2290000, false, true));
+        assertEquals(0.5f, MapleMap.dropMultiplier(2290000, true, true));
         assertEquals(6f, MapleMap.dropMultiplier(2380000, false, false), "monster card (ETC id): card rule overrides etc");
         assertEquals(1f, MapleMap.dropMultiplier(2380000, true, true));
-        assertEquals(1.7f, MapleMap.dropMultiplier(0, false, true));
+        assertEquals(1.5f, MapleMap.dropMultiplier(0, false, true));
+        assertEquals(0.15f, MapleMap.dropMultiplier(0, true, true));
         assertEquals(0f, MapleMap.dropMultiplier(constants.inventory.ItemConstants.ITEMS_TO_FILTER_OUT.iterator().next(), false, true));
     }
 
