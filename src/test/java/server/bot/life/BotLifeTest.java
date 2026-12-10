@@ -71,6 +71,33 @@ class BotLifeTest {
         q.online(0.5, LocalDate.of(2026, 12, 9));
         assertEquals(0.5, q.todayH);
         assertEquals(2.0, q.onlineH);
+        assertEquals(30, q.playedToday);
+        q.offAt = 123456789L;
+        q.trades = 2;
+        BotLife.Pace w = BotLife.Pace.load(q.text());
+        assertEquals(123456789L, w.offAt);
+        assertEquals(2, w.trades);
+        assertEquals(30, w.playedToday);
+        assertEquals(q.day, w.day);
+    }
+
+    @Test
+    void habitBudgetWeightAndOverdue() {
+        int[] n = new int[3];
+        for (int id = 1; id <= 10000; id++) {
+            n[BotLife.habit(id).ordinal()]++;
+        }
+        assertEquals(5000, n[0], 200);
+        assertEquals(3500, n[1], 200);
+        assertEquals(1500, n[2], 200);
+        long h = 3600_000L;
+        assertTrue(BotLife.overdue(36 * h) && !BotLife.overdue(36 * h - 1));
+        int acc = 5;
+        assertEquals(0, BotLife.weight(acc, 44 * 60_000L, 0, true, 10));
+        assertTrue(BotLife.weight(acc, 10 * h, 0, false, 50) > 0);
+        assertEquals(0, BotLife.weight(acc, 10 * h, BotLife.budgetMin(acc, LocalDate.now()), false, 50));
+        assertEquals(3 * BotLife.weight(acc, 10 * h, 0, false, 50), BotLife.weight(acc, 10 * h, 0, true, 50));
+        assertTrue(BotLife.favourite(false, 0, 2) && !BotLife.favourite(false, 0, 1));
     }
 
     @Test
