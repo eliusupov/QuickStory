@@ -156,10 +156,13 @@ public final class BotSpam {
         Integer to;
         private boolean placed;
         private int width = MAX_BALLOON_PX * 3 / 4;
-        private long since;
+        private long since, spokeAt;
 
         /** True when he may speak now; false while he walks to `to` (the caller moves him there). */
         boolean ready(Character c, long now) {
+            if (placed && to == null && now - spokeAt >= BotBurst.PAUSE_MIN_MS) { // a new burst: one look for a clear spot, then he stands through it
+                placed = false;
+            }
             if (to != null) {
                 if (Math.abs(c.getPosition().x - to) > ARRIVE_PX && now - since < WALK_MS) {
                     return false;
@@ -177,7 +180,7 @@ public final class BotSpam {
         }
 
         void spoke(Character c, String say, long now) {
-            placed = false;
+            spokeAt = now;
             if (say != null) {
                 width = width(say);
                 said(c, say, now);
