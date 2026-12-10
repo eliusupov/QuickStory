@@ -14,6 +14,7 @@ import net.server.channel.handlers.PetLootHandler;
 import net.server.channel.handlers.SpawnPetHandler;
 import net.server.channel.handlers.UseCashItemHandler;
 import server.CashShop;
+import server.ItemInformationProvider;
 import server.bot.physics.BotPhysics;
 import server.bot.Bot;
 import server.bot.BotActs;
@@ -31,7 +32,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /** A bot's pet, through the real handlers: buys it and its pet items with his NX, wears them, summons and feeds it, lets it fetch drops and trail him. */
 public final class BotPet {
@@ -117,6 +120,7 @@ public final class BotPet {
             }
         }
         dress(c);
+        BotSalon.visit(c);
         Pet pet = out(c);
         if (pet == null) {
             pet = summon(c);
@@ -126,20 +130,53 @@ public final class BotPet {
         }
     }
 
-    /** A pet item from his EQUIP tab goes on, as the client's double-click does, into the slot the real client used. */
+    /** A pet item or cash equip from his EQUIP tab goes on, as the client's double-click does, into the slot the real client used. */
     private void dress(Character c) {
         Inventory worn = c.getInventory(InventoryType.EQUIPPED);
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
         for (Item it : new ArrayList<>(c.getInventory(InventoryType.EQUIP).list())) {
-            int slot = slotOf(it.getItemId());
-            if (slot != 0 && worn.getItem((short) slot) == null) {
+            int slot = slotOf(it.getItemId(), ii.isCash(it.getItemId()), s -> worn.getItem((short) s) == null);
+            if (slot != 0) {
                 MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), it.getPosition(), (short) slot, false)), c.getClient());
                 return; // ItemMoveHandler takes one move per 300 ms: the next piece goes on at his next visit
             }
         }
     }
 
-    static int slotOf(int itemId) {
+    /** The empty slot the item goes into, 0 for none: pet items, and cash equips in their normal slot - 100 (EquipSlot.isAllowed), rings in the ring slots as worn rings sit in the db. */
+    static int slotOf(int itemId, boolean cash, IntPredicate empty) {
+        int slot = petSlot(itemId);
+        if (slot == 0 && cash) {
+            slot = cashSlot(itemId, empty);
+        }
+        return slot != 0 && empty.test(slot) && cashRule(itemId, cash, empty) ? slot : 0;
+    }
+
+    private static int petSlot(int itemId) {
         return itemId == 1812000 ? MAGNET_SLOT : itemId == 1812001 ? POUCH_SLOT : itemId == WING_BOOTS ? WING_BOOTS_SLOT : itemId / 1000 == 1802 ? ACCESSORY_SLOT : 0;
+    }
+
+    private static int cashSlot(int itemId, IntPredicate empty) {
+        return switch (itemId / 10000) {
+            case 100 -> -101;
+            case 101 -> -102;
+            case 102 -> -103;
+            case 103 -> -104;
+            case 104, 105 -> -105;
+            case 106 -> -106;
+            case 107 -> -107;
+            case 108 -> -108;
+            case 110 -> -109;
+            case 170 -> -111;
+            case 111 -> IntStream.of(-12, -13, -15, -16).filter(empty).findFirst().orElse(0);
+            default -> 0;
+        };
+    }
+
+    /** The server takes any cash move; the look needs a weapon under a cover and no cash bottom under a cash overall. */
+    private static boolean cashRule(int itemId, boolean cash, IntPredicate empty) {
+        int type = itemId / 10000;
+        return !cash || type == 170 && !empty.test(-11) || type == 105 && empty.test(-106) || type != 170 && type != 105;
     }
 
     /** The pet out of the cash inventory through the spawn-pet packet; null when one is out already or none is held. */

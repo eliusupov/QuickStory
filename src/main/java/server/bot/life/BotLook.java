@@ -12,18 +12,28 @@ import server.CashShop;
 import server.CashShop.CashItem;
 import server.CashShop.CashItemFactory;
 import server.ItemInformationProvider;
+import server.bot.life.BotStyle.Spender;
+import server.bot.life.BotStyle.Theme;
+import server.bot.shop.BotTrade;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-/** What a bot buys with the NX it picked up: a pet, then magnet, pouch, wing boots and a pet equip, then clothing; the store permit's price stays in his pocket. Instant cash shop purchase, no packets. */
+/** What a bot buys with the NX it picked up: pet gear, the store permit and a themed look, in the order of his taste. Instant cash shop purchase, no packets. */
 final class BotLook {
     // behaviour, not game data: the spending order and which clothing slots a bot buys
     private static final int MAGNET = 1812000;
@@ -32,9 +42,12 @@ final class BotLook {
     static final int TICKET = 5220000;
     // behaviour, not game data: evolving eggs (CashOperation/pet rules make them awkward as a first pet)
     private static final Set<Integer> NOT_FIRST_PET = Set.of(5000028, 5000047);
-    // behaviour, not game data: equip type (itemId / 10000) of the slots a bot dresses: hat, top, overall, bottom, shoes, glove, cape, eye, face, earring
-    private static final int[] SLOTS = {100, 104, 105, 106, 107, 108, 110, 102, 101, 103};
+    // behaviour, not game data: equip type (itemId / 10000) of the slots a bot dresses: hat, top, overall, bottom, shoes, glove, cape, eye, face, earring, weapon cover, ring
     private static final int TOP = 104, OVERALL = 105, BOTTOM = 106;
+    private static final List<Integer> CORE = List.of(100, OVERALL, 107);
+    private static final List<Integer> REST = List.of(110, 102);
+    private static final List<Integer> REST_ALL = List.of(110, 102, 101, 103, 108, 170, 111);
+    private static final int DONE = -2;
 
     /** A catalog line: Commodity SN, item, NX price, Commodity Gender (0 male, 1 female, 2 either). */
     record Offer(int sn, int itemId, int price, int gender) {
@@ -45,15 +58,44 @@ final class BotLook {
     private BotLook() {
     }
 
-    /** The SN to buy next, or -1 (nothing left to want, or saving up for it). owned = every item id the bot holds, equipped included. */
-    static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed) {
-        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, false);
+    /** What a bot cares about: what he buys first, his look (null: none) and how much of it he wants (BotStyle.zeal). */
+    record Taste(Spender spender, Theme theme, int zeal) {
+        static Taste of(long seed) {
+            return new Taste(BotStyle.spender(seed, BotTrade.trader(seed) == BotTrade.Trader.GREEDY), BotStyle.theme(seed), BotStyle.zeal(seed));
+        }
     }
 
-    /** A pet (any, drawn by seed, only once the magnet, pouch and wing boots fit behind it), magnet, pouch, wing boots, one pet equip it can wear, then the permit and clothing when `looks`. The permit's price is kept back from the pet purchases. */
-    static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, BiPredicate<Integer, Integer> wears, int nx, Set<Integer> owned, int level, int gender, long seed, boolean looks) {
+    /** The SN to buy next, or -1 (nothing left to want, or saving up for it). owned = every item id the bot holds, equipped included. */
+    static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed) {
+        return nextBuy(catalog(), id -> ItemInformationProvider.getInstance().getEquipLevelReq(id), BotLook::wearsOn, nx, owned, level, gender, seed, Taste.of(seed));
+    }
+
+    /** His pet chain, the store permit and his themed look in the order of his spender type (the look's core pieces first for FASHION). The permit's price is kept back from the pet purchases of a PET bot. */
+    static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, BiPredicate<Integer, Integer> wears, int nx, Set<Integer> owned, int level, int gender, long seed, Taste taste) {
         Offer permit = !owned.contains(PERMIT) && levelOk(PERMIT, level) ? cheapest(offers, x -> x.itemId() == PERMIT) : null;
-        int spare = nx - (permit == null ? 0 : permit.price());
+        int spare = nx - (taste.spender() == Spender.PET && permit != null ? permit.price() : 0);
+        IntSupplier pet = () -> petChain(offers, wears, spare, owned, gender, seed);
+        IntSupplier store = () -> permit == null ? DONE : pay(permit, nx);
+        Set<Integer> held = new HashSet<>(owned);
+        held.retainAll(offers.stream().map(Offer::itemId).collect(Collectors.toSet()));
+        IntSupplier core = () -> piece(offers, held, reqLevel, level, gender, seed, taste, true, nx);
+        IntSupplier rest = () -> piece(offers, held, reqLevel, level, gender, seed, taste, false, nx);
+        List<IntSupplier> steps = switch (taste.spender()) {
+            case PET -> List.of(pet, store, core, rest);
+            case TRADER -> List.of(store, pet, core, rest);
+            case FASHION -> List.of(core, pet, store, rest);
+        };
+        for (IntSupplier step : steps) {
+            int sn = step.getAsInt();
+            if (sn != DONE) {
+                return sn;
+            }
+        }
+        return -1;
+    }
+
+    /** A pet (any, drawn by seed, only once the magnet, pouch and wing boots fit behind it), magnet, pouch, wing boots, one pet equip it can wear. -1: saving up; DONE: nothing more. */
+    private static int petChain(Collection<Offer> offers, BiPredicate<Integer, Integer> wears, int spare, Set<Integer> owned, int gender, long seed) {
         Integer petId = owned.stream().filter(ItemConstants::isPet).findFirst().orElse(null);
         if (petId == null) {
             int gear = 0;
@@ -81,33 +123,60 @@ final class BotLook {
                 return equips.get(new Random(seed * 0x9E3779B97F4A7C15L + 1).nextInt(equips.size())).sn();
             }
         }
-        if (!looks) {
-            return -1;
+        return DONE;
+    }
+
+    /** The next themed piece he lacks (core: hat, outfit, shoes; else the other slots of his zeal): its sn, -1 while he can't pay it, DONE when he has them all. */
+    private static int piece(Collection<Offer> offers, Set<Integer> held, IntUnaryOperator reqLevel, int level, int gender, long seed, Taste taste, boolean core, int nx) {
+        if (taste.theme() == null || taste.zeal() == 0) {
+            return DONE;
         }
-        if (permit != null) {
-            return pay(permit, nx);
+        Set<Integer> themed = Arrays.stream(taste.theme().items).boxed().collect(Collectors.toSet());
+        IntFunction<Offer> pick = slot -> {
+            List<Offer> fit = offers.stream().filter(o -> o.itemId() / 10000 == slot && themed.contains(o.itemId()) && fits(o, gender)
+                    && BotStyle.suits(o.itemId(), gender) && reqLevel.applyAsInt(o.itemId()) <= level).toList();
+            List<Integer> ids = fit.stream().map(Offer::itemId).distinct().sorted().toList();
+            if (ids.isEmpty()) {
+                return null;
+            }
+            int id = ids.get(new Random(seed * 31 + slot).nextInt(ids.size()));
+            return cheapest(fit, o -> o.itemId() == id);
+        };
+        IntPredicate has = slot -> held.stream().anyMatch(id -> id / 10000 == slot);
+        List<Integer> slots = core ? CORE : taste.zeal() >= 2 ? REST_ALL : REST;
+        for (int slot : slots) {
+            Offer one = slot == OVERALL || has.test(slot) ? null : pick.apply(slot);
+            List<Offer> missing = slot == OVERALL ? outfit(pick, has, seed) : one == null ? List.of() : List.of(one);
+            if (!missing.isEmpty()) {
+                return pay(missing.get(0), nx);
+            }
         }
-        for (int slot : slotOrder(seed)) {
-            if (heldSlot(owned, slot) || (slot == OVERALL ? heldSlot(owned, TOP) || heldSlot(owned, BOTTOM) : (slot == TOP || slot == BOTTOM) && heldSlot(owned, OVERALL))) {
-                continue;
-            }
-            List<Offer> fit = new ArrayList<>();
-            for (Offer o : offers) {
-                if (o.itemId() / 10000 == slot && o.price() > 0 && fits(o, gender) && reqLevel.applyAsInt(o.itemId()) <= level) {
-                    fit.add(o);
-                }
-            }
-            if (!fit.isEmpty()) {
-                fit.sort(Comparator.comparingInt(Offer::itemId).thenComparingInt(Offer::price).thenComparingInt(Offer::sn));
-                return pay(fit.get(new Random(seed * 31 + slot).nextInt(fit.size())), nx);
-            }
+        return DONE;
+    }
+
+    /** What he still needs for his outfit: the overall, or top and bottom (his own seeded choice, the other when the theme has none for him). */
+    private static List<Offer> outfit(IntFunction<Offer> pick, IntPredicate has, long seed) {
+        if (has.test(OVERALL)) {
+            return List.of();
         }
-        return -1;
+        Offer top = has.test(TOP) ? null : pick.apply(TOP), bottom = has.test(BOTTOM) ? null : pick.apply(BOTTOM), overall = pick.apply(OVERALL);
+        List<Offer> pair = Stream.of(top, bottom).filter(Objects::nonNull).toList();
+        if (has.test(TOP) || has.test(BOTTOM)) {
+            return pair;
+        }
+        boolean full = top != null && bottom != null;
+        return overall != null && (!full || new Random(seed * 31 + OVERALL + 1000).nextBoolean()) ? List.of(overall) : full ? pair : List.of();
     }
 
     /** The Gachapon ticket's sn when he can pay it with his NX, or -1. */
     static int ticket(int nx) {
         Offer o = cheapest(catalog(), x -> x.itemId() == TICKET);
+        return o == null ? -1 : pay(o, nx);
+    }
+
+    /** The cheapest on-sale line of that item he can pay with his NX (a salon coupon, say), or -1. */
+    static int snFor(int itemId, int nx) {
+        Offer o = cheapest(catalog(), x -> x.itemId() == itemId);
         return o == null ? -1 : pay(o, nx);
     }
 
@@ -172,22 +241,8 @@ final class BotLook {
         return o.price() > 0 && (o.gender() == 2 || o.gender() == gender);
     }
 
-    private static boolean heldSlot(Set<Integer> owned, int slot) {
-        return owned.stream().anyMatch(id -> id / 10000 == slot);
-    }
-
     private static Offer cheapest(Collection<Offer> offers, java.util.function.Predicate<Offer> p) {
         return offers.stream().filter(p).filter(o -> o.price() > 0).min(Comparator.comparingInt(Offer::price).thenComparingInt(Offer::sn)).orElse(null);
-    }
-
-    /** Slot order drawn from the style seed: same seed, same order. */
-    static List<Integer> slotOrder(long seed) {
-        List<Integer> l = new ArrayList<>();
-        for (int s : SLOTS) {
-            l.add(s);
-        }
-        java.util.Collections.shuffle(l, new Random(seed));
-        return l;
     }
 
     // on-sale lines of the items a bot may want, read once from Commodity.img (CashItem keeps no gender)
@@ -208,14 +263,9 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515) {
             return true;
         }
-        for (int s : SLOTS) {
-            if (id / 10000 == s) {
-                return true;
-            }
-        }
-        return false;
+        return CORE.contains(id / 10000) || REST_ALL.contains(id / 10000) || id / 10000 == TOP || id / 10000 == BOTTOM;
     }
 }
