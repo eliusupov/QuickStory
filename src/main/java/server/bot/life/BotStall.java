@@ -180,7 +180,7 @@ final class BotStall {
             return open;
         }
         if (now - walkStart > WALK_GIVE_UP_MS) {
-            return false;
+            return fail(c, "never reached the spot");
         }
         b.note("mode", "walk to shop spot");
         if (!b.move.inMotion()) {
@@ -217,14 +217,14 @@ final class BotStall {
             int sn = BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel());
             permit = sn < 0 ? null : BotLook.buy(c, sn);
             if (permit == null) {
-                return false;
+                return fail(c, "no permit");
             }
         }
         Random rng = Bot.rng();
         SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng), permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
-            return false;
+            return fail(c, "room refused (spot, permit or room)");
         }
         for (BotTrade.Priced p : BotAsk.list(c, spare(c, values), values, rng)) {
             Item it = p.item();
@@ -236,10 +236,15 @@ final class BotStall {
         }
         if (!shop.isOpen()) {
             close(c);
-            return false;
+            return fail(c, shop.getItems().isEmpty() ? "nothing listed" : "handler did not open it");
         }
         BotEvents.emit(c, BotEvents.Kind.SHOP_OPEN, 0, 0, 0, 0);
         return true;
+    }
+
+    private static boolean fail(Character c, String why) {
+        BotEvents.emit(c, BotEvents.Kind.REJECT, 3, 0, 0, 0, "shop open: " + why);
+        return false;
     }
 
     static void close(Character c) {

@@ -100,6 +100,7 @@ import scripting.AbstractPlayerInteraction;
 import scripting.event.EventInstanceManager;
 import scripting.item.ItemScriptManager;
 import server.CashShop;
+import server.bot.BotClient;
 import server.bot.BotHooks;
 import server.ExpLogger;
 import server.ExpLogger.ExpLogRecord;
@@ -1794,7 +1795,7 @@ public class Character extends AbstractCharacterObject {
         map.removePlayer(this);
         if (client.getChannelServer().getPlayerStorage().getCharacterById(getId()) != null) {
             map = to;
-            setPosition(pos);
+            setPosition(getClient() instanceof BotClient ? to.groundUnder(pos) : pos);
             map.addPlayer(this);
             visitMap(map);
 
@@ -5183,8 +5184,9 @@ public class Character extends AbstractCharacterObject {
     }
 
     public List<Ring> getFriendshipRings() {
-        Collections.sort(friendshipRings);
-        return friendshipRings;
+        List<Ring> sorted = new ArrayList<>(friendshipRings); // as getCrushRings: in place broke when two threads drew him
+        Collections.sort(sorted);
+        return sorted;
     }
 
     public int getGender() {

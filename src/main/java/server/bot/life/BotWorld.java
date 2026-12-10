@@ -2,6 +2,7 @@ package server.bot.life;
 
 import client.Character;
 import constants.game.ExpTable;
+import constants.game.GameConstants;
 import constants.id.MapId;
 import net.server.Server;
 import net.server.channel.handlers.CancelChairHandler;
@@ -104,7 +105,7 @@ public final class BotWorld {
         // the tick thread's
         BotLife.Activity act;
         long actEnd;
-        boolean ran;
+        boolean ran, shopFailed;
         int townMap = -1;
         BotTown town;
         BotStall stall;
@@ -777,7 +778,8 @@ public final class BotWorld {
         if (r.act == BotLife.Activity.SHOP || r.act == BotLife.Activity.SELL) { // the visit is the activity: over when it is done
             if (b.shopper.running()) {
                 r.ran = true;
-            } else if (r.ran) {
+            } else if (r.ran || !b.shopper.pending()) { // done, or nothing to do: back to training
+                r.shopFailed = !r.ran;
                 r.actEnd = now;
             }
         }
@@ -827,10 +829,15 @@ public final class BotWorld {
 
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
-        boolean sell = BotSupply.sellDue(c);
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.lowOnSupplies(c), sell, BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
+        boolean skip = r.shopFailed; // the last shop or sell visit found nothing to do: not again at once
+        r.shopFailed = false;
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && BotShop.lowOnSupplies(c), !skip && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
+            a = BotLife.Activity.TOWN;
+        }
+        boolean fmLogin = r.act == null && a == BotLife.Activity.TRAIN && (c.getMapId() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(c.getMapId())); // logged in inside the Free Market: his town for a while, as a player's would be
+        if (fmLogin) {
             a = BotLife.Activity.TOWN;
         }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
@@ -842,21 +849,21 @@ public final class BotWorld {
             case SHOP, SELL -> b.shopper.restock(c);
             case TOWN, AFK, FMSHOP -> {
                 BotErrand.begin(c, a);
-                int town = a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
+                int town = fmLogin ? c.getMapId() : a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
                 int open = a == BotLife.Activity.FMSHOP ? BotStall.channel() : 0;
                 int channel = open > 0 ? open : FM_CHANNEL;
-                if (town == MapId.FM_ENTRANCE) {
+                if (town == MapId.FM_ENTRANCE && !fmLogin) {
                     b.changeChannel(channel);
                 }
                 boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == channel;
                 r.stallDue = open > 0 && fm;
                 r.townMap = a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
-                r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
+                r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm && !fmLogin ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();
                     b.changeChannel(FM_CHANNEL);
                 }
-                if (a != BotLife.Activity.FMSHOP && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {
+                if (a != BotLife.Activity.FMSHOP && !fmLogin && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {
                     b.changeChannel(FM_CHANNEL);
                     if (c.getClient().getChannel() == FM_CHANNEL) { // a shopping trip to the Free Market, then his town
                         r.errandHome = r.townMap;

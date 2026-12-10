@@ -294,11 +294,11 @@ public final class Bot {
         if (bot.getMap() != map) { // think warped him: the old body would overwrite his new position with the old map's
             return;
         }
-        if (move.keys != 0) {
-            BotChair.stand(bot);
+        if (move.keys != 0 || !bot.getPosition().equals(pos) || body != null && (body.busy() || body.phys.hurt() || body.phys.hspeedPxPerSec() != 0)) {
+            BotChair.stand(bot); // any movement, keyed or not (replayed, knocked back, falling), stands him first: others draw the chair until showChair 0
         }
         if (body != null) {
-            body.seated = bot.getChair() >= 0;
+            body.seated = bot.getChair() >= 1000000; // an item chair the client draws under him; a map seat only shows the pose, so off its exact spot he sat on air
         }
         move.drive(map, now);
         hurt.hazards(map, now);

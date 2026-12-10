@@ -556,6 +556,12 @@ public class MapleMap {
         return new Point(initial.x, dropY);
     }
 
+    /** The floor under a spawn point that hangs in the air (a portal sits a few px under its floor, so the search starts 30 px up); the point itself when there is none. */
+    public Point groundUnder(Point p) {
+        Point g = calcPointBelow(new Point(p.x, p.y - 30));
+        return g == null ? p : g;
+    }
+
     public void generateMapDropRangeCache() {
         bndLock.lock();
         try {

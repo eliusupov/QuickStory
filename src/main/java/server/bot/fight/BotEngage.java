@@ -33,6 +33,7 @@ public final class BotEngage {
     private int hopRollId; // the target the hop chance was rolled for
     private boolean hop;
     private int engaged;
+    private boolean jumping; // a claw thrower mid jump-throw rhythm: jump, throw at the top, land, jump again
     private long idleSince, idleLast;
     private long lastFightAt;
 
@@ -210,6 +211,7 @@ public final class BotEngage {
             b.move.idle(map, pos, new Point(pos.x + (sw.left() ? -1 : 1), pos.y));
             if (sw.mobs().stream().noneMatch(m -> m.getObjectId() == engaged)) {
                 engaged = id;
+                jumping = false;
                 engageAt = now + b.style.reactMinMs() + (long) (Bot.rng().nextDouble() * b.style.reactSpreadMs());
             }
             if (facing && now >= engageAt) {
@@ -301,15 +303,18 @@ public final class BotEngage {
         BotRanged.Spacing sp = BotRanged.Spacing.of(b.bot.getJob().getId());
         BotNav nav = BotNav.of(map);
         int k = b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
-        if (k < 0 || melee() || !b.can(BotGate.Action.JUMP) || Bot.rng().nextDouble() >= sp.jumpAttackRate()) {
+        if (k < 0 || melee() || !b.can(BotGate.Action.JUMP) || !jumping && Bot.rng().nextDouble() >= sp.jumpAttackRate()) {
+            jumping = false;
             return false;
         }
         boolean toward = BotAttack.family(b.bot.getJob().getId(), weaponId()) != BotRanged.INSTANCE || Bot.rng().nextBoolean();
         boolean left = toward == sw.left();
         BotNav.Plat pl = nav.plats.get(k);
         if (left ? pos.x - HOP_PX < pl.x1() : pos.x + HOP_PX > pl.x2()) {
+            jumping = false;
             return false;
         }
+        jumping = b.bot.getJob().getId() / 100 == 4;
         b.move.passKeys = left ? BotPhysics.LEFT : BotPhysics.RIGHT;
         b.move.airSwing = true;
         b.move.jump();
