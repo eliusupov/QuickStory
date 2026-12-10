@@ -36,7 +36,6 @@ import tools.PacketCreator;
 final class BotStall {
     static final int FIRST_ROOM = 910000001, LAST_ROOM = 910000022;
     // behaviour, not game data
-    private static final String[] DESC = {"cheap, pm me", "selling stuff", "scrolls and gear", "everything must go", "good prices", "buy pls"};
     private static final int SPOT_STEP_PX = 40, NEAR_X_PX = 8, NEAR_Y_PX = 12, SLACK_PX = 2 * NEAR_X_PX;
     private static final long WALK_GIVE_UP_MS = 180_000, SHOUT_MIN_MS = 60_000, SHOUT_MAX_MS = 240_000;
     // PlayerShop.addItem and PlayerInteractionHandler.canPlaceStore limits
@@ -236,7 +235,7 @@ final class BotStall {
             }
         }
         Random rng = Bot.rng();
-        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(DESC[rng.nextInt(DESC.length)], permit.getItemId())), c.getClient());
+        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng), permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
             return false;
