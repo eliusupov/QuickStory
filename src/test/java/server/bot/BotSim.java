@@ -101,14 +101,14 @@ public final class BotSim implements AutoCloseable {
 
     private BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level, int[] skillsAndLevels) throws Exception {
         BotClock.useManual(System.currentTimeMillis());
-        db = Mockito.mockStatic(DatabaseConnection.class);
-        db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS)); // every query: no rows
+        db = Mockito.mockStatic(DatabaseConnection.class, Mockito.withSettings().stubOnly());
+        db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.withSettings().stubOnly().defaultAnswer(Mockito.RETURNS_DEEP_STUBS))); // every query: no rows
         if (warps || job != null) { // levelUp needs a world; MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
-            server = Mockito.mockStatic(Server.class);
-            Server srv = Mockito.mock(Server.class);
-            World w = Mockito.mock(World.class);
-            Channel ch = Mockito.mock(Channel.class);
-            MapManager mm = Mockito.mock(MapManager.class);
+            server = Mockito.mockStatic(Server.class, Mockito.withSettings().stubOnly());
+            Server srv = stub(Server.class);
+            World w = stub(World.class);
+            Channel ch = stub(Channel.class);
+            MapManager mm = stub(MapManager.class);
             server.when(Server::getInstance).thenReturn(srv);
             Mockito.when(srv.getWorld(Mockito.anyInt())).thenReturn(w);
             Mockito.when(w.getChannel(Mockito.anyInt())).thenReturn(ch);
@@ -119,13 +119,13 @@ public final class BotSim implements AutoCloseable {
             Mockito.when(w.getDropRate()).thenReturn(1);
             Mockito.when(w.getBossDropRate()).thenReturn(1);
             Mockito.when(ch.getMapFactory()).thenReturn(mm);
-            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(Mockito.mock(net.server.services.task.channel.OverallService.class));
-            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(Mockito.mock(net.server.services.task.channel.MobClearSkillService.class));
-            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_STATUS)).thenReturn(Mockito.mock(net.server.services.task.channel.MobStatusService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(stub(net.server.services.task.channel.OverallService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(stub(net.server.services.task.channel.MobClearSkillService.class));
+            Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_STATUS)).thenReturn(stub(net.server.services.task.channel.MobStatusService.class));
             Mockito.when(mm.getMap(Mockito.anyInt())).thenAnswer(i -> mapOfUnchecked(i.getArgument(0)));
-            shops = Mockito.mockStatic(ShopFactory.class); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
-            ShopFactory sf = Mockito.mock(ShopFactory.class);
-            Shop shop = Mockito.mock(Shop.class);
+            shops = Mockito.mockStatic(ShopFactory.class, Mockito.withSettings().stubOnly()); // the DB has no shop rows: every NPC sells potions (stock, price from item data); a buy adds them and takes the mesos
+            ShopFactory sf = stub(ShopFactory.class);
+            Shop shop = stub(Shop.class);
             List<ShopItem> stock = new ArrayList<>();
             for (int id : new int[]{2000000, 2000001, 2000002, 2000003, 2000006}) {
                 stock.add(new ShopItem((short) 1000, id, ItemInformationProvider.getInstance().getPrice(id, 1), 0));
@@ -161,6 +161,11 @@ public final class BotSim implements AutoCloseable {
         self.leader = owner;
         self.planSeed = 0; // the sims' fixed first roll
         BotRoster.register(self);
+    }
+
+    /** A mock that records no calls: Mockito walks the stack for every recorded call, and the sim's channel mocks are called every tick. */
+    private static <T> T stub(Class<T> c) {
+        return Mockito.mock(c, Mockito.withSettings().stubOnly());
     }
 
     private MapleMap mapOfUnchecked(int id) {
@@ -254,7 +259,7 @@ public final class BotSim implements AutoCloseable {
         ch.setPosition(new Point(at));
         setField(ch, "loggedIn", true);
         setField(ch, "autoban", new client.autoban.AutobanManager(ch));
-        setField(ch, "cashshop", Mockito.mock(server.CashShop.class)); // a logged-in character always has one: portal and map changes ask it
+        setField(ch, "cashshop", stub(server.CashShop.class)); // a logged-in character always has one: portal and map changes ask it
         @SuppressWarnings("unchecked")
         Collection<Character> chars = (Collection<Character>) getField(map, "characters");
         chars.add(ch);
@@ -372,6 +377,9 @@ public final class BotSim implements AutoCloseable {
     private Bot addBot(Character ch, CapClient c, Point at, boolean kit) throws Exception {
         join(ch, at);
         c.setPlayer(ch);
+        if (server != null) { // like the first bot: a portal works instead of failing on the missing player storage every tick
+            BotSimWarp.install(ch, this);
+        }
         if (kit) {
             kit(ch, 4000, 1500, 100, 100);
         }
@@ -484,6 +492,7 @@ public final class BotSim implements AutoCloseable {
     public void close() throws Exception {
         try {
             BotSimWarp.remove(bot);
+            extra.forEach(b -> BotSimWarp.remove(b.bot()));
             BotRoster.unregister(self);
             extra.forEach(BotRoster::unregister);
             forgetDeals();
