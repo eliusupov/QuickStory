@@ -190,7 +190,7 @@ public final class BotWorldTown {
 
     private static boolean sitDown(Character c) {
         BotChair.sit(c);
-        return c.getChair() >= 0;
+        return c.getChair() >= 0 || !BotChair.caughtUp(c);
     }
 
     /** A bot with no training map waiting in a town (BotSolo retries every 30 s): he lives the town life where he is instead of standing on the arrival point. */

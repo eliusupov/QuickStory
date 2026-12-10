@@ -9976,6 +9976,8 @@ public class Character extends AbstractCharacterObject {
     public void sendSpawnData(Client client) {
         if (!this.isHidden() || client.getPlayer().gmLevel() > 1) {
             client.sendPacket(PacketCreator.spawnPlayerMapObject(client, this, false));
+            int seat = chair.get(); // a chair change between building the spawn and now reached this client before it knew him
+            client.sendPacket(PacketCreator.showChair(id, seat >= 1000000 ? seat : 0));
 
             if (buffEffects.containsKey(getJobMapChair(job))) { // mustn't effLock, chrLock sendSpawnData
                 client.sendPacket(PacketCreator.giveForeignChairSkillEffect(id));

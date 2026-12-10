@@ -36,7 +36,10 @@ class BotChairViewerSimTest {
         final BotSim s;
         final Map<Integer, Integer> chair = new HashMap<>();
         final Map<Integer, Point> at = new HashMap<>();
+        final Map<Integer, Long> end = new HashMap<>(), moveEnd = new HashMap<>();
         final List<String> bad = new ArrayList<>();
+        final List<String> trace = new ArrayList<>();
+        final Map<Integer, Integer> had = new HashMap<>();
         int seen, movesSeated;
 
         Viewer(BotSim s) {
@@ -46,6 +49,37 @@ class BotChairViewerSimTest {
 
         private static int i16(byte[] p, int i) {
             return (short) ((p[i] & 0xFF) | (p[i + 1] & 0xFF) << 8);
+        }
+
+        /** He (re)joins the map while `b` is where he is: the spawn packet carries the chair, and his queue is empty. */
+        void join(Character b) {
+            chair.put(b.getId(), b.getChair() >= 1000000 ? b.getChair() : 0);
+            trace.add(BotClock.now() + " bot " + b.getId() + " viewer joins with " + chair.get(b.getId()));
+            at.remove(b.getId());
+            end.remove(b.getId());
+            moveEnd.remove(b.getId());
+        }
+
+        void sync(Character b) {
+            if (b.getMap() != s.map) {
+                chair.remove(b.getId());
+                return;
+            }
+            if (!chair.containsKey(b.getId())) {
+                join(b);
+            }
+            int now = b.getChair();
+            if (had.getOrDefault(b.getId(), -1) != now) {
+                trace.add(BotClock.now() + " bot " + b.getId() + " server chair " + had.getOrDefault(b.getId(), -1) + " -> " + now + " pos " + b.getPosition());
+                had.put(b.getId(), now);
+            }
+            int shown = chair.getOrDefault(b.getId(), 0);
+            if ((shown != 0) != (b.getChair() >= 1000000)) {
+                if (bad.isEmpty()) {
+                    bad.addAll(trace.subList(Math.max(0, trace.size() - 14), trace.size()));
+                }
+                bad.add("bot " + b.getId() + " viewer draws chair " + shown + " but he has " + b.getChair());
+            }
         }
 
         void drain() {
@@ -58,9 +92,17 @@ class BotChairViewerSimTest {
                 int op = BotSim.opcode(p);
                 int cid = (p[2] & 0xFF) | (p[3] & 0xFF) << 8 | (p[4] & 0xFF) << 16 | (p[5] & 0xFF) << 24;
                 if (op == SendOpcode.SHOW_CHAIR.getValue()) {
-                    chair.put(cid, (p[6] & 0xFF) | (p[7] & 0xFF) << 8 | (p[8] & 0xFF) << 16 | (p[9] & 0xFF) << 24);
+                    int item = (p[6] & 0xFF) | (p[7] & 0xFF) << 8 | (p[8] & 0xFF) << 16 | (p[9] & 0xFF) << 24;
+                    chair.put(cid, item);
+                    trace.add(BotClock.now() + " bot " + cid + " viewer gets showChair " + item);
+                    if (item != 0 && moveEnd.getOrDefault(cid, 0L) > BotClock.now()) {
+                        bad.add("bot " + cid + " chair shown " + (moveEnd.get(cid) - BotClock.now()) + " ms before the viewer has seen him stop");
+                    }
                 } else if (op == SendOpcode.SPAWN_PLAYER.getValue()) {
                     at.remove(cid);
+                    trace.add(BotClock.now() + " bot " + cid + " viewer gets spawn");
+                } else if (op == SendOpcode.REMOVE_PLAYER_FROM_MAP.getValue()) {
+                    trace.add(BotClock.now() + " bot " + cid + " viewer gets remove");
                 } else if (op == SendOpcode.MOVE_PLAYER.getValue()) {
                     move(cid, p);
                 }
@@ -69,6 +111,7 @@ class BotChairViewerSimTest {
 
         private void move(int cid, byte[] p) {
             boolean seated = chair.getOrDefault(cid, 0) != 0;
+            long t = Math.max(BotClock.now(), end.getOrDefault(cid, 0L));
             int n = p[10] & 0xFF, i = 11;
             for (int f = 0; f < n && i < p.length; f++) {
                 int cmd = p[i] & 0xFF, len;
@@ -108,6 +151,10 @@ class BotChairViewerSimTest {
                     bad.add("bot " + cid + " chair " + chair.get(cid) + " cmd " + cmd + " stance " + stance + " v " + vx + "," + vy + " at " + x + "," + y + " was " + last);
                     movesSeated++;
                 }
+                t += p[i + len - 2] & 0xFF | (p[i + len - 1] & 0xFF) << 8;
+                if (moving) {
+                    moveEnd.put(cid, t);
+                }
                 if (sitStance && moving) {
                     bad.add("bot " + cid + " sit stance " + stance + " in a moving fragment cmd " + cmd + " v " + vx + "," + vy + " at " + x + "," + y + " was " + last);
                 }
@@ -116,6 +163,7 @@ class BotChairViewerSimTest {
                 }
                 i += len;
             }
+            end.put(cid, t);
         }
     }
 
@@ -133,9 +181,8 @@ class BotChairViewerSimTest {
         return b;
     }
 
-    @Test
-    void aTownLifeNeverMovesABotThatTheViewerDrawsSitting() throws Exception {
-        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+    private void townLife(int mapId) throws Exception {
+        try (BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             List<Bot> bots = new ArrayList<>();
             bots.add(town(s, s.self));
             for (int i = 1; i < 4; i++) {
@@ -144,21 +191,40 @@ class BotChairViewerSimTest {
             Random r = new Random(7);
             Viewer v = new Viewer(s);
             int sits = 0;
-            for (long t = 0; t < 4 * 60_000; t += BotSim.STEP_MS) {
+            for (long t = 0; t < 10 * 60_000; t += BotSim.STEP_MS) {
                 s.run(BotSim.STEP_MS, () -> false);
                 for (Bot b : bots) {
-                    if (r.nextInt(300) == 0 && b.bot.getChair() < 0) {
+                    if (r.nextInt(900) == 0 && b.bot.getChair() < 0) {
                         BotChair.sit(b.bot);
-                        sits++;
                     }
                 }
                 v.drain();
+                if (r.nextInt(400) == 0) {
+                    Bot b = bots.get(r.nextInt(bots.size()));
+                    v.join(b.bot);
+                }
+                for (Bot b : bots) {
+                    v.sync(b.bot);
+                    if (b.bot.getChair() >= 1000000 && v.chair.getOrDefault(b.bot.getId(), 0) != 0) {
+                        sits++;
+                    }
+                }
             }
             BotWorld.RES.clear();
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
-            assertTrue(sits > 20, "sat " + sits);
-            assertTrue(v.bad.isEmpty(), v.bad.size() + " bad: " + v.bad.subList(0, Math.min(8, v.bad.size())));
+            assertTrue(sits > 200, "seated bot-steps " + sits);
+            assertTrue(v.bad.isEmpty(), v.bad.size() + " bad: " + v.bad.subList(0, Math.min(16, v.bad.size())));
         }
+    }
+
+    @Test
+    void aTownLifeNeverMovesABotThatTheViewerDrawsSitting() throws Exception {
+        townLife(100000000);
+    }
+
+    @Test
+    void aFreeMarketLifeNeverMovesABotThatTheViewerDrawsSitting() throws Exception {
+        townLife(constants.id.MapId.FM_ENTRANCE);
     }
 
     @Test

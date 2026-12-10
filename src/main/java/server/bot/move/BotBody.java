@@ -47,7 +47,7 @@ public final class BotBody {
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentTick;
     public int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
-    private long alertUntil, tickMs, emitMs, stepMs, playEnd;
+    private long alertUntil, tickMs, emitMs, stepMs, playEnd, moveEnd;
     private int sentX, sentY;
     private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
@@ -134,8 +134,6 @@ public final class BotBody {
         if (longest == null) {
             return;
         }
-        sentX = x;
-        sentY = y;
         int want = (int) (QUEUE_MS - Math.max(0, playEnd - clock) - sum), extra = 0;
         if (wait != null && want > 0) {
             extra = want;
@@ -144,7 +142,26 @@ public final class BotBody {
             extra = Math.max(-STRETCH_MS, Math.min(want, STRETCH_MS));
             longest[7] += extra;
         }
+        long t = Math.max(playEnd, clock);
+        int px = sentX, py = sentY;
+        for (int[] f : frags) {
+            t += f[7];
+            if (f[0] != 0 || f[3] != 0 || f[4] != 0 || f[1] != px || f[2] != py) {
+                moveEnd = t;
+            }
+            if (f[0] == 0) {
+                px = f[1];
+                py = f[2];
+            }
+        }
+        sentX = x;
+        sentY = y;
         playEnd = Math.max(playEnd, clock) + sum + extra;
+    }
+
+    /** The viewers have played every moving fragment sent so far: a chair shown now lands on a bot they see at rest. */
+    public boolean viewersCaughtUp() {
+        return moveEnd <= clock;
     }
 
     private byte[] flush() {

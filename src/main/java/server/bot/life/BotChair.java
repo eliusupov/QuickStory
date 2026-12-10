@@ -32,8 +32,7 @@ public final class BotChair {
     }
 
     static void sit(Character c) {
-        if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null) {
-            flush(c);
+        if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null && caughtUp(c)) {
             USE.handlePacket(BotPackets.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
         }
     }
@@ -44,11 +43,14 @@ public final class BotChair {
         }
     }
 
-    private static void flush(Character c) {
+    /** The chair shows on viewers at once but they play his walking about half a second late: he sits only once they have seen him stop. */
+    static boolean caughtUp(Character c) {
         Bot b = BotRoster.BOTS.get(c.getId());
-        if (b != null) {
-            b.move.flush();
+        if (b == null || b.body == null) {
+            return true;
         }
+        b.move.flush();
+        return b.body.viewersCaughtUp();
     }
 
     /** Resting to heal: some bots sit, by their own habit. */
