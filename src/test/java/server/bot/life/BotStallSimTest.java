@@ -178,6 +178,28 @@ class BotStallSimTest {
         }
     }
 
+    /** A stall run that ends before he opens (here: the next decision) leaves a REJECT row, not nothing. */
+    @Test
+    void aStallRunThatEndsBeforeOpeningIsLogged() throws Exception {
+        java.util.List<server.bot.BotEvents.Row> rows = new java.util.ArrayList<>();
+        server.bot.BotEvents.capture(rows::addAll);
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            s.self.leader = null;
+            s.bot.setMapTransitionComplete();
+            BotWorld.Res r = new BotWorld.Res(s.bot.getId(), 1, s.bot.getName(), s.bot.getJob().getId());
+            r.on = true;
+            r.act = BotLife.Activity.FMSHOP;
+            r.stallDue = true;
+            Method decide = BotWorld.class.getDeclaredMethod("decide", Bot.class, BotWorld.Res.class, Character.class, long.class);
+            decide.setAccessible(true);
+            decide.invoke(null, s.self, r, s.bot, BotClock.now());
+            server.bot.BotEvents.flush();
+            assertTrue(rows.stream().anyMatch(w -> w.kind() == server.bot.BotEvents.Kind.REJECT.ordinal() && "shop open: left before it opened".equals(w.txt())), rows.toString());
+        } finally {
+            server.bot.BotEvents.capture(null);
+        }
+    }
+
     /** One bot's open stall holds an equip better than the weapon another wears; the other, browsing the room, buys it through the shop handler. */
     @Test
     void aBrowsingBotBuysAnUpgradeFromAStall() throws Exception {
