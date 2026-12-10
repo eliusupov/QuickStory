@@ -40,3 +40,9 @@ Everything above except 4 (on master).
 - STUCK 2743 (before 3808 in ~45 min); top maps 103000101 346, 800010000 233, 100040003 208, 100040004 205.
 - ERROR rows 1 (NullPointerException in client.Character); console "Exception" lines 1 (InventoryType.ordinal() type null); "bot is null" 0 (before 2).
 - Level-ups 1139.
+
+## After 09:44 restart (death-on-route fix), 20 min window
+- Deaths 33 (20 bots), down from 86 in 23 min; errors 0, console exceptions 0; 899 level-ups; 5772 buys by 1486 bots; 2309 active.
+- Open: STUCK still ~2500 per 20 min (cause unconfirmed; lead: immobile hovering mobs on 102040000 platform 262 near drop takeoffs).
+- Open: char 8013 (level 1, 137 mesos, no pots) dies to pigs on 100020000 on the way to 100030300, 12 times; poor level-1 bots with no potion money.
+- Open: BotSimTest.goPlatformUpperGoesThereAndStays flaky since f6b701ff8 (seed change), companion order only.
