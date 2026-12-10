@@ -2021,7 +2021,7 @@ public class Character extends AbstractCharacterObject {
         }
 
         if (ob instanceof MapItem mapitem) {
-            if (mapitem.age() < 400 || !mapitem.canBePickedBy(this) || client instanceof BotClient && getEventInstance() == null && server.bot.fight.BotLoot.belongsToPlayer(getMap(), this, mapitem)) {
+            if (mapitem.age() < 400 || !mapitem.canBePickedBy(this) || client instanceof BotClient && server.bot.fight.BotLoot.belongsToPlayer(getMap(), this, mapitem)) {
                 sendPacket(PacketCreator.enableActions());
                 return;
             }

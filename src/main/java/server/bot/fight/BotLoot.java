@@ -8,6 +8,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotHooks;
 import server.bot.move.BotNav;
+import server.bot.party.BotKpq;
 import server.bot.shop.BotSupply;
 import server.life.Monster;
 import server.maps.MapItem;
@@ -89,8 +90,19 @@ public final class BotLoot {
         return c != null && !(c.getClient() instanceof BotClient);
     }
 
+    /** A pass (or any item but a coupon handed to a teammate) a bot dropped is for the players: no bot or pet takes it back, in an event too. */
+    public static boolean droppedByBot(MapItem it) {
+        return it.isPlayerDrop() && it.getItemId() != BotKpq.COUPON && it.getDropper() instanceof Character d && d.getClient() instanceof BotClient;
+    }
+
     /** A real player's drop, whoever it is booked to: his, one he dropped, or a party drop of a party with a real player on the map. A bot's own drops are never his. */
     public static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it) {
+        if (droppedByBot(it)) {
+            return true;
+        }
+        if (bot.getEventInstance() != null && (it.getItemId() == BotKpq.COUPON || it.getItemId() == BotKpq.PASS || it.getQuest() > 0)) { // a PQ item is the party's, not one player's
+            return false;
+        }
         if (map == null || it.getOwnerId() == bot.getId()) {
             return false;
         }

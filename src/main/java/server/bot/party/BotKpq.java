@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  */
 public final class BotKpq {
     static final int LAKELIS = 9020000, CLOTO = 9020001;
-    static final int COUPON = 4001007, PASS = 4001008;
+    public static final int COUPON = 4001007, PASS = 4001008;
 
     // Behaviour constants, not game formulas:
     private static final int LOBBY_CAP = 24, LOBBY_GAP_PX = 45, LOBBY_PLATS = 6, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
@@ -661,7 +661,7 @@ public final class BotKpq {
             }
         }
         for (MapObject o : map.getMapObjects()) {
-            if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
+            if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c) && !server.bot.fight.BotLoot.belongsToPlayer(map, c, it)
                     && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())) && (idle || it.isPlayerDrop() || it.age() >= LOOT_WAIT_MS || it.getObjectId() == run.lootOid || nav.platformAt(it.getPosition()) == here))
                     && (it.getMeso() > 0 ? nav == null || nav.platformAt(it.getPosition()) == here : want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
                 long d = walk(nav, here, reach, pos, it.getPosition());

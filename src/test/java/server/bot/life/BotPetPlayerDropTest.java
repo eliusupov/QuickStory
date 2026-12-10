@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A bot's pet never fetches what belongs to a real player, even a drop of his party or one past its ownership time. */
 class BotPetPlayerDropTest {
@@ -51,5 +52,18 @@ class BotPetPlayerDropTest {
             inv.when(() -> client.inventory.manipulator.InventoryManipulator.checkSpace(Mockito.any(), Mockito.anyInt(), Mockito.anyInt(), Mockito.any())).thenReturn(true);
             assertSame(mine, BotPet.nextLoot(bot, at, List.of(his, theirs, mine), i -> false));
         }
+    }
+
+    @Test
+    void thePetLeavesWhatABotDroppedForThePlayers() {
+        MapleMap map = Mockito.mock(MapleMap.class);
+        Character bot = chr(53, 3, Mockito.mock(BotClient.class), map);
+        Character other = chr(54, 3, Mockito.mock(BotClient.class), map);
+        Mockito.when(map.getCharacters()).thenReturn(List.of(bot, other));
+        Point at = new Point(0, 0);
+        MapItem dropped = new MapItem(new Item(4001008, (short) 0, (short) 1), at, other, other, other.getClient(), (byte) 2, true);
+        dropped.setDropTime(0);
+        assertNull(BotPet.nextLoot(bot, at, List.of(dropped), i -> false));
+        assertTrue(server.bot.fight.BotLoot.belongsToPlayer(map, bot, dropped) && server.bot.fight.BotLoot.droppedByBot(dropped));
     }
 }
