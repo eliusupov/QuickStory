@@ -2,27 +2,291 @@ package server.bot.life;
 
 import client.Character;
 import client.inventory.Equip;
+import client.inventory.InventoryType;
 import client.inventory.Item;
+import net.server.Server;
 import net.server.channel.handlers.PlayerInteractionHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
+import server.bot.shop.BotAsk;
+import server.bot.shop.BotDeal;
+import server.bot.shop.BotMarket;
+import server.bot.shop.BotOrders;
+import server.bot.shop.BotPlan;
+import server.bot.shop.BotPrices;
 import server.bot.shop.BotSupply;
 import server.maps.HiredMerchant;
 import server.maps.MapObject;
 import server.maps.MapleMap;
 import server.maps.PlayerShop;
 import server.maps.PlayerShopItem;
+import server.maps.Portal;
 
+import java.awt.Point;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
-/** Buying at Free Market stalls. */
+/** A Free Market trip: room by room, he walks up to each stall, visits it, reads it a while and buys what his plan wants. */
 final class BotBrowse {
     private static final PlayerInteractionHandler SHOP = new PlayerInteractionHandler();
+    // behaviour: how a person shops, not game data
+    private static final int ROOMS_MIN = 1, ROOMS_MAX = 4, STALLS_PER_ROOM = 5;
+    private static final int NEAR_X_PX = 40, NEAR_Y_PX = 60; // one body from the stall
+    private static final long DWELL_MIN_MS = 4_000, DWELL_MAX_MS = 15_000, DWELL_ITEM_MS = 700, DWELL_SPREAD_MS = 2_000;
+    private static final long BUY_MIN_MS = 1_000, BUY_SPAN_MS = 2_000, REVISIT_MS = 20 * 60_000, WALK_GIVE_UP_MS = 60_000;
+    static final int BOUGHT = 0, NOTHING = 1, DEAR = 2, NO_MESOS = 3, BAG_FULL = 4, CLOSED = 5; // SHOP_LOOK reasons
+    private static final InventoryType[] BAG = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
 
-    private BotBrowse() {
+    private record Buy(PlayerShopItem it, long price, long surplus) {}
+
+    private final BotWorld.Res r;
+    private final Random rng;
+    private int roomsLeft, room, lastMap = -1;
+    private boolean sent;
+    private Deque<MapObject> stalls;
+    private MapObject at;
+    private boolean inside;
+    private long walkStart, dwellEnd, nextBuy, left;
+    private int bought, miss;
+    private final Deque<Buy> buys = new ArrayDeque<>();
+    private final Set<Long> orders = new HashSet<>();
+
+    /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
+    BotBrowse(BotWorld.Res r, Character c, Random rng) {
+        this.r = r;
+        this.rng = rng;
+        roomsLeft = ROOMS_MIN + rng.nextInt(ROOMS_MAX - ROOMS_MIN + 1);
+        room = c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : 0;
+        left = BotPlan.of(c).allowance();
+    }
+
+    /** True while the trip owns him; false once it is over (he is left wherever he is). */
+    boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
+        if (map.getId() != lastMap) {
+            lastMap = map.getId();
+            orders(c, map, now);
+        }
+        if (room == 0 || map.getId() != room) {
+            if (room == 0) {
+                room = next(c, BotStall.FIRST_ROOM - 1);
+            } else if (sent) { // the way there failed
+                return false;
+            }
+            if (room == 0) {
+                return false;
+            }
+            sent = true;
+            BotWorldTown.trip(b, room);
+            b.note("mode", "fm trip: to room " + room);
+            return true;
+        }
+        sent = false;
+        if (stalls == null) { // the tick he walks in: he only looks round
+            stalls = stalls(c, map, now);
+            return true;
+        }
+        b.note("mode", "fm trip: room " + room);
+        if (at == null) {
+            at = stalls.poll();
+            if (at == null) {
+                stalls = null;
+                room = --roomsLeft > 0 ? next(c, room) : 0;
+                return room != 0;
+            }
+            walkStart = now;
+        }
+        return inside ? shop(c, now) : walk(b, c, map, pos, now);
+    }
+
+    private boolean walk(Bot b, Character c, MapleMap map, Point pos, long now) {
+        if (map.getMapObject(at.getObjectId()) != at || !open(at, c) || now - walkStart > WALK_GIVE_UP_MS || b.move.noWay) {
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, CLOSED, c.getClient().getChannel());
+            at = null;
+            return true;
+        }
+        Point to = at.getPosition();
+        if (Math.abs(pos.x - to.x) > NEAR_X_PX || Math.abs(pos.y - to.y) > NEAR_Y_PX) {
+            if (!b.move.inMotion()) {
+                b.move.go(map, pos, to, NEAR_X_PX / 2);
+            }
+            return true;
+        }
+        if (left <= 0) {
+            return look(c, NO_MESOS, false);
+        }
+        if (bagFull(c)) {
+            return look(c, BAG_FULL, false);
+        }
+        r.looked.put(owner(at), now);
+        SHOP.handlePacket(BotPackets.in(BotActs.shopVisit(at.getObjectId())), c.getClient());
+        if (c.getPlayerShop() == null && c.getHiredMerchant() == null) { // seats full or just closed
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, CLOSED, c.getClient().getChannel());
+            at = null;
+            return true;
+        }
+        inside = true;
+        read(c, items(at));
+        dwellEnd = now + Math.min(DWELL_MAX_MS, DWELL_MIN_MS + DWELL_ITEM_MS * items(at).size() + (long) (rng.nextDouble() * DWELL_SPREAD_MS));
+        nextBuy = dwellEnd;
+        return true;
+    }
+
+    /** He reads every listing and judges it; the wanted ones go in order of surplus. */
+    private void read(Character c, List<PlayerShopItem> stock) {
+        int seller = owner(at);
+        List<Buy> want = new ArrayList<>();
+        miss = NOTHING;
+        for (PlayerShopItem it : stock) {
+            if (!it.isExist() || it.getBundles() <= 0) {
+                continue;
+            }
+            Item item = it.getItem();
+            BotPrices.seen(seller, item.getItemId());
+            BotAsk.seen(c, item, it.getPrice());
+            BotPlan.Verdict v = BotPlan.judge(c, item, Math.max(1, item.getQuantity()), it.getPrice(), seller);
+            if (v.kind() == BotPlan.Kind.SKIP) {
+                continue;
+            }
+            if (it.getPrice() > v.limit()) {
+                miss = DEAR;
+                continue;
+            }
+            want.add(new Buy(it, it.getPrice(), v.limit() - it.getPrice()));
+        }
+        want.sort(Comparator.comparingLong(Buy::surplus).reversed());
+        buys.clear();
+        buys.addAll(want);
+    }
+
+    /** Inside: reads until the dwell is over, then buys one item every 1-3 s, then leaves. */
+    private boolean shop(Character c, long now) {
+        if (c.getPlayerShop() == null && c.getHiredMerchant() == null) { // the shop closed on him
+            return look(c, CLOSED, false);
+        }
+        if (now < nextBuy) {
+            return true;
+        }
+        Buy buy = buys.poll();
+        if (buy == null) {
+            return look(c, bought > 0 ? BOUGHT : miss, true);
+        }
+        nextBuy = now + BUY_MIN_MS + (long) (rng.nextDouble() * BUY_SPAN_MS);
+        int index = items(at).indexOf(buy.it());
+        if (index < 0) {
+            return true; // someone else was quicker
+        }
+        if (buy.price() > left || buy.price() > c.getMeso()) {
+            miss = NO_MESOS;
+            return true;
+        }
+        if (c.getInventory(buy.it().getItem().getInventoryType()).isFull()) {
+            miss = BAG_FULL;
+            return true;
+        }
+        long before = c.getMeso();
+        SHOP.handlePacket(BotPackets.in(BotActs.shopBuyItem(index, (short) 1)), c.getClient());
+        long paid = before - c.getMeso();
+        if (paid > 0) {
+            left -= paid;
+            bought++;
+            int id = buy.it().getItem().getItemId();
+            BotEvents.emit(c, BotEvents.Kind.BUY, id, Math.max(1, buy.it().getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), id, BOUGHT, c.getClient().getChannel());
+        }
+        return true;
+    }
+
+    /** Ends the look at this stall (leaving it when inside); one SHOP_LOOK unless he already logged his buys. */
+    private boolean look(Character c, int reason, boolean exit) {
+        if (exit || inside) {
+            leave(c);
+        }
+        if (bought == 0) {
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, reason, c.getClient().getChannel());
+        }
+        at = null;
+        inside = false;
+        bought = 0;
+        buys.clear();
+        return true;
+    }
+
+    void leave(Character c) {
+        if (c.getPlayerShop() != null || c.getHiredMerchant() != null) {
+            SHOP.handlePacket(BotPackets.in(BotActs.miniRoomExit()), c.getClient());
+        }
+    }
+
+    private List<MapObject> rawStalls(Character c, MapleMap map) {
+        List<MapObject> out = new ArrayList<>();
+        for (MapObject o : map.getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS)) {
+            if (open(o, c)) {
+                out.add(o);
+            }
+        }
+        return out;
+    }
+
+    /** The room's open stalls he has not looked at lately, nearest the door first, at most 5. */
+    private Deque<MapObject> stalls(Character c, MapleMap map, long now) {
+        Portal door = map.getPortal("out00");
+        Point from = door != null ? door.getPosition() : c.getPosition();
+        List<MapObject> all = rawStalls(c, map);
+        all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS);
+        all.sort(Comparator.comparingDouble(o -> o.getPosition().distance(from)));
+        return new ArrayDeque<>(all.subList(0, Math.min(STALLS_PER_ROOM, all.size())));
+    }
+
+    /** The next room after `after` on his channel with a stall in it, or 0. */
+    private int next(Character c, int after) {
+        int ch = c.getClient().getChannel();
+        for (int id = after + 1; id <= BotStall.LAST_ROOM; id++) {
+            MapleMap m = Server.getInstance().getWorld(BotCreate.WORLD).getChannel(ch).getMapFactory().getMap(id);
+            if (!rawStalls(c, m).isEmpty()) {
+                return id;
+            }
+        }
+        return 0;
+    }
+
+    /** Board orders another bot posted on this map: a deal between the two of them when he is interested. */
+    private void orders(Character c, MapleMap map, long now) {
+        for (BotOrders.Order o : BotOrders.open(c.getClient().getChannel(), map.getId(), now)) {
+            Character poster = o.bot() && o.posterId() != c.getId() && orders.add(o.id()) ? map.getCharacterById(o.posterId()) : null;
+            BotMarket.Interest i = poster == null ? null : BotMarket.impl.get().interest(c, o);
+            if (i != null) {
+                BotDeal.between(c, poster, new BotDeal.Terms(i.side(), i.itemId(), i.qty(), i.open()));
+            }
+        }
+    }
+
+    private static boolean bagFull(Character c) {
+        for (InventoryType t : BAG) {
+            if (!c.getInventory(t).isFull()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean open(MapObject o, Character c) {
+        return o instanceof PlayerShop s ? s.isOpen() && !s.isOwner(c) : o instanceof HiredMerchant m && m.isOpen() && !m.isOwner(c);
+    }
+
+    private static int owner(MapObject o) {
+        return o instanceof PlayerShop s ? s.getOwner().getId() : o instanceof HiredMerchant m ? m.getOwnerId() : 0;
+    }
+
+    private static List<PlayerShopItem> items(MapObject o) {
+        return o instanceof PlayerShop s ? s.getItems() : o instanceof HiredMerchant m ? m.getItems() : List.of();
     }
 
     /** He looks over the room's open shops (bots' and players') and buys the first equip that is a real upgrade within his gear budget, through the shop handler. */
@@ -31,8 +295,7 @@ final class BotBrowse {
             return;
         }
         for (MapObject o : map.getMapObjectsInRange(c.getPosition(), Double.MAX_VALUE, BotStall.STALLS)) {
-            List<PlayerShopItem> stock = o instanceof PlayerShop s && s.isOpen() && !s.isOwner(c) ? s.getItems()
-                    : o instanceof HiredMerchant m && m.isOpen() && !m.isOwner(c) ? m.getItems() : List.of();
+            List<PlayerShopItem> stock = open(o, c) ? items(o) : List.of();
             List<Item> items = new ArrayList<>();
             List<Long> prices = new ArrayList<>();
             List<Integer> index = new ArrayList<>();
@@ -63,7 +326,7 @@ final class BotBrowse {
                 SHOP.handlePacket(BotPackets.in(BotActs.miniRoomExit()), c.getClient());
             }
             if (c.getMeso() < before) {
-                BotEvents.emit(c, BotEvents.Kind.BUY, items.get(k).getItemId(), 1, (int) (before - c.getMeso()), 0);
+                BotEvents.emit(c, BotEvents.Kind.BUY, items.get(k).getItemId(), 1, (int) Math.min(before - c.getMeso(), Integer.MAX_VALUE), 0);
                 return;
             }
         }
