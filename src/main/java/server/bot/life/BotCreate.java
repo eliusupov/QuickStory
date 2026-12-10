@@ -36,7 +36,6 @@ public final class BotCreate {
     static final int DAILY_MAX = 50; // new characters (accounts and alts) a day
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
-    private static final String[] TAIL = {"Jr", "Mage", "Alt", "Thief", "Archer", "Warrior", "Pirate"};
     private static LocalDate day = LocalDate.MIN;
     private static int made;
 
@@ -59,24 +58,18 @@ public final class BotCreate {
     }
 
     private static boolean valid(String n) {
-        return n.length() >= 4 && n.length() <= 12 && Character.canCreateChar(n);
+        return BotNames.ok(n) && Character.getIdByName(n) < 0;
     }
 
-    /** 60% share a root with the main (DarkWolf: DarkWolfJr, xDarkWolf, WolfMage, DarkWolf2), the rest are fresh names. */
+    /** 60% share a root with the main (DarkWolf: DarkWolfJr, xDarkWolf, WolfAlt, DarkWolf2), the rest are fresh names. */
     static String altName(String main, Random r) {
         if (r.nextInt(100) < 60) {
-            String root = main;
-            for (String n : NOUN) {
-                if (main.contains(n)) {
-                    root = n;
-                    break;
-                }
-            }
+            String root = BotNames.root(main);
             for (int i = 0; i < 6; i++) {
                 String s = switch (r.nextInt(4)) {
                     case 0 -> main + "Jr";
                     case 1 -> "x" + main;
-                    case 2 -> root + TAIL[r.nextInt(TAIL.length)];
+                    case 2 -> root + BotNames.tail(r);
                     default -> main + (2 + r.nextInt(8));
                 };
                 if (valid(s)) {
@@ -152,42 +145,6 @@ public final class BotCreate {
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
     private static final int TIERS = 5; // beginner, 1st, 2nd, 3rd, 4th job
-    // behaviour data, not game values: words and habits of 2000s-era player names
-    private static final String[] ADJ = {"Dark", "Silent", "Shadow", "Crimson", "Lazy", "Sleepy", "Pink", "Tiny", "Mad", "Holy", "Frozen", "Lucky",
-            "Fluffy", "Evil", "Sweet", "Wild", "Lost", "Cute", "Angry", "Blue", "Golden", "Hidden", "Crazy", "Lone", "Silver", "Sugar", "Mystic",
-            "Toxic", "Epic", "Fallen", "Royal", "Kawaii", "Noob", "Pro", "Iron", "Rogue", "Storm", "Fire", "Ice", "Moon", "Sky", "Night", "Star"};
-    private static final String[] NOUN = {"Blade", "Wolf", "Fox", "Angel", "Ninja", "Bunny", "Dragon", "Knight", "Panda", "Cookie", "Kitty", "Ghost",
-            "Mage", "Archer", "Slime", "Mushroom", "Pig", "Snail", "Tiger", "Hunter", "Reaper", "Rose", "Princess", "Prince", "Muffin", "Pudding",
-            "Sniper", "Thief", "Assassin", "Warrior", "Lord", "Queen", "King", "Demon", "Spirit", "Hero", "Dream", "Soul", "Petal", "Mochi", "Boba",
-            "Taco", "Noodle", "Pickle", "Squid", "Owl", "Raven", "Phoenix", "Kirin", "Yeti", "Stump", "Bear", "Cat"};
-    private static final String[] GIVEN = {"Kevin", "Jenny", "Danny", "Mike", "Sarah", "Alex", "Tommy", "Jess", "Ryan", "Amy", "Eric", "Kim", "Vicky",
-            "Jason", "Steph", "Andy", "Nina", "Brian", "Tina", "Leo", "Mia", "Josh", "Lily", "Max", "Kyle", "Emily", "Justin", "Cindy", "Bao",
-            "Minh", "Jae", "Hiro", "Yuki", "Mei", "Ana", "Diego", "Luis", "Tran", "Kai", "Nico", "Zoe"};
-    private static final String[] CUTE = {"chan", "kun", "xD", "ie", "y", "z", "x", "oo", "ii", "zz", "kins", "pie"};
-
-    private static String nameIdea(Random r) {
-        String a = ADJ[r.nextInt(ADJ.length)], n = NOUN[r.nextInt(NOUN.length)], g = GIVEN[r.nextInt(GIVEN.length)];
-        String num = String.valueOf(r.nextInt(4) == 0 ? 80 + r.nextInt(20) : r.nextInt(r.nextBoolean() ? 10 : 1000));
-        String s = switch (r.nextInt(14)) {
-            case 0, 1 -> a + n;
-            case 2 -> a + n + num;
-            case 3 -> "xX" + n + "Xx";
-            case 4 -> "xX" + a + n + "Xx";
-            case 5 -> g + num;
-            case 6 -> g + CUTE[r.nextInt(CUTE.length)];
-            case 7 -> (r.nextBoolean() ? "Its" : r.nextBoolean() ? "Im" : "iAm") + n;
-            case 8 -> (r.nextBoolean() ? "Mr" : r.nextBoolean() ? "Lil" : "Sir") + n;
-            case 9 -> (a + n).toLowerCase();
-            case 10 -> n + n.charAt(n.length() - 1) + n.charAt(n.length() - 1) + (r.nextBoolean() ? "" : num);
-            case 11 -> g + n;
-            case 12 -> a.toLowerCase() + g.toLowerCase();
-            default -> n + CUTE[r.nextInt(CUTE.length)] + (r.nextInt(3) == 0 ? num : "");
-        };
-        if (r.nextInt(8) == 0) {
-            s = s.replace('o', '0').replace('e', '3');
-        }
-        return s;
-    }
 
     /** What resident number `i` (0-based) is meant to become: a tier (0 = beginner .. 4 = 4th job), a level in it and the job ids from first job to 4th job. */
     record Plan(int tier, int level, int[] path) {
@@ -316,8 +273,8 @@ public final class BotCreate {
     private static String freshName() {
         Random r = new Random();
         for (int i = 0; i < 500; i++) {
-            String n = nameIdea(r);
-            if (n.length() >= 4 && n.length() <= 12 && Character.canCreateChar(n)) {
+            String n = BotNames.idea(r);
+            if (Character.getIdByName(n) < 0) {
                 return n;
             }
         }

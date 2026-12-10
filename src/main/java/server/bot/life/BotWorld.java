@@ -420,10 +420,13 @@ public final class BotWorld {
         }
     }
 
+    /** Today's growth only: alts and accounts past the RESIDENTS, not the first fill of an empty world. */
     private static int madeToday() {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE 'bot%' AND c.createdate >= ?")) {
+             PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE 'bot%' AND c.createdate >= ? "
+                     + "AND (c.id <> (SELECT MIN(f.id) FROM characters f WHERE f.accountid = a.id) OR CAST(SUBSTRING(a.name, 4) AS UNSIGNED) > ?)")) {
             ps.setTimestamp(1, java.sql.Timestamp.valueOf(LocalDate.now().atStartOfDay()));
+            ps.setInt(2, BotCreate.RESIDENTS);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt(1) : 0;
             }
