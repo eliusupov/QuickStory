@@ -13,6 +13,7 @@ import server.bot.BotPackets;
 import server.bot.shop.BotAsk;
 import server.bot.shop.BotDeal;
 import server.bot.shop.BotMarket;
+import server.bot.shop.BotMerchant;
 import server.bot.shop.BotOrders;
 import server.bot.shop.BotPlan;
 import server.bot.shop.BotPrices;
@@ -202,6 +203,7 @@ final class BotBrowse {
             left -= paid;
             bought++;
             int id = buy.it().getItem().getItemId();
+            BotMerchant.bought(c, buy.it().getItem(), paid);
             BotEvents.emit(c, BotEvents.Kind.BUY, id, Math.max(1, buy.it().getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), id, BOUGHT, c.getClient().getChannel());
         }

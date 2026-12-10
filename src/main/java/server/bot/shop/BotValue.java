@@ -192,6 +192,11 @@ public final class BotValue {
         return out;
     }
 
+    /** Scrolls Tulcus sells. */
+    static Set<Integer> scrollShop() {
+        return index().scrollShop();
+    }
+
     /** Item id -> cheapest price among shops a real player can reach (no GM / 1-meso / unplaced shops). */
     public static Map<Integer, Integer> shopPrices() {
         return index().shopPrice();
@@ -268,11 +273,17 @@ public final class BotValue {
 
     /** Unit value of this item for a buyer of the given job: equips add roll quality and scroll gains. */
     static long value(Item item, int job) {
-        long v = value(item.getItemId());
-        if (item instanceof Equip e) {
-            return Math.max(0, Math.round(v * (1 + QUALITY_WEIGHT * rollQuality(e, job))));
-        }
-        return v;
+        return item instanceof Equip e ? scrolled(e, job) : value(item.getItemId());
+    }
+
+    /** An equip with roll and scrolls: clean value + the scrolls that landed + luck, less dead slots (see BotScrolled). Clean ones: value x roll quality. */
+    static long scrolled(Equip e, int job) {
+        return BotScrolled.of(e, job);
+    }
+
+    /** At least one scroll slot used: the NPC price no longer caps it. */
+    static boolean touched(Item item) {
+        return item instanceof Equip e && BotScrolled.touched(e);
     }
 
     private static short stat(Equip e, String key) {
@@ -372,7 +383,7 @@ public final class BotValue {
         if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it
             return Fate.SELL;
         }
-        if (BotPlan.flipping(c, id)) {
+        if (BotPlan.flipping(c, id) || BotCraft.holds(c, item)) {
             return Fate.KEEP;
         }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);

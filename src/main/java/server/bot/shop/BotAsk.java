@@ -86,6 +86,7 @@ public final class BotAsk {
     /** A sale clears the reprice entry. */
     public static void sold(int charId, int itemId) {
         ASKS.remove(key(charId, itemId));
+        BotMerchant.sold(charId, itemId);
     }
 
     /** True once an item went unsold for too long: it belongs to the NPC now, not the stall. */
@@ -128,9 +129,10 @@ public final class BotAsk {
             double scale = scale(it, env);
             long unitFair = env.fair(it) > 0 ? env.fair(it) : Math.max(1, v.value(it, job));
             long fair = Math.round(unitFair * scale);
-            long shop = v.shopPrice(id);
+            long shop = BotValue.touched(it) ? -1 : v.shopPrice(id);
             long ceil = shop > 0 ? Math.max(1, Math.round((shop - 1) * scale)) : Long.MAX_VALUE;
             long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
+            long cost = Math.min(ceil, Math.round(BotMerchant.floor(charId, id) * scale));
             long ask;
             Entry e = ASKS.get(key(charId, id));
             if (e != null && now - e.at > ENTRY_MS) {
@@ -138,7 +140,7 @@ public final class BotAsk {
                 e = null;
             }
             if (e != null) {
-                ask = BotTrade.roundDown(Math.round(e.last * MARKDOWN));
+                ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * MARKDOWN)));
                 if (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) {
                     e.npc = true;
                     continue;
@@ -154,7 +156,7 @@ public final class BotAsk {
                         ask = Math.round(theirs * (1 - UNDERCUT_MIN - rng.nextDouble() * (UNDERCUT_MAX - UNDERCUT_MIN)));
                     }
                 }
-                ask = Math.max(floor, Math.min(ceil, BotTrade.roundDown(ask)));
+                ask = Math.max(Math.max(floor, cost), Math.min(ceil, BotTrade.roundDown(ask)));
                 Entry n = new Entry();
                 n.last = ask;
                 n.sessions = 1;
@@ -188,5 +190,6 @@ public final class BotAsk {
     static void reset() {
         ASKS.clear();
         SEEN.clear();
+        BotMerchant.reset();
     }
 }

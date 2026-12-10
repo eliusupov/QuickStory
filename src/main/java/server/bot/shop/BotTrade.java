@@ -185,7 +185,7 @@ public final class BotTrade {
     /** Per-stack floor and ceiling. A shop-sold item stays strictly under its shop price, whatever the value says. */
     public static Band band(Trader t, Values v, Item it, int job) {
         long unit = Math.max(1, v.value(it, job));
-        long shop = v.shopPrice(it.getItemId());
+        long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
         long ceil = shop > 0 ? Math.min(Math.round(t.shopCap * shop), shop - 1) : Math.round(unit * t.ceil);
         ceil = Math.max(1, ceil);
         long floor = Math.min(Math.max(1, Math.round(t.floor * unit)), ceil);
@@ -211,7 +211,7 @@ public final class BotTrade {
         List<Priced> out = new ArrayList<>();
         for (Item it : keep) {
             Band b = band(t, v, it, job);
-            long shop = v.shopPrice(it.getItemId());
+            long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
             long q = Math.max(1, it.getQuantity());
             long p;
             if (shop > 0) {
@@ -236,6 +236,7 @@ public final class BotTrade {
         final List<Item> bundle = new ArrayList<>();
         Memory mem;
         long ask, floor, limit;
+        double concede;
         int rounds;
         boolean done, desperate, buying;
 
@@ -247,6 +248,7 @@ public final class BotTrade {
             this.asker = asker;
             this.keep = keep;
             this.stock = stock;
+            this.concede = t.concede;
         }
 
         /** Buy mode: `ask` is his bid, from `open` up to `limit`, never above it. */
@@ -343,7 +345,7 @@ public final class BotTrade {
                 done = true;
                 return Reply.of(Out.DECLINE, 0);
             }
-            double share = t.concede * (m >= floor ? 1 : LOWBALL_STEP);
+            double share = concede * (m >= floor ? 1 : LOWBALL_STEP);
             long next = ask - Math.round(share * (ask - (m >= floor ? m : floor)));
             next = Math.max(next, Math.max(floor, m + 1));
             ask = Math.min(ask, roundUp(next));
@@ -363,8 +365,9 @@ public final class BotTrade {
                 done = true;
                 return Reply.of(Out.DECLINE, 0);
             }
-            long next = ask + Math.round(t.concede * (Math.min(m, limit) - ask));
-            ask = Math.min(limit, Math.max(ask, roundDown(next)));
+            long next = ask + Math.round(concede * (Math.min(m, limit) - ask));
+            long step = roundDown(next) > ask ? roundDown(next) : roundUp(next); // a small concession must still move the bid
+            ask = Math.min(limit, Math.max(ask, step));
             return Reply.of(Out.COUNTER, ask);
         }
 

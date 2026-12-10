@@ -202,6 +202,9 @@ public final class BotShop {
             for (Step st : steps(scrolls)) {
                 acts.add(st == Step.TRADE ? () -> trade(bot) : st == Step.WEAR ? () -> wear(bot, -1) : () -> scroll(bot, -1));
             }
+            if (scrolls && BotCraft.craftsman(bot.getId())) {
+                acts.add(() -> craft(bot));
+            }
             phase = 3;
             nextAt = now;
         } else if (phase == 3 && now >= nextAt) {
@@ -691,6 +694,63 @@ public final class BotShop {
             if (n > 1) {
                 acts.addFirst(() -> scroll(bot, n - 1));
             }
+        }
+    }
+
+    /**
+     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (when he has no project), put it on, scroll it with the scroll
+     * of its slot, take his own piece back. Only while the expected sale beats the equip and the scrolls.
+     */
+    private void craft(Character bot) {
+        Equip p = BotCraft.project(bot);
+        if (p == null) {
+            buyProject(bot);
+            return;
+        }
+        short slot = (short) BotGear.slotOf(p.getItemId());
+        Inventory worn = bot.getInventory(InventoryType.EQUIPPED);
+        if (p.getPosition() > 0) {
+            BotCraft.displaced(bot, worn.getItem(slot) == null ? 0 : worn.getItem(slot).getItemId());
+            MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), p.getPosition(), slot, false)), bot.getClient());
+            if (worn.getItem(slot) == null || worn.getItem(slot).getItemId() != p.getItemId()) {
+                BotCraft.release(bot);
+                return;
+            }
+            acts.addFirst(() -> craft(bot));
+            return;
+        }
+        BotScrolled.Typical t = BotScrolled.gamble(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
+        int level = p.getLevel();
+        if (p.getUpgradeSlots() > 0 && t.scroll() != null && fetch(bot, scrollStock(), t.scroll().id())) {
+            Item sc = bot.getInventory(InventoryType.USE).findById(t.scroll().id());
+            SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), slot, false)), bot.getClient());
+            Item after = worn.getItem(slot);
+            BotEvents.emit(bot, BotEvents.Kind.SCROLL, t.scroll().id(), p.getItemId(), after instanceof Equip ae && ae.getLevel() > level ? 1 : 0,
+                    after instanceof Equip ae2 ? ae2.getUpgradeSlots() : 0);
+            acts.addFirst(() -> craft(bot));
+            return;
+        }
+        Item own = bot.getInventory(InventoryType.EQUIP).findById(BotCraft.displaced(bot));
+        if (own != null) { // done, or the scroll is at another shop: his own piece back, the project waits in the bag
+            MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), own.getPosition(), slot, false)), bot.getClient());
+        }
+        if (p.getUpgradeSlots() == 0) {
+            BotCraft.release(bot);
+        }
+    }
+
+    private void buyProject(Character bot) {
+        int id = shop == null ? 0 : BotCraft.pick(bot, equips(bot, shop), BotPlan.of(bot).spendable());
+        if (id == 0 || bot.getInventory(InventoryType.EQUIP).getNumFreeSlot() < 2) { // one for the piece it displaces
+            return;
+        }
+        ShopItem item = shop.getItems().get(indexOf(shop, id));
+        bot.setShop(shop);
+        purchase(bot, new BotSupply.Want(shop.getId(), indexOf(shop, id), id, item.getPrice(), 1));
+        SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+        if (bot.getInventory(InventoryType.EQUIP).findById(id) != null) {
+            BotCraft.mark(bot, id);
+            acts.addFirst(() -> craft(bot));
         }
     }
 

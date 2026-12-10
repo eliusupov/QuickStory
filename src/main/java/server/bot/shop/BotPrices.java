@@ -56,8 +56,12 @@ public final class BotPrices {
         }
 
         public double quality(Item item) {
-            return item instanceof Equip e
-                    ? 1 + BotValue.QUALITY_WEIGHT * BotValue.rollQuality(e, BotTrade.REAL.reqJob(e.getItemId())) : 1;
+            if (!(item instanceof Equip e)) {
+                return 1;
+            }
+            double model = model(e.getItemId());
+            return BotValue.touched(e) && model > 0 ? BotValue.scrolled(e, BotValue.ownJob(e.getItemId(), 0)) / model
+                    : 1 + BotValue.QUALITY_WEIGHT * BotValue.rollQuality(e, BotTrade.REAL.reqJob(e.getItemId()));
         }
 
         public long now() {
@@ -101,7 +105,7 @@ public final class BotPrices {
             }
         }
         double x = Math.max(floor(id), mixed * src.quality(item));
-        int shop = src.shopPrice(id);
+        int shop = BotValue.touched(item) ? -1 : src.shopPrice(id);
         return Math.round(shop > 0 ? Math.min(shop - 1, x) : x);
     }
 
@@ -153,6 +157,11 @@ public final class BotPrices {
                 q.removeFirst();
             }
         }
+    }
+
+    /** Items that have changed hands: the ones that resell. */
+    static Set<Integer> traded() {
+        return Set.copyOf(sales.keySet());
     }
 
     /** The ids a bot's current plan names (demand). */

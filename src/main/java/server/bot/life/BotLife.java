@@ -22,10 +22,15 @@ public final class BotLife {
 
     public enum Activity {OFFLINE, TRAIN, TOWN, SHOP, SELL, AFK, FMSHOP}
 
-    record State(boolean needSupply, boolean sellDue, boolean shopWorthy) {}
+    record State(boolean needSupply, boolean sellDue, boolean shopWorthy, boolean merchant) {
+        State(boolean needSupply, boolean sellDue, boolean shopWorthy) {
+            this(needSupply, sellDue, shopWorthy, false);
+        }
+    }
 
     // Behaviour constants, not game formulas:
     private static final double[] TYPE_SHARE = {0.30, 0.45, 0.25};
+    private static final double MERCHANT_TRAIN = 0.4, MERCHANT_FM = 3; // a merchant trains this share as often and weighs Free Market time this many times
     private static final double[] TRAIN_SHARE = {0.10, 0.30, 0.50}; // owner: share of a resident's activities that is training; the rest is town life
     static final int[] SESSIONS_PER_DAY = {1, 2, 3};
     // TOWN, SHOP, AFK, FMSHOP weights per type
@@ -147,11 +152,13 @@ public final class BotLife {
         if (s.sellDue()) {
             return Activity.SELL;
         }
-        if (r.nextDouble() < TRAIN_SHARE[t.ordinal()]) {
+        if (r.nextDouble() < TRAIN_SHARE[t.ordinal()] * (s.merchant() ? MERCHANT_TRAIN : 1)) {
             return Activity.TRAIN;
         }
         int[] w = SPLIT[t.ordinal()].clone();
-        if (!s.shopWorthy()) {
+        if (s.merchant()) {
+            w[3] *= MERCHANT_FM;
+        } else if (!s.shopWorthy()) {
             w[0] += w[3];
             w[3] = 0;
         }
