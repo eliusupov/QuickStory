@@ -1,0 +1,205 @@
+package server.bot.life;
+
+import client.Character;
+import client.Job;
+import constants.id.ItemId;
+import net.opcodes.SendOpcode;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import server.bot.Bot;
+import server.bot.BotClock;
+import server.bot.BotSim;
+import server.bot.move.BotBody;
+import server.bot.party.BotFollow;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** What a viewer's client is sent: while its last showChair for a bot is non-zero no fragment of his may move him, and no sit stance may ride a moving fragment. */
+@Tag("sim")
+class BotChairViewerSimTest {
+    @BeforeAll
+    static void init() {
+        BotSim.initOnce();
+    }
+
+    private static final class Viewer {
+        final BotSim s;
+        final Map<Integer, Integer> chair = new HashMap<>();
+        final Map<Integer, Point> at = new HashMap<>();
+        final List<String> bad = new ArrayList<>();
+        int seen, movesSeated;
+
+        Viewer(BotSim s) {
+            this.s = s;
+            seen = s.ownerClient.got.size();
+        }
+
+        private static int i16(byte[] p, int i) {
+            return (short) ((p[i] & 0xFF) | (p[i + 1] & 0xFF) << 8);
+        }
+
+        void drain() {
+            List<byte[]> got;
+            synchronized (s.ownerClient) {
+                got = new ArrayList<>(s.ownerClient.got.subList(seen, s.ownerClient.got.size()));
+                seen += got.size();
+            }
+            for (byte[] p : got) {
+                int op = BotSim.opcode(p);
+                int cid = (p[2] & 0xFF) | (p[3] & 0xFF) << 8 | (p[4] & 0xFF) << 16 | (p[5] & 0xFF) << 24;
+                if (op == SendOpcode.SHOW_CHAIR.getValue()) {
+                    chair.put(cid, (p[6] & 0xFF) | (p[7] & 0xFF) << 8 | (p[8] & 0xFF) << 16 | (p[9] & 0xFF) << 24);
+                } else if (op == SendOpcode.SPAWN_PLAYER.getValue()) {
+                    at.remove(cid);
+                } else if (op == SendOpcode.MOVE_PLAYER.getValue()) {
+                    move(cid, p);
+                }
+            }
+        }
+
+        private void move(int cid, byte[] p) {
+            boolean seated = chair.getOrDefault(cid, 0) != 0;
+            int n = p[10] & 0xFF, i = 11;
+            for (int f = 0; f < n && i < p.length; f++) {
+                int cmd = p[i] & 0xFF, len;
+                int x = 0, y = 0, vx = 0, vy = 0, stance;
+                boolean abs = false;
+                switch (cmd) {
+                    case 1, 2, 6 -> {
+                        vx = i16(p, i + 1);
+                        vy = i16(p, i + 3);
+                        stance = p[i + 5] & 0xFF;
+                        len = 8;
+                    }
+                    case 3, 4, 7, 8, 9, 11 -> {
+                        stance = p[i + 7] & 0xFF;
+                        len = 10;
+                    }
+                    case 14 -> {
+                        vx = i16(p, i + 1);
+                        vy = i16(p, i + 3);
+                        stance = p[i + 7] & 0xFF;
+                        len = 10;
+                    }
+                    default -> {
+                        abs = true;
+                        x = i16(p, i + 1);
+                        y = i16(p, i + 3);
+                        vx = i16(p, i + 5);
+                        vy = i16(p, i + 7);
+                        len = cmd == 15 ? 16 : 14;
+                        stance = p[i + len - 3] & 0xFF;
+                    }
+                }
+                Point last = at.get(cid);
+                boolean moving = vx != 0 || vy != 0 || !abs || cmd == 15 || abs && last != null && !last.equals(new Point(x, y));
+                boolean sitStance = stance == 20 || stance == 21;
+                if (seated && (moving || !(sitStance || stance == 4 || stance == 5 || stance == 8 || stance == 9))) {
+                    bad.add("bot " + cid + " chair " + chair.get(cid) + " cmd " + cmd + " stance " + stance + " v " + vx + "," + vy + " at " + x + "," + y + " was " + last);
+                    movesSeated++;
+                }
+                if (sitStance && moving) {
+                    bad.add("bot " + cid + " sit stance " + stance + " in a moving fragment cmd " + cmd + " v " + vx + "," + vy + " at " + x + "," + y + " was " + last);
+                }
+                if (abs) {
+                    at.put(cid, new Point(x, y));
+                }
+                i += len;
+            }
+        }
+    }
+
+    private static Bot town(BotSim s, Bot b) throws Exception {
+        Character c = b.bot;
+        BotSim.setField(c, "awayFromWorld", new AtomicBoolean(false));
+        BotChair.give(c);
+        b.leader = null;
+        BotWorld.Res r = new BotWorld.Res(c.getId(), 1, c.getName(), c.getJob().getId());
+        r.on = true;
+        r.act = BotLife.Activity.TOWN;
+        r.actEnd = Long.MAX_VALUE;
+        r.townMap = s.map.getId();
+        BotWorld.RES.put(c.getId(), r);
+        return b;
+    }
+
+    @Test
+    void aTownLifeNeverMovesABotThatTheViewerDrawsSitting() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+            List<Bot> bots = new ArrayList<>();
+            bots.add(town(s, s.self));
+            for (int i = 1; i < 4; i++) {
+                bots.add(town(s, s.addBot(100 + i, "B" + i, new Point(0, 0), Job.values()[i % 3 == 0 ? 0 : 1], 50)));
+            }
+            Random r = new Random(7);
+            Viewer v = new Viewer(s);
+            int sits = 0;
+            for (long t = 0; t < 4 * 60_000; t += BotSim.STEP_MS) {
+                s.run(BotSim.STEP_MS, () -> false);
+                for (Bot b : bots) {
+                    if (r.nextInt(300) == 0 && b.bot.getChair() < 0) {
+                        BotChair.sit(b.bot);
+                        sits++;
+                    }
+                }
+                v.drain();
+            }
+            BotWorld.RES.clear();
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            assertTrue(sits > 20, "sat " + sits);
+            assertTrue(v.bad.isEmpty(), v.bad.size() + " bad: " + v.bad.subList(0, Math.min(8, v.bad.size())));
+        }
+    }
+
+    @Test
+    void aReplayedLeaderWalkStandsASeatedBotBeforeHeMoves() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+            BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
+            BotChair.give(s.bot);
+            assertTrue(s.run(5000, () -> s.self.body != null && !s.self.body.busy()));
+            s.run(300, () -> false);
+            BotChair.sit(s.bot);
+            s.run(300, () -> false);
+            assertEquals(ItemId.RELAXER, s.bot.getChair());
+            Viewer v = new Viewer(s);
+            v.chair.put(s.bot.getId(), ItemId.RELAXER);
+            Point p = s.bot.getPosition();
+            byte[] data = BotBody.encode(List.of(new int[]{0, p.x + 60, p.y, 120, 0, 0, 2, 400, 0}));
+            s.self.follow.queue.add(new BotFollow.Move(BotClock.now(), s.map.getId(), new Point(p.x + 60, p.y), 2, data));
+            s.run(600, () -> false);
+            v.drain();
+            assertTrue(v.bad.isEmpty(), v.bad.toString());
+        }
+    }
+
+    @Test
+    void aRushOrTeleportOnTheSpotStandsASeatedBotBeforeHeMoves() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+            s.self.stay = true;
+            BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
+            BotChair.give(s.bot);
+            assertTrue(s.run(5000, () -> s.self.body != null && !s.self.body.busy()));
+            s.run(300, () -> false);
+            BotChair.sit(s.bot);
+            s.run(300, () -> false);
+            assertEquals(ItemId.RELAXER, s.bot.getChair());
+            Viewer v = new Viewer(s);
+            v.chair.put(s.bot.getId(), ItemId.RELAXER);
+            s.self.body.rush(s.bot.getPosition().x + 50, s.bot.getPosition().y);
+            s.run(300, () -> false);
+            v.drain();
+            assertTrue(v.bad.isEmpty(), v.bad.toString());
+            assertTrue(s.bot.getChair() < 0);
+        }
+    }
+}

@@ -77,6 +77,9 @@ public final class BotMove {
             };
         }
         byte[] move = b.body.advance(now, keys);
+        if (move == null && b.bot.getChair() >= 0) {
+            move = b.body.flushNow(); // a sitting bot's pose reaches the viewers at once: nothing waits behind a later chair change
+        }
         Point at = new Point(b.body.phys.xi(), b.body.phys.yi());
         if (!at.equals(bodyAt) || b.bot.getStance() != b.body.stance()) { // the server's view follows every tick, the broadcast keeps the client's cadence
             bodyAt = at;
@@ -92,6 +95,12 @@ public final class BotMove {
             if (lead != null) {
                 b.follow.followMapChange(lead);
             }
+        }
+    }
+
+    public void flush() {
+        if (b.body != null && b.bot.getMap() != null) {
+            broadcastMove(b.body.flushNow());
         }
     }
 

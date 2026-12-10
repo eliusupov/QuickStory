@@ -4,6 +4,7 @@ import client.Character;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
 import server.bot.Bot;
+import server.bot.life.BotChair;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.maps.MapleMap;
@@ -45,6 +46,7 @@ public final class BotFollow {
         while ((m = pollDue(queue, now)) != null) {
             if (m.data() != null && m.mapId() == b.bot.getMapId()) {
                 replayAt = now;
+                BotChair.stand(b.bot);
                 b.bot.setStance(m.stance());
                 map.movePlayer(b.bot, m.pos());
                 map.broadcastMessage(b.bot, PacketCreator.movePlayer(b.bot.getId(),

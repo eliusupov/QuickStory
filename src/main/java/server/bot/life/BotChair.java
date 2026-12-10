@@ -1,7 +1,9 @@
 package server.bot.life;
 
+import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotPackets;
+import server.bot.BotRoster;
 
 import client.Character;
 import client.inventory.InventoryType;
@@ -31,6 +33,7 @@ public final class BotChair {
 
     static void sit(Character c) {
         if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null) {
+            flush(c);
             USE.handlePacket(BotPackets.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
         }
     }
@@ -38,6 +41,13 @@ public final class BotChair {
     public static void stand(Character c) {
         if (c.getChair() >= 0) {
             CANCEL.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
+        }
+    }
+
+    private static void flush(Character c) {
+        Bot b = BotRoster.BOTS.get(c.getId());
+        if (b != null) {
+            b.move.flush();
         }
     }
 

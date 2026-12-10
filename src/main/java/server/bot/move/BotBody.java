@@ -87,6 +87,11 @@ public final class BotBody {
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
     }
 
+    /** The packet for everything recorded so far, sent now: a chair change must not overtake the movement the viewers have not been sent yet. */
+    public byte[] flushNow() {
+        return send();
+    }
+
     /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the time since then. */
     private byte[] send() {
         int over = (int) (sentTick - tickMs); // a late tick's packet spans more than the window
@@ -166,6 +171,7 @@ public final class BotBody {
     }
 
     private void jumpTo(int x, int y, int type) {
+        seated = false;
         phys.place(x, y);
         backing = false;
         int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
@@ -180,6 +186,7 @@ public final class BotBody {
 
     /** Flash Jump in the air (v84 0x9ab9d2): a relative type 6 fragment with the velocity he had, then the impulse (px/s). */
     void flashJump(int ivx, int ivy) {
+        seated = false;
         int s = stance(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
         frags.add(new int[]{6, vx, vy, 0, 0, 0, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
         phys.impulse(ivx, ivy);
