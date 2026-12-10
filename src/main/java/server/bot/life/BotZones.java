@@ -64,12 +64,13 @@ public final class BotZones {
             {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
     private static final int EVENT_AREA = 900;
     private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
+    private static final Map<Integer, Double> MEANS = new ConcurrentHashMap<>();
 
     static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
 
     /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
     public static boolean fits(int level, int map) {
-        double mean = BotTravelMap.node(map).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE);
+        double mean = MEANS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE));
         return level >= mean - BAND_BELOW && (level <= mean + BAND_ABOVE || mean - BAND_BELOW >= OPEN_FROM);
     }
 
@@ -102,33 +103,41 @@ public final class BotZones {
         return CAPS.computeIfAbsent(map, id -> {
             Data img = BotTravelMap.map(id);
             String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
-            Data m = link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
-            if (m == null || m.getChildByPath("life") == null || m.getChildByPath("foothold") == null) {
-                return CAP_MIN;
-            }
-            Map<Integer, String> groupOf = new HashMap<>();
-            Map<String, Integer> length = new HashMap<>();
-            for (Data layer : m.getChildByPath("foothold")) {
-                for (Data group : layer) {
-                    for (Data fh : group) {
-                        String key = layer.getName() + "/" + group.getName();
-                        groupOf.put(Integer.parseInt(fh.getName()), key);
-                        length.merge(key, Math.abs(DataTool.getInt("x2", fh, 0) - DataTool.getInt("x1", fh, 0)), Integer::sum);
-                    }
-                }
-            }
-            double standing = 0;
-            Set<String> used = new HashSet<>();
-            for (Data l : m.getChildByPath("life")) {
-                int mobTime = DataTool.getInt("mobTime", l, 0);
-                if ("m".equals(DataTool.getString(l.getChildByPath("type"))) && mobTime != -1) {
-                    standing += KILL_S / (KILL_S + Math.max(mobTime, MIN_RESPAWN_S));
-                    used.add(groupOf.get(DataTool.getInt("fh", l, 0)));
-                }
-            }
-            double px = used.stream().filter(length::containsKey).mapToInt(length::get).sum();
-            return Math.max(CAP_MIN, Math.min(CAP_MAX, (int) Math.round(Math.min(standing / MOBS_PER_BOT, px / PX_PER_BOT))));
+            return cap(link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link))); // linked maps share life and footholds, like MapFactory
         });
+    }
+
+    /** capOf from the map data already read (the linked map's, if any). */
+    static void capOf(int map, Data m) {
+        CAPS.computeIfAbsent(map, id -> cap(m));
+    }
+
+    private static int cap(Data m) {
+        if (m == null || m.getChildByPath("life") == null || m.getChildByPath("foothold") == null) {
+            return CAP_MIN;
+        }
+        Map<Integer, String> groupOf = new HashMap<>();
+        Map<String, Integer> length = new HashMap<>();
+        for (Data layer : m.getChildByPath("foothold")) {
+            for (Data group : layer) {
+                for (Data fh : group) {
+                    String key = layer.getName() + "/" + group.getName();
+                    groupOf.put(Integer.parseInt(fh.getName()), key);
+                    length.merge(key, Math.abs(DataTool.getInt("x2", fh, 0) - DataTool.getInt("x1", fh, 0)), Integer::sum);
+                }
+            }
+        }
+        double standing = 0;
+        Set<String> used = new HashSet<>();
+        for (Data l : m.getChildByPath("life")) {
+            int mobTime = DataTool.getInt("mobTime", l, 0);
+            if ("m".equals(DataTool.getString(l.getChildByPath("type"))) && mobTime != -1) {
+                standing += KILL_S / (KILL_S + Math.max(mobTime, MIN_RESPAWN_S));
+                used.add(groupOf.get(DataTool.getInt("fh", l, 0)));
+            }
+        }
+        double px = used.stream().filter(length::containsKey).mapToInt(length::get).sum();
+        return Math.max(CAP_MIN, Math.min(CAP_MAX, (int) Math.round(Math.min(standing / MOBS_PER_BOT, px / PX_PER_BOT))));
     }
 
     /** 1 on an empty map, falling to 0 as the bots on it reach its cap. */

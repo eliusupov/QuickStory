@@ -19,10 +19,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
@@ -45,6 +48,19 @@ public final class BotTravelMap {
     private static final List<Integer> GOTO_TOWNS = GameConstants.GOTO_TOWNS.values().stream().distinct().sorted().toList();
     private static final Map<Integer, Node> NODES = new ConcurrentHashMap<>();
     private static final Map<Integer, Mob> MOBS = new ConcurrentHashMap<>();
+    private static final Map<Long, List<Link>> LINKS = new ConcurrentHashMap<>();
+    private static final Map<List<Object>, Optional<List<Link>>> ROUTES = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<List<Object>, Optional<List<Link>>> e) {
+            return size() > 4096;
+        }
+    });
+    private static final Map<Long, Map<Integer, List<Link>>> REACH = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Map<Integer, List<Link>>> e) {
+            return size() > 64; // ponytail: ~100 KB a walk; the maps bots set out from
+        }
+    });
 
     private BotTravelMap() {}
 
@@ -59,25 +75,79 @@ public final class BotTravelMap {
 
     /** `dead`: portals ("map>name") he cannot reach on foot, left out of the graph. */
     public static Map<Integer, List<Link>> reach(int from, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead) {
+        if (!blocked.isEmpty() || !dead.isEmpty()) {
+            return walk(from, boat, warp, blocked, dead);
+        }
+        long key = (long) from << 2 | (boat ? 2 : 0) | (warp ? 1 : 0);
+        Map<Integer, List<Link>> r = REACH.get(key);
+        if (r == null) { // the graph is fixed WZ data: the same walk gives the same answer
+            r = Collections.unmodifiableMap(walk(from, boat, warp, blocked, dead));
+            REACH.put(key, r);
+        }
+        return r;
+    }
+
+    private static Map<Integer, List<Link>> walk(int from, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead) {
+        Map<Integer, Link> in = new LinkedHashMap<>();
+        Map<Integer, Integer> prev = new HashMap<>();
+        bfs(from, boat, warp, blocked, dead, -1, in, prev);
         Map<Integer, List<Link>> seen = new LinkedHashMap<>();
-        seen.put(from, List.of());
+        for (Map.Entry<Integer, Link> e : in.entrySet()) {
+            if (e.getValue() == null) {
+                seen.put(e.getKey(), List.of());
+            } else {
+                List<Link> before = seen.get(prev.get(e.getKey()));
+                List<Link> path = new ArrayList<>(before.size() + 1);
+                path.addAll(before);
+                path.add(e.getValue());
+                seen.put(e.getKey(), Collections.unmodifiableList(path));
+            }
+        }
+        return seen;
+    }
+
+    /** The legs of the walk to `to`, null when it does not get there. */
+    private static List<Link> walkTo(int from, int to, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead) {
+        Map<Integer, Link> in = new LinkedHashMap<>();
+        Map<Integer, Integer> prev = new HashMap<>();
+        bfs(from, boat, warp, blocked, dead, to, in, prev);
+        if (!in.containsKey(to)) {
+            return null;
+        }
+        List<Link> path = new ArrayList<>();
+        for (int m = to; in.get(m) != null; m = prev.get(m)) {
+            path.add(in.get(m));
+        }
+        Collections.reverse(path);
+        return Collections.unmodifiableList(path);
+    }
+
+    /** Breadth-first: `in` gets each map met, in order, with the leg that first led there (null for `from`), `prev` the map that leg left; it stops at `to` (-1: never). */
+    private static void bfs(int from, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead, int to, Map<Integer, Link> in, Map<Integer, Integer> prev) {
+        in.put(from, null);
+        if (from == to) {
+            return;
+        }
         List<Integer> level = List.of(from);
-        while (!level.isEmpty() && seen.size() < MAX_MAPS) {
-            level.parallelStream().forEach(BotTravelMap::node); // a level's maps parse side by side; the walk below stays in order
+        while (!level.isEmpty() && in.size() < MAX_MAPS) {
+            if (!NODES.keySet().containsAll(level)) {
+                level.parallelStream().forEach(BotTravelMap::node); // a level's maps parse side by side; the walk below stays in order
+            }
             List<Integer> next = new ArrayList<>();
             for (int m : level) {
                 for (Link l : links(m, boat, warp, dead)) {
-                    if (seen.size() < MAX_MAPS && !seen.containsKey(l.to()) && !blocked.contains(l.to())) {
-                        List<Link> path = new ArrayList<>(seen.get(m));
-                        path.add(l);
-                        seen.put(l.to(), path);
+                    if (in.size() < MAX_MAPS && !in.containsKey(l.to()) && !blocked.contains(l.to())) {
+                        in.put(l.to(), l);
+                        prev.put(l.to(), m);
+                        if (l.to() == to) {
+                            return;
+                        }
                         next.add(l.to());
                     }
                 }
             }
             level = next;
         }
-        return seen;
     }
 
     /**
@@ -93,6 +163,15 @@ public final class BotTravelMap {
     }
 
     public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
+        if (blocked.isEmpty() && dead.isEmpty()) {
+            List<Object> key = List.of(from, to, boat);
+            Optional<List<Link>> r = ROUTES.get(key);
+            if (r == null) {
+                r = Optional.ofNullable(search(from, to, boat, blocked, dead));
+                ROUTES.put(key, r);
+            }
+            return r.orElse(null);
+        }
         if (!blocked.isEmpty()) {
             List<Link> clear = search(from, to, boat, blocked, dead);
             if (clear != null) {
@@ -103,15 +182,19 @@ public final class BotTravelMap {
     }
 
     private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
-        List<Link> walk = reach(from, boat, false, blocked, dead).get(to);
+        List<Link> walk = walkTo(from, to, boat, false, blocked, dead);
         if (walk != null && walk.size() <= WALK_LEGS) {
             return walk;
         }
-        List<Link> any = reach(from, boat, true, blocked, dead).get(to);
+        List<Link> any = walkTo(from, to, boat, true, blocked, dead);
         return any != null ? any : walk;
     }
 
     private static List<Link> links(int map, boolean boat, boolean warp, Set<String> dead) {
+        return dead.isEmpty() ? LINKS.computeIfAbsent((long) map << 2 | (boat ? 2 : 0) | (warp ? 1 : 0), k -> List.copyOf(linksOf(map, boat, warp, dead))) : linksOf(map, boat, warp, dead);
+    }
+
+    private static List<Link> linksOf(int map, boolean boat, boolean warp, Set<String> dead) {
         Node n = node(map);
         List<Link> out = new ArrayList<>(n.links());
         out.removeIf(l -> !dead.isEmpty() && l.kind() == Kind.PORTAL && dead.contains(map + ">" + l.portal()));
@@ -195,6 +278,7 @@ public final class BotTravelMap {
         if (!link.isEmpty()) {
             img = map(Integer.parseInt(link)); // linked maps share portals and life, like MapFactory
         }
+        BotZones.capOf(mapId, img); // from this parse: capOf would read the file again
         List<Link> links = new ArrayList<>();
         Set<Integer> npcs = new HashSet<>();
         List<Integer> mobs = new ArrayList<>();
