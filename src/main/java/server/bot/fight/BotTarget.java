@@ -135,17 +135,18 @@ public final class BotTarget {
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
     Monster target(MapleMap map, Point pos) {
+        boolean circuitSteers = b.circuit.active();
         b.circuit.off();
         BotNav nav = BotNav.of(map);
         int here = nav.platformAt(pos);
         if (here < 0) {
             return null;
         }
-        Monster hit = b.kpq.hunt ? null : map.getMonsterByOid(b.hurt.hitByOid); // the mob on him is fought before any spot, circuit or platform rule
-        if (hit != null && hitsHim(hit) && fair(hit)) {
+        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        Monster hit = b.kpq.hunt ? null : map.getMonsterByOid(b.hurt.hitByOid); // the mob on him is fought before any spot or platform rule, if he can get at it; the circuit's dwell still moves him on
+        if (!circuitSteers && hit != null && hitsHim(hit) && fair(hit) && (nav.platformAt(hit.getPosition()) == here || reach.containsKey(nav.platformAt(hit.getPosition())))) {
             return keep(hit);
         }
-        Map<Integer, BotNav.Edge> reach = nav.bfs(here);
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
         for (Monster m : map.getAllMonsters()) {
             int p = farmable(m) ? nav.platformAt(m.getPosition()) : -1;
