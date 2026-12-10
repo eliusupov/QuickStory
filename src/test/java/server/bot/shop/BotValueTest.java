@@ -47,6 +47,19 @@ class BotValueTest {
     }
 
     @Test
+    void starValueRisesSteeplyWithTier() {
+        long subi = BotValue.starValue(500, 15, 10);
+        long steely = BotValue.starValue(-1, 25, 10);
+        long ilbi = BotValue.starValue(-1, 27, 10);
+        long hwabi = BotValue.starValue(-1, 27, 70);
+        long fury = BotValue.starValue(-1, 30, 70);
+        assertTrue(subi > 500 && subi <= 1000, "shop-sold: modest premium over the NPC");
+        assertTrue(steely > 20 * subi);
+        assertTrue(ilbi >= 3_000_000 && ilbi > 2 * steely);
+        assertTrue(hwabi > 2 * ilbi && fury > 3 * hwabi && fury <= BotValue.CAP);
+    }
+
+    @Test
     void shopPriceSkipsUnplacedGmAndOutlierShops() {
         Map<Integer, List<int[]>> shops = Map.of(
                 1, List.of(new int[]{2060001, 10}, new int[]{1, 5}),

@@ -109,7 +109,7 @@ public final class BotTrade {
 
     public static final Values REAL = new Values() {
         public int shopPrice(int id) {
-            return BotValue.shopPrice(id);
+            return BotValue.marketShopPrice(id);
         }
 
         public long value(Item item, int job) {
