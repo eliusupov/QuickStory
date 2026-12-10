@@ -112,7 +112,7 @@ public final class BotLoot {
         int bestCost = Integer.MAX_VALUE;
         int here = BotNav.of(map).platformAt(pos);
         for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2
+            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && it.age() >= PICK_MS / 2 && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
                     && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
                     && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
                     && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
