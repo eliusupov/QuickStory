@@ -23,6 +23,7 @@ package server.maps;
 
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -35,7 +36,7 @@ public class FootholdTree {
     private FootholdTree sw = null;
     private FootholdTree se = null;
     private final List<Foothold> footholds = new ArrayList<>();
-    private volatile int[][] xRanges; // x1s and x2s of `footholds`, rebuilt when its size changes
+    private volatile Slabs slabs; // `footholds` by x, rebuilt when its size changes
     private final Point p1;
     private final Point p2;
     private final Point center;
@@ -95,18 +96,46 @@ public class FootholdTree {
         }
     }
 
-    private void collectXMatches(Point p, List<Foothold> list) {
-        int[][] xs = xRanges;
-        if (xs == null || xs[0].length != footholds.size()) {
-            xs = new int[2][footholds.size()];
-            for (int i = 0; i < xs[0].length; i++) {
-                xs[0][i] = footholds.get(i).getX1();
-                xs[1][i] = footholds.get(i).getX2();
-            }
-            xRanges = xs;
+    /** Per x slab (from[k] up to the next start): the indices, in list order, of the footholds spanning it. */
+    private record Slabs(int size, int[] from, int[][] hits) {
+    }
+
+    private Slabs slabs() {
+        int n = footholds.size();
+        int[] x1 = new int[n], x2 = new int[n], at = new int[2 * n];
+        for (int i = 0; i < n; i++) {
+            x1[i] = footholds.get(i).getX1();
+            x2[i] = footholds.get(i).getX2();
+            at[2 * i] = x1[i];
+            at[2 * i + 1] = x2[i] + 1; // a foothold spans x1..x2: it enters at x1 and leaves at x2 + 1
         }
-        for (int i = 0; i < xs[0].length; i++) {
-            if (xs[0][i] <= p.x && xs[1][i] >= p.x) {
+        int[] from = Arrays.stream(at).sorted().distinct().toArray();
+        int[][] hits = new int[from.length][];
+        int[] buf = new int[n];
+        for (int k = 0; k < from.length; k++) {
+            int m = 0;
+            for (int i = 0; i < n; i++) {
+                if (x1[i] <= from[k] && x2[i] >= from[k]) {
+                    buf[m++] = i;
+                }
+            }
+            hits[k] = Arrays.copyOf(buf, m);
+        }
+        return new Slabs(n, from, hits);
+    }
+
+    private void collectXMatches(Point p, List<Foothold> list) {
+        Slabs s = slabs;
+        if (s == null || s.size() != footholds.size()) {
+            s = slabs();
+            slabs = s;
+        }
+        int k = Arrays.binarySearch(s.from(), p.x);
+        if (k < -1) {
+            k = -k - 2;
+        }
+        if (k >= 0) {
+            for (int i : s.hits()[k]) {
                 list.add(footholds.get(i));
             }
         }
