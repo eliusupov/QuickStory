@@ -31,15 +31,32 @@ class BotSkillPickSimTest {
             DOUBLE_SHOT = 3001005, FLASH_FIST = 5001001, SOMERSAULT_KICK = 5001002, PIRATE_DOUBLE_SHOT = 5001003;
     private static final int WAND = 1372000, SWORD = 1302000, CLAW = 1472000, BOW = 1452000, KNUCKLE = 1482000, GUN = 1492000;
     private static final int ARROW = 2060000, STAR = 2070000, BULLET = 2330000;
-
+    
     @BeforeAll
     static void load() {
         server.TimerManager.getInstance().start();
         SkillFactory.loadAllSkills();
     }
 
+    /** Subclass mock: an inline mock looks its method up by reflection on every call. */
+    private static org.mockito.MockSettings fast() {
+        return Mockito.withSettings().mockMaker(org.mockito.MockMakers.SUBCLASS);
+    }
+
+    private static void set(Object o, String field, Object v) {
+        try {
+            java.lang.reflect.Field f = Character.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(o, v);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static Character chr(Job job, int level, int mp, int[]... learned) {
-        Character chr = Mockito.mock(Character.class);
+        Character chr = Mockito.mock(Character.class, fast());
+        set(chr, "chrLock", new java.util.concurrent.locks.ReentrantLock()); // hasDisease is final: it runs for real on the subclass mock
+        set(chr, "diseases", new java.util.EnumMap<>(client.Disease.class));
         Map<Skill, Character.SkillEntry> skills = new LinkedHashMap<>();
         Map<Integer, Integer> levels = new LinkedHashMap<>();
         for (int[] s : learned) {
@@ -64,8 +81,8 @@ class BotSkillPickSimTest {
     }
 
     private static Monster mob(int oid, int level) {
-        Monster m = Mockito.mock(Monster.class);
-        MonsterStats stats = Mockito.mock(MonsterStats.class);
+        Monster m = Mockito.mock(Monster.class, fast());
+        MonsterStats stats = Mockito.mock(MonsterStats.class, fast());
         Mockito.when(stats.getPDDamage()).thenReturn(30);
         Mockito.when(stats.getMDDamage()).thenReturn(30);
         Mockito.when(stats.hitAnimations()).thenReturn(1);

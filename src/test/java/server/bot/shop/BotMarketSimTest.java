@@ -492,9 +492,20 @@ class BotMarketSimTest {
         };
     }
 
+    private static final Map<Integer, Character> BOT = new HashMap<>();
+
+    /** A real character holding only the id: perceived() asks it a quarter million times, slow on an inline mock of Character. */
     static Character bot(int id) {
-        Character c = Mockito.mock(Character.class);
-        Mockito.when(c.getId()).thenReturn(id);
-        return c;
+        return BOT.computeIfAbsent(id, k -> {
+            Character c = Character.getDefault(Mockito.mock(client.Client.class));
+            try {
+                java.lang.reflect.Field f = Character.class.getDeclaredField("id");
+                f.setAccessible(true);
+                f.setInt(c, k);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            return c;
+        });
     }
 }

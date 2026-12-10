@@ -1,11 +1,13 @@
 package server.bot.life;
 
 import client.Character;
+import client.Client;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import server.maps.MapObject;
 import server.maps.PlayerShop;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Random;
 
@@ -16,16 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotBrowseWeightTest {
     private static final int BOT = 91001, REAL = 91002;
 
-    private static PlayerShop shop(int owner) {
-        Character c = Mockito.mock(Character.class);
-        Mockito.when(c.getId()).thenReturn(owner);
-        PlayerShop s = Mockito.mock(PlayerShop.class);
-        Mockito.when(s.getOwner()).thenReturn(c);
-        return s;
+    /** Real objects, no mocks: the draws below ask each shop's owner id about a million times. */
+    private static PlayerShop shop(int owner) throws Exception {
+        Character c = Character.getDefault(Mockito.mock(Client.class));
+        Field id = Character.class.getDeclaredField("id");
+        id.setAccessible(true);
+        id.setInt(c, owner);
+        return new PlayerShop(c, "", 0);
     }
 
     @Test
-    void realShopAndItsRoomAreChosenAboutTwoAndAHalfTimesAsOften() {
+    void realShopAndItsRoomAreChosenAboutTwoAndAHalfTimesAsOften() throws Exception {
         BotWorld.RES.put(BOT, Mockito.mock(BotWorld.Res.class));
         try {
             PlayerShop bot = shop(BOT), real = shop(REAL);
