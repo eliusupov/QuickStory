@@ -6,19 +6,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BotSalonTest {
+    private static BotSalon.Change first(BotStyle.Theme t, int zeal, int hair, int face, int skin, long seed, boolean cut, boolean faced) {
+        java.util.List<BotSalon.Change> l = BotSalon.wants(t, zeal, hair, face, skin, seed, cut, faced);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
     private static final BotStyle.Theme T = BotStyle.Theme.SCHOOL;
 
     @Test
     void nextChangeFollowsTheOrder() {
         long seed = 7;
         int hair = 30000 + BotStyle.pick(T.hair, seed), face = 20000 + BotStyle.pick(T.lens, seed) * 100 + 5, skin = BotStyle.pick(T.skin, seed);
-        assertNull(BotSalon.next(T, 1, hair, face, skin, seed, false, false));
-        assertEquals(BotSalon.Change.CUT, BotSalon.next(T, 2, hair, face, skin, seed, false, false));
-        assertEquals(BotSalon.Change.FACE, BotSalon.next(T, 2, hair, face, skin, seed, true, false));
-        assertNull(BotSalon.next(T, 2, hair, face, skin, seed, true, true));
-        assertEquals(BotSalon.Change.SKIN, BotSalon.next(T, 1, hair, face, skin + 1, seed, false, false));
-        assertEquals(BotSalon.Change.LENS, BotSalon.next(T, 1, hair, face + 100, skin + 1, seed, false, false));
-        assertEquals(BotSalon.Change.DYE, BotSalon.next(T, 1, hair + 1, face + 100, skin + 1, seed, false, false));
+        assertNull(first(T, 1, hair, face, skin, seed, false, false));
+        assertEquals(BotSalon.Change.CUT, first(T, 2, hair, face, skin, seed, false, false));
+        assertEquals(BotSalon.Change.FACE, first(T, 2, hair, face, skin, seed, true, false));
+        assertNull(first(T, 2, hair, face, skin, seed, true, true));
+        assertEquals(BotSalon.Change.SKIN, first(T, 1, hair, face, skin + 1, seed, false, false));
+        assertEquals(BotSalon.Change.LENS, first(T, 1, hair, face + 100, skin + 1, seed, false, false));
+        assertEquals(BotSalon.Change.DYE, first(T, 1, hair + 1, face + 100, skin + 1, seed, false, false));
     }
 
     @Test

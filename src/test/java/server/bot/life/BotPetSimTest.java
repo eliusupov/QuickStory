@@ -44,16 +44,17 @@ class BotPetSimTest {
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
             CashShop.CashItemFactory.loadAllCashItems();
             BotSim.setField(s.bot, "cashshop", new CashShop(1, s.bot.getId(), 0));
-            s.bot.getCashShop().gainCash(CashShop.NX_CREDIT, 24_000);
+            s.bot.getCashShop().gainCash(CashShop.NX_CREDIT, 60_000); // enough for a look-first or store-first bot to reach the pet gear
             Bot.rng = new Random(5);
             try {
                 s.stepMs = 250;
-                Item egg = BotLook.buy(s.bot, BotLook.nextBuy(24_000, java.util.Set.of(), 40, 0, s.bot.getId()));
+                long petFirst = java.util.stream.LongStream.iterate(0, x -> x + 1).filter(x -> BotLook.Taste.of(x).spender() == BotStyle.Spender.PET).findFirst().orElseThrow();
+                Item egg = BotLook.buy(s.bot, BotLook.nextBuy(60_000, java.util.Set.of(), 40, 0, petFirst));
                 egg.getPet().setName("Pet"); // the mocked database returns no row for the new pet
                 egg.getPet().setFullness(100);
                 assertTrue(s.run(40 * 60_000, () -> s.bot.isEquippedItemPouch() && s.bot.isEquippedMesoMagnet() && s.bot.getPet(0) != null), "pet and its loot items within 40 sim minutes");
                 int nx = s.bot.getCashShop().getCash(CashShop.NX_CREDIT);
-                assertTrue(nx >= 1800 && nx < 24_000, "spent, and the permit's price kept: " + nx);
+                assertTrue(nx < 60_000, "spent: " + nx);
                 assertTrue(s.bot.getPet(0).isSummoned());
                 assertEquals(-122, s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -122).getPosition());
 

@@ -9,6 +9,7 @@ import server.bot.BotEvents;
 import server.life.NPC;
 import server.maps.MapleMap;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -47,27 +48,35 @@ final class BotSalon {
         if (theme == null) {
             return false;
         }
-        Change next = next(theme, BotStyle.zeal(c.getId()), c.getHair(), c.getFace(), c.getSkinColor().getId(), c.getId(),
-                CUT_DONE.contains(c.getId()), FACE_DONE.contains(c.getId()));
-        Stop stop = next == null ? null : stop(c, next);
-        return stop != null && change(c, theme, stop);
+        for (Change want : wants(theme, BotStyle.zeal(c.getId()), c.getHair(), c.getFace(), c.getSkinColor().getId(), c.getId(),
+                CUT_DONE.contains(c.getId()), FACE_DONE.contains(c.getId()))) {
+            Stop stop = stop(c, want);
+            if (stop != null) {
+                return change(c, theme, stop);
+            }
+        }
+        return false;
     }
 
-    /** What he still wants changed, in order: hair colour, lens, skin, then (zeal 2) a haircut and a face; null when he is as he likes. */
-    static Change next(BotStyle.Theme t, int zeal, int hair, int face, int skin, long seed, boolean cut, boolean faced) {
+    /** What he still wants changed, in order: hair colour, lens, skin, then (zeal 2) a haircut and a face; the first one his town offers is done. */
+    static List<Change> wants(BotStyle.Theme t, int zeal, int hair, int face, int skin, long seed, boolean cut, boolean faced) {
+        List<Change> l = new ArrayList<>();
         if (hair % 10 != BotStyle.pick(t.hair, seed)) {
-            return Change.DYE;
+            l.add(Change.DYE);
         }
         if (face / 100 % 10 != BotStyle.pick(t.lens, seed)) {
-            return Change.LENS;
+            l.add(Change.LENS);
         }
         if (skin != BotStyle.pick(t.skin, seed)) {
-            return Change.SKIN;
+            l.add(Change.SKIN);
         }
-        if (zeal == 2) {
-            return !cut ? Change.CUT : !faced ? Change.FACE : null;
+        if (zeal == 2 && !cut) {
+            l.add(Change.CUT);
         }
-        return null;
+        if (zeal == 2 && !faced) {
+            l.add(Change.FACE);
+        }
+        return l;
     }
 
     /** The id he wants for a fixed target (colour, lens, skin), else a seeded pick of the offered ones; -1 when it is not offered. */
@@ -88,7 +97,7 @@ final class BotSalon {
 
     private static Stop stop(Character c, Change change) {
         for (Stop s : STOPS) {
-            if (s.change() == change && s.map() / 1000000 == c.getMapId() / 1000000 && npc(c, s) != null) {
+            if (s.change() == change && s.map() / 1000 == c.getMapId() / 1000 && npc(c, s) != null) {
                 return s;
             }
         }
