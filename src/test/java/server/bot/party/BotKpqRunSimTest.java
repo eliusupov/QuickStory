@@ -152,104 +152,6 @@ class BotKpqRunSimTest {
         assertTrue(fails.isEmpty(), String.join("\n", fails));
     }
 
-    static final long LEAD_KILL_MS = 5_100; // the owner live (bot_event FARM, stage 1 of chars 2479/3032/1083): 41 coupons looted at 20% a kill, 55 of the kills the bots', 765 s
-
-    @Test
-    void threeBotsBringTheirPassesFromTheSpawn() throws Exception {
-        Point spawn;
-        try (BotSim probe = new BotSim(STAGE1, new Point(0, 0), new Point(0, 0))) {
-            spawn = new Point(probe.map.getPortal(0).getPosition());
-        }
-        try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, Job.BOWMAN, 23)) {
-            Server srv = Server.getInstance();
-            Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-            net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
-            Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-            Character lead = s.player(7, new Point(spawn));
-            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
-            Bot b2 = s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 22);
-            Bot b3 = s.addBot(55, "SimWarrior", new Point(spawn), Job.WARRIOR, 24);
-            List<Bot> bots = List.of(s.self, b2, b3);
-
-            Map<Integer, Integer> grid = new HashMap<>();
-            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
-            int[] answers = BotKpq.script().answers();
-            java.util.Random qr = new java.util.Random(3);
-            int[] pinned;
-            do { // Cloto's draw, pinned to what the live runs looted: 41-42 coupons for three questions
-                pinned = qr.ints(3, 1, answers.length + 1).toArray();
-            } while (Math.abs(answers[pinned[0] - 1] + answers[pinned[1] - 1] + answers[pinned[2] - 1] - 40) > 2
-                    || java.util.Arrays.stream(pinned).anyMatch(q -> answers[q - 1] > 20)); // no one question bigger than half of it
-            java.util.Iterator<Integer> draws = java.util.Arrays.stream(pinned).iterator();
-            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1) > 0 && !grid.containsKey(i.<Character>getArgument(0).getId()) ? draws.next() : i.<Integer>getArgument(1)))
-                    .when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
-            Mockito.when(eim.getPlayerCount()).thenReturn(4);
-            Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
-            for (Bot b : bots) {
-                b.leader = lead;
-                b.bot.setMapTransitionComplete();
-                BotKpqTest.online(b.bot);
-                b.bot.setEventInstance(eim); // a real character, no spy: a Mockito spy of Character slows every Character call of the sim
-                liveGear(b.bot);
-            }
-            net.server.world.Party party = new net.server.world.Party(1, new net.server.world.PartyCharacter(lead));
-            party.addMember(new net.server.world.PartyCharacter(lead));
-            lead.setParty(party);
-            lead.setLevel(200); // his kills' exp must not level him: the sim player has no guild record to update
-            for (Bot b : bots) {
-                party.addMember(new net.server.world.PartyCharacter(b.bot));
-                b.bot.setParty(party);
-            }
-            java.util.Random rnd = new java.util.Random(11);
-            s.steps = () -> 16 + rnd.nextInt(201); // the live server's ticks come 18-600 ms apart
-            BotKpqTest.realDrops(9300001);
-            s.live(11).live.fakeDrops = false;
-            for (int[] n : s.natives) {
-                s.mob(n[0], n[1], n[2]);
-            }
-
-            List<BotEvents.Row> rows = new java.util.ArrayList<>();
-            BotEvents.capture(rows::addAll);
-            long start = BotClock.now();
-            boolean done;
-            try {
-                long[] leadKill = {BotClock.now() + LEAD_KILL_MS};
-                done = s.run(15 * 60_000, () -> {
-                    if (BotClock.now() >= leadKill[0]) { // the owner hunts too: a Ligator of his, its drops his and his party's
-                        leadKill[0] += LEAD_KILL_MS;
-                        s.map.getAllMonsters().stream().filter(m -> m.isAlive()).skip(rnd.nextInt(5)).findFirst()
-                                .ifPresent(m -> s.map.damageMonster(lead, m, m.getHp()));
-                    }
-                    return passesAtLeader(s, lead) == bots.size();
-                });
-            } finally {
-                BotEvents.flush();
-                BotEvents.capture(null);
-            }
-            long navFails = rows.stream().filter(r -> r.kind() == BotEvents.Kind.NAV_FAIL.ordinal()).count();
-            long stucks = rows.stream().filter(r -> r.kind() == BotEvents.Kind.STUCK.ordinal()).count();
-            StringBuilder why = new StringBuilder();
-            for (Bot b : bots) {
-                why.append("\n ").append(b.bot.getName()).append(" lv").append(b.bot.getLevel()).append(" grid ").append(grid.get(b.bot.getId()))
-                        .append(" coupons ").append(b.bot.getItemQuantity(BotKpq.COUPON, false)).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false))
-                        .append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp()).append(" at ").append(b.bot.getPosition())
-                        .append(" plat ").append(BotNav.of(s.map).platformAt(b.bot.getPosition())).append(" mode ").append(b.mode())
-                        .append(" noWay ").append(b.move.noWay).append(" dealt/min ").append(b.stats.dealt * 60_000 / Math.max(1, BotClock.now() - start)).append(" taken/min ").append(b.stats.taken * 60_000 / Math.max(1, BotClock.now() - start));
-            }
-            System.out.println("KPQ run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", nav fails " + navFails + ", stuck " + stucks + why);
-            assertTrue(done, "passes at the leader " + passesAtLeader(s, lead) + " " + s.tickErrors + why);
-            for (Bot b : bots) {
-                assertEquals(0, (int) grid.get(b.bot.getId()), b.bot.getName() + " answered Cloto");
-            }
-            Map<String, Long> spots = new HashMap<>(); // a loop: the same bot stuck again and again at one spot
-            rows.stream().filter(r -> r.kind() == BotEvents.Kind.STUCK.ordinal()).forEach(r -> spots.merge(r.charId() + "@" + r.a() / 40 + "," + r.b() / 40, 1L, Long::sum));
-            long worst = spots.values().stream().mapToLong(Long::longValue).max().orElse(0);
-            long minutes = (BotClock.now() - start) / 60_000 + 1; // a 5 s target drop now and then on his platform is play, one spot every few seconds is a loop
-            assertTrue(navFails <= 3 && worst <= minutes, "nav fails " + navFails + ", most STUCK at one spot " + worst + " " + spots);
-        }
-    }
-
     /** Stage 5 from its spawn: the three bots kill the real Jr. Neckis, Curse Eyes and King Slime and bring every pass they drop to the leader. */
     @Test
     void threeBotsBringTheStageFivePasses() throws Exception {
@@ -364,7 +266,7 @@ class BotKpqRunSimTest {
     }
 
     /** The passes the bots dropped within the leader's pick-up reach. */
-    private static int passesAtLeader(BotSim s, Character lead) {
+    static int passesAtLeader(BotSim s, Character lead) {
         int n = 0;
         for (MapObject o : s.map.getMapObjects()) {
             if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == BotKpq.PASS && it.isPlayerDrop()

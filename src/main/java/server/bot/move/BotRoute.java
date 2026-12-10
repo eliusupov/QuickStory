@@ -10,9 +10,13 @@ public final class BotRoute {
     public BotNav.Edge plan;
     public BotNav.Edge rope; // the rope he climbs to a portal in mid air
     private final BiConsumer<String, String> note;
-    private final java.util.Set<BotNav.Edge> failed = new java.util.HashSet<>();
+    static final long FAILED_MS = 30_000; // behavior: a missed hop is left alone this long
+    private final java.util.Map<BotNav.Edge, Long> failed = new java.util.HashMap<>(); // missed hop -> when
     private BotNav failedOn;
     private BotNav.Edge flying; // the hop he is in the air or on a rope for
+    private BotNav.Edge arrived; // the last hop that put him where it meant to
+    private long arrivedAt;
+    static final long THROWN_MS = 5000; // behavior: off his landing platform this soon after a hop, the hop counts as missed
 
     public BotRoute(BiConsumer<String, String> note) {
         this.note = note;
@@ -28,10 +32,12 @@ public final class BotRoute {
             failed.clear();
             failedOn = nav;
         }
-        BotNav.Edge e = nav.step(from, dest, x, failed);
+        long now = server.bot.BotClock.now();
+        failed.values().removeIf(at -> now - at >= FAILED_MS);
+        BotNav.Edge e = nav.step(from, dest, x, failed.keySet());
         if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
             failed.clear();
-            e = nav.step(from, dest, x, failed);
+            e = nav.step(from, dest, x, failed.keySet());
         }
         if (e == null) {
             return -1;
@@ -56,11 +62,20 @@ public final class BotRoute {
 
     /** On his feet on platform `on`: a hop that put him anywhere but its target is not taken again while another way is left. */
     public void landed(int on) {
+        long now = server.bot.BotClock.now();
         if (flying != null && on != flying.to()) {
-            failed.add(flying);
+            failed.put(flying, now);
             if (flying == plan) { // back on the platform he left: the plan would take the same hop again
                 plan = null;
             }
+        }
+        if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to()) && now - arrivedAt < THROWN_MS) { // thrown off right after the hop that brought him: that way is left alone a while too
+            failed.put(arrived, now);
+            arrived = null;
+        }
+        if (flying != null && on == flying.to()) {
+            arrived = flying;
+            arrivedAt = now;
         }
         flying = null;
     }

@@ -23,7 +23,7 @@ public final class BotMove {
     public final BotRoute route;
     private long navFail;
     private long clearWaitFrom;
-    static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 4000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
+    static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 8000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
@@ -113,6 +113,11 @@ public final class BotMove {
             return false;
         }
         aloft = true;
+        if (b.body.phys.hurt()) { // knocked back: he holds against the push, as a player presses on through a hit
+            b.body.steer = null;
+            keys |= b.body.phys.hspeedPxPerSec() > 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+            return true;
+        }
         if (flashGoal != null && !b.body.phys.climbing()) {
             BotSkillMove.tryFlashJump(b.bot, b.body, flashGoal, b.castMp);
             keys |= flashGoal.x < b.body.phys.xi() ? BotPhysics.LEFT : BotPhysics.RIGHT;
@@ -195,7 +200,7 @@ public final class BotMove {
                     .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
             return true;
         }
-        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, route.plan.landX(), route.plan.toY())) {
+        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, route.plan.via() == null ? route.plan.landX() : route.plan.via()[3], nav.plats.get(route.plan.to()).y())) {
             long now = server.bot.BotClock.now();
             clearWaitFrom = clearWaitFrom == 0 ? now : clearWaitFrom;
             if (now - clearWaitFrom < CLEAR_WAIT_MS) {

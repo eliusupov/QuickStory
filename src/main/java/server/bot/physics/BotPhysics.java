@@ -25,6 +25,7 @@ public final class BotPhysics {
 
     public static final int TICK_MS = VecCtrlUser.STEP_MS;
     private static final int SPAWN_SNAP = 30;
+    private static final int KNOCK_SETTLE_MS = 600; // a knockback's 270 ms flight and the slide after it are over by then
     private static final double SWIM_RESPONSE = 10, SWIM_SINK = 40; // per second, px/s
 
     private static final Logger log = LoggerFactory.getLogger(BotPhysics.class);
@@ -277,6 +278,16 @@ public final class BotPhysics {
         u.impact();
         hurt = true;
         return true;
+    }
+
+    /** Where a knockback of (vx, vy) px/s would leave him: a copy of him takes it where he stands, holding `keys`; null while that copy is still in the air. */
+    public java.awt.Point knockLanding(double vxPxS, double vyPxS, int keys) {
+        BotPhysics p = new BotPhysics(f);
+        p.setStats(speedStat, jumpStat);
+        p.place(u.apX, u.apY);
+        p.knockback(vxPxS, vyPxS);
+        p.step(KNOCK_SETTLE_MS, keys);
+        return p.onGround() ? new java.awt.Point(p.xi(), p.yi()) : null;
     }
 
     /** A skill's impulse in px/s through the client's Impact (Flash Jump); unlike a knockback it is no hurt state. */

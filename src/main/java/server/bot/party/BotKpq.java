@@ -15,7 +15,6 @@ import server.bot.BotPackets;
 import server.bot.life.BotTown;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
-import server.bot.move.BotNavGraph;
 import server.life.Monster;
 import server.life.NPC;
 import server.maps.MapItem;
@@ -55,12 +54,13 @@ public final class BotKpq {
     private static final long SAY_MIN_MS = 60_000;
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
-    private static final int EDGE_PX = 110; // about a Ligator knockback's reach
     private static final int WAIT_EDGE_X = 30; // where he waits as near as he gets: a walk stops short of the edge by more than its slide
     private static final int LIGATOR = 9300001; // stage 1's mob (Mob.wz)
     private static final int DROP_NEAR_X = 20, DROP_NEAR_Y = 50, DROP_STOP_X = 10; // he drops at the leader's feet from this near
     private static final long TALK_GAP_MS = 2000, DROP_GAP_MS = 500;
     private static final long RESPAWN_MS = 15_000; // KerningPQ.js respawnStages: the stage's mobs respawn every 15 s
+    private static final long LOOT_WAIT_MS = 60_000; // behavior: a coupon off his platform waits this long for someone nearer before he leaves his mobs for it
+    private static final long SHUN_MS = 30_000; // behavior: a platform he was knocked off is not his home again this long
     private static final String SAY = "J > pq %s %d";
 
     /** Lobby spelling of a job (its second-job branch for the later jobs). */
@@ -291,9 +291,11 @@ public final class BotKpq {
         int map;
         long talkAt, dropAt;
         boolean rewardTried;
-        int targetOid;
+        int targetOid, lootOid;
         int home = -1; // the spawn platform he hunts on
         long homeEmptyAt;
+        int stood = -1, shunned = -1; // the platform he last stood on; the one he was last knocked off
+        long stoodAt, shunnedUntil;
         int toldLeft = -1; // the coupons still missing he last told the party
         long toldAt;
     }
@@ -315,7 +317,7 @@ public final class BotKpq {
         if (run.map != map.getId()) {
             run.map = map.getId();
             run.rewardTried = false;
-            run.targetOid = 0;
+            run.targetOid = run.lootOid = 0;
             run.home = -1;
             run.homeEmptyAt = 0;
         }
@@ -328,7 +330,7 @@ public final class BotKpq {
             return false;
         }
         if (map.getId() == s.bonusMap()) {
-            return hunt(b, run, map, pos, now, id -> true);
+            return hunt(b, run, map, pos, now, id -> true, false);
         }
         return switch (stage) {
             case 1 -> stage1(b, run, eim, lead, map, pos, now);
@@ -353,7 +355,7 @@ public final class BotKpq {
             if (left > 0 && (mate == null || left >= Math.min(left(mate, eim), HANDOVER)) && (mate != null ? deliver(b, run, mate, map, pos, COUPON, left, now) : drop(b, run, COUPON, left, now))) {
                 return true;
             }
-            if (!hunt(b, run, map, pos, now, id -> mate != null && id == COUPON) && left > 0 && mate != null) {
+            if (!hunt(b, run, map, pos, now, id -> mate != null && id == COUPON, true) && left > 0 && mate != null) {
                 deliver(b, run, mate, map, pos, COUPON, left, now);
             }
             return true;
@@ -381,7 +383,7 @@ public final class BotKpq {
         if (mate != null && mateLeft < missing && mateLeft <= have) { // the team's coupons finish the nearest pass first
             return deliver(b, run, mate, map, pos, COUPON, mateLeft, now);
         }
-        hunt(b, run, map, pos, now, id -> id == COUPON); // nothing in reach: he waits for the respawn where he is, not back at the leader
+        hunt(b, run, map, pos, now, id -> id == COUPON, false); // nothing in reach: he waits for the respawn where he is, not back at the leader
         return true;
     }
 
@@ -398,7 +400,7 @@ public final class BotKpq {
         if (holding && reachable(b, map, pos, lead.getPosition()) && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
             return true;
         }
-        if (lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS)) {
+        if (lead.getItemQuantity(PASS, false) < need && hunt(b, run, map, pos, now, id -> id == PASS, false)) {
             return true;
         }
         return holding && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now); // no way up to him (the spawn ledge): the hunt done, he waits as near as he gets
@@ -528,8 +530,8 @@ public final class BotKpq {
         return false;
     }
 
-    /** Kills the nearest mob of the map and loots what `want` accepts (and mesos), through the bot's own fight. */
-    private static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want) {
+    /** Kills the nearest mob of the map and loots what `want` accepts (and mesos), through the bot's own fight; `collect`: any wanted drop he can reach comes before his mobs. */
+    private static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want, boolean collect) {
         run.hunt = true;
         if (b.move.inMotion()) { // on a rope or in the air the hop in progress keeps its keys, like talk and deliver
             return true;
@@ -538,26 +540,23 @@ public final class BotKpq {
         int here = nav == null || b.body == null ? -1 : nav.platformOf(b.body.phys, pos);
         Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
         IntPredicate reachable = p -> p == here || reach.containsKey(p);
-        if (here >= 0 && here != run.home && run.home >= 0 && b.body.phys.onGround() && (now < b.hurt.invincibleUntil // knocked off: the least walk from where he landed, his old platform or this one
-                || map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly() && nav.platformAt(m.getPosition()) == here))) { // a mob where he stands: no walk past it to his old platform
-            run.home = -1;
-            run.targetOid = 0;
-        }
-        if (here >= 0 && here == run.home && now < b.hurt.invincibleUntil && b.body.phys.onGround() && stepIn(b, map, pos, nav.plats.get(here))) { // the invincibility window after a hit: toward the middle, off the edge the next knockback would throw him over
-            return true;
+        if (here >= 0 && b.body.phys.onGround()) {
+            if (here != run.stood && run.stood == run.home && b.hurt.knockedAt > run.stoodAt) { // knocked off his platform: he fights where he landed and leaves that one alone a while
+                run.shunned = run.home;
+                run.shunnedUntil = now + SHUN_MS;
+                run.home = nav.mobPlatforms(map).contains(here) ? here : -1;
+                run.targetOid = 0;
+            }
+            run.stood = here;
+            run.stoodAt = now;
         }
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
-        MapItem loot = loot(b, map, pos, want, nav, reachable, here);
+        MapItem loot = loot(b, run, map, pos, want, nav, reachable, here, reach, collect || mob == null);
         if (mob == null && loot == null) {
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
-        b.engage.fight(map, pos, now, loot != null && loot.getMeso() == 0 ? null : mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before the next mob: it may lie far off, from someone else's kill
+        b.engage.fight(map, pos, now, mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before walking to the next mob: it may lie far off, from someone else's kill
         return true;
-    }
-
-    private static boolean stepIn(Bot b, MapleMap map, Point pos, BotNavGraph.Plat p) {
-        int in = Math.min(EDGE_PX, (p.x2() - p.x1()) / 2);
-        return (pos.x < p.x1() + in || pos.x > p.x2() - in) && b.move.walk(map, pos, new Point(pos.x < p.cx() ? p.x1() + in : p.x2() - in, pos.y), 4);
     }
 
     /** His own spawn platform, one no other bot of the map holds while there is one: the mob nearest by walk there; with that platform empty he waits there up to one respawn of the stage, then takes the nearest mob elsewhere and holds its platform. Never a mob he cannot reach or gave up on. */
@@ -572,6 +571,9 @@ public final class BotKpq {
                 held.add(o.kpq.home);
                 taken.add(o.kpq.targetOid);
             }
+        }
+        if (now < run.shunnedUntil) {
+            held.add(run.shunned);
         }
         Monster home = null, free = null, any = null;
         long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
@@ -629,21 +631,34 @@ public final class BotKpq {
         return d + Math.abs(to.x - x) + Math.abs(to.y - y);
     }
 
-    private static MapItem loot(Bot b, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here) {
+    /** The nearest wanted drop he can reach: on his platform, else (idle, or the drop lay there long enough that no one nearer took it) anywhere. */
+    private static MapItem loot(Bot b, Run run, MapleMap map, Point pos, IntPredicate want, BotNav nav, IntPredicate reachable, int here, Map<Integer, BotNav.Edge> reach, boolean idle) {
         Character c = b.bot;
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
+        Set<Integer> claimed = new java.util.HashSet<>();
+        for (Bot o : server.bot.BotRoster.bots()) {
+            if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
+                claimed.add(o.kpq.lootOid);
+            }
+        }
         for (MapObject o : map.getMapObjects()) {
             if (o.getType() == MapObjectType.ITEM && o instanceof MapItem it && !it.isPickedUp() && it.getDropper() != c && it.canBePickedBy(c)
-                    && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())))
+                    && !b.target.ignores(it.getObjectId()) && !(it.isPlayerDrop() && c.getEventInstance() != null && c.getEventInstance().gridCheck(c) == 0) && (nav == null || reachable.test(nav.platformAt(it.getPosition())) && (idle || it.age() >= LOOT_WAIT_MS || it.getObjectId() == run.lootOid || nav.platformAt(it.getPosition()) == here))
                     && (it.getMeso() > 0 ? nav == null || nav.platformAt(it.getPosition()) == here : want.test(it.getItemId()) && InventoryManipulator.checkSpace(c.getClient(), it.getItemId(), it.getItem().getQuantity(), ""))) {
-                long d = Math.abs(it.getPosition().x - pos.x) + 2L * Math.abs(it.getPosition().y - pos.y);
+                long d = walk(nav, here, reach, pos, it.getPosition());
+                if (it.getObjectId() == run.lootOid) {
+                    d = -1;
+                } else if (claimed.contains(it.getObjectId())) { // a teammate is on his way to it: his only when it lies at his feet
+                    d = nav != null && nav.platformAt(it.getPosition()) == here && d < Long.MAX_VALUE ? d + 1_000_000 : Long.MAX_VALUE;
+                }
                 if (d < bestD) {
                     best = it;
                     bestD = d;
                 }
             }
         }
+        run.lootOid = best == null ? 0 : best.getObjectId();
         return best;
     }
 }
