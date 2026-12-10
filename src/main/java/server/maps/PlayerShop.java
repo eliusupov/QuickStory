@@ -533,26 +533,31 @@ public class PlayerShop extends AbstractMapObject {
 
     public synchronized boolean visitShop(Character chr) {
         if (this.isBanned(chr.getName())) {
-            chr.dropMessage(1, "You have been banned from this store.");
+            chr.sendPacket(PacketCreator.getMiniRoomError(17));
             return false;
         }
 
         visitorLock.lock();
         try {
             if (!open.get()) {
-                chr.dropMessage(1, "This store is not yet open.");
+                chr.sendPacket(PacketCreator.getMiniRoomError(18));
                 return false;
             }
 
-            if (this.hasFreeSlot() && !this.isVisitor(chr)) {
-                this.addVisitor(chr);
-                chr.setPlayerShop(this);
+            if (this.isVisitor(chr)) {
                 this.sendShop(chr.getClient());
-
                 return true;
             }
 
-            return false;
+            if (!this.hasFreeSlot()) {
+                chr.sendPacket(PacketCreator.getMiniRoomError(2));
+                return false;
+            }
+
+            this.addVisitor(chr);
+            chr.setPlayerShop(this);
+            this.sendShop(chr.getClient());
+            return true;
         } finally {
             visitorLock.unlock();
         }

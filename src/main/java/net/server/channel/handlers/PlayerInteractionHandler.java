@@ -320,8 +320,14 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                         } else {
                             chr.sendPacket(PacketCreator.getMiniRoomError(22));
                         }
-                    } else if (ob instanceof HiredMerchant merchant && chr.getHiredMerchant() == null) {
-                        merchant.visitShop(chr);
+                    } else if (ob instanceof HiredMerchant merchant) {
+                        if (chr.getHiredMerchant() == null) {
+                            merchant.visitShop(chr);
+                        } else {
+                            chr.sendPacket(PacketCreator.getMiniRoomError(3));
+                        }
+                    } else {
+                        chr.sendPacket(PacketCreator.getMiniRoomError(1));
                     }
                 }
             } else if (mode == Action.CHAT.getCode()) { // chat lol
