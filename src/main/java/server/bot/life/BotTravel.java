@@ -164,7 +164,7 @@ public final class BotTravel {
         return dest >= 0;
     }
 
-    int dest() {
+    public int dest() {
         return dest;
     }
 

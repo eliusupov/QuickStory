@@ -192,6 +192,11 @@ public final class BotShop {
         } else if (phase == 1 && sale && holdForPrize(bot, now)) {
             return null;
         } else if (phase == 4) {
+            if (b.travel.active() && b.travel.dest() != tripMap) { // another controller took b.travel: the trip is no longer his to end or send home
+                phase = 0;
+                home = 0;
+                return null;
+            }
             if (bot.getMapId() == tripMap) {
                 NPC npc = BotTravel.npc(bot, shop.getNpcId());
                 spot = npc == null ? bot.getPosition() : floorAt(bot, npc.getPosition());
