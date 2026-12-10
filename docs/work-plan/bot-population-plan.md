@@ -19,7 +19,7 @@ Read 2026-12-10 from the tree and the DB (SELECT only).
 Two conclusions drive the design:
 
 1. **At today's speed every bot passes level 30 within days and 100 within weeks.** A beginner lasts 7 online hours, so keeping 300 beginners online by creation alone needs 43 new characters an hour (370,000 a year). Inflow alone cannot hold the spread. Bots must level at the calendar speed of real players.
-2. **Nobody deleted + a fixed cap = inflow stops at the cap.** The cap is therefore large and filled slowly (section 3).
+2. **Nobody deleted**, so the pool only grows; growth is slow and demand-driven (section 3).
 
 ## 2. What exists and is reused
 
@@ -44,16 +44,19 @@ All numbers are behaviour constants in `BotLife`, tunable in one place.
 
 **Account habit.** A pure function of the account id, like `BotLife.type(charId)`: casual 50%, regular 35%, hardcore 15%. It fixes three things: login weight (1 / 3 / 8), session length (40-80 / 60-150 / 120-300 min) and the account's prime hour (a fixed hour of the day, spread around 21:00 server time). The same accounts show up at the same hours every day: those are the recognizable regulars, and the hardcore ones are online most of the day.
 
-**Online target.** `target(hour) = 2250 + 250 * cos(2*pi*(hour - 21) / 24)`: 2500 at 21:00, 2000 at 09:00. It replaces `ONLINE_MAX`. Each minute `minute()` logs in `min(target - online, LOGINS_PER_MINUTE)` characters drawn by weight. Above target nobody is kicked; sessions simply end.
+**Owner decisions (2026-12-10).** No EXP change at all: the lever is playtime. Online stays flat at `ONLINE_MAX` 2300 (no daily wave). No pool cap. Gift is mesos only. The server is up only 1-2 h most days (sometimes left open), so all budgets count online minutes, not wall time.
 
-**Login weight** of an offline character (0 while another character of his account is online):
-`habit * clock(primeHour, hour) * rest * boost`
-- `clock`: 1.0 at the prime hour falling to 0.15 twelve hours away.
+**Playtime budget.** Each account has a daily play budget by habit: casual 45-90 min, regular 90-180, hardcore 180-360 (stable per account, a little jitter per day), summed over all its characters for the calendar day. `Pace.playedToday` (in `bot_data.life`, reset at midnight) tracks it. A character over budget gets weight 0 and his session ends at the next safe minute. That alone sets the leveling speed: level 30 takes days, not one evening.
+
+**Online target.** Each minute `minute()` logs in `min(ONLINE_MAX - online, LOGINS_PER_MINUTE)` characters drawn by weight. If too few offline characters have weight > 0, the ones with the least overspend today fill the gap (the count never drops), and that shortfall drives creation (below).
+
+**Login weight** of an offline character (0 while another character of his account is online, 0 over budget):
+`habit * rest * boost`
 - `rest`: 0 in the first 45 min after logout, then rising to 1 over 2 h.
 - `boost`: 3 when protected (below), 2 for a character under level 30, else 1.
-- **Offline 36 h or more: he is logged in first, ahead of the draw.** That is the hard guarantee that nobody is parked longer than 2 days. It holds while pool < 100 x online.
+- **Offline 36 h or more (wall time): he is logged in first, ahead of the draw.** Nobody is parked longer than about 2 days while the server runs daily.
 
-**Logout.** `login()` sets `Res.sessionEnd = now + session length` (the first session after a server start is scaled by a random 0.3-1.5 so the boot crowd does not leave together). In `minute()`, a bot past `sessionEnd` logs out when he is safe: not `leashed`, `BotDeal.free`, no stall, no KPQ lobby, no event instance, alive, not travelling. Otherwise he is checked again next minute. At most 40 logouts per minute. Expected churn: 15-30 logins and logouts a minute.
+**Logout.** `login()` sets `Res.sessionEnd = now + session length` (the first session after a server start is scaled by a random 0.3-1.5 so the boot crowd does not leave together). In `minute()`, a bot past `sessionEnd` or over his daily budget logs out when he is safe: not `leashed`, `BotDeal.free`, no stall, no KPQ lobby, no event instance, alive, not travelling. Otherwise he is checked again next minute. At most 40 logouts per minute. Expected churn: 15-30 logins and logouts a minute.
 
 **Protected.** `BotLife.favourite` becomes: buddy of a real player, or 3 parties with one, or 2 completed trades with one (`Pace.trades`, new, fed from `BotDeal.completed`). Real player = any non-bot account, not only the owner's.
 - While a keeper is online his session does not end (existing `keepers`); after 6 h he takes a 30-60 min break and returns.
@@ -61,13 +64,7 @@ All numbers are behaviour constants in `BotLife`, tunable in one place.
 - A leashed bot (party with a real player, an order, follow) is never logged out.
 - Nothing is ever deleted, so "never removed" holds for everyone.
 
-**EXP pace.** One multiply on a bot's EXP gain by `BotLife.pace(accId)`: hardcore 0.25, regular 0.08, casual 0.025. Other players cannot see a bot's EXP bar; kills, damage and drops are unchanged. Level 30 then takes about 28 / 88 / 280 online hours, level 60 about 92 / 290 / 920. With the pool at 3000 (75% online) that is 1.5 days, 5 days and 2 weeks to level 30; hardcore reach 100+ in weeks, casuals sit at 30-60 for months. As the pool grows each character is online less, so the pace slows further, as on an ageing server.
-
-**Growth and cap.** Daily creation quota, spread over the day at random minutes, never at server start:
-- 50 a day while the pool is below 3000 characters (2 weeks: gives rotation, 25% parked at any time).
-- Then 20 a day, only while fewer than 500 pool characters are below level 30.
-- Hard cap 12,000 characters. At 20 a day it is reached after about 15 months; at the cap creation stops (open question 2).
-- Of each quota one third are new accounts (`newcomer()`), two thirds alts.
+**Growth (no cap).** Demand-driven: on any minute where the fill needed over-budget characters, create one new character, at most 50 a day, at random minutes, never in the first 10 min after a server start. One third new accounts (`newcomer()`), two thirds alts. A 2 h session with daily server use settles the pool where budgets cover 2300 online; when the server is left open for a long time, growth stays at 50 a day.
 
 **Alts.** An account opens an alt when every character on it is level 30+, it has a free slot (3 stock), and the daily quota has room; hardcore accounts first.
 - Created at the moment the main's session ends, then the alt logs in a minute later: "he logged off and made a new character".
@@ -76,7 +73,7 @@ All numbers are behaviour constants in `BotLife`, tunable in one place.
 - Gift: in the same logout, the main loses 10-25% of his mesos, capped at 5M, and the alt starts with `START_MESO` plus that. No gift when the main holds under 200k. The alt buys his gear with it through the existing `BotShop`. Items are not moved in v1 (open question 3).
 - The young alt gets boost 2, so the account plays him most; the main still returns by weight and by the 36 h rule.
 
-**What keeps the spread alive.** Three things together: the EXP pace spreads accounts over two orders of magnitude of speed; the level curve slows the top; 20 beginners a day feed the bottom. Expected steady state: about 140 online below level 30 and about 20 below 10. More needs a higher quota or lower pace factors.
+**What keeps the spread alive.** Daily play budgets slow every account to a real player's calendar pace, the level curve slows the top, and new accounts and alts feed the bottom.
 
 ## 4. Cost
 
@@ -92,20 +89,19 @@ All numbers are behaviour constants in `BotLife`, tunable in one place.
 
 ## 5. Phases
 
-Phase 0 runs first, alone. Phases A-D then run in parallel; no file is shared.
+Phase 0 runs first, alone. Phases A-C then run in parallel; no file is shared.
 
-**Phase 0: contract (one agent, small).** Stub signatures only, returning neutral values, so A-D compile against them:
-- `BotLife`: `habit(int accId)`, `primeHour(int accId)`, `target(int hour)`, `sessionMin(int accId, Random)`, `weight(int accId, int hour, long offMs, boolean isProtected, int level)`, `overdue(long offMs)`, `pace(int accId)`, `favourite(boolean buddy, int parties, int trades)`, `Pace.offAt`, `Pace.trades`.
-- `BotCreate`: `quotaLeft(int pool, int below30, int madeToday)`, `altName(String main, Random)`, `alt(int accId, Character main)`.
+**Phase 0: contract (one agent, small).** Stub signatures only, returning neutral values, so A-C compile against them:
+- `BotLife`: `habit(int accId)`, `budgetMin(int accId, LocalDate day)`, `sessionMin(int accId, Random)`, `weight(int accId, long offMs, int playedTodayMin, boolean isProtected, int level)`, `overdue(long offMs)`, `favourite(boolean buddy, int parties, int trades)`, `Pace.offAt`, `Pace.trades`, `Pace.playedToday`.
+- `BotCreate`: `quotaLeft(int madeToday)`, `altName(String main, Random)`, `alt(int accId, Character main)`.
 - `BotWorld`: `public static void traded(int botId, int playerId)`.
 - Test: `mvn -q compile`.
 
 | phase | owns | builds | one small test |
 |---|---|---|---|
-| A rules | `life/BotLife.java`, `BotLifeTest.java` | the pure functions above; `off=` and `trade=` in `Pace.load/text` | `BotLifeTest`: over 10,000 account ids the habit shares are 50/35/15 within 2 points; `overdue` is true at 36 h; `weight` is 0 inside the 45 min rest |
-| B rotation | `life/BotWorld.java`, new `BotWorldRotationTest.java` | target curve, `sessionEnd`, safe logout, the 36 h rule, one character per account, keepers, `traded()`, the alt call at session end, the quota tick | a headless sim of 3000 fake `Res` over 3 simulated days: online stays in 2000-2500 after the first hour, nobody is offline over 48 h, no account has 2 online |
-| C creation | `life/BotCreate.java`, `BotCreateTest.java` | `quotaLeft`, `altName`, `alt` with the meso gift; `newcomer` under the quota; remove `ONLINE_MAX`; remove the one-time fresh-start delete in `ensure()` | `BotCreateTest`: 1000 alt names are 4-12 characters, valid, and 60% share a root; `quotaLeft` is 50 at pool 2999, 20 at 3000 with 499 low, 0 at 500 low or at pool 12,000 |
-| D hooks | `client/Character.java` (one line in `gainExpInternal`), `shop/BotDeal.java` (one line in `completed`), new `BotPaceTest.java` | the EXP multiply for `BotClient` characters; `BotWorld.traded` call | a bot character given 1000 EXP at pace 0.08 gains 80; a non-bot gains 1000 |
+| A rules | `life/BotLife.java`, `BotLifeTest.java` | the pure functions above; `off=`, `trade=`, `played=`/day in `Pace.load/text` | habit shares 50/35/15 within 2 points over 10,000 ids; `overdue` true at 36 h; `weight` 0 inside the 45 min rest and 0 over budget |
+| B rotation | `life/BotWorld.java`, `shop/BotDeal.java` (one line in `completed` calling `BotWorld.traded`), new `BotWorldRotationTest.java` | flat 2300 fill with the least-overspend fallback, `sessionEnd` and budget logout when safe, the 36 h rule, one character per account, keepers, `traded()`, the alt call at session end, creation on shortfall | headless sim of 3000 fake `Res` over 5 simulated 2 h server runs, one a day: online stays 2300 after the boot fill, nobody is offline over 48 h of wall time, no account has 2 online, nobody over budget while under-budget ones are offline |
+| C creation | `life/BotCreate.java`, `BotCreateTest.java` | `quotaLeft` (50 a day), `altName`, `alt` with the meso gift; `newcomer` under the quota; remove the one-time fresh-start delete in `ensure()`; `ORDER BY id LIMIT 1` there | 1000 alt names are 4-12 characters, valid, 60% share a root; `quotaLeft` is 0 at 50 made today |
 
 After merge, one free check on the live server: 24 h later, SELECT the online count per hour from `bot_event` LOGIN/LOGOUT and the level bands. No paid testing: there is no LLM in this feature.
 
@@ -119,7 +115,7 @@ After merge, one free check on the live server: 24 h later, SELECT the online co
 6. **Dead or on a boat**: logout waits for respawn or arrival.
 7. **A real player logs in while his buddy's account has the alt online**: the alt logs out at his next safe minute and the buddy logs in. Without this the buddy looks permanently offline.
 8. **Buddy request or whisper to a parked bot**: "not online", as with a real player. A pending request must be accepted at his next login; B verifies this once by hand.
-9. **The owner's party bot levels slower than the owner** because of the EXP pace (open question 1).
+9. **A buddy bot over budget while his keeper is online** stays (keepers win); the budget is only spent, never enforced, while he is leashed or kept.
 10. **`ensure()` deletes every resident when `bots/.fresh-start-1` is missing.** `bots/` is untracked; losing it would wipe all mains. Phase C removes that block: it has already run.
 11. **`ensure()` reads `SELECT id FROM characters WHERE accountid`**: with alts it returns any of them. Harmless (it only checks existence), but C adds `ORDER BY id LIMIT 1`.
 12. **Server restart or crash**: `off=` is written at logout and with the 10 min save, so the 36 h rule survives; the boot fill takes about 5 min at 500 a minute and uses the same weights.
@@ -127,11 +123,8 @@ After merge, one free check on the live server: 24 h later, SELECT the online co
 14. **All 3 slots used**: the account opens no more alts; new accounts carry the inflow.
 15. **`FAVOURITE_ONLINE` is rolled once per player login**: a buddy who rolled "off" rotates normally until that player's next login.
 16. **`BotCreateTest` uses `RESIDENTS`**: it stays 2300 as the seeded base; only `ONLINE_MAX` goes.
-17. **Level 200** broadcasts and deploys a PlayerNPC: at pace 0.25 it is far away, and it is real play, so it is left alone.
+17. **Level 200** broadcasts and deploys a PlayerNPC: real play, left alone.
 
-## 7. Open questions for the owner
+## 7. Owner answers
 
-1. **EXP pace**: is it OK that bots gain 2.5-25% of normal EXP (invisible to players)? It is the only lever that keeps the spread for months. Should a bot in a real player's party gain full EXP so a companion keeps up?
-2. **Cap**: 12,000 characters with creation stopping there, or no cap and about 7,000 new characters a year forever?
-3. **Gift**: mesos only (plan), or also hand-me-down items through account storage (more work)?
-4. **Peak hour**: is 21:00 server time the right peak, and is a 2000-2500 daily wave wanted, or a flat 2300?
+EXP untouched (playtime is the lever); flat 2300 online on 5 channels; no cap; mesos-only gift.
