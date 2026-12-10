@@ -698,8 +698,8 @@ public final class BotShop {
     }
 
     /**
-     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (when he has no project), put it on, scroll it with the sure scroll
-     * of its slot, take his own piece back. Only while the finished item sells for more than the equip and the scrolls cost.
+     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (when he has no project), put it on, scroll it with the scroll
+     * of its slot, take his own piece back. Only while the expected sale beats the equip and the scrolls.
      */
     private void craft(Character bot) {
         Equip p = BotCraft.project(bot);
@@ -719,7 +719,7 @@ public final class BotShop {
             acts.addFirst(() -> craft(bot));
             return;
         }
-        BotScrolled.Typical t = BotScrolled.typical(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
+        BotScrolled.Typical t = BotScrolled.gamble(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
         int level = p.getLevel();
         if (p.getUpgradeSlots() > 0 && t.scroll() != null && fetch(bot, scrollStock(), t.scroll().id())) {
             Item sc = bot.getInventory(InventoryType.USE).findById(t.scroll().id());

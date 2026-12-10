@@ -192,6 +192,11 @@ public final class BotValue {
         return out;
     }
 
+    /** Scrolls Tulcus sells. */
+    static Set<Integer> scrollShop() {
+        return index().scrollShop();
+    }
+
     /** Item id -> cheapest price among shops a real player can reach (no GM / 1-meso / unplaced shops). */
     public static Map<Integer, Integer> shopPrices() {
         return index().shopPrice();
