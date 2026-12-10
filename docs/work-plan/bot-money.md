@@ -21,7 +21,7 @@ NPC sell side (`Shop.sell` -> `ii.getPrice`): WZ `info/price`; stars/bullets pri
 
 ## Item value (`BotValue`)
 - Shop-sold: cheapest price among shops a real player can reach (NPC placed in a map), outliers dropped (e.g. Bronze Arrow 2800 at 1061001 vs 10).
-- Not sold: rarity on this server = `drop_data` chance x `MapleMap.dropMultiplier` (the drop code's own function: equips x6 / boss 0.6, scrolls x12 / 1.2 except Chaos 60% x1, stars/bullets x10 / 1, books x5 / 1, cards x6 / 1, etc x2 or 0, arrows 0, filtered 0, meso 1.7) x world drop rate (boss rate for bosses) + global drops; value = expected kills x mesos per kill of the easiest dropper, never below the NPC price, capped.
+- Not sold: rarity on this server = `drop_data` chance x `MapleMap.dropMultiplier` (the drop code's own function: equips x3 / boss 0.3, scrolls x4 / 0.4 except Chaos 60% x1, stars/bullets x4 / 0.4, books x2 / 0.5, cards x6 / 1, etc x2 or 0, arrows 0, filtered 0, meso 1.5 / 0.15) x world drop rate (boss rate for bosses) + global drops; value = expected kills x mesos per kill of the easiest dropper, never below the NPC price, capped.
 - Equips: x roll quality in the stats that matter for the class (attack first, then main stat). Drops roll base +- min(ceil(10%), 5) (+-10 def/HP/MP); shop equips are base.
 - Stars, bullets and scroll-shop scrolls are always valuable. Fate: USE (fits his worn gear / his consumables), KEEP (valuable, to sell to players), SELL (to an NPC). No storage.
 

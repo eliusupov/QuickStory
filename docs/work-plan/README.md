@@ -84,3 +84,5 @@ you want to know that before spending a week on WZ work.
 | 14 | Evan progression — SP, HP, dragon evolution | 12, 13 |
 | 15 | Evan creation path | 14 |
 | 16 | Regression — custom content and existing systems intact | 04–09, 15 |
+
+Bot features and rules (single source of truth for the AI resident bots): [BOT-FEATURES-AND-RULES.md](BOT-FEATURES-AND-RULES.md)

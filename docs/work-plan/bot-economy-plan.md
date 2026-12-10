@@ -195,4 +195,4 @@ select c reason, d channel, count(*) from bot_event where id > :from and kind = 
 
 ## 12. Not in v1
 
-Weapon speed in the gear score (`BotGear.damage` is per attack; a per-second score needs per-job delay data and changes every NPC gear pick, so it is its own task), swapped-price mistakes, mid-session repricing, mastery books and ETC materials as wants, a warm load of price memory after restart, stalls on channels other than `FM_CHANNEL`.
+Weapon speed in the gear score (`BotGear.damage` is per attack; a per-second score needs per-job delay data and changes every NPC gear pick, so it is its own task), swapped-price mistakes, mid-session repricing, mastery books and ETC materials as wants, a warm load of price memory after restart, (stalls on channels other than `FM_CHANNEL` are done: channel 1 fills first, then 2..).

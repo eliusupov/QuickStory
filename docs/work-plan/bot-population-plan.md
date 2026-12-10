@@ -8,7 +8,7 @@ Read 2026-12-10 from the tree and the DB (SELECT only).
 
 | fact | value |
 |---|---|
-| Pool | 2300 accounts `bot1..bot2300`, 1 character each, `characterslots` = 3 on every one |
+| Pool | 2300 accounts `bot1..bot2300`, 1 character each, `characterslots` = 12 on every one (storage 96) |
 | Age | all created 2026-12-08/09; 19.7 online hours each on average |
 | Levels | 2-59, average 35; 534 below 30, 8 at 10 or below |
 | Speed today (`bot_event` LEVEL) | level 30 after about 7 online hours, then about 40 min per level up to 59, not slowing yet |
