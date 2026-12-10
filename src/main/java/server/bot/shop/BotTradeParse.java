@@ -38,6 +38,7 @@ public final class BotTradeParse {
     private static final Pattern PCT = Pattern.compile("(\\d+)%");
     private static final Pattern QTY = Pattern.compile("x(\\d+)|(\\d+)x|(\\d+)pc");
     private static final Pattern LEVEL = Pattern.compile("(?:lvl|lv|level|lev)(\\d+)");
+    private static final Pattern GLUED = Pattern.compile("([a-z]+)(\\d+)%?|(\\d+)%?([a-z]+)");
     private static final Pattern PLUS = Pattern.compile("\\+\\d+");
     private static final Pattern SCROLL = Pattern.compile("(?:\\[[^]]*] ?)?(dark )?scroll for (.+?) for (.+?)(?: \\d+%)?\\s*");
     private static final Map<String, String> STAT_WZ = Map.ofEntries(
@@ -58,15 +59,28 @@ public final class BotTradeParse {
     private BotTradeParse() {
     }
 
+    /** Builds the lexicon (about a second) so the first trade line is not slow. */
+    public static void warm() {
+        lex();
+    }
+
     /** Poster / place fields left 0. */
     public static List<Order> parse(String text, boolean publicChat) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
         Lex lx = lex();
-        List<String> toks = tokens(text);
-        for (int i = 0; i < toks.size(); i++) {
-            toks.set(i, lx.fix(toks.get(i)));
+        List<String> toks = new ArrayList<>();
+        for (String t : tokens(text)) {
+            Matcher m = GLUED.matcher(t);
+            String word = m.matches() ? m.group(1) != null ? m.group(1) : m.group(4) : null;
+            Hit h = word == null ? null : lx.slang.get(word);
+            if (h != null && (h.kind.equals("scroll") || h.kind.equals("stat")) || word != null && lx.stats.contains(word)) {
+                toks.add(word);
+                toks.add((m.group(1) != null ? m.group(2) : m.group(3)) + "%");
+            } else {
+                toks.add(lx.fix(t));
+            }
         }
         List<Clause> clauses = new ArrayList<>();
         Clause cur = new Clause(null, false);
@@ -107,7 +121,8 @@ public final class BotTradeParse {
             i += Math.max(n, 1);
         }
         cut(clauses, cur);
-        if (publicChat && first == null || clauses.stream().anyMatch(c -> c.hits.stream().anyMatch(h -> h != null && h.kind.equals("stop")))) {
+        boolean chatter = !clauses.isEmpty() && clauses.get(0).side == null && clauses.get(0).hits.stream().anyMatch(BotTradeParse::stop);
+        if (publicChat && first == null || chatter) {
             return List.of();
         }
         List<Order> out = new ArrayList<>();
@@ -169,6 +184,10 @@ public final class BotTradeParse {
     /** Slang rows that resolve to nothing; must stay empty. */
     static List<String> unresolved() {
         return lex().unresolved;
+    }
+
+    private static boolean stop(Hit h) {
+        return h != null && h.kind.equals("stop");
     }
 
     private static Clause cut(List<Clause> out, Clause c) {
@@ -291,6 +310,7 @@ public final class BotTradeParse {
         final Map<String, List<Integer>> postings = new HashMap<>();
         final Map<Integer, Integer> nameLen = new HashMap<>();
         final List<Scroll> scrolls = new ArrayList<>();
+        final Map<Integer, Integer> rates = new HashMap<>();
         final Set<String> slots = new HashSet<>();
         final Set<String> stats = new HashSet<>(STAT_WZ.values());
         final Set<String> vocab = new HashSet<>();
@@ -316,12 +336,15 @@ public final class BotTradeParse {
                     postings.computeIfAbsent(w, k -> new ArrayList<>()).add(id);
                 }
                 Matcher m = SCROLL.matcher(name);
+                if (id / 10000 == 204) {
+                    this.rates.put(id, DataTool.getInt("0" + id + "/info/success", rates, 0));
+                }
                 if (id / 10000 == 204 && m.matches()) {
                     String stat = STAT_WZ.get(m.group(3).replaceAll("[^a-z]", ""));
                     if (stat != null) {
                         String slot = slotKey(m.group(2));
                         slots.add(slot);
-                        scrolls.add(new Scroll(id, slot, stat, DataTool.getInt("0" + id + "/info/success", rates, 0), m.group(1) != null));
+                        scrolls.add(new Scroll(id, slot, stat, this.rates.get(id), m.group(1) != null));
                     }
                 }
             }
@@ -365,7 +388,7 @@ public final class BotTradeParse {
                 case "slot" -> slots.contains(value);
                 case "scroll" -> value.contains(":") && !scrolls(value.split(":")[0], value.split(":")[1], 0, false).isEmpty();
                 case "cat" -> List.of(Cat.values()).stream().anyMatch(c -> c.name().equals(value));
-                case "job" -> value.matches("1|2|4|8|16");
+                case "job" -> value.matches("[1-5]00");
                 case "name" -> {
                     Set<Integer> ids = new LinkedHashSet<>();
                     for (String v : value.split(";")) {
@@ -532,7 +555,7 @@ public final class BotTradeParse {
                             cat = Cat.valueOf(h.value);
                             scrollWord |= cat == Cat.SCROLL;
                         }
-                        case "job" -> job |= Integer.parseInt(h.value);
+                        case "job" -> job = Integer.parseInt(h.value);
                         default -> {
                         }
                     }
@@ -576,9 +599,6 @@ public final class BotTradeParse {
                 }
             }
             c.itemEnd = itemEnd;
-            if (stop) {
-                return null;
-            }
             boolean rate = bare.stream().anyMatch(b -> b[2] == 1 && SUCCESS.contains(b[0]));
             if (scrollSlot == null && ids.isEmpty() && (stat != null || slot != null)
                     && (scrollWord || pct > 0 || dark || stat != null && slot != null || slot != null && words.isEmpty() && rate)) {
@@ -607,6 +627,15 @@ public final class BotTradeParse {
                 if (ids.isEmpty() || !found.isEmpty() && ids.containsAll(found)) {
                     ids = found;
                 }
+            }
+            if (stop && (!c.strong || ids.isEmpty())) {
+                return null;
+            }
+            if (!ids.isEmpty() && pct > 0 && !scroll) {
+                int want = pct;
+                Set<Integer> exactRate = new LinkedHashSet<>(ids);
+                exactRate.removeIf(id -> rates.getOrDefault(id, -1) != want);
+                ids = exactRate.isEmpty() ? ids : exactRate;
             }
             if (!ids.isEmpty()) {
                 outCat = catOf(ids.iterator().next());

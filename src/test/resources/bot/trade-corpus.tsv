@@ -41,7 +41,7 @@ S> chaos scroll 15m	SELL	Chaos Scroll 60%		15000000
 S> cs 14m	SELL	Chaos Scroll 60%		14000000
 B> ws 10m ea	BUY	White Scroll		10000000
 wts white scroll c/o 9m	SELL	White Scroll		9000000
-S> css 20% 2m	SELL	~clean slate scroll		2000000
+S> css 20% 2m	SELL	Clean Slate Scroll 20%		2000000
 S> zhelm 3 att 20m	SELL	Zakum Helmet		20000000
 S> zakum helmet clean 15m	SELL	Zakum Helmet		15000000
 S> brown work gloves 7 att 5m	SELL	Brown Work Gloves		5000000
@@ -81,12 +81,23 @@ S> magic rocks 50k ea	SELL	The Magic Rock		50000
 B> 100 summoning rocks	BUY	The Summoning Rock	100
 S> mr x100 4k ea	SELL	The Magic Rock	100	4000
 lf mastery books	BUY	cat:BOOK
-S> lvl 50 warrior gear	SELL	cat:EQUIP:1:50
-lf lvl 30 mage gear	BUY	cat:EQUIP:2:30
-B> thief weapon lv 70	BUY	cat:WEAPON:8:70
-selling sin gear	SELL	cat:EQUIP:8:0
+S> lvl 50 warrior gear	SELL	cat:EQUIP:100:50
+lf lvl 30 mage gear	BUY	cat:EQUIP:200:30
+B> thief weapon lv 70	BUY	cat:WEAPON:400:70
+selling sin gear	SELL	cat:EQUIP:400:0
 S> armor lvl40	SELL	cat:ARMOR:0:40
 lf claw	BUY	cat:WEAPON
+S> thief claw	SELL	cat:WEAPON:400
+lf bowman gloves	BUY	cat:ARMOR:300
+S> pots, pm for more	SELL	cat:POTION
+S> ilbis 8m pm me @@	SELL	Ilbi Throwing-Stars		8000000
+S> zhelm pm offers	SELL	Zakum Helmet
+wts steelys 1m, more in my shop	SELL	Steely Throwing-Knives		1000000
+S> gfa60	SELL	scroll:glove:att:60
+S> gfa60% 3m	SELL	scroll:glove:att:60		3000000
+S> wa10	SELL	scroll:*:att:10
+S> 10wa	SELL	scroll:*:att:10
+B> cape int60	BUY	scroll:cape:int:60
 S> garnier	SELL	Garnier
 S> dragon khanjar 10m	SELL	Dragon Khanjar		10000000
 S> bathrobe for men	SELL	Bathrobe for Men

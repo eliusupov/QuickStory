@@ -1,4 +1,4 @@
-# phrase	kind	value. Kinds: intent (strong side), ask (weak side, needs an item), mod, stop (not an order), skip (filler), scroll (slot:stat), stat, slot, name (WZ name, ~ = contains), cat, job (reqJob bit)
+# phrase	kind	value. Kinds: intent (strong side), ask (weak side, needs an item), mod, stop (not an order), skip (filler), scroll (slot:stat), stat, slot, name (WZ name, ~ = contains), cat, job (job id: 100 warrior .. 500 pirate)
 s>	intent	SELL
 wts	intent	SELL
 b>	intent	BUY
@@ -66,7 +66,6 @@ exp	stop	-
 meso	stop	-
 nx	stop	-
 nothing	stop	-
-more	stop	-
 gonna	stop	-
 brb	stop	-
 i	skip	-
@@ -80,6 +79,9 @@ a	skip	-
 an	skip	-
 to	skip	-
 for	skip	-
+more	skip	-
+shop	skip	-
+store	skip	-
 of	skip	-
 is	skip	-
 it	skip	-
@@ -213,14 +215,14 @@ eq	cat	EQUIP
 weapon	cat	WEAPON
 wep	cat	WEAPON
 armor	cat	ARMOR
-warrior	job	1
-war	job	1
-mage	job	2
-magician	job	2
-archer	job	4
-bowman	job	4
-thief	job	8
-sin	job	8
-bandit	job	8
-pirate	job	16
-brawler	job	16
+warrior	job	100
+war	job	100
+mage	job	200
+magician	job	200
+archer	job	300
+bowman	job	300
+thief	job	400
+sin	job	400
+bandit	job	400
+pirate	job	500
+brawler	job	500

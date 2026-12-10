@@ -115,6 +115,16 @@ class BotTradeParseTest {
                 .filter(id -> id == 2040805).collect(java.util.stream.Collectors.toSet()));
     }
 
+    @Test
+    void jobTargetsRoundTripThroughFits() {
+        Target war = BotTradeParse.parse("lf lvl 50 warrior gear", true).get(0).target();
+        assertTrue(war.fits(1302010) && !war.fits(1332003) && !war.fits(1372011), war.toString());
+        Target sin = BotTradeParse.parse("S> thief claw", true).get(0).target();
+        assertTrue(sin.fits(1472001) && !sin.fits(1302010), sin.toString());
+        Target bow = BotTradeParse.parse("lf bowman gloves", true).get(0).target();
+        assertTrue(bow.fits(1082071) && !bow.fits(1082009) && !bow.fits(1082062), bow.toString());
+    }
+
     private static boolean fits(String want, Target t) {
         if (want.equals("?")) {
             return t.cat() == Cat.UNKNOWN && t.ids().isEmpty();
