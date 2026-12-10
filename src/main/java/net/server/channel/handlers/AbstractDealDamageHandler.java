@@ -116,6 +116,38 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
     private static final int EXPLODED_MESO_SPREAD_DELAY = 100;
     private static final int EXPLODED_MESO_MAX_DELAY = 1000;
 
+    /** Squared distance to a mob past which a hit raises DISTANCE_HACK. */
+    public static double distanceToDetect(Character player, int skill, boolean ranged, boolean magic) {
+        double distanceToDetect = 200000.0;
+
+        if (ranged) {
+            distanceToDetect += 400000;
+        }
+
+        if (magic) {
+            distanceToDetect += 200000;
+        }
+
+        if (player.getJob().isA(Job.ARAN1)) {
+            distanceToDetect += 200000; // Arans have extra range over normal warriors.
+        }
+
+        if (skill == Aran.COMBO_SMASH || skill == Aran.BODY_PRESSURE) {
+            distanceToDetect += 40000;
+        } else if (skill == Bishop.GENESIS || skill == ILArchMage.BLIZZARD || skill == FPArchMage.METEOR_SHOWER) {
+            distanceToDetect += 275000;
+        } else if (skill == Hero.BRANDISH || skill == DragonKnight.SPEAR_CRUSHER || skill == DragonKnight.POLE_ARM_CRUSHER) {
+            distanceToDetect += 40000;
+        } else if (skill == DragonKnight.DRAGON_ROAR || skill == SuperGM.SUPER_DRAGON_ROAR) {
+            distanceToDetect += 250000;
+        } else if (skill == Shadower.BOOMERANG_STEP) {
+            distanceToDetect += 60000;
+        } else if (skill == Evan.FLAME_WHEEL || skill == Evan.DARK_FOG) {
+            distanceToDetect += 850000; // Flame Wheel reaches (-815,-100) = 674225 sq, past the 400000 a magic attack gets, so the alert fired on every legit cast.
+        }
+        return distanceToDetect;
+    }
+
     public static class AttackInfo {
 
         public int numAttacked, numDamage, numAttackedAndDamage, skill, skilllevel, stance, direction, rangedirection, charge, display;
@@ -224,33 +256,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
                 final Monster monster = map.getMonsterByOid(target.getKey());
                 if (monster != null) {
                     double distance = player.getPosition().distanceSq(monster.getPosition());
-                    double distanceToDetect = 200000.0;
-
-                    if (attack.ranged) {
-                        distanceToDetect += 400000;
-                    }
-
-                    if (attack.magic) {
-                        distanceToDetect += 200000;
-                    }
-
-                    if (player.getJob().isA(Job.ARAN1)) {
-                        distanceToDetect += 200000; // Arans have extra range over normal warriors.
-                    }
-
-                    if (attack.skill == Aran.COMBO_SMASH || attack.skill == Aran.BODY_PRESSURE) {
-                        distanceToDetect += 40000;
-                    } else if (attack.skill == Bishop.GENESIS || attack.skill == ILArchMage.BLIZZARD || attack.skill == FPArchMage.METEOR_SHOWER) {
-                        distanceToDetect += 275000;
-                    } else if (attack.skill == Hero.BRANDISH || attack.skill == DragonKnight.SPEAR_CRUSHER || attack.skill == DragonKnight.POLE_ARM_CRUSHER) {
-                        distanceToDetect += 40000;
-                    } else if (attack.skill == DragonKnight.DRAGON_ROAR || attack.skill == SuperGM.SUPER_DRAGON_ROAR) {
-                        distanceToDetect += 250000;
-                    } else if (attack.skill == Shadower.BOOMERANG_STEP) {
-                        distanceToDetect += 60000;
-                    } else if (attack.skill == Evan.FLAME_WHEEL || attack.skill == Evan.DARK_FOG) {
-                        distanceToDetect += 850000; // Flame Wheel reaches (-815,-100) = 674225 sq, past the 400000 a magic attack gets, so the alert fired on every legit cast.
-                    }
+                    double distanceToDetect = distanceToDetect(player, attack.skill, attack.ranged, attack.magic);
 
                     if (distance > distanceToDetect) {
                         AutobanFactory.DISTANCE_HACK.alert(player, "Distance Sq to monster: " + distance + " SID: " + attack.skill + " MID: " + monster.getId());

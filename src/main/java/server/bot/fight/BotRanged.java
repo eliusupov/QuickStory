@@ -187,6 +187,10 @@ public final class BotRanged implements BotAttack {
         }
         BotNav.Plat pl = nav.plats.get(k);
         int x = Math.max(pl.x1() + 10, Math.min(pl.x2() - 10, m.x + (m.x < pos.x ? sp.engageMinPx() : -sp.engageMinPx())));
+        BotPhysics.Field field = BotPhysics.forMap(chr.getMap());
+        while (field != null && x != pos.x && !field.reaches(x)) { // a platform end past the map's side wall: he cannot walk there, and the step back would never end
+            x += x > pos.x ? -1 : 1;
+        }
         return Math.abs(x - pos.x) < 20 ? null : new Point(x, pos.y);
     }
 

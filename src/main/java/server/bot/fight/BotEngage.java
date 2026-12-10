@@ -2,6 +2,7 @@ package server.bot.fight;
 
 import client.Character;
 import client.inventory.Item;
+import net.server.channel.handlers.AbstractDealDamageHandler;
 import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotEvents;
@@ -50,7 +51,14 @@ public final class BotEngage {
     }
 
     public BotAttack.Swing swing(MapleMap map, Point pos, Boolean left) {
-        return BotAttack.family(b.bot.getJob().getId(), weaponId()).pick(b, map, pos, left);
+        BotAttack fam = BotAttack.family(b.bot.getJob().getId(), weaponId());
+        BotAttack.Swing sw = fam.pick(b, map, pos, left);
+        return sw != null && sw.mobs().stream().allMatch(m -> inServerRange(sw.skill(), fam, m)) ? sw : null;
+    }
+
+    /** The server's own attack distance rule: a hit past it is a DISTANCE_HACK alert, so he walks closer instead. */
+    private boolean inServerRange(int skill, BotAttack fam, Monster m) {
+        return b.bot.getPosition().distanceSq(m.getPosition()) <= AbstractDealDamageHandler.distanceToDetect(b.bot, skill, fam == BotRanged.INSTANCE, fam == BotMagic.INSTANCE);
     }
 
     public void attack(BotAttack.Swing sw) {
@@ -195,7 +203,7 @@ public final class BotEngage {
             Point away = b.backstep && b.body != null ? BotRanged.away(b.bot, BotNav.of(map), b.body.phys, pos, sw) : null;
             b.backstep = away != null;
             if (away != null && b.move.walk(map, pos, away, 5)) {
-                b.target.stuck(id, pos, away, true, now);
+                b.target.stuck(id, pos, away, false, now);
                 return;
             }
             boolean facing = b.body != null && b.body.phys.state() == BotPhysics.STAND && b.body.phys.facingRight() != sw.left() // stood and turned on an earlier tick
