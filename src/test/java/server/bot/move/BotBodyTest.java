@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
@@ -282,6 +283,21 @@ class BotBodyTest {
         assertEquals(8, b.stance());
         hold(b, 5100, 0);
         assertEquals(4, b.stance());
+    }
+
+    @Test
+    void sittingDownSendsTheSitStanceWhileStandingStill() throws Exception {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        b.advance(50, 0);
+        assertNull(b.advance(100, 0));
+        b.seated = true;
+        byte[] mv = null;
+        for (int ms = 150; mv == null && ms <= 2000; ms += 50) {
+            mv = b.advance(ms, 0);
+        }
+        assertNotNull(mv, "the sit is sent though he does not move");
+        List<LifeMovementFragment> frags = new Parse().parse(mv);
+        assertEquals(20, ((AbsoluteLifeMovement) frags.get(frags.size() - 1)).getNewstate());
     }
 
     @Test

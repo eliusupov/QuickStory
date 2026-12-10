@@ -43,6 +43,7 @@ public final class BotBody {
     private static final int STRETCH_MS = SEND_MS * 15 / 510; // most a moving fragment is lengthened or shortened per packet
 
     public final BotPhysics phys;
+    public boolean seated; // on a chair: the client draws the sit pose only from the movement stance (20 / 21), the chair packet alone leaves him standing on it
     private final List<int[]> frags = new ArrayList<>();
     private long clock, sentTick;
     public int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
@@ -194,7 +195,7 @@ public final class BotBody {
     int stance() {
         int s = switch (phys.state()) {
             case BotPhysics.WALK -> 2;
-            case BotPhysics.STAND -> clock < alertUntil ? 8 : 4;
+            case BotPhysics.STAND -> seated ? 20 : clock < alertUntil ? 8 : 4;
             case BotPhysics.FALL -> 6;
             case BotPhysics.PRONE -> 10;
             case BotPhysics.SWIM -> 12;

@@ -297,6 +297,9 @@ public final class Bot {
         if (move.keys != 0) {
             BotChair.stand(bot);
         }
+        if (body != null) {
+            body.seated = bot.getChair() >= 0;
+        }
         move.drive(map, now);
         hurt.hazards(map, now);
         heal.regen(map, now);
