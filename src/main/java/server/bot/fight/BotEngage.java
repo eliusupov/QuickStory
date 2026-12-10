@@ -22,6 +22,8 @@ public final class BotEngage {
     static final int BODY_PX = 10; // BotFight.box margin: a mob this close is inside the swing box on either side
     private static final int HOP_PX = 100; // platform he needs ahead of a jump attack so he lands on it
     private static final int ARRIVE_PX = 3; // closest he walks to a mob he cannot yet hit
+    private static final int THREAT_PX = 100; // behavior: a mob this near may touch him before he acts again
+    private static final int BRACE_AHEAD_MS = 300; // behavior: on his way he braces this long before his invincibility ends
 
     private final Bot b;
     public boolean fighting;
@@ -164,6 +166,10 @@ public final class BotEngage {
 
     /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
+        if (brace(map, pos, loot != null && (needed || mob == null) ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
+            b.target.stuck(mob != null ? mob.getObjectId() : loot != null ? loot.getObjectId() : 0, pos, pos, true, now);
+            return;
+        }
         boolean leaving = b.circuit.leaving() && (mob == null || !onTop(pos, mob.getPosition())); // a mob on top of him is hit, whatever the platform he is leaving
         // a mob within the box's 10 px margin (BotFight.box) is hit facing either way: no turn for a ground mob's ~11 px 90 ms steps
         BotAttack.Swing sw = leaving ? null : swing(map, pos, mob == null || b.body == null ? null : Math.abs(mob.getPosition().x - pos.x) <= 10 ? (Boolean) !b.body.phys.facingRight() : mob.getPosition().x < pos.x);
@@ -240,6 +246,36 @@ public final class BotEngage {
             }
         }
         b.target.stuck(id, pos, goal, acted, now);
+    }
+
+    /** A hit from a mob near him would throw him off his platform (on his way elsewhere: below his goal, from where he must climb again): he walks toward its middle, through the mob if it stands there, so the knockback throws him inward. On his way, the invincibility after a hit carries him past the mobs. */
+    private boolean brace(MapleMap map, Point pos, Point goal, long now) {
+        BotNav nav = BotNav.of(map);
+        if (b.body == null || nav == null || !b.body.phys.onGround()) {
+            return false;
+        }
+        int here = nav.platformOf(b.body.phys, pos);
+        boolean fighting = nav.platformAt(goal) == here;
+        if (!fighting && now < b.hurt.invincibleUntil - BRACE_AHEAD_MS) {
+            return false;
+        }
+        BotNav.Plat p = nav.plats.get(here);
+        if (p == null || Math.abs(p.cx() - pos.x) <= ARRIVE_PX) {
+            return false;
+        }
+        int v = b.hurt.knockPxS();
+        for (Monster m : map.getAllMonsters()) {
+            Point mp = m.getPosition();
+            if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(mp.x - pos.x) <= THREAT_PX && Math.abs(mp.y - pos.y) <= THREAT_PX && nav.platformAt(mp) == here) {
+                boolean left = mp.x > pos.x; // the knockback goes away from the mob, he holds against it
+                Point land = b.body.phys.knockLanding(left ? -v : v, -v, left ? BotPhysics.RIGHT : BotPhysics.LEFT);
+                if (land == null || nav.platformAt(land) != here && (fighting || land.y > Math.max(pos.y, goal.y))) {
+                    b.note("plan", "brace: toward the middle of platform " + here);
+                    return b.move.walk(map, pos, p.centre(), ARRIVE_PX);
+                }
+            }
+        }
+        return false;
     }
 
     /** A mob on a ledge above him, within the jump's rise and in reach sideways: he jumps and shoots it instead of walking round. */

@@ -36,6 +36,7 @@ public final class BotHurt {
     long hitAt;
     private int lastHitBy;
     public long invincibleUntil;
+    public long knockedAt;
     private int hazardX, hazardY;
     public long deadAt;
     public final Queue<Swipe> swipes = new ConcurrentLinkedQueue<>();
@@ -104,7 +105,9 @@ public final class BotHurt {
         }
         HURT.handlePacket(BotPackets.in(BotHazard.packet(Server.getInstance().getCurrentTimestamp(), h.damage(), h.data())), b.bot.getClient());
         invincibleUntil = now + BotHazard.INVINCIBLE_MS;
-        b.body.knocked(h.vx(), h.vy());
+        if (b.body.knocked(h.vx(), h.vy())) {
+            knockedAt = now;
+        }
     }
 
     static boolean vulnerable(long now, long invincibleUntil) {
@@ -157,9 +160,16 @@ public final class BotHurt {
             return;
         }
         if (b.body != null && !standsFirm()) {
-            int v = b.bot.getBuffedValue(BuffStat.POWERGUARD) != null ? 200 : 270;
-            b.body.knocked(knockedLeft ? -v : v, -v);
+            int v = knockPxS();
+            if (b.body.knocked(knockedLeft ? -v : v, -v)) {
+                knockedAt = now;
+            }
         }
+    }
+
+    /** A hit's knockback speed, sideways and up (SetDamaged 0x996b49). */
+    int knockPxS() {
+        return b.bot.getBuffedValue(BuffStat.POWERGUARD) != null ? 200 : 270;
     }
 
     /** Power Stance: SetDamaged 0x996d2f rolls rand % 100 against the stance percent; below it he takes the damage without the knockback. */
