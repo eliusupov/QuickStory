@@ -106,6 +106,7 @@ public final class BotWorld {
         int townMap = -1;
         BotTown town;
         BotStall stall;
+        boolean stallDue; // he claims a place when he reaches the Free Market
         List<BotTown.Spot> favs = List.of();
         Point walkTo;
         long townAt;
@@ -782,6 +783,14 @@ public final class BotWorld {
             }
             return false;
         }
+        if (r.stallDue) {
+            r.stallDue = false;
+            if (BotStall.claim(r, BotTrade.REAL, c.getClient().getChannel()) != null) {
+                r.townMap = r.stall.room.getId();
+                b.travel.to(r.townMap);
+                return false;
+            }
+        }
         if (r.stall != null) {
             if (r.stall.tick(b, c, map, pos, now)) {
                 return true;
@@ -813,17 +822,14 @@ public final class BotWorld {
             case TOWN, AFK, FMSHOP -> {
                 BotErrand.begin(c, a);
                 int town = a == BotLife.Activity.FMSHOP ? MapId.FM_ENTRANCE : BotWorldTown.pickTown(c);
-                BotStall stall = town == MapId.FM_ENTRANCE && a == BotLife.Activity.FMSHOP ? BotStall.claim(r, BotTrade.REAL) : null;
-                int channel = stall != null ? stall.channel : FM_CHANNEL;
+                int open = a == BotLife.Activity.FMSHOP ? BotStall.channel() : 0;
+                int channel = open > 0 ? open : FM_CHANNEL;
                 if (town == MapId.FM_ENTRANCE) {
                     b.changeChannel(channel);
                 }
                 boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == channel;
-                if (stall != null && !fm) {
-                    r.stall = null;
-                    stall = null;
-                }
-                r.townMap = stall != null ? stall.room.getId() : a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
+                r.stallDue = open > 0 && fm;
+                r.townMap = a == BotLife.Activity.FMSHOP && !fm ? BotWorldTown.pickTown(c) : town;
                 r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
                     r.townMap = BotKpq.kerning();
@@ -871,6 +877,7 @@ public final class BotWorld {
         if (c.getChair() >= 0) {
             CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
         }
+        r.stallDue = false;
         if (r.stall != null) {
             BotStall.close(c);
             r.stall = null;

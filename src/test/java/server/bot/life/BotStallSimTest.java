@@ -117,8 +117,9 @@ class BotStallSimTest {
             BotStall st;
             do {
                 r = new BotWorld.Res(1000 + n, 1, "stall" + n, 100);
+                r.on = true;
                 BotWorld.RES.put(r.charId, r);
-                st = BotStall.claim(r, V);
+                st = BotStall.claim(r, V, 1);
                 n++;
             } while (st != null && st.room.getId() == BotStall.FIRST_ROOM);
             for (int i = 0; i < n - 1; i++) {
@@ -126,7 +127,8 @@ class BotStallSimTest {
                 assertTrue(k.spot.distance(door) >= last, "outward from the door");
                 last = k.spot.distance(door);
             }
-            assertTrue(n > 3, "several spots in room 1");
+            assertTrue(n - 1 >= 15, "room 1 packed tight: " + (n - 1));
+            assertNull(BotStall.spot(s.map), "no spot left in room 1 before room 2 is used");
             assertEquals(BotStall.FIRST_ROOM + 1, st.room.getId(), "room 2 once room 1 is full");
             BotWorld.RES.keySet().removeIf(id -> id >= 1000);
 
@@ -164,13 +166,13 @@ class BotStallSimTest {
                 decide.invoke(null, s.self, r, s.bot, BotClock.now());
             }
             assertEquals(BotLife.Activity.FMSHOP, r.act);
-            assertNotNull(r.stall, "a room with a free spot");
-            assertTrue(r.townMap > BotStall.FIRST_ROOM - 1 && r.townMap <= BotStall.LAST_ROOM);
+            assertTrue(r.stallDue, "he claims his place on reaching the Free Market");
+            assertEquals(constants.id.MapId.FM_ENTRANCE, r.townMap);
             r.actEnd = Long.MAX_VALUE;
             assertNotNull(BotTravelMap.route(100000000, r.townMap, true), "a way to the room");
             assertTrue(s.run(600_000, () -> s.bot.getPlayerShop() != null && s.bot.getPlayerShop().isOpen()),
                     "no shop; at " + s.bot.getMapId() + " " + s.bot.getPosition() + " mode " + s.self.mode());
-            assertEquals(r.townMap, s.bot.getMapId());
+            assertEquals(r.stall.room.getId(), s.bot.getMapId());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             BotWorld.RES.remove(s.bot.getId());
         }

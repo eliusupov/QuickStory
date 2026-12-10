@@ -37,7 +37,7 @@ final class BotStall {
     static final int FIRST_ROOM = 910000001, LAST_ROOM = 910000022;
     // behaviour, not game data
     private static final String[] DESC = {"cheap, pm me", "selling stuff", "scrolls and gear", "everything must go", "good prices", "buy pls"};
-    private static final int SPOT_STEP_PX = 40, NEAR_X_PX = 8, NEAR_Y_PX = 12, SLACK_PX = 2 * NEAR_X_PX;
+    private static final int SPOT_STEP_PX = 8, NEAR_X_PX = 8, NEAR_Y_PX = 12, SLACK_PX = 2 * NEAR_X_PX;
     private static final long WALK_GIVE_UP_MS = 180_000, SHOUT_MIN_MS = 60_000, SHOUT_MAX_MS = 240_000;
     // PlayerShop.addItem and PlayerInteractionHandler.canPlaceStore limits
     private static final int SHOP_SLOTS = 16, RANGE_SQ = 23000, PORTAL_PX = 120;
@@ -127,9 +127,15 @@ final class BotStall {
         return null;
     }
 
-    /** Gives the resident the first free place for a stall (kept as r.stall, so no one else is sent to it), or null. */
-    static synchronized BotStall claim(BotWorld.Res r, BotTrade.Values values) {
+    /** The channel of the first free place, or 0 when every room of every channel is full. */
+    static int channel() {
         Place p = place(Server.getInstance().getWorld(BotCreate.WORLD).getChannelsSize(), (ch, id) -> spot(map(id, ch)));
+        return p == null ? 0 : p.channel();
+    }
+
+    /** Gives a resident standing in the Free Market the first free place in his channel (kept as r.stall, so no one else is sent to it), or null. Claimed on arrival, not on the decision: a far-off bot would hold the best spots for minutes while the ones already here fill the next room. */
+    static synchronized BotStall claim(BotWorld.Res r, BotTrade.Values values, int channel) {
+        Place p = place(channel, (ch, id) -> ch == channel ? spot(map(id, ch)) : null);
         if (p == null) {
             return null;
         }
@@ -172,7 +178,7 @@ final class BotStall {
             }
         }
         for (BotWorld.Res r : BotWorld.RES.values()) {
-            if (r.stall != null && r.stall.room == map && r.stall.spot.distanceSq(p) <= CLAIM_RANGE_SQ) {
+            if (r.on && r.stall != null && r.stall.room == map && r.stall.spot.distanceSq(p) <= CLAIM_RANGE_SQ) {
                 return false;
             }
         }
