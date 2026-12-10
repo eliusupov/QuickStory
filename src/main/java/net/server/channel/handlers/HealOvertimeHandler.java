@@ -58,8 +58,12 @@ public final class HealOvertimeHandler extends AbstractPacketHandler {
                 return;
             }
 
+            int before = chr.getHp();
             chr.addHP(healHP);
-            chr.getMap().broadcastMessage(chr, PacketCreator.showHpHealed(chr.getId(), healHP), false);
+            int gained = chr.getHp() - before;
+            if (gained > 0) {
+                chr.getMap().broadcastMessage(chr, PacketCreator.showHpHealed(chr.getId(), gained), false);
+            }
             abm.spam(0, timestamp);
         }
         short healMP = p.readShort();
