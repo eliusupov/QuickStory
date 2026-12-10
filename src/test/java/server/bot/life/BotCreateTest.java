@@ -146,6 +146,39 @@ class BotCreateTest {
     }
 
     @Test
+    void altNamesQuotaAndGift() throws Exception {
+        Connection con = fakeDb(List.of());
+        try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class)) {
+            db.when(DatabaseConnection::getConnection).thenReturn(con);
+            java.util.Random r = new java.util.Random(7);
+            int shared = 0;
+            for (int i = 0; i < 1000; i++) {
+                String n = BotCreate.altName("DarkWolf", r);
+                assertTrue(n.length() >= 4 && n.length() <= 12 && n.matches("[a-zA-Z0-9]+"), n);
+                shared += n.contains("Wolf") ? 1 : 0;
+            }
+            assertTrue(shared >= 550 && shared <= 700, "shared " + shared);
+        }
+        assertEquals(0, BotCreate.quotaLeft(50));
+        assertEquals(1, BotCreate.quotaLeft(49));
+
+        java.util.Random r = new java.util.Random(3);
+        for (int meso : new int[]{199_999, 200_000, 1_000_000, 100_000_000}) {
+            Character main = Mockito.mock(Character.class);
+            Mockito.when(main.getMeso()).thenReturn(meso);
+            int gift = BotCreate.give(main, r);
+            if (meso < BotCreate.GIFT_FLOOR) {
+                assertEquals(0, gift);
+                Mockito.verify(main, Mockito.never()).gainMeso(Mockito.anyInt(), Mockito.anyBoolean());
+                continue;
+            }
+            assertTrue(gift >= meso / 10 || gift == BotCreate.GIFT_CAP);
+            assertTrue(gift <= meso / 4 && gift <= BotCreate.GIFT_CAP);
+            Mockito.verify(main).gainMeso(-gift, false);
+        }
+    }
+
+    @Test
     void planSpreadsEveryBranchAndTierOverItsLevelRange() {
         java.util.Set<String> cells = new java.util.HashSet<>();
         for (int i = 0; i < BotCreate.RESIDENTS; i++) {
