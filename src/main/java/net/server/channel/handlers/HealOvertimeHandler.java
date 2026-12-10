@@ -30,7 +30,6 @@ import net.packet.InPacket;
 import net.server.Server;
 import server.bot.BotTruth;
 import server.maps.MapleMap;
-import tools.PacketCreator;
 
 public final class HealOvertimeHandler extends AbstractPacketHandler {
     @Override
@@ -58,12 +57,7 @@ public final class HealOvertimeHandler extends AbstractPacketHandler {
                 return;
             }
 
-            int before = chr.getHp();
-            chr.addHP(healHP);
-            int gained = chr.getHp() - before;
-            if (gained > 0) {
-                chr.getMap().broadcastMessage(chr, PacketCreator.showHpHealed(chr.getId(), gained), false);
-            }
+            chr.addHP(healHP); // natural regen stays private: shown to the map, every resting player flashed a number every 10 s
             abm.spam(0, timestamp);
         }
         short healMP = p.readShort();
