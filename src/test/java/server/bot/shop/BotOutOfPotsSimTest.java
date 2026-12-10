@@ -64,7 +64,7 @@ class BotOutOfPotsSimTest {
                 }
                 lowest = Math.min(lowest, hpPots(s));
                 left[0] |= s.bot.getMap().isTown();
-                back[0] = left[0] && !s.bot.getMap().isTown();
+                back[0] |= hpPots(s) >= 100 && !s.bot.getMap().isTown(); // bought, then out of the town again: the end of the window may find him anywhere
             }
             System.out.println("OUTPOTS alive " + s.bot.isAlive() + " map " + s.bot.getMapId() + " pots " + start + "->" + hpPots(s) + " meso " + s.bot.getMeso() + " lowest " + lowest + " left " + left[0] + " back " + back[0] + " errors " + s.tickErrors);
             assertTrue(s.bot.isAlive(), "he died at map " + s.bot.getMapId() + " with " + hpPots(s) + " potions");
