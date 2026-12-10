@@ -76,13 +76,15 @@ public final class BotShopData {
 
     /** The shops that sell equips (weapon, armour, hat shops) in his town and its buildings first, then the other towns' (a shop's stock never changes). */
     static List<Shop> equipShops(Character bot) {
-        List<MapleMap> towns = new ArrayList<>(List.of(bot.getMap().getReturnMap()));
+        MapleMap here = bot.getMap();
+        List<Integer> towns = new ArrayList<>(List.of(here.getReturnMapId() == MapId.NONE ? here.getId() : here.getReturnMapId()));
         for (int id : AMMO_TOWNS) {
-            towns.add(bot.getMap().getChannelServer().getMapFactory().getMap(id));
+            towns.add(id);
         }
         List<Shop> out = new ArrayList<>();
-        for (MapleMap town : towns) {
-            for (Shop s : EQUIP_SHOPS.computeIfAbsent(town.getId(), id -> npcs(town).stream().map(n -> ShopFactory.getInstance().getShopForNPC(n.getId()))
+        for (int town : towns) { // a town's map is fetched only the first time: asked every think
+            for (Shop s : EQUIP_SHOPS.computeIfAbsent(town, id -> npcs(id == here.getId() ? here : here.getChannelServer().getMapFactory().getMap(id))
+                    .stream().map(n -> ShopFactory.getInstance().getShopForNPC(n.getId()))
                     .filter(s -> s != null && s.getItems().stream().anyMatch(i -> i.getPrice() > 1 && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP)).distinct().toList())) {
                 if (!out.contains(s)) {
                     out.add(s);

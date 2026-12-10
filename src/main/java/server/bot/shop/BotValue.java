@@ -122,7 +122,7 @@ public final class BotValue {
         if (scrolls != null) {
             scrolls.forEach(r -> scrollIds.add(r[0]));
         }
-        index = new Index(shopPrices(shops, npcOf, placedNpcs()), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
+        index = new Index(shopPrices(shops, npcOf, shops.isEmpty() ? Set.of() : placedNpcs()), scrollIds, drops, perKill, meso.isEmpty() ? 0 : total / meso.size(), global);
         return index;
     }
 
