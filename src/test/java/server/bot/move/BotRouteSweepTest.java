@@ -260,6 +260,12 @@ class BotRouteSweepTest {
     void sweep() {
         int tp = 0, tn = 0;
         StringBuilder summary = new StringBuilder();
+        java.util.Arrays.stream(MAPS).parallel().forEach(id -> { // nav builds are most of the time: all maps at once, BotNav caches them
+            try {
+                BotNav.of(BotMaps.real(id));
+            } catch (RuntimeException ignored) { // reported by the walk below
+            }
+        });
         for (int id : MAPS) {
             MapleMap map;
             BotNav nav;

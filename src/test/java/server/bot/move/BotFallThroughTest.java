@@ -41,9 +41,35 @@ class BotFallThroughTest {
         }
     }
 
-    private static List<Seg> segs(int id) {
+    /** The segments touching each 1 px column [x, x + 1] from x0, so check() reads a few, not the whole map. */
+    private record Cols(int x0, Seg[][] at) {
+        static Cols of(List<Seg> segs) {
+            int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+            for (Seg s : segs) {
+                lo = Math.min(lo, Math.min(s.x1, s.x2));
+                hi = Math.max(hi, Math.max(s.x1, s.x2));
+            }
+            List<List<Seg>> cols = new ArrayList<>();
+            for (int x = lo - 1; x <= hi; x++) {
+                cols.add(new ArrayList<>());
+            }
+            for (Seg s : segs) {
+                for (int x = Math.min(s.x1, s.x2) - 1; x <= Math.max(s.x1, s.x2); x++) {
+                    cols.get(x - lo + 1).add(s);
+                }
+            }
+            return new Cols(lo - 1, cols.stream().map(c -> c.toArray(Seg[]::new)).toArray(Seg[][]::new));
+        }
+
+        Seg[] near(double x) {
+            long i = (long) Math.floor(x) - x0;
+            return i < 0 || i >= at.length ? new Seg[0] : at[(int) i];
+        }
+    }
+
+    private static List<Seg> segs(List<Foothold> all) {
         List<Seg> out = new ArrayList<>();
-        for (Foothold f : BotMaps.all(id)) {
+        for (Foothold f : all) {
             if (f.getX1() != f.getX2()) {
                 out.add(new Seg(f.getX1(), f.getY1(), f.getX2(), f.getY2()));
             }
@@ -64,11 +90,11 @@ class BotFallThroughTest {
     }
 
     /** Null when fine, else the violation kind. */
-    private static String check(BotPhysics ph, List<Seg> segs, int minX, int maxX, double prevY, boolean placed) {
+    private static String check(BotPhysics ph, Cols cols, int minX, int maxX, double prevY, boolean placed) {
         double x = ph.x(), y = ph.y();
         double low = Double.NEGATIVE_INFINITY;
         boolean covered = false;
-        for (Seg s : segs) {
+        for (Seg s : cols.near(x)) {
             if (s.covers(x)) {
                 covered = true;
                 low = Math.max(low, s.at(x));
@@ -100,11 +126,13 @@ class BotFallThroughTest {
             if (field == null) {
                 continue;
             }
-            List<Seg> segs = segs(mapId);
+            List<Foothold> all = BotMaps.all(mapId);
+            List<Seg> segs = segs(all);
+            Cols cols = Cols.of(segs);
             List<int[]> ropes = BotMaps.ropes(mapId);
             List<int[]> portals = portals(mapId);
             int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-            for (Foothold f : BotMaps.all(mapId)) {
+            for (Foothold f : all) {
                 minX = Math.min(minX, Math.min(f.getX1(), f.getX2()));
                 maxX = Math.max(maxX, Math.max(f.getX1(), f.getX2()));
             }
@@ -171,7 +199,7 @@ class BotFallThroughTest {
                     for (long end = now + ms; now < end && bad == null; ) {
                         now += 8 + rnd.nextInt(43);
                         body.advance(now, keys);
-                        bad = check(body.phys, segs, minX, maxX, prev[1], kind >= 6);
+                        bad = check(body.phys, cols, minX, maxX, prev[1], kind >= 6);
                         if (bad == null) {
                             prev = snap(body.phys);
                         }
