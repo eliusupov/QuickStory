@@ -56,6 +56,7 @@ public class PlayerShop extends AbstractMapObject {
     private final List<PlayerShopItem> items = new ArrayList<>();
     private final List<SoldItem> sold = new LinkedList<>();
     private String description;
+    private static final int ROOM_CLOSED = 3, EXPELLED = 5; // the only own-slot EXIT reasons the v84 personal shop client words
     private int boughtnumber = 0;
     private final List<String> bannedList = new ArrayList<>();
     private final List<Pair<Character, String>> chatLog = new LinkedList<>();
@@ -122,7 +123,7 @@ public class PlayerShop extends AbstractMapObject {
         return owner.equals(chr);
     }
 
-    private void addVisitor(Character visitor) {
+    private boolean addVisitor(Character visitor) {
         for (int i = 0; i < 3; i++) {
             if (visitors[i] == null) {
                 visitors[i] = visitor;
@@ -130,9 +131,10 @@ public class PlayerShop extends AbstractMapObject {
 
                 this.broadcast(PacketCreator.getPlayerShopNewVisitor(visitor, i + 1));
                 owner.getMap().broadcastMessage(PacketCreator.updatePlayerShopBox(this));
-                break;
+                return true;
             }
         }
+        return false;
     }
 
     public void forceRemoveVisitor(Character visitor) {
@@ -168,27 +170,10 @@ public class PlayerShop extends AbstractMapObject {
             try {
                 for (int i = 0; i < 3; i++) {
                     if (visitors[i] != null && visitors[i].getId() == visitor.getId()) {
-                        visitor.setSlot(-1);    //absolutely cant remove player slot for late players without dc'ing them... heh
-
-                        for (int j = i; j < 2; j++) {
-                            if (visitors[j] != null) {
-                                owner.sendPacket(PacketCreator.getPlayerShopRemoveVisitor(j + 1));
-                            }
-                            visitors[j] = visitors[j + 1];
-                            if (visitors[j] != null) {
-                                visitors[j].setSlot(j);
-                            }
-                        }
-                        visitors[2] = null;
-                        for (int j = i; j < 2; j++) {
-                            if (visitors[j] != null) {
-                                owner.sendPacket(PacketCreator.getPlayerShopNewVisitor(visitors[j], j + 1));
-                            }
-                        }
-
-                        this.broadcastRestoreToVisitors();
-                        owner.getMap().broadcastMessage(PacketCreator.updatePlayerShopBox(this));
-                        return;
+                        visitors[i] = null;
+                        visitor.setSlot(-1);
+                        this.broadcast(PacketCreator.getPlayerShopRemoveVisitor(i + 1));
+                        break;
                     }
                 }
             } finally {
@@ -343,27 +328,6 @@ public class PlayerShop extends AbstractMapObject {
         }
     }
 
-    public void broadcastRestoreToVisitors() {
-        visitorLock.lock();
-        try {
-            for (int i = 0; i < 3; i++) {
-                if (visitors[i] != null) {
-                    visitors[i].sendPacket(PacketCreator.getPlayerShopRemoveVisitor(i + 1));
-                }
-            }
-
-            for (int i = 0; i < 3; i++) {
-                if (visitors[i] != null) {
-                    visitors[i].sendPacket(PacketCreator.getPlayerShop(this, false));
-                }
-            }
-
-            recoverChatLog();
-        } finally {
-            visitorLock.unlock();
-        }
-    }
-
     public void removeVisitors() {
         List<Character> visitorList = new ArrayList<>(3);
 
@@ -372,7 +336,7 @@ public class PlayerShop extends AbstractMapObject {
             try {
                 for (int i = 0; i < 3; i++) {
                     if (visitors[i] != null) {
-                        visitors[i].sendPacket(PacketCreator.shopErrorMessage(10, 1));
+                        visitors[i].sendPacket(PacketCreator.shopErrorMessage(ROOM_CLOSED, i + 1));
                         visitorList.add(visitors[i]);
                     }
                 }
@@ -427,17 +391,6 @@ public class PlayerShop extends AbstractMapObject {
         }
 
         broadcast(PacketCreator.getPlayerShopChat(c.getPlayer(), chat, s));
-    }
-
-    private void recoverChatLog() {
-        synchronized (chatLog) {
-            for (Pair<Character, String> it : chatLog) {
-                Character chr = it.getLeft();
-                Byte pos = chatSlot.get(chr.getId());
-
-                broadcastToVisitors(PacketCreator.getPlayerShopChat(chr, it.getRight(), pos));
-            }
-        }
     }
 
     private void clearChatLog() {
@@ -509,11 +462,13 @@ public class PlayerShop extends AbstractMapObject {
         }
 
         Character target = null;
+        int slot = 0;
         visitorLock.lock();
         try {
             for (int i = 0; i < 3; i++) {
                 if (visitors[i] != null && visitors[i].getName().equals(name)) {
                     target = visitors[i];
+                    slot = i + 1;
                     break;
                 }
             }
@@ -522,7 +477,7 @@ public class PlayerShop extends AbstractMapObject {
         }
 
         if (target != null) {
-            target.sendPacket(PacketCreator.shopErrorMessage(5, 1));
+            target.sendPacket(PacketCreator.shopErrorMessage(EXPELLED, slot));
             removeVisitor(target);
         }
     }
@@ -549,12 +504,11 @@ public class PlayerShop extends AbstractMapObject {
                 return true;
             }
 
-            if (!this.hasFreeSlot()) {
+            if (!this.addVisitor(chr)) {
                 chr.sendPacket(PacketCreator.getMiniRoomError(2));
                 return false;
             }
 
-            this.addVisitor(chr);
             chr.setPlayerShop(this);
             this.sendShop(chr.getClient());
             return true;
