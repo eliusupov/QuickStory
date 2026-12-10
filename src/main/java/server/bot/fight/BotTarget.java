@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Which mob he works on, what counts as his, and when he gives up on one. */
 public final class BotTarget {
     private static final int FARM_RADIUS = 400;
+    private static final long HIT_FIGHT_MS = 5000; // behaviour: a mob that hit him this lately is fought back, whatever else rules the target
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int CLOSE_PX = 80;
     private static final int STUCK_TARGET_MS = 5000;
@@ -57,10 +58,16 @@ public final class BotTarget {
         if (b.kpq.hunt) {
             return m.isAlive() && !m.getStats().isFriendly();
         }
-        return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0
-                && m.getLevel() <= b.bot.getLevel() + 10 && ignored.getOrDefault(m.getObjectId(), 0L) <= BotClock.now()
-                && (m.getObjectId() == b.hurt.hitByOid && BotClock.now() - b.hurt.hitAt < 5000 // a mob hitting him he fights back, whoever's it is
-                    || (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
+        return fair(m) && (hitsHim(m) // a mob hitting him he fights back, whoever's it is
+                || !ignores(m.getObjectId()) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
+    }
+
+    private boolean fair(Monster m) {
+        return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0 && m.getLevel() <= b.bot.getLevel() + 10;
+    }
+
+    private boolean hitsHim(Monster m) {
+        return m.getObjectId() == b.hurt.hitByOid && BotClock.now() - b.hurt.hitAt < HIT_FIGHT_MS;
     }
 
     /** Him, his leader and his party: whose damage on a mob does not make it someone else's. */
@@ -133,6 +140,10 @@ public final class BotTarget {
         int here = nav.platformAt(pos);
         if (here < 0) {
             return null;
+        }
+        Monster hit = b.kpq.hunt ? null : map.getMonsterByOid(b.hurt.hitByOid); // the mob on him is fought before any spot, circuit or platform rule
+        if (hit != null && hitsHim(hit) && fair(hit)) {
+            return keep(hit);
         }
         Map<Integer, BotNav.Edge> reach = nav.bfs(here);
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
