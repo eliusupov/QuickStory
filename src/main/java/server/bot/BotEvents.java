@@ -103,6 +103,7 @@ public final class BotEvents {
     }
 
     public static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
+        BotMood.onEvent(c, k, a, c2);
         if (!on || c == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }

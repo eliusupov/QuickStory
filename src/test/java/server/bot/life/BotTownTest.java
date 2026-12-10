@@ -1,6 +1,5 @@
 package server.bot.life;
 
-import server.bot.BotActs;
 import server.bot.BotSim;
 import server.bot.move.BotNav;
 
@@ -70,8 +69,7 @@ class BotTownTest {
         BotTown t = new BotTown(f);
         Random r = new Random(1);
         Point pos = new Point(0, 0), target = null;
-        long lastEmote = -1;
-        int sits = 0, emotes = 0;
+        int sits = 0;
         boolean sat = false;
         for (long now = 0; now < 3_600_000; now += 1000) {
             if (target != null) {
@@ -90,16 +88,10 @@ class BotTownTest {
                     assertFalse(sat, "walked while seated");
                     target = a.to();
                 }
-                case EMOTE -> {
-                    assertTrue(lastEmote < 0 || now - lastEmote >= 60_000);
-                    assertTrue(a.arg() >= BotActs.EMOTE_FIRST && a.arg() <= BotActs.EMOTE_LAST_FREE);
-                    lastEmote = now;
-                    emotes++;
-                }
                 default -> {
                 }
             }
         }
-        assertTrue(sits > 0 && emotes > 0);
+        assertTrue(sits > 0);
     }
 }

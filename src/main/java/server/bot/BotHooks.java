@@ -127,9 +127,19 @@ public final class BotHooks {
                 }
             }
         }
+        if (chat == BotBrain.Chat.MAP) {
+            for (Bot b : all) {
+                Character c = b.bot;
+                if (c != null && c != speaker && !to.contains(b) && c.getMap() == speaker.getMap()
+                        && Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H) {
+                    BotMood.onChat(c, text, BotMood.AROUND_PCT);
+                }
+            }
+        }
         for (Bot b : to) {
             Character c = b.bot;
             if (c != null) {
+                BotMood.onChat(c, text, BotMood.TO_ME_PCT);
                 BotWorld.answered(c.getId(), speaker.getId());
             }
             b.strangers.told.add(speaker.getId());

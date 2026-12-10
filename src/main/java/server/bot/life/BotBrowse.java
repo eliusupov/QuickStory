@@ -185,6 +185,7 @@ final class BotBrowse {
         }
         if (buy.price() > left || buy.price() > c.getMeso()) {
             miss = NO_MESOS;
+            server.bot.BotMood.react(c, server.bot.BotMood.Mood.SAD, 60);
             return true;
         }
         if (c.getInventory(buy.it().getItem().getInventoryType()).isFull()) {

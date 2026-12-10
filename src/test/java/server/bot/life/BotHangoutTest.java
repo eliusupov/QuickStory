@@ -71,9 +71,9 @@ class BotHangoutTest {
     }
 
     @Test
-    void chatAndEmoteStayUnderTheRate() {
+    void chatStaysUnderTheRate() {
         Random r = new Random(7);
-        long lastChat = -1, lastEmote = -1;
+        long lastChat = -1;
         int chats = 0;
         BotHangout.Talk t = new BotHangout.Talk(0, r);
         for (long now = 0; now < 3_600_000; now += 1000) {
@@ -81,10 +81,6 @@ class BotHangoutTest {
                 assertTrue(lastChat < 0 || now - lastChat >= BotHangout.CHAT_MIN_MS);
                 lastChat = now;
                 chats++;
-            }
-            if (t.emote(now, r) > 0) {
-                assertTrue(lastEmote < 0 || now - lastEmote >= BotHangout.EMOTE_MIN_MS);
-                lastEmote = now;
             }
         }
         assertTrue(chats >= 8 && chats <= 30, "chats an hour " + chats);
