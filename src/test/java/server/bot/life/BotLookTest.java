@@ -5,6 +5,8 @@ import client.inventory.Pet;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import server.bot.life.BotLook.Offer;
+import server.bot.life.BotLook.Taste;
+import server.bot.life.BotStyle.Spender;
 import server.maps.MapItem;
 
 import java.awt.Point;
@@ -27,8 +29,14 @@ class BotLookTest {
     private static final java.util.function.BiPredicate<Integer, Integer> WEARS = (equip, pet) -> equip == 1802001 && pet == 5000002;
 
     private static int next(int nx, Set<Integer> owned, int level, int gender, long seed) {
-        return BotLook.nextBuy(CATALOG, id -> 0, WEARS, nx, owned, level, gender, seed, true);
+        return next(nx, owned, level, gender, seed, new Taste(Spender.PET, BotStyle.Theme.CUTE, 1));
     }
+
+    private static int next(int nx, Set<Integer> owned, int level, int gender, long seed, Taste taste) {
+        return BotLook.nextBuy(CATALOG, id -> 0, WEARS, nx, owned, level, gender, seed, taste);
+    }
+
+    private static final Set<Integer> PET_DONE = Set.of(5000002, 1812000, 1812001, 1812004, 1802001);
 
     @Test
     void buysPetThenMagnetPouchPetEquipThenPermitAndClothing() {
@@ -44,20 +52,36 @@ class BotLookTest {
         assertEquals(5, next(9999, Set.of(5000002, 1812000), 30, 0, 1));
         assertEquals(7, next(9999, Set.of(5000002, 1812000, 1812001), 30, 0, 1), "wing boots with the magnet and pouch");
         assertEquals(20, next(9999, Set.of(5000002, 1812000, 1812001, 1812004), 30, 0, 1), "the equip made for his pet");
-        assertEquals(6, next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 30, 0, 1));
-        int clothing = next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 15, 0, 1);
-        assertTrue(clothing >= 10 && clothing < 20, "permit needs level 16, so clothing at 15");
-        assertEquals(-1, BotLook.nextBuy(CATALOG, id -> 0, WEARS, 9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001), 30, 0, 1, false), "no looks for the pet routine");
+        assertEquals(6, next(9999, PET_DONE, 30, 0, 1));
+        assertEquals(-1, next(9999, PET_DONE, 15, 0, 1), "permit needs level 16, and the CUTE theme has nothing in this catalog");
     }
 
     @Test
-    void sameSeedSameLookAndGenderFits() {
-        Set<Integer> done = Set.of(5000002, 1812000, 1812001, 1812004, 1802001, 5140000);
-        assertEquals(next(9999, done, 30, 0, 7), next(9999, done, 30, 0, 7));
-        assertNotEquals(BotLook.slotOrder(1), BotLook.slotOrder(2));
+    void spenderOrdersPermitPetAndLook() {
+        Set<Integer> petDone = new java.util.HashSet<>(PET_DONE);
+        Set<Integer> noPermit = Set.of();
+        assertEquals(6, next(20_000, noPermit, 30, 0, 1, new Taste(Spender.TRADER, null, 0)), "permit before the pet");
+        assertTrue(Set.of(1, 2).contains(next(20_000, noPermit, 30, 0, 1, new Taste(Spender.PET, null, 0))), "pet before the permit");
+        assertEquals(6, next(20_000, petDone, 30, 0, 1, new Taste(Spender.PET, null, 0)));
+        petDone.add(5140000);
+        assertEquals(-1, next(20_000, petDone, 30, 0, 1, new Taste(Spender.PET, null, 0)), "zeal 0 never buys look pieces");
+    }
+
+    @Test
+    void themedLookStaysInThemeAndGenderAndCashOnlyHoldsASlot() {
+        List<Offer> catalog = new java.util.ArrayList<>(CATALOG);
+        catalog.add(new Offer(30, 1003050, 900, 2));
+        catalog.add(new Offer(31, 1002885, 900, 1));
+        catalog.add(new Offer(32, 1002999, 100, 2)); // not in the theme
+        catalog.add(new Offer(33, 1072189, 800, 2));
+        Taste fashion = new Taste(Spender.FASHION, BotStyle.Theme.CUTE, 1);
         for (long seed = 0; seed < 20; seed++) {
-            assertNotEquals(11, next(9999, Set.of(5000002, 1812000, 1812001, 1812004, 1802001, 5140000, 1040001, 1060001, 1070001), 30, 0, seed), "female hat for a male");
+            int sn = BotLook.nextBuy(catalog, id -> 0, WEARS, 9999, Set.of(), 30, 0, seed, fashion);
+            assertTrue(sn == 30 || sn == 33, "male: only a themed piece he can wear, got " + sn);
         }
+        assertEquals(33, BotLook.nextBuy(catalog, id -> 0, WEARS, 9999, Set.of(1003050, 1002000), 30, 0, 1, fashion), "owned cash hat holds the slot");
+        assertEquals(30, BotLook.nextBuy(catalog, id -> 0, WEARS, 9999, Set.of(1002000, 1072000), 30, 0, 1, fashion), "regular hat does not hold the cash slot");
+        assertEquals(-1, BotLook.nextBuy(catalog, id -> 0, WEARS, 800, Set.of(), 30, 0, 1, fashion), "saves for the hat (900) first");
     }
 
     @Test
