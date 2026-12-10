@@ -114,7 +114,7 @@ public final class BotPet {
                     owned.add(it.getItemId());
                 }
             }
-            int sn = BotLook.nextBuy(nx, owned, c.getLevel(), c.getGender(), c.getId());
+            int sn = BotLook.nextBuy(nx, owned, c.getLevel(), c.getGender(), c.getId(), BotLook.wantsPermit(c));
             if (sn >= 0) {
                 BotLook.buy(c, sn);
             }

@@ -22,7 +22,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Cash fashion
 - Bots buy only with NX they earned from NX cards; seeded bots start plain: `life/BotLook.java`, `life/BotPet.java`.
-- Spend order by personality (`BotStyle.spender`): greedy traders permit first, fashion bots look first, the rest a pet first.
+- Spend order by personality (`BotStyle.spender`): greedy traders permit first, fashion bots look first, the rest a pet first. A trader (merchant, greedy, or goods worth a shop) of level 16+ without a permit wants it before everything else: he saves for it, skipping Gachapon and salon spending, and buys it at his next cash shop visit (`BotLook.wantsPermit`).
 - Salons (Henesys, Kerning, Orbis, Ludibrium): coupon from the Cash Shop, then the NPC script (hair colour, lens, skin; zeal 2 also a haircut and a face), one change per visit, town maps only: `life/BotSalon.java`.
 - Pets: pet + Meso Magnet + Item Pouch + a pet equip, summoned, fed, loots via PetLootHandler; Wing Boots with them. Pets walk at the owner's speed.
 - Cash rings go in the ring slots worn rings use; bots wear the cash equips they buy.

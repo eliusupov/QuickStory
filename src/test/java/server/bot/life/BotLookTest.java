@@ -68,6 +68,16 @@ class BotLookTest {
     }
 
     @Test
+    void aTraderSavesForThePermitAndSkipsWhatHeOnlyLikes() {
+        Taste pet = new Taste(Spender.PET, null, 0);
+        assertTrue(Set.of(1, 2).contains(next(20_000, Set.of(), 30, 0, 1, pet)), "a bot who does not trade buys the pet first");
+        assertEquals(6, next(20_000, Set.of(), 30, 0, 1, pet.saving()), "wanting a permit puts it first");
+        assertEquals(-1, next(1799, Set.of(), 30, 0, 1, pet.saving()), "saves up, buys no pet meanwhile");
+        assertEquals(1200, BotLook.left(3000, true, CATALOG), "the permit's 1,800 stays back from tickets and coupons");
+        assertEquals(3000, BotLook.left(3000, false, CATALOG));
+    }
+
+    @Test
     void themedLookStaysInThemeAndGenderAndCashOnlyHoldsASlot() {
         List<Offer> catalog = new java.util.ArrayList<>(CATALOG);
         catalog.add(new Offer(30, 1003050, 900, 2));
