@@ -167,6 +167,10 @@ public final class BotShop {
                     gear = sellTrip ? townShop(bot) : gear;
                 }
             }
+            if (ask && gear == null && !lowOnSupplies(bot) && BotSupply.sellDue(bot)) { // asked to sell with potions in order
+                sellTrip = true;
+                gear = townShop(bot);
+            }
             if (sellTrip && prizeNear(bot)) {
                 gear = null;
                 sellTrip = false;
@@ -347,8 +351,13 @@ public final class BotShop {
 
     /** The leader asked about restocking: the normal run starts on the next tick when he holds less than a full stack of a potion kind. True when he is on it (or already was). */
     public boolean restock(Character bot) {
-        asked = phase == 0 && (worth(bot) || lowAmmo(bot));
+        asked = phase == 0 && (worth(bot) || lowAmmo(bot) || BotSupply.sellDue(bot));
         return asked || phase != 0;
+    }
+
+    /** A run was asked for and the next tick has not looked at it yet. */
+    public boolean pending() {
+        return asked;
     }
 
     /** Chill time in town: a gear visit once he stands in a town; off when the activity ends. */
