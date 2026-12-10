@@ -23,6 +23,7 @@ import server.bot.brain.BotSocial;
 import server.bot.fight.BotAttack;
 import server.bot.party.BotKpq;
 import server.bot.shop.BotDeal;
+import server.bot.shop.BotMerchant;
 import server.bot.shop.BotPlan;
 import server.bot.shop.BotShop;
 import server.bot.shop.BotSupply;
@@ -812,7 +813,7 @@ public final class BotWorld {
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
         boolean sell = BotSupply.sellDue(c);
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL)), Bot.rng());
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(BotShop.worth(c), sell, BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId())), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
@@ -839,7 +840,7 @@ public final class BotWorld {
                     r.townMap = BotKpq.kerning();
                     b.changeChannel(FM_CHANNEL);
                 }
-                if (a != BotLife.Activity.FMSHOP && r.lobby == null && tripDue(r, now) && !BotPlan.of(c).wants().isEmpty()) {
+                if (a != BotLife.Activity.FMSHOP && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {
                     b.changeChannel(FM_CHANNEL);
                     if (c.getClient().getChannel() == FM_CHANNEL) { // a shopping trip to the Free Market, then his town
                         r.errandHome = r.townMap;
