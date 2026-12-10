@@ -303,6 +303,10 @@ public class Trade {
 
     public static void completeTrade(Character chr) {
         Trade local = chr.getTrade();
+        if (local == null || local.getPartner() == null) {
+            return;
+        }
+
         Trade partner = local.getPartner();
         if (local.checkCompleteHandshake()) {
             local.fetchExchangedItems();
