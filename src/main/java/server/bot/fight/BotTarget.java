@@ -66,6 +66,11 @@ public final class BotTarget {
         return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0 && m.getLevel() <= b.bot.getLevel() + 10;
     }
 
+    /** A mob every swing of his misses is no target, not even one hitting him: he would stand at it for nothing. */
+    private boolean canHit(int acc, Monster m) {
+        return b.bot.getEventInstance() != null || !BotFight.neverHits(acc, m.getId(), m.getLevel() - b.bot.getLevel());
+    }
+
     private boolean hitsHim(Monster m) {
         return m.getObjectId() == b.hurt.hitByOid && BotClock.now() - b.hurt.hitAt < HIT_FIGHT_MS;
     }
@@ -143,14 +148,14 @@ public final class BotTarget {
             return null;
         }
         Map<Integer, BotNav.Edge> reach = nav.bfs(here);
+        int acc = BotFight.swingAcc(b.bot);
         Monster hit = b.kpq.hunt ? null : map.getMonsterByOid(b.hurt.hitByOid); // the mob on him is fought before any spot or platform rule, if he can get at it; the circuit's dwell still moves him on
-        if (!circuitSteers && hit != null && hitsHim(hit) && fair(hit) && (nav.platformAt(hit.getPosition()) == here || reach.containsKey(nav.platformAt(hit.getPosition())))) {
+        if (!circuitSteers && hit != null && hitsHim(hit) && fair(hit) && canHit(acc, hit) && (nav.platformAt(hit.getPosition()) == here || reach.containsKey(nav.platformAt(hit.getPosition())))) {
             return keep(hit);
         }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
-        int acc = BotFight.swingAcc(b.bot);
         for (Monster m : map.getAllMonsters()) {
-            int p = farmable(m) && (b.bot.getEventInstance() != null || !BotFight.neverHits(acc, m.getId(), m.getLevel() - b.bot.getLevel())) ? nav.platformAt(m.getPosition()) : -1; // a mob every swing of his misses is no target: he would stand at it for nothing
+            int p = farmable(m) && canHit(acc, m) ? nav.platformAt(m.getPosition()) : -1;
             if (p == here || reach.containsKey(p)) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
