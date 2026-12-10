@@ -168,6 +168,7 @@ public final class BotEngage {
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
         boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
         if (brace(map, pos, loot != null && (grab || mob == null) ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
+            b.backstep = false; // else the step back and the brace pull him back and forth, and neither lets him shoot
             b.target.stuck(mob != null ? mob.getObjectId() : loot != null ? loot.getObjectId() : 0, pos, pos, true, now);
             return;
         }
