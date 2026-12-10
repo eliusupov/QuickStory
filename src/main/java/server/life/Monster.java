@@ -338,7 +338,7 @@ public class Monster extends AbstractLoadedLife {
         return stats.getMp();
     }
 
-    private static final float MOB_EXP_SHARE = 0.4f; // owner rate: every kill's exp, quests and PQ rewards untouched
+    private static final float MOB_EXP_SHARE = 0.5f; // owner rate: every kill's exp, quests and PQ rewards untouched
 
     public int getExp() {
         return stats.getExp();
