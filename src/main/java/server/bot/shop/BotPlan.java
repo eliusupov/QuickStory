@@ -188,7 +188,8 @@ public final class BotPlan {
         if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
             Map<Integer, Long> prices = scrollPrices();
             prices.merge(id, price / qty, Math::min);
-            boolean planned = scrollPlan(c, prices).stream().anyMatch(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL);
+            long steps = scrollPlan(c, prices).stream().filter(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL).count();
+            boolean planned = steps > c.getItemQuantity(id, false); // the plan uses what he holds first: chaos is planned only from his own stock, so it is never bought for use
             return planned ? (shop > 0 ? Math.min((shop - 1) * qty, hi) : hi) : 0;
         }
         BotShopData.Kind k = BotShopData.kind(id);

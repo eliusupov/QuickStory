@@ -101,6 +101,16 @@ class BotPlanTest {
     }
 
     @Test
+    void aPlannedScrollHeHoldsIsNotBoughtAgain() {
+        market(() -> {
+            Character c = bot(904, 1, 10_000_000, false);
+            BotPlan.stale(904);
+            Mockito.when(c.getItemQuantity(SCROLL, false)).thenReturn(1);
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(c, new Item(SCROLL, (short) 1, (short) 1), 1, 50_000, 0));
+        });
+    }
+
+    @Test
     void ownAccountUntradeableCashAndQuestItemsAreSkipped() {
         market(() -> {
             Character c = bot(902, 7, 10_000_000, false);
