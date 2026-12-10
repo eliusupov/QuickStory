@@ -34,6 +34,21 @@ class BotNavTest {
         }
     }
 
+    /** Kerning's potion shop: the NPC stands on a closed box nobody can reach (platform 1); the spot is the floor under him. */
+    @Test
+    void aNpcOnAnIslandGetsTheReachableFloorNextToIt() {
+        BotNav nav = BotNav.of(BotMaps.real(103000002));
+        int door = nav.platformAt(BotMaps.portal(103000002, "out00"));
+        Point npc = new Point(-297, -79);
+        assertEquals(1, nav.platformAt(npc));
+        Point spot = nav.reachable(door, npc);
+        assertTrue(nav.platformAt(spot) != 1 && nav.platformAt(spot) != door, "spot " + spot);
+        assertTrue(BotNav.path(BotNav.bfs(nav.graph, door), door, nav.platformAt(spot)) != null, "spot " + spot);
+        assertTrue(Math.abs(spot.x - npc.x) <= 60, "spot " + spot);
+        Point own = new Point(200, -67);
+        assertEquals(own, nav.reachable(door, own));
+    }
+
     private static boolean reaches(int map, int from, int to) {
         BotNav nav = BotNav.of(BotMaps.real(map));
         return BotNav.path(BotNav.bfs(nav.graph, from), from, to) != null;

@@ -189,7 +189,7 @@ public final class BotShop {
         } else if (phase == 4) {
             if (bot.getMapId() == tripMap) {
                 NPC npc = BotTravel.npc(bot, shop.getNpcId());
-                spot = npc == null ? bot.getPosition() : npc.getPosition();
+                spot = npc == null ? bot.getPosition() : floorAt(bot, npc.getPosition());
                 phase = 1;
                 nextAt = now + WALK_MS;
             } else if (!b.travel.active() || now >= nextAt) {
@@ -308,11 +308,17 @@ public final class BotShop {
         }
         NPC npc = BotTravel.npc(bot, shop.getNpcId());
         if (npc != null) {
-            spot = npc.getPosition();
+            spot = floorAt(bot, npc.getPosition());
             return 0;
         }
         int to = BotShopData.shopMap(shop);
         return to <= 0 ? 0 : visited.getOrDefault(to, 0L) > BotClock.now() ? -1 : to;
+    }
+
+    /** Where the NPC can be reached on foot: its own floor may be an island. */
+    private static Point floorAt(Character bot, Point npc) {
+        BotNav nav = BotNav.of(bot.getMap());
+        return nav == null ? npc : nav.reachable(nav.platformAt(bot.getPosition()), npc);
     }
 
     /** The visit is over: a bot that travelled goes back (a training bot walks to his map by himself). */

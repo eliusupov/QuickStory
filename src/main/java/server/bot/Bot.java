@@ -338,7 +338,9 @@ public final class Bot {
                 return;
             }
             if (!move.go(map, pos, shopSpot, 10)) {
-                shopper.arrived(now);
+                if (!move.noWay) {
+                    shopper.arrived(now);
+                }
                 move.idle(map, pos, shopSpot);
             }
             return;

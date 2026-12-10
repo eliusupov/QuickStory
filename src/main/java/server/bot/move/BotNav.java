@@ -156,6 +156,21 @@ public final class BotNav extends BotNavGraph {
         return f == null || f.isWall() || footingY(f, x) > y + tol ? null : new Point(x, footingY(f, x));
     }
 
+    /** `at` when the floor under it is one he can reach from platform `here`, else the point on the nearest reachable platform (an island or a closed box under an NPC is no spot). */
+    public Point reachable(int here, Point at) {
+        int under = platformAt(at);
+        if (here < 0 || under == here || bfs(here).containsKey(under)) {
+            return at;
+        }
+        Plat best = null;
+        for (Plat p : plats.values()) {
+            if ((p.id() == here || bfs(here).containsKey(p.id())) && (best == null || distance(p, at) < distance(best, at))) {
+                best = p;
+            }
+        }
+        return best == null ? at : new Point(Math.max(best.x1(), Math.min(best.x2(), at.x)), best.y());
+    }
+
     /** Platform id under p, or -1. */
     public int platformAt(Point p) {
         long key = ((long) p.x << 32) ^ (p.y & 0xffffffffL);
