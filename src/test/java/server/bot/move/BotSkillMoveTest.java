@@ -36,6 +36,7 @@ class BotSkillMoveTest {
         Client client = Mockito.mock(Client.class);
         Character chr = Mockito.spy(Character.getDefault(client));
         Mockito.doReturn(Mockito.mock(client.autoban.AutobanManager.class)).when(chr).getAutobanManager();
+        Mockito.doReturn(900_000 + job.getId() + skill).when(chr).getId();
         Mockito.when(client.getPlayer()).thenReturn(chr);
         chr.setJob(job);
         chr.setMap(map);
