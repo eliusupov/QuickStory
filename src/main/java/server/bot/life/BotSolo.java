@@ -281,7 +281,8 @@ public final class BotSolo {
     private boolean over(int ch) {
         int map = b.bot.getMapId(), ahead = 0;
         for (Bot o : BotRoster.bots()) {
-            if (o != b && o.bot.getClient().getChannel() == ch && (o.solo.slot() == map || o.bot.getMapId() == map) && rank(o.bot.getId(), map) < rank(b.bot.getId(), map)) {
+            Character c = o.bot; // a bot logging out clears it mid-tick
+            if (o != b && c != null && c.getClient().getChannel() == ch && (o.solo.slot() == map || c.getMapId() == map) && rank(c.getId(), map) < rank(b.bot.getId(), map)) {
                 ahead++;
             }
         }
@@ -312,10 +313,11 @@ public final class BotSolo {
     private Map<Integer, Integer> load(int ch) {
         Map<Integer, Integer> out = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
-            if (o.solo == this || o.bot.getClient().getChannel() != ch) {
+            Character c = o.bot; // a bot logging out clears it mid-tick
+            if (o.solo == this || c == null || c.getClient().getChannel() != ch) {
                 continue;
             }
-            int m = o.solo.slot(), at = o.bot.getMapId();
+            int m = o.solo.slot(), at = c.getMapId();
             if (m >= 0) {
                 out.merge(m, 1, Integer::sum);
             }
