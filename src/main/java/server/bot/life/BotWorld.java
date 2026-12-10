@@ -106,6 +106,7 @@ public final class BotWorld {
         BotLife.Activity act;
         long actEnd;
         boolean ran, shopFailed;
+        BotLife.Activity visited; // the shop or sell visit that just ended
         int townMap = -1;
         BotTown town;
         BotStall stall;
@@ -780,6 +781,7 @@ public final class BotWorld {
                 r.ran = true;
             } else if (r.ran || !b.shopper.pending()) { // done, or nothing to do: back to training
                 r.shopFailed = !r.ran;
+                r.visited = r.act;
                 r.actEnd = now;
             }
         }
@@ -835,8 +837,10 @@ public final class BotWorld {
     private static void decide(Bot b, Res r, Character c, long now) {
         end(b, r, c);
         boolean skip = r.shopFailed; // the last shop or sell visit found nothing to do: not again at once
+        BotLife.Activity visited = r.visited; // a visit that ran but left him due again (no mesos, nothing sells) is not repeated at once either
         r.shopFailed = false;
-        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && b.shopper.lowOnSupplies(), !skip && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
+        r.visited = null;
+        BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && visited != BotLife.Activity.SHOP && b.shopper.lowOnSupplies(), !skip && visited != BotLife.Activity.SELL && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
