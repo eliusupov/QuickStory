@@ -1,0 +1,204 @@
+# text	side	target	qty	price	w = whisper. Several orders: ; between values. Target: WZ name, ~contains, scroll:slot:stat:pct[:dark], cat:CAT[:job[:level]], ? = unknown, - side = not an order
+S> ilbis 8m	SELL	Ilbi Throwing-Stars		8000000
+S> steelys 1m	SELL	Steely Throwing-Knives		1000000
+S> ilbis 8m, steelys 1m B> gfa 60	SELL;SELL;BUY	Ilbi Throwing-Stars;Steely Throwing-Knives;scroll:glove:att:60	;;	8000000;1000000;
+S> work gloves pm offer	SELL	~work gloves
+B> ilbis	BUY	Ilbi Throwing-Stars
+wtb stirge pots	BUY	cat:POTION
+selling 60% overall scrolls pm me	SELL	scroll:overall:*:60
+selling red whip cheap	SELL	Red Whip
+buying dark scroll for claw	BUY	scroll:claw:*:0:dark
+S> gfa 10% 3m	SELL	scroll:glove:att:10		3000000
+S> gfa 60 5m ea	SELL	scroll:glove:att:60		5000000
+wts 100x gfa 10	SELL	scroll:glove:att:10	100
+b> 10 gfa 60	BUY	scroll:glove:att:60	10
+S> claw 60% 1.5m	SELL	scroll:claw:*:60		1500000
+S> 60% wa	SELL	scroll:*:att:60
+S> helm int 60 2m	SELL	scroll:helmet:int:60		2000000
+B> shoe jump 10	BUY	scroll:shoe:jump:10
+S> cape int 60% 800k	SELL	scroll:cape:int:60		800000
+S> ohs 60	SELL	scroll:onehandedsword:*:60
+S> 1hs att 60	SELL	scroll:onehandedsword:att:60
+S> pa 60%	SELL	scroll:polearm:*:60
+wts xbow 10%	SELL	scroll:crossbow:*:10
+S> wand ma 60	SELL	scroll:wand:matt:60
+S> staff matk 10%	SELL	scroll:staff:matt:10
+S> dagger att 60%	SELL	scroll:dagger:att:60
+S> spear att 100%	SELL	scroll:spear:att:100
+S> earring int 10%	SELL	scroll:earring:int:10
+S> overall dex 60	SELL	scroll:overall:dex:60
+S> top def 60	SELL	scroll:topwear:def:60
+S> bottom dex 60	SELL	scroll:bottomwear:dex:60
+S> shield def 60	SELL	scroll:shield:def:60
+S> claw att 60 4m	SELL	scroll:claw:att:60		4000000
+S> gloves dex 60%	SELL	scroll:glove:dex:60
+B> cape luk 60	BUY	scroll:cape:luk:60
+S> bow att 10% 1m	SELL	scroll:bow:att:10		1000000
+S> helmet hp 60	SELL	scroll:helmet:hp:60
+S> shoe speed 10%	SELL	scroll:shoe:speed:10
+wtb 2hs att 60	BUY	scroll:twohandedsword:att:60
+S> chaos scroll 15m	SELL	Chaos Scroll 60%		15000000
+S> cs 14m	SELL	Chaos Scroll 60%		14000000
+B> ws 10m ea	BUY	White Scroll		10000000
+wts white scroll c/o 9m	SELL	White Scroll		9000000
+S> css 20% 2m	SELL	Clean Slate Scroll 20%		2000000
+S> zhelm 3 att 20m	SELL	Zakum Helmet		20000000
+S> zakum helmet clean 15m	SELL	Zakum Helmet		15000000
+S> brown work gloves 7 att 5m	SELL	Brown Work Gloves		5000000
+S> pac 10m	SELL	Pink Adventurer Cape		10000000
+B> yac	BUY	Yellow Adventurer Cape
+S> maple shield 3m	SELL	Maple Shield		3000000
+S> maple claw 1m	SELL	Maple Claw		1000000
+wts stonetooth sword 2m	SELL	Stonetooth Sword		2000000
+S> red pots x300	SELL	Red Potion	300
+S> 500 white pots	SELL	White Potion	500
+B> 200 mana elixirs	BUY	Mana Elixir	200
+b> power elixirs 5k ea	BUY	Power Elixir		5000
+wtb elixirs	BUY	Elixir
+S> pe 4.5k each	SELL	Power Elixir		4500
+lf pots	BUY	cat:POTION
+selling pots	SELL	cat:POTION
+S> orange pots x500 2k ea	SELL	Orange Potion	500	2000
+B> speed pots	BUY	Speed Potion
+wtb warrior pots 10	BUY	Warrior Potion	10
+S> tobis 300k	SELL	Tobi Throwing-Stars		300000
+S> subis 2k	SELL	Subi Throwing-Stars		2000
+B> hwabi 25m	BUY	Hwabi Throwing-Stars		25000000
+wtb crystal ilbis	BUY	Crystal Ilbi Throwing-Stars
+S> mokbis, kumbis 50k	SELL;SELL	Mokbi Throwing-Stars;Kumbi Throwing-Stars	;	;50000
+S> steely x2 2m	SELL	Steely Throwing-Knives	2	2000000
+S> bullets	SELL	cat:BULLET
+B> mighty bullets 1m	BUY	Mighty Bullet		1000000
+B> steel arrows	BUY	~steel arrow for
+S> diamond arrows for crossbow 30k	SELL	Diamond Arrow for Crossbow		30000
+lf arrows	BUY	cat:ARROW
+S> mithril ore 20k ea	SELL	Mithril Ore		20000
+B> ores	BUY	cat:ORE
+wtb 100 bronze ore	BUY	Bronze Ore	100
+S> dark crystal ore 300k	SELL	Dark Crystal Ore		300000
+S> power crystal ore	SELL	Power Crystal Ore
+S> magic rocks 50k ea	SELL	The Magic Rock		50000
+B> 100 summoning rocks	BUY	The Summoning Rock	100
+S> mr x100 4k ea	SELL	The Magic Rock	100	4000
+lf mastery books	BUY	cat:BOOK
+S> lvl 50 warrior gear	SELL	cat:EQUIP:100:50
+lf lvl 30 mage gear	BUY	cat:EQUIP:200:30
+B> thief weapon lv 70	BUY	cat:WEAPON:400:70
+selling sin gear	SELL	cat:EQUIP:400:0
+S> armor lvl40	SELL	cat:ARMOR:0:40
+lf claw	BUY	cat:WEAPON
+S> thief claw	SELL	cat:WEAPON:400
+lf bowman gloves	BUY	cat:ARMOR:300
+S> pots, pm for more	SELL	cat:POTION
+S> ilbis 8m pm me @@	SELL	Ilbi Throwing-Stars		8000000
+S> zhelm pm offers	SELL	Zakum Helmet
+wts steelys 1m, more in my shop	SELL	Steely Throwing-Knives		1000000
+S> gfa60	SELL	scroll:glove:att:60
+S> gfa60% 3m	SELL	scroll:glove:att:60		3000000
+S> wa10	SELL	scroll:*:att:10
+S> 10wa	SELL	scroll:*:att:10
+B> cape int60	BUY	scroll:cape:int:60
+S> garnier	SELL	Garnier
+S> dragon khanjar 10m	SELL	Dragon Khanjar		10000000
+S> bathrobe for men	SELL	Bathrobe for Men
+S> blue sauna robe 3m	SELL	Blue Sauna Robe		3000000
+S> maple cape	SELL	Maple Cape
+S> red whip c/o 500k	SELL	Red Whip		500000
+pc gfa 60?	PRICE_CHECK	scroll:glove:att:60
+how much is a zhelm	PRICE_CHECK	Zakum Helmet
+price check ilbis	PRICE_CHECK	Ilbi Throwing-Stars
+pc chaos scroll	PRICE_CHECK	Chaos Scroll 60%
+wtt ilbis	TRADE	Ilbi Throwing-Stars
+t> zhelm	TRADE	Zakum Helmet
+S) ilbis 7m	SELL	Ilbi Throwing-Stars		7000000
+B) steelys 900k	BUY	Steely Throwing-Knives		900000
+selling ilbis 8m obo	SELL	Ilbi Throwing-Stars		8000000
+s> ilbis 8,000,000	SELL	Ilbi Throwing-Stars		8000000
+s> ilbis 8000000	SELL	Ilbi Throwing-Stars		8000000
+S> ilbis 8 mil	SELL	Ilbi Throwing-Stars		8000000
+S> maple claw 3mil	SELL	Maple Claw		3000000
+S> ilbi 7.5m	SELL	Ilbi Throwing-Stars		7500000
+s>ilbis 8m	SELL	Ilbi Throwing-Stars		8000000
+WTS ILBIS 8M	SELL	Ilbi Throwing-Stars		8000000
+S> zhelm 1.2b	SELL	Zakum Helmet		1200000000
+selling ilbbis 8m	SELL	Ilbi Throwing-Stars		8000000
+S> stelys 1m	SELL	Steely Throwing-Knives		1000000
+wtb chaos scrols	BUY	Chaos Scroll 60%
+S> zakum helmit	SELL	Zakum Helmet
+b> power elixer	BUY	Power Elixir
+S> garnierr 5m	SELL	Garnier		5000000
+anyone selss chaos scroos?	BUY	Chaos Scroll 60%
+selling stonetoth sword	SELL	Stonetooth Sword
+B> mana elixr 300	BUY	Mana Elixir	300
+S> pink adventurer cpae	SELL	Pink Adventurer Cape
+wtb white scrol 9m	BUY	White Scroll		9000000
+S> maple sheild	SELL	Maple Shield
+S> ilbis 8m / steelys 1m	SELL;SELL	Ilbi Throwing-Stars;Steely Throwing-Knives	;	8000000;1000000
+S> ilbis 8m steelys 1m	SELL;SELL	Ilbi Throwing-Stars;Steely Throwing-Knives	;	8000000;1000000
+S> gfa 10/60	SELL;SELL	scroll:glove:att:10;scroll:glove:att:60
+S> zhelm, pac, wg	SELL;SELL;SELL	Zakum Helmet;Pink Adventurer Cape;~work gloves
+B> ilbis and steelys	BUY;BUY	Ilbi Throwing-Stars;Steely Throwing-Knives
+S> red pots + blue pots	SELL;SELL	Red Potion;Blue Potion
+S> ilbis 8m | tobis 200k	SELL;SELL	Ilbi Throwing-Stars;Tobi Throwing-Stars	;	8000000;200000
+wts gfa 60 3m, cape int 60 1m b> ws	SELL;SELL;BUY	scroll:glove:att:60;scroll:cape:int:60;White Scroll	;;	3000000;1000000;
+S> mithril ore 20k ea, adamantium ore 25k ea	SELL;SELL	Mithril Ore;Adamantium Ore	;	20000;25000
+S> pac 10m B> yac 8m	SELL;BUY	Pink Adventurer Cape;Yellow Adventurer Cape	;	10000000;8000000
+gfa 60 for sale	SELL	scroll:glove:att:60
+S> ilbis 8m, pm me	SELL	Ilbi Throwing-Stars		8000000
+S> 2 zhelms 18m ea	SELL	Zakum Helmet	2	18000000
+B> ilbis 7m, steelys	BUY;BUY	Ilbi Throwing-Stars;Steely Throwing-Knives	;	7000000;
+ilbis 8m?	BUY	Ilbi Throwing-Stars		8000000	w
+chaos scrolls	BUY	Chaos Scroll 60%			w
+how much for zhelm	PRICE_CHECK	Zakum Helmet			w
+u have steelys?	BUY	Steely Throwing-Knives			w
+i want gfa 60	BUY	scroll:glove:att:60			w
+buying pots	BUY	cat:POTION			w
+selling my zhelm 20m	SELL	Zakum Helmet		20000000	w
+wtb 10 ws	BUY	White Scroll	10		w
+pc ilbis	PRICE_CHECK	Ilbi Throwing-Stars			w
+S> blahblorp 5m	SELL	?		5000000
+wts xyzzy 1m	SELL	?		1000000
+lf party	-
+lf party for ludi pq	-
+anyone want to pq?	-
+need 1 more for kerning pq	-
+trade me if u want my stuff	-
+just got my 3rd job!!	-
+gz on lvl up	-
+this hat looks so good on me	-
+what lvl are u	-
+lol	-
+my pot supply is empty again	-
+got a maple weapon from the boss lol	-
+anybody know where to farm for ore	-
+fm is so crowded today	-
+my dex is too low :(	-
+scammers everywhere be careful	-
+selling stuff here, trade me	-
+can u gimme some mesos plz	-
+gl everyone	-
+need help	-
+my pc broke	-
+buy me a drink	-
+lf pq	-
+lf more	-
+lf 1 more	-
+need 2 more ppl	-
+who can pq?	-
+fame me	-
+come to pq	-
+dropme your items	-
+where is pass?	-
+sell it	-
+lf guild	-
+buying time lol	-
+need a carry at zakum	-
+lf leech	-
+selling leech 5m	-
+anyone want to trade?	-
+brb gonna buy food	-
+hi how are you	-
+what level are you?	-
+fame me	-
+sell it	-
+come to kerning	-
