@@ -35,6 +35,7 @@ public final class BotTradeParse {
     private static final Pattern PRICE = Pattern.compile("(\\d+(?:\\.\\d+)?)(k|m|b|mil|mill|million|bil)");
     private static final Pattern SUFFIX = Pattern.compile("k|m|b|mil|mill|million|bil");
     private static final Pattern NUM = Pattern.compile("\\d+");
+    private static final Pattern DEC = Pattern.compile("\\d+(?:\\.\\d+)?");
     private static final Pattern PCT = Pattern.compile("(\\d+)%");
     private static final Pattern QTY = Pattern.compile("x(\\d+)|(\\d+)x|(\\d+)pc");
     private static final Pattern LEVEL = Pattern.compile("(?:lvl|lv|level|lev)(\\d+)");
@@ -76,10 +77,11 @@ public final class BotTradeParse {
             String word = m.matches() ? m.group(1) != null ? m.group(1) : m.group(4) : null;
             Hit h = word == null ? null : lx.slang.get(word);
             if (h != null && (h.kind.equals("scroll") || h.kind.equals("stat")) || word != null && lx.stats.contains(word)) {
-                toks.add(word);
-                toks.add((m.group(1) != null ? m.group(2) : m.group(3)) + "%");
+                String num = m.group(1) != null ? m.group(2) : m.group(3);
+                num += num.length() <= 3 && SUCCESS.contains(Integer.parseInt(num)) ? "%" : "";
+                toks.addAll(m.group(1) != null ? List.of(word, num) : List.of(num, word));
             } else {
-                toks.add(lx.fix(t));
+                toks.add(lx.alias.getOrDefault(t, lx.fix(t)));
             }
         }
         List<Clause> clauses = new ArrayList<>();
@@ -131,6 +133,12 @@ public final class BotTradeParse {
             if (!c.hasItem && prev != null && c.toks.stream().anyMatch(t -> Character.isDigit(t.charAt(0)))) {
                 c.toks.addAll(0, prev.toks.subList(0, prev.itemEnd));
                 c.hits.addAll(0, prev.hits.subList(0, prev.itemEnd));
+            }
+            // "ores: mithril 15k, steel 12k": a bare name borrows the category word before it
+            Hit catHit = prev == null ? null : prev.hits.stream().filter(h -> h != null && h.kind.equals("cat")).findFirst().orElse(null);
+            if (catHit != null && c.hasItem && c.hits.stream().noneMatch(h -> h != null && Set.of("scroll", "slot", "name", "cat", "stat").contains(h.kind))) {
+                c.toks.add(prev.toks.get(prev.hits.indexOf(catHit)));
+                c.hits.add(catHit);
             }
             Order o = lx.read(c, c.side != null ? c.side : first != null ? first : Side.BUY, text);
             if (o != null) {
@@ -201,6 +209,7 @@ public final class BotTradeParse {
         String s = text.toLowerCase(Locale.ROOT)
                 .replaceAll("([a-z])\\1{2,}", "$1$1")
                 .replace("c/o", "c_o").replace("s/b", "s_b").replace("a/w", "a_w")
+                .replaceAll("\\b(\\d)/(\\d)\\b", "$1_$2")
                 .replaceAll("(^|[^a-z0-9])([sbt])\\s*[>)]", "$1 $2> ")
                 .replaceAll("(?<=\\d),(?=\\d{3})", "")
                 .replaceAll("'", "")
@@ -244,7 +253,7 @@ public final class BotTradeParse {
         if (m.matches()) {
             v = Double.parseDouble(m.group(1));
             suf = m.group(2);
-        } else if (NUM.matcher(t).matches() && SUFFIX.matcher(next).matches()) {
+        } else if (DEC.matcher(t).matches() && SUFFIX.matcher(next).matches()) {
             v = Double.parseDouble(t);
             suf = next;
         } else if (NUM.matcher(t).matches() && t.length() <= 12 && Long.parseLong(t) >= 10000) {
@@ -315,6 +324,7 @@ public final class BotTradeParse {
         final Set<String> stats = new HashSet<>(STAT_WZ.values());
         final Set<String> vocab = new HashSet<>();
         final Set<String> slangWords = new HashSet<>();
+        final Map<String, String> alias = new HashMap<>();
         final Map<String, String> fuzz = new ConcurrentHashMap<>();
         final List<String> unresolved = new ArrayList<>();
         int longest = 1;
@@ -385,7 +395,8 @@ public final class BotTradeParse {
                 case "mod" -> Set.of("offer", "each", "clean", "dark").contains(value);
                 case "stop", "skip" -> true;
                 case "stat" -> stats.contains(value);
-                case "slot" -> slots.contains(value);
+                case "slot" -> slots.contains(value) || BotOrders.SLOTS.containsKey(value);
+                case "word" -> alias.put(key, value) == null && (vocab.contains(value) || slots.contains(value));
                 case "scroll" -> value.contains(":") && !scrolls(value.split(":")[0], value.split(":")[1], 0, false).isEmpty();
                 case "cat" -> List.of(Cat.values()).stream().anyMatch(c -> c.name().equals(value));
                 case "job" -> value.matches("[1-5]00");
@@ -399,7 +410,7 @@ public final class BotTradeParse {
                 }
                 default -> false;
             };
-            if (ok && !key.isEmpty()) {
+            if (ok && !key.isEmpty() && !kind.equals("word")) {
                 slang.put(key, new Hit(kind, value));
                 longest = Math.max(longest, key.split(" ").length);
                 if (!kind.equals("skip") && !kind.equals("stop")) {
@@ -428,7 +439,7 @@ public final class BotTradeParse {
             Set<Integer> out = new LinkedHashSet<>();
             for (Scroll s : scrolls) {
                 if ((slot == null || s.slot.equals(slot)) && (stat == null || s.stat.equals(stat))
-                        && (pct == 0 || s.pct == pct) && (dark ? s.dark : pct != 0 || !s.dark)) {
+                        && (pct == 0 || s.pct == pct) && (dark ? s.dark || s.pct == 30 || s.pct == 70 : pct != 0 || !s.dark)) {
                     out.add(s.id);
                 }
             }
@@ -503,6 +514,21 @@ public final class BotTradeParse {
         }
 
         Order read(Clause c, Side side, String raw) {
+            int k = side == Side.TRADE ? c.toks.lastIndexOf("for") : -1;
+            if (k > 0 && k < c.toks.size() - 1) {
+                // "my claw for a dagger": the target is what they want, what they give goes in spec
+                Clause get = new Clause(c.side, c.strong);
+                get.toks.addAll(c.toks.subList(k + 1, c.toks.size()));
+                get.hits.addAll(c.hits.subList(k + 1, c.hits.size()));
+                Order o = read(get, side, raw);
+                List<String> give = c.toks.subList(0, k).stream().filter(t -> !skip(t)).toList();
+                if (o != null && !give.isEmpty()) {
+                    Target t = o.target();
+                    String spec = (t.spec() + " give:" + String.join("-", give).replace(' ', '-')).trim();
+                    return new Order(0, 0, "", false, side, new Target(t.ids(), t.cat(), t.job(), t.level(), t.percent(), spec),
+                            o.qty(), o.price(), o.each(), o.openToOffers(), 0, 0, 0, raw);
+                }
+            }
             long price = 0;
             int qty = 0, pct = 0, level = 0, job = 0;
             boolean each = false, offers = false, dark = false, scrollWord = false, stop = false;
@@ -582,8 +608,8 @@ public final class BotTradeParse {
                 } else if (Set.of("lvl", "lv", "level", "lev").contains(t) && NUM.matcher(next).matches()) {
                     level = Integer.parseInt(next);
                     j++;
-                } else if (PLUS.matcher(t).matches()) {
-                    spec.add(t);
+                } else if (PLUS.matcher(t).matches() || t.matches("\\d_\\d")) {
+                    spec.add(t.replace('_', '/'));
                 } else if (NUM.matcher(t).matches() && t.length() <= 4) {
                     bare.add(new int[]{Integer.parseInt(t), j, seenItem ? 1 : 0});
                     if (NUM.matcher(t).matches() && next.equals("pc")) {
@@ -640,8 +666,7 @@ public final class BotTradeParse {
             if (!ids.isEmpty()) {
                 outCat = catOf(ids.iterator().next());
             } else if (cat == null && slot != null && words.isEmpty()) {
-                outCat = Set.of("glove", "helmet", "topwear", "bottomwear", "overall", "shoe", "shield", "cape", "earring", "belt", "ring")
-                        .contains(slot) ? Cat.ARMOR : Cat.WEAPON;
+                outCat = BotOrders.SLOTS.getOrDefault(slot, 0) < 130 ? Cat.ARMOR : Cat.WEAPON;
                 spec.add(slot);
             } else if (cat == null) {
                 if (!c.strong || words.isEmpty() && price == 0) {

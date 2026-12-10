@@ -8,9 +8,11 @@ import server.bot.BotClock;
 import server.bot.BotRoster;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -21,13 +23,13 @@ public final class BotOrders {
     public enum Cat { NONE, POTION, ELIXIR, SCROLL, STAR, BULLET, ARROW, ORE, BOOK, EQUIP, WEAPON, ARMOR, UNKNOWN }
 
     /** ids non-empty = those items; else the category with its filters (0 = any). */
-    /** ids non-empty = those items; else the category with its filters (0 = any). */
     public record Target(Set<Integer> ids, Cat cat, int job, int level, int percent, String spec) {
         public boolean fits(int itemId) {
             if (!ids.isEmpty()) {
                 return ids.contains(itemId);
             }
-            if (!inCat(itemId)) {
+            Integer slot = spec == null ? null : Arrays.stream(spec.split(" ")).map(SLOTS::get).filter(Objects::nonNull).findFirst().orElse(null);
+            if (slot != null ? itemId / 10000 != slot : !inCat(itemId)) {
                 return false;
             }
             boolean equip = itemId / 1000000 == 1;
@@ -81,6 +83,16 @@ public final class BotOrders {
     }
 
     static final int LEVEL_WINDOW = 10;
+    /** Slot word in Target.spec -> equip id / 10000. */
+    static final Map<String, Integer> SLOTS = Map.ofEntries(
+            Map.entry("helmet", 100), Map.entry("face", 101), Map.entry("eye", 102), Map.entry("earring", 103),
+            Map.entry("topwear", 104), Map.entry("overall", 105), Map.entry("bottomwear", 106), Map.entry("shoe", 107),
+            Map.entry("glove", 108), Map.entry("shield", 109), Map.entry("cape", 110), Map.entry("ring", 111),
+            Map.entry("pendant", 112), Map.entry("belt", 113),
+            Map.entry("onehandedsword", 130), Map.entry("onehandedaxe", 131), Map.entry("onehandedbw", 132), Map.entry("dagger", 133),
+            Map.entry("wand", 137), Map.entry("staff", 138), Map.entry("twohandedsword", 140), Map.entry("twohandedaxe", 141),
+            Map.entry("twohandedbw", 142), Map.entry("spear", 143), Map.entry("polearm", 144), Map.entry("bow", 145),
+            Map.entry("crossbow", 146), Map.entry("claw", 147), Map.entry("knuckle", 148), Map.entry("gun", 149));
     static final long EXPIRY_MS = 10 * 60_000L;
     static final int PER_POSTER = 5, PER_MAP = 200;
 

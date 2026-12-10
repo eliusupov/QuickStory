@@ -125,6 +125,16 @@ class BotTradeParseTest {
         assertTrue(bow.fits(1082071) && !bow.fits(1082009) && !bow.fits(1082062), bow.toString());
     }
 
+    @Test
+    void slotWordsNarrowTheCategory() {
+        Target shoes = BotTradeParse.parse("wtb warrior shoes", true).get(0).target();
+        assertTrue(shoes.fits(1072002) && !shoes.fits(1072006) && !shoes.fits(1002000) && !shoes.fits(1302010), shoes.toString());
+        Target ears = BotTradeParse.parse("S> 30 str earrings 4m", true).get(0).target();
+        assertTrue(ears.fits(1032000) && !ears.fits(1002000), ears.toString());
+        Target dagger = BotTradeParse.parse("trading my claw for a dagger", true).get(0).target();
+        assertTrue(dagger.fits(1332003) && !dagger.fits(1472001) && dagger.spec().contains("give:claw"), dagger.toString());
+    }
+
     private static boolean fits(String want, Target t) {
         if (want.equals("?")) {
             return t.cat() == Cat.UNKNOWN && t.ids().isEmpty();
@@ -132,7 +142,8 @@ class BotTradeParseTest {
         if (want.startsWith("cat:")) {
             String[] c = want.split(":");
             return t.ids().isEmpty() && t.cat().name().equals(c[1])
-                    && (c.length < 3 || t.job() == Integer.parseInt(c[2])) && (c.length < 4 || t.level() == Integer.parseInt(c[3]));
+                    && (c.length < 3 || t.job() == Integer.parseInt(c[2])) && (c.length < 4 || t.level() == Integer.parseInt(c[3]))
+                    && (c.length < 5 || List.of(t.spec().split(" ")).contains(c[4]));
         }
         if (want.startsWith("scroll:")) {
             String[] c = want.split(":");
