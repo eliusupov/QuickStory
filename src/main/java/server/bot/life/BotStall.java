@@ -25,7 +25,6 @@ import server.maps.Portal;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
@@ -36,7 +35,6 @@ import tools.PacketCreator;
 final class BotStall {
     static final int FIRST_ROOM = 910000001, LAST_ROOM = 910000022;
     // behaviour, not game data
-    private static final String[] DESC = {"cheap, pm me", "selling stuff", "scrolls and gear", "everything must go", "good prices", "buy pls"};
     private static final int SPOT_STEP_PX = 8, NEAR_X_PX = 8, NEAR_Y_PX = 12, SLACK_PX = 2 * NEAR_X_PX;
     private static final long WALK_GIVE_UP_MS = 180_000, SHOUT_MIN_MS = 60_000, SHOUT_MAX_MS = 240_000;
     // PlayerShop.addItem and PlayerInteractionHandler.canPlaceStore limits
@@ -101,15 +99,6 @@ final class BotStall {
                 && (permit(c) != null || BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel()) >= 0);
     }
 
-    private static List<Integer> rooms(Random rng) {
-        List<Integer> ids = new ArrayList<>();
-        for (int id = FIRST_ROOM; id <= LAST_ROOM; id++) {
-            ids.add(id);
-        }
-        Collections.shuffle(ids, rng);
-        return ids;
-    }
-
     private static MapleMap map(int id, int channel) {
         return Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
     }
@@ -144,16 +133,6 @@ final class BotStall {
     }
 
     static final List<MapObjectType> STALLS = List.of(MapObjectType.SHOP, MapObjectType.HIRED_MERCHANT);
-
-    /** A Free Market room with a shop in it to look at, or 0. */
-    static int busyRoom(Random rng, int channel) {
-        for (int id : rooms(rng)) {
-            if (!map(id, channel).getMapObjectsInRange(new Point(), Double.MAX_VALUE, STALLS).isEmpty()) {
-                return id;
-            }
-        }
-        return 0;
-    }
 
     /** The free standing point nearest the room's door where the server lets a shop be placed, or null: footholds of every level, a spot at a time outward. */
     static Point spot(MapleMap map) {
@@ -242,7 +221,7 @@ final class BotStall {
             }
         }
         Random rng = Bot.rng();
-        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(DESC[rng.nextInt(DESC.length)], permit.getItemId())), c.getClient());
+        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng), permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
             return false;

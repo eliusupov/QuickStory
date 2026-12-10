@@ -19,6 +19,7 @@ import server.bot.shop.BotDeal;
 import server.bot.shop.BotMarket;
 import server.bot.shop.BotOrders;
 import server.bot.shop.BotPlan;
+import server.maps.HiredMerchant;
 import server.maps.MapleMap;
 import server.maps.PlayerShop;
 import server.maps.PlayerShopItem;
@@ -133,6 +134,28 @@ class BotBrowseSimTest {
             assertEquals(1, s.bot.getInventory(InventoryType.USE).countById(SCROLL));
             assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(SWORD));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            BotWorld.RES.remove(r.charId);
+        }
+    }
+
+    @Test
+    void buysFromAPlayersHiredMerchantThroughTheHandler() throws Exception {
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.leader = null;
+            Point at = BotStall.spot(s.map);
+            Character seller = s.player(9010, at);
+            HiredMerchant hm = new HiredMerchant(seller, "m", 5030000);
+            hm.addItem(new PlayerShopItem(scroll(SCROLL), (short) 1, 30_000));
+            hm.setOpen(true);
+            s.map.addMapObject(hm);
+            s.bot.setPosition(s.map.getPortal("out00").getPosition());
+            s.bot.gainMeso(100_000 - s.bot.getMeso(), false);
+            BotWorld.Res r = errand(s, ROOM);
+            boolean done = s.run(300_000, () -> s.bot.getMeso() < 100_000 && r.trip == null && s.bot.getHiredMerchant() == null);
+            assertTrue(done, "no purchase; mode " + s.self.mode());
+            assertEquals(70_000, s.bot.getMeso());
+            assertEquals(1, s.bot.getInventory(InventoryType.USE).countById(SCROLL));
             BotWorld.RES.remove(r.charId);
         }
     }
