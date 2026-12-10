@@ -181,7 +181,7 @@ public final class BotPlan {
         }
         if (item instanceof Equip) {
             if (BotGear.upgrade(c, mobs(c), List.of(item), List.of(price), plan.spendable) == 0) {
-                return shop > 0 ? Math.min(hi, Math.round(SHOP_CAP * shop)) : hi;
+                return shop > 0 && !BotValue.touched(item) ? Math.min(hi, Math.round(SHOP_CAP * shop)) : hi;
             }
             return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
         }
