@@ -148,8 +148,9 @@ public final class BotTarget {
             return keep(hit);
         }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
+        int acc = BotFight.swingAcc(b.bot);
         for (Monster m : map.getAllMonsters()) {
-            int p = farmable(m) ? nav.platformAt(m.getPosition()) : -1;
+            int p = farmable(m) && (b.bot.getEventInstance() != null || !BotFight.neverHits(acc, m.getId(), m.getLevel() - b.bot.getLevel())) ? nav.platformAt(m.getPosition()) : -1; // a mob every swing of his misses is no target: he would stand at it for nothing
             if (p == here || reach.containsKey(p)) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }

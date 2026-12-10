@@ -146,12 +146,7 @@ public final class BotKpq {
 
     /** Every swing of his would miss the mob (client hit formula, BotFight.hitChance); spells are not judged here. */
     static boolean neverHits(Character c, int mobId, int mobLevel) {
-        if (c.getJob().getId() / 100 % 10 == 2) {
-            return false;
-        }
-        var w = c.getInventory(client.inventory.InventoryType.EQUIPPED).getItem((short) -11);
-        int acc = server.bot.fight.BotFight.accuracy(c, server.bot.fight.BotFight.masterySkill(c, w == null ? 0 : w.getItemId())[1]);
-        return server.bot.fight.BotFight.hitChance(acc, server.bot.fight.BotFight.mob(mobId)[0], mobLevel - c.getLevel()) == 0;
+        return server.bot.fight.BotFight.neverHits(server.bot.fight.BotFight.swingAcc(c), mobId, mobLevel - c.getLevel());
     }
 
     /** He cannot hit stage 1's Ligators at all: a player like that does not go. */

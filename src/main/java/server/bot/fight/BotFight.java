@@ -308,6 +308,20 @@ public final class BotFight {
         return r;
     }
 
+    /** His swing accuracy as the client hit formula reads it; -1 for a mage (spells are judged elsewhere). */
+    public static int swingAcc(Character c) {
+        if (c.getJob().getId() / 100 % 10 == 2) {
+            return -1;
+        }
+        Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        return accuracy(c, masterySkill(c, w == null ? 0 : w.getItemId())[1]);
+    }
+
+    /** Every swing of his would miss this mob (hit chance 0): he cannot hurt it, whatever the reach. */
+    public static boolean neverHits(int swingAcc, int mobId, int levelGap) {
+        return swingAcc >= 0 && hitChance(swingAcc, mob(mobId)[0], levelGap) == 0;
+    }
+
     /** Accuracy = class base (baseAccuracy) + worn acc + ACC buff + mastery skill acc. */
     public static int accuracy(Character c, int masteryAcc) {
         int acc = baseAccuracy(c.getJob().getId(), c.getTotalDex(), c.getTotalLuk()) + masteryAcc;
