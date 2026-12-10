@@ -24,14 +24,13 @@ package provider;
 import provider.wz.WZFiles;
 import provider.wz.XMLWZFile;
 
-import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class DataProviderFactory {
-    private static DataProvider getWZ(Path in) {
-        return new XMLWZFile(in);
-    }
+    private static final Map<WZFiles, DataProvider> PROVIDERS = new ConcurrentHashMap<>(); // the directory walk of a wz tree is the cost, the files are read on each getData
 
     public static DataProvider getDataProvider(WZFiles in) {
-        return getWZ(in.getFile());
+        return PROVIDERS.computeIfAbsent(in, f -> new XMLWZFile(f.getFile()));
     }
 }

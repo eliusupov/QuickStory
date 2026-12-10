@@ -1,5 +1,6 @@
 package server.bot.shop;
 
+import constants.id.MapId;
 import client.Character;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
@@ -239,6 +240,11 @@ public final class BotShopData {
     }
 
     static Shop townShop(Character bot) {
+        MapleMap here = bot.getMap();
+        Optional<Shop> known = here == null ? null : SHOPS.get(here.getReturnMapId() == MapId.NONE ? here.getId() : here.getReturnMapId()); // asked every swing: the map's own town id spares the channel lookup
+        if (known != null) {
+            return known.orElse(null);
+        }
         MapleMap t = null;
         try {
             t = bot.getMap().getReturnMap();
