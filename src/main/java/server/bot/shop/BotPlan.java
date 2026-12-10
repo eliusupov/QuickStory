@@ -56,6 +56,11 @@ public final class BotPlan {
     static final double FLIP_SHARE = 0.25;
     static final double FLIP_SEEN = 0.6;
     static final int FLIP_MAX = 3;
+
+    /** How a reseller buys: items held at most, how often he spots a bargain, his limit as a share of what he perceives. */
+    record Flip(int max, double seen, double buy) {
+    }
+
     static final long NO_BUYBACK_MS = 24 * 3_600_000L;
 
     /** A want, what he would pay for it, its gain per meso; stars rank first. */
@@ -198,17 +203,20 @@ public final class BotPlan {
         return shop > 0 && (potion || arrow) ? Math.round(POTION_CAP * shop * qty) : 0;
     }
 
-    /** A steal he resells: FAIR or GREEDY trader, a permit or NX, under FLIP_MAX held, a quarter of spendable, and he has to notice it. */
+    /** A steal he resells: FAIR or GREEDY trader, a permit or NX, under FLIP_MAX held, a quarter of spendable, and he has to notice it. A merchant needs no permit, holds more, notices more and pays more, within his stock budget. */
     private static long flipLimit(Character c, int id, long seen, long price, BotPlan plan) {
-        if (BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !permit(c) || price > FLIP_SHARE * plan.spendable) {
+        boolean merchant = BotMerchant.is(c.getId());
+        if (BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !(merchant || permit(c)) || price > FLIP_SHARE * plan.spendable
+                || merchant && !BotMerchant.room(c, price)) {
             return 0;
         }
+        Flip flip = merchant ? BotMerchant.FLIP : new Flip(FLIP_MAX, FLIP_SEEN, FLIP_BUY * LO);
         Set<Integer> held = FLIPS.computeIfAbsent(c.getId(), k -> ConcurrentHashMap.newKeySet());
         held.removeIf(f -> c.getItemQuantity(f, false) == 0);
-        if (held.size() >= FLIP_MAX || new Random(c.getId() * 0x9E3779B97F4A7C15L + id).nextDouble() >= FLIP_SEEN) {
+        if (held.size() >= flip.max() || new Random(c.getId() * 0x9E3779B97F4A7C15L + id).nextDouble() >= flip.seen()) {
             return 0;
         }
-        long limit = Math.round(FLIP_BUY * LO * seen) - Trade.getFee(seen);
+        long limit = Math.round(flip.buy() * seen) - Trade.getFee(seen);
         return price <= limit ? limit : 0;
     }
 
