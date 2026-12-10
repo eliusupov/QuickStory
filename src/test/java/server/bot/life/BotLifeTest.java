@@ -63,13 +63,14 @@ class BotLifeTest {
         int[] train = new int[2], fm = new int[2];
         for (int i = 0; i < 10000; i++) {
             for (int m = 0; m < 2; m++) {
-                BotLife.Activity a = BotLife.next(t, new BotLife.State(false, false, false, m == 1), r);
+                BotLife.Activity a = BotLife.next(t, new BotLife.State(false, false, true, m == 1), r);
                 train[m] += a == BotLife.Activity.TRAIN ? 1 : 0;
                 fm[m] += a == BotLife.Activity.FMSHOP ? 1 : 0;
+                assertNotEquals(BotLife.Activity.FMSHOP, BotLife.next(t, new BotLife.State(false, false, false, m == 1), r), "no stall without goods and a permit");
             }
         }
         assertTrue(train[1] < 0.5 * train[0], "train " + train[0] + " vs " + train[1]);
-        assertEquals(0, fm[0]);
+        assertTrue(fm[0] < fm[1] / 2, "fm " + fm[0] + " vs " + fm[1]);
         assertTrue(fm[1] > 0.2 * 10000, "fm " + fm[1]);
     }
 

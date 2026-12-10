@@ -161,11 +161,11 @@ public final class BotLife {
             return Activity.TRAIN;
         }
         int[] w = SPLIT[t.ordinal()].clone();
-        if (s.merchant()) {
-            w[2] *= MERCHANT_FM;
-        } else if (!s.shopWorthy()) {
+        if (!s.shopWorthy()) {
             w[0] += w[2];
             w[2] = 0;
+        } else if (s.merchant()) {
+            w[2] *= MERCHANT_FM;
         }
         int pick = r.nextInt(w[0] + w[1] + w[2]);
         if ((pick -= w[0]) < 0) {
