@@ -91,6 +91,12 @@ public final class BotBrain {
         if (bot == null) {
             return;
         }
+        String coupons = server.bot.party.BotKpq.couponReply(bot, text);
+        if (coupons != null) {
+            remember("owner: " + text);
+            reply(coupons);
+            return;
+        }
         String content;
         long asked = System.nanoTime();
         try {

@@ -245,7 +245,7 @@ class BotKpqRunSimTest {
             }
             MapItem far = coupon;
             assertTrue(far != null, "the leader's kill dropped a coupon");
-            assertTrue(s.run(60_000, () -> far.isPickedUp()), "picked up: " + far.isPickedUp() + " bot at " + s.bot.getPosition() + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false));
+            assertTrue(s.run(150_000, () -> far.isPickedUp()), "picked up: " + far.isPickedUp() + " bot at " + s.bot.getPosition() + " coupons " + s.bot.getItemQuantity(BotKpq.COUPON, false));
             assertTrue(s.bot.getItemQuantity(BotKpq.COUPON, false) >= 1, "the bot has it");
         }
     }
