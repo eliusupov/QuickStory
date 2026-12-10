@@ -92,21 +92,20 @@ abstract class BotKpqStage1SimBase {
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
             int[] at = s.natives.get(sc.leadAt() % s.natives.size());
-            Character lead = s.player(7, sc.leadAt() == 0 ? new Point(spawn) : new Point(at[1], at[2]));
-            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+            Character lead = BotKpqTest.lead(s, sc.leadAt() == 0 ? new Point(spawn) : new Point(at[1], at[2]));
             List<Bot> bots = new ArrayList<>(List.of(s.self));
             for (int k = 1; k < sc.jobs().size(); k++) {
                 bots.add(s.addBot(53 + k, "Sim" + sc.jobs().get(k).name(), new Point(spawn), sc.jobs().get(k), sc.level() + k % 3 - 1));
             }
 
-            Map<Integer, Integer> grid = new HashMap<>();
-            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
             Iterator<Integer> draws = IntStream.of(sc.questions()).iterator();
-            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1) > 0 && !grid.containsKey(i.<Character>getArgument(0).getId()) ? draws.next() : i.<Integer>getArgument(1)))
-                    .when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
-            Mockito.when(eim.getPlayerCount()).thenReturn(bots.size() + 1);
-            Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
+            Map<Integer, Integer> grid = new HashMap<>() {
+                @Override
+                public Integer put(Integer id, Integer q) { // Cloto's draw, the scenario's
+                    return super.put(id, q > 0 && !containsKey(id) ? draws.next() : q);
+                }
+            };
+            EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());
             for (Bot b : bots) {
                 b.leader = lead;
                 b.bot.setMapTransitionComplete();

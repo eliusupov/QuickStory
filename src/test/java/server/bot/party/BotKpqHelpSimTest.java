@@ -18,6 +18,7 @@ import server.maps.MapObject;
 
 import java.awt.Point;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,13 +95,11 @@ class BotKpqHelpSimTest {
         try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, Job.WARRIOR, 40)) {
             Server srv = Server.getInstance();
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-            Character lead = s.player(7, new Point(spawn));
-            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+            Character lead = BotKpqTest.lead(s, new Point(spawn));
             Bot done = s.self, needy = s.addBot(54, "SimNeedy", new Point(spawn), Job.WARRIOR, 40);
             int q = 3, need = BotKpq.script().answers()[q - 1];
             Map<Integer, Integer> grid = new HashMap<>(Map.of(done.bot.getId(), 0, needy.bot.getId(), q));
-            EventInstanceManager eim = grid(grid);
-            Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
+            EventInstanceManager eim = BotKpqTest.event(lead, grid, List.of(done.bot, needy.bot));
             net.server.world.Party party = new net.server.world.Party(1, new net.server.world.PartyCharacter(lead));
             party.addMember(new net.server.world.PartyCharacter(lead));
             lead.setParty(party);

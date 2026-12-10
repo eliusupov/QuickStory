@@ -311,11 +311,7 @@ class BotKpqTest {
             int need = BotKpq.script().answers()[q - 1];
             Map<Integer, Integer> grid = new HashMap<>();
             grid.put(s.bot.getId(), q);
-            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-            Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
-            Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
-            Mockito.when(eim.getPlayerCount()).thenReturn(3);
-            s.bot.setEventInstance(eim);
+            s.bot.setEventInstance(event(lead, grid, List.of(s.bot)));
 
             int[] most = {0};
             assertTrue(s.run(400_000, () -> {
@@ -375,10 +371,37 @@ class BotKpqTest {
 
     /** The real player who leads: a character whose client answers getPlayer, as the map's drop packets ask it. */
     private static Character leader(BotSim s, Point at) throws Exception {
-        Character lead = s.player(7, at);
-        Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+        Character lead = lead(s, at);
         s.self.leader = lead;
         return lead;
+    }
+
+    /** The real player who leads, on the bots' channel; a real client, not a Mockito one: every bot asks it every tick and a mock walks the stack on each call. */
+    static Character lead(BotSim s, Point at) throws Exception {
+        Character lead = s.player(7, at);
+        Client c = new Client(Client.Type.CHANNEL, -1, "sim", null, 0, 1) {
+            @Override
+            public void sendPacket(net.packet.Packet p) {
+            }
+        };
+        c.setAccID(0);
+        c.setPlayer(lead);
+        BotSim.setField(lead, "client", c);
+        return lead;
+    }
+
+    /** The stage's event instance, a real one (a Mockito mock walks the stack on each call, and every bot asks it every tick): grid is its grid of answers, lead its leader. */
+    static EventInstanceManager event(Character lead, Map<Integer, Integer> grid, List<Character> members) throws Exception {
+        EventInstanceManager eim = new EventInstanceManager(Mockito.mock(scripting.event.EventManager.class, Mockito.RETURNS_DEEP_STUBS), "KerningPQ");
+        BotSim.setField(eim, "playerGrid", grid);
+        @SuppressWarnings("unchecked")
+        Map<Integer, Character> chars = (Map<Integer, Character>) field(eim, "chars");
+        chars.put(lead.getId(), lead);
+        for (Character c : members) {
+            chars.put(c.getId(), c);
+        }
+        eim.setLeader(lead);
+        return eim;
     }
 
     /** The bot is logged in the world like in the game (the loot rolls only for players who are). */

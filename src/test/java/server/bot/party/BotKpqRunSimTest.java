@@ -84,14 +84,12 @@ class BotKpqRunSimTest {
                 s.steps = tick.equals("16-216") ? () -> 16 + rnd.nextInt(201) : () -> Integer.parseInt(tick);
                 Server srv = Server.getInstance();
                 Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-                Character lead = s.player(7, new Point(spawn));
-                Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+                Character lead = BotKpqTest.lead(s, new Point(spawn));
                 List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(55, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
                         s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.PIRATE, 23));
-                EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
-                Mockito.when(eim.gridCheck(Mockito.any())).thenReturn(0); // passes made: they hunt the whole run and leave the coupons (a coupon run is no knock-off)
-                Mockito.when(eim.getPlayerCount()).thenReturn(6);
-                Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
+                Map<Integer, Integer> grid = new HashMap<>(); // passes made: they hunt the whole run and leave the coupons (a coupon run is no knock-off)
+                bots.forEach(b -> grid.put(b.bot.getId(), 0));
+                EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());
                 for (Bot b : bots) {
                     b.leader = lead;
                     b.bot.setMapTransitionComplete();
@@ -163,8 +161,7 @@ class BotKpqRunSimTest {
         try (BotSim s = new BotSim(false, stage5, spawn, spawn, Job.BOWMAN, 23)) {
             Server srv = Server.getInstance();
             Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
-            Character lead = s.player(7, new Point(spawn)); // he waits at the stage spawn by Cloto
-            Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
+            Character lead = BotKpqTest.lead(s, new Point(spawn)); // he waits at the stage spawn by Cloto
             List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 22), s.addBot(55, "SimWarrior", new Point(spawn), Job.WARRIOR, 24));
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1); // the stage's in-map portals go through the real changeMap: it asks the channel's player storage
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
