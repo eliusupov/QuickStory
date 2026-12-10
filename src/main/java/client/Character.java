@@ -5184,8 +5184,9 @@ public class Character extends AbstractCharacterObject {
     }
 
     public List<Ring> getFriendshipRings() {
-        Collections.sort(friendshipRings);
-        return friendshipRings;
+        List<Ring> sorted = new ArrayList<>(friendshipRings); // as getCrushRings: in place broke when two threads drew him
+        Collections.sort(sorted);
+        return sorted;
     }
 
     public int getGender() {
