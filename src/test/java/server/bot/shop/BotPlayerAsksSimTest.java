@@ -174,6 +174,11 @@ class BotPlayerAsksSimTest {
         return said().matches(".*\\d(?:\\.\\d)?[km]\\b.*");
     }
 
+    /** Any line of the BEG_NO pool. */
+    private boolean begNo() {
+        return heard("no") || heard("poor") || heard("dont have") || heard("free") || heard("ask someone");
+    }
+
     private boolean heard(String part) {
         return heard().stream().anyMatch(w -> w.contains(part));
     }
@@ -210,7 +215,7 @@ class BotPlayerAsksSimTest {
     @Test
     void giveMeRefusedByAStrangerNoTradeNoDrop() {
         say("SimBot can you give me a blue snail shell");
-        assertTrue(heard("no") || me.getTrade() != null, "he answers: " + said());
+        assertTrue(begNo() || me.getTrade() != null, "he answers: " + said());
         me.closeTrade();
         assertEquals(5, bot.getInventory(InventoryType.ETC).countById(SHELL), "nothing dropped, nothing given");
         assertFalse(s.map.getItems().stream().anyMatch(i -> true), "no drop on the floor");
@@ -237,7 +242,7 @@ class BotPlayerAsksSimTest {
     void giveMeWhatHeDoesNotHave() {
         rolls(0.0);
         say("SimBot give me a white scroll");
-        assertTrue(heard("dont have") || heard("poor") || heard("no"), said());
+        assertTrue(begNo(), said());
         assertNull(me.getTrade());
     }
 
@@ -245,7 +250,7 @@ class BotPlayerAsksSimTest {
     void giveMeMesosIsNo() {
         rolls(0.99); // BotCharity gives by persona and relation on the lucky roll; the unlucky one is the refusal
         whisper("pls give me 1m mesos");
-        assertTrue(heard("poor") || heard("no") || heard("ask someone") || heard("dont have"), said());
+        assertTrue(begNo(), said());
         assertNull(me.getTrade());
         assertEquals(10_000_000, bot.getMeso());
     }
