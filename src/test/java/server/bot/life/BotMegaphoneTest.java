@@ -16,6 +16,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotMegaphoneTest {
     private static final int N = 20_000;
 
+    @Test
+    void kindShoutsAreFifteenToThirtyMinutesApart() {
+        Limiter kind = new Limiter(BotMegaphone.KIND_MIN_MS, BotMegaphone.KIND_SPAN_MS);
+        Random r = new Random(3);
+        long now = 0, min = Long.MAX_VALUE, max = 0, last = -1;
+        for (int i = 0; i < 2_000; ) {
+            if (kind.claim(now, r)) {
+                if (last >= 0) {
+                    min = Math.min(min, now - last);
+                    max = Math.max(max, now - last);
+                }
+                last = now;
+                i++;
+            }
+            now += 1_000;
+        }
+        assertTrue(min >= 15 * 60_000L && max <= 30 * 60_000L + 1_000, min + ".." + max);
+    }
+
     private static Map<Purpose, Integer> mix() {
         Random r = new Random(5);
         Map<Purpose, Integer> m = new EnumMap<>(Purpose.class);

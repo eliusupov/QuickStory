@@ -57,11 +57,16 @@ public final class BotMegaphone {
 
     /** One slot at a time, the next one a jittered mean away. */
     static final class Limiter {
-        private final long meanMs;
+        private final long minMs, spanMs;
         private final AtomicLong next = new AtomicLong();
 
         Limiter(long meanMs) {
-            this.meanMs = meanMs;
+            this(meanMs / 2, meanMs);
+        }
+
+        Limiter(long minMs, long spanMs) {
+            this.minMs = minMs;
+            this.spanMs = spanMs;
         }
 
         boolean open(long now) {
@@ -70,7 +75,7 @@ public final class BotMegaphone {
 
         boolean claim(long now, Random r) {
             long n = next.get();
-            return now >= n && next.compareAndSet(n, now + meanMs / 2 + (long) (r.nextDouble() * meanMs));
+            return now >= n && next.compareAndSet(n, now + minMs + (long) (r.nextDouble() * spanMs));
         }
 
         void release(long now) {
@@ -87,7 +92,9 @@ public final class BotMegaphone {
     static final long BOT_COOL_MS = 20 * 60_000L, BOT_COOL_SPAN_MS = 20 * 60_000L, CHECK_MS = 15_000, CHECK_SPAN_MS = 30_000, RETRY_MS = 5 * 60_000L, SPACING_MS = 30_000;
     static final int MAX_CHARS = 70, MIN_LEVEL = 10, REGULAR_PCT = 50, AVATAR_PCT = 8, KIND_PCT = 15;
 
-    static final Limiter WORLD = new Limiter(WORLD_MEAN_MS), REGULAR = new Limiter(REGULAR_MEAN_MS);
+    // owner: the kind ones ("happy mapling") once in a while, 15 to 30 minutes apart world-wide
+    static final long KIND_MIN_MS = 15 * 60_000L, KIND_SPAN_MS = 15 * 60_000L;
+    static final Limiter WORLD = new Limiter(WORLD_MEAN_MS), REGULAR = new Limiter(REGULAR_MEAN_MS), KIND_GATE = new Limiter(KIND_MIN_MS, KIND_SPAN_MS);
     /** Worth a megaphone: tests swap it. */
     static volatile Predicate<Item> highEnd = BotWorth::highEnd;
 
@@ -134,6 +141,9 @@ public final class BotMegaphone {
             return;
         }
         Purpose p = purpose(r);
+        if (p == Purpose.KIND && !KIND_GATE.open(now)) {
+            return;
+        }
         Kind k = kind(p, r);
         Limiter lim = k.world() ? WORLD : REGULAR;
         if (!lim.open(now)) {
@@ -148,11 +158,18 @@ public final class BotMegaphone {
         if (!lim.claim(now, r)) {
             return;
         }
+        if (p == Purpose.KIND && !KIND_GATE.claim(now, r)) {
+            lim.release(now);
+            return;
+        }
         if (use(c, sh)) {
             (lim == WORLD ? REGULAR : WORLD).hold(now + SPACING_MS);
             s.coolUntil = now + BOT_COOL_MS + r.nextInt((int) BOT_COOL_SPAN_MS);
         } else {
             lim.release(now);
+            if (p == Purpose.KIND) {
+                KIND_GATE.release(now);
+            }
             s.checkAt = now + RETRY_MS;
         }
     }
