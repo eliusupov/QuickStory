@@ -76,6 +76,7 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] D2 live check: hi, who wants party, invite, buddy, whisper, all answered (bot_talk)
 
 ## E. Verify and ship
+- [~] E1 ran on d1ee65232: 3662 tests, 14 failures + 4 errors (log scratchpad/e1.log): BotResidentSim nlc warp, BotVoice surfaces, BotMapSweep 45-69 bands <90%, BotNoFreeLunch (BotCharity gainMeso), BotSoloFullSim no channel hop (1 channel now: test obsolete), BotStallSim price, BotZones corridor cap, BotKpqRun, BotSummon, BotDealSay G 5 lines, ScenariosA t21, BotTalkSim x3 (trade not closed), SoloChurn DB pool, BotMarketSim IIP init. NEXT: one regression agent fixes these
 - [ ] E1 full suite once on the final tree (`./mvnw -o -q test -Dsurefire.excludedGroups=eval`, never empty: empty runs paid eval); real regressions fixed. Snapshot reds to triage: BotChatLeakSim, BotZones, BotPlayerAsksSim, BotTalkSim, BotEtiquette, BotFreshSim, BotTownTrainSim, BotTrainingSpread, BotHotspot, BotMapSweep, BotSoloFullSim, BotOutOfPotsSim, BotPlayerAdSim, BotShopVisitSim x2
 - [ ] E2 build, deploy, 30-min soak: bot_talk quality, TRAIN_PICK spread, STUCK rate, [llm] spend and cache
 - [ ] E3 STUCK rate (600-900 per 10 min) investigated
