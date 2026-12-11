@@ -29,6 +29,12 @@ public final class BotRep {
         }
     }
 
+    static volatile Remember remember = BotMemory::add;
+
+    interface Remember {
+        void add(int botId, int playerId, BotMemory.Kind kind, String text, int importance);
+    }
+
     private static final Map<Long, List<Heard>> HEARD = new ConcurrentHashMap<>();
     private static final Map<Long, Long> SAID = new ConcurrentHashMap<>();
 
@@ -89,7 +95,7 @@ public final class BotRep {
     static void spread(int botId, int playerId, BotRelation.Event e, List<Integer> same, List<Integer> online, long now, Random r) {
         for (int id : audience(botId, same, online, r)) {
             HEARD.computeIfAbsent(BotSocialLife.key(id, playerId), k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(new Heard(e, now));
-            BotMemory.add(id, playerId, BotMemory.Kind.FACT, "heard: " + story(e), 3);
+            remember.add(id, playerId, BotMemory.Kind.FACT, "heard: " + story(e), 3);
         }
     }
 

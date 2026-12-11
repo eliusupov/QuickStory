@@ -155,7 +155,7 @@ public final class BotMoment {
         }
         BOT_LAST.put(bot.getId(), now);
         BotTalk.how(how + " moment " + real.name().toLowerCase());
-        BotVoice.map(bot, null, line);
+        BotSocialLife.talk.map(bot, null, line);
         return how;
     }
 
@@ -219,9 +219,9 @@ public final class BotMoment {
         if (raw == null) {
             return null;
         }
-        String s = raw.replaceAll("(?s)<think>.*?</think>", "").replaceAll("^[\"'`]+|[\"'`]+$", "").strip();
+        String s = raw.replaceAll("(?s)<think>.*?</think>", "").strip();
         int nl = s.indexOf('\n');
-        s = nl > 0 ? s.substring(0, nl).strip() : s;
+        s = (nl > 0 ? s.substring(0, nl) : s).replaceAll("^[\"'`]+|[\"'`]+$", "").strip();
         return s.isEmpty() || s.split("\\s+").length > MAX_WORDS || BotVoice.rejects(s) ? null : s;
     }
 }

@@ -60,6 +60,23 @@ public final class BotSocialLife {
         long now();
     }
 
+    /** Where a line goes; tests record it. */
+    interface Talk {
+        void map(Character bot, Character to, String line);
+
+        void whisper(Character bot, Character to, String line);
+    }
+
+    static volatile Talk talk = new Talk() {
+        public void map(Character bot, Character to, String line) {
+            BotVoice.map(bot, to, line);
+        }
+
+        public void whisper(Character bot, Character to, String line) {
+            BotVoice.whisper(bot, to, line, 0);
+        }
+    };
+
     private static final Map<Integer, Long> PLAYER_GAP = new ConcurrentHashMap<>();
     private static final Map<Long, Long> PAIR_GAP = new ConcurrentHashMap<>();
     private static final Map<Integer, Long> MAP_GAP = new ConcurrentHashMap<>();
@@ -181,9 +198,9 @@ public final class BotSocialLife {
             }
             server.bot.BotTalk.how(a.why());
             if (a.whisper()) {
-                BotVoice.whisper(b.bot(), p, a.line(), 0);
+                talk.whisper(b.bot(), p, a.line());
             } else {
-                BotVoice.map(b.bot(), p, a.line());
+                talk.map(b.bot(), p, a.line());
             }
         }
     }
@@ -412,9 +429,9 @@ public final class BotSocialLife {
     static void say(Character bot, Character to, BotBrain.Chat chat, String line, String how) {
         server.bot.BotTalk.how(how);
         if (chat == BotBrain.Chat.WHISPER) {
-            BotVoice.whisper(bot, to, line, 0);
+            talk.whisper(bot, to, line);
         } else {
-            BotVoice.map(bot, to, line);
+            talk.map(bot, to, line);
         }
     }
 

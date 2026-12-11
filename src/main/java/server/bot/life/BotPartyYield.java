@@ -8,7 +8,6 @@ import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
-import server.bot.brain.BotVoice;
 import server.bot.party.BotRecruit;
 import server.life.Monster;
 
@@ -164,7 +163,7 @@ public final class BotPartyYield {
             if (c != null && !BotSocialLife.inParty(c, p) && b.avoid.getOrDefault(c.getMapId(), 0L) <= now) {
                 giveUp(b.avoid, c.getMapId(), now);
                 if (Bot.rng().nextInt(100) < 40) {
-                    BotVoice.map(c, p, BotSocialLife.pick(GO_AHEAD, Bot.rng()));
+                    BotSocialLife.talk.map(c, p, BotSocialLife.pick(GO_AHEAD, Bot.rng()));
                 }
             }
         }
