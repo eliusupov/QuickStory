@@ -2031,7 +2031,7 @@ public final class BotDeal {
     /** The substitute rule needs the offered item to be of the kind he wants. */
     private static boolean related(Deal d, int id) {
         BotOrders.Cat cat = BotTradeParse.catOf(id);
-        if (d.like == cat) {
+        if (cat != BotOrders.Cat.NONE && cat != BotOrders.Cat.UNKNOWN && d.like == cat) { // no kind is not a kind he likes
             return true;
         }
         for (BotMarket.Want w : mk().wants(d.bot)) {
@@ -2157,6 +2157,7 @@ public final class BotDeal {
         if (in == null) {
             s.serve = Serve.NOT_WANTED;
             s.wantedItem = wanted(d);
+            s.pending = null;
             return;
         }
         s.windowLine = buyLine(d, it, qty, in);

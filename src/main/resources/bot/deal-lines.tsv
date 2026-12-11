@@ -64,6 +64,12 @@ NAME_AND_BID	TALK	*	can do {n} on the {item}
 NAME_AND_BID	TALK	*	ill take {item} for {n}
 NAME_AND_BID	TALK	G	{item} for {n} sound ok
 NAME_AND_BID	TALK	R	{item} {n} max
+NAME_AND_BID_ALT	TALK	*	{n} then
+NAME_AND_BID_ALT	TALK	*	{n} total
+NAME_AND_BID_ALT	TALK	*	ok {n} then
+NAME_AND_BID_ALT	TALK	*	make it {n}
+NAME_AND_BID_ALT	TALK	*	{n} for it
+NAME_AND_BID_ALT	TALK	*	{n} now
 NAME_AND_BID	AD	*	B> {item} {n}
 NAME_AND_BID	AD	*	B> {item} {n} pm
 NAME_AND_BID	AD	*	B> {item} up to {n}
@@ -154,6 +160,12 @@ NOT_WANTED	TALK	*	nah dont need that
 NOT_WANTED	TALK	*	no thx
 NOT_WANTED	TALK	*	i dont use {item}
 NOT_WANTED	TALK	*	pass on {item}
+NOT_WANTED_ALT	TALK	*	only want the {only}
+NOT_WANTED_ALT	TALK	*	just the {only} pls
+NOT_WANTED_ALT	TALK	*	nah only the {only}
+NOT_WANTED_ALT	TALK	*	dont need that, just {only}
+NOT_WANTED_ALT	TALK	*	only buying {only}
+NOT_WANTED_ALT	TALK	*	just {only}
 NOT_HAVE	TALK	*	no {item}
 NOT_HAVE	TALK	*	dont have {item}
 NOT_HAVE	TALK	*	no {item} sorry

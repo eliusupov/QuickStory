@@ -70,10 +70,11 @@ public final class BotDealSay {
                 }
             }
         }
-        if (pick.isEmpty() && (vars.containsKey("qty") || vars.containsKey("alt"))) {
+        if (pick.isEmpty() && (vars.containsKey("qty") || vars.containsKey("alt") || vars.get("only") != null)) {
             Map<String, Object> plain = new java.util.HashMap<>(vars);
             plain.remove("qty");
             plain.remove("alt");
+            plain.remove("only");
             return say(key, reg, trader, plain, seed);
         }
         return pick.isEmpty() ? null : pick.get(new Random(seed * 31L + said).nextInt(pick.size()));
@@ -83,6 +84,12 @@ public final class BotDealSay {
         boolean stack = vars.get("qty") instanceof Number q && q.longValue() > 1;
         if (stack && said == 0 && (key == SayKey.QUOTE || key == SayKey.COUNTER || key == SayKey.FINAL)) {
             return key.name() + "_EA";
+        }
+        if (key == SayKey.NOT_WANTED && vars.get("only") != null) {
+            return "NOT_WANTED_ALT"; // a deal is on: he names the item he does want
+        }
+        if (key == SayKey.NAME_AND_BID && said > 0 && String.valueOf(vars.get("item")).contains(" + ")) {
+            return "NAME_AND_BID_ALT"; // a new total for more items: short, the items are in the window
         }
         return key == SayKey.NOT_HAVE && vars.get("alt") != null ? "NOT_HAVE_ALT" : key.name();
     }

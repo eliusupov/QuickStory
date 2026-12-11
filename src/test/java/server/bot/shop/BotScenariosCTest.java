@@ -768,7 +768,8 @@ class BotScenariosCTest {
         int m = lines().size();
         tell("c/o?");
         tell("c/o?");
-        assertTrue(said().size() - m <= 1, "second is HOLD, third silent: " + said().subList(m, said().size()));
+        assertEquals(2, said().size() - m, "asked again, the number again: " + said().subList(m, said().size()));
+        assertTrue(said().subList(m, said().size()).stream().allMatch(l -> BotDealIntent.mesosIn(l) == bid), "the same number: " + said().subList(m, said().size()));
         coherent(List.of("white scroll"), List.of());
     }
 

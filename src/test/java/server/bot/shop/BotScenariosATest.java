@@ -983,7 +983,7 @@ class BotScenariosATest {
         n = lines().size();
         tell("meet in the middle");
         ticks(2);
-        assertTrue(nums(since(n)).stream().filter(x -> x >= 100).noneMatch(x -> x < (got.isEmpty() ? mid : got.get(got.size() - 1))), "no second midpoint: " + since(n)); // his last number is the midpoint answer; a late counter line can come first
+        assertTrue(nums(since(n)).stream().filter(x -> x >= 100).noneMatch(x -> x <= (mid + p) / 2), "no second midpoint: " + since(n)); // restating the agreed number is fine; halving again is not
         clean();
     }
 

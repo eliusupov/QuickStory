@@ -201,6 +201,8 @@ public final class BotDealFsm {
         public double slow = 1;
         public int showCount, invites, refusals, reneges, begs;
         public boolean autoInvite, reEntered, nudge1, nudge2, over, declined, lowball, pushy, scamStrike, reserved, preSoft;
+        /** "trade me again" said inside the window: he invites once it closes */
+        public boolean inviteAsked;
         public final List<Line> hisItems = new ArrayList<>();
         public final Set<Integer> myPlaced = new HashSet<>();
         public boolean hisConfirmed;
@@ -521,7 +523,10 @@ public final class BotDealFsm {
     }
 
     private static void inviteMe(Session s, BotTalk.Chan ch, List<Act> out) {
-        if (s.place == Place.WINDOW || s.place == Place.SHOP) {
+        if (s.place == Place.WINDOW) {
+            s.inviteAsked = true;
+            sayOnce(s, out, SayKey.K, ch);
+        } else if (s.place == Place.SHOP) {
             s.note = "ignored: INVITE_ME";
         } else if (s.place == Place.APART) {
             sayOnce(s, out, SayKey.MEET_HERE, ch, "map", s.myMap, "ch", s.myCh);
@@ -1143,6 +1148,7 @@ public final class BotDealFsm {
         }
         s.place = Place.WINDOW;
         s.windowAt = s.now;
+        s.inviteAt = 0; // his answer to the invite: a later "trade me" is a new ask
         clearWindow(s);
         switch (s.phase) {
             case CONTACT -> {
@@ -1183,6 +1189,7 @@ public final class BotDealFsm {
                     known |= x.itemId == l.itemId;
                 }
                 if (known) {
+                    s.pending = null; // the deal's own item, not one more
                     reread(s, l, ch, out);
                 } else if (s.phase == Phase.CONTACT) {
                     if (s.serve != Serve.OK || s.windowLine == null) {
@@ -1196,12 +1203,19 @@ public final class BotDealFsm {
                         }
                     }
                 } else if (s.role == Role.BUYER && s.pending != null) {
-                    s.lines.add(s.pending);
+                    Line first = s.lines.isEmpty() ? null : s.lines.get(0);
+                    boolean guess = s.lines.size() == 1 && s.hisItems.stream().noneMatch(h -> h.itemId == first.itemId)
+                            && BotTradeParse.catOf(first.itemId) == BotTradeParse.catOf(s.pending.itemId); // the ad's pick of a kind, and he put his own of that kind
+                    if (guess) {
+                        s.lines.set(0, s.pending);
+                    } else {
+                        s.lines.add(s.pending);
+                    }
                     s.pending = null;
                     reprice(s);
                     quote(s, ch, out);
                 } else if (s.role == Role.BUYER) {
-                    say(s, out, SayKey.NOT_WANTED, ch, "item", l.name, "wanted", s.wantedItem);
+                    say(s, out, SayKey.NOT_WANTED, ch, "item", l.name, "wanted", s.wantedItem, "only", s.lines.size() == 1 ? itemName(s) : null);
                 }
             }
             case SETTLE -> settle(s, out, false);
@@ -1218,7 +1232,11 @@ public final class BotDealFsm {
         Line real = s.windowLine;
         String[] wrong = mine == null || mine.claim == null || real == null || real.look == null ? null : wrongClaim(mine.claim, real.look);
         if (wrong == null) {
-            s.note = "ignored: item already in the deal";
+            if (s.phase == Phase.HAGGLE && s.standing != null && s.standing.byMe()) { // the item he was bid on is in: the bid again, in the window
+                say(s, out, SayKey.MY_NUMBER, ch, "n", s.standing.total());
+            } else {
+                s.note = "ignored: item already in the deal";
+            }
             return;
         }
         say(s, out, SayKey.WRONG_CLAIM, ch, "stat", wrong[0], "want", wrong[1]);
@@ -1303,8 +1321,13 @@ public final class BotDealFsm {
         Cause c = e.cause() == null ? Cause.MANUAL : e.cause();
         clearWindow(s);
         s.place = c == Cause.MANUAL || c == Cause.SERVER ? Place.NEAR : Place.APART;
+        boolean again = s.inviteAsked && c == Cause.MANUAL;
+        s.inviteAsked = false;
         if (s.phase != Phase.SETTLE && s.phase != Phase.LOCKED) {
             s.chan = s.outChan;
+            if (again) {
+                invite(s, out);
+            }
             return;
         }
         go(s, Phase.AGREED);
@@ -1313,9 +1336,13 @@ public final class BotDealFsm {
         s.holdFail = Fail.NO_SHOW;
         switch (c) {
             case MANUAL -> {
-                s.stillWantAt = s.now + STILL_WANT_MS;
-                s.stillWantChan = s.outChan;
-                strike(s, out);
+                if (again) {
+                    invite(s, out);
+                } else {
+                    s.stillWantAt = s.now + STILL_WANT_MS;
+                    s.stillWantChan = s.outChan;
+                    strike(s, out);
+                }
             }
             case CC -> {
                 s.holdUntil = s.now + CC_HOLD_MS;
