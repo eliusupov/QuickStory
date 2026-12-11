@@ -169,7 +169,12 @@ public final class BotZones {
 
     /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
     public static int capOf(int map) {
-        return CAPS.computeIfAbsent(map, id -> cap(data(id))) * (hot(map) ? HOT_CAP : 1);
+        return roomOf(map) * (hot(map) ? HOT_CAP : 1);
+    }
+
+    /** The map's physical room before the hotspot crowd (owner J2: a hotspot holds HOT_CAP times its room). */
+    static int roomOf(int map) {
+        return CAPS.computeIfAbsent(map, id -> cap(data(id)));
     }
 
     /** capOf from the map data already read (the linked map's, if any). */

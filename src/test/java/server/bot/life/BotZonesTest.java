@@ -44,13 +44,16 @@ class BotZonesTest {
 
     @Test
     void capFollowsMobsStandingAndPlatformLength() {
-        int antTunnel3 = BotZones.capOf(105050200), henesys1 = BotZones.capOf(104040000), toyFactory = BotZones.capOf(220020000), rainForest = BotZones.capOf(100020000);
+        int antTunnel3 = BotZones.roomOf(105050200), henesys1 = BotZones.roomOf(104040000), toyFactory = BotZones.roomOf(220020000), rainForest = BotZones.roomOf(100020000);
         assertTrue(antTunnel3 > henesys1, "100 spawns on a long map beat 39: " + antTunnel3 + " vs " + henesys1);
         assertTrue(henesys1 >= toyFactory, "39 spawns on 8000 px are no fewer than 22 on 4500: " + henesys1 + " vs " + toyFactory);
         assertTrue(toyFactory >= rainForest);
         assertTrue(antTunnel3 <= 8, "a corridor of 100 spawns takes a few bots, not a crowd: " + antTunnel3);
         assertEquals(BotZones.CAP_MIN, rainForest);
-        assertTrue(BotZones.capOf(104010001) <= BotZones.capOf(104040001), "Pig Beach, 22 spawns, is no bigger than Henesys Hunting Ground II");
+        assertTrue(BotZones.roomOf(104010001) <= BotZones.roomOf(104040001), "Pig Beach, 22 spawns, is no bigger than Henesys Hunting Ground II");
+        for (int m : new int[]{105050200, 104040000, 220020000, 100020000}) {
+            assertEquals(BotZones.roomOf(m) * (BotZones.hot(m) ? BotZones.HOT_CAP : 1), BotZones.capOf(m), "a hotspot holds its crowd on top of its room: " + m);
+        }
     }
 
     @Test
