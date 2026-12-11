@@ -866,6 +866,21 @@ class BotDealFsmTest {
         assertEquals(3, items.lines.get(0).qty);
     }
 
+    /** "where is the money" in the window is never left unanswered: the put, else what holds it. */
+    @Test
+    void askPayInTheWindowGetsThePutOrTheBlocker() {
+        Session none = settleBuy();
+        List<Act> a = text(none, Intent.ASK_PAY, Slots.NONE, Chan.TRADE);
+        assertTrue(said(a, SayKey.PUT_ITEM_PLS), "his item is not in yet: he hears that");
+        Session paid = settleBuy();
+        run(paid, Event.item(now, SCROLL, 1, "clean", "white scroll"));
+        tick(paid, 2_000);
+        assertTrue(all.stream().anyMatch(x -> x.type() == ActType.PUT_MESOS), "the mesos went in");
+        tick(paid, 100);
+        List<Act> b = text(paid, Intent.ASK_PAY, Slots.NONE, Chan.TRADE);
+        assertTrue(!b.isEmpty(), "never silence");
+    }
+
     /** TheTaco: he lays a second stack of the deal's item; the bot prices both, and on ok puts the mesos in. */
     @Test
     void aSecondStackOfTheDealItemIsPricedInAndPaidOnAccept() {

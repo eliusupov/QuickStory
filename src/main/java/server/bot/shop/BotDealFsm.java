@@ -1105,7 +1105,33 @@ public final class BotDealFsm {
             }
             case DROP_ITEM -> changeItem(s, ch, out);
             case OFFER -> agreedOffer(s, sl, ch, out);
+            case ASK_PAY -> askPay(s, ch, out);
             default -> s.note = "ignored: " + e.intent();
+        }
+    }
+
+    /** "where is the money": in a window the put happens now or he hears what holds it; apart, where to meet. Never silence. */
+    private static void askPay(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.phase == Phase.AGREED) {
+            enter(s, ch, out);
+            return;
+        }
+        if (s.phase != Phase.SETTLE) {
+            sayOnce(s, out, SayKey.CONFIRM_PLS, ch);
+            return;
+        }
+        int before = out.size();
+        settle(s, out, true);
+        if (out.size() > before) {
+            return;
+        }
+        if (s.terms.botPays() && s.myMesos >= s.terms.total()) {
+            say(s, out, SayKey.MESOS_IN, ch, "n", s.terms.total());
+        } else {
+            nudge(s, verify(s, hisLines(s)), out);
+            if (out.size() == before) {
+                say(s, out, SayKey.PUT_ITEM_PLS, ch);
+            }
         }
     }
 
