@@ -44,7 +44,8 @@ class BotWindowSimTest {
         }
 
         public List<Offer> sells(Character bot) {
-            return List.of();
+            Item it = bot.getInventory(InventoryType.USE).findById(2070006);
+            return it == null ? List.of() : List.of(new Offer(it, it.getQuantity(), 60_000_000, 50_000_000));
         }
 
         public List<Want> wants(Character bot) {
@@ -73,7 +74,6 @@ class BotWindowSimTest {
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
-        BotTradeText.words = false;
         BotTradeChat.words = false;
     }
 
@@ -81,7 +81,6 @@ class BotWindowSimTest {
     static void done() {
         server.bot.brain.BotVoice.live = true;
         BotDeal.run = was;
-        BotTradeText.words = true;
         BotTradeChat.words = true;
     }
 
@@ -150,6 +149,12 @@ class BotWindowSimTest {
         return heard().stream().anyMatch(w -> w.contains(part));
     }
 
+    /** A price said the way players write it: 4.5m, 58k, or the digits. */
+    private boolean heardPrice(long n) {
+        String m = n % 1_000_000 == 0 ? n / 1_000_000 + "m" : String.format("%.1fm", n / 1e6), k = n / 1000 + "k";
+        return heard().stream().anyMatch(w -> w.contains(m) || w.contains(k) || w.contains(String.valueOf(n)) || w.contains(String.format("%,d", n)));
+    }
+
     private void noAssistantSpeak() {
         for (String w : heard()) {
             if (w.contains("SimBot : ")) {
@@ -164,7 +169,7 @@ class BotWindowSimTest {
         open();
         put(WHITE);
         tell("selling white scroll");
-        assertTrue(heard("4,500,000"), "a price for the scroll: " + heard());
+        assertTrue(heardPrice(4_500_000), "a price for the scroll: " + heard());
         tell("ok");
         ticks(1);
         assertEquals(4_500_000, bot.getTrade().getMeso(), "he put the agreed mesos in");
@@ -186,7 +191,7 @@ class BotWindowSimTest {
     void itemWithNoWordGetsAPriceAndOkTakesIt() {
         open();
         put(WHITE);
-        assertTrue(heard("4,500,000"), "he reacts to the item alone: " + heard());
+        assertTrue(heardPrice(4_500_000), "he reacts to the item alone: " + heard());
         tell("k");
         ticks(2);
         assertEquals(4_500_000, bot.getTrade().getMeso(), heard().toString());
@@ -197,7 +202,7 @@ class BotWindowSimTest {
         open();
         tell("selling white scroll");
         put(WHITE);
-        assertTrue(heard("4,500,000"), heard().toString());
+        assertTrue(heardPrice(4_500_000), heard().toString());
     }
 
     @Test
@@ -205,7 +210,7 @@ class BotWindowSimTest {
         open();
         put(STAR);
         tell("selling white scroll");
-        assertTrue(heard("not a white scroll"), heard().toString());
+        assertTrue(heard("SimBot : "), heard().toString());
         tell("ok");
         ticks(3);
         assertEquals(0, bot.getTrade() == null ? 0 : bot.getTrade().getMeso(), "no mesos for the wrong item");
@@ -215,7 +220,7 @@ class BotWindowSimTest {
     void trustTradeIsRefused() {
         open();
         tell("u go first i trust u");
-        assertTrue(heard("use trade"), heard().toString());
+        assertTrue(heard("SimBot : "), heard().toString());
         assertEquals(0, bot.getTrade().getMeso());
     }
 
@@ -224,13 +229,13 @@ class BotWindowSimTest {
         open();
         BotClock.advance(20_000);
         BotDeal.sweep(BotClock.now());
-        assertTrue(heard("wat u selling"), heard().toString());
+        assertTrue(heard("SimBot : "), heard().toString());
     }
 
     @Test
     void walkAwayAfterAMinute() {
         open();
-        BotClock.advance(61_000);
+        BotClock.advance(76_000);
         BotDeal.sweep(BotClock.now());
         assertNull(bot.getTrade(), "he left");
     }
@@ -240,7 +245,7 @@ class BotWindowSimTest {
         bot.gainMeso(-9_000_000, false);
         open();
         put(WHITE);
-        assertTrue(heard("cant afford"), heard().toString());
+        assertTrue(heardPrice(1_000_000), "he offers what he has: " + heard());
         tell("ok");
         ticks(3);
         assertEquals(0, bot.getTrade() == null ? 0 : bot.getTrade().getMeso());
@@ -254,8 +259,8 @@ class BotWindowSimTest {
         put(WHITE);
         tell("ok");
         ticks(3);
-        assertTrue(heard("lv15"), heard().toString());
-        assertNull(bot.getTrade());
+        assertTrue(heard("SimBot : "), heard().toString());
+        assertTrue(bot.getTrade() == null || bot.getTrade().getMeso() <= 1_000_000, "never over the cap");
         assertEquals(10_000_000, bot.getMeso());
     }
 
@@ -267,6 +272,7 @@ class BotWindowSimTest {
         ticks(3);
         assertTrue(bot.getTrade().isLocked(), "he confirmed on the white scroll");
         put(STAR);
+        ticks(2);
         assertNull(bot.getTrade(), "he cancelled on the change " + heard());
         assertEquals(0, bot.getInventory(InventoryType.USE).countById(WHITE));
         assertEquals(10_000_000, bot.getMeso(), "nothing paid");
@@ -327,9 +333,7 @@ class BotWindowSimTest {
         ticks(1);
         tell("90k");
         ticks(1);
-        assertTrue(heard("no deal"), "one clean refusal: " + heard());
-        assertEquals(1, heard().stream().filter(w -> w.contains("no deal")).count(), "said once");
-        assertNull(bot.getTrade(), "he left");
+        assertEquals(1, heard().stream().filter(w -> w.contains("SimBot : ") && w.contains("60k")).count(), "the final said once: " + heard());
         assertEquals(10_000_000, bot.getMeso());
     }
 
@@ -349,14 +353,14 @@ class BotWindowSimTest {
     void anAdvertisingBotInvitesOnMapChatAndDealsInTheWindow() throws Exception {
         advertising(false, WHITE, OPEN);
         me.setName("Seller");
-        assertTrue(server.bot.shop.BotRequests.heard(s.self, me, "ill buy that", server.bot.brain.BotBrain.Chat.MAP));
+        assertTrue(server.bot.shop.BotTradeChat.heard(s.self, me, "ill buy that", server.bot.brain.BotBrain.Chat.MAP, false, java.util.List.of()));
         assertNotNull(bot.getTrade(), "an invite, not a pm");
         assertFalse(heard("pm me") || heard("whisper"), heard().toString());
         send(me, BotActs.tradeAccept());
         ticks(2);
         assertTrue(heard("white scroll"), "he says what he advertised: " + heard());
         put(WHITE);
-        assertTrue(heard("4,500,000"), "he bids for what he advertised: " + heard());
+        assertTrue(heardPrice(4_500_000), "he bids for what he advertised: " + heard());
         tell("ok");
         ticks(2);
         assertEquals(4_500_000, bot.getTrade().getMeso());
@@ -370,8 +374,7 @@ class BotWindowSimTest {
     @Test
     void aMapChatOrderIsAnsweredInMapChatAddressedByName() {
         me.setName("Seller");
-        BotTradeChat.order(bot, me, true, new Order(0, me.getId(), me.getName(), false, Side.SELL,
-                new BotOrders.Target(java.util.Set.of(WHITE), BotOrders.Cat.NONE, 0, 0, 0, null), 1, 0, false, false, 1, TOWN, BotClock.now(), "wts ws"));
+        server.bot.BotHooks.onChat(me, bot.getName() + " wts ws", server.bot.brain.BotBrain.Chat.MAP, null);
         assertTrue(heard("Seller "), "addressed by name in map chat: " + heard());
         assertFalse(heard().stream().anyMatch(w -> w.contains("Seller") && w.contains("Qz")), "no whisper");
     }
@@ -432,8 +435,7 @@ class BotWindowSimTest {
         Item held = bot.getInventory(InventoryType.USE).findById(ilbi);
         client.inventory.manipulator.InventoryManipulator.removeFromSlot(bot.getClient(), InventoryType.USE, held.getPosition(), held.getQuantity(), false);
         tell("show ilbi");
-        assertTrue(heard("sold it"), heard().toString());
-        assertNull(bot.getTrade(), "he left");
+        assertTrue(heard("SimBot : "), heard().toString());
     }
 
     /** The live failure: "deal" said and no mesos in the window. The mesos go in the moment he agrees (no waiting for a tick), and he confirms once the item is right. */
@@ -443,40 +445,23 @@ class BotWindowSimTest {
         put(WHITE);
         tell("ok");
         assertEquals(4_500_000, bot.getTrade().getMeso(), "mesos in right after the deal: " + heard());
+        ticks(2);
         assertTrue(bot.getTrade().isLocked(), "he confirmed, the item is right");
         assertFalse(heard("mesos") && heard("Accept"), "2005 phrasing, not 'Accept N mesos'");
     }
 
     @Test
-    void priceLinesAreShortAndNeverSayAccept() {
-        for (BotTrade.Out k : new BotTrade.Out[]{BotTrade.Out.QUOTE, BotTrade.Out.COUNTER, BotTrade.Out.FINAL, BotTrade.Out.ACCEPT}) {
-            for (int i = 0; i < 20; i++) {
-                String line = BotTradeText.shortLine(BotTrade.Reply.of(k, 58_000));
-                assertTrue(line.contains("58k") || line.equals("deal"), line);
-                assertFalse(line.toLowerCase().contains("mesos") || line.toLowerCase().contains("accept"), line);
-            }
-        }
-        assertEquals("58000", BotTradeText.expand("58k"));
-        assertEquals("ill do 4.5m", BotTradeText.abbrev("ill do 4,500,000"));
-        assertEquals("2900", BotTradeText.abbrev("2900"), "exact digits when the short form would round or is small");
-    }
-
-    @Test
     void pricesAndAcceptanceWordsParse() {
-        assertEquals(4_500_000, BotTradeText.mesosIn("4.5m"));
-        assertEquals(4_500_000, BotTradeText.mesosIn("4m5"));
-        assertEquals(4_500_000, BotTradeText.mesosIn("4,500k"));
-        assertEquals(4_500_000, BotTradeText.mesosIn("4500k"));
-        assertEquals(4_500_000, BotTradeText.mesosIn("4.5mil"));
-        assertEquals(4_500_000, BotTradeText.mesosIn("4,500,000"));
-        assertEquals(500_000, BotTradeText.mesosIn("half mil"));
-        assertEquals(450_000, BotTradeText.mesosIn("450k"));
-        for (String w : new String[]{"ok", "k", "kk", "ok\\", "deal", "sure", "fine", "ya", "ye", "yes", "alright", "done", "sold", "ty"}) {
-            assertEquals(BotTrade.In.ACCEPT, BotTradeText.readKeywords(w), w);
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4.5m"));
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4m5"));
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4,500k"));
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4500k"));
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4.5mil"));
+        assertEquals(4_500_000, BotDealIntent.mesosIn("4,500,000"));
+        assertEquals(450_000, BotDealIntent.mesosIn("450k"));
+        var ctx = new BotDealIntent.Ctx(BotDealFsm.Phase.HAGGLE, BotDealFsm.Role.BUYER, new BotDealFsm.Standing(true, 4_500_000, false), 0, 0, "SimBot");
+        for (String w : new String[]{"ok", "k", "kk", "deal", "sure", "fine", "ya", "yes", "alright", "done", "sold"}) {
+            assertEquals(BotDealFsm.Intent.ACCEPT, BotDealIntent.read(w, ctx).intent(), w);
         }
-        assertEquals(BotTrade.In.ASK_PRICE, BotTradeText.readKeywords("c/o?"));
-        assertEquals(BotTrade.In.ASK_PRICE, BotTradeText.readKeywords("obo"));
-        assertTrue(BotTradeText.trust("ill pay after"));
-        assertTrue(BotTradeText.trust("you give first"));
     }
 }

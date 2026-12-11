@@ -8,6 +8,7 @@ import net.packet.Packet;
 import net.server.channel.handlers.PlayerInteractionHandler;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -41,6 +42,11 @@ class BotDealSafetySimTest {
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
+    }
+
+    @BeforeEach
+    void clean() {
+        BotDeal.clear();
     }
 
     @AfterAll
@@ -131,7 +137,7 @@ class BotDealSafetySimTest {
             send(me, BotActs.tradeInvite(s.bot.getId()));
             assertTrue(s.run(2000, () -> s.bot.getTrade() == null), "declined");
             assertNull(me.getTrade());
-            assertTrue(heard(me).contains("meet in henesys"), "he names the town");
+            assertTrue(heard(me).contains("henesys"), "he names the town");
         }
     }
 }

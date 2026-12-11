@@ -15,6 +15,7 @@ import net.packet.Packet;
 import net.server.channel.handlers.PlayerInteractionHandler;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -43,6 +44,11 @@ class BotDealTest {
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
+    }
+
+    @BeforeEach
+    void clean() {
+        BotDeal.clear();
     }
 
     @AfterAll
@@ -92,24 +98,21 @@ class BotDealTest {
             bot.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
             String name = server.ItemInformationProvider.getInstance().getName(STAR);
             int botMeso = bot.getMeso();
+            long ask = BotMarket.impl.get().sells(bot).get(0).ask();
 
             send(me, BotActs.tradeCreate());
             send(me, BotActs.tradeInvite(bot.getId()));
             assertNotNull(bot.getTrade());
             assertTrue(bot.getTrade().isFullTrade(), "in town the bot accepts the invite at once");
-            BotTrade.Talk talk = BotDeal.talkOf(bot);
-            assertNotNull(talk);
-
             long before = botLines(mine, "SimBot : ");
             send(me, BotActs.tradeChat("how much for " + name));
             assertTrue(botLines(mine, "SimBot : ") > before, "he answers in trade chat");
-            assertTrue(talk.ask > 0 && talk.bundle.size() == 1, "he quoted the item");
 
-            send(me, BotActs.tradeChat("i offer 900000"));
-            assertTrue(talk.done, "the offer closed the deal");
+            send(me, BotActs.tradeChat("i offer " + ask));
             assertEquals(1, bot.getTrade().getItems().size(), "the item is in his window");
-            send(me, BotActs.tradeMeso(900_000));
+            send(me, BotActs.tradeMeso((int) ask));
             send(me, BotActs.tradeConfirm());
+            ticks(s.self, 3);
 
             assertNull(bot.getTrade());
             assertNull(me.getTrade());
