@@ -38,6 +38,20 @@ public final class BotDealIntent {
     private BotDealIntent() {
     }
 
+    private static final Pattern MESOS = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(million|mill|mil|k|m)?(?![a-z])", Pattern.CASE_INSENSITIVE);
+
+    /** First amount in the text ("50k", "1.5m", "4m5", "half mil", "50,000"), -1 if none. */
+    static long mesosIn(String text) {
+        String t = text.replace(",", "").replaceAll("(?i)\\bhalf\\s*(?:a\\s*)?(?:mil|mill|million|m)\\b", "500k").replaceAll("(?i)\\b(\\d+)m(\\d{1,3})\\b", "$1.$2m");
+        Matcher m = MESOS.matcher(t);
+        if (!m.find()) {
+            return -1;
+        }
+        double n = Double.parseDouble(m.group(1));
+        String u = m.group(2);
+        return Math.round(n * (u == null ? 1 : u.equalsIgnoreCase("k") ? 1_000 : 1_000_000));
+    }
+
     private static Pattern p(String re) {
         return Pattern.compile(re);
     }
@@ -79,7 +93,7 @@ public final class BotDealIntent {
     private static final Pattern TRUST_RE = p("\\b(?:trust|(?:u|you|ur) (?:go )?(?:first|1st)|go first|give first|send first|pay (?:u |you )?(?:after|later)|ill pay (?:u |you )?(?:after|later)|drop (?:the )?(?:trade|first)|(?:put|drop|send|trade|item|items|mesos?) .*\\bfirst\\b|half now|half first|lend|loan|borrow|let me (?:test|try|check|hold|borrow)|lemme (?:test|try|check)|test it|give (?:it |u |you )?back|return|double|im (?:a )?(?:gm|admin|staff|moderator)|admin|u won|you won|u win|you win|winner)\\b");
     private static final Set<String> ACCEPT_CORE = Set.of("ok", "okay", "k", "kay", "okie", "yes", "yep", "yup", "ya", "yea", "yeah", "ye", "sure", "fine", "alright", "aight", "deal", "done", "sold", "accept", "accepted", "agreed", "bet");
     private static final Set<String> ACCEPT_TAIL = Set.of("pls", "plz", "please", "thx", "ty", "thanks", "then", "now", "gl", "bro", "m8", "np", "sir", "it", "its", "a", "go", "ahead", "lets", "do", "i", "u");
-    private static final Pattern ACCEPT_PHRASE = p("^(?:(?:ok|okay|k|yes|ya|sure|alright|deal)\\s+)?(?:(?:ill|i will) (?:take|buy) (?:it|that)|lets (?:do it|go|deal)|sounds (?:good|fair|fine|ok|okay)|go ahead|do it|take it|its a deal|i take it|take that|buy it|ill buy)$");
+    private static final Pattern ACCEPT_PHRASE = p("^(?:(?:ok|okay|k|yes|ya|sure|alright|deal)\\s+)?(?:(?:ill|i will) (?:take|buy) (?:it|that)|lets (?:do it|go|deal)|sounds (?:good|fair|fine|ok|okay)|go ahead|do it|take it|its a deal|i take it|take that|buy it|ill buy|(?:i )?(?:want|need) (?:that|it|this|one)|(?:ill|i will|i ll|ima|id) (?:take|buy|get) (?:this|them|one)|(?:buying|taking) (?:that|it|this))$");
     private static final Set<String> THANKS_CORE = Set.of("ty", "thx", "thanks", "thank", "tyvm", "tysm", "thnx", "thankyou", "cheers", "np", "tyy");
     private static final Set<String> THANKS_TAIL = Set.of("you", "u", "so", "much", "very", "a", "lot", "alot", "gl", "bro", "m8", "mate", "man", "sir", "again", "for", "the", "trade", "deal", "bye", "cya", "nice", "good", "pls");
     private static final Pattern CANCEL_RE = p("\\b(?:cancel|nvm|nevermind|never mind|nm|forget it|forget about it|fgt|nty|no ty|no thx|no thanks|no thank you|bye|byee|cya|gtg|g2g|gotta go|got to go|not interested|dont want it|changed my mind|im out|im done|dont need it|leave it|nah im good|no im good)\\b");
@@ -88,9 +102,9 @@ public final class BotDealIntent {
     private static final Pattern INVITE_RE = p("\\b(?:trade|invite|inv|trademe)\\b");
     private static final Pattern SWAP_RE = p("\\b(?:swap|swaps|1:1|1 ?for ?1|1 to 1|exchange|trade (?:u|you)|trade for|even swap|straight swap|straight up)\\b|\\b(?:ur|your)\\b.*\\bfor (?:my|mine)\\b|\\bmy\\b.*\\bfor (?:ur|your)\\b");
     private static final Pattern EVEN = p("^(?:even|straight|evens)$");
-    private static final Pattern GIFT_V = p("\\b(?:gimme|give me|give us|^give|can i have|could i have|may i have|spare|donate|for free|free|gift|send me|can u give|pls give|(?:need|want) (?:some )?(?:mesos?|money|mil))\\b");
+    private static final Pattern GIFT_V = p("\\b(?:gimme|give me|give us|^give|can i have|could i have|may i have|(?:can|could|may) i get|give (?:some|a|an|my|ur)|spare|donate|for free|free|gift|send me|can u give|pls give|(?:need|want) (?:some )?(?:mesos?|money|mil))\\b");
     private static final Pattern MONEYW = p("\\b(?:mesos?|money|cash|mil|bucks)\\b");
-    private static final Pattern WHAT = p("\\b(?:what|wat|wut|whats|whatcha)\\b.*\\b(?:sell|selling|got|have|buy|buying|need|looking for|lf)\\b|\\b(?:got|have|any) (?:anything|something|stuff|items?|good stuff)\\b|\\banything (?:for me|to sell|good)\\b|\\bur (?:list|stock)\\b");
+    private static final Pattern WHAT = p("\\b(?:what|wat|wut|whats|whatcha)\\b.*\\b(?:sell|selling|got|have|buy|buying|need|looking for|lf)\\b|\\b(?:got|have|any) (?:anything|something|stuff|items?|good stuff)\\b|\\banything (?:for me|to sell|good|for sale)\\b|\\bwhat(?:s| is) for sale\\b|\\b(?:u|you) (?:need|want) (?:anything|something)\\b|\\blooking for anything\\b|\\bur (?:list|stock)\\b");
     private static final Pattern WHAT_BOT_SELLS = p("\\b(?:sell|selling|got|have)\\b");
     private static final Pattern SHOW = p("^(?:pls |plz )?(?:can u |could u |can you |lemme |let me )?(?:show|put|link|see|look)\\b|^(?:lemme|let me|can i|could i) (?:see|look)\\b|\\bstats?\\b|^(?:any |what |wat |whats |what is the |whats the )?(?:lvl|level|lv|req|job|slots?|scrolled|white scrolled|hammer\\w*|chaos\\w*|clean)$|\\b(?:how many|what) slots\\b|\\bwho made\\b");
     private static final Pattern PRICEW = p("\\b(?:how much|hw much|price|prices|cost|pc|c/o|co|obo|b/o|bo|offer|what (?:do )?(?:u|you) want|whats (?:ur|the) (?:price|offer|c/o|co)|ur price)\\b");
@@ -224,7 +238,7 @@ public final class BotDealIntent {
                 String prev = idx > 0 ? left.get(idx - 1) : "", next = idx + 1 < left.size() ? left.get(idx + 1) : "";
                 boolean money = amount == 0 && delta == 0 && n > 0 && (!ad && onlyNum || n >= 1000 || BARE_AFTER.contains(next) || !ad && BARE_BEFORE.contains(prev) && !(prev.equals("for") && priceTalk));
                 if (money) {
-                    amount = BotTradeText.mesosIn(left.get(idx));
+                    amount = mesosIn(left.get(idx));
                 } else if (qty == 0 && n > 0) {
                     qty = (int) Math.min(n, Integer.MAX_VALUE);
                 }
@@ -239,7 +253,7 @@ public final class BotDealIntent {
                     return v;
                 }
                 if (t.get(i).matches("\\d{4,9}")) {
-                    return BotTradeText.mesosIn(t.get(i));
+                    return mesosIn(t.get(i));
                 }
             }
             return 0;

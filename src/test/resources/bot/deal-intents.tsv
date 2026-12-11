@@ -549,3 +549,8 @@ what u buying	ASK_WHAT
 what are you looking for	ASK_WHAT		
 got anything for me	ASK_WHAT		
 what items u got	ASK_WHAT		
+ill buy this	ACCEPT		
+i want that	ACCEPT		
+can i get a blue snail shell	ASK_GIFT		item=blue_snail_shell
+whats for sale	ASK_WHAT		
+do u need anything	ASK_WHAT		
