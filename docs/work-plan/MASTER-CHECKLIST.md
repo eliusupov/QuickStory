@@ -106,6 +106,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [~] H5 (+ perma-beginners about 1%, c8aa8ddf8; accuracy guard for lv20+ beginners sent to the farming agent) build variants (a175941bc: dexless/standard sin and bandit, low-DEX/dexless warrior, lukless mage, pure-DEX archer, pure pirate; roster 3,000 characters, created at next start; online 2,300 until P3). Perma-beginners: about 1%, never advance (owner yes). Islanders: NO. Joke builds: not built. Was: researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
 
 ## G. Owner-approved player-interaction additions (after B/C land)
+- [~] G1/G3/G4/I2/I3/I5/I6/D1 social life f9622576b 3821378ae (+ KS hook); follow-up: real bot-bot parties, item gifts
 - [ ] G1 buddies remember you: bots you met whisper later, say gz on your level, ask to hunt (built on C3 memory)
 - [~] G2 megaphones (dadd3c8de, reviewed; final suite pending): for fun (gz, drama, jokes) and for selling high-end items (godly, 7/7 or 9/9 60%, 10%/30% successes, GM/white scrolled); scripted, LLM only to answer the player
 - [~] G2b (dadd3c8de: Megaphone, Super, Item, Triple; Heart/Skull/Cheap have no v84 commodity or handler) all megaphone types the v84 data has (map megaphone, super megaphone, item megaphone showing the item, and others like triple or heart/skull if present), bought legitimately and used by persona and purpose
@@ -125,7 +126,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [ ] I5 bot friendships: bot buddy circles that party and chat together, visible to the player
 - [ ] I6 the owner's reputation spreads bot-to-bot (deals, help, KS); strangers may have heard of him
 - [ ] I7 LLM cost guard: hard daily cap plus an [llm] alert; any paid spend after 2026-12-15 PT needs the owner's yes
-- [ ] I8 minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
+- [~] I8 (4864ad885: Omok/Cards AI, fame rules, rooms only near real players, none in the FM (v84 forbids); sets from Casey; Omok sets rare until bots farm pieces → planner want sent to the lead; check the answerTie line in E1) minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
 - [ ] I9 clocks run on server uptime, not the wall clock: price decay, scam/reputation decay, memory recency and cooldowns count hours the server was up, because it's off most of the week
 - [ ] I10 several real players (owner plus friends): "real players first", memory and reputation apply to each one
 
