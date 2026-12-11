@@ -102,7 +102,7 @@ class BotSoloTest {
             b.solo.job(chr, 0);
             verify(chr).changeJob(Job.WARRIOR);
             verify(chr).getRemainingAp(); // BotBuild.spend ran as a Warrior
-            assertEquals("plan: 100 110 111 112\n", BotData.notes(0));
+            assertTrue(BotData.notes(0).startsWith("plan: 100 110 111 112\nbuild: "), BotData.notes(0)); // spend stored his variant
             assertEquals(List.of(100, 110, 111, 112), BotSolo.plan(0));
             BotData.notes(0, "plan: 100 120\n");
             assertEquals(List.of(100, 120), BotSolo.plan(0));

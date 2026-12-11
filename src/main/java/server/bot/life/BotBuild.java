@@ -1,6 +1,7 @@
 package server.bot.life;
 
 import server.bot.BotEvents;
+import server.bot.brain.BotData;
 
 import client.Character;
 import client.Skill;
@@ -340,6 +341,76 @@ public final class BotBuild {
     private static final Branch GUNSLINGER = new Branch(DEX, STR, 0, 0, new int[]{},
             new int[][][][]{{PIRATE_G}, {GUNSLINGER_0, GUNSLINGER_1}, {OUTLAW_0, OUTLAW_1, OUTLAW_2, OUTLAW_3}, {CORSAIR}}, null);
 
+    /**
+     * A build the character keeps for life, on top of his line's Branch (research: docs/work-plan/BOT-BUILD-VARIANTS.md). cap = most the secondary stat gets
+     * (-1 = the Branch's own); first = SP rows spent before the table; percent = share of the line's bots, each line's sum is 100.
+     */
+    public record Variant(String name, int percent, int cap, int[][] first) {
+    }
+
+    private static final int[][] NO_SP = {};
+    private static final int[][] DEXLESS_SP = {{NIMBLE_BODY, 20}}; // Nimble Body's accuracy stands in for the DEX he does not have
+    private static final Variant STANDARD = new Variant("standard", 100, -1, NO_SP);
+
+    private static Variant[] mix(Variant... v) {
+        return v;
+    }
+
+    /** Warriors: normal DEX to 100, low DEX to 50, dexless (all STR, DEX from gear). */
+    private static final Variant[] WARRIOR_V = mix(new Variant("standard", 60, 100, NO_SP), new Variant("lowdex", 30, 50, NO_SP), new Variant("dexless", 10, 25, NO_SP));
+    private static final Variant[] MAGE_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("lukless", 25, 10, NO_SP));
+    private static final Variant[] ARCHER_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("pure", 25, 25, NO_SP));
+    private static final Variant[] SIN_V = mix(new Variant("standard", 60, -1, NO_SP), new Variant("dexless", 40, 25, DEXLESS_SP));
+    private static final Variant[] BANDIT_V = mix(new Variant("standard", 65, -1, NO_SP), new Variant("dexless", 35, 25, DEXLESS_SP));
+    private static final Variant[] PIRATE_V = mix(new Variant("standard", 80, -1, NO_SP), new Variant("pure", 20, 25, NO_SP));
+
+    /** Variants by 2nd-job line (job / 10). */
+    public static final Map<Integer, Variant[]> VARIANTS = Map.ofEntries(
+            Map.entry(11, WARRIOR_V), Map.entry(12, WARRIOR_V), Map.entry(13, WARRIOR_V),
+            Map.entry(21, MAGE_V), Map.entry(22, MAGE_V), Map.entry(23, MAGE_V),
+            Map.entry(31, ARCHER_V), Map.entry(32, ARCHER_V),
+            Map.entry(41, SIN_V), Map.entry(42, BANDIT_V),
+            Map.entry(51, PIRATE_V), Map.entry(52, PIRATE_V));
+
+    /** The variant a character of that line gets: a fixed function of his id, with each variant's share of the ids. */
+    public static Variant variantOf(int charId, int line) {
+        Variant[] vs = VARIANTS.get(line);
+        if (vs == null) {
+            return STANDARD;
+        }
+        int roll = new java.util.Random(charId * 0x9E3779B97F4A7C15L + 211).nextInt(100);
+        for (Variant v : vs) {
+            roll -= v.percent();
+            if (roll < 0) {
+                return v;
+            }
+        }
+        return vs[0];
+    }
+
+    /** His variant as stored in his notes (`build: dexless`); derived and stored on first use, so later share changes leave him as he is. */
+    static Variant variant(int charId, int line) {
+        Variant[] vs = VARIANTS.get(line);
+        if (vs == null) {
+            return STANDARD;
+        }
+        String notes = BotData.notes(charId);
+        if (notes != null) {
+            for (String l : notes.split("\n")) {
+                if (l.startsWith("build:")) {
+                    for (Variant v : vs) {
+                        if (v.name().equals(l.substring(6).trim())) {
+                            return v;
+                        }
+                    }
+                }
+            }
+        }
+        Variant v = variantOf(charId, line);
+        BotData.notes(charId, (notes == null ? "" : notes) + "build: " + v.name() + "\n");
+        return v;
+    }
+
     /** Branch by 2nd-job line (job / 10). */
     public static final Map<Integer, Branch> LINES = Map.ofEntries(
             Map.entry(11, FIGHTER), Map.entry(12, PAGE), Map.entry(13, SPEARMAN),
@@ -419,6 +490,13 @@ public final class BotBuild {
         return n == 1 ? 0 : Math.max(0, new java.util.Random(charId * 0x9E3779B97F4A7C15L + 31L * stage + 13).nextInt(n + 1) - 1);
     }
 
+    /** The same with the SP rows of his variant first. */
+    static int[][] table(Branch b, int weaponType, int charId, Variant v) {
+        List<int[]> rows = new ArrayList<>(List.of(v.first()));
+        rows.addAll(List.of(table(b, weaponType, charId)));
+        return rows.toArray(new int[0][]);
+    }
+
     /** The character's whole SP table: per stage the build he follows. */
     static int[][] table(Branch b, int weaponType, int charId) {
         int[][][][] stages = b.sp();
@@ -436,16 +514,11 @@ public final class BotBuild {
         return rows.toArray(new int[0][]);
     }
 
-    /** Warriors: 3 STR to 2 DEX (AyumiLove's normal build, DEX up to 100; 1 in 3 take her low-DEX build, up to 50). */
-    static int dexCap(int charId) {
-        return new java.util.Random(charId * 0x9E3779B97F4A7C15L + 99).nextInt(3) == 0 ? 50 : 100;
-    }
-
     static int nextAp(Branch b, int main, int sec, int level, int cap) {
         boolean secondary = switch (b.off()) {
             case WARRIOR -> (sec - 4) * 3 < (main - 35) * 2 && sec < cap;
             case RATIO -> sec * 4 < main && (cap == 0 || sec < cap);
-            default -> sec < level + b.off();
+            default -> sec < level + b.off() && (cap == 0 || sec < cap);
         };
         return secondary ? b.sec() : b.main();
     }
@@ -529,12 +602,14 @@ public final class BotBuild {
             return;
         }
         refund(chr, lineJob(chr) / 10);
+        Variant var = variant(chr.getId(), lineJob(chr) / 10);
+        int cap = var.cap() >= 0 ? var.cap() : b.cap();
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
-            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()), chr.getLevel(), b.off() == WARRIOR ? dexCap(chr.getId()) : b.cap());
+            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()), chr.getLevel(), cap);
             AssignAPProcessor.APAssignAction(c, pick);
             BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
         }
-        int[][] table = table(b, type, chr.getId());
+        int[][] table = table(b, type, chr.getId(), var);
         Set<Integer> stuck = new HashSet<>();
         for (int sp = chr.getRemainingSp(); sp > 0; ) {
             int skill = nextSkill(chr::getSkillLevel, job, table, stuck::contains);

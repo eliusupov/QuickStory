@@ -191,6 +191,13 @@ class BotCreateTest {
         assertEquals(1, BotCreate.plan(0).level());
         assertEquals(199, BotCreate.plan(BotCreate.SPREAD - 1).level()); // last spread resident: 4th job, top of the seed range (below the level-200 broadcast)
         assertEquals(0, BotCreate.plan(0).job());
-        assertEquals(412, BotCreate.plan(BotCreate.RESIDENTS - 1).path()[3]); // the last 300 are Night Lords
+        assertEquals(412, BotCreate.plan(BotCreate.FIRST_ROSTER - 1).path()[3]); // the last 300 of the first roster are Night Lords
+        java.util.Set<Integer> lines = new java.util.HashSet<>();
+        for (int i = BotCreate.FIRST_ROSTER; i < BotCreate.RESIDENTS; i++) {
+            BotCreate.Plan p = BotCreate.plan(i);
+            assertEquals(0, p.tier());
+            lines.add(p.path()[1] / 10);
+        }
+        assertEquals(BotBuild.VARIANTS.keySet(), lines); // the new bots cover every line that has variants
     }
 }

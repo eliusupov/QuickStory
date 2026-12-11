@@ -134,9 +134,10 @@ public final class BotCreate {
     }
 
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
-    static final int RESIDENTS = 2300; // owner decision: how many bots live in the world
-    static final int SPREAD = 2000; // the first ones spread over every branch; the rest are Night Lords (owner)
-    static final int ONLINE_MAX = 2300; // all of them are online at all times
+    static final int RESIDENTS = 3000; // owner decision: how many bots live in the world
+    static final int FIRST_ROSTER = 2300; // the residents before the build variants; numbers from here on are level-1 beginners of every branch
+    static final int SPREAD = 2000; // the first ones spread over every branch; the rest of the first roster are Night Lords (owner)
+    static final int ONLINE_MAX = 2300; // how many are online at once: the tick holds this on one channel (BOT-BUILD-VARIANTS.md, headroom); main raises it after the perf work, the rest rotate in
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // old notes / life files here are imported into bot_data
     static final int WORLD = 0;
@@ -162,6 +163,12 @@ public final class BotCreate {
      * (the job advance levels of JobAdvance, up to the level cap).
      */
     static Plan plan(int i) {
+        if (i >= FIRST_ROSTER) {
+            int k = i - FIRST_ROSTER;
+            int[] line = BRANCHES[k % BRANCHES.length];
+            int second = line[1 + k / BRANCHES.length % (line.length - 1)];
+            return new Plan(0, 1, new int[]{line[0], second, second + 1, second + 2});
+        }
         if (i >= SPREAD) {
             return new Plan(0, 1, new int[]{400, 410, 411, 412});
         }
