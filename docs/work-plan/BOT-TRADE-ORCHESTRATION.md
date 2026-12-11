@@ -61,13 +61,18 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 - [ ] 30-min live soak: bot_talk transcripts, TRAIN_PICK spread, FARM per trainer, STUCK rate, [llm] spend; findings go to P3 or P4
 
 **P3 - trade and market rebuild, cut to the minimum that fixes what the owner hits (owner: minimal work, speed matters)**
-- [ ] Wave 0 (1 agent): contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves)
-- [ ] Wave 1 (4 agents): 1A value (scrolled/godly/clean, NPC-anchored caps); I-A machine + I-B haggle walk; I-C reader; I-D wording
-- [ ] Wave 2 (2 agents): I-F driver (BotDeal, Trade); I-G router (BotTradeChat, BotAdLog, BotHooks; delete BotRequests/BotTradeText after porting party intents)
+- [ ] Wave 0 (1 agent): contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, boots-att scroll variant: a want without % accepts any variant, counter at the variant's ledger/prior value)
+- [ ] Wave 1 (5 agents): 1A value (scrolled/godly/clean, NPC-anchored caps; scroll variants blend ledger price with the rarity/drop prior, never a hard-coded % ranking); 1B ledger (BotLedger, bot_price, clearing price; no trend/index); I-A machine + I-B haggle walk; I-C reader (unspecified spec = any); I-D wording
+- [ ] Wave 2 (2 agents): I-F driver (BotDeal, Trade; offered substitute judged by BotPlan.judge/BotWorth, counter at its value or decline naming the want); I-G router (BotTradeChat, BotAdLog, BotHooks; delete BotRequests/BotTradeText after porting party intents)
 - [ ] Wave 3 (2 agents): 1D budget (bots can afford to buy); I-H stall/browse/ads talk
 - [ ] Each wave: orchestrator review; tests = the failure tests + each agent's own unit test only. Join: full suite once, eval, jar, owner told, restart, 30-min soak
-- Deferred to P4 (not needed for the owner's failures): ledger/price discovery, hired-merchant and Owl bots, FM room spreading, week economy sim, dead-code cleanup
+- Deferred to P4 (not needed for the owner's failures): ledger trend/index extras, hired-merchant and Owl bots, FM room spreading, week economy sim, dead-code cleanup
 
 **P4 - after the rebuild**
 - [ ] STUCK still 600-900 per 10 min: root causes
 - [ ] Remaining LLM ideas from BOT-LLM-PLAYER-INTERACTION.md, each with a budget the owner approves first
+
+**P5 - final cleanup (last step)**
+- [ ] Delete every `target-*` build folder and temp test files; `git status` clean
+- [ ] Remove the build-tmp worktree (`git worktree remove`), prune stale branches
+- [ ] Merge `fix/2026-12-10` into master, push
