@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Rotation on a fake clock with no server: the flat fill, the budget and session logouts, the 36 h rule, one character per account, keepers. */
 class BotWorldRotationTest {
     private static final long MIN = BotWorld.MINUTE_MS, HOUR = 60 * MIN;
-    private static final int RESIDENTS = 2400;
+    private static final int RESIDENTS = BotCreate.ONLINE_MAX * 24 / 23; // the 2400:2300 spare ratio the rotation was built for
     private int nextId = 1_000_000;
 
     @BeforeEach
@@ -131,7 +131,7 @@ class BotWorldRotationTest {
                         assertEquals(1, online.merge(r.accId, 1, Integer::sum), "two characters of account " + r.accId + " online");
                     }
                 }
-                if (m > 5) {
+                if (m > 7) { // the boot fill: 500 a minute
                     assertEquals(BotCreate.ONLINE_MAX, on, "online on day " + day + " minute " + m);
                 }
                 boolean overSafe = false;
