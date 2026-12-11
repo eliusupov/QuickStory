@@ -92,7 +92,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - Out: changing trade locations because the FM is crowded
 
 ## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
-- [ ] P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
+- [~] P1-P3 (4b7c22bce: real p95 tick log, dearest map first, get-first caches, one-lock inventory scans, Trixter STUCK fix about 27%; projected about 3,100 bots; next: platformAt, crowded STUCK, cheap idle FM bots; live PERF in the soak) P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
 - [ ] P2 top fixes landed with equivalence tests (same seed, same result); no client-derived behaviour changed
 - [~] P4 (b281f89fd: fast run `./mvnw -o -q test` 2m21, full `-Dsurefire.excludedGroups=eval` 8m36; reuseForks dropped because static state leaks; eval guard -Dbot.eval sent to the LLM agent) fast tests: per-core forks, shared WZ setup per JVM, right-sized sims, @Tag("slow") for long sims; fast dev run plus full run documented in WORKFLOW.md; no coverage lost
 - [ ] P3 3,000 bots online at p95 tick ≤ 16 ms on 1 channel; then raise ONLINE_MAX
