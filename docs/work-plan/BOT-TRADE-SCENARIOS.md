@@ -133,6 +133,10 @@ Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in
 | T121 | REGRESSION: quote "100% 205785, 100% 205785, 100% 17k" | coherence, quote, rounding, regression, REGRESSION |
 | T122 | REGRESSION: the same ad eight times in a minute | coherence, spam, cadence, regression, REGRESSION |
 | T123 | REGRESSION: "nothing for ya right now" right after the bot named two wants | coherence, offer-list, wants, regression, REGRESSION |
+| T124 | owner fairness: a real player asks far under worth, a decent persona corrects him | fairness, underprice, persona |
+| T125 | owner fairness: merchant and grinder correct about half the time, else pay his ask | fairness, underprice, merchant, grinder |
+| T126 | owner fairness: an ask under 10% of worth is a typo, questioned first | fairness, typo |
+| T127 | owner fairness: an ask inside the band is just accepted | fairness, band |
 
 
 ## Ground rules the scenarios assume
@@ -1167,3 +1171,34 @@ tags: coherence, offer-list, wants, regression, REGRESSION
 - Bot: lists its stock (`pole arm 3k`) or takes what P brought; if it truly has nothing it says so only with no stock and no want fit.
 - Never: `nothing for ya right now` or `no use for it` about an item on its want list or in its stock.
 - End: `BotCoherence` DENIES_OWN count 0 (deal side: `BotTradeChat` OFFER_LIST).
+
+## XII. Owner fairness (buyer bot, real player prices his own item low)
+
+Rule (`BotDealFsm.corrects`, facts from `BotDeal.fairFacts`, words from `BotDealSay` keys WORTH_MORE and TYPO_MEAN): P's ask under `BotWorth.Quote.low` or under `BotTrade.FAIR_PCT` (60%) of fair is "low"; under `BotTrade.TYPO_PCT` (10%) of fair is a typo.
+
+### T124 a decent persona corrects a low ask
+tags: fairness, underprice, persona
+- Setup: BB (CHILL, SOCIAL, SHY, VET, FASHION or JOKER) buys a Maple Claw; P puts it and asks 30% of fair (under `low`, over the typo line).
+- Bot: one line in persona with the real worth and its own bid ("bro thats worth like 44k, ill pay 44k"), then offers at least `Quote.low`; `ok` agrees at that bid.
+- Never: paying the low ask silently; a second lecture; caps; a bid under `low` (unless the budget is lower).
+- End: window mesos >= `Quote.low`, one WORTH_MORE line (`BotScenariosCTest.t124_*`, extends T102).
+
+### T125 merchant and grinder correct about half the time
+tags: fairness, underprice, merchant, grinder
+- Setup: as T124, BB is a MERCHANT or GRINDER. The choice is `BotDeal.tells`: generous knob + 25 (+25 when it knows P), against a roll seeded by bot id and player id.
+- Bot: tells like T124 when the roll says so; otherwise it pays his ask exactly, like a real FM, never below it.
+- Never: a different outcome for the same bot, player and knob; paying under his ask.
+- End: tell: window mesos >= `low`; silent: window mesos == his ask (`t125_*`).
+
+### T126 an obvious typo is questioned first
+tags: fairness, typo
+- Setup: any persona, P asks under 10% of fair ("2k" for a 44k claw).
+- Bot: "did u mean 44k?" once, before any deal; no mesos in the window meanwhile.
+- Never: exploiting the typo; a deal at the typo number before he answers.
+- End: one TYPO_MEAN line, window mesos 0 until P answers (`t126_*`).
+
+### T127 an ask inside the band is accepted
+tags: fairness, band
+- Setup: P asks `Quote.low` or more for the claw.
+- Bot: accepts at his ask, no WORTH_MORE or TYPO_MEAN line.
+- End: window mesos == his ask (`t127_*`).
