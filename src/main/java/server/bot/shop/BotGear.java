@@ -214,6 +214,9 @@ public final class BotGear {
         return false;
     }
 
+    /** The four ring slots (EquipSlot.RING); a ring is scored for each. */
+    static final int[] RING_SLOTS = {-12, -13, -15, -16};
+
     /** Worn slot an item id goes to (hat, top / overall, bottom, shoes, gloves, shield, cape, weapon), 0 for anything not scored. */
     static int slotOf(int itemId) {
         int t = itemId / 10000;
@@ -222,6 +225,7 @@ public final class BotGear {
             case 101 -> -2;
             case 102 -> -3;
             case 103 -> -4;
+            case 111 -> RING_SLOTS[0];
             case 112 -> -17;
             case 113 -> -50;
             case 114 -> -49;
@@ -354,17 +358,26 @@ public final class BotGear {
         List<Piece> o = new ArrayList<>();
         for (Piece p : offers) {
             Piece c = new Piece(p.id(), p.slot(), p.stats().plus(p.lift().gain()), 0, p.level(), p.value(), p.price() == 0 ? 0 : p.price() + p.lift().cost(), p.chaosWorse(), p.ref(), Lift.NONE);
+            if (p.slot() == RING_SLOTS[0]) { // a ring may go into any of the four slots
+                for (int slot : RING_SLOTS) {
+                    Piece r = new Piece(c.id(), slot, c.stats(), 0, c.level(), c.value(), c.price(), c.chaosWorse(), c.ref(), Lift.NONE);
+                    orig.put(r, p);
+                    o.add(r);
+                }
+                continue;
+            }
             orig.put(c, p);
             o.add(c);
         }
         Me ceil = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
         Map<Integer, Piece> out = new LinkedHashMap<>();
-        pick(ceil, w, o, mesos, seed, p -> orig.get(p).price()).forEach((slot, p) -> out.put(slot, orig.get(p)));
+        pick(ceil, w, o, mesos, seed, orig).forEach((slot, p) -> out.put(slot, orig.get(p)));
         return out;
     }
 
     /** `cash` is what a piece costs him today; a bought piece's price here also carries its scrolls. */
-    private static Map<Integer, Piece> pick(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, java.util.function.ToLongFunction<Piece> cash) {
+    private static Map<Integer, Piece> pick(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, java.util.IdentityHashMap<Piece, Piece> orig) {
+        java.util.Set<Piece> used = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()); // a ring already put on a slot is not offered to the next
         Map<Integer, Piece> out = new LinkedHashMap<>();
         Score all = score(me);
         Set<Integer> slots = new TreeSet<>();
@@ -377,7 +390,7 @@ public final class BotGear {
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
-                if (o.slot() != slot || cash.applyAsLong(o) > mesos || slot == -6 && overall) { // a bottom would take the overall off
+                if (o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall) { // a bottom would take the overall off
                     continue;
                 }
                 Score s = score(me.swap(displaced(worn, o), o));
@@ -390,13 +403,15 @@ public final class BotGear {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
                 for (Piece o : offers) {
-                    Score s = o.slot() != slot || cash.applyAsLong(o) > mesos || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
+                    Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
                     if (s != null && better(s, now) && (o.price() == 0 || worth(now, s) > o.price())
                             && s.damage() >= t.damage() - NEAR_TIE * Math.abs(t.damage()) && s.taken() <= t.taken() + NEAR_TIE * Math.abs(t.taken())) {
                         near.add(o);
                     }
                 }
-                out.put(slot, near.size() > 1 ? near.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(near.size())) : pick);
+                Piece chosen = near.size() > 1 ? near.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(near.size())) : pick;
+                out.put(slot, chosen);
+                used.add(orig.get(chosen));
             }
         }
         return out;
@@ -599,6 +614,14 @@ public final class BotGear {
         }
         me = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
         Piece o = offers.get(0).ceiling();
+        if (o.slot() == RING_SLOTS[0]) { // a free ring slot, else the first
+            for (int slot : RING_SLOTS) {
+                if (worn.stream().noneMatch(w -> w.slot() == slot)) {
+                    o = new Piece(o.id(), slot, o.stats(), 0, o.level(), o.value(), o.price(), o.chaosWorse(), o.ref(), Lift.NONE);
+                    break;
+                }
+            }
+        }
         Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
         Score after = score(me.swap(displaced(worn, o), o));
         return better(after, now) ? Math.max(0, Math.round(Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) - offers.get(0).lift().cost()) : 0;

@@ -109,6 +109,20 @@ class BotThiefGearSimTest {
     }
 
     @Test
+    void ringsFillTheFourRingSlotsWithTheBestDistinctOnes() {
+        var thief = new BotGear.Me(410, 40, 0, STARTER, 0, BotHit.standardPdd(410, 40), new Stats(4, 80, 4, 200, 30, 0, 60, 30, 0, 0), BotGear.atLevel(40));
+        List<Piece> offers = List.of(clean(1112405, 1, Lift.NONE), clean(1112414, 1, Lift.NONE), clean(1112408, 1, Lift.NONE), clean(1112407, 1, Lift.NONE), clean(1112413, 1, Lift.NONE));
+        var pick = BotGear.best(thief, List.of(), offers, 1_000_000);
+        assertEquals(4, pick.size(), "four rings: " + pick.keySet());
+        assertTrue(pick.keySet().containsAll(java.util.Arrays.stream(BotGear.RING_SLOTS).boxed().toList()));
+        assertEquals(4, pick.values().stream().map(Piece::id).distinct().count(), "no ring twice");
+        assertTrue(pick.values().stream().anyMatch(p -> p.id() == 1112405), "the best ring is in");
+        var worn = List.of(new Piece(1112405, -12, Stats.of((Equip) ItemInformationProvider.getInstance().getEquipById(1112405)), 0, 0, 0, 0, false, null));
+        var next = BotGear.best(thief, worn, offers, 1_000_000);
+        assertTrue(!next.containsKey(-12) && next.size() == 3, "the worn ring stays, three free slots fill: " + next.keySet());
+    }
+
+    @Test
     void aThiefWithTheStatsBuysTheAvengerOverallForItsDefence() {
         var thief = new BotGear.Me(410, 35, 0, STARTER, 0, BotHit.standardPdd(410, 35), new Stats(4, 70, 4, 180, 25, 0, 14 + 12, 0, 0, 0), BotGear.atLevel(35));
         List<Piece> worn = List.of(worn(1040034, -5, new Stats(0, 0, 0, 0, 0, 0, 14, 0, 0, 0), 0), worn(1060024, -6, new Stats(0, 0, 0, 0, 0, 0, 12, 0, 0, 0), 0));
