@@ -586,6 +586,7 @@ public final class BotDeal {
         da.mine = true;
         da.pending = db.pending = true;
         db.wantAccept = true;
+        db.mine = false;
         db.hisInvite = true;
         if (watched) {
             da.walkUp = false;
@@ -808,6 +809,10 @@ public final class BotDeal {
         return d;
     }
 
+    private static boolean online(Character p) {
+        return p.isLoggedin() || p.getMap() != null && p.getMap().getCharacterById(p.getId()) != null;
+    }
+
     private static boolean near(Character bot, Character p) {
         return p.getMap() == bot.getMap() && p.getClient().getChannel() == bot.getClient().getChannel();
     }
@@ -833,7 +838,6 @@ public final class BotDeal {
         d.terms = t;
         d.mine = true;
         d.pending = true;
-        d.walkUp = true;
         d.why = "agreed: he " + t.side().name().toLowerCase() + "s " + t.qty() + "x " + t.itemId() + " for " + t.price();
         return d;
     }
@@ -865,7 +869,7 @@ public final class BotDeal {
         d.safe = false;
         d.spot = null;
         d.near = false;
-        d.walkUp = true;
+        d.walkUp = d.player.getMap() == d.bot.getMap() && d.player.getPosition().distance(d.bot.getPosition()) > NEAR_PX;
         d.hurtMark = 0;
         start(d);
     }
@@ -919,7 +923,10 @@ public final class BotDeal {
                 feed(d.bot, BotActs.miniRoomExit());
                 feed(d, Event.windowClosed(BotClock.now(), Cause.MANUAL));
                 d.s.place = Place.INVITED;
-                invite(d);
+                d.mine = d.pending = true;
+                d.sent = d.opening = d.safe = d.near = d.walkUp = false;
+                d.spot = null;
+                d.by = BotClock.now() + SAFE_MS;
             }
             d.hurtMark = 0;
         }
@@ -998,7 +1005,7 @@ public final class BotDeal {
         if (DEALS.get(d.bot.getId()) != d) {
             return;
         }
-        if (!d.player.isLoggedinWorld()) {
+        if (!online(d.player)) {
             feed(d, Event.of(Kind.HE_LOGGED_OUT, now));
             return;
         }
