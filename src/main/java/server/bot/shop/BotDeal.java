@@ -129,7 +129,7 @@ public final class BotDeal {
         String fairKey;
         Point spot;
         Character closer;
-        int placed, lines;
+        int placed, lines, spoke;
         volatile boolean mine, wantAccept, pending, sent, safe, opening, done, instant, walkUp, near, reinvited, hisInvite, unique, windowSeen, wasNear;
         String why = "his own offer";
 
@@ -1242,17 +1242,54 @@ public final class BotDeal {
     private static void text(Character bot, Character player, String text, BotTalk.Chan chan) {
         Deal d = session(bot, player);
         if (d == null) {
+            if (chan == BotTalk.Chan.TRADE) {
+                unplaced(bot, player, text, "the window is open.");
+            }
             return;
         }
         BotWorld.answered(bot.getId(), player.getId());
+        String facts = null;
         synchronized (d) {
             syncWindow(d);
             if (DEALS.get(bot.getId()) != d) {
                 return;
             }
+            int spoke = d.spoke;
             BotDealIntent.Reading r = BotDealIntent.read(text, ctx(d));
             textEvent(d, r, chan);
+            if (chan == BotTalk.Chan.TRADE && d.spoke == spoke && DEALS.get(bot.getId()) == d && (r.intent() == Intent.CHITCHAT || r.intent() == Intent.UNCLEAR)) { // a placed intent's silence is the machine's own (a repeat, a hold)
+                facts = "his side of the window: " + BotTalk.describe(d.seen, d.seenMesos > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) d.seenMesos) + ".";
+            }
         }
+        if (facts != null) {
+            unplaced(bot, player, text, facts);
+        }
+    }
+
+    private static final Executor TALK = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "bot-deal-talk");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** A line in an open window the machine did not answer: the model words one reply (off the deal thread), the pool answers when it is down. Never silence. */
+    private static void unplaced(Character bot, Character player, String text, String facts) {
+        Trade t = bot.getTrade();
+        if (t == null || !t.isFullTrade() || player.getClient() instanceof BotClient) {
+            return;
+        }
+        if (!BotTradeText.words) {
+            say(bot, player, SayKey.UNCLEAR, BotTalk.Chan.TRADE, null);
+            return;
+        }
+        TALK.execute(() -> {
+            String line = BotTradeText.say(BotTrade.Reply.of(BotTrade.Out.SMALLTALK, 0), BotTrade.trader(bot.getId()), text, facts);
+            if (line == null || line.isBlank() || line.equals("?")) {
+                say(bot, player, SayKey.UNCLEAR, BotTalk.Chan.TRADE, null);
+            } else if (bot.getTrade() != null) {
+                deliver(bot, player, BotTalk.Chan.TRADE, line, 0);
+            }
+        });
     }
 
     private static BotDealIntent.Ctx ctx(Deal d) {
@@ -1453,6 +1490,7 @@ public final class BotDeal {
         }
         d.said.add(line);
         d.lastLines.add(line);
+        d.spoke++;
         deliver(d.bot, d.player, ch, line, MODEL_MS.get());
     }
 
