@@ -82,6 +82,7 @@ class BotPlanTest {
              MockedStatic<BotScrolls> sc = Mockito.mockStatic(BotScrolls.class)) {
             pr.when(() -> BotPrices.perceived(any(), any())).thenReturn(70_000L);
             pr.when(() -> BotPrices.fair(any())).thenReturn(70_000L);
+            pr.when(() -> BotPrices.storeCap(any())).thenReturn(Long.MAX_VALUE);
             v.when(BotValue::shopPrices).thenReturn(Map.of(SCROLL, 70_000));
             v.when(() -> BotValue.shopPrice(anyInt())).thenAnswer(i -> (int) i.getArgument(0) == SCROLL ? 70_000 : -1);
             sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap(), any())).thenReturn(List.of(new BotScrolls.Step(SCROLL, -11, false)));

@@ -445,7 +445,7 @@ public final class BotWorth {
     }
 
     /**
-     * body + slots left x slot + points x perPoint x rarity. A hammered slot (Vicious' Hammer, at most 2) is worth what the hammer cost to make while unused, and once
+     * body + slots left x slot + points x perPoint; a rolled point costs what the scroll route costs, with no premium for the odds of the roll. A hammered slot (Vicious' Hammer, at most 2) is worth what the hammer cost to make while unused, and once
      * scrolled its hammer joins the clean item's cost basis and its scroll the count, so the points it gave are priced once, by perPoint.
      */
     private static long instance(Data d, Equip e, Clean c, Traits t) {
@@ -474,12 +474,7 @@ public final class BotWorth {
         }
         Best rb = on != null ? on : cheapest;
         if (rb != null && rest != 0) {
-            double rar = 1;
-            if (rest > 0 && k == 0) {
-                int[] ranges = base.entrySet().stream().filter(x -> contains(x.getKey()) && range(x.getValue()) > 0).mapToInt(x -> range(x.getValue())).toArray();
-                rar = BotScrolled.rarity(BotScrolled.rollTail(ranges, (int) rest));
-            }
-            v += rest * rb.perPoint() * rar;
+            v += rest * rb.perPoint();
         }
         return Math.round(Math.max(body, v));
     }

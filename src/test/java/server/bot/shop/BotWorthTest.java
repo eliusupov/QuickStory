@@ -183,6 +183,15 @@ class BotWorthTest {
     }
 
     @Test
+    void anUnscrolledAboveAverageCopyCostsTheScrollRouteForEachExtraPointWithNoPremiumForTheOddsOfTheRoll() {
+        long clean = fair(equip(CLAW, 28, 7, 0));
+        long one = fair(equip(CLAW, 29, 7, 0)) - clean;
+        assertTrue(one > 0);
+        assertEquals(3 * one, fair(equip(CLAW, 31, 7, 0)) - clean, 3);
+        assertEquals(6 * one, fair(equip(CLAW, 34, 7, 0)) - clean, 6);
+    }
+
+    @Test
     void aGodlyCleanItemIsWorthMoreThanTheSameStatsByScrollsAndABelowAverageRollLess() {
         Equip godly = equip(CLAW, 31, 7, 0);
         Equip scrolled = equip(CLAW, 31, 4, 3);
