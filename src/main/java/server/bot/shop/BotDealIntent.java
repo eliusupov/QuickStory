@@ -111,6 +111,12 @@ public final class BotDealIntent {
     private static final Pattern WHAT = p("\\b(?:what|wat|wut|whats|whatcha)\\b.*\\b(?:sell|selling|got|have|buy|buying|need|looking for|lf)\\b|\\b(?:got|have|any) (?:anything|something|stuff|items?|good stuff)\\b|\\banything (?:for me|to sell|good|for sale)\\b|\\bwhat(?:s| is) for sale\\b|\\b(?:u|you) (?:need|want) (?:anything|something)\\b|\\blooking for anything\\b|\\bur (?:list|stock)\\b");
     private static final Pattern WHAT_BOT_SELLS = p("\\b(?:sell|selling|got|have)\\b");
     private static final Pattern SHOW = p("^(?:pls |plz )?(?:can u |could u |can you |lemme |let me )?(?:show|put|link|see|look)\\b|^(?:lemme|let me|can i|could i) (?:see|look)\\b|\\bstats?\\b|^(?:any |what |wat |whats |what is the |whats the )?(?:lvl|level|lv|req|job|slots?|scrolled|white scrolled|hammer\\w*|chaos\\w*|clean)$|\\b(?:how many|what) slots\\b|\\bwho made\\b");
+    /** The spec of an ASK_STATS: which part of the item he asks about (anything else = the stats). */
+    static final String SLOTS = "slots", LEVEL = "level";
+    private static final Pattern SHOW_LEAD = p("^(?:pls |plz )?(?:can u |could u |can you |lemme |let me )?(?:show|put|link|see|look)\\b|^(?:lemme|let me|can i|could i) (?:see|look)\\b");
+    private static final Pattern STATS_Q = p("\\bstats?\\b|^(?:any |what |wat |whats |what is the |whats the |is it )?(?:lvl|level|lv|req|job|slots?|scrolled|clean)$|\\b(?:how many|what) slots\\b|\\bslots? left\\b|\\bhow many att\\b");
+    private static final Pattern FACT_Q = p("\\bwhat (?:%|percent)\\b|%\\s?did\\b|\\bchaos ?d\\b|\\bwhite scrolled\\b|\\bhammer(?:ed|d)\\b|\\bwho made\\b");
+    private static final Pattern MORE_Q = p("\\b(?:any ?more|anymore|(?:got|have) more|more left)\\b");
     private static final Pattern PRICEW = p("\\b(?:how much|hw much|price|prices|cost|pc|c/o|co|obo|b/o|bo|offer|what (?:do )?(?:u|you) want|whats (?:ur|the) (?:price|offer|c/o|co)|ur price)\\b");
     private static final Pattern STOCK = p("\\bhow many\\b|\\bany ?more\\b|\\bgot more\\b|\\bhave more\\b|\\bstill (?:selling|have|got|there|avail\\w*|for sale|up)\\b|\\bstock\\b|^got any$|^any$|\\bgot any\\b");
     private static final Pattern TAKE = p("\\b(?:take|buy|get|need|want|only|just|make it|change to|qty)\\b");
@@ -361,7 +367,7 @@ public final class BotDealIntent {
             return r(UNCLEAR);
         }
         if (PC.matcher(p).find()) {
-            return r(ASK_PRICE, v.ask(c));
+            return r(ASK_PRICE, v.slots(v.itemOr(c, true), Side.PRICE_CHECK, v.amount));
         }
         if (BARE_OFFERS.matcher(p).matches()) {
             return r(WANT_OFFERS, v.ask(c));
@@ -407,6 +413,13 @@ public final class BotDealIntent {
         if (WHAT.matcher(p).find() && !v.money()) {
             return r(ASK_WHAT, v.slots(null, WHAT_BOT_SELLS.matcher(p).find() ? Side.BUY : Side.SELL, 0));
         }
+        if (!v.money() && v.words.size() <= 7 && FACT_Q.matcher(p).find()) {
+            return r(ASK_FACT, v.ask(c));
+        }
+        if (!v.money() && v.words.size() <= 6 && !SHOW_LEAD.matcher(p).find() && STATS_Q.matcher(p).find()) {
+            String kind = p.contains("slot") ? SLOTS : p.matches(".*\\b(?:lvl|level|lv|req|job)\\b.*") ? LEVEL : null;
+            return r(ASK_STATS, new Slots(v.itemOr(c, true), 0, false, 0, false, false, false, false, 0, null, kind));
+        }
         if (!v.money() && SHOW.matcher(p).find()) {
             return r(ASK_SHOW, v.ask(c));
         }
@@ -425,8 +438,14 @@ public final class BotDealIntent {
         if (REJECT_RE.matcher(p).find() && (v.words.size() <= 6 || p.matches("^(?:no|nah|nope)\\b.*"))) {
             return r(REJECT);
         }
+        if (MORE_Q.matcher(p).find()) {
+            return r(ASK_MORE, v.ask(c));
+        }
         if (PRICEW.matcher(p).find() || STOCK.matcher(p).find()) {
             return r(ASK_PRICE, v.ask(c));
+        }
+        if (v.item == null && v.words.size() <= 6 && v.spec.stream().anyMatch(t -> t.endsWith(" att") || t.endsWith(" slots") || t.equals("clean"))) {
+            return r(CLAIM, new Slots(null, 0, false, 0, false, false, false, false, 0, null, String.join(",", v.spec)));
         }
         Reading named = named(v, c);
         if (named != null) {

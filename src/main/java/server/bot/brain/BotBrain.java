@@ -220,6 +220,7 @@ public final class BotBrain {
             BotMemory.learned(bot.getId(), speaker.getId(), a.mem());
         }
         String how = null;
+        boolean spoken = false; // the trade driver already said the line
         String say = a.say().strip();
         say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
         say = BotBrainLlm.noCodeNames(say);
@@ -278,6 +279,7 @@ public final class BotBrain {
                 }
                 say = out.say();
                 how = out.how();
+                spoken = out.spoken();
             }
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
@@ -297,6 +299,10 @@ public final class BotBrain {
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
         log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
+        if (spoken) {
+            remember("me: " + say);
+            return;
+        }
         reply(say, at, how != null ? how : "llm intent=" + a.action() + (a.arg().isBlank() || a.action().equals("say") ? "" : " " + a.arg()));
     }
 

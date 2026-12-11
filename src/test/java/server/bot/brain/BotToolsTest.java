@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -140,7 +141,9 @@ class BotToolsTest {
         assertEquals(List.of("invite"), did);
         did.clear();
         sameMap = false;
-        assertEquals("where r u", run("invite_party", "sure").say());
+        BotTools.Out far = run("invite_party", "sure");
+        assertEquals("where r u", far.say());
+        assertFalse(far.spoken(), "a rule line is still to be said by the brain");
         sameMap = true;
         busy = true;
         assertEquals("busy rn, sry", run("invite_party", "sure").say());
@@ -175,6 +178,7 @@ class BotToolsTest {
         BotTools.Out o = run("quote", "its 5 mesos", "item", "iron axe", "variant", "clean");
         assertEquals("iron axe 62k", o.say());
         assertEquals("llm tool=quote", o.how());
+        assertTrue(o.spoken(), "the driver said it already: the brain must not say it again");
         assertEquals(List.of("quote 1302000 clean"), did);
         assertEquals("which item?", run("quote", "", "item", "gold bar").say());
     }

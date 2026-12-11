@@ -393,9 +393,9 @@ PC_UNSURE	TALK	*	no idea tbh, maybe {n}
 PC_UNSURE	TALK	*	not sure, {n}?
 PC_UNSURE	TALK	*	dunno, {n} maybe
 PC_UNSURE	TALK	*	hmm {n}? not sure
-PC_UNSURE	TALK	*	idk, maybe {n}
-PC_UNSURE	TALK	*	never sold one, {n}?
-PC_UNSURE	TALK	*	guessing {n}
+PC_UNSURE	TALK	*	never seen one sold, {n}?
+PC_UNSURE	TALK	*	dunno, never seen one, {n}?
+PC_UNSURE	TALK	*	not sure, guessing {n}
 TYPO_CHECK	TALK	*	{n}? that right
 TYPO_CHECK	TALK	*	did u mean {n}
 TYPO_CHECK	TALK	*	{n} right?
@@ -488,10 +488,10 @@ UNIQUE_HELD	TALK	*	already in ur bag
 DUNNO	TALK	*	dunno, got it like this
 DUNNO	TALK	*	dunno
 DUNNO	TALK	*	no idea
-DUNNO	TALK	*	dont know, found it
-DUNNO	TALK	*	idk, it dropped
-DUNNO	TALK	*	not sure
-DUNNO	TALK	*	cant tell
+DUNNO	TALK	*	dunno, found it
+DUNNO	TALK	*	dunno, it dropped
+DUNNO	TALK	*	no idea, not sure
+DUNNO	TALK	*	no idea, cant tell
 OVERPUT	TALK	*	u put {put}, its {need}
 OVERPUT	TALK	*	thats {put}, we said {need}
 OVERPUT	TALK	*	too much, {need} not {put}
@@ -506,3 +506,13 @@ ASK_STATS	TALK	*	what stats on it
 ASK_STATS	TALK	*	how many slots left
 ASK_STATS	TALK	*	clean? how many att
 ASK_STATS	TALK	*	stats pls
+ALL_GONE	TALK	*	that was all
+ALL_GONE	TALK	*	no thats all i had
+ALL_GONE	TALK	*	nope, all of it
+ALL_GONE	TALK	*	no more, that was all
+ALL_GONE	TALK	*	no, thats all i got
+WRONG_CLAIM	TALK	*	thats {stat} not {want}
+WRONG_CLAIM	TALK	*	its {stat}, not {want}
+WRONG_CLAIM	TALK	*	{stat} not {want} tho
+WRONG_CLAIM	TALK	*	u said {want}, its {stat}
+WRONG_CLAIM	TALK	*	thats {stat} tho, not {want}

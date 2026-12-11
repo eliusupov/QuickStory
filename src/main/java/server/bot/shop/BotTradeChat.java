@@ -164,10 +164,17 @@ public final class BotTradeChat {
         Intent i = r.intent();
         return switch (i) {
             case INVITE_ME, ASK_WHAT, ASK_GIFT, BEG_MESOS -> named || advertising;
-            case NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ASK_SHOW, SET_QTY, SWAP, TRUST_FIRST -> item || named && advertising;
+            case NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ASK_SHOW, ASK_STATS, ASK_FACT, ASK_MORE, SET_QTY, SWAP, TRUST_FIRST -> item || named && advertising || i == Intent.NAME_ITEM && gotQuestion(r, clean);
             case ACCEPT -> advertising && TAKE.matcher(clean.toLowerCase().replace("'", "")).find();
             default -> false;
         };
+    }
+
+    private static final Pattern GOT_Q = Pattern.compile("(?i)^\\s*(?:(?:do )?(?:u|you) )?(?:got|have)\\s+\\S.*\\?\\s*$");
+
+    /** "got glove att 100%?": the reader resolved every word of the item (named() only says NAME_ITEM then), and the line asks for it as a question. */
+    private static boolean gotQuestion(BotDealIntent.Reading r, String clean) {
+        return r.slots().side() == Side.BUY && r.slots().item() != null && GOT_Q.matcher(clean).find();
     }
 
     /** The line names an item or a kind of item the parser resolves. */

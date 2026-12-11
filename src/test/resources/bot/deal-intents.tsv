@@ -112,15 +112,15 @@ can i see	ASK_SHOW		locked
 pls show	ASK_SHOW		locked
 put it in	ASK_SHOW		locked
 put in	ASK_SHOW		locked
-stats?	ASK_SHOW		locked
-any stats?	ASK_SHOW		locked
+stats?	ASK_STATS		locked
+any stats?	ASK_STATS		locked
 show me the stats	ASK_SHOW		locked
 show the ws	ASK_SHOW		locked item=ws
-lvl?	ASK_SHOW		locked
-req?	ASK_SHOW		locked
-slots?	ASK_SHOW		locked
-white scrolled?	ASK_SHOW		locked
-who made it	ASK_SHOW		locked
+lvl?	ASK_STATS		locked spec=level
+req?	ASK_STATS		locked spec=level
+slots?	ASK_STATS		locked spec=slots
+white scrolled?	ASK_FACT		locked
+who made it	ASK_FACT		locked
 # cancel
 nvm	CANCEL		locked
 forget it	CANCEL		locked
@@ -236,7 +236,7 @@ how much for all	ASK_PRICE		all
 price for 10 pcs	ASK_PRICE		qty=10
 how many u got	ASK_PRICE
 how many do you have	ASK_PRICE
-any more?	ASK_PRICE
+any more?	ASK_MORE
 still selling?	ASK_PRICE
 got any?	ASK_PRICE
 u still have it?	ASK_PRICE
@@ -423,7 +423,7 @@ show me ur ilbis	ASK_SHOW		locked
 how much for white scroll	ASK_PRICE		
 lemme see ur gloves	ASK_SHOW		locked
 pc on steely?	ASK_PRICE		
-any more subis?	ASK_PRICE		
+any more subis?	ASK_MORE		
 how much for gfa	ASK_PRICE		
 still selling white scroll?	ASK_PRICE		
 ill take 5 of them	SET_QTY		qty=5
@@ -440,7 +440,7 @@ how many pots u got	ASK_PRICE
 how much for 5 steely	ASK_PRICE		qty=5
 put gfa in trade	ASK_SHOW		locked
 pc on ilbis plz	ASK_PRICE		
-any more steely?	ASK_PRICE		
+any more steely?	ASK_MORE		
 ill take all ur subis	SET_QTY		all
 show stats on steely pls	ASK_SHOW		locked
 how much u selling clean slate	ASK_PRICE		
@@ -451,7 +451,7 @@ how many clean slate u have	ASK_PRICE
 ill take 5 clean slate	SET_QTY		qty=5
 show me subis	ASK_SHOW		locked
 how much for pots	ASK_PRICE		
-any more maple sword?	ASK_PRICE		
+any more maple sword?	ASK_MORE		
 how much for all gfa	ASK_PRICE		all
 put it in trade ya	ASK_SHOW		locked
 pc on work gloves pls	ASK_PRICE		
@@ -564,3 +564,9 @@ offer pls	WANT_OFFERS		locked
 pc?	ASK_PRICE		locked
 pc	ASK_PRICE		locked
 offer for ilbi	ASK_PRICE		locked
+how many slots left?	ASK_STATS		locked spec=slots
+what stats	ASK_STATS		locked
+what % did u use	ASK_FACT		locked
+chaos'd?	ASK_FACT		locked
+u said 10 att	CLAIM		spec=10_att
+its 7 slot clean	CLAIM		spec=7_slots,clean

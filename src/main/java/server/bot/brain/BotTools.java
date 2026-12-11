@@ -74,16 +74,20 @@ final class BotTools {
         Trade trade();
     }
 
-    /** say: his reply (the model's, or the rule line when the call was invalid); how: what to write in bot_talk.note. */
-    record Out(String say, String how) {
+    /** say: his reply (the model's, or the rule line when the call was invalid); how: what to write in bot_talk.note; spoken: the trade driver already delivered say, the caller must not say it again. */
+    record Out(String say, String how, boolean spoken) {
     }
 
     private static Out ok(String tool, String say) {
-        return new Out(say, "llm tool=" + tool);
+        return new Out(say, "llm tool=" + tool, false);
     }
 
     private static Out rule(String tool, String why, String line) {
-        return new Out(line, "llm tool=" + tool + " invalid: " + why);
+        return new Out(line, "llm tool=" + tool + " invalid: " + why, false);
+    }
+
+    private static Out driver(String tool, String why, String line) {
+        return new Out(line, "llm tool=" + tool + (why == null ? "" : " invalid: " + why), true);
     }
 
     static Out run(Hands h, Action a, String say) {
@@ -122,7 +126,10 @@ final class BotTools {
                 String q = a.arg().isBlank() ? say : a.arg();
                 Trade tr = h.trade();
                 Result r = tr == null ? null : tr.askClarify(q);
-                return ok(t, r != null && r.ok() && !r.line().isBlank() ? r.line() : q.isBlank() ? "wat do u mean?" : q);
+                if (r != null && r.ok() && !r.line().isBlank()) {
+                    return driver(t, null, r.line());
+                }
+                return ok(t, q.isBlank() ? "wat do u mean?" : q);
             }
             default:
                 return trade(h, a, say);
@@ -187,10 +194,11 @@ final class BotTools {
                 return rule(t, "unknown tool", "");
         }
         if (r.ok()) {
-            return ok(t, r.line().isBlank() ? say : r.line());
+            return r.line().isBlank() ? ok(t, say) : driver(t, null, r.line());
         }
         Result q = r.line().isBlank() ? tr.askClarify(r.reason()) : null;
-        return rule(t, r.reason(), !r.line().isBlank() ? r.line() : q != null && q.ok() && !q.line().isBlank() ? q.line() : "hm? what do u mean");
+        String line = !r.line().isBlank() ? r.line() : q != null && q.ok() && !q.line().isBlank() ? q.line() : null;
+        return line != null ? driver(t, r.reason(), line) : rule(t, r.reason(), "hm? what do u mean");
     }
 
     /** "58k", "1.2m", "1,500,000", "half a mil" -> mesos; -1 when it is not an amount. */

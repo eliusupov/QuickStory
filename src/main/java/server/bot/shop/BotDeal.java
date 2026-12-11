@@ -122,6 +122,7 @@ public final class BotDeal {
         final List<String> lastLines = new ArrayList<>();
         final List<Line> variants = new ArrayList<>();
         final List<Object[]> typing = new ArrayList<>(); // {due, text}: window lines still being typed
+        final Map<Item, Long> readUntil = new IdentityHashMap<>();
         BotOrders.Cat like;
         Terms terms;
         long seenMesos, tickAt, goneAt, by, hurtMark;
@@ -1298,7 +1299,7 @@ public final class BotDeal {
             return;
         }
         for (Item it : new ArrayList<>(ht.getItems())) {
-            if (d.seen.stream().noneMatch(x -> x == it) && DEALS.get(d.bot.getId()) == d) {
+            if (d.seen.stream().noneMatch(x -> x == it) && DEALS.get(d.bot.getId()) == d && !reading(d, it)) {
                 d.seen.add(it);
                 windowFacts(d, it);
                 feed(d, Event.item(BotClock.now(), it.getItemId(), Math.max(1, it.getQuantity()), sigOf(it), name(it.getItemId())));
@@ -1309,6 +1310,16 @@ public final class BotDeal {
             d.seenMesos = m;
             feed(d, Event.mesos(BotClock.now(), m));
         }
+    }
+
+    /** A buyer looks over a scrolled equip before his first word about it: true while he still reads (the item is picked up again on a later tick). */
+    private static boolean reading(Deal d, Item it) {
+        if (!(it instanceof Equip) || d.s.role == Role.SELLER || d.s.role == Role.SWAP) {
+            return false;
+        }
+        int passed = BotWorth.traits(it).successes();
+        long until = passed == 0 ? 0 : d.readUntil.computeIfAbsent(it, k -> BotClock.now() + BotVoice.readMs(d.bot.getId(), passed));
+        return BotClock.now() < until;
     }
 
     private static List<Act> feed(Deal d, Event e) {
@@ -1425,6 +1436,9 @@ public final class BotDeal {
         }
         if (v.get("room") != null) {
             v.putIfAbsent("need", v.get("room"));
+        }
+        if (v.get("alt") != null && v.get("price") != null) {
+            v.putIfAbsent("altn", v.get("price"));
         }
         if (v.get("map") instanceof Number m) {
             v.put("fm", m.intValue() > 910000000 ? m.intValue() - 910000000 : m);
@@ -1674,6 +1688,30 @@ public final class BotDeal {
         return (st.isEmpty() ? "no stats" : String.join(", ", st)) + ", " + e.getUpgradeSlots() + " slots, lv" + e.getLevel();
     }
 
+    /** A price check on an item whose market history is thinner than this is answered as a guess. */
+    private static final double UNSURE_BELOW = 0.3;
+    private static final String[] STAT_WORDS = {"str", "dex", "int", "luk", "att", "magic att", "wdef", "mdef", "acc", "avoid", "speed", "jump", "hp", "mp"};
+
+    /** The equip instance in a player's words (BotWorth.traits for slots and scrolls); null for anything else. */
+    static BotDealFsm.Look lookOf(Item it) {
+        if (!(it instanceof Equip e)) {
+            return null;
+        }
+        BotWorth.Traits t = BotWorth.traits(e);
+        int[] v = {e.getStr(), e.getDex(), e.getInt(), e.getLuk(), e.getWatk(), e.getMatk(), e.getWdef(), e.getMdef(), e.getAcc(), e.getAvoid(), e.getSpeed(), e.getJump(), e.getHp(), e.getMp()};
+        int[] first = {4, 5, 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13};
+        List<String> st = new ArrayList<>();
+        for (int i : first) {
+            if (v[i] != 0 && st.size() < 2) {
+                st.add(v[i] + " " + STAT_WORDS[i]);
+            }
+        }
+        Integer req = ItemInformationProvider.getInstance().getEquipLevelReq(e.getItemId());
+        int passed = t.successes(), used = t.scrollsUsed(), left = e.getUpgradeSlots();
+        return new BotDealFsm.Look(st.isEmpty() ? "no stats" : String.join(", ", st), left + " slots left", passed > 0 ? passed + " scrolled" : used > 0 ? used + " slots used" : "clean",
+                req == null || req <= 0 ? null : "lv " + req, e.getWatk() > 0 ? e.getWatk() : e.getMatk(), left, passed, used);
+    }
+
     private static Line lineOf(int id, int qty, long open, long limit, String sig, int have) {
         Line l = new Line();
         l.itemId = id;
@@ -1707,6 +1745,7 @@ public final class BotDeal {
                         o.floor() * Math.max(1, qty > 0 ? Math.min(qty, have) : have) / have, sigOf(it), have);
                 l.unitOpen = o.ask() / have;
                 l.unitLimit = o.floor() / have;
+                l.look = lookOf(it);
                 d.own.put(l, it);
                 return l;
             }
@@ -1758,6 +1797,7 @@ public final class BotDeal {
             base = Math.max(1, inst.getQuantity());
         }
         Line l = lineOf(inst.getItemId(), qty, open * Math.max(1, qty) / base, limit * Math.max(1, qty) / base, sigOf(inst) != null && inst == in.item() ? null : sigOf(inst), 0);
+        l.look = lookOf(inst);
         return l;
     }
 
@@ -1948,6 +1988,14 @@ public final class BotDeal {
         if (in == Intent.ASK_GIFT) {
             giftFacts(d, sl);
         }
+        s.asked = sl.item() == null || sl.item().matches("\\d+") ? null : sl.item();
+        s.unsure = false;
+        if (sl.side() == BotOrders.Side.PRICE_CHECK && !s.lines.isEmpty()) {
+            Line l = s.lines.get(0);
+            Item inst = d.own.get(l) != null ? d.own.get(l) : newItem(l.itemId, l.qty);
+            double sure = mk().haggle(d.bot, inst, BotOrders.Side.SELL, relation(d), BotMarket.Venue.TRADE).confidence();
+            s.unsure = (sure > 0 ? sure : BotWorth.quote(inst, d.bot).confidence()) < UNSURE_BELOW;
+        }
     }
 
     private static Line other(Deal d, Set<Integer> ids, Slots sl) {
@@ -1979,6 +2027,7 @@ public final class BotDeal {
         } else if (buy != null) {
             s.role = Role.BUYER;
             s.lines.add(buy);
+            buy.claim = sl.spec() != null && sl.spec().matches(".*\\d+ (?:att|slots).*") ? sl.spec() : null;
         } else {
             s.serve = heSells || !ids.isEmpty() && related(d, ids.iterator().next()) ? Serve.NOT_WANTED : Serve.NOT_HAVE;
             if (!heSells && ids.isEmpty()) {
@@ -1987,7 +2036,7 @@ public final class BotDeal {
             s.altItem = null;
             for (BotMarket.Offer o : mk().sells(d.bot)) {
                 if (!ids.isEmpty() && BotTradeParse.catOf(o.item().getItemId()) == BotTradeParse.catOf(ids.iterator().next())) {
-                    s.altItem = name(o.item().getItemId());
+                    s.altItem = name(o.item().getItemId()).replaceFirst("^scroll for (.+?) for (.+?)( \\d+%)?$", "$1 $2$3");
                     s.altPrice = o.ask();
                     break;
                 }

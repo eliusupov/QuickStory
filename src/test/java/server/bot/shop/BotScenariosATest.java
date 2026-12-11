@@ -12,7 +12,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -443,6 +442,8 @@ class BotScenariosATest {
     }
 
     /** The model answers `json` to `line`; its tool call runs through BotTools on the real driver. Returns what he says (BotTools.Out.say). */
+    private boolean toolSpoken;
+
     private String viaModel(String line, String json) throws Exception {
         BotDealIntent.Reading r = BotDealIntent.read(line, new BotDealIntent.Ctx(null, null, null, 0, 0, bot.getName()));
         assertTrue(r.needsModel(), "the rules are not sure of: " + line + " -> " + r.intent());
@@ -458,6 +459,9 @@ class BotScenariosATest {
         java.lang.reflect.Method run = tools.getDeclaredMethod("run", Class.forName("server.bot.brain.BotTools$Hands"), BotBrain.Action.class, String.class);
         run.setAccessible(true);
         Object out = run.invoke(null, c.newInstance(bot, me), a, a.say());
+        java.lang.reflect.Method spokenM = out.getClass().getDeclaredMethod("spoken");
+        spokenM.setAccessible(true);
+        toolSpoken = (boolean) spokenM.invoke(out);
         java.lang.reflect.Method say = out.getClass().getDeclaredMethod("say");
         say.setAccessible(true);
         return (String) say.invoke(out);
@@ -643,6 +647,22 @@ class BotScenariosATest {
     }
 
     @Test
+    void toolCallLineReachesThePlayerOnce() throws Exception {
+        Item mineAxe = mine(InventoryType.EQUIP, equip(IRON_AXE, 38, 7, 0));
+        market.interest = (b, o) -> null;
+        open();
+        put(InventoryType.EQUIP, mineAxe);
+        ticks(2);
+        int before = lines().size();
+        String said = viaModel("wonder what a thing like that goes for around here", tool("quote", "item", "iron axe", "variant", "any"));
+        ticks(2);
+        List<String> a = since(before);
+        assertTrue(toolSpoken, "the driver delivered the line, so the brain must skip it");
+        assertEquals(1, a.stream().filter(x -> x.endsWith(said)).count(),"one delivery of: " + said + " in " + a);
+        clean();
+    }
+
+    @Test
     void t07_pcInMapChatTwoAnswersNoWhisperNoSession() throws Exception {
         Item gloves = botHas(InventoryType.EQUIP, equip(WORK_GLOVES));
         Bot b2 = extra(7202, "Extra2", 70);
@@ -659,7 +679,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T08: SayKey.PC_UNSURE is never produced by BotDealFsm; a price check on an unseen item gets the plain number")
     @Test
     void t08_pcOnAnItemWithNoHistoryIsUnsure() throws Exception {
         market.confidence = it -> 0.1;
@@ -1136,7 +1155,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T27: a whisper 'got <scroll> 100%?' does not resolve to a trade intent (unresolved item), so no NOT_HAVE_ALT line; only the brain answers")
     @Test
     void t27_asks100SellerHasOnly60() {
         int s60 = gloveAtt(60), s100 = gloveAtt(100);
@@ -1215,7 +1233,6 @@ class BotScenariosATest {
         coherent(List.of("work gloves"), List.of(), List.of("work gloves"));
     }
 
-    @Disabled("T31: no DESCRIBE of an instance (slots used/left, successes): SayKey.ASK_STATS is never produced; show/price? in the window say nothing new")
     @Test
     void t31_scrolledEquipIsDescribedOnceAndQuotedFromItsInstance() {
         Equip claw = equip(MAPLE_CLAW, 21, 3, 3);
@@ -1262,7 +1279,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T33: no WRONG_ITEM correction of a claim ('its 7 slot clean') against the real instance's slots")
     @Test
     void t33_failedSlotEquipIsPricedFromTheRealItemAndTheWrongClaimIsCorrected() {
         Equip dead = equip(POLE_ARM);
@@ -1279,7 +1295,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T34: no claim-vs-real check: a whispered '10 att' ad is not bound to stats and the placed 5 att item is not corrected")
     @Test
     void t34_claimedTenAttPlacedWithFiveIsRepricedFromTheRealItem() {
         Equip five = equip(BROWN_WORK_GLOVES, 5, 0, 0);
@@ -1303,7 +1318,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T35: no item-specific read pause before the first bid; delays are the generic think pause and BotVoice.live is off in sims")
     @Test
     void t35_aScrolledEquipIsNotBidInstantly() {
         Equip claw = equip(MAPLE_CLAW, 21, 3, 4);
@@ -1326,7 +1340,6 @@ class BotScenariosATest {
 
     // ================= F. stat questions =================
 
-    @Disabled("T36: no DESCRIBE for 'what stats' / 'slots left' / 'lvl?': SayKey.ASK_STATS is never produced")
     @Test
     void t36_whatStatsSlotsAndLevelAnswerFromTheItemEachOnce() {
         Equip axe = equip(IRON_AXE, 38, 7, 0);
@@ -1353,7 +1366,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T37: no DUNNO for unknown facts ('what % did u use', 'chaos'd?'): SayKey.DUNNO is never produced")
     @Test
     void t37_unknownFactsAreDunnoNeverInvented() {
         Equip claw = equip(MAPLE_CLAW, 21, 3, 3);
@@ -1451,7 +1463,6 @@ class BotScenariosATest {
         clean();
     }
 
-    @Disabled("T40: no 'that was all' line for 'any more?' (a generic hold line is said)")
     @Test
     void t40b_anyMoreAfterTheWholeStockIsThatWasAll() {
         sells(InventoryType.USE, use(ILBI, 40));

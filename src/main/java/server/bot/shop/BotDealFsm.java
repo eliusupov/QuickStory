@@ -26,7 +26,9 @@ public final class BotDealFsm {
 
     public enum Intent {
         NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ACCEPT, REJECT, ASK_SHOW, ASK_WHAT, ADD_ITEM, DROP_ITEM, SET_QTY, SWAP, ASK_GIFT, BEG_MESOS,
-        TRUST_FIRST, INVITE_ME, WHERE, WAIT, CANCEL, THANKS, CHITCHAT, UNCLEAR
+        TRUST_FIRST, INVITE_ME, WHERE, WAIT, CANCEL, THANKS, CHITCHAT, UNCLEAR,
+        /** "what stats" / "slots left" / "lvl?" (spec = what), "chaos'd?" / "what % did u use" (a fact the bot does not keep), "any more?", "its 7 slot clean" (spec = the claim). */
+        ASK_STATS, ASK_FACT, ASK_MORE, CLAIM
     }
 
     public enum SayKey {
@@ -34,7 +36,7 @@ public final class BotDealFsm {
         DESCRIBE, IN_WINDOW, PUT_ITEM_PLS, MESOS_IN, SHORT_MESOS, WRONG_ITEM, CONFIRM_PLS, SOLD_ALREADY, INV_FULL_ME, INV_FULL_YOU, BROKE, CANT_HOLD,
         CAP_LV15, TAX_NOTE, BUSY, QUEUE, SAFE_MOVE, MEET_HERE, OMW, CC, SCAM_NO, BEG_NO, GIFT_GIVE, GIFT_THANKS, THANKS_DONE, STILL_WANT, IDLE_PING,
         BYE_IDLE, K, K_BYE, PC_ANSWER, PC_UNSURE, TYPO_CHECK, UNCLEAR, SHOP_FIRM, SHOP_RELIST, SHOP_ASK_LOWER,
-        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, FOUND_CHEAPER, WORTH_MORE, TYPO_MEAN
+        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, FOUND_CHEAPER, WORTH_MORE, TYPO_MEAN, ALL_GONE, WRONG_CLAIM
     }
 
     public enum Fail { PRICE, SOLD, CANCEL, SCAM, FLAKE, WRONG_ITEM, NO_SHOW, GONE, CAP, BROKE, BAG_FULL, NOT_WANTED, FOUND_CHEAPER, BUSY, LEFT }
@@ -100,12 +102,19 @@ public final class BotDealFsm {
         }
     }
 
+    /** What the real equip instance is, in the words a player says: stats (21 att, 10 avoid), slots (3 slots left, 4 used), scrolled (3 scrolled), level (lv 35, null = unknown); att and slotsLeft for checking a claim. */
+    public record Look(String stats, String slots, String scrolled, String level, int att, int slotsLeft, int passed, int used) {
+    }
+
     /** One item of the deal; unit numbers are the frozen bounds. */
     public static final class Line {
         public int itemId;
         public int qty;
         public long unitOpen, unitLimit;
         public String statSig;
+        /** The equip instance this line is (null = not an equip or not seen), and what the player claimed it to be ("10 att,7 slots"; null = nothing). */
+        public Look look;
+        public String claim;
         public String name;
         /** Most that can be had or is wanted (stock when the bot sells, the want when it buys); 0 = no cap. */
         public int have;
@@ -117,6 +126,8 @@ public final class BotDealFsm {
             l.unitOpen = unitOpen;
             l.unitLimit = unitLimit;
             l.statSig = statSig;
+            l.look = look;
+            l.claim = claim;
             l.name = name;
             l.have = have;
             return l;
@@ -174,6 +185,10 @@ public final class BotDealFsm {
         public long fair, fairLow;
         public boolean tellsWorth, worthTold;
         public int typoAsked;
+        /** The line being answered is a price check, and the market has too little history on the item to be sure of its number. */
+        public boolean pc, unsure;
+        /** The item as the player named it (null = he named none). */
+        public String asked;
 
         // the walk and what the machine keeps between events
         public BotTrade.Haggler walker;
@@ -207,7 +222,7 @@ public final class BotDealFsm {
     /** Mesos at this multiple of the terms (or more) are a typo, not a gift. */
     static final int OVERPUT_X = 2;
     /** Keys whose repeats differ by a number: deduped by (key, vars) instead of counted twice. */
-    private static final Set<SayKey> BY_NUMBER = EnumSet.of(SayKey.COUNTER, SayKey.SHORT_MESOS, SayKey.SHORT_QTY, SayKey.OVERPUT, SayKey.WRONG_ITEM);
+    private static final Set<SayKey> BY_NUMBER = EnumSet.of(SayKey.COUNTER, SayKey.SHORT_MESOS, SayKey.SHORT_QTY, SayKey.OVERPUT, SayKey.WRONG_ITEM, SayKey.DESCRIBE, SayKey.WRONG_CLAIM);
 
     private enum Bad { OK, MISSING, SHORT, WRONG, OVER }
 
@@ -283,7 +298,7 @@ public final class BotDealFsm {
             return false;
         }
         s.said.merge(k, 1, Integer::sum);
-        v.put("nth", n + 1);
+        v.put("nth", k == SayKey.DESCRIBE || k == SayKey.WRONG_CLAIM ? 1 : n + 1); // each answer is a new fact, not a repeat
         out.add(Act.say(k, ch, v));
         return true;
     }
@@ -374,6 +389,14 @@ public final class BotDealFsm {
         }
         BotTalk.Chan ch = s.chan;
         s.lastHeardAt = s.now;
+        s.pc = sl.side() == BotOrders.Side.PRICE_CHECK;
+        Intent raw = e.intent();
+        if (raw == Intent.ASK_STATS || raw == Intent.ASK_FACT || raw == Intent.ASK_MORE || raw == Intent.CLAIM) {
+            if (s.place != Place.SHOP && !s.scammer && s.queueOf == 0 && s.phase != Phase.CONTACT && !s.lines.isEmpty() && lineTalk(s, raw, sl, ch, out)) {
+                return;
+            }
+            e = Event.text(e.at(), raw == Intent.ASK_MORE ? Intent.ASK_PRICE : raw == Intent.CLAIM ? Intent.CHITCHAT : Intent.ASK_SHOW, sl, e.chan());
+        }
         if (s.place == Place.SHOP) {
             shopText(s, e.intent() == null ? Intent.UNCLEAR : e.intent(), sl, out);
             return;
@@ -551,7 +574,7 @@ public final class BotDealFsm {
         switch (s.serve) {
             case NOT_WANTED -> sayOnce(s, out, SayKey.NOT_WANTED, ch, "wanted", s.wantedItem);
             case CANT_TRADE -> sayOnce(s, out, SayKey.CANT_TRADE_THAT, ch);
-            default -> sayOnce(s, out, SayKey.NOT_HAVE, ch, "alt", s.altItem, "price", s.altPrice);
+            default -> sayOnce(s, out, SayKey.NOT_HAVE, ch, "alt", s.altItem, "price", s.altPrice, "item", s.asked);
         }
         if (++s.refusals >= 2) {
             fail(s, Fail.NOT_WANTED, out);
@@ -649,8 +672,85 @@ public final class BotDealFsm {
         if (w.mine > s.lvRoom) {
             say(s, out, SayKey.CAP_LV15, ch, "room", s.lvRoom, "n", w.mine);
         } else {
-            say(s, out, s.role == Role.BUYER ? SayKey.NAME_AND_BID : SayKey.QUOTE, ch, priceVars(s, w.mine));
+            say(s, out, s.role == Role.BUYER ? SayKey.NAME_AND_BID : s.pc && s.unsure ? SayKey.PC_UNSURE : SayKey.QUOTE, ch, priceVars(s, w.mine));
         }
+    }
+
+    /** The real item in plain words, said once per distinct answer; kind = BotDealIntent.SLOTS / LEVEL, else the stats. A fact the item does not carry is a dunno. */
+    private static void describe(Session s, String kind, BotTalk.Chan ch, List<Act> out) {
+        Line l = s.lines.get(0);
+        Look k = l.look;
+        String what;
+        if (k == null) {
+            what = l.statSig;
+        } else if (BotDealIntent.LEVEL.equals(kind)) {
+            what = k.level();
+        } else if (BotDealIntent.SLOTS.equals(kind)) {
+            what = k.slots() + (k.used() > 0 ? ", " + k.used() + " used" : "");
+        } else {
+            what = k.stats() + ", " + k.slotsLeft() + " slots";
+            if (k.passed() > 0 && (what + ", " + k.scrolled()).split(" ").length <= 6) {
+                what += ", " + k.scrolled();
+            }
+        }
+        if (what == null) {
+            say(s, out, SayKey.DUNNO, ch);
+        } else {
+            say(s, out, SayKey.DESCRIBE, ch, "item", itemName(s), "stats", what);
+        }
+    }
+
+    /** A question about the line the walk is on, answered from the real item; false = nothing to answer from, the caller reads it as the plain ask. */
+    private static boolean lineTalk(Session s, Intent in, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        Line l = s.lines.get(s.lines.size() - 1);
+        switch (in) {
+            case ASK_MORE -> {
+                if (!sells(s) || l.have <= 0 || l.qty < l.have) {
+                    return false;
+                }
+                say(s, out, SayKey.ALL_GONE, ch);
+            }
+            case ASK_STATS -> {
+                if (!sells(s) || s.lines.size() != 1 || l.look == null) {
+                    return false;
+                }
+                describe(s, sl.spec(), ch, out);
+            }
+            case ASK_FACT -> {
+                if (!sells(s)) {
+                    return false;
+                }
+                say(s, out, SayKey.DUNNO, ch);
+            }
+            default -> {
+                if (l.look == null || sl.spec() == null) {
+                    return false;
+                }
+                String[] wrong = wrongClaim(sl.spec(), l.look);
+                if (wrong != null) {
+                    say(s, out, SayKey.WRONG_CLAIM, ch, "stat", wrong[0], "want", wrong[1]);
+                }
+            }
+        }
+        return true;
+    }
+
+    /** {what it is, what he said} for the first claim ("10 att", "7 slots", "clean") the real item does not bear out; null = it holds. */
+    static String[] wrongClaim(String spec, Look k) {
+        for (String c : spec.split(",")) {
+            String w = c.strip().replace('_', ' ');
+            int n = w.replaceAll("\\D", "").isEmpty() ? -1 : Integer.parseInt(w.replaceAll("\\D", ""));
+            if (w.endsWith(" att") && n >= 0 && n != k.att()) {
+                return new String[]{k.att() + " att", n + " att"};
+            }
+            if (w.endsWith(" slots") && n >= 0 && n != k.slotsLeft()) {
+                return new String[]{k.slotsLeft() + " slots", n + " slots"};
+            }
+            if (w.equals("clean") && k.passed() + k.used() > 0) {
+                return new String[]{k.scrolled(), "clean"};
+            }
+        }
+        return null;
     }
 
     private static void price(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
@@ -671,18 +771,19 @@ public final class BotDealFsm {
         }
         int n = ++s.showCount;
         if (n == 1) {
-            if (s.standing == null) {
+            boolean quoted = s.standing != null;
+            if (!quoted) {
                 quote(s, ch, out);
             } else {
                 placeItems(s, out);
             }
             if (s.place == Place.NEAR) {
                 invite(s, out);
-            } else if (s.place != Place.WINDOW && s.place != Place.INVITED && s.standing != null) {
-                say(s, out, SayKey.DESCRIBE, ch, "item", itemName(s), "stats", s.lines.get(0).statSig);
+            } else if (s.place != Place.WINDOW && s.place != Place.INVITED && s.standing != null || s.place == Place.WINDOW && quoted && s.lines.get(0).look != null) {
+                describe(s, null, ch, out);
             }
         } else if (n == 2) {
-            say(s, out, SayKey.DESCRIBE, ch, "item", itemName(s), "stats", s.lines.get(0).statSig);
+            describe(s, null, ch, out);
         } else if (n == 3) {
             say(s, out, SayKey.IN_WINDOW, ch);
         } else {
@@ -1064,7 +1165,7 @@ public final class BotDealFsm {
                     known |= x.itemId == l.itemId;
                 }
                 if (known) {
-                    s.note = "ignored: item already in the deal";
+                    reread(s, l, ch, out);
                 } else if (s.phase == Phase.CONTACT) {
                     if (s.serve != Serve.OK || s.windowLine == null) {
                         s.serve = s.serve == Serve.OK ? Serve.NOT_WANTED : s.serve;
@@ -1088,6 +1189,28 @@ public final class BotDealFsm {
             case SETTLE -> settle(s, out, false);
             default -> s.note = "ignored: HE_PUT_ITEM";
         }
+    }
+
+    /** The item he named is in the window: a claim he made about it ("10 att") that the real one does not bear out is said, and the walk is repriced from what is really there. */
+    private static void reread(Session s, Line put, BotTalk.Chan ch, List<Act> out) {
+        Line mine = null;
+        for (Line x : s.lines) {
+            mine = x.itemId == put.itemId ? x : mine;
+        }
+        Line real = s.windowLine;
+        String[] wrong = mine == null || mine.claim == null || real == null || real.look == null ? null : wrongClaim(mine.claim, real.look);
+        if (wrong == null) {
+            s.note = "ignored: item already in the deal";
+            return;
+        }
+        say(s, out, SayKey.WRONG_CLAIM, ch, "stat", wrong[0], "want", wrong[1]);
+        mine.unitOpen = real.unitOpen;
+        mine.unitLimit = real.unitLimit;
+        mine.look = real.look;
+        mine.statSig = real.statSig;
+        mine.claim = null;
+        reprice(s);
+        quote(s, ch, out);
     }
 
     private static void hePutMesos(Session s, Event e, List<Act> out) {

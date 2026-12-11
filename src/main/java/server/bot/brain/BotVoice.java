@@ -165,6 +165,11 @@ public final class BotVoice {
         return Math.max(0, THINK_MIN_MS + r.nextInt(THINK_SPREAD_MS) + typing - spentMs);
     }
 
+    /** The look he takes at an equip before his first word about it: 1 s and half a second per scroll that passed, longer for a slow typist, never past 6 s; no dice, so the clock decides. */
+    public static long readMs(int botId, int scrolls) {
+        return Math.min(6000, (1000L + 500L * scrolls) * (CHAR_MIN_MS + persona(botId).typingSpeed()) / CHAR_MIN_MS);
+    }
+
     /** Typing time for an in-window line (about 1-4 s): the persona's speed per character; 0 once the model already took over 3 s. */
     public static long windowMs(int botId, String line, long spentMs) {
         if (spentMs > 3000) {
