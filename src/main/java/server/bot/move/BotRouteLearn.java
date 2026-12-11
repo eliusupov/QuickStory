@@ -32,6 +32,13 @@ public final class BotRouteLearn {
         Map<String, Row> load(int mapId) throws SQLException;
 
         void save(int mapId, Map<String, Row> rows) throws SQLException;
+
+        /** All dirty maps of one flush; a store may write them in one transaction. */
+        default void saveAll(Map<Integer, Map<String, Row>> byMap) throws SQLException {
+            for (Map.Entry<Integer, Map<String, Row>> e : byMap.entrySet()) {
+                save(e.getKey(), e.getValue());
+            }
+        }
     }
 
     static final Store REAL = new Store() {
@@ -50,17 +57,32 @@ public final class BotRouteLearn {
         }
 
         public void save(int mapId, Map<String, Row> rows) throws SQLException {
-            try (Connection con = DatabaseConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement("INSERT INTO bot_route_edge (map_id, edge, n, ok, ms) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE n = VALUES(n), ok = VALUES(ok), ms = VALUES(ms)")) {
-                for (Map.Entry<String, Row> e : rows.entrySet()) {
-                    ps.setInt(1, mapId);
-                    ps.setString(2, e.getKey());
-                    ps.setInt(3, e.getValue().n());
-                    ps.setDouble(4, e.getValue().ok());
-                    ps.setDouble(5, e.getValue().ms());
-                    ps.addBatch();
+            saveAll(Map.of(mapId, rows));
+        }
+
+        @Override
+        public void saveAll(Map<Integer, Map<String, Row>> byMap) throws SQLException {
+            try (Connection con = DatabaseConnection.getConnection()) {
+                con.setAutoCommit(false);
+                try (PreparedStatement ps = con.prepareStatement("INSERT INTO bot_route_edge (map_id, edge, n, ok, ms) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE n = VALUES(n), ok = VALUES(ok), ms = VALUES(ms)")) {
+                    for (Map.Entry<Integer, Map<String, Row>> m : byMap.entrySet()) {
+                        for (Map.Entry<String, Row> e : m.getValue().entrySet()) {
+                            ps.setInt(1, m.getKey());
+                            ps.setString(2, e.getKey());
+                            ps.setInt(3, e.getValue().n());
+                            ps.setDouble(4, e.getValue().ok());
+                            ps.setDouble(5, e.getValue().ms());
+                            ps.addBatch();
+                        }
+                    }
+                    ps.executeBatch();
+                    con.commit();
+                } catch (SQLException | RuntimeException ex) {
+                    con.rollback();
+                    throw ex;
+                } finally {
+                    con.setAutoCommit(true);
                 }
-                ps.executeBatch();
             }
         }
     };
@@ -150,13 +172,17 @@ public final class BotRouteLearn {
     /** Writes the changed rows; also on shutdown. */
     public static synchronized void flush() {
         savedAt = BotUptime.now();
+        Map<Integer, Map<String, Row>> byMap = new HashMap<>();
         for (Integer id : DIRTY.keySet().toArray(new Integer[0])) {
-            Map<String, Row> rows = DIRTY.remove(id);
-            try {
-                store.save(id, rows);
-            } catch (SQLException | RuntimeException ex) {
-                log.warn("route rows of map {} not saved: {}", id, ex.toString());
-            }
+            byMap.put(id, DIRTY.remove(id));
+        }
+        if (byMap.isEmpty()) {
+            return;
+        }
+        try {
+            store.saveAll(byMap);
+        } catch (SQLException | RuntimeException ex) {
+            log.warn("route rows of {} maps not saved: {}", byMap.size(), ex.toString());
         }
     }
 
