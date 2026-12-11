@@ -1,0 +1,491 @@
+ASK_WHAT	TALK	*	what u need
+ASK_WHAT	TALK	*	what for
+ASK_WHAT	TALK	*	yes? what do u want
+ASK_WHAT	TALK	*	hi, which item
+ASK_WHAT	TALK	*	what u looking for
+ASK_WHAT	TALK	*	sup, buying or selling
+ASK_WHAT	TALK	*	yea whats up
+ASK_WHAT	TALK	*	what
+ASK_WHICH	TALK	*	which one
+ASK_WHICH	TALK	*	for what
+ASK_WHICH	TALK	*	which item
+ASK_WHICH	TALK	*	what for
+ASK_WHICH	TALK	*	wait which
+ASK_WHICH	TALK	*	for which one
+ASK_WHICH	TALK	*	what are the mesos for
+LIST	TALK	*	got {item}
+LIST	TALK	*	i have {item}
+LIST	TALK	*	selling {item}
+LIST	TALK	*	i got {item}, pick one
+LIST	TALK	*	{item}, what u want
+LIST	TALK	*	only {item} atm
+LIST	TALK	*	got these, {item}
+LIST	AD	*	S> {item}
+LIST	AD	*	S> {item} pm me
+LIST	AD	*	S> {item} cheap
+LIST	AD	*	S> {item} obo
+LIST	AD	*	S> {item} @@
+LIST	AD	*	SELLING {item} PM
+QUOTE	TALK	*	{n}
+QUOTE	TALK	*	{n}?
+QUOTE	TALK	*	{n} ok?
+QUOTE	TALK	*	{n} for it
+QUOTE	TALK	*	{item} is {n}
+QUOTE	TALK	*	id say {n}
+QUOTE	TALK	*	{n} for the {item}
+QUOTE	TALK	G	{n} is fine
+QUOTE	TALK	F	{n} obo
+QUOTE	TALK	R	{n} firm
+QUOTE	AD	*	S> {item} {n}
+QUOTE	AD	*	S> {item} {n} obo
+QUOTE	AD	*	S> {item} {n} pm
+QUOTE	AD	*	S> {item} {n} nego
+QUOTE	AD	*	SELLING {item} {n}
+QUOTE	AD	*	S> {item} for {n} @@
+QUOTE_EA	TALK	*	{unit} ea, {qty} = {total}
+QUOTE_EA	TALK	*	{unit} ea, {qty} for {total}
+QUOTE_EA	TALK	*	{unit} ea so {qty} = {total}
+QUOTE_EA	TALK	*	{item} {unit} ea, {qty} = {total}
+QUOTE_EA	TALK	*	{unit} each, {qty} is {total}
+QUOTE_EA	TALK	*	{qty} x {unit} = {total}
+QUOTE_EA	TALK	*	{unit} ea, total {total} for {qty}
+QUOTE_EA	AD	*	S> {item} {unit} ea
+QUOTE_EA	AD	*	S> {item} {unit} ea obo
+QUOTE_EA	AD	*	S> {item} {unit} ea pm
+QUOTE_EA	AD	*	S> {item} {unit} ea nego
+QUOTE_EA	AD	*	SELLING {item} {unit} EA
+QUOTE_EA	AD	*	S> {item} {unit} ea @@
+NAME_AND_BID	TALK	*	{item}? {n}
+NAME_AND_BID	TALK	*	{n} for the {item}
+NAME_AND_BID	TALK	*	ill give {n} for {item}
+NAME_AND_BID	TALK	*	{item} {n}?
+NAME_AND_BID	TALK	*	{n} for {item}, ok?
+NAME_AND_BID	TALK	*	can do {n} on the {item}
+NAME_AND_BID	TALK	*	ill take {item} for {n}
+NAME_AND_BID	TALK	G	{item} for {n} sound ok
+NAME_AND_BID	TALK	R	{item} {n} max
+NAME_AND_BID	AD	*	B> {item} {n}
+NAME_AND_BID	AD	*	B> {item} {n} pm
+NAME_AND_BID	AD	*	B> {item} up to {n}
+NAME_AND_BID	AD	*	B> {item} {n} fast
+NAME_AND_BID	AD	*	BUYING {item} {n}
+NAME_AND_BID	AD	*	B> {item} {n} @@
+COUNTER	TALK	*	ill do {n}
+COUNTER	TALK	*	how about {n}
+COUNTER	TALK	*	{n}?
+COUNTER	TALK	*	can do {n}
+COUNTER	TALK	*	{n} then
+COUNTER	TALK	*	how bout {n}
+COUNTER	TALK	*	meet me at {n}
+COUNTER	TALK	G	ok {n}, fair
+COUNTER	TALK	R	{n} lowest
+COUNTER	TALK	R	thats too much, {n}
+COUNTER	TALK	F	c/o? {n}
+COUNTER_EA	TALK	*	{unit} ea, {qty} = {total}
+COUNTER_EA	TALK	*	ill do {unit} ea, {total} for {qty}
+COUNTER_EA	TALK	*	{unit} ea then, {qty} = {total}
+COUNTER_EA	TALK	*	how about {unit} ea, {total}
+COUNTER_EA	TALK	*	can do {unit} ea, {qty} = {total}
+COUNTER_EA	TALK	*	{unit} each so {total}
+COUNTER_EA	TALK	*	{qty} for {total}, {unit} ea
+FINAL	TALK	*	{n} final
+FINAL	TALK	*	{n} lowest
+FINAL	TALK	*	{n} last price
+FINAL	TALK	*	{n} and thats it
+FINAL	TALK	*	cant go lower, {n}
+FINAL	TALK	*	{n} or nothing
+FINAL	TALK	*	my lowest is {n}
+FINAL	TALK	G	{n} final, ok
+FINAL	TALK	R	{n} take it or leave it
+FINAL	TALK	R	{n} firm
+FINAL_EA	TALK	*	{unit} ea final, {qty} = {total}
+FINAL_EA	TALK	*	{unit} ea lowest, {total}
+FINAL_EA	TALK	*	{qty} = {total}, {unit} ea final
+FINAL_EA	TALK	*	last price {unit} ea, {total}
+FINAL_EA	TALK	*	{unit} ea and thats it, {total}
+FINAL_EA	TALK	*	{unit} each final, {total} for {qty}
+FINAL_EA	TALK	*	cant go lower than {unit} ea
+HOLD	TALK	*	sec
+HOLD	TALK	*	1 sec
+HOLD	TALK	*	wait a sec
+HOLD	TALK	*	brb
+HOLD	TALK	*	hold on
+HOLD	TALK	*	one sec pls
+HOLD	TALK	*	hang on
+HOLD	TALK	*	let me check
+ACCEPT	TALK	*	deal {n}
+ACCEPT	TALK	*	ok {n}
+ACCEPT	TALK	*	ok deal
+ACCEPT	TALK	*	deal
+ACCEPT	TALK	*	k {n} deal
+ACCEPT	TALK	*	sure, {n}
+ACCEPT	TALK	*	fine, {n}
+ACCEPT	TALK	*	sold, {n}
+ACCEPT	TALK	*	ok ill take {n}
+ACCEPT_AGAIN	TALK	*	yea deal, put it in
+ACCEPT_AGAIN	TALK	*	yes its a deal already
+ACCEPT_AGAIN	TALK	*	ya we agreed, go ahead
+ACCEPT_AGAIN	TALK	*	ok ok, deal stands
+ACCEPT_AGAIN	TALK	*	still a deal
+ACCEPT_AGAIN	TALK	*	yea like i said, deal
+ACCEPT_AGAIN	TALK	*	deal, ur turn
+DECLINE_PRICE	TALK	*	no ty
+DECLINE_PRICE	TALK	*	nah
+DECLINE_PRICE	TALK	*	pass
+DECLINE_PRICE	TALK	*	too low for me
+DECLINE_PRICE	TALK	*	cant do that
+DECLINE_PRICE	TALK	*	nope, not for that
+DECLINE_PRICE	TALK	*	no deal at that price
+DECLINE_PRICE	TALK	G	sorry cant go under {need}
+DECLINE_PRICE	TALK	F	need {need} at least
+DECLINE_PRICE	TALK	R	no way, {need} min
+NOT_WANTED	TALK	*	dont need {item}
+NOT_WANTED	TALK	*	no ty, dont want {item}
+NOT_WANTED	TALK	*	not buying {item}
+NOT_WANTED	TALK	*	nah dont need that
+NOT_WANTED	TALK	*	no thx
+NOT_WANTED	TALK	*	i dont use {item}
+NOT_WANTED	TALK	*	pass on {item}
+NOT_HAVE	TALK	*	no {item}
+NOT_HAVE	TALK	*	dont have {item}
+NOT_HAVE	TALK	*	no {item} sorry
+NOT_HAVE	TALK	*	sold out of {item}
+NOT_HAVE	TALK	*	i dont have that
+NOT_HAVE	TALK	*	none of those
+NOT_HAVE	TALK	*	got no {item}
+NOT_HAVE_ALT	TALK	*	no {item}, got {alt} {altn}
+NOT_HAVE_ALT	TALK	*	dont have {item}, got {alt} {altn}
+NOT_HAVE_ALT	TALK	*	no {item} but {alt} {altn}
+NOT_HAVE_ALT	TALK	*	no {item}, {alt} {altn} tho
+NOT_HAVE_ALT	TALK	*	out of {item}, got {alt} {altn}
+NOT_HAVE_ALT	TALK	*	no {item}, want {alt}? {altn}
+NOT_HAVE_ALT	TALK	*	none, but i got {alt} {altn}
+CANT_TRADE_THAT	TALK	*	cant trade that
+CANT_TRADE_THAT	TALK	*	{item} is untradeable
+CANT_TRADE_THAT	TALK	*	cant trade {item}
+CANT_TRADE_THAT	TALK	*	that one cant be traded
+CANT_TRADE_THAT	TALK	*	game wont let me trade it
+CANT_TRADE_THAT	TALK	*	its untradeable
+CANT_TRADE_THAT	TALK	*	no trade on that
+DESCRIBE	TALK	*	{stat}
+DESCRIBE	TALK	*	{item}, {stat}
+DESCRIBE	TALK	*	its {stat}
+DESCRIBE	TALK	*	{stat} on it
+DESCRIBE	TALK	*	{item} {stat}
+DESCRIBE	TALK	*	got {stat}
+DESCRIBE	TALK	*	this one is {stat}
+IN_WINDOW	TALK	*	its in the window
+IN_WINDOW	TALK	*	check the window
+IN_WINDOW	TALK	*	its in there, look
+IN_WINDOW	TALK	*	put it in already, look
+IN_WINDOW	TALK	*	see the window
+IN_WINDOW	TALK	*	its in the trade
+IN_WINDOW	TALK	*	look in the window
+PUT_ITEM_PLS	TALK	*	put it in
+PUT_ITEM_PLS	TALK	*	put the item in
+PUT_ITEM_PLS	TALK	*	put {item} in pls
+PUT_ITEM_PLS	TALK	*	ur item first
+PUT_ITEM_PLS	TALK	*	put it in the window
+PUT_ITEM_PLS	TALK	*	show me the item
+PUT_ITEM_PLS	TALK	*	item in then
+MESOS_IN	TALK	*	put the mesos in
+MESOS_IN	TALK	*	mesos in pls
+MESOS_IN	TALK	*	put {n} in
+MESOS_IN	TALK	*	ur turn, {n}
+MESOS_IN	TALK	*	ok put {n} in
+MESOS_IN	TALK	*	{n} in the window
+MESOS_IN	TALK	*	now the {n}
+SHORT_MESOS	TALK	*	need {need} more
+SHORT_MESOS	TALK	*	short, need {need}
+SHORT_MESOS	TALK	*	thats not {n}
+SHORT_MESOS	TALK	*	u put less, {need} more
+SHORT_MESOS	TALK	*	{need} more pls
+SHORT_MESOS	TALK	*	a bit short
+SHORT_MESOS	TALK	*	still {need} short
+WRONG_ITEM	TALK	*	thats not the {item}
+WRONG_ITEM	TALK	*	thats {stat} not {want}
+WRONG_ITEM	TALK	*	wrong item
+WRONG_ITEM	TALK	*	this isnt what we said
+WRONG_ITEM	TALK	*	thats not it
+WRONG_ITEM	TALK	*	i said {want}, this is {stat}
+WRONG_ITEM	TALK	*	different item, take it back
+CONFIRM_PLS	TALK	*	confirm
+CONFIRM_PLS	TALK	*	ok confirm
+CONFIRM_PLS	TALK	*	hit ok pls
+CONFIRM_PLS	TALK	*	ur turn to confirm
+CONFIRM_PLS	TALK	*	all good, confirm
+CONFIRM_PLS	TALK	*	press ok
+CONFIRM_PLS	TALK	*	confirm it
+SOLD_ALREADY	TALK	*	sold already
+SOLD_ALREADY	TALK	*	sry sold {item}
+SOLD_ALREADY	TALK	*	{item} is gone
+SOLD_ALREADY	TALK	*	someone just bought it
+SOLD_ALREADY	TALK	*	already sold, sorry
+SOLD_ALREADY	TALK	*	too late, sold
+SOLD_ALREADY	TALK	*	no longer have it
+INV_FULL_ME	TALK	*	my bag is full
+INV_FULL_ME	TALK	*	inv full, 1 sec
+INV_FULL_ME	TALK	*	no space, brb
+INV_FULL_ME	TALK	*	bag full, cant take it
+INV_FULL_ME	TALK	*	need to clear my inv
+INV_FULL_ME	TALK	*	my inv is full
+INV_FULL_ME	TALK	*	no room in my bag
+INV_FULL_YOU	TALK	*	ur bag is full
+INV_FULL_YOU	TALK	*	u have no space
+INV_FULL_YOU	TALK	*	clear some inv first
+INV_FULL_YOU	TALK	*	inv full, make room
+INV_FULL_YOU	TALK	*	ur inv is full
+INV_FULL_YOU	TALK	*	no room for it in ur bag
+INV_FULL_YOU	TALK	*	make space then trade me
+BROKE	TALK	*	im broke
+BROKE	TALK	*	dont have the mesos
+BROKE	TALK	*	not enough mesos rn
+BROKE	TALK	*	cant afford that
+BROKE	TALK	*	broke atm, maybe later
+BROKE	TALK	*	no mesos
+BROKE	TALK	*	too poor for that
+CANT_HOLD	TALK	*	cant hold that many mesos
+CANT_HOLD	TALK	*	id go over the meso cap
+CANT_HOLD	TALK	*	too many mesos for me
+CANT_HOLD	TALK	*	my mesos would overflow
+CANT_HOLD	TALK	*	cant carry that much
+CANT_HOLD	TALK	*	over my meso limit
+CANT_HOLD	TALK	*	i cant hold that much
+CAP_LV15	TALK	*	ur under 15, u get {need} more today
+CAP_LV15	TALK	*	lv15 cap, {need} left today
+CAP_LV15	TALK	*	under 15 only {need} a day
+CAP_LV15	TALK	*	game caps u at 1m a day
+CAP_LV15	TALK	*	u can get {need} more today
+CAP_LV15	TALK	*	room left is {need}
+CAP_LV15	TALK	*	wait til 15 or less mesos
+TAX_NOTE	TALK	*	game takes a cut over 100k
+TAX_NOTE	TALK	*	its the trade tax
+TAX_NOTE	TALK	*	tax, over 100k they take some
+TAX_NOTE	TALK	*	the game takes a fee
+TAX_NOTE	TALK	*	thats the tax
+TAX_NOTE	TALK	*	fee on big trades
+TAX_NOTE	TALK	*	trade fee, not me
+BUSY	TALK	*	busy rn
+BUSY	TALK	*	in the middle of something
+BUSY	TALK	*	cant rn, later
+BUSY	TALK	*	busy, ask me later
+BUSY	TALK	*	one sec, busy
+BUSY	TALK	*	not now
+BUSY	TALK	*	later pls
+QUEUE	TALK	*	next, 1 sec
+QUEUE	TALK	*	wait ur turn
+QUEUE	TALK	*	one at a time
+QUEUE	TALK	*	ill get to u next
+QUEUE	TALK	*	im with someone, wait
+QUEUE	TALK	*	2 min, in a trade
+QUEUE	TALK	*	queue up pls
+SAFE_MOVE	TALK	*	mobs here, go {map}
+SAFE_MOVE	TALK	*	not safe, lets move
+SAFE_MOVE	TALK	*	too many mobs, move
+SAFE_MOVE	TALK	*	come to {map}
+SAFE_MOVE	TALK	*	lets go somewhere safe
+SAFE_MOVE	TALK	*	monsters here, brb
+SAFE_MOVE	TALK	*	get hit here, {map}
+MEET_HERE	TALK	*	im ch{ch} fm{fm}, trade me
+MEET_HERE	TALK	*	ch{ch} fm{fm}
+MEET_HERE	TALK	*	come ch{ch} fm{fm}
+MEET_HERE	TALK	*	im at fm{fm} ch{ch}
+MEET_HERE	TALK	*	fm{fm} ch{ch}, come here
+MEET_HERE	TALK	*	trade me, ch{ch} fm{fm}
+MEET_HERE	TALK	*	u come, ch{ch} fm{fm}
+OMW	TALK	*	omw
+OMW	TALK	*	coming
+OMW	TALK	*	on my way
+OMW	TALK	*	be there in a sec
+OMW	TALK	*	walking over
+OMW	TALK	*	omw, 1 min
+OMW	TALK	*	coming now
+CC	TALK	*	cc to ch{ch}
+CC	TALK	*	im ch{ch}
+CC	TALK	*	come ch{ch}
+CC	TALK	*	ch{ch} pls
+CC	TALK	*	change to ch{ch}
+CC	TALK	*	im on ch{ch}
+CC	TALK	*	cc ch{ch} then trade
+SCAM_NO	TALK	*	no, u go first
+SCAM_NO	TALK	*	not paying first
+SCAM_NO	TALK	*	nope not trusting
+SCAM_NO	TALK	*	cant trust u, trade normal
+SCAM_NO	TALK	*	no trust trades
+SCAM_NO	TALK	*	put it in the window
+SCAM_NO	TALK	*	window only, no trust
+BEG_NO	TALK	*	no sorry
+BEG_NO	TALK	*	cant give free stuff
+BEG_NO	TALK	*	nope, not free
+BEG_NO	TALK	*	no free mesos
+BEG_NO	TALK	*	im poor too lol
+BEG_NO	TALK	*	nah ask someone else
+BEG_NO	TALK	*	dont have extra
+GIFT_GIVE	TALK	*	here, take it
+GIFT_GIVE	TALK	*	sure, for u
+GIFT_GIVE	TALK	*	ok take it
+GIFT_GIVE	TALK	*	have it, free
+GIFT_GIVE	TALK	*	np, its yours
+GIFT_GIVE	TALK	*	sure, trade me
+GIFT_GIVE	TALK	*	ok ill give it
+GIFT_THANKS	TALK	*	ty
+GIFT_THANKS	TALK	*	thanks a lot
+GIFT_THANKS	TALK	*	ty ty
+GIFT_THANKS	TALK	*	thx
+GIFT_THANKS	TALK	*	thanks man
+GIFT_THANKS	TALK	*	ty so much
+GIFT_THANKS	TALK	*	appreciate it
+THANKS_DONE	TALK	*	ty
+THANKS_DONE	TALK	*	ty gl
+THANKS_DONE	TALK	*	thx, gl
+THANKS_DONE	TALK	*	good trade
+THANKS_DONE	TALK	*	ty, np
+THANKS_DONE	TALK	*	thanks
+THANKS_DONE	TALK	*	nice trade ty
+STILL_WANT	TALK	*	still want it
+STILL_WANT	TALK	*	u still want {item}
+STILL_WANT	TALK	*	still buying
+STILL_WANT	TALK	*	do u still want it
+STILL_WANT	TALK	*	so u want it or not
+STILL_WANT	TALK	*	still interested
+STILL_WANT	TALK	*	yes or no
+IDLE_PING	TALK	*	yes?
+IDLE_PING	TALK	*	so?
+IDLE_PING	TALK	*	u taking it
+IDLE_PING	TALK	*	hello
+IDLE_PING	TALK	*	still there
+IDLE_PING	TALK	*	u there
+IDLE_PING	TALK	*	hey
+BYE_IDLE	TALK	*	ok bye
+BYE_IDLE	TALK	*	gtg, bye
+BYE_IDLE	TALK	*	k ill go then
+BYE_IDLE	TALK	*	nvm, bye
+BYE_IDLE	TALK	*	leaving, pm me
+BYE_IDLE	TALK	*	afk i guess, bye
+BYE_IDLE	TALK	*	bye then
+K	TALK	*	k
+K	TALK	*	ok
+K	TALK	*	kk
+K	TALK	*	alright
+K	TALK	*	sure
+K	TALK	*	np
+K	TALK	*	ok np
+K_BYE	TALK	*	k bye
+K_BYE	TALK	*	ok bye
+K_BYE	TALK	*	kk cya
+K_BYE	TALK	*	np, bye
+K_BYE	TALK	*	ok gl
+K_BYE	TALK	*	alright cya
+K_BYE	TALK	*	ok ttyl
+PC_ANSWER	TALK	*	prob {lo}-{hi}
+PC_ANSWER	TALK	*	around {lo} to {hi}
+PC_ANSWER	TALK	*	{lo}-{hi} i think
+PC_ANSWER	TALK	*	goes for {lo}-{hi}
+PC_ANSWER	TALK	*	about {lo}-{hi}
+PC_ANSWER	TALK	*	should be {lo} to {hi}
+PC_ANSWER	TALK	*	{lo}-{hi} usually
+PC_UNSURE	TALK	*	no idea tbh, maybe {n}
+PC_UNSURE	TALK	*	not sure, {n}?
+PC_UNSURE	TALK	*	dunno, {n} maybe
+PC_UNSURE	TALK	*	hmm {n}? not sure
+PC_UNSURE	TALK	*	idk, maybe {n}
+PC_UNSURE	TALK	*	never sold one, {n}?
+PC_UNSURE	TALK	*	guessing {n}
+TYPO_CHECK	TALK	*	{n}? that right
+TYPO_CHECK	TALK	*	did u mean {n}
+TYPO_CHECK	TALK	*	{n} right?
+TYPO_CHECK	TALK	*	u sure, {n}?
+TYPO_CHECK	TALK	*	{n}? typo?
+TYPO_CHECK	TALK	*	so {n} total?
+TYPO_CHECK	TALK	*	just checking, {n}
+UNCLEAR	TALK	*	huh
+UNCLEAR	TALK	*	what
+UNCLEAR	TALK	*	didnt get that
+UNCLEAR	TALK	*	come again
+UNCLEAR	TALK	*	??
+UNCLEAR	TALK	*	what do u mean
+UNCLEAR	TALK	*	say again
+SHOP_FIRM	TALK	*	firm price, {n}
+SHOP_FIRM	TALK	*	{n} is the price
+SHOP_FIRM	TALK	*	cant go lower than {n}
+SHOP_FIRM	TALK	*	{n}, no nego
+SHOP_FIRM	TALK	*	price is {n}
+SHOP_FIRM	TALK	*	{n} firm sry
+SHOP_FIRM	TALK	*	its {n}, thats it
+SHOP_RELIST	TALK	*	k {n}, 1 sec
+SHOP_RELIST	TALK	*	ok {n}, relisting
+SHOP_RELIST	TALK	*	fine {n}, wait
+SHOP_RELIST	TALK	*	{n} then, 1 sec
+SHOP_RELIST	TALK	*	ok ill do {n}, sec
+SHOP_RELIST	TALK	*	k lowering to {n}
+SHOP_RELIST	TALK	*	{n} ok, give me a sec
+SHOP_ASK_LOWER	TALK	*	can u do {n} on the {item}
+SHOP_ASK_LOWER	TALK	*	{n} for {item}?
+SHOP_ASK_LOWER	TALK	*	would u take {n}
+SHOP_ASK_LOWER	TALK	*	{item} for {n}?
+SHOP_ASK_LOWER	TALK	*	any chance for {n}
+SHOP_ASK_LOWER	TALK	*	{n} on the {item} ok
+SHOP_ASK_LOWER	TALK	*	can it be {n}
+HAVE	TALK	*	got {have}, {unit} ea
+HAVE	TALK	*	i have {have}, {unit} ea
+HAVE	TALK	*	{have} left, {unit} ea
+HAVE	TALK	*	got {have} of {item}
+HAVE	TALK	*	yea {have} left
+HAVE	TALK	*	still got {have}
+HAVE	TALK	*	{have} in stock, {unit} ea
+HAVE	TALK	*	yes got {have}
+HAVE	AD	*	S> {item} x{have} {unit} ea
+HAVE	AD	*	S> {have} {item} {unit} ea
+HAVE	AD	*	S> {item} {unit} ea, {have} left
+HAVE	AD	*	S> {item} {have} pcs {unit} ea
+HAVE	AD	*	SELLING {have} {item} {unit} EA
+HAVE	AD	*	S> {item} x{have} pm
+SHORT_QTY	TALK	*	only got {have}
+SHORT_QTY	TALK	*	only {have} left
+SHORT_QTY	TALK	*	i have {have} only
+SHORT_QTY	TALK	*	{have} is all i got
+SHORT_QTY	TALK	*	just {have}, sorry
+SHORT_QTY	TALK	*	can only do {have}
+SHORT_QTY	TALK	*	not that many, got {have}
+IN_SHOP	TALK	*	its in my shop, fm{fm} ch{ch}, {n}
+IN_SHOP	TALK	*	in my shop fm{fm} ch{ch}
+IN_SHOP	TALK	*	check my shop, fm{fm} ch{ch}
+IN_SHOP	TALK	*	its in my shop, {n}
+IN_SHOP	TALK	*	fm{fm} ch{ch}, {n}
+IN_SHOP	TALK	*	buy it from my shop, {n}
+IN_SHOP	TALK	*	listed in fm{fm}, {n}
+HELD	TALK	*	held for sb, 5 min
+HELD	TALK	*	{item} is on hold, 5 min
+HELD	TALK	*	someone is getting it, wait 5
+HELD	TALK	*	reserved, ask in 5 min
+HELD	TALK	*	its held rn
+HELD	TALK	*	on hold for another guy
+HELD	TALK	*	promised it, 5 min
+UNIQUE_HELD	TALK	*	u already have one
+UNIQUE_HELD	TALK	*	u got one already
+UNIQUE_HELD	TALK	*	cant hold 2 of those
+UNIQUE_HELD	TALK	*	its unique, u have it
+UNIQUE_HELD	TALK	*	only 1 allowed, u have it
+UNIQUE_HELD	TALK	*	u own one, cant take another
+UNIQUE_HELD	TALK	*	already in ur bag
+DUNNO	TALK	*	dunno, got it like this
+DUNNO	TALK	*	dunno
+DUNNO	TALK	*	no idea
+DUNNO	TALK	*	dont know, found it
+DUNNO	TALK	*	idk, it dropped
+DUNNO	TALK	*	not sure
+DUNNO	TALK	*	cant tell
+OVERPUT	TALK	*	u put {put}, its {need}
+OVERPUT	TALK	*	thats {put}, we said {need}
+OVERPUT	TALK	*	too much, {need} not {put}
+OVERPUT	TALK	*	typo? {put} vs {need}
+OVERPUT	TALK	*	u put {put}, take some back
+OVERPUT	TALK	*	{need} is the price, not {put}
+OVERPUT	TALK	*	fix it, should be {need}
+ASK_STATS	TALK	*	how many att
+ASK_STATS	TALK	*	stats?
+ASK_STATS	TALK	*	how many att? slots left?
+ASK_STATS	TALK	*	what stats on it
+ASK_STATS	TALK	*	how many slots left
+ASK_STATS	TALK	*	clean? how many att
+ASK_STATS	TALK	*	stats pls

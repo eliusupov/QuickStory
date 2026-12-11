@@ -90,4 +90,16 @@ class BotVoiceTest {
         assertEquals(0, BotVoice.delayMs(1001, "yo", 60_000, new Random(1)));
         assertTrue(shortLine >= BotVoice.THINK_MIN_MS);
     }
+
+    @Test
+    void noEmoteOnANumberLineAndNoAdPrefixInTalk() {
+        for (int id = 1000; id < 1060; id++) {
+            for (int seed = 0; seed < 30; seed++) {
+                String out = BotVoice.style(id, "S> gfa 60 2.9k", new Random(seed), BotVoice.Register.TALK);
+                assertFalse(out.matches("(?i).*(:p|xd|lol|:d|\\^\\^|haha|heh|:\\)).*"), out);
+                assertFalse(out.toLowerCase().startsWith("s>"), out);
+                assertFalse(out.equals(out.toUpperCase()), out);
+            }
+        }
+    }
 }

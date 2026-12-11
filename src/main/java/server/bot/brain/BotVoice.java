@@ -82,6 +82,9 @@ public final class BotVoice {
     static String style(int botId, String line, Random r, boolean shout) {
         Persona p = persona(botId);
         String s = line.strip();
+        if (!shout) {
+            s = s.replaceFirst("(?i)^[sbt]>\s*", "");
+        }
         String[] to = SLANG[p.slang()];
         for (int i = 0; i < SLANG_FROM.length; i++) {
             s = SLANG_FROM[i].matcher(s).replaceAll(to[i]);
@@ -106,7 +109,7 @@ public final class BotVoice {
             case DOTS -> s.matches(".*[.!?]$") ? s : s + (r.nextInt(3) == 0 ? ".." : "");
             case EXCL -> s.replaceAll("\\.+$", "") + (s.matches(".*[.!?]$") || r.nextInt(3) != 0 ? "" : "!");
         };
-        if (s.split(" ").length <= 8 && r.nextInt(100) < p.emoPct()) {
+        if (s.split(" ").length <= 8 && s.chars().noneMatch(java.lang.Character::isDigit) && r.nextInt(100) < p.emoPct()) {
             s += " " + EMOTES[p.emo()][r.nextInt(EMOTES[p.emo()].length)];
         }
         return s;
