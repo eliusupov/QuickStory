@@ -407,7 +407,7 @@ public final class BotDealIntent {
         if (!v.money() && SHOW.matcher(p).find()) {
             return r(ASK_SHOW, v.ask(c));
         }
-        if (v.money()) {
+        if (v.money() || v.split) { // "meet in the middle" alone is an offer at his last number
             return r(OFFER, v.slots(c, null));
         }
         if (v.all || v.qty > 0 && TAKE.matcher(p).find() && !PRICEW.matcher(p).find()) {

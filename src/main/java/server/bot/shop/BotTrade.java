@@ -330,7 +330,7 @@ public final class BotTrade {
             if (hisLast > 0 && gain(a) < gain(hisLast)) {
                 return ++backwards == 1 ? new Step(Walk.HOLD, mine) : new Step(Walk.DECLINE, 0);
             }
-            fin |= a == hisLast;
+            fin |= a == hisLast && !split;
             hisLast = a;
             boolean low = !buying && !lowballed && a < Math.round(INSULT * limit);
             lowballed |= low;
