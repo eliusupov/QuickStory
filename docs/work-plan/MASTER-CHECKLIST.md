@@ -62,3 +62,13 @@
 - [ ] G6 cash-shop outfits: believable, nostalgic NX looks per persona/age/wealth (audit what bots wear now, fix clutter); the outfit is part of how the bot feels real
 - Later (not now): more PQs (LPQ, OPQ, PPQ, LMPQ), boss runs (Zakum, Papulatus)
 - Not wanted: guild recruiting, fame/minigames, weddings
+
+## I. Owner-approved world angles
+- [ ] I1 inflation guard: track total mesos hourly; when the supply grows too fast, bots lean harder on real sinks (scroll gambling, potions, megas, fees, NX-shop costs); money is never deleted
+- [ ] I2 real players first: bots never snipe the owner's deals instantly, yield a boss/map to him, and a full bot party asked "open to party?" kicks a bot and invites him
+- [ ] I3 human imperfection: some deaths, failed scrolls, bad deals, rage lines, typos; by persona and rare
+- [ ] I4 online rhythm: bots take short "gtg/brb/back" breaks while most stay online. The server is up only a few hours a day or week, so all state persists and nothing assumes 24/7 uptime
+- [ ] I5 bot friendships: bot buddy circles that party and chat together, visible to the player
+- [ ] I6 the owner's reputation spreads bot-to-bot (deals, help, KS); strangers may have heard of him
+- [ ] I7 LLM cost guard: hard daily cap plus an [llm] alert; any paid spend after 2026-12-15 PT needs the owner's yes
+- [ ] I8 minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
