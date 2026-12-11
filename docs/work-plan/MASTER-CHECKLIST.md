@@ -100,7 +100,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [ ] H1 market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
 - [ ] H2 boss farming: field bosses (Mushmom, Zombie Mushmom...) camped near respawn by bots strong enough, for lucrative drops (Ilbis); one camper per boss; loot sold or used to upgrade
 - [ ] H3 reinvest: profits flow into upgrades (gear, scrolls) via the goal planner (B7)
-- [ ] H4 scrolling business live (crafters buy, scroll and sell; keep upgrades)
+- [ ] H4 scrolling business live (crafters buy, scroll and sell; keep upgrades), plus Vicious' Hammer 5570000 (+1 slot, max 2), Clean Slate 2049000-3 (restore a slot) and Scissors of Karma 5520000/5520001 (make tradeable), all with earned NX/mesos and valued by production cost
 - [~] H5 build variants (a175941bc: dexless/standard sin and bandit, low-DEX/dexless warrior, lukless mage, pure-DEX archer, pure pirate; roster 3,000 characters, created at next start; online 2,300 until P3). Perma-beginners: about 1%, never advance (owner yes). Islanders: NO. Joke builds: not built. Was: researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
 
 ## G. Owner-approved player-interaction additions (after B/C land)
