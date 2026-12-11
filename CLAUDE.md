@@ -84,6 +84,10 @@ disagreeing status files were consolidated once already.
   worktree is historical; do not use it for new work.
 - **Work on `master`.** Never merge, rebase, push, or reset it without the owner asking in those words.
 - **Never launch a game client** — it rewrites a shared registry key.
+- **Paid LLM (Muse Ember, Meta Model API): no money is spent without the owner's yes.** Every LLM feature has a
+  minimal daily budget in `docs/work-plan/BOT-LLM-PLAYER-INTERACTION.md` section 9. A feature needs more, a new
+  feature needs a budget, or an agent/test wants a live paid call: ask the owner first, with the amount. Tests never
+  reach the paid API; only an explicitly run `eval` does, inside its own cap.
 - **Changesets and resources ship INSIDE the jar.** A restart without `./mvnw -o package` applies
   nothing. Verify a change landed in the **database**, not in the log.
 - **SELECT-only** on MySQL from agents (`cosmic`, root/root). Changes go through a new Liquibase
