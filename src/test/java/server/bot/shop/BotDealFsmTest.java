@@ -742,7 +742,7 @@ class BotDealFsmTest {
         List<Act> a = run(s, Event.mesos(now, 9_000));
         Act short_ = sayAct(a, SayKey.SHORT_MESOS);
         assertEquals(9_000L, ((Number) short_.vars().get("put")).longValue());
-        assertEquals(100_000L, ((Number) short_.vars().get("need")).longValue());
+        assertEquals(BotTrade.roundUp(91_000), ((Number) short_.vars().get("need")).longValue(), "what is missing, not the total");
         assertTrue(run(s, Event.mesos(now, 9_000)).stream().noneMatch(x -> x.key() == SayKey.SHORT_MESOS), "once per distinct amount");
         List<Act> pressed = ev(s, Kind.HE_CONFIRMED);
         assertEquals(0, count(pressed, ActType.CONFIRM), "I10: never confirms short, even when he did");

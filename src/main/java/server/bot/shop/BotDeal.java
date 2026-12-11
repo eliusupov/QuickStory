@@ -201,10 +201,6 @@ public final class BotDeal {
             Deal d = session(bot, player);
             if (d != null && !d.instant) {
                 synchronized (d) {
-                    Trade ht = player.getTrade();
-                    if (ht != null && ht.getMeso() != d.seenMesos) {
-                        d.saidNumber = -1; // his mesos are an answer too
-                    }
                     syncWindow(d);
                 }
             }
@@ -1524,6 +1520,7 @@ public final class BotDeal {
         long m = ht.getMeso();
         if (m != d.seenMesos && DEALS.get(d.bot.getId()) == d) {
             d.seenMesos = m;
+            d.saidNumber = -1; // his mesos are an answer too
             feed(d, Event.mesos(BotClock.now(), m));
         }
     }

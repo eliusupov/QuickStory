@@ -1617,7 +1617,7 @@ public final class BotDealFsm {
             say(s, out, SayKey.SHORT_QTY, ch, "have", c.have(), "need", c.want().qty);
         }
         if (!botPays && s.hisMesos > 0 && s.hisMesos < total) {
-            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", total);
+            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", BotTrade.roundUp(total - s.hisMesos), "n", total); // rounded up as a player writes it: what he types back covers it
         }
         if (over) {
             say(s, out, SayKey.OVERPUT, ch, "put", c.bad() == Bad.OVER ? c.have() : s.hisMesos, "need", c.bad() == Bad.OVER ? c.want().qty : total);
@@ -1680,7 +1680,7 @@ public final class BotDealFsm {
         } else if (c.bad() == Bad.SHORT) {
             say(s, out, SayKey.SHORT_QTY, ch, "have", c.have(), "need", c.want().qty);
         } else if (!s.terms.botPays() && s.hisMesos < s.terms.total()) {
-            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", s.terms.total());
+            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", BotTrade.roundUp(s.terms.total() - s.hisMesos), "n", s.terms.total());
         }
     }
 
