@@ -6,6 +6,8 @@
 - market prices and item availability.
 That is sections B and H1-H4. Everything else follows.
 
+**Speed is the priority everywhere:** server CPU, test time, agent turnaround and LLM latency.
+
 **Specs:** each feature is specced (/to-spec) before agents build it, and reviewed against its spec. Trade and market specs are BOT-MARKET-DESIGN.md, BOT-TRADE-INTERACTION-DESIGN.md, BOT-TRADE-SCENARIOS.md and GMS-2005-PLAYER-BRIEF.md.
 
 ## A. Live server
@@ -51,6 +53,7 @@ That is sections B and H1-H4. Everything else follows.
 ## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
 - [ ] P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
 - [ ] P2 top fixes landed with equivalence tests (same seed, same result); no client-derived behaviour changed
+- [ ] P4 fast tests: per-core forks, shared WZ setup per JVM, right-sized sims, @Tag("slow") for long sims; fast dev run plus full run documented in WORKFLOW.md; no coverage lost
 - [ ] P3 3,000 bots online at p95 tick ≤ 16 ms on 1 channel; then raise ONLINE_MAX
 
 ## F. Cleanup (last)
