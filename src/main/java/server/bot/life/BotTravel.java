@@ -18,6 +18,7 @@ import provider.DataTool;
 import provider.wz.WZFiles;
 import scripting.event.EventManager;
 import scripting.npc.NPCScriptManager;
+import server.bot.BotClock;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotFight;
 import server.bot.fight.BotFightMagic;
@@ -203,6 +204,8 @@ public final class BotTravel {
     private int tries;
     private Set<Integer> blocked = Set.of();
     private boolean riding; // the Kerning train or the Helios elevator carries him: he waits for it to set him down
+    private long ridingSince;
+    static final long RIDE_MAX_MS = 5 * 60_000L; // behaviour: a ride that has not set him down by then is broken, he drops the trip
     private final Set<String> dead = new HashSet<>(); // portals of this trip he found he cannot walk to: every later map of the trip routes round them too
 
     /** Start (or redirect) a trip to map `mapId`. */
@@ -266,6 +269,10 @@ public final class BotTravel {
         }
         if (riding) {
             if (bot.getMapId() != route.get(0).to() && bot.getMapId() != routeMap) {
+                if (BotClock.now() - ridingSince > RIDE_MAX_MS) {
+                    riding = false;
+                    dest = -1;
+                }
                 return null;
             }
             riding = false;
@@ -344,6 +351,7 @@ public final class BotTravel {
         }
         if (bot.getMapId() != from) {
             riding = carried && bot.getMapId() != l.to();
+            ridingSince = BotClock.now();
             return true;
         }
         if (++tries >= MAX_TRIES) {
