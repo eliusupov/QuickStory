@@ -40,6 +40,33 @@ public interface BotMarket {
 
     void done(Character bot, int partnerId, List<Item> gave, long gaveMesos, List<Item> got, long gotMesosNet, boolean ok);
 
+    /** Bounds for one session, frozen by the caller; totals, gross mesos as typed in the window. */
+    default Haggle haggle(Character bot, Item instance, BotOrders.Side botSide, Relation rel, Venue venue) {
+        BotTrade.Band b = price(bot, instance, botSide);
+        boolean sells = botSide == BotOrders.Side.SELL;
+        long open = sells ? b.ceil() : b.floor();
+        long walk = sells ? b.floor() : b.ceil();
+        return new Haggle(open, (open + walk) / 2, walk, 3, 0);
+    }
+
+    default boolean relist(Character bot, Item item, long newPrice) {
+        return false;
+    }
+
+    /** His own memory of the cheapest listing seen, null if none. */
+    default Seen cheapestSeen(Character bot, int itemId) {
+        return null;
+    }
+
+    /** Unit cost he paid, -1 unknown. */
+    default long cost(Character bot, Item item) {
+        return -1;
+    }
+
+    default void done(Character bot, int partnerId, List<Item> gave, long gaveMesos, List<Item> got, long gotMesosNet, boolean ok, String reason, long myLast, long hisLast) {
+        done(bot, partnerId, gave, gaveMesos, got, gotMesosNet, ok);
+    }
+
     record Interest(BotOrders.Side side, Item item, int itemId, int qty, long open, long limit) {
     }
 
@@ -48,6 +75,18 @@ public interface BotMarket {
 
     record Want(BotOrders.Target target, int qty, long open, long limit) {
     }
+
+    /** walk is absolute; target is where to stop conceding early, never a bound. */
+    record Haggle(long open, long target, long walk, int patience, double confidence) {
+    }
+
+    record Relation(int deals, boolean friend, boolean buddy, boolean party, boolean guild, int score, boolean scammy) {
+    }
+
+    record Seen(long unitPrice, int channel, int room, int ageMin) {
+    }
+
+    enum Venue { TRADE, STALL, ORDER }
 
     /** Today's logic only. */
     final class Basic implements BotMarket {

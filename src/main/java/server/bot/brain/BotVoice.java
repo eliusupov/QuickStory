@@ -71,6 +71,13 @@ public final class BotVoice {
         return style(botId, line, r, true);
     }
 
+    /** Where a line is said: only AD may shout. */
+    public enum Register { AD, TALK, WINDOW }
+
+    public static String style(int botId, String line, Random r, Register reg) {
+        return style(botId, line, r, reg == Register.AD);
+    }
+
     /** shout = false: the trade window never shouts (the all-caps voice is for ads). */
     static String style(int botId, String line, Random r, boolean shout) {
         Persona p = persona(botId);

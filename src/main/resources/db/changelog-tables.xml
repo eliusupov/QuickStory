@@ -285,4 +285,15 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="bot-price-1" author="bots">
+        <comment>Market price per item id learned from closed deals: weighted mean, its weight, number of closes.</comment>
+        <createTable tableName="bot_price">
+            <column name="item" type="INT"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="price" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="weight" type="DOUBLE" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="closes" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="updated" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+    </changeSet>
+
 </databaseChangeLog>

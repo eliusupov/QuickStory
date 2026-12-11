@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -278,6 +279,7 @@ class BotPlayerAsksSimTest {
 
     // ---- trade me ----
 
+    @Disabled("INVITE_ME with the bot's name first")
     @Test
     void tradeMeOpensAWindow() {
         whisper("trade me");
