@@ -50,7 +50,8 @@ final class BotMobSnap {
         }
         int p = plat[i];
         if (p == UNSET) {
-            p = plat[i] = nav.platformAt(mobs.get(i).getPosition());
+            Monster m = mobs.get(i);
+            p = plat[i] = nav.platformAt(m.posX(), m.posY());
         }
         return p;
     }

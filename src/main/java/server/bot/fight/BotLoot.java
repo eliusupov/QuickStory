@@ -165,17 +165,18 @@ public final class BotLoot {
         long now = BotClock.now();
         for (int i = 0; i < snap.items.size(); i++) { // the geometry and cost first: the checks after it are pure, so a drop that cannot win never pays for them
             MapItem it = snap.items.get(i);
-            if (it.isPickedUp() || it.age() < PICK_MS / 2 || b.target.ignored.getOrDefault(it.getObjectId(), 0L) > now) {
+            if (it.isPickedUp() || it.age() < PICK_MS / 2 || !b.target.ignored.isEmpty() && b.target.ignored.getOrDefault(it.getObjectId(), 0L) > now) {
                 continue;
             }
-            int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
-            boolean same = nav.platformAt(it.getPosition()) == here;
+            int ix = it.posX(), iy = it.posY();
+            int dx = Math.abs(ix - pos.x), dy = Math.abs(iy - pos.y);
+            boolean same = nav.platformAt(ix, iy) == here;
             boolean prize = prized(it);
             int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
             if (cost >= bestCost) {
                 continue;
             }
-            if (same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && nav.bfs(here).containsKey(nav.platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) { // the next ledge once nothing is left to fight on this one
+            if (same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && nav.bfs(here).containsKey(nav.platformAt(ix, iy)) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) { // the next ledge once nothing is left to fight on this one
                 if (it.canBePickedBy(b.bot) && !belongsToPlayer(map, b.bot, it, snap, i)
                         && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
                         && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it, snap, i))

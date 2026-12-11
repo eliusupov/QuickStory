@@ -47,7 +47,7 @@ public final class BotTarget {
 
     /** He gave up on this mob or drop for now (no way to it, no progress). */
     public boolean ignores(int oid) {
-        return ignored.getOrDefault(oid, 0L) > BotClock.now();
+        return !ignored.isEmpty() && ignored.getOrDefault(oid, 0L) > BotClock.now();
     }
     public int farmPlatform = -1;
 

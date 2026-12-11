@@ -223,9 +223,14 @@ public final class BotNav extends BotNavGraph {
 
     /** Platform id under p, or -1. */
     public int platformAt(Point p) {
-        long x = (long) p.x + COORD_OFF, y = (long) p.y + COORD_OFF;
+        return platformAt(p.x, p.y);
+    }
+
+    /** platformAt(new Point(px, py)); no Point on a cache hit. */
+    public int platformAt(int px, int py) {
+        long x = (long) px + COORD_OFF, y = (long) py + COORD_OFF;
         if (x < 0 || y < 0 || x >> COORD_BITS != 0 || y >> COORD_BITS != 0) {
-            return lookupPlatform(p);
+            return lookupPlatform(new Point(px, py));
         }
         long key = x << (COORD_BITS + ID_BITS) | y << ID_BITS;
         int slot = (int) (((x * 31 + y) * 0x9E3779B1L) >>> 8) & (platformAtCache.length() - 1);
@@ -233,7 +238,7 @@ public final class BotNav extends BotNavGraph {
         if (e != 0 && (e & ~((1L << ID_BITS) - 1)) == key) {
             return (int) (e & ((1L << ID_BITS) - 1)) - 1;
         }
-        int id = lookupPlatform(p);
+        int id = lookupPlatform(new Point(px, py));
         if (id >= -1 && id + 1 < (1 << ID_BITS) - 1) {
             platformAtCache.set(slot, key | (id + 1));
         }

@@ -35,6 +35,15 @@ public abstract class AbstractMapObject implements MapObject {
         return new Point(position);
     }
 
+    /** The x of getPosition() without its copy. */
+    public final int posX() {
+        return position.x;
+    }
+
+    public final int posY() {
+        return position.y;
+    }
+
     @Override
     public void setPosition(Point position) {
         this.position.move(position.x, position.y);
