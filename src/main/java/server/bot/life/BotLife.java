@@ -87,6 +87,7 @@ public final class BotLife {
         public long offAt;
         public int trades;
         public int playedToday;
+        String persona;
         LocalDate day;
         double todayH;
         public final Map<Integer, Integer> parties = new TreeMap<>();
@@ -130,6 +131,7 @@ public final class BotLife {
                         case "played" -> p.playedToday = Integer.parseInt(v);
                         case "off" -> p.offAt = Long.parseLong(v);
                         case "trade" -> p.trades = Integer.parseInt(v);
+                        case "persona" -> p.persona = v;
                         case "party" -> {
                             for (String e : v.split(",")) {
                                 String[] a = e.split(":");
@@ -151,7 +153,7 @@ public final class BotLife {
             StringBuilder party = new StringBuilder();
             parties.forEach((id, n) -> party.append(party.length() > 0 ? "," : "").append(id).append(':').append(n));
             return "online=" + onlineH + " owner=" + ownerH + " day=" + (day == null ? "" : day)
-                    + " today=" + todayH + " played=" + playedToday + " off=" + offAt + " trade=" + trades + " party=" + party + "\n";
+                    + " today=" + todayH + " played=" + playedToday + " off=" + offAt + " trade=" + trades + " party=" + party + (persona == null ? "" : " persona=" + persona) + "\n";
         }
     }
 

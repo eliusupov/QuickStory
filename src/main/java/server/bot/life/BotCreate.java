@@ -91,7 +91,7 @@ public final class BotCreate {
         return gift;
     }
 
-    /** A level-1 character on the main's account, on another job branch, with START_MESO and the main's gift. Null when the account has no free slot, the day's quota is used or creation fails. */
+    /** A level-1 character on the main's account, on another job branch, with the main's gift (no mesos of its own). Null when the account has no free slot, the day's quota is used or creation fails. */
     static Character alt(int accId, Character main) {
         try {
             if (scalar("SELECT characterslots AS id FROM accounts WHERE id = ?", accId) <= scalar("SELECT COUNT(*) AS id FROM characters WHERE accountid = ?", accId) || !take()) {
@@ -115,7 +115,7 @@ public final class BotCreate {
             writePlan(born[0], new int[]{line[0], second, second + 1, second + 2});
             try (Connection con = DatabaseConnection.getConnection();
                  PreparedStatement ps = con.prepareStatement("UPDATE characters SET meso = ? WHERE id = ?")) {
-                ps.setInt(1, START_MESO + give(main, r));
+                ps.setInt(1, give(main, r));
                 ps.setInt(2, born[0]);
                 ps.executeUpdate();
             }
@@ -133,9 +133,6 @@ public final class BotCreate {
         return roll < 56 ? 0 : roll < 80 ? 3 : roll < 90 ? 1 : 2;
     }
 
-    static final int FEMALE_PCT = 30;
-
-    static final int START_MESO = 50_000;
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
     static final int RESIDENTS = 2300; // owner decision: how many bots live in the world
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest are Night Lords (owner)
@@ -196,7 +193,6 @@ public final class BotCreate {
                     Plan plan = plan(r[3]);
                     Character chr = BotRoster.character(r[0]);
                     synchronized (Bot.class) { // no tick while he is set up
-                        chr.gainMeso(START_MESO, false); // a new player: level 1, starter clothes, some meso for potions
                         BotSeed.place(chr, plan.path()[0]);
                         chr.saveCharToDB();
                     }
@@ -307,13 +303,15 @@ public final class BotCreate {
         bc.setAccountName(account);
         Server.getInstance().loadAccountCharacters(bc); // what a login does: the server learns the account
         Random r = new Random();
-        int gender = r.nextInt(100) < FEMALE_PCT ? 1 : 0;
+        boolean playerFemale = BotPersona.playerFemale(r);
+        int gender = BotPersona.characterGender(playerFemale, r);
         int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
         int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin(r.nextInt(100)), l[3], l[4], l[5], l[6], gender);
         if (status != 0) {
             throw new IllegalStateException("Character creation failed (" + status + ").");
         }
         int id = Character.getIdByName(name);
+        BotData.life(id, BotPersona.newborn(playerFemale) + "\n"); // who plays him; BotLife.Pace keeps the rest
         try (Connection con = DatabaseConnection.getConnection();
              PreparedStatement ps = con.prepareStatement("UPDATE characters SET gm = 0 WHERE id = ?")) { // creation gives every new character gm 2
             ps.setInt(1, id);

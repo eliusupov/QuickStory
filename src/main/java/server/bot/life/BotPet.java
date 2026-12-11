@@ -88,7 +88,7 @@ public final class BotPet {
             careAt = now + Bot.rng().nextInt(CARE_SPREAD_MS);
         }
         if (now >= careAt) {
-            careAt = now + CARE_MS + Bot.rng().nextInt(CARE_SPREAD_MS);
+            careAt = now + (CARE_MS + Bot.rng().nextInt(CARE_SPREAD_MS)) * BotPersona.of(c).shop() / 100;
             care(c);
         }
         Pet pet = out(c);

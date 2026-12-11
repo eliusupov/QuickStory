@@ -650,6 +650,11 @@ public final class BotWorld {
             BotSeed.place(c, BotSolo.plan(c.getId()).get(0));
         }
         r.pace = BotLife.Pace.load(BotData.life(r.charId));
+        String kept = r.pace.persona;
+        BotPersona.adopt(c, r.pace);
+        if (!r.pace.persona.equals(kept)) {
+            save(r);
+        }
         r.partied.clear();
         r.seen = new HashSet<>();
         r.lastLevel = c.getLevel();
