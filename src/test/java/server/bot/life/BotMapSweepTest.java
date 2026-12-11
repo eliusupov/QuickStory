@@ -174,12 +174,13 @@ class BotMapSweepTest {
         int cliff = 211040300, mine = 211041500;
         assertTrue(BotTravelMap.reach(HOME, true, true).containsKey(mine), "Dead Mine has no route");
         assertTrue(BotTravel.rideLevel(BotTravelMap.route(HOME, mine, true)) == 50);
-        Map<Integer, Integer> under = new HashMap<>(), over = new HashMap<>();
+        Map<Integer, Integer> under = new HashMap<>(), over = new HashMap<>(), load = new HashMap<>();
         for (int i = 0; i < 300; i++) {
             int m = BotSolo.choose(HOME, 45, BotTrainingSpreadTest.fighter(45), true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L);
             under.merge(m / 1000, 1, Integer::sum);
-            int n = BotSolo.choose(HOME, 58, BotTrainingSpreadTest.fighter(58), true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L);
+            int n = BotSolo.choose(HOME, 58, BotTrainingSpreadTest.fighter(58), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
             over.merge(n / 1000, 1, Integer::sum);
+            load.merge(n, 1, Integer::sum); // the near maps fill, so the next bots go further
         }
         assertTrue(under.keySet().stream().noneMatch(k -> k >= 211040 && k <= 211042), "a level 45 sent past Jeff: " + under);
         assertTrue(over.keySet().stream().anyMatch(k -> k >= 211040 && k <= 211042), "nobody of level 58 went past Jeff: " + over);

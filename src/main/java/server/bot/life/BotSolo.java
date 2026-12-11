@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -40,10 +41,12 @@ public final class BotSolo {
     public static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
     static final double MIN_WORTH = 0.01; // pull floor of a map worth little (or that he only survives), so it can still be drawn
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
+    static final int WARP_ONLY = Integer.MAX_VALUE / 2; // a map with no walk from his town lies beyond every walkable one
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
     static final int STRETCH = BotZones.BAND_BELOW / 2; // when every map of his band is full he takes one this many levels off it
+    private static final Map<Long, Long> FULL = new ConcurrentHashMap<>(); // channel << 32 | map -> until when a bot's finding it crowded keeps it full for the others
     private static final ThreadLocal<Integer> OPEN = new ThreadLocal<>(); // size of the last `open` pool a choice on this thread drew from
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
@@ -383,6 +386,9 @@ public final class BotSolo {
     /** Crowded (no free mob for a while) or too hard (potions burning): he gives up his training map, even on the way to it, and picks another. */
     public void leave(long now) {
         if (b.bot != null && b.bot.getMapId() == choice) { // no free mob or stretch says something only on his training map
+            if (!off && orderDest < 0 && b.bot.getClient() != null) {
+                FULL.put((long) b.bot.getClient().getChannel() << 32 | choice, now + AVOID_MS);
+            }
             leave(now, AVOID_MS);
         }
     }
@@ -416,6 +422,16 @@ public final class BotSolo {
             int m = o.solo.slot();
             out.merge(m >= 0 ? m : c.getMapId(), 1, Integer::sum); // a bot with a training map holds that one; one passing through a map holds nothing of it
         }
+        long now = BotClock.now();
+        FULL.entrySet().removeIf(e -> e.getValue() <= now);
+        FULL.forEach((k, until) -> { // a bot found it crowded though its count is under the cap: it holds no more than that, for now
+            if (k >> 32 == ch) {
+                int m = (int) (long) k;
+                if (m != choice) { // the ones already there stay
+                    out.merge(m, BotZones.capOf(m), Math::max);
+                }
+            }
+        });
         return out;
     }
 
@@ -555,9 +571,19 @@ public final class BotSolo {
         for (int i = 0; i < w.length; i++) {
             int m = maps.get(i);
             double room = BotZones.room(load.getOrDefault(m, 0), BotZones.capOf(m));
-            double near = Math.sqrt(1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS));
+            double near = 1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
             w[i] = Math.max(MIN_WORTH, pull.getOrDefault(m, 0.0)) * room * room * near * taste(taste, m) * (BotZones.hot(m) ? BotZones.HOT_WEIGHT : 1);
             total += w[i];
+        }
+        long nearest = Long.MAX_VALUE / 2;
+        for (int i = 0; i < w.length; i++) {
+            nearest = w[i] > 0 && pull.getOrDefault(maps.get(i), 0.0) >= STAY_SHARE ? Math.min(nearest, legs.getOrDefault(maps.get(i), WARP_ONLY)) : nearest;
+        }
+        for (int i = 0; i < w.length; i++) { // water filling: of the maps worth a visit, only those within WALK_LEGS of the nearest one with room, so the rings around his town fill before a far map is drawn
+            if (legs.getOrDefault(maps.get(i), WARP_ONLY) > nearest + BotTravel.WALK_LEGS) {
+                total -= w[i];
+                w[i] = 0;
+            }
         }
         if (total <= 0) {
             return -1;
