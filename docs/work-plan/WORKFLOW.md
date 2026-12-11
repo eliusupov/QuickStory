@@ -137,3 +137,13 @@ row closes. Existing or requested tickets and specs remain the record; new ones 
 
 **Do not create a new tracker.** Four disagreeing status files were consolidated once already, and
 the consolidation had to be computed from `docs/wz-baseline/add-list/` because none of them agreed.
+
+## Fast tests
+
+Surefire runs one fresh JVM per test class, one JVM per core (`forkCount=1C`): sims keep static state
+(`BotRoster`, `mockStatic`) that a reused JVM would leak into the next class. Long simulations carry `@Tag("sim")`.
+
+- Fast, the dev run (skips `sim` and `eval`): `./mvnw -o -q test`
+- Full, the run before a merge (adds the sims): `./mvnw -o -q test -Dsurefire.excludedGroups=eval`
+- `eval` calls the paid hosted model whenever `MODEL_API_KEY` is set: only run it on purpose (`-Dsurefire.excludedGroups= -Dgroups=eval`), and unset the key otherwise.
+- One class: add `-Dtest=SomeTest`. Use `-Dbuild.dir=target-<you>` so parallel runs do not share a build folder.

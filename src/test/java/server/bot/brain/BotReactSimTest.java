@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A real player does something near twenty bots: one or two answer, once, and each bot writes what he saw into bot_player. */
+@org.junit.jupiter.api.Tag("sim")
 class BotReactSimTest {
     private BotSim s;
     private Character me;

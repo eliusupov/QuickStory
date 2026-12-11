@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
  * Real Map.wz routes and caps, real BotSolo ticks: bots of one level share a few maps while they go to town (BotWorld's off / resume), run an
  * errand of another controller on his trip, and pass through each other's maps. Each walks the real route one leg per second.
  */
+@org.junit.jupiter.api.Tag("sim")
 class BotSoloChurnSimTest {
     static final int HOME = 100000000, LEVEL = 14, STEP = 1000, MINUTES = 40, WARM_MINUTES = 10;
 

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Real Map.wz / Mob.wz: a resident on the lowest map that still fits his level, at the first level where it is worth under STAY_SHARE of the best fitting one. */
+@org.junit.jupiter.api.Tag("sim")
 class BotSoloProgressTest {
     private static final int HOME = 100000000;
     private static int LEVEL = 14;

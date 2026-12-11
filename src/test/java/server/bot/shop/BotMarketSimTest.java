@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 
 /** Deterministic market simulation: a population of traders drives the real BotPrices, BotAsk, BotTrade and BotPlan.judge on a manual clock. */
+@org.junit.jupiter.api.Tag("sim")
 class BotMarketSimTest {
     static final long HOUR = 3_600_000L;
     static final int N = 200;

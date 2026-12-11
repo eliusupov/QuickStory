@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Manners among other players: no kill-stealing, no looting their drops, one platform per party member. */
+@org.junit.jupiter.api.Tag("sim")
 class BotEtiquetteTest {
     private static final int MAP = 100020000;
     private static final int PIG = 1210100;

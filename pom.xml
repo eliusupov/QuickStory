@@ -42,7 +42,7 @@
     </ciManagement>
 
     <properties>
-        <forkCount>6</forkCount> <!-- -DforkCount overrides it: a written-out count ignored the flag -->
+        <forkCount>1C</forkCount> <!-- one JVM per core; -DforkCount overrides it: a written-out count ignored the flag -->
         <build.dir>${project.basedir}/target</build.dir> <!-- -Dbuild.dir=target-x: a private build folder, so agents test in parallel -->
         <!-- Project -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -242,10 +242,10 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <excludedGroups>${surefire.excludedGroups}</excludedGroups>
-                    <!-- classes run in parallel JVMs; C1 only: tests are short-lived, C2 warmup never pays back -->
+                    <!-- one JVM per class, one per core: sims keep static state (BotRoster, mockStatic) that a reused JVM leaks into the next class; C1 + serial GC only: C2 warmup never pays back and 16 JVMs should not run 16 GC threads each -->
                     <forkCount>${forkCount}</forkCount>
                     <reuseForks>false</reuseForks>
-                    <argLine>-XX:TieredStopAtLevel=1</argLine>
+                    <argLine>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC</argLine>
                 </configuration>
                 <!--
                   Two executions on purpose.

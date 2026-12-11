@@ -18,6 +18,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Shooters stand off at the weapon's reach: most shots leave from far out, few from under the job's engage_min_px. */
+@org.junit.jupiter.api.Tag("sim")
 class BotRangedSpacingSimTest {
     private static final int PIG = 4240000;
 

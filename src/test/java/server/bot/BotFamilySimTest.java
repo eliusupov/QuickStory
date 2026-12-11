@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** One sim per class family: a seeded level-30 bot of the job hits pigs next to him with a skill of his family (sim mobs do not die). */
+@org.junit.jupiter.api.Tag("sim")
 class BotFamilySimTest {
     private static final int PIG = 1210100;
 

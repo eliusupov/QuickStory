@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 
 /** Fast sim: per class sample, N picks at the default human chance with MP to spare; the pick must be the best expected damage per second almost always, never a basic attack. */
+@org.junit.jupiter.api.Tag("sim")
 class BotSkillPickSimTest {
     private static final int N = 2000;
     private static final int MAGIC_CLAW = 2001005, ENERGY_BOLT = 2001004, POWER_STRIKE = 1001004, SLASH_BLAST = 1001005, LUCKY_SEVEN = 4001344, ARROW_BLOW = 3001004,
