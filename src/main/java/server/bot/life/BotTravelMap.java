@@ -272,6 +272,18 @@ public final class BotTravelMap {
         return best.isEmpty() ? -1 : best.get(0);
     }
 
+    /** Walkable maps a bot can farm or visit from the mainland (with the boat and @goto): ones with mobs, and the @goto towns. */
+    public static List<Integer> visitable() {
+        List<Integer> out = new ArrayList<>();
+        for (int m : reach(MAINLAND, true, true).keySet()) {
+            Node n = node(m);
+            if (n.walkable() && (!n.mobs().isEmpty() || GOTO_TOWNS.contains(m))) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
     /** The `n` best training maps, best first (same ranking as trainingMap). */
     public static List<Integer> trainingMaps(int from, Fighter f, boolean boat, IntPredicate skip, int n) {
         Map<Integer, Double> scored = new LinkedHashMap<>();

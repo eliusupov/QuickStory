@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.bot.BotRoster;
 import server.bot.BotUptime;
+import server.bot.brain.BotData;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -169,16 +170,22 @@ public final class BotLearn {
         return Math.max(LO, Math.min(HI, m));
     }
 
-    /** Writes the changed bots; also on shutdown. */
+    /** Writes the changed bots, in order on the bot_data writer; a tick thread does not wait for it, any other thread (shutdown) does. */
     public static synchronized void flush() {
         savedAt = BotUptime.now();
         for (Integer id : new HashSet<>(DIRTY)) {
             DIRTY.remove(id);
-            try {
-                store.save(id, rows(id));
-            } catch (SQLException | RuntimeException ex) {
-                log.warn("learned prices of bot {} not saved: {}", id, ex.toString());
-            }
+            Map<String, Row> copy = new HashMap<>(rows(id));
+            BotData.later(() -> {
+                try {
+                    store.save(id, copy);
+                } catch (SQLException | RuntimeException ex) {
+                    log.warn("learned prices of bot {} not saved: {}", id, ex.toString());
+                }
+            });
+        }
+        if (!Thread.currentThread().getName().startsWith("bot-tick")) {
+            BotData.drain();
         }
     }
 

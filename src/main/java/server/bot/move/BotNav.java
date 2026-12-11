@@ -26,16 +26,55 @@ public final class BotNav extends BotNavGraph {
     public static BotNav of(MapleMap map) {
         Optional<BotNav> o = CACHE.get(map.getId());
         if (o == null) {
-            o = CACHE.computeIfAbsent(map.getId(), id -> {
-                try {
-                    return Optional.of(new BotNav(map));
-                } catch (Exception e) {
-                    log.warn("Bot does not walk map {}: {}", id, e.toString());
-                    return Optional.empty();
-                }
-            });
+            o = build(map);
         }
         return o.orElse(null);
+    }
+
+    private static Optional<BotNav> build(MapleMap map) {
+        return CACHE.computeIfAbsent(map.getId(), id -> {
+            try {
+                return Optional.of(new BotNav(map));
+            } catch (Exception e) {
+                log.warn("Bot does not walk map {}: {}", id, e.toString());
+                return Optional.empty();
+            }
+        });
+    }
+
+    private static final java.util.concurrent.ExecutorService BUILDER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "bot-nav");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private static final java.util.Set<Integer> ASKED = ConcurrentHashMap.newKeySet();
+
+    /** Built (or known not to walk): `of` answers at once. */
+    public static boolean ready(int mapId) {
+        return CACHE.containsKey(mapId);
+    }
+
+    /** A tick thread that finds the map unbuilt asks for it here and waits in place; one low-priority thread builds them. */
+    public static void request(MapleMap map) {
+        if (ASKED.add(map.getId())) {
+            BUILDER.execute(() -> of(map));
+        }
+    }
+
+    /** Builds the maps from their WZ data in the background (server start), so no tick meets them cold. */
+    public static void warm(java.util.Collection<Integer> mapIds) {
+        BUILDER.execute(() -> {
+            for (int id : mapIds) {
+                if (!CACHE.containsKey(id) && ASKED.add(id)) {
+                    try {
+                        build(server.maps.MapFactory.loadMapFromWz(id, 0, 1, null));
+                    } catch (Exception e) {
+                        log.warn("Nav of map {} not warmed: {}", id, e.toString());
+                    }
+                }
+            }
+        });
     }
 
     private BotNav(MapleMap map) {

@@ -77,6 +77,11 @@ public final class BotData {
         return t;
     });
 
+    /** Runs a database write after the ones queued before it (the bot tables that tick threads save). */
+    public static void later(Runnable write) {
+        WRITER.execute(write);
+    }
+
     /** Waits for the writes a tick thread queued (shutdown, tests). */
     public static void drain() {
         try {

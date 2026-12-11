@@ -56,4 +56,15 @@ class BotTickIoTest {
         BotData.drain();
         assertEquals("second", BotData.notes(id));
     }
+
+    @Test
+    void relationReadOnATickThreadIsNotAWait() throws Exception {
+        int[] got = new int[1];
+        Thread t = new Thread(() -> got[0] = server.bot.brain.BotRelation.get(1, 424242).score(), "bot-tick");
+        long t0 = System.nanoTime();
+        t.start();
+        t.join();
+        assertEquals(0, got[0]);
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 2000);
+    }
 }

@@ -299,6 +299,41 @@ public class ItemInformationProvider {
         return blockMouse;
     }
 
+    /** Reads the properties a pickup and a shop look at for every item into their caches, so the first bot to meet one does not parse its file. */
+    public void warm() {
+        List<Integer> ids = new ArrayList<>();
+        for (DataProvider p : new DataProvider[]{itemData, equipData}) {
+            for (DataDirectoryEntry dir : p.getRoot().getSubdirectories()) {
+                for (DataFileEntry f : dir.getFiles()) {
+                    String n = f.getName().replace(".img", "");
+                    try {
+                        if (n.length() >= 7) {
+                            ids.add(Integer.parseInt(n));
+                        } else {
+                            Data file = p.getData(dir.getName() + "/" + f.getName());
+                            for (Data c : file == null ? List.<Data>of() : file.getChildren()) {
+                                ids.add(Integer.parseInt(c.getName().trim()));
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        log.debug("item file {} not listed: {}", f.getName(), e.toString());
+                    }
+                }
+            }
+        }
+        for (int id : ids) {
+            try {
+                getSlotMax(null, id);
+                isPickupRestricted(id);
+                isUntradeableRestricted(id);
+                getWholePrice(id);
+            } catch (RuntimeException e) {
+                log.debug("item {} not warmed: {}", id, e.toString());
+            }
+        }
+        log.info("Item data warmed for {} items", ids.size());
+    }
+
     private Data getItemData(int itemId) {
         Data ret = null;
         String idStr = "0" + itemId;

@@ -124,6 +124,8 @@ Bot-tick threads used about 2.2 cores (7.5 before the perf work); the long beats
 
 The tick line now prints the biggest map's job time, to answer whether the FM job is longer than a beat.
 
+Follow-up: BotRelation.get gives a tick thread NONE until the background read is in (changes still read the stored row); BotLearn.flush goes through the ordered bot_data writer (shutdown waits for it); BotMapLearn.save already goes through BotData. BotWarm builds the nav graph of the 593 walkable maps with mobs or @goto towns on a low-priority thread, and parses the item properties a pickup and a shop read, at server start. A tick that finds its map unbuilt asks the nav thread and stands still until it is ready. Heap of a graph: 138 KiB (12 platforms), 0.9 MB (159), 1.3 MB (93), so about 100-450 MB for all 593 (measured on 3 maps, extrapolated). A test-env build (C1) takes seconds to a minute per map; live (C2) 1-2 s.
+
 ## Handed to other agents
 
 - shop/BotShopData.uses, BotShop.tick, BotItems.defScroll / exists (trade lead).

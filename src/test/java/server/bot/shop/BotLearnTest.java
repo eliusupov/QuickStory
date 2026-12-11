@@ -120,4 +120,34 @@ class BotLearnTest {
         long later = BotAsk.plan(plain, List.of(BotAskTest.item(BotAskTest.RARE)), Trader.FAIR, BotAskTest.V, 0, false, new Random(5), env, t + BotAsk.ENTRY_MS + 1).get(0).ask();
         assertTrue(later < first && later >= 500_000, first + " -> " + later);
     }
+
+    @Test
+    void aTickThreadsFlushDoesNotWaitForTheDatabaseButShutdownDoes() throws Exception {
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<Double> saved = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        BotLearn.store = new BotLearn.Store() {
+            public Map<Integer, Map<String, BotLearn.Row>> load() {
+                return Map.of();
+            }
+
+            public void save(int botId, Map<String, BotLearn.Row> rows) {
+                try {
+                    gate.await();
+                } catch (InterruptedException ignored) {
+                }
+                saved.add(rows.get(C.name()).ask());
+            }
+        };
+        BotLearn.unsold(plain, C);
+        double expect = BotLearn.ask(plain, C);
+        long t0 = System.nanoTime();
+        Thread t = new Thread(BotLearn::flush, "bot-tick");
+        t.start();
+        t.join(5000);
+        assertTrue(!t.isAlive() && (System.nanoTime() - t0) / 1_000_000 < 3000, "the tick waited for the store");
+        assertTrue(saved.isEmpty());
+        gate.countDown();
+        server.bot.brain.BotData.drain();
+        assertEquals(List.of(expect), saved);
+    }
 }

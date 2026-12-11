@@ -32,6 +32,7 @@ import server.bot.life.BotTrip;
 import server.bot.life.BotWorld;
 import server.bot.move.BotBody;
 import server.bot.move.BotMove;
+import server.bot.move.BotNav;
 import server.bot.party.BotAlly;
 import server.bot.party.BotFollow;
 import server.bot.party.BotKpq;
@@ -251,6 +252,10 @@ public final class Bot {
         }
         if (!bot.isLoggedin()) {
             quit = true; // tickAll stops him once the pool is done
+            return;
+        }
+        if (!BotNav.ready(bot.getMapId()) && Thread.currentThread().getName().startsWith("bot-tick")) {
+            BotNav.request(bot.getMap()); // the graph of a map nobody built yet comes from the nav thread; he stands still until then
             return;
         }
         style = BotStyle.of(bot);

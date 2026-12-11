@@ -126,8 +126,17 @@ public final class BotRelation {
         return REFUSE[r.nextInt(REFUSE.length)];
     }
 
-    /** Waits for the player's rows on first use; for the deal and chat threads. */
+    /** Waits for the player's rows on first use, except on a tick thread, which gets NONE until the background read is in; for the deal and chat threads. */
     public static Row get(int botId, int playerId) {
+        if (!LOADED.contains(playerId) && Thread.currentThread().getName().startsWith("bot-tick")) {
+            writer.execute(() -> ensure(playerId));
+            return Row.NONE;
+        }
+        return load(botId, playerId);
+    }
+
+    /** What a change builds on: always the stored row, so a write never starts from a default. */
+    private static Row load(int botId, int playerId) {
         ensure(playerId);
         return CACHE.getOrDefault(key(botId, playerId), Row.NONE);
     }
@@ -157,7 +166,7 @@ public final class BotRelation {
     }
 
     public static Row note(int botId, Character player, Event e) {
-        int was = get(botId, player.getId()).score();
+        int was = load(botId, player.getId()).score();
         Row n = change(botId, player, row -> row.with(e, BotUptime.now()));
         BotMemory.add(botId, player.getId(), e == Event.SCAM ? BotMemory.Kind.RUDE : BotMemory.Kind.KIND, e.memory, e.importance);
         server.bot.life.BotRep.spread(botId, player, e);
@@ -168,7 +177,7 @@ public final class BotRelation {
 
     /** What the deal engine remembers; saved only when it changed. */
     public static void deals(int botId, Character player, int deals, long mesos, long lastPrice, long gifted) {
-        Row old = get(botId, player.getId());
+        Row old = load(botId, player.getId());
         if (old.deals() == deals && old.mesos() == mesos && old.lastPrice() == lastPrice && old.gifted() == gifted || deals == 0 && gifted == 0 && !old.known()) {
             return;
         }
@@ -180,7 +189,7 @@ public final class BotRelation {
 
     /** He talked with this player: a first talk makes him known (name, first met), a later one moves last-seen. */
     public static void meet(int botId, Character player) {
-        if (get(botId, player.getId()).known()) {
+        if (load(botId, player.getId()).known()) {
             seen(botId, player.getId());
         } else {
             change(botId, player, r -> r);
@@ -189,7 +198,7 @@ public final class BotRelation {
 
     /** He was seen: last-seen moves only for someone already known. */
     public static void seen(int botId, int playerId) {
-        Row r = get(botId, playerId);
+        Row r = load(botId, playerId);
         long now = BotUptime.now();
         if (r.known() && now - r.lastSeen() > 3_600_000L) {
             Row n = new Row(r.name(), r.firstMet(), now, r.deals(), r.mesos(), r.lastPrice(), r.gifted(), r.fair(), r.scammy(), r.lowballed(), r.helpedHim(), r.helpedMe(), r.ks(), r.score());
@@ -199,7 +208,7 @@ public final class BotRelation {
     }
 
     private static Row change(int botId, Character player, java.util.function.UnaryOperator<Row> f) {
-        Row old = get(botId, player.getId());
+        Row old = load(botId, player.getId());
         long now = BotUptime.now();
         Row base = old.known() ? old : new Row(player.getName(), now, now, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         Row n = f.apply(base);
