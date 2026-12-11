@@ -229,4 +229,19 @@ class BotTradeStopgapTest {
             BotWorth.data = BotWorth.REAL;
         }
     }
+
+    /** The value judge prices a substitute (Subi for Ilbi, the 10% scroll for the 60%) from the ledger, inside what he can spend, never from a per-item list. */
+    @Test
+    void anOfferedSubstituteIsPricedFromTheLedgerWithinTheBudget() {
+        BotWorth.data = ledgerOf(1_000_000);
+        try {
+            for (int id : new int[]{STAR, SHOE_10}) {
+                BotMarket.Interest in = BotPlan.offered(bot, new Item(id, (short) 0, (short) 1), 1);
+                assertNotNull(in, "priced: " + id);
+                assertTrue(in.limit() > 0 && in.limit() <= BotPlan.of(bot).spendable() && in.open() <= in.limit(), id + " " + in);
+            }
+        } finally {
+            BotWorth.data = BotWorth.REAL;
+        }
+    }
 }

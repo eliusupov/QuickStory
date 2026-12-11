@@ -305,4 +305,24 @@ class BotDealTest {
             assertFalse(BotDeal.owns(other, s.map, b.getPosition(), BotClock.now()));
         }
     }
+
+    @Test
+    void toolCallsAreValidatedAndNeverThrow() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            bot.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
+            assertEquals("no_session", BotDeal.counter(bot, me, 1000).reason());
+            assertEquals("no_session", BotDeal.acceptDeal(bot, me).reason());
+            send(me, BotActs.tradeCreate());
+            send(me, BotActs.tradeInvite(bot.getId()));
+            assertTrue(BotDeal.hasSession(bot, me));
+            BotDeal.Result q = BotDeal.quote(bot, me, STAR, null);
+            assertTrue(q.ok() && q.line() != null, "he quotes through the pool: " + q);
+            assertFalse(BotDeal.counter(bot, me, 1).ok(), "a number below his floor is refused");
+            assertFalse(BotDeal.putMesos(bot, me, 1).ok(), "he pays nothing while he sells");
+            assertFalse(BotDeal.putItem(bot, me, RED_POTION, 1).ok(), "only what he owns");
+            assertTrue(BotDeal.decline(bot, me, "price").ok());
+            assertFalse(BotDeal.hasSession(bot, me));
+        }
+    }
 }

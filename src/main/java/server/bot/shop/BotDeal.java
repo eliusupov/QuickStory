@@ -1663,7 +1663,7 @@ public final class BotDeal {
             } else {
                 adFacts(d);
                 List<BotMarket.Offer> sells = mk().sells(d.bot);
-                if (s.adLine == null && sells.size() == 1) {
+                if (s.adLine == null && sells.size() == 1 && (in == Intent.ASK_SHOW || in == Intent.ASK_PRICE || in == Intent.ASK_WHAT)) { // never his own item unasked
                     s.onlyLine = sellLine(d, Set.of(sells.get(0).item().getItemId()), 0);
                     s.role = Role.SELLER;
                 }
