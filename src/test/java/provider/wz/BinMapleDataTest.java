@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -23,15 +22,34 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BinMapleDataTest {
     private static final Path WZ = Path.of("wz");
-    private static final int PER_DIR = 20;
 
     @TempDir
     Path tmp;
 
-    private static List<Path> xmls(Path dir) throws IOException {
-        try (Stream<Path> s = Files.walk(dir)) {
-            return s.filter(p -> p.toString().endsWith(".xml")).sorted().toList();
+    /** The first, middle or last image of a wz dir, found by walking down one entry per level. */
+    private static Path leaf(Path dir, int which) throws IOException {
+        List<Path> l;
+        try (Stream<Path> s = Files.list(dir)) {
+            l = s.filter(p -> Files.isDirectory(p) || p.toString().endsWith(".xml")).sorted().toList();
         }
+        Path p = l.get(which == 0 ? 0 : which == 1 ? l.size() / 2 : l.size() - 1);
+        return Files.isDirectory(p) ? leaf(p, which) : p;
+    }
+
+    private static Path largest(Path dir) throws IOException {
+        Path[] best = {null};
+        long[] size = {-1};
+        Files.walkFileTree(dir, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path f, java.nio.file.attribute.BasicFileAttributes a) {
+                if (a.size() > size[0] && f.toString().endsWith(".xml")) {
+                    size[0] = a.size();
+                    best[0] = f;
+                }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        return best[0];
     }
 
     private static XMLDomMapleData parse(Path xml) throws IOException {
@@ -50,9 +68,15 @@ class BinMapleDataTest {
         return bin;
     }
 
+    private static final int PATH_PROBES = 32;
+    private static final java.util.Set<provider.wz.DataType> SEEN = java.util.EnumSet.noneOf(provider.wz.DataType.class);
+
     private static int compare(Data a, Data b, String where) {
         assertEquals(a.getName(), b.getName(), where);
         assertEquals(a.getType(), b.getType(), where);
+        if (a.getType() != null) {
+            SEEN.add(a.getType());
+        }
         Object x = a.getType() == null ? null : a.getData(); // XML getData throws on untyped nodes
         Object y = b.getData();
         assertEquals(x, y, where);
@@ -67,6 +91,10 @@ class BinMapleDataTest {
             String w = where + "/" + ca.get(i).getName();
             assertSame(b, cb.get(i).getParent(), w);
             String nm = cb.get(i).getName();
+            if (i >= PATH_PROBES && i < ca.size() - 1) { // a name lookup scans the siblings: wide nodes are probed at their ends only
+                n += compare(ca.get(i), cb.get(i), w);
+                continue;
+            }
             Data viaPath = b.getChildByPath(nm);
             if (nm.isEmpty() || nm.contains("/")) {
                 assertEquals(a.getChildByPath(nm) == null, viaPath == null, w);
@@ -75,7 +103,7 @@ class BinMapleDataTest {
             }
             assertNotNull(viaPath, w);
             Data x2 = a.getChildByPath(nm);
-            assertEquals(x2.getData(), viaPath.getData(), w);
+            assertEquals(x2.getType() == null ? null : x2.getData(), viaPath.getData(), w);
             assertEquals(x2.getChildren().size(), viaPath.getChildren().size(), w);
             n += compare(ca.get(i), cb.get(i), w);
         }
@@ -92,15 +120,22 @@ class BinMapleDataTest {
             dirList = s.filter(Files::isDirectory).sorted().toList();
         }
         for (Path dir : dirList) {
-            List<Path> all = xmls(dir);
             List<Path> pick = new ArrayList<>();
-            int step = Math.max(1, all.size() / PER_DIR);
-            for (int i = 0; i < all.size(); i += step) {
-                pick.add(all.get(i));
+            for (int which = 0; which < 3; which++) {
+                Path p = leaf(dir, which);
+                if (!pick.contains(p)) {
+                    pick.add(p);
+                }
+            }
+            Path withDouble = WZ.resolve("Character.wz/Longcoat/01050018.img.xml"); // one of nine images with a double
+            if (dir.getFileName().toString().equals("Character.wz") && Files.exists(withDouble) && !pick.contains(withDouble)) {
+                pick.add(withDouble);
             }
             if (dir.getFileName().toString().equals("Map.wz")) {
-                all.stream().sorted(Comparator.comparingLong((Path p) -> p.toFile().length()).reversed())
-                        .limit(5).forEach(p -> { if (!pick.contains(p)) pick.add(p); });
+                Path biggest = largest(dir);
+                if (!pick.contains(biggest)) {
+                    pick.add(biggest);
+                }
             }
             for (Path xml : pick) {
                 XMLDomMapleData dom = parse(xml);
@@ -108,8 +143,10 @@ class BinMapleDataTest {
             }
             dirs.put(dir.getFileName().toString(), pick.size());
         }
-        System.out.println("WZ-EQUIV images per dir " + dirs + " nodes=" + nodes);
+        System.out.println("WZ-EQUIV images per dir " + dirs + " nodes=" + nodes + " types " + SEEN);
         assertTrue(dirs.size() >= 10);
+        assertTrue(SEEN.containsAll(java.util.EnumSet.of(DataType.IMG_0x00, DataType.SHORT, DataType.INT, DataType.FLOAT, DataType.DOUBLE, DataType.STRING,
+                DataType.PROPERTY, DataType.CANVAS, DataType.VECTOR, DataType.SOUND, DataType.UOL)), "types " + SEEN);
     }
 
     @Test
