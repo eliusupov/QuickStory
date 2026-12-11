@@ -29,11 +29,17 @@ class BotBeginnerShopHoldSimTest {
     @Test
     void aBeginnerWhoseMesosBuyNoMpPotionTrainsInsteadOfStayingInTheShop() throws Exception {
         for (int shop : SHOPS) {
-            beginnerLeaves(shop);
+            beginnerLeaves(shop, 208);
         }
     }
 
-    private static void beginnerLeaves(int shop) throws Exception {
+    /** The live probe: 250-2000 mesos, 50-100 red potions, MP stack under 20; a beginner's only MP cost is Three Snails (3 MP), so he buys no MP potions and trains. */
+    @Test
+    void aBeginnerWithMesosForMpPotionsStillTrainsInsteadOfRestockingThemInTheShop() throws Exception {
+        beginnerLeaves(100000102, 1000);
+    }
+
+    private static void beginnerLeaves(int shop, int mesos) throws Exception {
         BotShopData.SHOPS.clear();
         try (BotSim s = new BotSim(true, shop, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 5)) {
             var use = s.bot.getInventory(InventoryType.USE);
@@ -42,10 +48,10 @@ class BotBeginnerShopHoldSimTest {
             }
             use.addItem(new Item(2000000, (short) 0, (short) 65));
             use.addItem(new Item(2010003, (short) 0, (short) 4));
-            s.bot.gainMeso(208 - s.bot.getMeso(), false);
+            s.bot.gainMeso(mesos - s.bot.getMeso(), false);
             s.self.leader = null;
             s.self.solo.off = false;
-            assertFalse(BotShop.lowOnSupplies(s.bot), "208 mesos pay for no blue potion at the visit's budget: nothing to run for");
+            assertFalse(BotShop.lowOnSupplies(s.bot), mesos + " mesos: nothing a beginner needs to run for");
             long t0 = BotClock.now();
             while (BotClock.now() - t0 < 120_000 && s.bot.getMapId() == shop) {
                 s.run(1000, () -> false);
