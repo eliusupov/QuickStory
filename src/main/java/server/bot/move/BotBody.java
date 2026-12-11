@@ -159,6 +159,12 @@ public final class BotBody {
         playEnd = Math.max(playEnd, clock) + sum + extra;
     }
 
+    /** A body rebuilt on the same map: the viewers still play what the old one sent. */
+    public void keepViewerQueue(BotBody old) {
+        playEnd = old.playEnd;
+        moveEnd = old.moveEnd;
+    }
+
     /** The viewers have played every moving fragment sent so far: a chair shown now lands on a bot they see at rest. */
     public boolean viewersCaughtUp() {
         return moveEnd <= clock;

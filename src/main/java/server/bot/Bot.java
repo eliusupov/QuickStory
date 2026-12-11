@@ -299,8 +299,12 @@ public final class Bot {
         if (field == null) {
             body = null;
         } else if (body == null || move.bodyMap != map || !pos.equals(move.bodyAt)) {
+            BotBody old = body != null && move.bodyMap == map ? body : null;
             body = new BotBody(field, pos.x, pos.y, now);
             body.sendGapMs = BotBody.SEND_MS;
+            if (old != null) {
+                body.keepViewerQueue(old);
+            }
             move.bodyMap = map;
             move.bodyAt = new Point(pos);
             move.route.plan = null;
