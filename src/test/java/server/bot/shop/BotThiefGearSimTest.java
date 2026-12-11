@@ -83,6 +83,32 @@ class BotThiefGearSimTest {
     }
 
     @Test
+    void aCleanEarringIsWorthItsScrollsToAMage() {
+        assertEquals(-4, BotGear.slotOf(EARRING));
+        assertEquals(-2, BotGear.slotOf(1012000));
+        assertEquals(-3, BotGear.slotOf(1022000));
+        assertEquals(-17, BotGear.slotOf(1122001));
+        assertEquals(-50, BotGear.slotOf(1132012));
+        var mage = new BotGear.Me(210, 30, 0, 1372000, 0, BotHit.standardPdd(210, 30), new Stats(4, 20, 150, 30, 0, 60, 0, 0, 0, 0), BotGear.atLevel(30));
+        Piece bare = clean(EARRING, 7_000, Lift.NONE);
+        assertTrue(BotGear.best(mage, List.of(), List.of(bare), 1_000_000).isEmpty(), "no stats and no scroll: nothing to gain");
+        BotScrolls.Scroll s = BotScrolls.scroll(EARRING_INT_60);
+        assertNotNull(s);
+        assertEquals(5, bare.slots());
+        Piece earring = clean(EARRING, 7_000, BotGear.lift(bare.slots(), s, EARRING_SCROLL));
+        assertEquals(earring, BotGear.best(mage, List.of(), List.of(earring), 1_000_000).get(-4));
+    }
+
+    @Test
+    void beltPendantAndMedalAreWornForTheirDefenceAndStats() {
+        var thief = new BotGear.Me(410, 40, 0, STARTER, 0, BotHit.standardPdd(410, 40), new Stats(4, 80, 4, 200, 30, 0, 60, 30, 0, 0), BotGear.atLevel(40));
+        for (int id : new int[]{1132012, 1122001, 1142000}) {
+            Piece p = clean(id, 1, Lift.NONE);
+            assertEquals(p, BotGear.best(thief, List.of(), List.of(p), 1_000_000).get(BotGear.slotOf(id)), "worn: " + id);
+        }
+    }
+
+    @Test
     void aThiefWithTheStatsBuysTheAvengerOverallForItsDefence() {
         var thief = new BotGear.Me(410, 35, 0, STARTER, 0, BotHit.standardPdd(410, 35), new Stats(4, 70, 4, 180, 25, 0, 14 + 12, 0, 0, 0), BotGear.atLevel(35));
         List<Piece> worn = List.of(worn(1040034, -5, new Stats(0, 0, 0, 0, 0, 0, 14, 0, 0, 0), 0), worn(1060024, -6, new Stats(0, 0, 0, 0, 0, 0, 12, 0, 0, 0), 0));

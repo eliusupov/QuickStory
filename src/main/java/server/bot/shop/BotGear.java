@@ -219,6 +219,12 @@ public final class BotGear {
         int t = itemId / 10000;
         return switch (t) {
             case 100 -> -1;
+            case 101 -> -2;
+            case 102 -> -3;
+            case 103 -> -4;
+            case 112 -> -17;
+            case 113 -> -50;
+            case 114 -> -49;
             case 104, 105 -> -5;
             case 106 -> -6;
             case 107 -> -7;
