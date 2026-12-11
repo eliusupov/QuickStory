@@ -112,6 +112,8 @@ public final class BotDeal {
         final List<Item> seen = new ArrayList<>();
         final Set<String> said = new HashSet<>();
         final List<String> lastLines = new ArrayList<>();
+        final List<Line> variants = new ArrayList<>();
+        BotOrders.Cat like;
         Terms terms;
         long seenMesos, tickAt, goneAt, by, hurtMark;
         Point spot;
@@ -1056,8 +1058,18 @@ public final class BotDeal {
     }
 
     private static void textEvent(Deal d, BotDealIntent.Reading r, BotTalk.Chan chan) {
+        d.variants.clear();
         prepare(d, r);
         feed(d, Event.text(BotClock.now(), r.intent(), r.slots(), chan));
+        if (d.s.phase == Phase.HAGGLE && d.s.role == Role.BUYER) { // the other variants he wants, each named with its own price
+            for (Line l : d.variants) {
+                perform(d, Act.say(SayKey.NAME_AND_BID, d.s.place == Place.WINDOW ? BotTalk.Chan.TRADE : d.s.outChan, Map.of("n", l.unitOpen * l.qty, "item", l.name, "nth", 1)));
+            }
+            if (!d.variants.isEmpty() && d.s.place == Place.WINDOW && d.s.hisItems.isEmpty()) {
+                speakNow(d, SayKey.PUT_ITEM_PLS);
+            }
+        }
+        d.variants.clear();
     }
 
     /** Window open/close from the server's own trade object. */
@@ -1383,7 +1395,9 @@ public final class BotDeal {
 
     private static String name(int id) {
         String n = ItemInformationProvider.getInstance().getName(id);
-        return n == null ? "that" : n.toLowerCase();
+        Map<String, Integer> st = ItemInformationProvider.getInstance().getEquipStats(id);
+        Integer rate = st == null ? null : st.get("success");
+        return n == null ? "that" : n.toLowerCase() + (rate != null && rate > 0 && rate < 100 && id / 10000 == 204 ? " " + rate + "%" : "");
     }
 
     private static String list(List<Item> items) {
@@ -1463,6 +1477,9 @@ public final class BotDeal {
     /** The substitute rule needs the offered item to be of the kind he wants. */
     private static boolean related(Deal d, int id) {
         BotOrders.Cat cat = BotTradeParse.catOf(id);
+        if (d.like == cat) {
+            return true;
+        }
         for (BotMarket.Want w : mk().wants(d.bot)) {
             if (w.target().cat() == cat || w.target().ids().stream().anyMatch(i -> BotTradeParse.catOf(i) == cat)) {
                 return true;
@@ -1497,20 +1514,32 @@ public final class BotDeal {
         return l;
     }
 
-    private static Line buyLine(Deal d, Set<Integer> ids, int qty) {
-        for (int id : new java.util.TreeSet<>(ids)) {
+    /** One line per wanted variant of a named item: the order's own bounds, rounded as players write, identical prices once, the highest first. */
+    private static List<Line> variants(Deal d, Set<Integer> ids, int qty) {
+        List<Line> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (int id : ids) {
             BotMarket.Interest in = interest(d, id, qty);
             Item inst = in != null && in.item() != null ? in.item() : newItem(id, qty);
             if (in == null && related(d, id)) {
                 in = BotPlan.offered(d.bot, inst, qty);
             }
-            if (in != null) {
-                Line l = buyLine(d, inst, qty, in);
-                l.statSig = null;
-                return l;
+            if (in == null) {
+                continue;
+            }
+            int base = Math.max(1, in.qty());
+            Line l = lineOf(id, qty, BotTrade.roundDown(in.open() * qty / base), BotTrade.roundDown(in.limit() * qty / base), null, 0);
+            if (seen.add(l.unitOpen + "/" + l.unitLimit + "/" + l.name)) {
+                out.add(l);
             }
         }
-        return null;
+        out.sort((a, b) -> Long.compare(b.unitLimit, a.unitLimit));
+        return out;
+    }
+
+    private static Line buyLine(Deal d, Set<Integer> ids, int qty) {
+        List<Line> all = variants(d, ids, qty);
+        return all.isEmpty() ? null : all.get(0);
     }
 
     private static Set<Integer> idsOf(String item, String spec) {
@@ -1547,6 +1576,11 @@ public final class BotDeal {
         s.serve = Serve.OK;
         s.windowLine = null;
         int qty = Math.max(1, it.getQuantity());
+        if (s.terms != null && s.role == Role.BUYER && s.hisItems.isEmpty() && (s.phase == Phase.AGREED || s.phase == Phase.SETTLE)
+                && s.terms.lines().stream().noneMatch(l -> l.itemId == it.getItemId())) {
+            substitute(d, it, qty);
+            return;
+        }
         if (!BotPlan.tradeable(it)) {
             s.serve = Serve.CANT_TRADE;
             return;
@@ -1563,6 +1597,24 @@ public final class BotDeal {
         s.windowLine = buyLine(d, it, qty, in);
         s.windowLine.statSig = sigOf(it);
         s.pending = s.lines.isEmpty() ? null : s.windowLine;
+    }
+
+    /** He put another item than the agreed one: priced by what it is worth to him, never above the agreed total; not worth anything = the machine's wrong item. */
+    private static void substitute(Deal d, Item it, int qty) {
+        Session s = d.s;
+        BotMarket.Interest in = BotTradeParse.catOf(it.getItemId()) == BotTradeParse.catOf(s.terms.lines().get(0).itemId) && BotPlan.tradeable(it) ? BotPlan.offered(d.bot, it, qty) : null;
+        if (in == null) {
+            return;
+        }
+        long total = Math.min(s.terms.total(), in.limit());
+        Line l = lineOf(it.getItemId(), qty, total, total, sigOf(it), 0);
+        s.lines.clear();
+        s.lines.add(l);
+        s.terms = new BotDealFsm.Terms(List.of(l.copy()), total, true);
+        s.myLast = total;
+        if (total < d.terms.price()) {
+            speakNow(d, SayKey.NAME_AND_BID, "n", total, "item", l.name);
+        }
     }
 
     /** The bot's own ad as a candidate subject: what he sells (from his stock) or buys. */
@@ -1588,6 +1640,10 @@ public final class BotDeal {
         s.pending = null;
         s.pendingIdx = -1;
         s.menu = menu(d, sl);
+        if (sl.item() != null) {
+            Set<Integer> named = idsOf(sl.item(), sl.spec());
+            d.like = named.isEmpty() ? d.like : BotTradeParse.catOf(named.iterator().next());
+        }
         s.wantedItem = wanted(d);
         Item hisItem = d.player.getTrade() == null || d.player.getTrade().getItems().isEmpty() ? null : d.player.getTrade().getItems().get(0);
         if (s.lines.isEmpty() && s.phase == Phase.CONTACT) {
@@ -1646,8 +1702,20 @@ public final class BotDeal {
         Session s = d.s;
         Set<Integer> ids = idsOf(sl.item(), sl.spec());
         boolean heSells = sl.side() == BotOrders.Side.SELL;
+        String text = sl.item() == null ? "" : sl.item().toLowerCase().replaceAll("[^a-z0-9 ]", "").trim();
+        if (!heSells && !text.isEmpty()) { // his own stock by the name the player said
+            for (BotMarket.Offer o : mk().sells(d.bot)) {
+                String n = name(o.item().getItemId());
+                if (n.contains(text) || text.contains(n)) {
+                    ids.add(o.item().getItemId());
+                }
+            }
+        }
         Line mine = heSells ? null : sellLine(d, ids, sl.qty());
-        Line buy = mine == null ? buyLine(d, ids, Math.max(1, sl.qty())) : null;
+        List<Line> all = mine == null ? variants(d, ids, Math.max(1, sl.qty())) : List.of();
+        Line buy = all.isEmpty() ? null : all.get(0);
+        d.variants.clear();
+        d.variants.addAll(all.stream().skip(1).toList());
         if (mine != null) {
             s.role = Role.SELLER;
             s.lines.add(mine);

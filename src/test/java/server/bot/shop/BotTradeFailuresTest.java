@@ -12,7 +12,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -108,7 +107,6 @@ class BotTradeFailuresTest {
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
-        BotTradeText.words = false;
         BotTradeChat.words = false;
     }
 
@@ -116,7 +114,6 @@ class BotTradeFailuresTest {
     static void done() {
         server.bot.brain.BotVoice.live = true;
         BotDeal.run = was;
-        BotTradeText.words = true;
         BotTradeChat.words = true;
     }
 
@@ -225,7 +222,6 @@ class BotTradeFailuresTest {
     // ---- a. Pianiajia: bot buying work gloves ----
 
     /** The player says ok to 58k with the real glove in the window: the mesos are in within 6 s, in short form, and the glove is priced as the window instance, not as the words' item. */
-    @Disabled("Pianiajia: buyer never put the 58000 mesos in, said Accept N mesos and Thats not it")
     @Test
     void buyerPutsTheAgreedMesosInWithinSixSecondsAndNeverSaysThatsNotIt() {
         market.interest = (b, o) -> o.side() == Side.SELL && (o.target().fits(WORK_GLOVES) || o.target().fits(BROWN_WORK_GLOVES))
@@ -249,7 +245,6 @@ class BotTradeFailuresTest {
     // ---- c. "show spear" ----
 
     /** The seller bot puts the spear in on the first ask, says three different lines for show / show / show me\, and the price once. */
-    @Disabled("show spear: item never placed, the price repeated three times")
     @Test
     void showPlacesTheItemOnTheFirstAskAndNeverRepeatsALineOrThePrice() {
         Equip spear = equip(SPEAR);
@@ -295,7 +290,6 @@ class BotTradeFailuresTest {
     // ---- e. final price ----
 
     /** Bot limit 60k, bid 30k: "90k final" gets his one final at 60k and nothing more; 30k, 55k, 60k never happens. */
-    @Disabled("final price: 30k then 55k then 60k against a 90k final")
     @Test
     void aFinalAboveTheLimitIsAnsweredOnceAtTheLimit() {
         market.interest = (b, o) -> new BotMarket.Interest(Side.BUY, new Item(WHITE, (short) 0, (short) 1), WHITE, 1, 30_000, 60_000);
@@ -328,7 +322,6 @@ class BotTradeFailuresTest {
     }
 
     /** The bot wants any glove-att scroll; the owner offers the 10% one: he prices that scroll by its own worth, never "not it". */
-    @Disabled("scroll variant: the owner offered the 10% scroll to a bot wanting a glove att scroll and he refused")
     @Test
     void anOfferedVariantIsCounteredAtItsOwnValue() {
         BotWorth.Quote q = BotWorth.quote(new Item(GLOVE_ATT_10, (short) 0, (short) 1), bot);
@@ -340,7 +333,7 @@ class BotTradeFailuresTest {
         tell("scroll for gloves att");
         List<String> lines = botLines();
         assertTrue(lines.stream().noneMatch(l -> l.toLowerCase().contains("not it") || l.toLowerCase().contains("not buying")), "he did not refuse it: " + lines);
-        long said = lines.stream().mapToLong(BotTradeText::mesosIn).max().orElse(0);
+        long said = lines.stream().mapToLong(BotDealIntent::mesosIn).max().orElse(0);
         assertTrue(said > 0 && said <= q.high(), "a bid at that scroll's own value (" + q + "): " + lines);
         tell("ok");
         ticks(3);
@@ -348,7 +341,6 @@ class BotTradeFailuresTest {
     }
 
     /** Wanted Ilbi, offered Subi: he judges it, counters at its value or says what he wants. */
-    @Disabled("substitute: wanted Ilbi, offered Subi, answered thats not it")
     @Test
     void anOfferedSubstituteIsPricedOrTheWantIsNamed() {
         Item subi = new Item(SUBI, (short) 0, (short) 1);
@@ -362,7 +354,6 @@ class BotTradeFailuresTest {
     }
 
     /** Wanted a 60% glove att scroll, offered the 10%: same rule. */
-    @Disabled("substitute: wanted the 60% scroll, offered the 10%, answered thats not it")
     @Test
     void aWeakerScrollIsPricedOrTheWantIsNamed() {
         BotWorth.Quote q = BotWorth.quote(new Item(GLOVE_ATT_10, (short) 0, (short) 1), bot);
@@ -378,7 +369,7 @@ class BotTradeFailuresTest {
         List<String> lines = botLines();
         assertTrue(lines.stream().noneMatch(l -> l.toLowerCase().contains("not it")), lines.toString());
         boolean named = lines.stream().anyMatch(l -> l.toLowerCase().contains(wanted));
-        long said = lines.stream().mapToLong(BotTradeText::mesosIn).max().orElse(0);
+        long said = lines.stream().mapToLong(BotDealIntent::mesosIn).max().orElse(0);
         assertTrue(named || said > 0 && said <= offered.high(), "a counter at its value (" + offered + ") or the want named: " + lines);
     }
 

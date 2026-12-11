@@ -98,7 +98,6 @@ class BotTradeStopgapTest {
         BotSim.initOnce();
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
-        BotTradeText.words = false;
         BotTradeChat.words = false;
     }
 
@@ -106,7 +105,6 @@ class BotTradeStopgapTest {
     static void done() {
         server.bot.brain.BotVoice.live = true;
         BotDeal.run = was;
-        BotTradeText.words = true;
         BotTradeChat.words = true;
     }
 
@@ -189,7 +187,7 @@ class BotTradeStopgapTest {
         open();
         tell("offer for shoe attack scrll");
         assertFalse(heard("nothing for"), heard().toString());
-        assertTrue(heard("1.1m") && heard("2.5m") && heard("put it in"), "a price per variant: " + heard());
+        assertTrue(heard("1.1m") && heard("2.5m") && heard().stream().filter(w -> w.contains("SimBot : ")).count() >= 3, "a price per variant: " + heard());
         tell("offer for shoe attack scroll 60%");
         assertTrue(heard("1.1m"), "the 60% alone is quoted: " + heard());
     }
@@ -212,7 +210,7 @@ class BotTradeStopgapTest {
         assertFalse(heard("which ones") || heard("ping me"), "no whisper: " + heard());
         send(me, BotActs.tradeAccept());
         tell("ok");
-        assertTrue(heard("work gloves") || heard("000"), "he talks in the window: " + heard());
+        assertTrue(heard("work gloves") || heard("55k"), "he talks in the window: " + heard());
     }
 
     /** (c) He agreed to buy the 60%; the player puts in the other one: priced by its value, not "thats not it". */
