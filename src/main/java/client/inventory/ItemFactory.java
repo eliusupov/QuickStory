@@ -20,6 +20,8 @@
  */
 package client.inventory;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.DatabaseConnection;
 import tools.Pair;
 
@@ -47,6 +49,7 @@ public enum ItemFactory {
     CASH_OVERALL(7, true),
     MARRIAGE_GIFTS(8, false),
     DUEY(9, false);
+    private static final Logger log = LoggerFactory.getLogger(ItemFactory.class);
     private final int value;
     private final boolean account;
 
@@ -198,76 +201,142 @@ public enum ItemFactory {
         Lock lock = locks[id % lockCount];
         lock.lock();
         try {
-            StringBuilder query = new StringBuilder();
-            query.append("DELETE `inventoryitems`, `inventoryequipment` FROM `inventoryitems` LEFT JOIN `inventoryequipment` USING(`inventoryitemid`) WHERE `type` = ? AND `");
-            query.append(account ? "accountid" : "characterid").append("` = ?");
-
-            try (PreparedStatement ps = con.prepareStatement(query.toString())) {
-                ps.setInt(1, value);
-                ps.setInt(2, id);
-                ps.executeUpdate();
-            }
-
-            try (PreparedStatement psItem = con.prepareStatement("INSERT INTO `inventoryitems` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
-                if (!items.isEmpty()) {
-                    for (Pair<Item, InventoryType> pair : items) {
-                        Item item = pair.getLeft();
-                        InventoryType mit = pair.getRight();
-                        psItem.setInt(1, value);
-                        psItem.setString(2, account ? null : String.valueOf(id));
-                        psItem.setString(3, account ? String.valueOf(id) : null);
-                        psItem.setInt(4, item.getItemId());
-                        psItem.setInt(5, mit.getType());
-                        psItem.setInt(6, item.getPosition());
-                        psItem.setInt(7, item.getQuantity());
-                        psItem.setString(8, item.getOwner());
-                        psItem.setInt(9, item.getPetId());      // thanks Daddy Egg for alerting a case of unique petid constraint breach getting raised
-                        psItem.setInt(10, item.getFlag());
-                        psItem.setLong(11, item.getExpiration());
-                        psItem.setString(12, item.getGiftFrom());
-                        psItem.executeUpdate();
-
-                        if (mit.equals(InventoryType.EQUIP) || mit.equals(InventoryType.EQUIPPED)) {
-                            try (PreparedStatement psEquip = con.prepareStatement("INSERT INTO `inventoryequipment` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                                try (ResultSet rs = psItem.getGeneratedKeys()) {
-                                    if (!rs.next()) {
-                                        throw new RuntimeException("Inserting item failed.");
-                                    }
-
-                                    psEquip.setInt(1, rs.getInt(1));
-                                }
-
-                                Equip equip = (Equip) item;
-                                psEquip.setInt(2, equip.getUpgradeSlots());
-                                psEquip.setInt(3, equip.getLevel());
-                                psEquip.setInt(4, equip.getStr());
-                                psEquip.setInt(5, equip.getDex());
-                                psEquip.setInt(6, equip.getInt());
-                                psEquip.setInt(7, equip.getLuk());
-                                psEquip.setInt(8, equip.getHp());
-                                psEquip.setInt(9, equip.getMp());
-                                psEquip.setInt(10, equip.getWatk());
-                                psEquip.setInt(11, equip.getMatk());
-                                psEquip.setInt(12, equip.getWdef());
-                                psEquip.setInt(13, equip.getMdef());
-                                psEquip.setInt(14, equip.getAcc());
-                                psEquip.setInt(15, equip.getAvoid());
-                                psEquip.setInt(16, equip.getHands());
-                                psEquip.setInt(17, equip.getSpeed());
-                                psEquip.setInt(18, equip.getJump());
-                                psEquip.setInt(19, 0);
-                                psEquip.setInt(20, equip.getVicious());
-                                psEquip.setInt(21, equip.getItemLevel());
-                                psEquip.setInt(22, equip.getItemExp());
-                                psEquip.setInt(23, equip.getRingId());
-                                psEquip.executeUpdate();
-                            }
-                        }
-                    }
-                }
+            deleteCommon(id, con);
+            if (!items.isEmpty() && !insertBatched(items, id, con)) {
+                log.warn("Item keys of {} {} did not map to its {} rows, saving them one by one", account ? "account" : "character", id, items.size());
+                deleteCommon(id, con);
+                insertOneByOne(items, id, con);
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    private void deleteCommon(int id, Connection con) throws SQLException {
+        StringBuilder query = new StringBuilder();
+        query.append("DELETE `inventoryitems`, `inventoryequipment` FROM `inventoryitems` LEFT JOIN `inventoryequipment` USING(`inventoryitemid`) WHERE `type` = ? AND `");
+        query.append(account ? "accountid" : "characterid").append("` = ?");
+
+        try (PreparedStatement ps = con.prepareStatement(query.toString())) {
+            ps.setInt(1, value);
+            ps.setInt(2, id);
+            ps.executeUpdate();
+        }
+    }
+
+    private static boolean isEquip(InventoryType mit) {
+        return mit.equals(InventoryType.EQUIP) || mit.equals(InventoryType.EQUIPPED);
+    }
+
+    private void bindItem(PreparedStatement psItem, Pair<Item, InventoryType> pair, int id) throws SQLException {
+        Item item = pair.getLeft();
+        psItem.setInt(1, value);
+        psItem.setString(2, account ? null : String.valueOf(id));
+        psItem.setString(3, account ? String.valueOf(id) : null);
+        psItem.setInt(4, item.getItemId());
+        psItem.setInt(5, pair.getRight().getType());
+        psItem.setInt(6, item.getPosition());
+        psItem.setInt(7, item.getQuantity());
+        psItem.setString(8, item.getOwner());
+        psItem.setInt(9, item.getPetId());      // thanks Daddy Egg for alerting a case of unique petid constraint breach getting raised
+        psItem.setInt(10, item.getFlag());
+        psItem.setLong(11, item.getExpiration());
+        psItem.setString(12, item.getGiftFrom());
+    }
+
+    private static void bindEquip(PreparedStatement psEquip, int itemKey, Equip equip) throws SQLException {
+        psEquip.setInt(1, itemKey);
+        psEquip.setInt(2, equip.getUpgradeSlots());
+        psEquip.setInt(3, equip.getLevel());
+        psEquip.setInt(4, equip.getStr());
+        psEquip.setInt(5, equip.getDex());
+        psEquip.setInt(6, equip.getInt());
+        psEquip.setInt(7, equip.getLuk());
+        psEquip.setInt(8, equip.getHp());
+        psEquip.setInt(9, equip.getMp());
+        psEquip.setInt(10, equip.getWatk());
+        psEquip.setInt(11, equip.getMatk());
+        psEquip.setInt(12, equip.getWdef());
+        psEquip.setInt(13, equip.getMdef());
+        psEquip.setInt(14, equip.getAcc());
+        psEquip.setInt(15, equip.getAvoid());
+        psEquip.setInt(16, equip.getHands());
+        psEquip.setInt(17, equip.getSpeed());
+        psEquip.setInt(18, equip.getJump());
+        psEquip.setInt(19, 0);
+        psEquip.setInt(20, equip.getVicious());
+        psEquip.setInt(21, equip.getItemLevel());
+        psEquip.setInt(22, equip.getItemExp());
+        psEquip.setInt(23, equip.getRingId());
+    }
+
+    private static final String INSERT_ITEM = "INSERT INTO `inventoryitems` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT_EQUIP = "INSERT INTO `inventoryequipment` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    /** False when the generated keys cannot be trusted to match the rows; the caller then redoes the insert row by row. */
+    private boolean insertBatched(List<Pair<Item, InventoryType>> items, int id, Connection con) throws SQLException {
+        List<Integer> keys;
+        try (PreparedStatement psItem = con.prepareStatement(INSERT_ITEM, Statement.RETURN_GENERATED_KEYS)) {
+            for (Pair<Item, InventoryType> pair : items) {
+                bindItem(psItem, pair, id);
+                psItem.addBatch();
+            }
+            psItem.executeBatch();
+            keys = orderedKeys(psItem, items.size());
+        }
+        if (keys == null) {
+            return false;
+        }
+
+        try (PreparedStatement psEquip = con.prepareStatement(INSERT_EQUIP)) {
+            boolean any = false;
+            for (int i = 0; i < items.size(); i++) {
+                Pair<Item, InventoryType> pair = items.get(i);
+                if (isEquip(pair.getRight())) {
+                    bindEquip(psEquip, keys.get(i), (Equip) pair.getLeft());
+                    psEquip.addBatch();
+                    any = true;
+                }
+            }
+            if (any) {
+                psEquip.executeBatch();
+            }
+        }
+        return true;
+    }
+
+    /** The batch's keys in row order, or null unless there is exactly one per row and they strictly increase (InnoDB hands a multi-row INSERT consecutive ids). */
+    static List<Integer> orderedKeys(PreparedStatement ps, int rows) throws SQLException {
+        List<Integer> keys = new ArrayList<>(rows);
+        try (ResultSet rs = ps.getGeneratedKeys()) {
+            while (rs.next()) {
+                int key = rs.getInt(1);
+                if (!keys.isEmpty() && key <= keys.get(keys.size() - 1)) {
+                    return null;
+                }
+                keys.add(key);
+            }
+        }
+        return keys.size() == rows ? keys : null;
+    }
+
+    private void insertOneByOne(List<Pair<Item, InventoryType>> items, int id, Connection con) throws SQLException {
+        try (PreparedStatement psItem = con.prepareStatement(INSERT_ITEM, Statement.RETURN_GENERATED_KEYS)) {
+            for (Pair<Item, InventoryType> pair : items) {
+                bindItem(psItem, pair, id);
+                psItem.executeUpdate();
+
+                if (isEquip(pair.getRight())) {
+                    try (PreparedStatement psEquip = con.prepareStatement(INSERT_EQUIP);
+                         ResultSet rs = psItem.getGeneratedKeys()) {
+                        if (!rs.next()) {
+                            throw new RuntimeException("Inserting item failed.");
+                        }
+                        bindEquip(psEquip, rs.getInt(1), (Equip) pair.getLeft());
+                        psEquip.executeUpdate();
+                    }
+                }
+            }
         }
     }
 
