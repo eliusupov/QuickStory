@@ -131,7 +131,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [ ] I5 bot friendships: bot buddy circles that party and chat together, visible to the player
 - [ ] I6 the owner's reputation spreads bot-to-bot (deals, help, KS); strangers may have heard of him
 - [ ] I7 LLM cost guard: hard daily cap plus an [llm] alert; any paid spend after 2026-12-15 PT needs the owner's yes
-- [~] I8 (4864ad885: Omok/Cards AI, fame rules, rooms only near real players, none in the FM (v84 forbids); sets from Casey; Omok sets rare until bots farm pieces → planner want sent to the lead; check the answerTie line in E1) minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
+- [~] I8 (4864ad885: Omok/Cards AI, fame rules, rooms only near real players, none in the FM (v84 forbids); sets from Casey; Casey sets 89bd4f8c3 (BotSet: cheapest recipe, budget hold, real NPC script path); check the answerTie line in E1) minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
 - [ ] I9 clocks run on server uptime, not the wall clock: price decay, scam/reputation decay, memory recency and cooldowns count hours the server was up, because it's off most of the week
 - [ ] I10 several real players (owner plus friends): "real players first", memory and reputation apply to each one
 
