@@ -44,3 +44,30 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 | 4 | Eval and economy | `BotTradeEval*`, `BotMarketSimTest`, `BotEconomyWeekSimTest`, the section 7 SQL | I I + M 2C |
 | 5 | Cleanup | dead code of M 11.1, `BOT-FEATURES-AND-RULES.md`, `BOT-LOGS.md` | M phase 3 |
 | join | orchestrator | full bot suite once, jar, owner told before restart, one live hour against M section 7 | |
+
+## Open work, by priority (orchestrator's list; update as items close)
+
+**P1 - bug fixes in flight (finish, commit, no new scope)**
+- [ ] Map coverage: Line 3 unban, even fill of every in-band map (draw weights), real TRAIN_PICK pool size, NO_MAPS audit, hidden streets
+- [ ] Trainers with zero kills (pillar-top bot on 221024300) + general no-kill re-plan
+- [ ] Party bot: farm/follow/stay/go requests act for real; no rope idling; portals not warps; no pet-trailing in town
+- [ ] KPQ Pirate gets no home platform
+- [ ] LLM on Muse Ember: per-feature caps (TRADE/DIRECT $0.50, AMBIENT $0 scripted, eval $0.05), test guard, prompt caching, hourly [llm] line
+- [ ] Trade-chat stopgap (last patch before the rebuild): buyer places agreed mesos, final means final, same-channel replies
+- [ ] Trade eval baseline (compiles; real-LLM run inside the eval cap)
+
+**P2 - checkpoint deploy (after P1)**
+- [ ] Full bot suite once; build jar; tell the owner; restart (3 channels, permit + NX refund changeSet 189)
+- [ ] 30-min live soak: bot_talk transcripts, TRAIN_PICK spread, FARM per trainer, STUCK rate, [llm] spend; findings go to P3 or P4
+
+**P3 - trade and market rebuild (schedule above; one wave at a time)**
+- [ ] Wave 0 contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, permit)
+- [ ] Wave 1 (7 agents) -> Opus medium review -> fixes
+- [ ] Wave 2 (3 agents) -> review -> fixes
+- [ ] Wave 3 (2 agents) -> review -> fixes
+- [ ] Wave 4 (2 agents: shops/ads, eval + week economy sim) -> review -> fixes
+- [ ] Wave 5 cleanup; join: full suite, eval, jar, owner told, restart, 30-min soak read by the orchestrator before the owner plays
+
+**P4 - after the rebuild**
+- [ ] STUCK still 600-900 per 10 min: root causes
+- [ ] Remaining LLM ideas from BOT-LLM-PLAYER-INTERACTION.md, each with a budget the owner approves first
