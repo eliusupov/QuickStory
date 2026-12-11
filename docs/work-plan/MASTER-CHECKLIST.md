@@ -45,6 +45,8 @@
 
 ## H. Living economy
 - [ ] H1 market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
+- [ ] H2 boss farming: field bosses (Mushmom, Zombie Mushmom...) camped near respawn by bots strong enough, for lucrative drops (Ilbis); one camper per boss; loot sold or used to upgrade
+- [ ] H3 reinvest: profits flow into upgrades (gear, scrolls) via the goal planner (B7)
 
 ## G. Owner-approved player-interaction additions (after B/C land)
 - [ ] G1 buddies remember you: bots you met whisper later, say gz on your level, ask to hunt (built on C3 memory)
