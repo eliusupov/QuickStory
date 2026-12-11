@@ -58,8 +58,7 @@ public final class BotZones {
     static final double HOT_SHARE = 0.2; // the top share of each level band's maps (by the exp their spawns pay an hour) is a hotspot
     static final double HOT_WEIGHT = 4; // behaviour: a hotspot draws this many times a map of the same room
     static final double HOT_SPAN = 4; // levels either side of a map's mean mob level that make up its band
-    static final int HOT_CAP = 8; // behaviour: and holds this many times its cap, as a crowded map does
-    static final double MOBS_PER_BOT = 10; // mobs standing on the map for each bot, so every bot always has one in reach
+    static final double MOBS_PER_BOT = 8; // owner: mobs standing on the map for each bot, so every bot can train; a hotspot draws more bots but never past this
     static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
     static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay
     static final double MIN_RESPAWN_S = 5; // Cosmic's delay at mobTime 0 (MapleMap.mobInterval); mobTime N > 0 is N seconds; mobRate is not used by the server
@@ -169,10 +168,10 @@ public final class BotZones {
 
     /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
     public static int capOf(int map) {
-        return roomOf(map) * (hot(map) ? HOT_CAP : 1);
+        return roomOf(map);
     }
 
-    /** The map's physical room before the hotspot crowd (owner J2: a hotspot holds HOT_CAP times its room). */
+    /** The map's physical room. */
     static int roomOf(int map) {
         return CAPS.computeIfAbsent(map, id -> cap(data(id)));
     }

@@ -54,7 +54,8 @@ class BotHotspotTest {
             long visited = band.stream().filter(load::containsKey).count();
             System.out.println("HOT hot=" + top.size() + " band " + from + " maps=" + band.size() + " placed=" + placed + " top-fifth share=" + String.format("%.2f", inTop / (double) placed) + " coverage=" + String.format("%.2f", visited / (double) band.size()));
             load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));
-            assertTrue(inTop > 0.5 * placed, "band " + from + ": top fifth holds " + inTop + " of " + placed);
+            int topRoom = top.stream().mapToInt(BotZones::capOf).sum(); // owner: a hotspot fills first but never past its room
+            assertTrue(inTop >= 0.8 * Math.min(topRoom, placed), "band " + from + ": hot maps hold " + inTop + " of their room " + topRoom);
             assertTrue(visited >= 0.9 * band.size(), "band " + from + ": " + visited + " of " + band.size() + " maps visited");
         }
     }

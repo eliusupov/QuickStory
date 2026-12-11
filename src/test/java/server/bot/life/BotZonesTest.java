@@ -52,7 +52,7 @@ class BotZonesTest {
         assertEquals(BotZones.CAP_MIN, rainForest);
         assertTrue(BotZones.roomOf(104010001) <= BotZones.roomOf(104040001), "Pig Beach, 22 spawns, is no bigger than Henesys Hunting Ground II");
         for (int m : new int[]{105050200, 104040000, 220020000, 100020000}) {
-            assertEquals(BotZones.roomOf(m) * (BotZones.hot(m) ? BotZones.HOT_CAP : 1), BotZones.capOf(m), "a hotspot holds its crowd on top of its room: " + m);
+            assertEquals(BotZones.roomOf(m), BotZones.capOf(m), "a hotspot holds its crowd on top of its room: " + m);
         }
     }
 

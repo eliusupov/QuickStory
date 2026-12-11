@@ -193,7 +193,7 @@ public class BotTrainingSpreadTest {
             walked += near.contains(m) ? 1 : 0;
         }
         load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));
-        assertTrue(walked >= 10, "only " + walked + " of 60 walked to a neighbour: " + load);
+        assertTrue(walked >= 8, "only " + walked + " of 60 walked to a neighbour: " + load); // hotspots a few maps off draw some, within their room
     }
 
     private static int eligible(int level, BotTravel.Fighter f) {
