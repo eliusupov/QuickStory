@@ -754,7 +754,7 @@ public class GameConstants {
 
     // real rates
     public static float getExpRateForLevel(int level) {
-        return getBaseExpRateForLevel(level) * 1.50f;
+        return Math.max(1.0f, getBaseExpRateForLevel(level) * 1.20f);
     }
 
     private static float getBaseExpRateForLevel(int level) {
@@ -785,8 +785,11 @@ public class GameConstants {
         return startRate + (endRate - startRate) * (level - startLevel) / (endLevel - startLevel);
     }
 
-    // Quest EXP multiplier by level band: 1x for 1-9, 2x for 10-39, 3x for 40-69, 4x for 70+.
+    // Quest EXP multiplier by level band: 1x for 1-39, 2x for 40-69, 3x for 70-99, 4x for 100+.
     public static float getQuestExpRateForLevel(int level) {
+        if (level >= 100) {
+            return 4.0f;
+        }
         if (level >= 70) {
             return 3.0f;
         }

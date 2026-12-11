@@ -11,12 +11,16 @@ class GameConstantsExpRateTest {
 
     @ParameterizedTest
     @CsvSource({
-            "1, 1.5", "14, 1.5", "15, 1.875", "16, 2.25", "19, 3.375", "20, 3.75",
-            "21, 4.05", "24, 4.95", "25, 5.25", "40, 6.0", "50, 7.5", "70, 9.0",
-            "100, 10.5", "120, 12.0", "150, 15.0", "200, 15.0"
+            "1, 1.2", "14, 1.2", "15, 1.5", "16, 1.8", "19, 2.7", "20, 3.0", "21, 3.24", "24, 3.96", "25, 4.2", "40, 4.8", "50, 6.0", "70, 7.2", "100, 8.4", "120, 9.6", "150, 12.0", "200, 12.0"
     })
     void expRateCurveMatchesTheApprovedMilestones(int level, float expectedRate) {
         assertEquals(expectedRate, GameConstants.getExpRateForLevel(level), 0.0001f);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 1.0", "39, 1.0", "40, 2.0", "69, 2.0", "70, 3.0", "99, 3.0", "100, 4.0", "200, 4.0"})
+    void questExpRateRunsOneToFourByLevel(int level, float expectedRate) {
+        assertEquals(expectedRate, GameConstants.getQuestExpRateForLevel(level), 0.0001f);
     }
 
     @Test
