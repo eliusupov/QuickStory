@@ -114,7 +114,7 @@ public final class BotShop {
     }
 
     static boolean affordable(int heldHp, int hpReserve, int heldMp, long mesos, Option hp, Option mp) {
-        return heldHp < hpReserve && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos >= mp.price();
+        return heldHp < hpReserve && hp != null && mesos >= hp.price() || heldMp < LOW && mp != null && mesos * BUDGET >= mp.price(); // the visit spends BUDGET of the mesos on MP, HP alone may take all
     }
 
     public static boolean affordable(Character bot) {

@@ -34,7 +34,8 @@ class BotShopTest {
         assertFalse(BotShop.affordable(0, 0, 49, hp, mp));
         assertTrue(BotShop.affordable(0, 0, 50, hp, mp), "one HP potion");
         assertFalse(BotShop.affordable(50, 0, 60, hp, mp), "HP is stocked, MP costs 80");
-        assertTrue(BotShop.affordable(50, 0, 80, hp, mp));
+        assertFalse(BotShop.affordable(50, 0, 80, hp, mp), "the visit spends 40% of the mesos on MP: 80 buys none");
+        assertTrue(BotShop.affordable(50, 0, 200, hp, mp));
         assertFalse(BotShop.affordable(50, 50, 1000, hp, mp), "nothing low");
         assertFalse(BotShop.affordable(0, 0, 1000, null, null), "shop sells neither");
     }
