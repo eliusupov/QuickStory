@@ -48,7 +48,7 @@ public final class BotChatter {
         if (me == null) {
             return;
         }
-        String system = "You are a regular MapleStory player from 2005 hunting on a map. Another player is hunting near you and you start a casual chat with him. "
+        String system = "You are a regular player on a v84-era MapleStory server (classic pre-Big Bang GMS) hunting on a map. Another player is hunting near you and you start a casual chat with him. "
                 + "Write ONE short line (3-10 words) in map chat, lowercase, no emoji, no exclamation fuss: a remark or a question that shows who you are, about your job, your level, what you are doing here or this map, or about him. "
                 + "Use only the facts below, no numbers, never offer help, never ask how his day is, never mention being an AI or bot. Output only the line.\n"
                 + "You are " + BotBrain.who(me) + "\nFACTS: Map " + me.getMap().getMapName() + ", channel " + me.getClient().getChannel() + ". Doing: " + (b.mode().isEmpty() ? "hunting the mobs here" : b.mode())
