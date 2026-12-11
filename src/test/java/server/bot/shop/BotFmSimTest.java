@@ -62,6 +62,12 @@ class BotFmSimTest {
     private record Result(int looks, int bought, int noMesos, int starved, Map<Integer, Integer> boughtByClass) {
     }
 
+    /** What a base-stat copy of an equip a store sells is worth at most: the store's price less 1; MAX otherwise. */
+    private static long store(Map<Integer, Integer> shopPrice, int id) {
+        Integer p = shopPrice.get(id);
+        return ItemConstants.getInventoryType(id) == InventoryType.EQUIP && p != null && p > 1 ? p - 1 : Long.MAX_VALUE;
+    }
+
     private static Result market() throws Exception {
         List<Who> who = new ArrayList<>();
         for (String[] r : rows("fm-bots.tsv")) {
@@ -111,7 +117,7 @@ class BotFmSimTest {
 
             for (Line l : lines) {
                 double scale = ItemConstants.isRechargeable(l.id()) ? l.qty() / (double) Math.max(1, ii.getSlotMax(s.bot.getClient(), l.id())) : l.qty();
-                unitFair.put(l.id(), Math.max(1, Math.round(l.fair() / scale)));
+                unitFair.put(l.id(), Math.min(store(shopPrice, l.id()), Math.max(1, Math.round(l.fair() / scale))));
             }
             Shop potions = Mockito.mock(Shop.class);
             List<ShopItem> stock = new ArrayList<>();
@@ -123,6 +129,9 @@ class BotFmSimTest {
             pr.when(() -> BotPrices.fair(Mockito.any())).thenAnswer(i -> unitFair.getOrDefault(((Item) i.getArgument(0)).getItemId(), 1L));
             bv.when(BotValue::shopPrices).thenReturn(shopPrice);
             bv.when(() -> BotValue.shopPrice(Mockito.anyInt())).thenAnswer(i -> shopPrice.getOrDefault((int) i.getArgument(0), -1));
+            for (List<PlayerShopItem> st : stalls) { // a stall lists a base-stat store equip under the store, as BotAsk does now
+                st.replaceAll(p -> new PlayerShopItem(p.getItem(), p.getBundles(), (int) Math.min(p.getPrice(), store(shopPrice, p.getItem().getItemId()))));
+            }
             List<Character> bots = new ArrayList<>();
             for (int i = 0; i < who.size(); i++) {
                 Who w = who.get(i);
@@ -150,7 +159,7 @@ class BotFmSimTest {
                             continue;
                         }
                         boolean got = false, short_ = false;
-                        for (BotPlan.Buy b : BotPlan.read(c, stall, 0)) {
+                        for (BotPlan.Buy b : BotPlan.read(c, stall, 0, k / (double) TRIP)) {
                             if (b.price() > left || b.price() > c.getMeso()) {
                                 short_ = true;
                                 continue;
@@ -179,8 +188,9 @@ class BotFmSimTest {
 
     @Test
     void aMixedLevelMarketBuysAtARealisticRateAndNobodySpendsHisSupplies() throws Exception {
+        // 1 in 30: an above-store listing of a store item is no longer flipped (store cap)
         Result r = market();
-        assertTrue(r.bought() * 25 >= r.looks() && r.bought() * 10 <= r.looks() * 2, "buy rate " + r.bought() + "/" + r.looks());
+        assertTrue(r.bought() * 30 >= r.looks() && r.bought() * 10 <= r.looks() * 2, "buy rate " + r.bought() + "/" + r.looks());
         assertTrue(r.noMesos() * 10 < r.looks(), "NO_MESOS " + r.noMesos() + "/" + r.looks());
         assertTrue(r.starved() == 0, "bots below their supplies reserve: " + r.starved());
     }

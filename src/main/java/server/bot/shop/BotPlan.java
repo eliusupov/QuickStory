@@ -189,15 +189,15 @@ public final class BotPlan {
     public record Buy(PlayerShopItem it, long price, long surplus) {
     }
 
-    /** What he wants of a stall's listings, the biggest surplus first. */
-    public static List<Buy> read(Character bot, List<PlayerShopItem> stock, int sellerId) {
+    /** What he wants of a stall's listings, the biggest surplus first. tired: 0 fresh in the market .. 1 he has looked a whole round and just wants it. */
+    public static List<Buy> read(Character bot, List<PlayerShopItem> stock, int sellerId, double tired) {
         List<Buy> want = new ArrayList<>();
         for (PlayerShopItem it : stock) {
             if (!it.isExist() || it.getBundles() <= 0) {
                 continue;
             }
             Item item = it.getItem();
-            Verdict v = judge(bot, item, Math.max(1, item.getQuantity()), it.getPrice(), sellerId);
+            Verdict v = judge(bot, item, Math.max(1, item.getQuantity()), it.getPrice(), sellerId, tired);
             if (v.kind() != Kind.SKIP && it.getPrice() <= v.limit()) {
                 want.add(new Buy(it, it.getPrice(), v.limit() - it.getPrice()));
             }
@@ -207,12 +207,12 @@ public final class BotPlan {
     }
 
     /** The most he would pay for a listing he does not take at its price, when that is within 1.3x of the price (a haggle worth one ask); 0 = none. */
-    public static long dear(Character bot, PlayerShopItem it, int sellerId) {
+    public static long dear(Character bot, PlayerShopItem it, int sellerId, double tired) {
         Item item = it.getItem();
         int qty = Math.max(1, item.getQuantity());
         long price = it.getPrice();
         for (long p = price * 95 / 100; p * 13 >= price * 10; p -= Math.max(1, price / 20)) {
-            Verdict v = judge(bot, item, qty, p, sellerId);
+            Verdict v = judge(bot, item, qty, p, sellerId, tired);
             if (v.kind() != Kind.SKIP && p <= v.limit()) {
                 return p;
             }
@@ -220,8 +220,13 @@ public final class BotPlan {
         return 0;
     }
 
-    /** price is the total for qty. */
+    /** A player offering it in a trade: he cannot shop around from there, so he pays what a tired shopper would. */
     public static Verdict judge(Character bot, Item item, int qty, long price, int sellerId) {
+        return judge(bot, item, qty, price, sellerId, 1);
+    }
+
+    /** price is the total for qty. */
+    public static Verdict judge(Character bot, Item item, int qty, long price, int sellerId, double tired) {
         if (item == null || !BotItems.exists(item.getItemId()) || qty <= 0 || price <= 0 || !tradeable(item) || sameAccount(bot, sellerId)
                 || bot.getInventory(ItemConstants.getInventoryType(item.getItemId())).getNumFreeSlot() == 0) { // ponytail: a free slot, stacking ignored
             return Verdict.SKIP;
@@ -238,7 +243,7 @@ public final class BotPlan {
         }
         double units = units(bot, id, qty);
         long seen = Math.round(BotPrices.perceived(bot, item) * units);
-        long limit = useLimit(bot, item, qty, price, seen, plan);
+        long limit = useLimit(bot, item, qty, price, seen, plan, tired);
         boolean deal = price <= DEAL * BotPrices.fair(item) * units;
         boolean target = plan.target != null && plan.target.want().target().fits(id);
         if (limit > 0 && price <= limit && (price <= plan.allowance || deal || target)) {
@@ -257,7 +262,7 @@ public final class BotPlan {
     }
 
     /** Most he pays to use it, 0 when he has no use for it. */
-    private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan) {
+    private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan, double tired) {
         int id = item.getItemId();
         long hi = Math.min(Math.round(HI * seen), storeTotal(c, item, qty));
         long shop = BotValue.shopPrice(id);
@@ -268,7 +273,7 @@ public final class BotPlan {
         }
         if (item instanceof Equip) {
             if (BotGear.upgrade(c, mobs(c), List.of(item), List.of(price), plan.spendable) == 0) {
-                return shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(hi, Math.round(SHOP_CAP * shop)) : hi;
+                return shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(hi, Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) : hi; // fresh he wants a saving on the store, tired the store's price will do
             }
             return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
         }

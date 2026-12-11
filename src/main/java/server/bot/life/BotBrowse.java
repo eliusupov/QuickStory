@@ -60,7 +60,7 @@ final class BotBrowse {
     private MapObject at;
     private boolean inside;
     private long walkStart, dwellEnd, nextBuy, left;
-    private int bought, miss;
+    private int bought, miss, looks;
     private final Deque<BotPlan.Buy> buys = new ArrayDeque<>();
     private final Set<Long> orders = new HashSet<>();
 
@@ -131,6 +131,7 @@ final class BotBrowse {
             return look(c, BAG_FULL, false);
         }
         r.looked.put(owner(at), now);
+        looks++;
         SHOP.handlePacket(BotPackets.in(BotActs.shopVisit(at.getObjectId())), c.getClient());
         if (c.getPlayerShop() == null && c.getHiredMerchant() == null) { // seats full or just closed
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, CLOSED, c.getClient().getChannel());
@@ -152,7 +153,7 @@ final class BotBrowse {
         }
         for (PlayerShopItem it : shop.getItems()) {
             if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)) {
-                long n = BotPlan.dear(c, it, owner(at));
+                long n = BotPlan.dear(c, it, owner(at), tired());
                 if (n > 0 && BotDeal.shopLooked(c, shop, it, n)) {
                     miss = DEAR;
                     dwellEnd = nextBuy = Math.max(dwellEnd, now + ASK_WAIT_MS);
@@ -173,8 +174,13 @@ final class BotBrowse {
         }
         miss = NOTHING;
         buys.clear();
-        buys.addAll(BotPlan.read(c, stock, seller));
+        buys.addAll(BotPlan.read(c, stock, seller, tired()));
         buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()));
+    }
+
+    /** Decision fatigue: a whole browse round of stalls and he stops holding out for a saving. */
+    private double tired() {
+        return Math.min(1, looks / (double) (ROOMS_MAX * STALLS_PER_ROOM));
     }
 
     /** A real player's listing seen for the first time less than a browse round ago: no bot buys it yet (I2). */

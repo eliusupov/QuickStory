@@ -54,7 +54,7 @@ class BotBrowseSimTest {
         Mockito.when(p.allowance()).thenReturn(allowance);
         Mockito.when(p.wants()).thenReturn(List.of(new BotMarket.Want(null, 1, 1, 1)));
         m.when(() -> BotPlan.of(Mockito.any())).thenReturn(p);
-        m.when(() -> BotPlan.judge(Mockito.any(), Mockito.any(), Mockito.anyInt(), Mockito.anyLong(), Mockito.anyInt())).thenAnswer(i -> {
+        m.when(() -> BotPlan.judge(Mockito.any(), Mockito.any(), Mockito.anyInt(), Mockito.anyLong(), Mockito.anyInt(), Mockito.anyDouble())).thenAnswer(i -> {
             int id = ((Item) i.getArgument(1)).getItemId();
             return id == SCROLL || id == DEAR_SCROLL ? new BotPlan.Verdict(BotPlan.Kind.USE, 50_000)
                     : id == SWORD ? new BotPlan.Verdict(BotPlan.Kind.USE, 100_000) : BotPlan.Verdict.SKIP;
