@@ -83,7 +83,12 @@ public final class BotTravel {
             return new Fighter(att, hp, wdef, mdef, standardPdd, body, pct, caster, spell);
         }
 
+        static java.util.function.Function<Character, Fighter> test; // a sim's stand-in: a static mock would slow every Fighter call
+
         public static Fighter of(Character c) {
+            if (test != null) {
+                return test.apply(c);
+            }
             int wdef = 0;
             int mdef = 0;
             for (Item it : c.getInventory(InventoryType.EQUIPPED)) {

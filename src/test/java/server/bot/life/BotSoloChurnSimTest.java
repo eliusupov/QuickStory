@@ -9,7 +9,6 @@ import client.Character;
 import client.Client;
 import client.Job;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import server.maps.MapleMap;
 
 import java.util.ArrayList;
@@ -20,9 +19,7 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
@@ -65,8 +62,8 @@ class BotSoloChurnSimTest {
         int n = capacity;
         List<Sim> sims = new ArrayList<>();
         Map<Integer, List<BotTravel.Link>> routes = new HashMap<>();
-        try (MockedStatic<BotTravel.Fighter> f = mockStatic(BotTravel.Fighter.class, org.mockito.Mockito.withSettings().stubOnly())) {
-            f.when(() -> BotTravel.Fighter.of(any())).thenAnswer(x -> BotTrainingSpreadTest.fighter(((Character) x.getArgument(0)).getLevel()));
+        BotTravel.Fighter.test = c -> BotTrainingSpreadTest.fighter(c.getLevel());
+        try {
             for (int i = 0; i < n; i++) {
                 Sim s = new Sim();
                 int id = 900_000 + i;
@@ -100,6 +97,7 @@ class BotSoloChurnSimTest {
                 }
             }
         } finally {
+            BotTravel.Fighter.test = null;
             Bot.rng = null;
             sims.forEach(s -> BotRoster.BOTS.remove(s.c.getId()));
         }

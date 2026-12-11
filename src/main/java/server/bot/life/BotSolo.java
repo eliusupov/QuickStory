@@ -365,9 +365,11 @@ public final class BotSolo {
     /** Over the cap of his map: as many bots ahead of him (by a hash of id and map, so the same ones are not always sent away) as it takes. */
     private boolean over(int ch) {
         int map = b.bot.getMapId(), ahead = 0;
+        long mine = rank(b.bot.getId(), map);
         for (Bot o : BotRoster.bots()) {
             Character c = o.bot; // a bot logging out clears it mid-tick
-            if (o != b && c != null && c.getClient().getChannel() == ch && (o.solo.slot() == map || o.solo.slot() < 0 && c.getMapId() == map) && rank(c.getId(), map) < rank(b.bot.getId(), map)) {
+            int slot = o.solo.slot();
+            if (o != b && c != null && (slot == map || slot < 0 && c.getMapId() == map) && c.getClient().getChannel() == ch && rank(c.getId(), map) < mine) {
                 ahead++;
             }
         }
