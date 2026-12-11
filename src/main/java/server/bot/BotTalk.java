@@ -122,6 +122,9 @@ public final class BotTalk {
      * (a bot may hear it). Bot to bot: compact kinds only. The text is built after those checks.
      */
     public static void emit(Character from, Character to, Kind k, Chan chan, int a, int b, int c, Supplier<String> txt, String note) {
+        if (k == Kind.SAY && from != null && to != null && bot(from) != bot(to)) {
+            server.bot.shop.BotThread.said(bot(from) ? from : to, bot(from) ? to : from, chan, bot(from), txt.get());
+        }
         if (!on || from == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }

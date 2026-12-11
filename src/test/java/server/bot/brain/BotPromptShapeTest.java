@@ -2,6 +2,12 @@ package server.bot.brain;
 
 import org.junit.jupiter.api.Test;
 
+import server.bot.BotSim;
+import server.bot.BotTalk;
+import server.bot.shop.BotReply;
+import server.bot.shop.BotThread;
+
+import java.awt.Point;
 import java.util.ArrayDeque;
 import java.util.Random;
 
@@ -70,5 +76,27 @@ class BotPromptShapeTest {
         assertEquals(845, r.reasoning());
         c.chat("u", "m", "s", "u", 20, 5000, "low", false);
         assertTrue(body[0].contains("\"max_tokens\":1020") && !body[0].contains("response_format"), body[0]);
+    }
+
+    @Test
+    void theDealContextHasWhoWhereTheOfferAndTheLinesAndNeverTheLimit() throws Exception {
+        BotSim.initOnce();
+        BotSim sim = new BotSim(true, 100000000, new Point(0, 274), new Point(50, 274), null, 0);
+        try {
+            client.Character me = sim.player(2, new Point(20, 274));
+            me.setName("LongBoi");
+            org.mockito.Mockito.when(me.getClient().getChannel()).thenReturn(1);
+            BotThread.Topic t = BotThread.topic(sim.bot.getId(), me.getId(), 1442000, 1, null, BotThread.Side.BUY);
+            t.limit = 123_456;
+            BotThread.offered(t, 72_000, BotTalk.Chan.SHOP, false);
+            t.hisAsk = 94_999;
+            BotThread.said(sim.bot, me, BotTalk.Chan.WHISPER, false, "want it?");
+            String c = BotReply.context(sim.bot, me);
+            assertTrue(c.contains(sim.bot.getMap().getMapName()) && c.contains(", ch ") && c.contains(sim.bot.getJob().name()) && c.contains("lv " + sim.bot.getLevel()), c);
+            assertTrue(c.contains("DEAL: you buy") && c.contains("Your last offer 72k (shop") && c.contains("His price 94999"), c);
+            assertFalse(c.contains("123456") || c.contains("123k") || c.contains("1442000"), "no limit, no item id: " + c);
+        } finally {
+            sim.close();
+        }
     }
 }

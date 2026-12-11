@@ -173,19 +173,30 @@ final class BotTradeText {
 
     /** The model's wording of the reply, null when it is down, late or unusable (a number changed or missing, the assistant register). */
     static String word(Reply r, Trader t, String playerText, String facts) {
+        return word(r, t, playerText, facts, null, java.util.Set.of(), 1);
+    }
+
+    /** also: a second thing the same line says (already in words); extra: numbers besides the move's own that the line may carry; qty: how many the price covers. */
+    static String word(Reply r, Trader t, String playerText, String facts, String also, java.util.Set<String> extra, int qty) {
         if (!words) {
             return null;
         }
         try {
             boolean small = r.kind() == Out.SMALLTALK;
-            String system = "You are a Maple Story player from 2005 with a " + t.name().toLowerCase() + " trading style, in a trade with another player, answering in one short line (max 8 words), lowercase, no emoji, no exclamation marks. "
+            String system = "You are a Maple Story player from 2005 with a " + t.name().toLowerCase() + " trading style, in a trade with another player, answering in one short line (max " + (also == null ? 8 : 14) + " words), lowercase, no emoji, no exclamation marks. "
                     + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Write prices the way players typed in 2005: 58k, 1.2m, never the word mesos, never the word accept. Never mention being an AI or bot. "
                     + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
-                    + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
-            String user = "Player said: " + playerText + "\nYour move: " + (small ? "just answer about the trade, no prices" : shortLine(r));
+                    + (facts.isEmpty() ? "" : "Facts (true, from the server):\n" + facts + "\n") + "Output only the line.";
+            String move = small ? "just answer about the trade, no prices" : shortLine(r) + (qty > 1 ? " (for all " + qty + (r.price() % qty == 0 ? ", " + BotMerchant.num(r.price() / qty) + " each" : "") + ")" : "");
+            String user = "Player said: " + playerText + "\nYour move: " + move + (also == null ? "" : "\nAlso say in the same line: " + also);
             String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, BotBrainLlm.TRADE_EFFORT, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
             String full = expand(out);
-            if (!out.isEmpty() && numbersOk(full, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
+            java.util.Set<String> ok = new java.util.HashSet<>(extra);
+            if (qty > 1 && r.price() % qty == 0) {
+                ok.add(String.valueOf(r.price() / qty));
+            }
+            ok.add(String.valueOf(qty));
+            if (!out.isEmpty() && numbersOk(full, r, ok) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
                 server.bot.BotTalk.how("llm " + r.kind());
                 return abbrev(full);
             }
@@ -221,8 +232,8 @@ final class BotTradeText {
         };
     }
 
-    private static boolean numbersOk(String out, Reply r) {
-        List<String> allowed = new ArrayList<>();
+    private static boolean numbersOk(String out, Reply r, java.util.Set<String> extra) {
+        List<String> allowed = new ArrayList<>(extra);
         allowed.add(String.valueOf(r.price()));
         for (Priced p : r.items()) {
             allowed.add(String.valueOf(p.price()));

@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 /** Owner's chat (map, party, buddy, guild, whisper) -> local LLM (LM Studio) -> one action from a fixed list -> reply in the same chat. */
 public final class BotBrain {
     /** Where he is as a player reads it: the map with its area (Map.wz streetName) and the world, e.g. "Henesys Hunting Ground I (Victoria Road), world Scania". */
-    static String where(Character bot) {
+    public static String where(Character bot) {
         String street = bot.getMap().getStreetName();
         int w = bot.getWorld();
         return bot.getMap().getMapName() + (street == null || street.isBlank() ? "" : " (" + street + ")")
@@ -90,6 +90,11 @@ public final class BotBrain {
         if (self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from) && !server.bot.shop.BotTradeChat.talk(self.bot(), from, text, chat)) {
             return; // a deal is open with him: the session has every trade line (talk goes on to the model)
         }
+        answer(from, text, chat);
+    }
+
+    /** The model answers this line whatever deal is open (the deal had no move for it). */
+    public void answer(Character from, String text, Chat chat) {
         spoke(from);
         pending.set(new Message(text, chat, from, System.currentTimeMillis())); // a line still waiting is replaced by the newer one
         POOL.execute(() -> {
@@ -438,6 +443,9 @@ public final class BotBrain {
         if (text == null || text.isBlank()) {
             return;
         }
+        if (speaker != null && self.bot() != null) {
+            text = server.bot.shop.BotReply.vet(self.bot(), speaker, text);
+        }
         remember("me: " + text);
         BotEvents.emit(self.bot(), BotEvents.Kind.CHAT_OUT, via == null ? 0 : via.ordinal(), 0, 0, 0, text);
         Character to = speaker;
@@ -457,7 +465,11 @@ public final class BotBrain {
                 }
                 case BUDDY -> to.getWorldServer().buddyChat(new int[]{to.getId()}, bot.getId(), bot.getName(), s);
                 case GUILD -> Server.getInstance().guildChat(to.getGuildId(), bot.getName(), bot.getId(), s);
-                case WHISPER -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
+                case WHISPER -> {
+                    if (BotVoice.mayWhisper(bot, to)) {
+                        to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
+                    }
+                }
             }
         });
     }
@@ -480,6 +492,10 @@ public final class BotBrain {
         String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
         int train = self.solo.map();
         String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
+        String thread = from == null || from.getClient() instanceof BotClient ? "" : server.bot.shop.BotReply.context(bot, from);
+        if (!thread.isEmpty() && thread.contains("SAID:")) {
+            history.clear(); // the thread's lines, both channels, replace the brain's own
+        }
         String who = who(bot);
         if (stranger && history.size() < FULL_AFTER_LINES) {
             labels = List.of();
@@ -489,7 +505,7 @@ public final class BotBrain {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
             }
             f.append(' ').append(known);
-            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + (deal.isEmpty() ? "" : "\nYour deal chat with him (true, from the server): " + deal) + "\n", history, memory);
+            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + (deal.isEmpty() ? "" : "\nYour deal chat with him (true, from the server): " + deal) + (thread.isEmpty() ? "" : "\n" + thread) + "\n", history, memory);
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
@@ -519,6 +535,7 @@ public final class BotBrain {
         if (!deal.isEmpty()) {
             world += "Your deal chat with him (true, from the server): " + deal + "\n";
         }
+        world += thread;
         return BotBrainLlm.system(who, world, inv.toString(), notes == null ? "(none)" : notes, history, stranger, memory);
     }
 

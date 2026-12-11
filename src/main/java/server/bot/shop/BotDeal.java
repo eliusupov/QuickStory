@@ -143,7 +143,8 @@ public final class BotDeal {
         long calmMark, calmUntil;
         boolean noRope;
         Character closer;
-        int placed, lines, spoke;
+        int placed, lines, spoke, acted;
+        boolean timer; // the step in hand is the clock's
         String heard;
         java.util.concurrent.CompletableFuture<Void> mouth = java.util.concurrent.CompletableFuture.completedFuture(null); // a worded line leaves after the one before it
         volatile boolean mine, wantAccept, pending, sent, safe, opening, done, instant, walkUp, near, reinvited, hisInvite, unique, windowSeen, wasNear;
@@ -548,8 +549,15 @@ public final class BotDeal {
     /** Price of an item; variant null or "any" = any variant. */
     public static Result quote(Character bot, Character player, int itemId, String variant) {
         Deal d = session(bot, player);
-        if (d == null) {
-            return Result.no("no_session");
+        if (d == null) { // a price asked on the map with no session: the router's own opening, its lines come back as the tool's answer
+            List<String> tap = new ArrayList<>();
+            TAP.set(tap);
+            try {
+                boolean ok = open(bot, player, new BotDealIntent.Reading(Intent.ASK_PRICE, slots(String.valueOf(itemId), variant, 0), true), BotTalk.Chan.MAP, Origin.MAP);
+                return ok ? new Result(true, null, tap.isEmpty() ? null : String.join(" / ", tap)) : Result.no(BotRelation.get(bot.getId(), player.getId()).scammer() ? "scam_risk" : "no_session");
+            } finally {
+                TAP.remove();
+            }
         }
         return move(d, () -> textEvent(d, new BotDealIntent.Reading(Intent.ASK_PRICE, slots(String.valueOf(itemId), variant, 0), true), d.s.chan));
     }
@@ -1336,9 +1344,11 @@ public final class BotDeal {
             return;
         }
         BotWorld.answered(bot.getId(), player.getId());
+        BotThread.said(bot, player, chan, false, text);
         String facts = null;
         Set<Long> allowed = Set.of();
         BotDealIntent.Reading ask = null;
+        boolean brain = false;
         synchronized (d) {
             syncWindow(d);
             if (DEALS.get(bot.getId()) != d) {
@@ -1350,8 +1360,9 @@ public final class BotDeal {
                 ask = r;
                 facts = windowFacts(d);
             } else {
-                int spoke = d.spoke;
+                int spoke = d.spoke, acted = d.acted;
                 textEvent(d, r, chan);
+                brain = chan != BotTalk.Chan.TRADE && d.spoke == spoke && d.acted == acted && DEALS.get(bot.getId()) == d && BotReply.toBrain(r.intent()); // a line the machine has no move for is answered, not dropped
                 if (chan == BotTalk.Chan.TRADE && d.spoke == spoke && DEALS.get(bot.getId()) == d && (r.intent() == Intent.CHITCHAT || r.intent() == Intent.UNCLEAR)) { // a placed intent's silence is the machine's own (a repeat, a hold)
                     facts = dealFacts(d);
                     allowed = allowedNumbers(d, text);
@@ -1373,6 +1384,8 @@ public final class BotDeal {
             });
         } else if (facts != null) {
             unplaced(bot, player, text, facts, allowed);
+        } else if (brain) {
+            BotReply.brain(bot, player, text, chan);
         }
     }
 
@@ -1609,11 +1622,11 @@ public final class BotDeal {
     /** The buyer session's numbers into the player's thread. */
     private static void note(Deal d) {
         Session s = d.s;
-        if (s.role != Role.BUYER || s.lines.size() != 1 || s.myLast <= 0 || d.player.getClient() instanceof BotClient) {
+        if (s.role != Role.BUYER && s.role != Role.SELLER || s.lines.size() != 1 || s.myLast <= 0 || d.player.getClient() instanceof BotClient) {
             return;
         }
         Line l = s.lines.get(0);
-        BotThread.Topic t = BotThread.topic(d.bot.getId(), d.player.getId(), l.itemId, l.qty, l.statSig, BotThread.Side.BUY);
+        BotThread.Topic t = BotThread.topic(d.bot.getId(), d.player.getId(), l.itemId, l.qty, l.statSig, s.role == Role.BUYER ? BotThread.Side.BUY : BotThread.Side.SELL);
         BotThread.offered(t, s.myLast, s.outChan, s.myFinal);
         t.limit = l.unitLimit * l.qty;
         t.hisAsk = s.hisLast > 0 ? s.hisLast : t.hisAsk;
@@ -1626,7 +1639,8 @@ public final class BotDeal {
     private static List<Act> feed(Deal d, Event e) {
         synchronized (d) {
             facts(d);
-            List<Act> acts = BotDealFsm.step(d.s, e);
+            d.timer = e.kind() == Kind.TICK;
+            List<Act> acts = BotReply.merge(BotDealFsm.step(d.s, e));
             BotDealFsm.budget(d.s);
             for (Act a : acts) {
                 perform(d, a);
@@ -1654,6 +1668,9 @@ public final class BotDeal {
 
     private static void perform(Deal d, Act a) {
         Session s = d.s;
+        if (a.type() != ActType.SAY) {
+            d.acted++;
+        }
         switch (a.type()) {
             case SAY -> speak(d, a);
             case PUT_ITEM -> {
@@ -1704,13 +1721,15 @@ public final class BotDeal {
 
     private static void speak(Deal d, Act a) {
         SayKey key = a.key();
-        if (key == SayKey.THANKS_DONE || key == SayKey.GIFT_THANKS || d.player.getClient() instanceof BotClient) {
+        if (key == SayKey.THANKS_DONE || key == SayKey.GIFT_THANKS || d.player.getClient() instanceof BotClient || d.timer && BotReply.held(d.bot, d.player, key)) {
             return;
         }
         if (key == SayKey.INV_FULL_YOU) {
             key = d.unique ? SayKey.UNIQUE_HELD : d.closer == d.bot ? SayKey.INV_FULL_ME : key;
         }
         Map<String, Object> v = new HashMap<>(a.vars());
+        v.remove("alsoKey");
+        v.remove("alsoVars");
         alias(d, v);
         v.put("said", ((Number) v.getOrDefault("nth", 1)).intValue() - 1);
         v.put("saidLines", d.said);
@@ -1722,40 +1741,72 @@ public final class BotDeal {
         if (ch == BotTalk.Chan.MAP && !near(d.bot, d.player) || ch != BotTalk.Chan.MAP && ch != BotTalk.Chan.TRADE && ch != BotTalk.Chan.SHOP) {
             ch = BotTalk.Chan.WHISPER;
         }
-        String line = BotDealSay.say(key, ch == BotTalk.Chan.TRADE ? BotVoice.Register.WINDOW : BotVoice.Register.TALK, d.bot.getId(), v,
-                (int) (BotClock.now() / 1000) + key.ordinal() * 7 + d.lines++);
+        BotVoice.Register reg = ch == BotTalk.Chan.TRADE ? BotVoice.Register.WINDOW : BotVoice.Register.TALK;
+        String line = BotDealSay.say(key, reg, d.bot.getId(), v, (int) (BotClock.now() / 1000) + key.ordinal() * 7 + d.lines++);
         if (line == null) {
             return;
         }
-        d.said.add(line);
-        d.lastLines.add(line);
+        SayKey alsoKey = (SayKey) a.vars().get("alsoKey");
+        Map<String, Object> av = null;
+        String other = null;
+        if (alsoKey != null) {
+            av = new HashMap<>((Map<String, Object>) a.vars().get("alsoVars"));
+            alias(d, av);
+            av.put("said", ((Number) av.getOrDefault("nth", 1)).intValue() - 1);
+            av.put("saidLines", d.said);
+            other = BotDealSay.say(alsoKey, reg, d.bot.getId(), av, (int) (BotClock.now() / 1000) + alsoKey.ordinal() * 7 + d.lines++);
+        }
+        String pool = other == null ? line : line.replaceAll("[,.]$", "") + (line.matches(".*[?!]$") ? " " : ", ") + other;
+        d.said.add(pool);
+        d.lastLines.add(pool);
+        List<String> tap = TAP.get();
+        if (tap != null) {
+            tap.add(pool);
+        }
         d.spoke++;
         BotTrade.Out out = WORDED.get(key);
-        boolean price = out == BotTrade.Out.ACCEPT || out == BotTrade.Out.DECLINE || v.get("n") instanceof Number;
-        if (out != null && price && !(d.player.getClient() instanceof BotClient) && BotTradeText.model() && !(v.get("qty") instanceof Number q && q.intValue() > 1) && v.get("alt") == null) {
-            word(d, out, v.get("n") instanceof Number n ? n.longValue() : 0, ch, line, NOTE.get());
+        Map<String, Object> wv = v;
+        String rest = other;
+        if (out == null && alsoKey != null && WORDED.get(alsoKey) != null) { // the worded part is the second key: the first says its pool words beside it
+            out = WORDED.get(alsoKey);
+            wv = av;
+            rest = line;
+        }
+        boolean price = out == BotTrade.Out.ACCEPT || out == BotTrade.Out.DECLINE || wv.get("n") instanceof Number;
+        if (out != null && price && !(d.player.getClient() instanceof BotClient) && BotTradeText.model() && wv.get("alt") == null) {
+            word(d, out, wv.get("n") instanceof Number n ? n.longValue() : 0, ch, pool, NOTE.get(), rest, wv.get("qty") instanceof Number q ? q.intValue() : 1);
             return;
         }
         if (NOTE.get() != null) {
             BotTalk.how(NOTE.get());
         }
-        deliver(d.bot, d.player, ch, line, MODEL_MS.get());
+        deliver(d.bot, d.player, ch, pool, MODEL_MS.get());
     }
+
+    /** Lines a tool call's step said, for the one that called it (the tool's result carries them). */
+    private static final ThreadLocal<List<String>> TAP = new ThreadLocal<>();
 
     private static final Map<SayKey, BotTrade.Out> WORDED = Map.of(SayKey.QUOTE, BotTrade.Out.QUOTE, SayKey.NAME_AND_BID, BotTrade.Out.COUNTER, SayKey.COUNTER, BotTrade.Out.COUNTER,
             SayKey.FINAL, BotTrade.Out.FINAL, SayKey.ACCEPT, BotTrade.Out.ACCEPT, SayKey.DECLINE_PRICE, BotTrade.Out.DECLINE);
 
-    /** The model words the reply off the deal thread, under the trade deadline; the pool line goes when it is down, late or changed a number. The model's time counts as typing time. */
-    private static void word(Deal d, BotTrade.Out out, long price, BotTalk.Chan ch, String pool, String note) {
+    private static final Pattern DIGITS = Pattern.compile("\\d+");
+
+    /** The model words the move off the thread (who, where, the deal, the last lines) under the trade deadline; the pool line goes when it is down, late or changed a number. The model's time counts as typing time. */
+    private static void word(Deal d, BotTrade.Out out, long price, BotTalk.Chan ch, String pool, String note, String rest, int qty) {
         String heard = d.heard == null ? "" : d.heard;
-        String facts = windowFacts(d) + (d.s.lines.isEmpty() ? "" : " You are talking about: " + itemName(d.s) + ".");
+        String window = windowFacts(d) + (d.s.lines.isEmpty() ? "" : " You are talking about: " + itemName(d.s) + ".");
         Character bot = d.bot, player = d.player;
         BotTrade.Trader t = BotTrade.trader(bot.getId());
+        Set<String> extra = new HashSet<>();
+        Matcher m = DIGITS.matcher(BotTradeText.expand(pool));
+        while (m.find()) {
+            extra.add(m.group());
+        }
         d.mouth = d.mouth.thenRunAsync(() -> {
             long t0 = System.currentTimeMillis();
             String w = null;
             try {
-                w = BotTradeText.word(BotTrade.Reply.of(out, price), t, heard, facts);
+                w = BotTradeText.word(BotTrade.Reply.of(out, price), t, heard, BotReply.context(bot, player) + window, rest, extra, qty);
             } catch (Throwable e) {
                 // the pool line
             }

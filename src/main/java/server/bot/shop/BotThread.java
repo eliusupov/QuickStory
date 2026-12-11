@@ -1,9 +1,12 @@
 package server.bot.shop;
 
+import client.Character;
 import server.bot.BotClock;
 import server.bot.BotTalk;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +57,13 @@ public final class BotThread {
     public Topic topic;
     public final List<Topic> past = new ArrayList<>();
     public Promise promise;
+    private final Deque<Said> said = new ArrayDeque<>();
+
+    /** One line either side said to the other, on any channel. */
+    public record Said(long at, BotTalk.Chan chan, boolean me, String text) {
+    }
+
+    private static final int SAID = 8;
 
     private BotThread(int bot, int player) {
         this.bot = bot;
@@ -113,6 +123,45 @@ public final class BotThread {
         }
         t.myOfferAt = BotClock.now();
         t.expires = t.myOfferAt + DAY_MS;
+    }
+
+    /** A line between the bot and a real player; kept while a deal session or a topic exists for the pair. Same line twice in a row on the same side is one line. */
+    public static synchronized void said(Character bot, Character player, BotTalk.Chan chan, boolean me, String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        BotThread t = THREADS.get(key(bot.getId(), player.getId()));
+        if (t == null) {
+            if (!BotDeal.hasSession(bot, player)) {
+                return;
+            }
+            t = new BotThread(bot.getId(), player.getId());
+            THREADS.put(key(bot.getId(), player.getId()), t);
+        }
+        Said last = t.said.peekLast();
+        if (last != null && last.me == me && last.text.equals(text)) {
+            return;
+        }
+        t.said.add(new Said(BotClock.now(), chan, me, text));
+        while (t.said.size() > SAID) {
+            t.said.poll();
+        }
+    }
+
+    /** The thread of this pair, topic or not; null when nothing was said under one. */
+    public static synchronized BotThread of(int bot, int player) {
+        live(bot, player);
+        return THREADS.get(key(bot, player));
+    }
+
+    public synchronized List<Said> lines() {
+        return new ArrayList<>(said);
+    }
+
+    /** His last line has no answer from the bot yet. */
+    public static synchronized boolean owed(int bot, int player) {
+        BotThread t = THREADS.get(key(bot, player));
+        return t != null && !t.said.isEmpty() && !t.said.peekLast().me;
     }
 
     private void drop() {
