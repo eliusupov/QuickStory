@@ -35,6 +35,11 @@ class BotKpqRunSimTest {
         BotSim.initOnce();
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void freshRoutes() {
+        server.bot.move.BotRouteLearn.reset(); // what the other tests' bots learned about the hops is not this test's
+    }
+
     /** Every class walks from the stage spawn onto every platform with a Ligator spawn. */
     @Test
     void everyClassReachesEveryLigatorPlatform() throws Exception {
@@ -79,6 +84,7 @@ class BotKpqRunSimTest {
         List<String> fails = new java.util.ArrayList<>();
         int[] knockOffs = {0};
         for (String tick : new String[]{"60", "16-216"}) {
+            server.bot.move.BotRouteLearn.reset();
             try (BotSim s = new BotSim(false, STAGE1, spawn, spawn, Job.WARRIOR, 23)) {
                 java.util.Random rnd = new java.util.Random(7);
                 s.steps = tick.equals("16-216") ? () -> 16 + rnd.nextInt(201) : () -> Integer.parseInt(tick);

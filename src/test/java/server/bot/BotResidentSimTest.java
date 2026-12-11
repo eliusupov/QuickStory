@@ -2,6 +2,7 @@ package server.bot;
 
 import client.Character;
 import client.Job;
+import client.SkillFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,11 @@ class BotResidentSimTest {
                 b.farmSpot = new Point(f.x(), f.y());
             }
             Point[] last = new Point[bots.size()];
+            int[] mp = new int[bots.size()];
             for (int t = 0; t < 120_000 / BotSim.STEP_MS; t++) {
+                for (int i = 0; i < bots.size(); i++) {
+                    mp[i] = bots.get(i).bot.getMp();
+                }
                 s.run(BotSim.STEP_MS, () -> false);
                 for (int i = 0; i < bots.size(); i++) {
                     final int idx = i;
@@ -56,7 +61,7 @@ class BotResidentSimTest {
                     if (last[i] != null) {
                         boolean hop = s.map.getPortals().stream().anyMatch(q -> q.getTargetMapId() == s.map.getId() && q.getPosition().distance(last[idx]) < 40
                                 && s.map.getPortal(q.getTarget()).getPosition().distance(p) < 80);
-                        assertTrue(hop || p.distance(last[i]) < 80, "bot " + i + " warped " + last[i] + " -> " + p + " mode=" + bots.get(i).mode());
+                        assertTrue(hop || p.distance(last[i]) < 80 || teleported(bots.get(i), mp[i], last[i], p), "bot " + i + " warped " + last[i] + " -> " + p + " mode=" + bots.get(i).mode());
                     }
                     last[i] = p;
                 }
@@ -66,6 +71,18 @@ class BotResidentSimTest {
             assertTrue(cells >= 3, "bots pooled in " + cells + " cells");
             bots.forEach(b -> assertEquals(600000000, b.bot.getMapId()));
         }
+    }
+
+    /** A mage's Teleport is a legal jump: he has the skill, a hop of its range, and the cast cost him MP this step. */
+    private static boolean teleported(Bot b, int mpBefore, Point from, Point to) {
+        for (int id : new int[]{2101002, 2201002, 2301001}) {
+            var sk = SkillFactory.getSkill(id);
+            int lv = b.bot.getSkillLevel(sk);
+            if (lv > 0 && b.bot.getMp() < mpBefore && Math.abs(to.x - from.x) <= 130 + 2 * Math.max(0, lv - 10) + 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** One hunting bot for ten sim minutes: how many event rows per bot-hour, by kind. */

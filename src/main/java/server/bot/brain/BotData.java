@@ -58,7 +58,7 @@ public final class BotData {
                     r[LIFE] = rs.getString(2);
                 }
             }
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) { // no pool (tests, start-up): a tick goes on without the row
             log.warn("[bot {}] bot_data not read: {}", charId, e.toString());
             return r;
         }
@@ -74,7 +74,7 @@ public final class BotData {
             ps.setInt(1, charId);
             ps.setString(2, text);
             ps.executeUpdate();
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) {
             log.warn("[bot {}] bot_data not saved: {}", charId, e.toString());
         }
     }

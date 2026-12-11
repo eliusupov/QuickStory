@@ -13,11 +13,11 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Real Map.wz / Mob.wz: 970 bots of level 1 to 8 on 5 channels, so many that the maps of their bands fill up. What each does, as BotSolo's choice does it. */
+/** Real Map.wz / Mob.wz: 970 bots of level 1 to 8 on the world's one channel, so many that the maps of their bands fill up. What each does, as BotSolo's choice does it. */
 @Tag("sim")
 class BotSoloFullSimTest {
     static final int HOME = 100000000, BOTS = 970;
-    static final List<Integer> CHANNELS = List.of(1, 2, 3, 4, 5);
+    static final List<Integer> CHANNELS = List.of(1);
 
     record Result(int trained, int stretched, int hopped, int idle) {
     }
@@ -53,10 +53,10 @@ class BotSoloFullSimTest {
     }
 
     @Test
-    void botsWithFullBandsChangeChannelOrTakeAnOffBandMapInsteadOfIdling() {
+    void botsWithFullBandsTakeAnOffBandMapInsteadOfIdling() {
         Result before = run(false), after = run(true);
         System.out.println("FULLSIM bots=" + BOTS + " channels-only " + before + " with off-band " + after);
-        assertTrue(before.hopped() > 0, "no channel change when the band is full: " + before);
+        assertTrue(before.hopped() == 0 && after.hopped() == 0, "one channel: nowhere to hop: " + after);
         assertTrue(after.stretched() > 0, "no off-band map taken: " + after);
         assertTrue(after.idle() < before.idle(), "idle " + before.idle() + " -> " + after.idle());
     }

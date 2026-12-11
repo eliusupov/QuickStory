@@ -154,12 +154,12 @@ class BotMapSweepTest {
                 BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
                 BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS);
                 int lv = level;
-                trainable.stream().filter(m -> BotSolo.suits(m, lv, f, tough, 0)).forEach(inBand::add);
+                trainable.stream().filter(m -> BotSolo.suits(m, lv, f, tough, 0) && BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0).forEach(inBand::add); // a map whose mobs he cannot hit scores 0 and is never picked
             }
             Set<Integer> reachable = inBand.stream().filter(reach::contains).collect(Collectors.toCollection(java.util.TreeSet::new));
             Map<Integer, Integer> load = new HashMap<>();
             Set<Integer> picked = new java.util.TreeSet<>();
-            int bots = 3 * reachable.size();
+            int bots = BotHotspotTest.BOTS_PER_MAP * reachable.size();
             for (int i = 0; i < bots; i++) {
                 int level = from + i % 5;
                 int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);

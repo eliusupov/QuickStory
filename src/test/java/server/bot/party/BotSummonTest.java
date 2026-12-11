@@ -75,6 +75,7 @@ class BotSummonTest {
         MapleMap map = Mockito.mock(MapleMap.class);
         Mockito.when(map.getId()).thenReturn(999_999_999);
         Mockito.when(map.getMapObjectsInRect(any(Rectangle.class), any())).thenReturn(List.<MapObject>copyOf(mobs));
+        Mockito.when(map.getAllMonsters()).thenReturn(mobs);
         return map;
     }
 

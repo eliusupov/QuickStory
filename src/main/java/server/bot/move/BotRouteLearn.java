@@ -136,7 +136,7 @@ public final class BotRouteLearn {
         }
     }
 
-    static void reset() {
+    public static void reset() {
         ROWS.clear();
         DIRTY.clear();
         savedAt = Long.MIN_VALUE;
