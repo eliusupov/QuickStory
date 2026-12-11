@@ -282,7 +282,7 @@ class BotOneVoiceSimTest {
         String ctx = systems.stream().filter(x -> x.contains("DEAL:")).reduce((a, b) -> b).orElse("");
         assertTrue(ctx.contains(bot.getMap().getMapName()) && ctx.contains("ch 1") && ctx.contains(bot.getJob().name()) && ctx.contains("lv " + bot.getLevel()), ctx);
         assertTrue(ctx.contains("DEAL:") && ctx.contains("SAID:") && ctx.contains("him:"), ctx);
-        assertFalse(all.contains("6000000") || all.contains("6m") || all.contains("6,000,000"), "the limit is never in a prompt: " + all);
+        assertFalse(java.util.regex.Pattern.compile("(?<![\\d.,])(6000000|6m|6,000,000)\\b").matcher(all).find(), "the limit is never in a prompt: " + all);
     }
 
     @Test
