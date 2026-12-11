@@ -113,9 +113,9 @@ public final class BotHeal {
         }
         Inventory inv = b.bot.getInventory(InventoryType.USE);
         List<BotPotion.Cand> have = new ArrayList<>();
-        short limit = inv.getSlotLimit();
-        for (short s = 1; s <= limit; s++) {
-            Item it = inv.getItem(s);
+        Item[] slots = inv.bySlot();
+        for (short s = 1; s < slots.length; s++) {
+            Item it = slots[s];
             StatEffect e = it == null ? null : BotShopData.effect(it.getItemId());
             if (e != null && (e.getHp() > 0 || e.getHpRate() > 0 || e.getMp() > 0 || e.getMpRate() > 0)) {
                 have.add(BotPotion.cand(s, e, maxHp, maxMp));

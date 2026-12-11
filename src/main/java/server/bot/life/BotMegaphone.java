@@ -131,7 +131,10 @@ public final class BotMegaphone {
         if (!WORLD.open(now) && !REGULAR.open(now)) {
             return;
         }
-        State s = STATE.computeIfAbsent(c.getId(), id -> new State());
+        State s = STATE.get(c.getId());
+        if (s == null) {
+            s = STATE.computeIfAbsent(c.getId(), id -> new State());
+        }
         if (now < s.checkAt) {
             return;
         }

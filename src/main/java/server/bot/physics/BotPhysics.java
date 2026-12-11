@@ -1,5 +1,6 @@
 package server.bot.physics;
 
+import server.bot.BotCache;
 import provider.Data;
 import provider.DataProviderFactory;
 import provider.DataTool;
@@ -92,7 +93,7 @@ public final class BotPhysics {
 
     /** Null when the map cannot be simulated: fly maps and unreadable ones (the bot then replays the owner's moves). */
     public static Field forMap(MapleMap map) {
-        return FIELDS.computeIfAbsent(map.getId(), id -> {
+        return BotCache.get(FIELDS, map.getId(), id -> {
             try {
                 return Optional.ofNullable(load(id));
             } catch (Exception e) {

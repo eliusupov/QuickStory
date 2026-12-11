@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -118,7 +119,7 @@ public final class BotTiming {
     private static final java.util.Map<String, Integer> FIRST = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static List<String> afterimageStances(String after) {
-        return STANCES.computeIfAbsent(after, BotTiming::readStances);
+        return BotCache.get(STANCES, after, BotTiming::readStances);
     }
 
     private static List<String> readStances(String after) {
@@ -137,7 +138,7 @@ public final class BotTiming {
     }
 
     private static String skillAction(int skillId, double rnd) {
-        List<String> list = ACTIONS.computeIfAbsent(skillId, id -> {
+        List<String> list = BotCache.get(ACTIONS, skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data acts = job == null ? null : job.getChildByPath("skill/" + id + "/action");
             List<String> out = new ArrayList<>();
@@ -151,7 +152,7 @@ public final class BotTiming {
 
     /** {hitMs, totalMs} at playback rate 1 for a body action; skills with their own afterimage override the weapon's. */
     private static int[] body(String action, int skillId, String after, int charLevel) {
-        return BODY.computeIfAbsent(action + "/" + skillId + "/" + after + "/" + charLevel / 10, k -> {
+        return BotCache.get(BODY, action + "/" + skillId + "/" + after + "/" + charLevel / 10, k -> {
             Data a = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img").getChildByPath(action);
             if (a == null) {
                 return new int[]{0, 0};
@@ -185,7 +186,7 @@ public final class BotTiming {
 
     /** Frame the weapon swing starts on, from the afterimage (skill's own first, else the weapon's at char level / 10). */
     private static int firstFrame(int skillId, String after, String action, int charLevel) {
-        return FIRST.computeIfAbsent(skillId + "/" + after + "/" + action + "/" + charLevel / 10, k -> readFirstFrame(skillId, after, action, charLevel));
+        return BotCache.get(FIRST, skillId + "/" + after + "/" + action + "/" + charLevel / 10, k -> readFirstFrame(skillId, after, action, charLevel));
     }
 
     private static int readFirstFrame(int skillId, String after, String action, int charLevel) {
@@ -216,7 +217,7 @@ public final class BotTiming {
 
     /** {attackSpeed, info/attack family, afterImage name}; barehanded = 6, family 0. */
     private static Object[] weapon(int weaponId) {
-        return WEAPONS.computeIfAbsent(weaponId, id -> {
+        return BotCache.get(WEAPONS, weaponId, id -> {
             Data w = id == 0 ? null : DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Weapon/" + String.format("%08d.img", id));
             if (w == null) {
                 return new Object[]{6, 0, "barehands"};

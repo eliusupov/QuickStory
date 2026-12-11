@@ -282,6 +282,23 @@ public class Inventory implements Iterable<Item> {
         inventory.put(target.getPosition(), target);
     }
 
+    /** The items by slot, index 1..slotLimit (null = empty), read under one lock: a scan of getItem(s) takes it once per slot. */
+    public Item[] bySlot() {
+        lock.lock();
+        try {
+            Item[] out = new Item[slotLimit + 1];
+            for (Map.Entry<Short, Item> e : inventory.entrySet()) {
+                short k = e.getKey();
+                if (k >= 1 && k <= slotLimit) {
+                    out[k] = e.getValue();
+                }
+            }
+            return out;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public Item getItem(short slot) {
         lock.lock();
         try {

@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import server.bot.physics.BotPhysics;
 
 import net.packet.ByteBufOutPacket;
@@ -107,7 +108,7 @@ final class BotHazard {
 
     /** Map.wz info/damageCheckFree = 1: no fall damage on this map. */
     static boolean fallFree(int mapId) {
-        return FALL_FREE.computeIfAbsent(mapId, id -> {
+        return BotCache.get(FALL_FREE, mapId, id -> {
             try {
                 return DataTool.getIntConvert("info/damageCheckFree", DataProviderFactory.getDataProvider(WZFiles.MAP).getData(mapName(id)), 0) == 1;
             } catch (Exception e) {
@@ -118,7 +119,7 @@ final class BotHazard {
 
     /** The map's armed-obstacle list, read once; empty for the many maps without any. */
     static List<Obstacle> obstacles(int mapId) {
-        return CACHE.computeIfAbsent(mapId, id -> {
+        return BotCache.get(CACHE, mapId, id -> {
             try {
                 return load(id);
             } catch (Exception e) {

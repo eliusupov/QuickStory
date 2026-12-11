@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -194,6 +195,12 @@ public final class BotHit {
         return p.x >= box.x && p.x <= box.x + box.width && p.y + b.y <= box.y + box.height && p.y + b.y + b.height >= box.y;
     }
 
+    /** How far above its feet the mob's body ends (stand / move / fly frame 0 rb): a hanging mob's body floats this high, 0 for one standing on the ground. */
+    public static int liftPx(server.life.Monster m) {
+        Rectangle b = info(m.getId()).bounds();
+        return Math.max(0, -(b.y + b.height));
+    }
+
     /** Mob.wz art faces left; facing right mirrors x around the mob. */
     private static Rectangle box(Info i, Point p, boolean left, Rectangle r) {
         boolean mirror = !left && !i.noFlip;
@@ -206,7 +213,7 @@ public final class BotHit {
     }
 
     private static Info info(int mobId) {
-        return CACHE.computeIfAbsent(mobId, id -> {
+        return BotCache.get(CACHE, mobId, id -> {
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.MOB);
             Data d = wz.getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             if (d == null) {

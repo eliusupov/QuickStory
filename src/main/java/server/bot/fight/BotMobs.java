@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import client.Character;
 import provider.Data;
 import provider.DataProviderFactory;
@@ -139,7 +140,7 @@ public final class BotMobs {
     }
 
     private static int weaponKnockback(int weapon) {
-        return WEAPON_KB.computeIfAbsent(weapon, w -> {
+        return BotCache.get(WEAPON_KB, weapon, w -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Weapon/" + StringUtil.getLeftPaddedStr(w + ".img", '0', 12));
             return d == null ? 0 : DataTool.getIntConvert("info/knockback", d, 0);
         });
@@ -173,7 +174,7 @@ public final class BotMobs {
     private static final java.util.Map<String, Integer> MOB_SKILL_ACTION = new java.util.concurrent.ConcurrentHashMap<>();
 
     static int skillAction(int mobId, MobSkillId skill) {
-        return MOB_SKILL_ACTION.computeIfAbsent(mobId + "/" + skill.type().getId() + "/" + skill.level(), k -> readSkillAction(mobId, skill));
+        return BotCache.get(MOB_SKILL_ACTION, mobId + "/" + skill.type().getId() + "/" + skill.level(), k -> readSkillAction(mobId, skill));
     }
 
     private static int readSkillAction(int mobId, MobSkillId skill) {
@@ -190,7 +191,7 @@ public final class BotMobs {
     private static final Map<String, Integer> INFO = new ConcurrentHashMap<>();
 
     static int info(int id, String key, int def) {
-        return INFO.computeIfAbsent(id + key, k -> {
+        return BotCache.get(INFO, id + key, k -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             return d == null ? def : DataTool.getIntConvert("info/" + key, d, def);
         });

@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
@@ -268,7 +269,7 @@ final class BotKeydown {
     private static final java.util.Map<Integer, Integer> END = new java.util.concurrent.ConcurrentHashMap<>(); // skill -> keydownend ms, 0 = none
 
     private static int endMs(int skillId, BotTiming.Move mv) {
-        int ms = END.computeIfAbsent(skillId, id -> {
+        int ms = BotCache.get(END, skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data end = job == null ? null : job.getChildByPath("skill/" + id + "/keydownend");
             if (end == null) {

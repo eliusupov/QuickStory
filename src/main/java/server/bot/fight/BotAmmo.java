@@ -35,9 +35,9 @@ public final class BotAmmo {
     public static List<Stack> bag(Character c) {
         Inventory inv = c.getInventory(InventoryType.USE);
         List<Stack> out = new ArrayList<>();
-        short limit = inv.getSlotLimit();
-        for (short i = 1; i <= limit; i++) {
-            Item it = inv.getItem(i);
+        Item[] slots = inv.bySlot();
+        for (int i = 1; i < slots.length; i++) {
+            Item it = slots[i];
             if (it != null) {
                 out.add(new Stack(it.getPosition(), it.getItemId(), it.getQuantity()));
             }

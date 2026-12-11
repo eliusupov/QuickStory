@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
@@ -138,7 +139,7 @@ public final class BotMagic implements BotAttack {
 
     /** Skill.wz: a mob-hit animation (hit / ball; Explosion has only its blast) and not a keydown spell (`keydown`, or `prepare/time` for the Evan breaths). */
     public static boolean attackShape(int id) {
-        return SHAPE.computeIfAbsent(id, i -> {
+        return BotCache.get(SHAPE, id, i -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", i / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + i);
             return sk != null && (sk.getChildByPath("hit") != null || sk.getChildByPath("ball") != null || i == FPMage.EXPLOSION)
@@ -175,7 +176,7 @@ public final class BotMagic implements BotAttack {
      * defaulting to elemDefault and that to 100. UNCONFIRMED: which WZ field fills which client slot, the 100 default, and elemDefault for holy. Null without a weapon.
      */
     public static int[] rma(int weaponId) {
-        return weaponId == 0 ? null : RMA.computeIfAbsent(weaponId, id -> {
+        return weaponId == 0 ? null : BotCache.get(RMA, weaponId, id -> {
             Data w = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("Weapon/" + String.format("%08d.img", id));
             int base = w == null ? 100 : DataTool.getIntConvert("info/elemDefault", w, 100);
             return w == null ? new int[]{100, 100, 100, 100, 100} : new int[]{DataTool.getIntConvert("info/incRMAS", w, base), DataTool.getIntConvert("info/incRMAI", w, base),
@@ -192,7 +193,7 @@ public final class BotMagic implements BotAttack {
     }
 
     private static int mastery(int id, int lv) {
-        return lv <= 0 ? 0 : MASTERY.computeIfAbsent(id + "/" + lv, k -> {
+        return lv <= 0 ? 0 : BotCache.get(MASTERY, id + "/" + lv, k -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
             return node == null ? 0 : DataTool.getIntConvert("mastery", node, 0);

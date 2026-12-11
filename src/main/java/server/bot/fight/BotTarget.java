@@ -6,6 +6,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotRoster;
 import server.bot.move.BotNav;
+import server.bot.physics.BotPhysics;
 import server.life.Monster;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
@@ -61,7 +62,7 @@ public final class BotTarget {
             return m.isAlive() && !m.getStats().isFriendly();
         }
         return fair(m) && (hitsHim(m) // a mob hitting him he fights back, whoever's it is
-                || !ignores(m.getObjectId()) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
+                || !ignores(m.getObjectId()) && !hopeless(m) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
     }
 
     private boolean fair(Monster m) {
@@ -83,13 +84,46 @@ public final class BotTarget {
         return id == b.bot.getId() || lead != null && id == lead.getId() || b.bot.isPartyMember(id);
     }
 
-    /** Another bot on this map fights it or drives its aggro. */
-    private boolean claimed(Monster m) {
-        List<Bot> group = BotRoster.GROUP.get();
-        for (Bot o : group != null ? group : BotRoster.BOTS.values()) {
-            if (o != b && o.bot != null && o.bot.getMap() == b.bot.getMap() && o.engage.fighting && o.target.targetId == m.getObjectId()) {
-                return true;
+    private static final int APEX_PX = (int) (BotPhysics.JUMP_PX_S * BotPhysics.JUMP_PX_S / (2 * BotPhysics.GRAVITY_PX_S2));
+    private int hopelessMap = -1;
+    private final java.util.Set<Integer> hopelessIds = new java.util.HashSet<>();
+
+    /** A mob type whose body hangs higher than his jump reaches and that he stood under for the full STUCK_TARGET_MS without a scratch: no target on this map, however often it respawns. */
+    private boolean hopeless(Monster m) {
+        return hopelessMap == b.bot.getMapId() && hopelessIds.contains(m.getId());
+    }
+
+    private void giveUp(int id, Point pos, int plat) {
+        Monster m = b.bot.getMap().getMonsterByOid(id);
+        if (m != null && BotHit.liftPx(m) > APEX_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && BotNav.of(b.bot.getMap()).platformAt(m.getPosition()) == plat) {
+            if (hopelessMap != b.bot.getMapId()) {
+                hopelessMap = b.bot.getMapId();
+                hopelessIds.clear();
             }
+            hopelessIds.add(m.getId());
+        }
+    }
+
+    private int claimStep = -1;
+    private MapleMap claimMap;
+    private final java.util.Set<Integer> claims = new java.util.HashSet<>();
+
+    /** Another bot on this map fights it or drives its aggro. The other bots' targets are read once a step: nobody else moves while this bot's step runs. */
+    boolean claimed(Monster m) {
+        MapleMap map = b.bot.getMap();
+        if (claimStep != b.steps || claimMap != map) {
+            claimStep = b.steps;
+            claimMap = map;
+            claims.clear();
+            List<Bot> group = BotRoster.GROUP.get();
+            for (Bot o : group != null ? group : BotRoster.BOTS.values()) {
+                if (o != b && o.bot != null && o.bot.getMap() == map && o.engage.fighting) {
+                    claims.add(o.target.targetId);
+                }
+            }
+        }
+        if (claims.contains(m.getObjectId())) {
+            return true;
         }
         BotMobDrive d = BotMobs.drive(m);
         return d != null && d.by != null && d.by != b.bot;
@@ -138,6 +172,7 @@ public final class BotTarget {
         } else if (now - progressAt > STUCK_TARGET_MS) {
             BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - progressAt), plat);
             ignored.put(id, now + 30_000);
+            giveUp(id, pos, plat);
             progressAt = now;
             if (now - stuckFrom > STUCK_LEAVE_MS) {
                 stuckFrom = now;

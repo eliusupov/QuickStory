@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,7 +27,10 @@ public final class BotRoster {
     private static ScheduledFuture<?> task;
     private static volatile boolean halted; // the server is shutting down: no more ticks
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
-    private static long overAt; // last over-budget log, rate-limited
+    private static long overAt; // last over-budget check, one a minute
+    static final TickStats TICKS = new TickStats();
+    static final Map<Integer, Long> MAP_NS = new ConcurrentHashMap<>(); // map id -> its bots' job time, smoothed: the dearest start first
+    private static final long FIRST_BOT_NS = 50_000; // a map not seen yet: its bot count times this
     private static final Map<Integer, java.util.concurrent.Future<?>> RUNNING = new java.util.HashMap<>(); // map id -> its bots' last tick job
     private static final int POOL_THREADS = Math.max(2, Runtime.getRuntime().availableProcessors() - 2);
     private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(POOL_THREADS, r -> {
@@ -211,7 +215,7 @@ public final class BotRoster {
         return BOTS.values().stream().anyMatch(b -> b.leader() == chr);
     }
 
-    /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. */
+    /** One tick of every bot, spread over the pool: the bots of one map go in one task (they share that map's driven mobs), so a bot and a map's mobs are only ever on one thread at a time. The dearest maps start first, so a crowded map never waits behind cheap ones. */
     static void tickAll() {
         tickAll(true);
     }
@@ -231,33 +235,47 @@ public final class BotRoster {
                     byMap.computeIfAbsent(c.getMapId(), k -> new ArrayList<>()).add(b);
                 }
             }
-            for (Map.Entry<Integer, List<Bot>> e : byMap.entrySet()) {
+            List<Map.Entry<Integer, List<Bot>>> order = new ArrayList<>(byMap.entrySet());
+            order.sort(Comparator.comparingLong((Map.Entry<Integer, List<Bot>> e) -> MAP_NS.getOrDefault(e.getKey(), e.getValue().size() * FIRST_BOT_NS)).reversed());
+            Round round = new Round(start);
+            round.left.set(order.size() + 1);
+            for (Map.Entry<Integer, List<Bot>> e : order) {
                 java.util.concurrent.Future<?> running = RUNNING.get(e.getKey());
                 if (running != null && !running.isDone()) {
-                    continue; // a slow map (first-visit route build) skips a beat; the other maps go on
+                    TICKS.skipped++; // a slow map (first-visit route build) skips a beat; the other maps go on
+                    round.done(TICKS);
+                    continue;
                 }
                 List<Bot> group = e.getValue();
+                int mapId = e.getKey();
                 java.util.concurrent.Future<?> job = POOL.submit(() -> {
-                    GROUP.set(group);
-                    for (Bot b : group) {
-                        if (!b.ticking.compareAndSet(false, true)) {
-                            continue; // still ticking on his old map's job
-                        }
-                        long t = System.nanoTime();
-                        try {
-                            b.tick();
-                        } finally {
-                            b.ticking.set(false);
-                        }
-                        t = System.nanoTime() - t;
-                        if (t > worst[0]) {
-                            synchronized (worst) {
-                                if (t > worst[0]) {
-                                    worst[0] = t;
-                                    slow[0] = b;
+                    long t0 = System.nanoTime();
+                    try {
+                        GROUP.set(group);
+                        for (Bot b : group) {
+                            if (!b.ticking.compareAndSet(false, true)) {
+                                continue; // still ticking on his old map's job
+                            }
+                            long t = System.nanoTime();
+                            try {
+                                b.tick();
+                            } finally {
+                                b.ticking.set(false);
+                            }
+                            t = System.nanoTime() - t;
+                            if (t > worst[0]) {
+                                synchronized (worst) {
+                                    if (t > worst[0]) {
+                                        worst[0] = t;
+                                        slow[0] = b;
+                                    }
                                 }
                             }
                         }
+                    } finally {
+                        long ns = System.nanoTime() - t0;
+                        MAP_NS.merge(mapId, ns, (old, now) -> old + (now - old) / 8);
+                        round.done(TICKS);
                     }
                     return null;
                 });
@@ -265,6 +283,8 @@ public final class BotRoster {
                 jobs.add(job);
             }
             RUNNING.keySet().retainAll(byMap.keySet());
+            MAP_NS.keySet().retainAll(byMap.keySet());
+            round.done(TICKS); // the submit loop's own share: a round with no job at all still ends
             if (wait) {
                 for (java.util.concurrent.Future<?> j : jobs) {
                     try {
@@ -281,12 +301,65 @@ public final class BotRoster {
                     b.stop();
                 }
             }
-            long ms = (System.nanoTime() - start) / 1_000_000;
-            if (ms > TICK_MS && System.currentTimeMillis() - overAt > 60_000) {
+            if (System.currentTimeMillis() - overAt > 60_000) {
                 overAt = System.currentTimeMillis();
-                Character c = slow[0] == null ? null : slow[0].bot;
-                Bot.log.warn("[bot] tick over budget: {} ms for {} bots on {} threads, worst {} {} ms", ms, all.size(), POOL_THREADS, c == null ? "?" : c.getName(), worst[0] / 1_000_000);
+                TICKS.report(all.size(), POOL_THREADS, slow[0] == null ? null : slow[0].bot, worst[0], byMap);
             }
+        }
+    }
+
+    /** One beat: its wall time is from the timer firing to the last map job ending. */
+    private static final class Round {
+        final long start;
+        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger();
+        volatile long end;
+
+        Round(long start) {
+            this.start = start;
+        }
+
+        void done(TickStats stats) {
+            long now = System.nanoTime();
+            if (now > end) {
+                end = now;
+            }
+            if (left.decrementAndGet() == 0) {
+                stats.add(end - start);
+            }
+        }
+    }
+
+    /** The last few thousand beats' wall times, for the p95 in the over-budget line. */
+    static final class TickStats {
+        private final long[] ring = new long[4096];
+        private int n;
+        long skipped;
+
+        synchronized void add(long ns) {
+            ring[n++ & (ring.length - 1)] = ns;
+        }
+
+        synchronized long[] sorted() {
+            long[] out = java.util.Arrays.copyOf(ring, Math.min(n, ring.length));
+            java.util.Arrays.sort(out);
+            return out;
+        }
+
+        void report(int bots, int threads, Character worstBot, long worstNs, Map<Integer, List<Bot>> byMap) {
+            long[] s = sorted();
+            long late = skipped;
+            skipped = 0;
+            if (s.length == 0) {
+                return;
+            }
+            long p95 = s[(int) (s.length * 0.95)];
+            if (p95 <= TICK_MS * 1_000_000L && late == 0) {
+                return;
+            }
+            Map.Entry<Integer, List<Bot>> big = byMap.entrySet().stream().max(Comparator.comparingInt(e -> e.getValue().size())).orElse(null);
+            Bot.log.warn("[bot] tick over budget: p95 {} ms, mean {} ms, max {} ms over {} beats, {} map beats skipped, {} bots on {} threads, biggest map {} with {} bots, worst bot {} {} ms",
+                    p95 / 1_000_000, java.util.Arrays.stream(s).sum() / s.length / 1_000_000, s[s.length - 1] / 1_000_000, s.length, late, bots, threads,
+                    big == null ? "?" : big.getKey(), big == null ? 0 : big.getValue().size(), worstBot == null ? "?" : worstBot.getName(), worstNs / 1_000_000);
         }
     }
 }

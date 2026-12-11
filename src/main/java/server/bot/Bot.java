@@ -230,10 +230,13 @@ public final class Bot {
         }
     }
 
+    public int steps; // counts his steps: a cache of what the other bots do holds for one
+
     void step() {
         if (bot == null) {
             return;
         }
+        steps++;
         Character stored = leader;
         if (stored != null && !stored.isLoggedin()) {
             leader = null; // he stays online and plays on his own

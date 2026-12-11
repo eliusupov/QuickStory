@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import client.BuffStat;
 import client.Character;
 import client.inventory.Equip;
@@ -60,7 +61,7 @@ public final class BotFight {
 
     /** Skill.wz lists the skill with a mob-hit animation and no projectile: a melee attack (buffs, heals and ranged skills have none). skillType 3 is Final Attack: passive, it hits on its own. */
     public static boolean melee(int skillId) {
-        return MELEE.computeIfAbsent(skillId, id -> {
+        return BotCache.get(MELEE, skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
             return sk != null && sk.getChildByPath("hit") != null && sk.getChildByPath("ball") == null && DataTool.getIntConvert("skillType", sk, 0) != 3;
@@ -287,7 +288,7 @@ public final class BotFight {
     public static int[] masterySkill(Character c, int weaponId) {
         for (int id : masterySkillIds(weaponId)) {
             int lv = c.getSkillLevel(id);
-            int[] m = lv <= 0 ? null : MASTERY_LV.computeIfAbsent(id * 1000L + lv, k -> {
+            int[] m = lv <= 0 ? null : BotCache.get(MASTERY_LV, id * 1000L + lv, k -> {
                 Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
                 Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
                 return node == null ? new int[0] : new int[]{DataTool.getIntConvert("mastery", node, 0), DataTool.getIntConvert("x", node, 0)};
@@ -333,7 +334,7 @@ public final class BotFight {
     }
 
     public static int[] mob(int mobId) {
-        return MOBS.computeIfAbsent(mobId, id -> {
+        return BotCache.get(MOBS, mobId, id -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             return d == null ? new int[2] : new int[]{DataTool.getIntConvert("info/eva", d, 0), DataTool.getIntConvert("info/invincible", d, 0)};
         });
@@ -341,7 +342,7 @@ public final class BotFight {
 
     /** Speed and the first afterimage swing box (barehanded default when unknown). */
     public static int[] weapon(int itemId) {
-        return WEAPONS.computeIfAbsent(itemId, id -> {
+        return BotCache.get(WEAPONS, itemId, id -> {
             int[] out = {6, -60, -40, -10, 0};
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.CHARACTER);
             Data w = id == 0 ? null : wz.getData("Weapon/" + String.format("%08d.img", id));

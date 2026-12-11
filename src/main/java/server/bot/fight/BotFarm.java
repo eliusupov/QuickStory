@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.move.BotNav;
@@ -71,7 +72,7 @@ public final class BotFarm {
 
     /** Circuits of the map: each a group of spawn platforms that reach each other (so the loop closes), biggest first. */
     public static List<List<Integer>> circuits(BotNav nav, MapleMap map) {
-        return CIRCUITS.computeIfAbsent(map.getId(), id -> {
+        return BotCache.get(CIRCUITS, map.getId(), id -> {
             List<List<Integer>> c = tours(nav, map.getMonsterSpawnPoints());
             log.info("[bot] farm: circuits for map {}: platforms {}", id, c);
             return c;
@@ -92,7 +93,7 @@ public final class BotFarm {
 
     /** The map's spawn platforms cut in stretches of about `px` (a short one is whole); only stretches with spawn points. */
     static List<Spot> spots(BotNav nav, MapleMap map, int px) {
-        return SPOTS.computeIfAbsent(((long) map.getId() << 16) | px, k -> {
+        return BotCache.get(SPOTS, ((long) map.getId() << 16) | px, k -> {
             Map<Integer, Integer> n = new HashMap<>();
             for (Point p : map.getMonsterSpawnPoints()) {
                 int pl = nav.platformAt(p);

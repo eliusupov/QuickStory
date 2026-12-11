@@ -1,5 +1,6 @@
 package server.bot.fight;
 
+import server.bot.BotCache;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
@@ -100,7 +101,7 @@ public final class BotRanged implements BotAttack {
 
     /** Skill.wz says this is a projectile skill: damage by ball or bullets, not held, not a bow swing (afterimage). `weapon` node = the weapon type it needs. */
     public static boolean ranged(int skillId, int weaponType) {
-        boolean shape = KIND.computeIfAbsent(skillId, id -> {
+        boolean shape = BotCache.get(KIND, skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
             return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
@@ -114,7 +115,7 @@ public final class BotRanged implements BotAttack {
 
     /** The client refuses a skill whose `weapon` node is not the wielded weapon type (0x7884c4), so a remote swing of it plays nothing. */
     static boolean wields(int skillId, int weaponType) {
-        int need = NEED.computeIfAbsent(skillId, id -> weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000)).getChildByPath("skill/" + id)));
+        int need = BotCache.get(NEED, skillId, id -> weapon(DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000)).getChildByPath("skill/" + id)));
         return need == 0 || need == weaponType;
     }
 
@@ -131,7 +132,7 @@ public final class BotRanged implements BotAttack {
     private static final java.util.Map<String, Integer> LEVEL_INT = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static int levelInt(int skillId, int lv, String key) {
-        return LEVEL_INT.computeIfAbsent(skillId + "/" + lv + "/" + key, k -> {
+        return BotCache.get(LEVEL_INT, skillId + "/" + lv + "/" + key, k -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
             Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
             return node == null ? 0 : DataTool.getIntConvert(key, node, 0);
