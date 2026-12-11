@@ -194,9 +194,14 @@ public class PlayerShop extends AbstractMapObject {
         }
     }
 
+    /** Item.wz: the regular permit (5140000) sells 16 items at once, every upgraded one 24. */
+    public static int slots(int permitId) {
+        return permitId == 5140000 ? 16 : 24;
+    }
+
     public boolean addItem(PlayerShopItem item) {
         synchronized (items) {
-            if (items.size() >= 16) {
+            if (items.size() >= slots(itemid)) {
                 return false;
             }
 

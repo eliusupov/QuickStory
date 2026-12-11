@@ -15,6 +15,7 @@ import server.bot.shop.BotTrade;
 import server.bot.shop.BotValue;
 import server.CashShop;
 import server.ItemInformationProvider;
+import constants.inventory.ItemConstants;
 import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MapleMap;
@@ -77,16 +78,19 @@ final class BotStall {
             }
         }
         out.sort(Comparator.comparingLong((Item it) -> v.value(it, job) * Math.max(1, it.getQuantity())).reversed());
-        return out.subList(0, Math.min(SHOP_SLOTS, out.size()));
+        Item permit = permit(c);
+        return out.subList(0, Math.min(permit == null ? SHOP_SLOTS : PlayerShop.slots(permit.getItemId()), out.size()));
     }
 
+    /** The best personal-store permit he holds: an upgraded one (more slots) before the regular. Never a hired merchant's, which needs no one at the stall. */
     static Item permit(Character c) {
+        Item best = null;
         for (Item it : c.getInventory(InventoryType.CASH)) {
-            if (it.getItemId() / 10000 == 514) {
-                return it;
+            if (ItemConstants.isPlayerShop(it.getItemId()) && (best == null || PlayerShop.slots(it.getItemId()) > PlayerShop.slots(best.getItemId()))) {
+                best = it;
             }
         }
-        return null;
+        return best;
     }
 
     /** Spare valuables worth a shop. */

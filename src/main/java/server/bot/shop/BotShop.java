@@ -637,6 +637,7 @@ public final class BotShop {
             while (bot.getInventory(t).getNumFreeSlot() < want && sellLeast(bot, t, t == InventoryType.EQUIP ? upgrades : Set.of())) {
             }
         }
+        BotStorage.withdraw(bot);
         if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
             BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
         }
@@ -650,6 +651,9 @@ public final class BotShop {
     /** Sells the item of the tab that is worth least and not an upgrade he is about to wear; false when there is none. */
     private boolean sellLeast(Character bot, InventoryType t, Set<Short> keep) {
         Item least = BotSupply.least(bot, t, keep);
+        if ((least == null || BotValue.fate(bot, least) == BotValue.Fate.KEEP) && BotStorage.stash(bot, t, keep)) {
+            return true; // a valuable waits in storage; only junk goes to the NPC
+        }
         if (least != null) {
             long before = bot.getMeso();
             short qty = least.getQuantity(); // the sale empties the item

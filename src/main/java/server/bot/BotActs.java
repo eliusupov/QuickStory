@@ -98,6 +98,30 @@ public final class BotActs {
         return o;
     }
 
+    /** StorageProcessor modes: 5 store (slot, item, quantity), 4 take out (tab, index in the storage), 8 close. */
+    public static OutPacket storageStore(short slot, int itemId, short qty) {
+        OutPacket o = out();
+        o.writeByte(5);
+        o.writeShort(slot);
+        o.writeInt(itemId);
+        o.writeShort(qty);
+        return o;
+    }
+
+    public static OutPacket storageTakeOut(int tab, int index) {
+        OutPacket o = out();
+        o.writeByte(4);
+        o.writeByte(tab);
+        o.writeByte(index);
+        return o;
+    }
+
+    public static OutPacket storageClose() {
+        OutPacket o = out();
+        o.writeByte(8);
+        return o;
+    }
+
     /** The gather button: InventoryMergeHandler reads the timestamp, then the tab. */
     public static OutPacket merge(int tick, int tab) {
         OutPacket o = out();
