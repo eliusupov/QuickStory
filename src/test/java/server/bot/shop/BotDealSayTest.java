@@ -36,7 +36,7 @@ class BotDealSayTest {
         v.put("want", "15 att");
         v.put("alt", "steelys");
         v.put("altn", 500_000L);
-        v.put("fm", 3);
+        v.put("fm", "fm3");
         v.put("ch", 1);
         v.put("map", "henesys");
         return v;
@@ -44,6 +44,13 @@ class BotDealSayTest {
 
     private static String pool(String key) {
         return key.replace("_EA", "").replace("_ALT", "");
+    }
+
+    @Test
+    void aPlaceIsSaidAsAPlayerTypesItNeverAMapId() {
+        org.junit.jupiter.api.Assertions.assertEquals("fm", BotDeal.where(910000000));
+        org.junit.jupiter.api.Assertions.assertEquals("fm7", BotDeal.where(910000007));
+        org.junit.jupiter.api.Assertions.assertEquals("orbis", BotDeal.where(200020000));
     }
 
     @Test

@@ -306,13 +306,13 @@ SAFE_MOVE	TALK	*	come to {map}
 SAFE_MOVE	TALK	*	lets go somewhere safe
 SAFE_MOVE	TALK	*	monsters here, brb
 SAFE_MOVE	TALK	*	get hit here, {map}
-MEET_HERE	TALK	*	im ch{ch} fm{fm}, trade me
-MEET_HERE	TALK	*	ch{ch} fm{fm}
-MEET_HERE	TALK	*	come ch{ch} fm{fm}
-MEET_HERE	TALK	*	im at fm{fm} ch{ch}
-MEET_HERE	TALK	*	fm{fm} ch{ch}, come here
-MEET_HERE	TALK	*	trade me, ch{ch} fm{fm}
-MEET_HERE	TALK	*	u come, ch{ch} fm{fm}
+MEET_HERE	TALK	*	im ch{ch} {fm}, trade me
+MEET_HERE	TALK	*	ch{ch} {fm}
+MEET_HERE	TALK	*	come ch{ch} {fm}
+MEET_HERE	TALK	*	im at {fm} ch{ch}
+MEET_HERE	TALK	*	{fm} ch{ch}, come here
+MEET_HERE	TALK	*	trade me, ch{ch} {fm}
+MEET_HERE	TALK	*	u come, ch{ch} {fm}
 OMW	TALK	*	omw
 OMW	TALK	*	coming
 OMW	TALK	*	on my way
@@ -485,13 +485,13 @@ SHORT_QTY	TALK	*	{have} is all i got
 SHORT_QTY	TALK	*	just {have}, sorry
 SHORT_QTY	TALK	*	can only do {have}
 SHORT_QTY	TALK	*	not that many, got {have}
-IN_SHOP	TALK	*	its in my shop, fm{fm} ch{ch}, {n}
-IN_SHOP	TALK	*	in my shop fm{fm} ch{ch}
-IN_SHOP	TALK	*	check my shop, fm{fm} ch{ch}
+IN_SHOP	TALK	*	its in my shop, {fm} ch{ch}, {n}
+IN_SHOP	TALK	*	in my shop {fm} ch{ch}
+IN_SHOP	TALK	*	check my shop, {fm} ch{ch}
 IN_SHOP	TALK	*	its in my shop, {n}
-IN_SHOP	TALK	*	fm{fm} ch{ch}, {n}
+IN_SHOP	TALK	*	{fm} ch{ch}, {n}
 IN_SHOP	TALK	*	buy it from my shop, {n}
-IN_SHOP	TALK	*	listed in fm{fm}, {n}
+IN_SHOP	TALK	*	listed in {fm}, {n}
 HELD	TALK	*	held for sb, 5 min
 HELD	TALK	*	{item} is on hold, 5 min
 HELD	TALK	*	someone is getting it, wait 5

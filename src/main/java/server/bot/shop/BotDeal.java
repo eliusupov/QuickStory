@@ -415,10 +415,7 @@ public final class BotDeal {
             Map<String, Object> v = new HashMap<>();
             v.put("ch", bot.getClient().getChannel());
             v.put("n", pick == null ? null : (long) pick.getPrice());
-            int map = bot.getMapId();
-            if (map > 910000000 && map <= 910000022) {
-                v.put("fm", map - 910000000);
-            }
+            v.put("fm", where(bot.getMapId()));
             say(bot, player, SayKey.IN_SHOP, chan, v);
         }
         return true;
@@ -1677,6 +1674,21 @@ public final class BotDeal {
         }, TALK);
     }
 
+    /** Where he stands, as a player types it: fm7, fm (the entrance), else the town's name; never a map id. */
+    static String where(int map) {
+        if (map >= 910000000 && map <= 910000022) {
+            return map == 910000000 ? "fm" : "fm" + (map - 910000000);
+        }
+        for (Data region : DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img").getChildren()) {
+            Data m = region.getChildByPath(Integer.toString(map));
+            if (m != null) {
+                String n = DataTool.getString("streetName", m, "");
+                return (n.isEmpty() ? DataTool.getString("mapName", m, "here") : n).toLowerCase();
+            }
+        }
+        return "here";
+    }
+
     /** The pool's slot names for what the machine passes. */
     private static void alias(Deal d, Map<String, Object> v) {
         Session s = d.s;
@@ -1690,7 +1702,7 @@ public final class BotDeal {
             v.putIfAbsent("altn", v.get("price"));
         }
         if (v.get("map") instanceof Number m) {
-            v.put("fm", m.intValue() > 910000000 ? m.intValue() - 910000000 : m);
+            v.put("fm", where(m.intValue()));
         }
         if (v.get("item") == null && !s.lines.isEmpty()) {
             v.put("item", itemName(s));
