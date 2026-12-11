@@ -92,6 +92,7 @@ public final class BotEvents {
         TimerManager.getInstance().register(BotEvents::flush, 1000);
         TimerManager.getInstance().register(BotEvents::purge, 24L * 3600 * 1000, 60_000);
         BotTalk.start();
+        server.bot.life.BotSocialLife.start();
         BotUptime.start();
         server.bot.shop.BotLedger.start();
     }
@@ -108,6 +109,7 @@ public final class BotEvents {
 
     public static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
         BotMood.onEvent(c, k, a, c2);
+        server.bot.life.BotSocialLife.event(c, k, a, b, c2, d);
         if (!on || c == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }

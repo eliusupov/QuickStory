@@ -141,10 +141,26 @@ public final class BotRelation {
         return CACHE.getOrDefault(key(botId, playerId), Row.NONE);
     }
 
+    /** Bots that know this player (a row in his cache); never waits. */
+    public static List<Integer> knownBots(int playerId) {
+        if (!LOADED.contains(playerId)) {
+            writer.execute(() -> ensure(playerId));
+            return List.of();
+        }
+        List<Integer> out = new ArrayList<>();
+        CACHE.forEach((k, r) -> {
+            if ((int) (k & 0xffffffffL) == playerId && r.known()) {
+                out.add((int) (k >>> 32));
+            }
+        });
+        return out;
+    }
+
     public static Row note(int botId, Character player, Event e) {
         int was = get(botId, player.getId()).score();
         Row n = change(botId, player, row -> row.with(e, BotUptime.now()));
         BotMemory.add(botId, player.getId(), e == Event.SCAM ? BotMemory.Kind.RUDE : BotMemory.Kind.KIND, e.memory, e.importance);
+        server.bot.life.BotRep.spread(botId, player, e);
         server.bot.BotTalk.emit(botId, player.getId(), player.getMapId(), server.bot.BotTalk.Kind.RELATION, server.bot.BotTalk.Chan.WORLD, n.score() - was, n.score(), 0,
                 e.name().toLowerCase() + ": score " + was + " -> " + n.score() + (n.scammer() ? ", scammer" : n.friend() ? ", friend" : ""), null);
         return n;

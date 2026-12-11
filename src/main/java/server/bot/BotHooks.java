@@ -180,7 +180,7 @@ public final class BotHooks {
         if (target != null || chat == BotBrain.Chat.MAP || !to.isEmpty()) {
             BotTalk.emit(speaker, target, BotTalk.Kind.SAY, BotTalk.Chan.valueOf(chat.name()), 0, 0, 0, text, null);
         }
-        if (server.bot.party.BotRecruit.heard(speaker, text, chat, named)) {
+        if (server.bot.life.BotSocialLife.heard(speaker, text, chat, named) || server.bot.party.BotRecruit.heard(speaker, text, chat, named)) {
             return;
         }
         if (chat == BotBrain.Chat.MAP && KS.matcher(text).find()) {
