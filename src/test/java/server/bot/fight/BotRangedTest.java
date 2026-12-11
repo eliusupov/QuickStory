@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -251,11 +252,25 @@ class BotRangedTest {
     }
 
     @Test
+    void onlyThievesAndMeleeClassesMayAttackInTheAir() {
+        for (int job : new int[]{200, 211, 222, 232, 1200, 2200, 300, 312, 321, 1300}) {
+            assertFalse(BotEngage.airborneAttacks(job), "job " + job);
+        }
+        for (int job : new int[]{0, 100, 112, 400, 412, 422, 500, 522, 1100, 1412}) {
+            assertTrue(BotEngage.airborneAttacks(job), "job " + job);
+        }
+    }
+
+    @Test
     void spacingFollowsThePlaystyleTable() {
         assertEquals(120, BotRanged.Spacing.of(311).engageMinPx());
         assertEquals(800, BotRanged.Spacing.of(321).restockAtAmmo());
         assertEquals(0.35, BotRanged.Spacing.of(412).jumpAttackRate());
-        assertEquals(BotRanged.Spacing.DEFAULTS, BotRanged.Spacing.of(0));
+        assertEquals(0, BotRanged.Spacing.of(0).jumpAttackRate());
+        assertEquals(0, BotRanged.Spacing.of(220).jumpAttackRate());
+        assertEquals(0, BotRanged.Spacing.of(310).jumpAttackRate());
+        assertEquals(0, BotRanged.Spacing.of(421).jumpAttackRate());
+        assertEquals(0, BotRanged.Spacing.of(521).jumpAttackRate());
     }
 
     @Test

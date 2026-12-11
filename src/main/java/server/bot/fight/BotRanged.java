@@ -71,7 +71,14 @@ public final class BotRanged implements BotAttack {
                    double jumpAttackRate, int jumpAttackIfTargetAbovePx, int rangedReachCapPx, int restockAtAmmo) {
         static final Spacing DEFAULTS = new Spacing(0.9, 0, 0, 0, 100, 30, 0.10, 40, 775, 0);
 
+        /** Standing jump attacks are an assassin habit; every other class jumps to attack only when its movement needs it (BotEngage.hop / ledgeShot). */
         public static Spacing of(int job) {
+            Spacing s = habits(job);
+            boolean assassin = job / 100 % 10 == 4 && job / 10 % 10 != 2;
+            return assassin ? s : new Spacing(s.engageMaxFrac, s.engageMinPx, s.backstepAfterAttack, s.ledgeSnipeRate, s.ledgeMinHeightPx, s.ledgeEdgeMarginPx, 0, s.jumpAttackIfTargetAbovePx, s.rangedReachCapPx, s.restockAtAmmo);
+        }
+
+        private static Spacing habits(int job) {
             Spacing d = DEFAULTS;
             return switch (job) {
                 case 300, 310, 311, 312 -> new Spacing(d.engageMaxFrac, 120, 0.8, 0.6, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.10, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);

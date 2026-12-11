@@ -134,6 +134,27 @@ class BotRangedSpacingSimTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Job.class, names = {"FP_WIZARD", "CLERIC", "HUNTER"})
+    void magiciansAndArchersNeverAttackInTheAir(Job job) throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), job, 40)) {
+            Bot.rng = new java.util.Random(7);
+            s.mob(PIG, 840, 215).addHp(60000);
+            int[] n = {0, 0};
+            s.run(60_000, () -> {
+                int now = shots(s);
+                if (now > n[0]) {
+                    n[0] = now;
+                    n[1] += s.self.body.phys.onGround() ? 0 : 1;
+                }
+                return n[0] >= 60;
+            });
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertTrue(n[0] >= 10, "BUG: " + job + " only attacked " + n[0] + " times");
+            org.junit.jupiter.api.Assertions.assertEquals(0, n[1], "BUG: " + job + " attacked in the air " + n[1] + " of " + n[0]);
+        }
+    }
+
     private static int p(List<Integer> sorted, int pct) {
         return sorted.isEmpty() ? -1 : sorted.get(Math.min(sorted.size() - 1, sorted.size() * pct / 100));
     }
@@ -144,7 +165,7 @@ class BotRangedSpacingSimTest {
             for (byte[] p : s.ownerClient.got) {
                 int op = (p[0] & 0xFF) | (p[1] & 0xFF) << 8;
                 int id = (p[2] & 0xFF) | (p[3] & 0xFF) << 8 | (p[4] & 0xFF) << 16 | (p[5] & 0xFF) << 24;
-                if ((op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.CLOSE_RANGE_ATTACK.getValue()) && id == s.bot.getId()) {
+                if ((op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.MAGIC_ATTACK.getValue() || op == SendOpcode.CLOSE_RANGE_ATTACK.getValue()) && id == s.bot.getId()) {
                     n++;
                 }
             }

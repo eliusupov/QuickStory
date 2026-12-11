@@ -7,6 +7,7 @@ import server.bot.Bot;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.fight.BotAttack;
+import server.bot.fight.BotEngage;
 import server.bot.fight.BotGate;
 import server.bot.life.BotPersona;
 import server.bot.life.BotTravel;
@@ -138,7 +139,7 @@ public final class BotMove {
                 flashGoal = null;
             }
         }
-        if (airSwing && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
+        if (airSwing && BotEngage.airborneAttacks(b.bot.getJob().getId()) && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
             BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
                 b.engage.attack(sw);

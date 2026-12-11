@@ -273,7 +273,7 @@ public final class BotEngage {
                 if (!(BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.move.walk(map, pos, goal, ARRIVE_PX))) {
                     b.move.idle(map, pos, goal);
                 }
-            } else if (hop && Math.abs(goal.x - pos.x) > b.style.hopMinPx() && BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.can(BotGate.Action.JUMP)
+            } else if (hop && Math.abs(goal.x - pos.x) > b.style.hopMinPx() && BotNav.of(map).platformAt(goal) == BotNav.of(map).platformAt(pos) && b.can(BotGate.Action.JUMP) && airborneAttacks(b.bot.getJob().getId())
                     && (!melee() || blocked(map, pos, goal, id))) { // an air swing needs the mob on his own platform
                 hop = false;
                 b.move.airSwing = true;
@@ -317,7 +317,7 @@ public final class BotEngage {
     private boolean ledgeShot(Point pos, Point mob, int reachPx) {
         int above = pos.y - mob.y;
         double apex = BotPhysics.JUMP_PX_S * BotPhysics.JUMP_PX_S / (2 * BotPhysics.GRAVITY_PX_S2);
-        return b.body != null && b.body.phys.onGround() && above >= BotRanged.Spacing.of(b.bot.getJob().getId()).jumpAttackIfTargetAbovePx() && above <= apex
+        return b.body != null && airborneAttacks(b.bot.getJob().getId()) && b.body.phys.onGround() && above >= BotRanged.Spacing.of(b.bot.getJob().getId()).jumpAttackIfTargetAbovePx() && above <= apex
                 && Math.abs(mob.x - pos.x) <= reachPx && b.can(BotGate.Action.JUMP);
     }
 
@@ -342,6 +342,12 @@ public final class BotEngage {
         b.move.airSwing = true;
         b.move.jump();
         return true;
+    }
+
+    /** The owner's rule: magicians (2xx) and archers (3xx) never attack in the air. */
+    public static boolean airborneAttacks(int job) {
+        int cls = job / 100 % 10;
+        return cls != 2 && cls != 3;
     }
 
     private boolean melee() {
