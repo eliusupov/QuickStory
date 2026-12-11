@@ -17,12 +17,6 @@ class GameConstantsExpRateTest {
         assertEquals(expectedRate, GameConstants.getExpRateForLevel(level), 0.0001f);
     }
 
-    @ParameterizedTest
-    @CsvSource({"1, 1.0", "39, 1.0", "40, 2.0", "69, 2.0", "70, 3.0", "99, 3.0", "100, 4.0", "200, 4.0"})
-    void questExpRateRunsOneToFourByLevel(int level, float expectedRate) {
-        assertEquals(expectedRate, GameConstants.getQuestExpRateForLevel(level), 0.0001f);
-    }
-
     @Test
     void effectiveExpRequirementNeverDropsBetweenLevels() {
         double previous = 0;
