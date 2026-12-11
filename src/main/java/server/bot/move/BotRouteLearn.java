@@ -69,6 +69,20 @@ public final class BotRouteLearn {
     private static final Map<Integer, Map<String, Row>> ROWS = new ConcurrentHashMap<>();
     private static final Map<Integer, Map<String, Row>> DIRTY = new ConcurrentHashMap<>();
     private static volatile long savedAt = Long.MIN_VALUE;
+    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "bot-route-io");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** DB work never runs on a bot tick: a slow disk once held a map's tick for 154 s. A test store runs inline. */
+    private static void io(Runnable job) {
+        if (store == REAL) {
+            IO.execute(job);
+        } else {
+            job.run();
+        }
+    }
 
     private BotRouteLearn() {
     }
@@ -78,14 +92,23 @@ public final class BotRouteLearn {
     }
 
     private static Map<String, Row> rows(int mapId) {
-        return ROWS.computeIfAbsent(mapId, id -> {
+        Map<String, Row> rows = ROWS.get(mapId);
+        if (rows != null) {
+            return rows;
+        }
+        Map<String, Row> fresh = new ConcurrentHashMap<>();
+        rows = ROWS.putIfAbsent(mapId, fresh);
+        if (rows != null) {
+            return rows;
+        }
+        io(() -> {
             try {
-                return new ConcurrentHashMap<>(store.load(id));
+                store.load(mapId).forEach(fresh::putIfAbsent); // hops learned while it loaded stay
             } catch (SQLException | RuntimeException ex) {
-                log.warn("route rows of map {} not read: {}", id, ex.toString());
-                return new ConcurrentHashMap<>();
+                log.warn("route rows of map {} not read: {}", mapId, ex.toString());
             }
         });
+        return fresh;
     }
 
     /** One hop of edge `e` ended: it landed (`ms` its time) or it did not. */
@@ -103,7 +126,8 @@ public final class BotRouteLearn {
         if (savedAt == Long.MIN_VALUE) {
             savedAt = now;
         } else if (now - savedAt >= SAVE_MS) {
-            flush();
+            savedAt = now;
+            io(BotRouteLearn::flush);
         }
     }
 
