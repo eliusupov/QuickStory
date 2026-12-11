@@ -2,6 +2,9 @@
 
 The server is v84 content (later v92), with the classic-GMS player culture. Bots already know builds, goals, itemization, scrolling, shops and training maps; the gap is player interaction. It must be dynamic and believable, and feel nostalgic for the period, cash-shop outfits included (era-appropriate NX sets per persona and age, not random clutter). When the code and this brief disagree, the brief wins.
 
+## Prime directive (100% truth)
+Every bot ultimately strives for more money, more damage and better gear. Every decision (where to train, what to farm, buy, sell or scroll, which deal to take) serves that, shaped by its personality and budget.
+
 ## Owner's intent
 Not a 1:1 recreation of old GMS: this is the owner's own game (custom shops like Inkwell and a scroll shop with powerful items). Bots play WITH him. The world must feel alive: bots talk to him, listen to him, party and PQ with him, and buy from, sell to and trade with him. Above all, every bot is COHERENT: what it says it wants, sells or plans matches what it does in the window and later.
 
