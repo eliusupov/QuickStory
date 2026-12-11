@@ -2363,4 +2363,7 @@
             UPDATE shopitems SET price = 1000 WHERE shopid = 9000069 AND itemid = 2050004;
         </rollback>
     </changeSet>
+    <changeSet id="193" author="inkwell-prices-restored">
+        <sqlFile path="db/data/193-inkwell-prices-restored.sql"/>
+    </changeSet>
 </databaseChangeLog>
