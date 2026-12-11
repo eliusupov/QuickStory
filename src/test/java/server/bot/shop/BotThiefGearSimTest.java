@@ -1,0 +1,94 @@
+package server.bot.shop;
+
+import client.inventory.Equip;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import server.ItemInformationProvider;
+import server.bot.fight.BotHit;
+import server.bot.shop.BotGear.Lift;
+import server.bot.shop.BotGear.Piece;
+import server.bot.shop.BotGear.Stats;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Real Item.wz stats and scrolls, real mobs of his level: what a thief or mage buys and wears when every slot counts for what it can become. */
+@Tag("sim")
+class BotThiefGearSimTest {
+    private static final int STARTER = 1472061, CLAW_LV25 = 1472007, CLAW_ATT_60 = 2044701, EARRING_INT_60 = 2040301, EARRING = 1032004, AVENGER = 1051007;
+    private static final long CLAW_SCROLL = 70_000, EARRING_SCROLL = 100_000;
+
+    private server.bot.BotSim sim;
+
+    @BeforeAll
+    static void init() {
+        server.bot.BotSim.initOnce();
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void open() throws Exception {
+        sim = new server.bot.BotSim(true, 103000000, new java.awt.Point(0, 0), new java.awt.Point(0, 0), client.Job.THIEF, 25);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void close() throws Exception {
+        sim.close();
+    }
+
+    private static Piece clean(int id, long price, Lift lift) {
+        Equip e = (Equip) ItemInformationProvider.getInstance().getEquipById(id);
+        return new Piece(id, BotGear.slotOf(id), Stats.of(e), e.getUpgradeSlots(), 0, 0, price, false, e, lift);
+    }
+
+    private static Piece worn(int id, int slot, Stats st, int slots) {
+        return new Piece(id, slot, st, slots, 0, 0, 0, false, null);
+    }
+
+    private static Stats att(int watk) {
+        return new Stats(0, 0, 0, 0, watk, 0, 0, 0, 0, 0);
+    }
+
+    /** A level 25 rogue: STR 4, DEX 50 (a claw of his level asks 50), LUK 130, the starter claw 7/7 scrolled to 18. */
+    private static BotGear.Me rogue() {
+        return new BotGear.Me(400, 25, 0, STARTER, 0, BotHit.standardPdd(400, 25), new Stats(4, 50, 4, 130, 18, 0, 0, 0, 0, 0), BotGear.atLevel(25));
+    }
+
+    @Test
+    void aScrolledStarterBeatsAnyCleanClawUntilTheNewOnesSlotsCount() {
+        Piece starter = worn(STARTER, -11, att(18), 0);
+        Piece claw = clean(CLAW_LV25, 21_000, Lift.NONE);
+        assertEquals(7, claw.slots());
+        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(claw), 1_000_000).isEmpty(), "16 attack against 18: no upgrade");
+
+        BotScrolls.Scroll s = BotScrolls.scroll(CLAW_ATT_60);
+        assertNotNull(s);
+        Lift lift = BotGear.lift(claw.slots(), s, CLAW_SCROLL);
+        assertTrue(lift.gain().watk() >= 8, "7 slots x 60% x +2 attack, rounded: " + lift);
+        Piece ready = clean(CLAW_LV25, 21_000, lift);
+        assertEquals(ready, BotGear.best(rogue(), List.of(starter), List.of(ready), 1_000_000).get(-11), "the claw he can scroll to 24 beats the 18 he has");
+        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(ready), 20_000).isEmpty(), "and he must be able to pay the claw");
+    }
+
+    @Test
+    void anUnscrolledStarterIsReplacedByTheNextClawWithTheSameSlots() {
+        Piece starter = worn(STARTER, -11, att(11), 7);
+        Piece claw = clean(CLAW_LV25, 21_000, Lift.NONE);
+        var me = new BotGear.Me(400, 25, 0, STARTER, 0, BotHit.standardPdd(400, 25), new Stats(4, 50, 4, 130, 11, 0, 0, 0, 0, 0), BotGear.atLevel(25));
+        assertEquals(claw, BotGear.best(me, List.of(starter), List.of(claw), 1_000_000).get(-11));
+    }
+
+    @Test
+    void aThiefWithTheStatsBuysTheAvengerOverallForItsDefence() {
+        var thief = new BotGear.Me(410, 35, 0, STARTER, 0, BotHit.standardPdd(410, 35), new Stats(4, 70, 4, 180, 25, 0, 14 + 12, 0, 0, 0), BotGear.atLevel(35));
+        List<Piece> worn = List.of(worn(1040034, -5, new Stats(0, 0, 0, 0, 0, 0, 14, 0, 0, 0), 0), worn(1060024, -6, new Stats(0, 0, 0, 0, 0, 0, 12, 0, 0, 0), 0));
+        Piece overall = clean(AVENGER, 111_000, Lift.NONE);
+        assertEquals(-5, overall.slot());
+        assertEquals(overall, BotGear.best(thief, worn, List.of(overall), 1_000_000).get(-5));
+        assertNull(BotGear.best(thief, worn, List.of(overall), 50_000).get(-5), "not at 111k with 50k");
+    }
+}

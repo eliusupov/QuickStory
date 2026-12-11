@@ -114,10 +114,24 @@ public final class BotGear {
         }
     }
 
-    /** An equip: id, worn slot, stat contribution, upgrade slots left, scrolls on it, value in mesos, price to buy (0 = he has it), last chaos made it worse, the item itself (null in tests). */
-    record Piece(int id, int slot, Stats stats, int slots, int level, long value, long price, boolean chaosWorse, Item ref) {
+    /** What its open slots are expected to add once scrolled (slots x success x the scroll's gain) and what those scrolls cost. */
+    record Lift(Stats gain, long cost) {
+        static final Lift NONE = new Lift(Stats.ZERO, 0);
+    }
+
+    /** An equip: id, worn slot, stat contribution, upgrade slots left, scrolls on it, value in mesos, price to buy (0 = he has it), last chaos made it worse, the item itself (null in tests), what its slots can still add. */
+    record Piece(int id, int slot, Stats stats, int slots, int level, long value, long price, boolean chaosWorse, Item ref, Lift lift) {
+        Piece(int id, int slot, Stats stats, int slots, int level, long value, long price, boolean chaosWorse, Item ref) {
+            this(id, slot, stats, slots, level, value, price, chaosWorse, ref, Lift.NONE);
+        }
+
         Piece scrolled(Stats gain) {
-            return new Piece(id, slot, stats.plus(gain), slots - 1, level + 1, value, price, chaosWorse, ref);
+            return new Piece(id, slot, stats.plus(gain), slots - 1, level + 1, value, price, chaosWorse, ref, Lift.NONE);
+        }
+
+        /** The piece as it will be once its slots are scrolled: what he would end up wearing. */
+        Piece ceiling() {
+            return new Piece(id, slot, stats.plus(lift.gain()), 0, level, value, price, chaosWorse, ref, Lift.NONE);
         }
     }
 
@@ -322,8 +336,29 @@ public final class BotGear {
         return best(me, worn, offers, mesos, 0);
     }
 
-    /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. */
+    /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. A piece is worth what it adds now plus what its open slots can add once scrolled, less those scrolls. */
     static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed) {
+        java.util.IdentityHashMap<Piece, Piece> orig = new java.util.IdentityHashMap<>();
+        Stats up = Stats.ZERO;
+        List<Piece> w = new ArrayList<>();
+        for (Piece p : worn) {
+            up = up.plus(p.lift().gain());
+            w.add(p.ceiling());
+        }
+        List<Piece> o = new ArrayList<>();
+        for (Piece p : offers) {
+            Piece c = new Piece(p.id(), p.slot(), p.stats().plus(p.lift().gain()), 0, p.level(), p.value(), p.price() == 0 ? 0 : p.price() + p.lift().cost(), p.chaosWorse(), p.ref(), Lift.NONE);
+            orig.put(c, p);
+            o.add(c);
+        }
+        Me ceil = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
+        Map<Integer, Piece> out = new LinkedHashMap<>();
+        pick(ceil, w, o, mesos, seed, p -> orig.get(p).price()).forEach((slot, p) -> out.put(slot, orig.get(p)));
+        return out;
+    }
+
+    /** `cash` is what a piece costs him today; a bought piece's price here also carries its scrolls. */
+    private static Map<Integer, Piece> pick(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, java.util.function.ToLongFunction<Piece> cash) {
         Map<Integer, Piece> out = new LinkedHashMap<>();
         Score all = score(me);
         Set<Integer> slots = new TreeSet<>();
@@ -336,7 +371,7 @@ public final class BotGear {
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
-                if (o.slot() != slot || o.price() > mesos || slot == -6 && overall) { // a bottom would take the overall off
+                if (o.slot() != slot || cash.applyAsLong(o) > mesos || slot == -6 && overall) { // a bottom would take the overall off
                     continue;
                 }
                 Score s = score(me.swap(displaced(worn, o), o));
@@ -349,7 +384,7 @@ public final class BotGear {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
                 for (Piece o : offers) {
-                    Score s = o.slot() != slot || o.price() > mesos || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
+                    Score s = o.slot() != slot || cash.applyAsLong(o) > mesos || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
                     if (s != null && better(s, now) && (o.price() == 0 || worth(now, s) > o.price())
                             && s.damage() >= t.damage() - NEAR_TIE * Math.abs(t.damage()) && s.taken() <= t.taken() + NEAR_TIE * Math.abs(t.taken())) {
                         near.add(o);
@@ -382,7 +417,61 @@ public final class BotGear {
     }
 
     static Piece piece(Equip e, int slot, int job, long price, boolean chaosWorse) {
-        return new Piece(e.getItemId(), slot, Stats.of(e), e.getUpgradeSlots(), e.getLevel(), BotValue.value(e, job), price, chaosWorse, e);
+        return new Piece(e.getItemId(), slot, Stats.of(e), e.getUpgradeSlots(), e.getLevel(), BotValue.value(e, job), price, chaosWorse, e, lift(e, job));
+    }
+
+    /** Open slots x the success chance x the gain of the shop scroll that fits (BotScrolled.typical), and one such scroll per slot. */
+    static Lift lift(Equip e, int job) {
+        int n = e.getUpgradeSlots();
+        BotScrolled.Typical t = n > 0 ? scrollFor(e.getItemId(), job) : null;
+        return t == null || t.scroll() == null ? Lift.NONE : lift(n, t.scroll(), t.price());
+    }
+
+    private static final Map<Long, BotScrolled.Typical> SCROLL_FOR = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The shop scroll he would put on this item: one that fits and cannot destroy it, attack first, then the main or secondary stat of his build, then the cheapest per success. Cached per item and job. */
+    static BotScrolled.Typical scrollFor(int itemId, int job) {
+        return SCROLL_FOR.computeIfAbsent(((long) itemId << 16) | job, k -> {
+            BotBuild.Branch b = BotBuild.branch(job, itemId / 10000);
+            boolean mage = b != null && b.main() == 256;
+            BotScrolled.Typical best = new BotScrolled.Typical(null, 0);
+            int bestRank = -1;
+            double bestCost = Double.MAX_VALUE;
+            for (Map.Entry<Integer, Integer> p : BotValue.shopPrices().entrySet()) {
+                BotScrolls.Scroll s = p.getKey() / 10000 == 204 ? BotScrolls.scroll(p.getKey()) : null;
+                if (s == null || s.chaos() || s.cursed() > 0 || !BotScrolls.scrollFits(s.id(), itemId)) {
+                    continue;
+                }
+                int rank = (mage ? s.gain().matk() : s.gain().watk()) > 0 ? 2 : b != null && (stat(b.main(), s.gain()) > 0 || stat(b.sec(), s.gain()) > 0) ? 1 : 0;
+                double cost = p.getValue() * 100.0 / s.success();
+                if (rank > bestRank || rank == bestRank && cost < bestCost) {
+                    best = new BotScrolled.Typical(s, p.getValue());
+                    bestRank = rank;
+                    bestCost = cost;
+                }
+            }
+            return best;
+        });
+    }
+
+    private static int stat(int code, Stats g) {
+        return switch (code) {
+            case 64 -> g.str();
+            case 128 -> g.dex();
+            case 256 -> g.intl();
+            case 512 -> g.luk();
+            default -> 0;
+        };
+    }
+
+    static Lift lift(int slots, BotScrolls.Scroll s, long price) {
+        double k = slots * s.success() / 100.0;
+        Stats g = s.gain();
+        return new Lift(new Stats(r(k * g.str()), r(k * g.dex()), r(k * g.intl()), r(k * g.luk()), r(k * g.watk()), r(k * g.matk()), r(k * g.wdef()), r(k * g.mdef()), r(k * g.acc()), r(k * g.avoid())), slots * price);
+    }
+
+    private static int r(double x) {
+        return (int) Math.round(x);
     }
 
     /** Per slot, what to put on: from his EQUIP inventory and the shop list (item id -> price). */
@@ -421,7 +510,7 @@ public final class BotGear {
         return -1;
     }
 
-    /** What wearing e instead of what he wears now is worth to him in mesos (worth); 0 when it is no upgrade or he cannot wear it. */
+    /** What wearing e instead of what he wears now is worth to him in mesos (worth, both with their open slots scrolled, less e's scrolls); 0 when it is no upgrade or he cannot wear it. */
     static long gain(Character c, List<Mob> mobs, Equip e) {
         Me me = me(c, mobs);
         List<Piece> offers = new ArrayList<>();
@@ -430,13 +519,17 @@ public final class BotGear {
             return 0;
         }
         List<Piece> worn = new ArrayList<>();
+        Stats up = Stats.ZERO;
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, false));
+            Piece w = piece((Equip) it, it.getPosition(), me.job(), 0, false);
+            up = up.plus(w.lift().gain());
+            worn.add(w.ceiling());
         }
-        Piece o = offers.get(0);
+        me = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
+        Piece o = offers.get(0).ceiling();
         Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
         Score after = score(me.swap(displaced(worn, o), o));
-        return better(after, now) ? Math.round(Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) : 0;
+        return better(after, now) ? Math.max(0, Math.round(Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) - offers.get(0).lift().cost()) : 0;
     }
 
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */
