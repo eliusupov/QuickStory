@@ -165,6 +165,16 @@ public final class BotVoice {
         return Math.max(0, THINK_MIN_MS + r.nextInt(THINK_SPREAD_MS) + typing - spentMs);
     }
 
+    /** Typing time for an in-window line (about 1-4 s): the persona's speed per character; 0 once the model already took over 3 s. */
+    public static long windowMs(int botId, String line, long spentMs) {
+        if (spentMs > 3000) {
+            return 0;
+        }
+        int chars = Math.min(line.length(), 200);
+        long typing = 500 + ThreadLocalRandom.current().nextInt(500) + (long) chars * (15 + persona(botId).typingSpeed() / 3);
+        return Math.max(0, Math.min(4000, typing) - spentMs);
+    }
+
     /** True for a model line a 2005 player would not write: assistant register, dashes, a long sentence, or machine words. Use before sending model text. */
     public static boolean rejects(String line) {
         if (line == null || ASSISTANT.matcher(line).matches() || LEAK.matcher(line).matches()) {

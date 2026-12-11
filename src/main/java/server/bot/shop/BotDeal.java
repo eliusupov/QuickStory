@@ -113,6 +113,7 @@ public final class BotDeal {
         final Set<String> said = new HashSet<>();
         final List<String> lastLines = new ArrayList<>();
         final List<Line> variants = new ArrayList<>();
+        final List<Object[]> typing = new ArrayList<>(); // {due, text}: window lines still being typed
         BotOrders.Cat like;
         Terms terms;
         long seenMesos, tickAt, goneAt, by, hurtMark;
@@ -286,7 +287,8 @@ public final class BotDeal {
             if (first != null) {
                 textEvent(d, first, d.s.chan);
             }
-            if (DEALS.get(bot.getId()) == d && d.s.place == Place.NEAR && d.s.invites == 0) { // same map: the invite follows the line
+            boolean refusal = first != null && (first.intent() == Intent.BEG_MESOS || first.intent() == Intent.ASK_GIFT || first.intent() == Intent.TRUST_FIRST);
+            if (DEALS.get(bot.getId()) == d && d.s.place == Place.NEAR && d.s.invites == 0 && !(refusal && d.s.phase != BotDealFsm.Phase.AGREED)) { // same map: the invite follows the line
                 feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, d.s.chan));
             }
         }
@@ -295,6 +297,11 @@ public final class BotDeal {
 
     /** The one mouth for the router's lines: a pool line in TALK register, in the channel asked, with the typing delay. */
     public static void say(Character bot, Character player, SayKey key, BotTalk.Chan chan, Map<String, Object> vars) {
+        say(bot, player, key, chan, vars, 0);
+    }
+
+    /** spentMs: how long the model already took on this line; over 3 s adds no typing delay. */
+    public static void say(Character bot, Character player, SayKey key, BotTalk.Chan chan, Map<String, Object> vars, long spentMs) {
         Map<SayKey, Integer> said = LOOSE.computeIfAbsent(key(bot, player), k -> new ConcurrentHashMap<>());
         Map<String, Object> v = new HashMap<>(vars == null ? Map.of() : vars);
         v.put("said", said.getOrDefault(key, 0));
@@ -307,7 +314,7 @@ public final class BotDeal {
             return;
         }
         said.merge(key, 1, Integer::sum);
-        deliver(bot, player, chan == null ? BotTalk.Chan.MAP : chan, line);
+        deliver(bot, player, chan == null ? BotTalk.Chan.MAP : chan, line, spentMs);
     }
 
     // ---- the tool API: validated moves for a chooser outside the rules (the machine still owns every rule) ----
@@ -820,7 +827,7 @@ public final class BotDeal {
     }
 
     private static boolean near(Character bot, Character p) {
-        return p.getMap() == bot.getMap();
+        return p.getMap() == bot.getMap() && p.getPlayerShop() == null && p.getHiredMerchant() == null; // at his stall he cannot open a window
     }
 
     private static Deal termsDeal(Character bot, Character partner, Terms t) {
@@ -994,6 +1001,7 @@ public final class BotDeal {
     // ---- events ----
 
     private static void tick(Deal d, long now) {
+        flushTyped(d, now);
         if (DEALS.get(d.bot.getId()) != d || d.tickAt != 0 && now - d.tickAt < TICK_MS) {
             return;
         }
@@ -1223,7 +1231,7 @@ public final class BotDeal {
         }
         d.said.add(line);
         d.lastLines.add(line);
-        deliver(d.bot, d.player, ch, line);
+        deliver(d.bot, d.player, ch, line, 0);
     }
 
     /** The pool's slot names for what the machine passes. */
@@ -1260,23 +1268,44 @@ public final class BotDeal {
         return b.toString();
     }
 
-    private static void deliver(Character bot, Character player, BotTalk.Chan chan, String line) {
+    private static void deliver(Character bot, Character player, BotTalk.Chan chan, String line, long spentMs) {
         if (player.getClient() instanceof BotClient) {
             return;
         }
         switch (chan) {
-            case TRADE -> typed(bot, line);
+            case TRADE -> typed(bot, line, spentMs);
             case MAP -> BotVoice.map(bot, player, player.getName() + " " + line);
-            default -> BotVoice.whisper(bot, player, line, 0);
+            default -> BotVoice.whisper(bot, player, line, spentMs);
         }
     }
 
-    private static void typed(Character bot, String text) {
+    private static void typed(Character bot, String text, long spentMs) {
         String s = BotVoice.styled(bot.getId(), text);
-        if (s != null) {
+        Deal d = DEALS.get(bot.getId());
+        long wait = s == null || d == null || !BotVoice.live ? 0 : BotVoice.windowMs(bot.getId(), s, spentMs);
+        if (s != null && wait > 0) {
+            synchronized (d.typing) {
+                d.typing.add(new Object[]{BotClock.now() + wait, s});
+            }
+        } else if (s != null) {
             feed(bot, BotActs.tradeChat(s));
         }
         BotTalk.takeHow(null);
+    }
+
+    private static void flushTyped(Deal d, long now) {
+        while (true) {
+            String s;
+            synchronized (d.typing) {
+                if (d.typing.isEmpty() || (long) d.typing.get(0)[0] > now) {
+                    return;
+                }
+                s = (String) d.typing.remove(0)[1];
+            }
+            if (d.bot.getTrade() != null) {
+                feed(d.bot, BotActs.tradeChat(s));
+            }
+        }
     }
 
     private static void declined(Character bot, String why) {
