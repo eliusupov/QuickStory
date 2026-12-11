@@ -702,6 +702,9 @@ public final class BotDealFsm {
 
     private static void offer(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
         long a = amount(s, sl);
+        if (a == 0 && sl.split() && walker(s).hisLast > 0) { // "meet in the middle" alone: between his last number and the bot's
+            a = walker(s).hisLast;
+        }
         if (a < 0) {
             say(s, out, SayKey.ASK_WHICH, ch);
             return;
@@ -723,9 +726,6 @@ public final class BotDealFsm {
         long bid = Math.min(Math.max(s.fairLow, w.mine), Math.min(s.botMesos - s.reserve, s.lvRoom));
         if (!s.tellsWorth || s.worthTold || bid <= a) {
             return false;
-        if (a == 0 && sl.split() && walker(s).hisLast > 0) { // "meet in the middle" alone: between his last number and the bot's
-            a = walker(s).hisLast;
-        }
         }
         s.worthTold = true;
         w.limit = Math.max(w.limit, bid);

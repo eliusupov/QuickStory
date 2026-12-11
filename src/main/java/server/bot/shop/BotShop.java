@@ -282,10 +282,10 @@ public final class BotShop {
             for (Step st : steps(scrolls)) {
                 acts.add(st == Step.TRADE ? () -> trade(bot) : st == Step.WEAR ? () -> wear(bot, -1) : () -> scroll(bot, -1));
             }
-            if (scrolls && BotCraft.craftsman(bot.getId())) {
             if (scrolls) {
                 acts.add(() -> karma(bot));
             }
+            if (scrolls && BotCraft.craftsman(bot.getId())) {
                 acts.add(() -> craft(bot));
             }
             phase = 3;
@@ -808,12 +808,6 @@ public final class BotShop {
         }
     }
 
-    /**
-     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (or take up the one he bought at the Free Market), hammer it for slots
-     * where the expected sale pays the NX, put it on, scroll it (the shop's scroll, or chaos where that gains more), clean-slate a failed slot that pays, take his own
-     * piece back. Only while the expected sale beats the equip and the scrolls.
-     */
-    private void craft(Character bot) {
     /** Scissors of Karma on an item he keeps to sell that is untradeable only until the scissors, when it sells for more than they cost to make. */
     private void karma(Character bot) {
         long cost = bot.getItemQuantity(BotCashUse.KARMA_PLATINUM, false) > 0 ? 0 : BotSlots.nxMesos(BotCashUse.KARMA);
@@ -830,6 +824,12 @@ public final class BotShop {
         }
     }
 
+    /**
+     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (or take up the one he bought at the Free Market), hammer it for slots
+     * where the expected sale pays the NX, put it on, scroll it (the shop's scroll, or chaos where that gains more), clean-slate a failed slot that pays, take his own
+     * piece back. Only while the expected sale beats the equip and the scrolls.
+     */
+    private void craft(Character bot) {
         Equip p = BotCraft.project(bot);
         if (p == null) {
             if (BotCraft.adopt(bot, BotPlan.of(bot).spendable())) {
@@ -842,21 +842,26 @@ public final class BotShop {
         short slot = (short) BotGear.slotOf(p.getItemId());
         Inventory worn = bot.getInventory(InventoryType.EQUIPPED);
         if (p.getPosition() > 0) {
-            BotCraft.displaced(bot, worn.getItem(slot) == null ? 0 : worn.getItem(slot).getItemId());
-            MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), p.getPosition(), slot, false)), bot.getClient());
-            if (worn.getItem(slot) == null || worn.getItem(slot).getItemId() != p.getItemId()) {
-                BotCraft.release(bot);
-                return;
             if (BotCraft.hammersLeft(bot, p) > 0) {
                 BotCashUse.hammer(bot, p);
                 acts.addFirst(() -> craft(bot));
                 return;
             }
+            BotCraft.displaced(bot, worn.getItem(slot) == null ? 0 : worn.getItem(slot).getItemId());
+            MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), p.getPosition(), slot, false)), bot.getClient());
+            if (worn.getItem(slot) == null || worn.getItem(slot).getItemId() != p.getItemId()) {
+                BotCraft.release(bot);
+                return;
             }
             acts.addFirst(() -> craft(bot));
             return;
         }
+        Map<Integer, Stock> stock = scrollStock();
+        Map<Integer, Long> prices = new HashMap<>();
+        stock.forEach((id, st) -> prices.put(id, st.price()));
         BotScrolled.Typical t = BotScrolled.gamble(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
+        BotCraft.Use use = p.getUpgradeSlots() > 0 ? BotCraft.next(p, t, prices) : null;
+        BotSlots.Slate slate = p.getUpgradeSlots() == 0 ? BotCraft.slate(bot, p, prices) : null;
         int level = p.getLevel();
         int scroll = use != null ? use.scroll() : slate != null ? slate.id() : 0;
         if (scroll != 0 && (use == null || !use.white() || fetch(bot, stock, ItemId.WHITE_SCROLL)) && fetch(bot, stock, scroll)) {
@@ -865,12 +870,7 @@ public final class BotShop {
                 BotCraft.slated(bot);
             }
             SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), slot, use != null && use.white())), bot.getClient());
-        Map<Integer, Stock> stock = scrollStock();
-        Map<Integer, Long> prices = new HashMap<>();
-        stock.forEach((id, st) -> prices.put(id, st.price()));
             Item after = worn.getItem(slot);
-        BotCraft.Use use = p.getUpgradeSlots() > 0 ? BotCraft.next(p, t, prices) : null;
-        BotSlots.Slate slate = p.getUpgradeSlots() == 0 ? BotCraft.slate(bot, p, prices) : null;
             BotEvents.emit(bot, BotEvents.Kind.SCROLL, scroll, p.getItemId(), after == null ? 2 : after instanceof Equip ae && ae.getLevel() > level ? 1 : 0,
                     after instanceof Equip ae2 ? ae2.getUpgradeSlots() : 0);
             acts.addFirst(() -> craft(bot));

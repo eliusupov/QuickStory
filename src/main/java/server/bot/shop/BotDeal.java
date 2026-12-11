@@ -121,6 +121,7 @@ public final class BotDeal {
         BotOrders.Cat like;
         Terms terms;
         long seenMesos, tickAt, goneAt, by, hurtMark;
+        String fairKey;
         Point spot;
         Character closer;
         int placed, lines;
@@ -298,6 +299,9 @@ public final class BotDeal {
             if (DEALS.get(bot.getId()) == d && d.s.place == Place.NEAR && d.s.invites == 0 && !(refusal && d.s.phase != BotDealFsm.Phase.AGREED)) { // same map: the invite follows the line
                 feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, d.s.chan));
             }
+            if (first != null && first.slots().side() == BotOrders.Side.PRICE_CHECK && d.s.chan != BotTalk.Chan.TRADE) {
+                end(d, true);
+            }
         }
         return true;
     }
@@ -454,9 +458,6 @@ public final class BotDeal {
                     l = lineOf(itemId, Math.max(1, qty), 0, 0, sigOf(it), it.getQuantity());
                     d.own.put(l, it);
                 }
-            if (first != null && first.slots().side() == BotOrders.Side.PRICE_CHECK && d.s.chan != BotTalk.Chan.TRADE) {
-                end(d, true);
-            }
                 if (d.s.role == null) {
                     d.s.role = Role.SELLER;
                 }
@@ -1363,13 +1364,13 @@ public final class BotDeal {
         s.hisInvite = d.hisInvite;
         Character receiver = s.role == Role.BUYER ? p : s.role == null ? null : bot;
         s.lvRoom = receiver != null && receiver.getLevel() < 15 ? Math.max(0, CAP_LV15 - receiver.getMesosTraded()) : Long.MAX_VALUE;
+        fairFacts(d);
         boolean sells = s.role == Role.SELLER || s.role == Role.SWAP || s.role == Role.GIVER;
         s.itemGone = sells && gone(d);
         s.cantHold = false;
         if (s.role == Role.SELLER && !s.lines.isEmpty()) {
             long open = 0;
             for (Line l : s.lines) {
-        fairFacts(d);
                 open += l.unitOpen * l.qty;
             }
             s.cantHold = !bot.canHoldMeso((int) Math.min(Integer.MAX_VALUE, open - Trade.getFee(open)));
@@ -1394,12 +1395,6 @@ public final class BotDeal {
         }
     }
 
-    /** The bot sells and an item of the deal left his bag (and is not in the window). */
-    private static boolean gone(Deal d) {
-        for (Line l : d.s.lines) {
-            Item it = d.own.get(l);
-            if (it != null && current(d.bot, it, l.qty) == null && !placedInWindow(d, l)) {
-                return d.s.role == Role.SELLER || d.s.role == Role.SWAP || d.s.role == Role.GIVER;
     /** What the item he sells is worth to this bot (the instance in his window when it is the line's), once per set of lines. */
     private static void fairFacts(Deal d) {
         Session s = d.s;
@@ -1431,6 +1426,12 @@ public final class BotDeal {
         return new java.util.Random(botId * 31L + playerId).nextInt(100) < chance;
     }
 
+    /** The bot sells and an item of the deal left his bag (and is not in the window). */
+    private static boolean gone(Deal d) {
+        for (Line l : d.s.lines) {
+            Item it = d.own.get(l);
+            if (it != null && current(d.bot, it, l.qty) == null && !placedInWindow(d, l)) {
+                return d.s.role == Role.SELLER || d.s.role == Role.SWAP || d.s.role == Role.GIVER;
             }
         }
         return false;
