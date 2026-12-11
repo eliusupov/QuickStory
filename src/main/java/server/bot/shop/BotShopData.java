@@ -170,7 +170,7 @@ public final class BotShopData {
     }
 
     /** The USE bag as it was scanned: valid while the slot map is unchanged and every item still has its slot and quantity. */
-    private record Snap(int rev, Item[] items, short[] pos, short[] qty, List<Use> uses) {
+    private record Snap(int rev, short limit, Item[] items, short[] pos, short[] qty, List<Use> uses) {
         boolean fresh(Inventory inv) {
             if (inv.rev() != rev) {
                 return false;
@@ -184,14 +184,35 @@ public final class BotShopData {
         }
     }
 
-    public static List<Use> uses(Character bot) {
+    private static Snap snap(Character bot) {
         Inventory inv = bot.getInventory(InventoryType.USE);
         if (inv.snap instanceof Snap c && c.fresh(inv)) {
-            return c.uses;
+            return c;
         }
         Snap s = scan(inv);
         inv.snap = s;
-        return s.uses;
+        return s;
+    }
+
+    public static List<Use> uses(Character bot) {
+        return snap(bot).uses;
+    }
+
+    /** The USE items in list() order, from the cached scan: read only. */
+    static Item[] useItems(Character bot) {
+        return snap(bot).items;
+    }
+
+    /** What BotAmmo.count(wid, level, BotAmmo.bag(bot)) sums, from the cached scan. */
+    static int ammoCount(Character bot, int wid, int level) {
+        Snap s = snap(bot);
+        int n = 0;
+        for (int i = 0; i < s.items.length; i++) {
+            if (s.pos[i] >= 1 && s.pos[i] <= s.limit && BotAmmo.fits(wid, s.items[i].getItemId(), level)) {
+                n += s.qty[i];
+            }
+        }
+        return n;
     }
 
     static List<Use> scanUses(Character bot) {
@@ -215,7 +236,7 @@ public final class BotShopData {
                 }
             }
             out.sort(Comparator.comparingInt(Use::slot));
-            return new Snap(inv.rev(), items, pos, qty, java.util.Collections.unmodifiableList(out));
+            return new Snap(inv.rev(), limit, items, pos, qty, java.util.Collections.unmodifiableList(out));
         } finally {
             inv.unlockInventory();
         }
@@ -348,7 +369,26 @@ public final class BotShopData {
         }
         return best(options);
     }
+    private record Weapon(int rev, int id) {
+    }
+
     static int weaponId(Character bot) {
+        Inventory inv = bot.getInventory(InventoryType.EQUIPPED);
+        if (inv.snap instanceof Weapon w && w.rev == inv.rev()) {
+            return w.id;
+        }
+        inv.lockInventory();
+        try {
+            Item it = inv.getItem((short) -11);
+            Weapon w = new Weapon(inv.rev(), it == null ? 0 : it.getItemId());
+            inv.snap = w;
+            return w.id;
+        } finally {
+            inv.unlockInventory();
+        }
+    }
+
+    static int weaponIdUncached(Character bot) {
         Item w = bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
         return w == null ? 0 : w.getItemId();
     }

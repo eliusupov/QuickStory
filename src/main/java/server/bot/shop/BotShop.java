@@ -596,6 +596,12 @@ public final class BotShop {
     public static boolean lowAmmo(Character bot) {
         int wid = weaponId(bot);
         return BotAttack.family(bot.getJob().getId(), wid) == BotRanged.INSTANCE
+                && BotAmmo.low(BotShopData.ammoCount(bot, wid, bot.getLevel()), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
+    }
+
+    static boolean lowAmmoUncached(Character bot) {
+        int wid = BotShopData.weaponIdUncached(bot);
+        return BotAttack.family(bot.getJob().getId(), wid) == BotRanged.INSTANCE
                 && BotAmmo.low(BotAmmo.count(wid, bot.getLevel(), BotAmmo.bag(bot)), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
     }
 

@@ -155,8 +155,7 @@ public final class BotSupply {
     }
 
     static int ammoGroup(Character chr) {
-        Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
-        BotBuild.Branch b = BotBuild.branch(chr.getJob().getId(), w == null ? 0 : w.getItemId() / 10000);
+        BotBuild.Branch b = BotBuild.branch(chr.getJob().getId(), BotShopData.weaponId(chr) / 10000);
         for (Map.Entry<Integer, BotBuild.Branch> e : BotBuild.LINES.entrySet()) {
             if (e.getValue() == b) {
                 return BotBuild.GEAR.get(e.getKey()).ammo();

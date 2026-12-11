@@ -78,6 +78,11 @@ public final class BotPlan {
         return now - at > REBUILD_MS || levelNow != level || mesosNow >= 2 * Math.max(1, mesos);
     }
 
+    /** The plan built from one ranked list at one purse and reserve: the same inputs build the same plan. */
+    private record Memo(Cached cached, long meso, long reserve, BotPlan plan) {
+    }
+
+    private static final Map<Integer, Memo> MEMO = new ConcurrentHashMap<>();
     private static final Map<Integer, Cached> PLANS = new ConcurrentHashMap<>();
     private static final Map<Integer, Set<Integer>> FLIPS = new ConcurrentHashMap<>();
     private static final Map<Long, Long> SOLD = new ConcurrentHashMap<>();
@@ -120,7 +125,13 @@ public final class BotPlan {
             c = new Cached(now, bot.getLevel(), bot.getMeso(), build(bot));
             PLANS.put(bot.getId(), c);
         }
-        BotPlan plan = new BotPlan(bot.getMeso(), reserve(bot), c.ranked());
+        long meso = bot.getMeso(), reserve = reserve(bot);
+        Memo m = MEMO.get(bot.getId());
+        if (!rebuilt && m != null && m.cached() == c && m.meso() == meso && m.reserve() == reserve) {
+            return m.plan();
+        }
+        BotPlan plan = new BotPlan(meso, reserve, c.ranked());
+        MEMO.put(bot.getId(), new Memo(c, meso, reserve, plan));
         if (rebuilt) {
             Set<Integer> ids = new HashSet<>();
             plan.wants().forEach(w -> ids.addAll(w.target().ids())); // demand is what he can pay: wanting what he cannot afford does not lift a price
@@ -132,6 +143,7 @@ public final class BotPlan {
     /** The plan is rebuilt at the next look. */
     static void stale(int charId) {
         PLANS.remove(charId);
+        MEMO.remove(charId);
     }
 
     public long spendable() {
@@ -163,7 +175,7 @@ public final class BotPlan {
             r += o == null ? 0 : (long) o.price() * 2 * held;
         }
         int group = BotSupply.ammoGroup(c);
-        for (Item it : group > 0 ? c.getInventory(InventoryType.USE).list() : List.<Item>of()) {
+        for (Item it : group > 0 ? BotShopData.useItems(c) : new Item[0]) {
             int shop = it.getItemId() / 1000 == group ? BotValue.shopPrice(it.getItemId()) : -1;
             if (shop > 0) {
                 r += ItemConstants.isRechargeable(it.getItemId()) ? shop : (long) shop * slotMax(c, it.getItemId());
@@ -215,6 +227,10 @@ public final class BotPlan {
             return Verdict.SKIP;
         }
         int id = item.getItemId();
+        long set = server.bot.life.BotSet.limit(bot, item, qty);
+        if (set > 0) {
+            return new Verdict(Kind.USE, set);
+        }
         Long sold = SOLD.get(key(bot.getId(), id));
         BotPlan plan = of(bot);
         if (sold != null && BotClock.now() - sold < NO_BUYBACK_MS || price > plan.spendable) {
