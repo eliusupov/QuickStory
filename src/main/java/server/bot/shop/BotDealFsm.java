@@ -1,5 +1,6 @@
 package server.bot.shop;
 
+import server.bot.BotClock;
 import server.bot.BotTalk;
 
 import java.util.ArrayList;
@@ -196,7 +197,7 @@ public final class BotDealFsm {
 
     // section 8 timers
     static final long STEP_MS = 2_000, ASK_WHAT_MS = 8_000, IDLE_PING_MS = 45_000, IDLE_END_MS = 75_000, INVITE_MS = 20_000, NUDGE1_MS = 20_000, NUDGE2_MS = 45_000,
-            SETTLE_LEAVE_MS = 90_000, LOCK_NUDGE_MS = 30_000, LOCK_LEAVE_MS = 75_000, WRONG_MS = 30_000, STILL_WANT_MS = 5_000, HOLD_MS = 300_000, CC_HOLD_MS = 120_000,
+            SETTLE_LEAVE_MS = 90_000, LOCK_NUDGE_MS = 30_000, LOCK_LEAVE_MS = 75_000, WRONG_MS = 30_000, STILL_WANT_MS = 5_000, HOLD_MS = 300_000, HOLD_CAP_MS = 900_000, CC_HOLD_MS = 120_000,
             RESERVE_MS = 300_000, SAFE_SETTLE_MS = STEP_MS;
     static final int MAX_STRIKES = 3, BEG_LIMIT = 3, MAX_INVITES = 2;
     /** Mesos at this multiple of the terms (or more) are a typo, not a gift. */
@@ -293,6 +294,20 @@ public final class BotDealFsm {
     private static void go(Session s, Phase p) {
         s.phase = p;
         s.phaseAt = s.now;
+    }
+
+    /** The driver calls this after every step: an agreed buy sets its mesos aside until it ends or falls back (settling and locking keep the hold). */
+    static void budget(Session s) {
+        if (s.phase == Phase.AGREED && s.role == Role.BUYER && s.terms != null && s.terms.botPays()) {
+            BotBudget.hold(s.bot, s, s.terms.total(), BotClock.now() + HOLD_CAP_MS);
+        } else if (s.phase != Phase.SETTLE && s.phase != Phase.LOCKED) {
+            BotBudget.release(s.bot, s);
+        }
+    }
+
+    /** What he keeps back from this deal: the reserve the driver found (holds not counted) plus the holds of his other deals and projects. */
+    static long reserve(Session s) {
+        return s.reserve + BotBudget.held(s.bot) - BotBudget.held(s.bot, s);
     }
 
     private static void fail(Session s, Fail why, List<Act> out) {
@@ -531,7 +546,7 @@ public final class BotDealFsm {
             limit += l.unitLimit * l.qty;
         }
         if (s.role == Role.BUYER) {
-            limit = Math.min(limit, Math.min(s.botMesos - s.reserve, s.lvRoom));
+            limit = Math.min(limit, Math.min(s.botMesos - reserve(s), s.lvRoom));
             open = Math.min(open, limit);
         } else if (s.lines.size() > 1) {
             open = Math.max(limit, BotTrade.roundDown(Math.round(open * (1 - BotTrade.BUNDLE_DISCOUNT))));
@@ -751,7 +766,7 @@ public final class BotDealFsm {
             s.preSoft = true;
             return Fail.CAP;
         }
-        if (s.role == Role.BUYER && s.botMesos - s.reserve < total) {
+        if (s.role == Role.BUYER && s.botMesos - reserve(s) < total) {
             say(s, out, SayKey.BROKE, ch);
             return Fail.BROKE;
         }

@@ -38,6 +38,13 @@ public final class BotBudget {
         return m.values().stream().mapToLong(Hold::amount).sum();
     }
 
+    /** What one hold sets aside, 0 if none. */
+    public static long held(int botId, Object key) {
+        Map<Object, Hold> m = HOLDS.get(botId);
+        Hold h = m == null ? null : m.get(key);
+        return h == null || h.until() <= BotClock.now() ? 0 : h.amount();
+    }
+
     static void reset() {
         HOLDS.clear();
     }

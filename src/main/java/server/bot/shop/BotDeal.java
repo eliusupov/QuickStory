@@ -470,7 +470,7 @@ public final class BotDeal {
             if (s.place != Place.WINDOW || s.terms == null || !s.terms.botPays()) {
                 return Result.no("phase");
             }
-            if (mesos <= 0 || s.myMesos + mesos > s.terms.total() || mesos > bot.getMeso() - s.reserve) {
+            if (mesos <= 0 || s.myMesos + mesos > s.terms.total() || mesos > bot.getMeso() - BotDealFsm.reserve(s)) {
                 return Result.no("over_budget");
             }
             if (s.terms.total() > s.lvRoom) {
@@ -846,6 +846,7 @@ public final class BotDeal {
         s.lines.add(l);
         s.terms = new BotDealFsm.Terms(List.of(l.copy()), t.price(), !sells);
         s.phase = Phase.AGREED;
+        BotDealFsm.budget(s);
         s.startedAt = s.phaseAt = BotClock.now();
         s.holdUntil = s.phaseAt + BotDealFsm.HOLD_MS;
         d.terms = t;
@@ -868,7 +869,7 @@ public final class BotDeal {
         if (total > s.lvRoom) {
             return "CAP_LV15";
         }
-        if (s.role == Role.BUYER && s.botMesos - s.reserve < total) {
+        if (s.role == Role.BUYER && s.botMesos - BotDealFsm.reserve(s) < total) {
             return "BROKE";
         }
         return s.role == Role.BUYER && s.bagFull ? "INV_FULL_ME" : null;
@@ -977,6 +978,7 @@ public final class BotDeal {
 
     /** The deal is over; a failed one is told to the market and he invites that partner no more for a while. */
     private static void end(Deal d, boolean ok) {
+        BotBudget.release(d.bot.getId(), d.s);
         if (!DEALS.remove(d.bot.getId(), d) || ok || d.done) {
             return;
         }
@@ -1133,6 +1135,7 @@ public final class BotDeal {
         synchronized (d) {
             facts(d);
             List<Act> acts = BotDealFsm.step(d.s, e);
+            BotDealFsm.budget(d.s);
             for (Act a : acts) {
                 perform(d, a);
             }
@@ -1341,8 +1344,10 @@ public final class BotDeal {
         s.myMap = bot.getMapId();
         s.myCh = bot.getClient().getChannel();
         s.botMesos = bot.getMeso();
-        s.reserve = BotPlan.reserve(bot);
-        s.scammer = BotRelation.get(bot.getId(), p.getId()).scammer();
+        s.reserve = BotPlan.reserve(bot) - BotBudget.held(bot.getId());
+        BotRelation.Row rel = BotRelation.get(bot.getId(), p.getId());
+        s.scammer = rel.scammer();
+        s.wary = rel.scammy() > 0;
         s.concede = BotTrade.trader(bot.getId()).concede;
         s.hisInvite = d.hisInvite;
         Character receiver = s.role == Role.BUYER ? p : s.role == null ? null : bot;
