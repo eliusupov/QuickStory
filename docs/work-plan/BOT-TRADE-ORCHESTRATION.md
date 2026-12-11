@@ -61,7 +61,7 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 - [ ] 30-min live soak: bot_talk transcripts, TRAIN_PICK spread, FARM per trainer, STUCK rate, [llm] spend; findings go to P3 or P4
 
 **P3 - trade and market rebuild, cut to the minimum that fixes what the owner hits (owner: minimal work, speed matters)**
-- [ ] Wave 0 (1 agent): contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, boots-att scroll variant: a want without % accepts any variant, counter at the variant's ledger/prior value)
+- [x] Wave 0 (1 agent; a1c48e523): contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, boots-att scroll variant: a want without % accepts any variant, counter at the variant's ledger/prior value)
 - [ ] Wave 1 (5 agents): 1A value (scrolled/godly/clean, NPC-anchored caps; scroll variants blend ledger price with the rarity/drop prior, never a hard-coded % ranking); 1B ledger (BotLedger, bot_price, clearing price; no trend/index); I-A machine + I-B haggle walk; I-C reader (unspecified spec = any); I-D wording
 - [ ] Wave 2 (2 agents): I-F driver (BotDeal, Trade; offered substitute judged by BotPlan.judge/BotWorth, counter at its value or decline naming the want); I-G router (BotTradeChat, BotAdLog, BotHooks; delete BotRequests/BotTradeText after porting party intents)
 - [ ] Wave 3 (2 agents): 1D budget (bots can afford to buy); I-H stall/browse/ads talk
