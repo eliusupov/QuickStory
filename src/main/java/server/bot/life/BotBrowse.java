@@ -62,6 +62,7 @@ final class BotBrowse {
     private long walkStart, dwellEnd, nextBuy, left;
     private int bought, miss, looks;
     private final Deque<BotPlan.Buy> buys = new ArrayDeque<>();
+    private final List<PlayerShopItem> held = new ArrayList<>(); // would pay the ask but leaves a fresh listing alone (I2): no lowball on it
     private final Set<Long> orders = new HashSet<>();
 
     /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
@@ -152,7 +153,7 @@ final class BotBrowse {
             return;
         }
         for (PlayerShopItem it : shop.getItems()) {
-            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)) {
+            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)) {
                 long n = BotPlan.dear(c, it, owner(at), tired());
                 if (n > 0 && BotDeal.shopLooked(c, shop, it, n)) {
                     miss = DEAR;
@@ -174,8 +175,9 @@ final class BotBrowse {
         }
         miss = NOTHING;
         buys.clear();
+        held.clear();
         buys.addAll(BotPlan.read(c, stock, seller, tired()));
-        buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()));
+        buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()) && held.add(b.it()));
     }
 
     /** Decision fatigue: a whole browse round of stalls and he stops holding out for a saving. */

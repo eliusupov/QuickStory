@@ -169,13 +169,17 @@ class BotBrowseSimTest {
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
             s.self.leader = null;
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
-            stall(s, s.map, 9001, scroll(SCROLL), 30_000);
+            PlayerShop shop = stall(s, s.map, 9001, scroll(SCROLL), 30_000);
             BotBrowse.LISTED.clear();
             s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
             int meso = s.bot.getMeso();
             BotWorld.Res r = errand(s, ROOM);
             assertTrue(s.run(120_000, () -> r.looked.containsKey(9001) && r.trip == null), "he looked at the stall");
             assertEquals(meso, s.bot.getMeso(), "bought a listing seen a minute ago");
+            org.mockito.ArgumentCaptor<net.packet.Packet> got = org.mockito.ArgumentCaptor.forClass(net.packet.Packet.class);
+            Mockito.verify(shop.getOwner().getClient(), Mockito.atLeast(0)).sendPacket(got.capture());
+            assertEquals(0, got.getAllValues().stream().filter(p -> new String(p.getBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).contains(s.bot.getName() + " : ")).count(),
+                    "no lowball on a listing he would pay in full");
             BotWorld.RES.remove(r.charId);
             BotClock.advance(BotBrowse.LISTING_GRACE_MS + 1);
             BotWorld.Res later = errand(s, ROOM);
