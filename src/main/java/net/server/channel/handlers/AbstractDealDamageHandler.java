@@ -617,6 +617,11 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
      * Critical Magic is client-rolled, but its reported hit still needs the same WZ ceiling here.
      * Other critical-capable jobs retain the legacy 200% ceiling.
      */
+    /** Client maximum of Heal on one undead mob: BotFightMagic.magicLine with xx = 0.8 INT, one target, holy weakness x1.5 (state 3). */
+    static long healMax(int intl, int luk, int mad, int hpPct) {
+        return (long) Math.ceil((7.8 * intl + 6.5 * luk) * mad / 1000 * hpPct / 100 * 1.5);
+    }
+
     static double criticalDamageCeilingMultiplier(Character chr) {
         int level = chr.getSkillLevel(Evan.CRITICAL_MAGIC);
         return level > 0 ? SkillFactory.getSkill(Evan.CRITICAL_MAGIC).getEffect(level).getDamage() / 100.0 : 2.0;
@@ -729,9 +734,7 @@ public abstract class AbstractDealDamageHandler extends AbstractPacketHandler {
 
                 calcDmgMax *= effect.getMatk();
                 if (ret.skill == Cleric.HEAL) {
-                    // This formula is still a bit wonky, but it is fairly accurate.
-                    calcDmgMax = (int) Math.round((chr.getTotalInt() * 4.8 + chr.getTotalLuk() * 4) * chr.getTotalMagic() / 1000);
-                    calcDmgMax = calcDmgMax * effect.getHp() / 100;
+                    calcDmgMax = healMax(chr.getTotalInt(), chr.getTotalLuk(), chr.getTotalMagic(), effect.getHp());
 
                     ret.speed = 7;
                 }
