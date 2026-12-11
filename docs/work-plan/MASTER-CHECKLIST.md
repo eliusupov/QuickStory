@@ -18,6 +18,7 @@
   - prices from the market for every item, no hardcoding
   - normal chat is never parsed as trade (BotNotTradeTest)
 - [ ] B7 goal planner (owner): per-slot goals over ALL sources (NPC/Inkwell/scroll shop, drops→farm the map, craft, FM); cheapest path; substitutes when broke; goals change with level/money/market; one plan feeds ads, wants, farming and trade talk. No WTB for NPC-sold items.
+- [ ] B8 storage NPC for valuables to sell later (real fee path); personal store permits, basic and upgraded, character present; NO hired merchants (overrides decision 5)
 - [ ] B6 known reds fixed: BotPlayerAdSimTest snipe, BotDealTest.wrongItemNoMesos, BotTradeChatTest.fullDeal/genericPostAsksWhichOnes
 
 ## C. LLM and memory (LLM agent)
