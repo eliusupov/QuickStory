@@ -85,6 +85,7 @@ import client.command.commands.gm2.MaxStatCommand;
 import client.command.commands.gm2.MobSkillCommand;
 import client.command.commands.gm2.ReachCommand;
 import client.command.commands.gm2.RechargeCommand;
+import client.command.commands.gm2.PotionShopCommand;
 import client.command.commands.gm2.ResetSkillCommand;
 import client.command.commands.gm2.ScrollShopCommand;
 import client.command.commands.gm2.SearchCommand;
@@ -395,6 +396,7 @@ public class CommandsExecutor {
         addCommand("autoloot", 2, AutoLootCommand.class);
         addCommand("bot", 2, BotCommand.class);
         addCommand("scrollshop", 2, ScrollShopCommand.class);
+        addCommand("potionshop", 2, PotionShopCommand.class);
         addCommand("masteryshop", 2, MasteryShopCommand.class);
         addCommand("whereami", 2, WhereaMiCommand.class);
         addCommand("hide", 2, HideCommand.class);

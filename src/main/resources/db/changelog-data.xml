@@ -1902,4 +1902,11 @@
             UPDATE accounts SET nxCredit = nxCredit + 1800 WHERE id = 19;
         </sql>
     </changeSet>
+    <changeSet id="191" author="potion-shop">
+        <sqlFile path="db/data/191-potion-shop.sql"/>
+        <rollback>
+            DELETE FROM shopitems WHERE shopid = 9000070;
+            DELETE FROM shops WHERE shopid = 9000070;
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
