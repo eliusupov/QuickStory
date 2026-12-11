@@ -590,7 +590,13 @@ public final class BotDealFsm {
                     price(s, sl, ch, out);
                 }
             }
-            case ASK_PRICE, WANT_OFFERS -> price(s, sl, ch, out); // his "offer?": the bot's number on the table is its bid when it buys
+            case ASK_PRICE, WANT_OFFERS -> {
+                if (e.intent() == Intent.ASK_PRICE && sl.qty() > 0 && s.lines.size() == 1 && sl.qty() != s.lines.get(0).qty) { // "how much for 100": the quantity first
+                    setQty(s, sl.qty(), false, ch, out);
+                } else {
+                    price(s, sl, ch, out); // his "offer?": the bot's number on the table is its bid when it buys
+                }
+            }
             case ASK_WHAT -> {
                 if (sl.side() != null) {
                     say(s, out, SayKey.LIST, ch, "item", s.menu.isEmpty() ? null : String.join(", ", s.menu));
@@ -894,7 +900,7 @@ public final class BotDealFsm {
         int q = all ? (l.have > 0 ? l.have : l.qty) : qty;
         if (q > cap) {
             q = cap;
-            say(s, out, SayKey.HAVE, ch, "n", cap, "buying", s.role == Role.BUYER);
+            say(s, out, SayKey.HAVE, ch, "n", cap, "have", cap, "unit", l.unitOpen, "item", l.name, "buying", s.role == Role.BUYER);
         }
         if (q <= 0 || q == l.qty) {
             return;
