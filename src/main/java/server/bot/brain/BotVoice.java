@@ -10,6 +10,7 @@ import java.util.Random;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -248,8 +249,16 @@ public final class BotVoice {
 
     /** `to`: the player the line is for (null = everyone in earshot). */
     public static void map(Character bot, Character to, String line) {
+        map(bot, to, line, null);
+    }
+
+    /** instead: asked when the line is due (styled line, its note); true = it went out another way, so the line is not sent here. */
+    public static void map(Character bot, Character to, String line, BiPredicate<String, String> instead) {
         String how = BotTalk.takeHow("template");
         deliver(bot.getId(), line, 0, s -> {
+            if (instead != null && instead.test(s, how)) {
+                return;
+            }
             bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0));
             BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.MAP, 0, 0, 0, s, how);
         });
@@ -271,9 +280,16 @@ public final class BotVoice {
 
     /** A whisper to a real player; bots get none. */
     public static void whisper(Character bot, Character to, String line, long spentMs) {
+        whisper(bot, to, line, spentMs, null);
+    }
+
+    public static void whisper(Character bot, Character to, String line, long spentMs, BiPredicate<String, String> instead) {
         if (!(to.getClient() instanceof BotClient)) {
             String how = BotTalk.takeHow("template");
             deliver(bot.getId(), line, spentMs, s -> {
+                if (instead != null && instead.test(s, how)) {
+                    return;
+                }
                 to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
                 BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.WHISPER, 0, 0, 0, s, how);
             });

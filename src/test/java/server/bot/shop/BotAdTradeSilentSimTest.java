@@ -107,6 +107,13 @@ class BotAdTradeSilentSimTest {
         return got.getAllValues().stream().filter(p -> new String(p.getBytes(), StandardCharsets.ISO_8859_1).contains(bot + " : ")).count();
     }
 
+    private static String lastLine(Character me, String bot) {
+        ArgumentCaptor<Packet> got = ArgumentCaptor.forClass(Packet.class);
+        Mockito.verify(me.getClient(), Mockito.atLeast(0)).sendPacket(got.capture());
+        return got.getAllValues().stream().map(p -> new String(p.getBytes(), StandardCharsets.ISO_8859_1)).filter(t -> t.contains(bot + " : "))
+                .map(t -> t.substring(t.indexOf(bot + " : ") + bot.length() + 3)).reduce((a, b) -> b).orElse("");
+    }
+
     private static boolean await(java.util.function.BooleanSupplier c) throws Exception {
         for (int i = 0; i < 100 && !c.getAsBoolean(); i++) {
             Thread.sleep(30);
@@ -119,6 +126,72 @@ class BotAdTradeSilentSimTest {
             BotDeal.owns(s.self, s.map, s.bot.getPosition(), BotClock.now());
             BotClock.advance(BotDeal.STEP_MS);
         }
+    }
+
+    /** Real timing: typing and model delays on, the real deal executor, short real sleeps. Every row of the run, in order (the bot is liveBot); each typed line is sent about 2.4 s after the last. */
+    private static List<server.bot.BotTalk.Row> live(String... typed) throws Exception {
+        List<server.bot.BotTalk.Row> rows = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server.bot.BotTalk.capture(rows::addAll);
+        server.bot.brain.BotVoice.live = true;
+        BotDeal.run = was;
+        try (BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274))) {
+            s.self.leader = null;
+            s.bot.gainMeso(10_000_000, false);
+            Character bot = s.bot, me = s.player(2, new Point(20, 274));
+            Client c = me.getClient();
+            Mockito.when(c.tryacquireClient()).thenReturn(true);
+            Mockito.when(c.getPlayer()).thenReturn(me);
+            Mockito.when(c.getChannel()).thenReturn(1);
+            me.setLevel(50);
+            Equip gloves = new Equip(GLOVES, (short) 1);
+            me.getInventory(InventoryType.EQUIP).addItem(gloves);
+            BotOrders.post(new Order(0, me.getId(), me.getName(), false, Side.SELL, TARGET, 1, 0, false, false, 1, TOWN, 0, "S > work gloves"));
+            for (long t = 0; t <= BotTradeChat.DELAY_MAX && me.getTrade() == null; t += 1_000) {
+                BotTradeChat.scan(s.self, bot, BotClock.now());
+                BotClock.advance(1_000);
+            }
+            assertNotNull(me.getTrade(), "he invited me");
+            send(me, BotActs.tradeAccept());
+            liveTicks(s, 3, 300);
+            send(me, BotActs.tradeItem(InventoryType.EQUIP, gloves.getPosition(), (short) 1, 1));
+            liveTicks(s, 3, 300);
+            for (String line : typed) {
+                send(me, BotActs.tradeChat(line));
+                liveTicks(s, 8, 300);
+            }
+            liveTicks(s, 30, 100);
+            server.bot.BotTalk.flush();
+            liveBot = bot.getId();
+            return rows;
+        } finally {
+            server.bot.BotTalk.capture(null);
+            server.bot.brain.BotVoice.live = false;
+            BotDeal.run = Runnable::run;
+        }
+    }
+
+    private static int liveBot;
+
+    private static void liveTicks(BotSim s, int n, long sleepMs) throws Exception {
+        for (int i = 0; i < n; i++) {
+            ticks(s, 1);
+            Thread.sleep(sleepMs);
+        }
+    }
+
+    @Test
+    void liveBidLandsInTradeChatNotMap() throws Exception {
+        List<server.bot.BotTalk.Row> rows = live("offer");
+        boolean opened = false;
+        boolean bid = false;
+        for (server.bot.BotTalk.Row r : rows) {
+            opened |= r.kind().equalsIgnoreCase("TRADE_ANSWER");
+            if (r.kind().equalsIgnoreCase("SAY") && r.charId() == liveBot) {
+                assertTrue(!opened || r.chan().equalsIgnoreCase("TRADE"), "a line after the window opened went to " + r.chan() + ": " + r.txt());
+                bid |= r.chan().equalsIgnoreCase("TRADE") && r.txt().matches(".*\\d.*");
+            }
+        }
+        assertTrue(bid, "the bid is in trade chat: " + rows.stream().map(server.bot.BotTalk.Row::txt).toList());
     }
 
     @Test

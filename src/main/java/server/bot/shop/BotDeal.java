@@ -1620,10 +1620,21 @@ public final class BotDeal {
         }
         switch (chan) {
             case TRADE -> typed(bot, line, spentMs);
-            case MAP -> BotVoice.map(bot, player, player.getName() + " " + line);
+            case MAP -> BotVoice.map(bot, player, player.getName() + " " + line, (s, how) -> inWindow(bot, player, s.substring(s.indexOf(' ') + 1), how));
             case SHOP -> BotVoice.shop(bot, player, line, spentMs);
-            default -> BotVoice.whisper(bot, player, line, spentMs);
+            default -> BotVoice.whisper(bot, player, line, spentMs, (s, how) -> inWindow(bot, player, s, how));
         }
+    }
+
+    /** A line due on map or whisper while the window is open with him goes in the window; the channel is decided when it goes out, not when it was worded. */
+    private static boolean inWindow(Character bot, Character player, String line, String how) {
+        Trade t = bot.getTrade();
+        if (t == null || !t.isFullTrade() || t.getPartner() == null || t.getPartner().getChr() != player) {
+            return false;
+        }
+        BotTalk.how(how);
+        feed(bot, BotActs.tradeChat(line));
+        return true;
     }
 
     private static void typed(Character bot, String text, long spentMs) {
