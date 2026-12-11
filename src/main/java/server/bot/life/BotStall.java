@@ -214,6 +214,7 @@ final class BotStall {
         }
         BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
         map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+        server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.MAP, 0, 0, 0, say, "template");
     }
 
     private boolean create(Character c) {

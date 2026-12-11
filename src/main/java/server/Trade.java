@@ -35,6 +35,7 @@ import net.server.coordinator.world.InviteCoordinator.InviteResultType;
 import net.server.coordinator.world.InviteCoordinator.InviteType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import server.bot.BotTalk;
 import tools.PacketCreator;
 import tools.Pair;
 
@@ -107,6 +108,7 @@ public class Trade {
     private void lockTrade() {
         locked.set(true);
         partner.getChr().sendPacket(PacketCreator.getTradeConfirmation());
+        BotTalk.emit(chr, partner.getChr(), BotTalk.Kind.TRADE_CONFIRM, BotTalk.Chan.TRADE, 0, 0, 0, "locked the window", null);
         if (partner.getChr().getClient() instanceof server.bot.BotClient) {
             server.bot.shop.BotDeal.confirmed(partner.getChr(), chr);
         }
@@ -191,6 +193,7 @@ public class Trade {
         if (chr.getMeso() >= meso) {
             chr.gainMeso(-meso, false, true, false);
             this.meso += meso;
+            BotTalk.emit(chr, partner == null ? null : partner.getChr(), BotTalk.Kind.TRADE_MESO, BotTalk.Chan.TRADE, this.meso, 0, 0, String.format("mesos in window: %,d", this.meso), null);
             chr.sendPacket(PacketCreator.getTradeMesoSet((byte) 0, this.meso));
             if (partner != null) {
                 partner.getChr().sendPacket(PacketCreator.getTradeMesoSet((byte) 1, this.meso));
@@ -216,10 +219,14 @@ public class Trade {
             items.add(item);
         }
 
+        if (partner != null) {
+            BotTalk.emit(chr, partner.getChr(), BotTalk.Kind.TRADE_ITEM, BotTalk.Chan.TRADE, item.getItemId(), item.getQuantity(), 0, () -> "put " + BotTalk.describe(item), null);
+        }
         return true;
     }
 
     public void chat(String message) {
+        BotTalk.emit(chr, partner == null ? null : partner.getChr(), BotTalk.Kind.SAY, BotTalk.Chan.TRADE, 0, 0, 0, message, BotTalk.bot(chr) ? BotTalk.takeHow("template") : null);
         chr.sendPacket(PacketCreator.getTradeChat(chr, message, true));
         if (partner != null) {
             partner.getChr().sendPacket(PacketCreator.getTradeChat(chr, message, false));
@@ -313,12 +320,12 @@ public class Trade {
             partner.fetchExchangedItems();
 
             if (!local.fitsMeso()) {
-                cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL);
+                cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL, "no room for the mesos");
                 chr.message("There is not enough meso inventory space to complete the trade.");
                 partner.getChr().message("Partner does not have enough meso inventory space to complete the trade.");
                 return;
             } else if (!partner.fitsMeso()) {
-                cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL);
+                cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL, "no room for the mesos");
                 chr.message("Partner does not have enough meso inventory space to complete the trade.");
                 partner.getChr().message("There is not enough meso inventory space to complete the trade.");
                 return;
@@ -326,21 +333,21 @@ public class Trade {
 
             if (!local.fitsInInventory()) {
                 if (local.fitsUniquesInInventory()) {
-                    cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL);
+                    cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL, "inventory full");
                     chr.message("There is not enough inventory space to complete the trade.");
                     partner.getChr().message("Partner does not have enough inventory space to complete the trade.");
                 } else {
-                    cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL_UNIQUE_ITEM_LIMIT);
+                    cancelTrade(local.getChr(), TradeResult.UNSUCCESSFUL_UNIQUE_ITEM_LIMIT, "unique item already held");
                     partner.getChr().message("Partner cannot hold more than one one-of-a-kind item at a time.");
                 }
                 return;
             } else if (!partner.fitsInInventory()) {
                 if (partner.fitsUniquesInInventory()) {
-                    cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL);
+                    cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL, "inventory full");
                     chr.message("Partner does not have enough inventory space to complete the trade.");
                     partner.getChr().message("There is not enough inventory space to complete the trade.");
                 } else {
-                    cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL_UNIQUE_ITEM_LIMIT);
+                    cancelTrade(partner.getChr(), TradeResult.UNSUCCESSFUL_UNIQUE_ITEM_LIMIT, "unique item already held");
                     chr.message("Partner cannot hold more than one one-of-a-kind item at a time.");
                 }
                 return;
@@ -348,7 +355,7 @@ public class Trade {
 
             if (local.getChr().getLevel() < 15) {
                 if (local.getChr().getMesosTraded() + local.exchangeMeso > 1000000) {
-                    cancelTrade(local.getChr(), TradeResult.NO_RESPONSE);
+                    cancelTrade(local.getChr(), TradeResult.NO_RESPONSE, "under level 15, over the 1m daily mesos");
                     local.getChr().sendPacket(PacketCreator.serverNotice(1, "Characters under level 15 may not trade more than 1 million mesos per day."));
                     return;
                 } else {
@@ -356,7 +363,7 @@ public class Trade {
                 }
             } else if (partner.getChr().getLevel() < 15) {
                 if (partner.getChr().getMesosTraded() + partner.exchangeMeso > 1000000) {
-                    cancelTrade(partner.getChr(), TradeResult.NO_RESPONSE);
+                    cancelTrade(partner.getChr(), TradeResult.NO_RESPONSE, "under level 15, over the 1m daily mesos");
                     partner.getChr().sendPacket(PacketCreator.serverNotice(1, "Characters under level 15 may not trade more than 1 million mesos per day."));
                     return;
                 } else {
@@ -365,6 +372,8 @@ public class Trade {
             }
 
             logTrade(local, partner);
+            BotTalk.emit(local.getChr(), partner.getChr(), BotTalk.Kind.TRADE_DONE, BotTalk.Chan.TRADE, local.getMeso(), partner.getMeso(), 0,
+                    () -> local.getChr().getName() + " gave " + BotTalk.describe(local.getItems(), local.getMeso()) + " | " + partner.getChr().getName() + " gave " + BotTalk.describe(partner.getItems(), partner.getMeso()), null);
             server.bot.shop.BotDeal.completed(local, partner);
             local.completeTrade();
             partner.completeTrade();
@@ -434,12 +443,25 @@ public class Trade {
         }
     }
 
+    private static void cancelTrade(Character chr, TradeResult result, String why) {
+        BotTalk.why(why);
+        cancelTrade(chr, result);
+    }
+
     public static void cancelTrade(Character chr, TradeResult result) {
         Trade trade = chr.getTrade();
         if (trade == null) {
+            BotTalk.takeWhy(null);
             return;
         }
 
+        BotTalk.emit(chr, trade.getPartner() == null ? null : trade.getPartner().getChr(), BotTalk.Kind.TRADE_CANCEL, BotTalk.Chan.TRADE, result.res, 0, 0, "trade cancelled",
+                BotTalk.takeWhy(switch (result) {
+                    case PARTNER_CANCEL -> "closed the window (left, logged out or pressed cancel)";
+                    case UNSUCCESSFUL_ANOTHER_MAP -> "changed map";
+                    case NO_RESPONSE -> "no answer";
+                    default -> "failed";
+                }));
         trade.cancelHandshake(result.getValue());
     }
 
@@ -496,6 +518,7 @@ public class Trade {
                 c2.getTrade().setPartner(c1.getTrade());
                 c1.getTrade().setPartner(c2.getTrade());
 
+                BotTalk.emit(c1, c2, BotTalk.Kind.TRADE_INVITE, BotTalk.Chan.TRADE, 0, 0, 0, "wants to trade", BotTalk.takeWhy(null));
                 c1.sendPacket(PacketCreator.getTradeStart(c1.getClient(), c1.getTrade(), (byte) 0));
                 if (c2.getClient() instanceof server.bot.BotClient) {
                     server.bot.shop.BotDeal.invited(c2, c1);
@@ -519,6 +542,7 @@ public class Trade {
         InviteResultType res = inviteRes.result;
         if (res == InviteResultType.ACCEPTED) {
             if (c1.getTrade() != null && c1.getTrade().getPartner() == c2.getTrade() && c2.getTrade() != null && c2.getTrade().getPartner() == c1.getTrade()) {
+                BotTalk.emit(c1, c2, BotTalk.Kind.TRADE_ANSWER, BotTalk.Chan.TRADE, 1, 0, 0, "accepted", BotTalk.takeWhy(null));
                 c2.sendPacket(PacketCreator.getTradePartnerAdd(c1));
                 c1.sendPacket(PacketCreator.getTradeStart(c1.getClient(), c1.getTrade(), (byte) 1));
                 c1.getTrade().setFullTrade(true);
@@ -537,6 +561,8 @@ public class Trade {
         if (trade != null) {
             if (trade.getPartner() != null) {
                 Character other = trade.getPartner().getChr();
+                BotTalk.emit(chr, other, trade.isFullTrade() ? BotTalk.Kind.TRADE_CANCEL : BotTalk.Kind.TRADE_ANSWER, BotTalk.Chan.TRADE, 0, 0, 0,
+                        trade.isFullTrade() ? "left the window" : "declined", BotTalk.takeWhy("declined"));
                 if (InviteCoordinator.answerInvite(InviteType.TRADE, chr.getId(), other.getId(), false).result == InviteResultType.DENIED) {
                     other.message(chr.getName() + " has declined your trade request.");
                 }

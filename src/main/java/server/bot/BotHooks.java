@@ -71,6 +71,7 @@ public final class BotHooks {
         Party party = invited.getParty();
         PartyCharacter lead = party == null ? null : party.getLeader();
         BotEvents.emit(invited, BotEvents.Kind.PARTY, 1, lead == null ? 0 : lead.getId(), 0, 0);
+        BotTalk.emit(invited, lead == null ? null : lead.getPlayer(), BotTalk.Kind.PARTY_ANSWER, BotTalk.Chan.PARTY, 1, 0, 0, "joined the party", "bots accept every invite");
         if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
             BotWorld.invitedBy(invited.getId(), lead.getId());
             BotReact.joined(invited, lead.getPlayer());
@@ -128,6 +129,9 @@ public final class BotHooks {
                     to.add(best);
                 }
             }
+        }
+        if (target != null || chat == BotBrain.Chat.MAP || !to.isEmpty()) {
+            BotTalk.emit(speaker, target, BotTalk.Kind.SAY, BotTalk.Chan.valueOf(chat.name()), 0, 0, 0, text, null);
         }
         boolean asked = false;
         for (Bot b : new ArrayList<>(to)) { // "give me X", "trade me": answered by code, with an action

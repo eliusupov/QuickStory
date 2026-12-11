@@ -30,6 +30,7 @@ import client.inventory.manipulator.InventoryManipulator;
 import client.inventory.manipulator.KarmaManipulator;
 import net.packet.Packet;
 import server.Trade;
+import server.bot.BotTalk;
 import tools.PacketCreator;
 import tools.Pair;
 
@@ -250,6 +251,7 @@ public class PlayerShop extends AbstractMapObject {
 
                 newItem.setQuantity((short) ((pItem.getItem().getQuantity() * quantity)));
                 if (quantity < 1 || !pItem.isExist() || pItem.getBundles() < quantity) {
+                    BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_FAIL, BotTalk.Chan.SHOP, pItem.getItem().getItemId(), quantity, 0, "could not buy " + pItem.getItem().getItemId(), "sold out");
                     c.sendPacket(PacketCreator.enableActions());
                     return false;
                 } else if (newItem.getInventoryType().equals(InventoryType.EQUIP) && newItem.getQuantity() > 1) {
@@ -265,6 +267,7 @@ public class PlayerShop extends AbstractMapObject {
 
                     if (c.getPlayer().getMeso() >= price) {
                         if (!owner.canHoldMeso(price)) {    // thanks Rohenn for noticing owner hold check misplaced
+                            BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_FAIL, BotTalk.Chan.SHOP, pItem.getItem().getItemId(), quantity, price, "could not buy " + pItem.getItem().getItemId(), "owner cannot hold the mesos");
                             c.getPlayer().dropMessage(1, "Transaction failed since the shop owner can't hold any more mesos.");
                             c.sendPacket(PacketCreator.enableActions());
                             return false;
@@ -273,6 +276,8 @@ public class PlayerShop extends AbstractMapObject {
                         if (canBuy(c, newItem)) {
                             c.getPlayer().gainMeso(-price, false);
                             server.bot.shop.BotPrices.sold(newItem, newItem.getQuantity(), price);
+                            final int paid = price;
+                            BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_BUY, BotTalk.Chan.SHOP, newItem.getItemId(), quantity, paid, () -> "bought " + BotTalk.describe(newItem) + " for " + String.format("%,d", paid) + " mesos", null);
                             price -= Trade.getFee(price);  // thanks BHB for pointing out trade fees not applying here
                             owner.gainMeso(price, true);
 
@@ -295,11 +300,13 @@ public class PlayerShop extends AbstractMapObject {
                                 }
                             }
                         } else {
+                            BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_FAIL, BotTalk.Chan.SHOP, pItem.getItem().getItemId(), quantity, 0, "could not buy " + pItem.getItem().getItemId(), "his inventory is full");
                             c.getPlayer().dropMessage(1, "Your inventory is full. Please clear a slot before buying this item.");
                             c.sendPacket(PacketCreator.enableActions());
                             return false;
                         }
                     } else {
+                        BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_FAIL, BotTalk.Chan.SHOP, pItem.getItem().getItemId(), quantity, price, "could not buy " + pItem.getItem().getItemId(), "not enough mesos");
                         c.getPlayer().dropMessage(1, "You don't have enough mesos to purchase this item.");
                         c.sendPacket(PacketCreator.enableActions());
                         return false;
@@ -336,6 +343,7 @@ public class PlayerShop extends AbstractMapObject {
             try {
                 for (int i = 0; i < 3; i++) {
                     if (visitors[i] != null) {
+                        BotTalk.emit(visitors[i], owner, BotTalk.Kind.SHOP_FAIL, BotTalk.Chan.SHOP, 0, 0, 0, "stall closed while he was inside", "closed on him");
                         visitors[i].sendPacket(PacketCreator.shopErrorMessage(ROOM_CLOSED, i + 1));
                         visitorList.add(visitors[i]);
                     }
@@ -488,6 +496,7 @@ public class PlayerShop extends AbstractMapObject {
 
     public synchronized boolean visitShop(Character chr) {
         if (this.isBanned(chr.getName())) {
+            BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 0, 0, 0, "refused at the stall", "banned from it");
             chr.sendPacket(PacketCreator.getMiniRoomError(17));
             return false;
         }
@@ -495,6 +504,7 @@ public class PlayerShop extends AbstractMapObject {
         visitorLock.lock();
         try {
             if (!open.get()) {
+                BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 0, 0, 0, "refused at the stall", "stall closed");
                 chr.sendPacket(PacketCreator.getMiniRoomError(18));
                 return false;
             }
@@ -505,10 +515,12 @@ public class PlayerShop extends AbstractMapObject {
             }
 
             if (!this.addVisitor(chr)) {
+                BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 0, 0, 0, "refused at the stall", "no free seat");
                 chr.sendPacket(PacketCreator.getMiniRoomError(2));
                 return false;
             }
 
+            BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 1, 0, 0, "walked into the stall", null);
             chr.setPlayerShop(this);
             this.sendShop(chr.getClient());
             return true;

@@ -91,6 +91,7 @@ public final class BotEvents {
         on = true;
         TimerManager.getInstance().register(BotEvents::flush, 1000);
         TimerManager.getInstance().register(BotEvents::purge, 24L * 3600 * 1000, 60_000);
+        BotTalk.start();
     }
 
     /** Sim seam: events go to `out` and are written on flush(). */

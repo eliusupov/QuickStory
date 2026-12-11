@@ -4,6 +4,7 @@ import client.Character;
 import client.inventory.Item;
 import server.bot.Bot;
 import server.bot.BotClock;
+import server.bot.BotTalk;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotBrainLlm;
 import server.bot.brain.BotLlmGateway;
@@ -230,8 +231,9 @@ public final class BotRequests {
 
     /** In the chat he was asked in. */
     private static void say(Character bot, Character to, BotBrain.Chat chat, String text) {
+        BotTalk.how("rules");
         if (chat == BotBrain.Chat.MAP) {
-            BotVoice.map(bot, text);
+            BotVoice.map(bot, to, text);
         } else {
             BotVoice.whisper(bot, to, text, 0);
         }

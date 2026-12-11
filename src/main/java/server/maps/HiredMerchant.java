@@ -35,6 +35,7 @@ import net.packet.Packet;
 import net.server.Server;
 import server.ItemInformationProvider;
 import server.Trade;
+import server.bot.BotTalk;
 import tools.DatabaseConnection;
 import tools.PacketCreator;
 import tools.Pair;
@@ -302,6 +303,9 @@ public class HiredMerchant extends AbstractMapObject {
                 if (canBuy(c, newItem)) {
                     c.getPlayer().gainMeso(-price, false);
                     server.bot.shop.BotPrices.sold(newItem, newItem.getQuantity(), price);
+                    final int paid = price;
+                    BotTalk.emit(c.getPlayer(), talkOwner(), BotTalk.Kind.SHOP_BUY, BotTalk.Chan.SHOP, newItem.getItemId(), quantity, paid,
+                            () -> "bought " + BotTalk.describe(newItem) + " for " + String.format("%,d", paid) + " mesos", "merchant " + ownerName);
                     price -= Trade.getFee(price);  // thanks BHB for pointing out trade fees not applying here
 
                     synchronized (sold) {
@@ -489,21 +493,36 @@ public class HiredMerchant extends AbstractMapObject {
 
                 chr.sendPacket(PacketCreator.getHiredMerchant(chr, this, false));
             } else if (!this.isOpen()) {
+                visited(chr, 0, "merchant closed");
                 chr.sendPacket(PacketCreator.getMiniRoomError(18));
                 return;
             } else if (isBlacklisted(chr.getName())) {
+                visited(chr, 0, "blacklisted");
                 chr.sendPacket(PacketCreator.getMiniRoomError(17));
                 return;
             } else if (!this.addVisitor(chr)) {
+                visited(chr, 0, "no free seat");
                 chr.sendPacket(PacketCreator.getMiniRoomError(2));
                 return;
             } else {
+                visited(chr, 1, null);
                 chr.sendPacket(PacketCreator.getHiredMerchant(chr, this, false));
             }
             chr.setHiredMerchant(this);
         } finally {
             visitorLock.unlock();
         }
+    }
+
+    private Character talkOwner() {
+        net.server.world.World w = Server.getInstance().getWorld(world);
+        net.server.PlayerStorage ps = w == null ? null : w.getPlayerStorage();
+        return ps == null ? null : ps.getCharacterById(ownerId);
+    }
+
+    private void visited(Character chr, int in, String why) {
+        BotTalk.emit(chr, talkOwner(), BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, in, 0, 0,
+                (in == 1 ? "walked into " : "refused at ") + ownerName + "'s merchant", why);
     }
 
     public String getOwner() {

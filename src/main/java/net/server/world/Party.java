@@ -23,6 +23,7 @@ package net.server.world;
 
 import client.Character;
 import client.Client;
+import server.bot.BotTalk;
 import config.YamlConfig;
 import net.server.coordinator.matchchecker.MatchCheckerCoordinator;
 import net.server.coordinator.matchchecker.MatchCheckerListenerFactory.MatchCheckerType;
@@ -393,6 +394,7 @@ public class Party {
         PartyCharacter partyplayer = player.getMPC();
 
         if (party != null && partyplayer != null) {
+            logLeave(party, player);
             if (partyplayer.getId() == party.getLeaderId()) {
                 c.getWorldServer().removeMapPartyMembers(party.getId());
 
@@ -435,6 +437,21 @@ public class Party {
         }
     }
 
+    /** One row per member who stays with the leader (a leader leaving disbands). */
+    private static void logLeave(Party party, Character player) {
+        String why = BotTalk.takeWhy("left");
+        if (player.getId() != party.getLeaderId()) {
+            PartyCharacter lead = party.getLeader();
+            BotTalk.emit(player, lead == null ? null : lead.getPlayer(), BotTalk.Kind.PARTY_LEAVE, BotTalk.Chan.PARTY, 0, 0, 0, "left the party", why);
+            return;
+        }
+        for (PartyCharacter m : party.getMembers()) {
+            if (m.getId() != player.getId() && m.getPlayer() != null) {
+                BotTalk.emit(player, m.getPlayer(), BotTalk.Kind.PARTY_LEAVE, BotTalk.Chan.PARTY, 2, 0, 0, "left as leader, the party is disbanded", why);
+            }
+        }
+    }
+
     public static void expelFromParty(Party party, Client c, int expelCid) {
         World world = c.getWorldServer();
         Character player = c.getPlayer();
@@ -446,6 +463,7 @@ public class Party {
                 if (expelled != null) {
                     Character emc = expelled.getPlayer();
                     if (emc != null) {
+                        BotTalk.emit(player, emc, BotTalk.Kind.PARTY_LEAVE, BotTalk.Chan.PARTY, 1, 0, 0, "kicked from the party", BotTalk.takeWhy("leader's choice"));
                         List<Character> partyMembers = emc.getPartyMembersOnline();
 
                         MapleMap map = emc.getMap();

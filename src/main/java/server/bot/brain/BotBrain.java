@@ -10,6 +10,7 @@ import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
+import server.bot.BotTalk;
 import server.bot.shop.BotItems;
 import server.bot.move.BotNav;
 import server.bot.shop.BotShop;
@@ -99,7 +100,7 @@ public final class BotBrain {
             String coupons = server.bot.party.BotKpq.couponReply(me, m.text());
             if (coupons != null) {
                 remember("him: " + m.text());
-                reply(coupons, m.at());
+                reply(coupons, m.at(), "rules: coupon");
                 return;
             }
             boolean shortPrompt = isStranger(me, m.speaker()) && BotConvo.lines(me.getId(), m.speaker().getId()).size() < FULL_AFTER_LINES;
@@ -144,7 +145,7 @@ public final class BotBrain {
     /** The model is down, slow or broken: a short pool line in a direct chat, silence in ambient map chat. Never an error text. */
     private void fallback(Message m) {
         if (m.via() != Chat.MAP || self.leader() == m.speaker()) {
-            reply(UNSURE[java.util.concurrent.ThreadLocalRandom.current().nextInt(UNSURE.length)], m.at());
+            reply(UNSURE[java.util.concurrent.ThreadLocalRandom.current().nextInt(UNSURE.length)], m.at(), "pool: model down or unusable");
         }
     }
 
@@ -157,7 +158,7 @@ public final class BotBrain {
         String coupons = server.bot.party.BotKpq.couponReply(bot, text);
         if (coupons != null) {
             remember("him: " + text);
-            reply(coupons, 0);
+            reply(coupons, 0, "rules: coupon");
             return;
         }
         long asked = System.nanoTime();
@@ -241,7 +242,7 @@ public final class BotBrain {
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
         log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
-        reply(say, at);
+        reply(say, at, "llm intent=" + a.action() + (a.arg().isBlank() || a.action().equals("say") ? "" : " " + a.arg()));
     }
 
     public void spoke(Character from) {
@@ -346,7 +347,9 @@ public final class BotBrain {
                 Item it = inv.getItem(s);
                 if (it != null && (a.arg().equals(String.valueOf(it.getItemId()))
                         || ii.getName(it.getItemId()).equalsIgnoreCase(a.arg()))) {
-                    InventoryManipulator.drop(bot.getClient(), type, s, (short) Math.max(1, Math.min(a.qty(), it.getQuantity())));
+                    short qty = (short) Math.max(1, Math.min(a.qty(), it.getQuantity()));
+                    InventoryManipulator.drop(bot.getClient(), type, s, qty);
+                    BotTalk.emit(bot, speaker, BotTalk.Kind.GIFT, BotTalk.Chan.WORLD, it.getItemId(), qty, 0, "dropped " + qty + "x " + ii.getName(it.getItemId()) + " (" + it.getItemId() + ")", "asked in chat");
                     return a.say().isBlank() ? "dropped " + ii.getName(it.getItemId()) : a.say();
                 }
             }
@@ -362,7 +365,7 @@ public final class BotBrain {
     }
 
     /** at: when his line arrived (0 = now); the typing delay starts from there. */
-    private void reply(String text, long at) {
+    private void reply(String text, long at, String how) {
         if (text == null || text.isBlank()) {
             return;
         }
@@ -375,6 +378,7 @@ public final class BotBrain {
             return;
         }
         BotVoice.deliver(bot.getId(), text, at == 0 ? 0 : System.currentTimeMillis() - at, s -> {
+            BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.valueOf(chat.name()), 0, 0, 0, s, how);
             switch (chat) {
                 case MAP -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0));
                 case PARTY -> {

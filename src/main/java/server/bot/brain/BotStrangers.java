@@ -7,6 +7,7 @@ import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
+import server.bot.BotTalk;
 import server.bot.life.BotWorld;
 import server.maps.MapleMap;
 
@@ -99,6 +100,7 @@ public final class BotStrangers {
             Party party = b.bot.getParty();
             if (party != null && speaker != null && speaker.getParty() != null && speaker.getParty().getId() == party.getId()) {
                 BotEvents.emit(b.bot, BotEvents.Kind.PARTY, 0, party.getLeaderId(), 0, 0);
+                BotTalk.why("told to go away by " + speaker.getName());
                 Party.leaveParty(party, b.bot.getClient());
             }
             if (speaker != null && b.leader == speaker) {

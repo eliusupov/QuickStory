@@ -16,6 +16,7 @@ import net.server.channel.handlers.ScrollHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClock;
+import server.bot.BotTalk;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.fight.BotAmmo;
@@ -483,6 +484,7 @@ public final class BotShop {
     private static void say(Character bot, Character leader, String text) {
         if (bot.getParty() != null) {
             bot.getWorldServer().partyChat(bot.getParty(), text, bot.getName());
+            BotTalk.emit(bot, leader, BotTalk.Kind.SAY, BotTalk.Chan.PARTY, 0, 0, 0, text, "template");
         } else if (leader != null) {
             leader.dropMessage(5, text);
         }

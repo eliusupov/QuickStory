@@ -202,6 +202,8 @@ final class BotBrowse {
         }
         if (bought == 0) {
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, reason, c.getClient().getChannel());
+            server.bot.BotTalk.emit(c, at instanceof PlayerShop s ? s.getOwner() : null, server.bot.BotTalk.Kind.SHOP_FAIL, server.bot.BotTalk.Chan.SHOP, 0, 0, 0, "left the stall without buying",
+                    new String[]{"bought", "nothing he wanted", "too dear", "no mesos", "bag full", "closed"}[reason]);
         }
         at = null;
         inside = false;

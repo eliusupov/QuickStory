@@ -256,4 +256,33 @@
         </sql>
     </changeSet>
 
+    <changeSet id="bot-talk-1" author="bots">
+        <comment>Every interaction between a real player and a bot, or two bots: chat, trades, shops, party, buddy, gifts, reactions.</comment>
+        <createTable tableName="bot_talk">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="at" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="char_id" type="INT"><constraints nullable="false"/></column>
+            <column name="partner" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="kind" type="VARCHAR(14)"><constraints nullable="false"/></column>
+            <column name="chan" type="VARCHAR(8)"><constraints nullable="false"/></column>
+            <column name="map" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="gch" type="TINYINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="a" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="b" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="c" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="txt" type="VARCHAR(255)"/>
+            <column name="note" type="VARCHAR(100)"/>
+        </createTable>
+        <createIndex tableName="bot_talk" indexName="idx_bot_talk_partner_at">
+            <column name="partner"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="bot_talk" indexName="idx_bot_talk_char_at">
+            <column name="char_id"/>
+            <column name="at"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

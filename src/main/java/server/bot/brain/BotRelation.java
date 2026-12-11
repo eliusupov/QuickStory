@@ -138,7 +138,11 @@ public final class BotRelation {
     }
 
     public static Row note(int botId, Character player, Event e) {
-        return change(botId, player, row -> row.with(e, BotClock.now()));
+        int was = get(botId, player.getId()).score();
+        Row n = change(botId, player, row -> row.with(e, BotClock.now()));
+        server.bot.BotTalk.emit(botId, player.getId(), player.getMapId(), server.bot.BotTalk.Kind.RELATION, server.bot.BotTalk.Chan.WORLD, n.score() - was, n.score(), 0,
+                e.name().toLowerCase() + ": score " + was + " -> " + n.score() + (n.scammer() ? ", scammer" : n.friend() ? ", friend" : ""), null);
+        return n;
     }
 
     /** What the deal engine remembers; saved only when it changed. */

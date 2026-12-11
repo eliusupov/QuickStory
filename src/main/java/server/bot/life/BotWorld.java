@@ -700,7 +700,7 @@ public final class BotWorld {
     private static void social(Bot b, Character c, Res r, List<Character> players, long now) {
         Set<Integer> near = new HashSet<>();
         String say = null;
-        Character offerTo = null;
+        Character offerTo = null, sayTo = null;
         for (Character p : players) {
             if (p.getMap() != c.getMap() || Math.abs(p.getPosition().x - c.getPosition().x) > SCREEN_W
                     || Math.abs(p.getPosition().y - c.getPosition().y) > SCREEN_H) {
@@ -724,6 +724,7 @@ public final class BotWorld {
                 String known = i == BotSocial.Intent.GREET ? BotReact.greeting(rel, Bot.rng()) : null;
                 say = known != null ? known : BotSocial.text(i, Bot.rng());
                 BotEvents.emit(c, BotEvents.Kind.SOCIAL, p.getId(), i.ordinal(), 0, 0);
+                sayTo = p;
                 offerTo = i == BotSocial.Intent.OFFER_TRADE ? p : null;
             }
         }
@@ -737,7 +738,7 @@ public final class BotWorld {
         r.seen = near;
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
-            BotVoice.map(c, say);
+            BotVoice.map(c, sayTo, say);
             if (offerTo != null) {
                 BotDeal.offer(c, offerTo);
             }

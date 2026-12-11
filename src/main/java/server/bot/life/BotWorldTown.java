@@ -111,6 +111,7 @@ public final class BotWorldTown {
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+            server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.MAP, 0, 0, 0, say, "template");
             r.place.spoke(c, say, now);
         } else if (r.place.to != null && to != null) {
             r.lobby.shift(new Point(r.place.to, to.y));
@@ -132,6 +133,7 @@ public final class BotWorldTown {
         if (o.say() != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, o.say());
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), o.say(), false, 0));
+            server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.MAP, 0, 0, 0, o.say(), "template");
         }
         if (!o.hold()) {
             return false;
@@ -178,6 +180,7 @@ public final class BotWorldTown {
             if (say != null) {
                 BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
                 map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
+                server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.MAP, 0, 0, 0, say, "template");
             }
         }
         return true;

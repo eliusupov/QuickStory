@@ -530,6 +530,7 @@ public final class BotKpq {
     private static void say(Character c, String text) {
         if (c.getParty() != null) {
             c.getWorldServer().partyChat(c.getParty(), text, c.getName());
+            server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.PARTY, 0, 0, 0, text, "template");
         }
     }
 

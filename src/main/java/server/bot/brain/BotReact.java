@@ -7,6 +7,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotHooks;
 import server.bot.BotRoster;
+import server.bot.BotTalk;
 import server.bot.brain.BotRelation.Event;
 import server.bot.life.BotLife;
 import server.life.Monster;
@@ -125,15 +126,30 @@ public final class BotReact {
         return pool[r.nextInt(pool.length)];
     }
 
-    private static void say(Character bot, String line) {
+    private static void say(Character bot, Character to, String line) {
         BotEvents.emit(bot, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, line);
-        BotVoice.map(bot, line);
+        BotVoice.map(bot, to, line);
+    }
+
+    /** allow() plus a bot_talk row with what decided: 1 said, 0 chance, 2 cooldown, 3 per-player cap. */
+    private static boolean decide(Character bot, Character p, Kind k, int pct, Random r) {
+        long now = BotClock.now();
+        boolean roll = r.nextInt(100) < pct;
+        boolean ok = roll && allow(bot.getId(), p.getId(), k, now, 100, r);
+        int why = ok ? 1 : !roll ? 0 : onCooldown(bot.getId(), p.getId(), k, now) ? 2 : 3;
+        BotTalk.emit(bot, p, BotTalk.Kind.REACT, BotTalk.Chan.WORLD, k.ordinal(), pct, why, k.name().toLowerCase() + (ok ? ": said something" : why == 0 ? ": rolled no" : why == 2 ? ": cooldown" : ": voices cap"), null);
+        return ok;
+    }
+
+    private static synchronized boolean onCooldown(int botId, int playerId, Kind k, long now) {
+        Long last = COOL.get(key(botId, playerId, k));
+        return last != null && now - last < k.cooldownMs;
     }
 
     private static void thank(Character bot, Character p, int base, String[] pool, Random r) {
         BotRelation.Row rel = BotRelation.get(bot.getId(), p.getId());
-        if (near(bot, p) && allow(bot.getId(), p.getId(), Kind.THANKS, BotClock.now(), pct(base, bot.getId(), FRIENDLY, rel), r)) {
-            say(bot, pick(pool, r));
+        if (near(bot, p) && decide(bot, p, Kind.THANKS, pct(base, bot.getId(), FRIENDLY, rel), r)) {
+            say(bot, p, pick(pool, r));
         }
     }
 
@@ -176,8 +192,8 @@ public final class BotReact {
         Collections.shuffle(here, r);
         long now = BotClock.now();
         for (Character c : here) {
-            if (bot(c) && near(c, p) && allow(c.getId(), p.getId(), Kind.GZ, now, pct(GZ_PCT, c.getId(), FRIENDLY, BotRelation.get(c.getId(), p.getId())), r)) {
-                say(c, pick(GZ, r));
+            if (bot(c) && near(c, p) && decide(c, p, Kind.GZ, pct(GZ_PCT, c.getId(), FRIENDLY, BotRelation.get(c.getId(), p.getId())), r)) {
+                say(c, p, pick(GZ, r));
             }
         }
     }
@@ -199,8 +215,9 @@ public final class BotReact {
                 continue;
             }
             BotRelation.Row rel = BotRelation.note(c.getId(), killer, Event.KS);
-            if (allow(c.getId(), killer.getId(), Kind.KS, now, pct(KS_PCT, c.getId(), GRUMPY, rel), r)) {
-                say(c, pick(ANNOYED, r));
+            BotTalk.emit(c, killer, BotTalk.Kind.KS, BotTalk.Chan.WORLD, m.getId(), 0, 0, "he did " + e.getValue() + " of " + m.getMaxHp() + " hp, the killer " + his, "kill stolen");
+            if (decide(c, killer, Kind.KS, pct(KS_PCT, c.getId(), GRUMPY, rel), r)) {
+                say(c, killer, pick(ANNOYED, r));
             }
         }
     }
@@ -215,10 +232,13 @@ public final class BotReact {
             BotRelation.note(bot.getId(), leader, Event.HELPED_HIM);
         }
         Random r = Bot.rng();
-        if (leader.getParty() != null && allow(bot.getId(), leader.getId(), Kind.PARTY, now, pct(PARTY_PCT, bot.getId(), FRIENDLY, BotRelation.get(bot.getId(), leader.getId())), r)) {
+        if (leader.getParty() != null && decide(bot, leader, Kind.PARTY, pct(PARTY_PCT, bot.getId(), FRIENDLY, BotRelation.get(bot.getId(), leader.getId())), r)) {
             String line = pick(PARTY, r);
             BotEvents.emit(bot, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.PARTY.ordinal(), 0, 0, 0, line);
-            BotVoice.deliver(bot.getId(), line, 0, s -> leader.getWorldServer().partyChat(leader.getParty(), s, bot.getName()));
+            BotVoice.deliver(bot.getId(), line, 0, s -> {
+                leader.getWorldServer().partyChat(leader.getParty(), s, bot.getName());
+                BotTalk.emit(bot, leader, BotTalk.Kind.SAY, BotTalk.Chan.PARTY, 0, 0, 0, s, "template");
+            });
         }
     }
 

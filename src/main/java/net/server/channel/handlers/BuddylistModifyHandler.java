@@ -22,6 +22,7 @@
 package net.server.channel.handlers;
 
 import client.BuddyList;
+import server.bot.BotTalk;
 import client.BuddyList.BuddyAddResult;
 import client.BuddyList.BuddyOperation;
 import client.BuddylistEntry;
@@ -109,6 +110,7 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
                         charWithId = getCharacterIdAndNameFromDatabase(addName);
                     }
                     if (charWithId != null) {
+                        BotTalk.emit(player, otherChar, BotTalk.Kind.BUDDY_INVITE, BotTalk.Chan.BUDDY, 0, 0, 0, "asks to be buddies", null);
                         BuddyAddResult buddyAddResult = null;
                         if (channel != -1) {
                             buddyAddResult = world.requestBuddyAdd(addName, c.getChannel(), player.getId(), player.getName(), player.getLevel(), player.getJob().getId());
@@ -200,6 +202,7 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
                         if (c instanceof server.bot.BotClient) {
                             server.bot.BotEvents.emit(player, server.bot.BotEvents.Kind.BUDDY, 1, otherCid, 0, 0);
                         }
+                        BotTalk.emit(player, otherChar, BotTalk.Kind.BUDDY_ANSWER, BotTalk.Chan.BUDDY, 1, 0, 0, "accepted the buddy request", c instanceof server.bot.BotClient ? "bots accept every request" : null);
                         c.sendPacket(PacketCreator.updateBuddylist(buddylist.getBuddies()));
                         notifyRemoteChannel(c, channel, otherCid, ADDED);
                     }
@@ -210,6 +213,7 @@ public class BuddylistModifyHandler extends AbstractPacketHandler {
             nextPendingRequest(c);
         } else if (mode == 3) { // delete
             int otherCid = p.readInt();
+            BotTalk.emit(player, c.getChannelServer().getPlayerStorage().getCharacterById(otherCid), BotTalk.Kind.BUDDY_REMOVE, BotTalk.Chan.BUDDY, 0, 0, 0, "removed from the buddy list", null);
             player.deleteBuddy(otherCid);
         }
     }

@@ -28,6 +28,7 @@ import net.AbstractPacketHandler;
 import net.packet.InPacket;
 import server.bot.BotHooks;
 import server.bot.BotClient;
+import server.bot.BotTalk;
 import net.server.coordinator.world.InviteCoordinator;
 import net.server.coordinator.world.InviteCoordinator.InviteResult;
 import net.server.coordinator.world.InviteCoordinator.InviteResultType;
@@ -70,6 +71,7 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                 InviteResultType res = inviteRes.result;
                 if (res == InviteResultType.ACCEPTED) {
                     Party.joinParty(player, partyid, false);
+                    BotTalk.emit(player, world.getParty(partyid) == null ? null : world.getParty(partyid).getLeader().getPlayer(), BotTalk.Kind.PARTY_ANSWER, BotTalk.Chan.PARTY, 1, 0, 0, "joined the party", null);
                 } else {
                     c.sendPacket(PacketCreator.serverNotice(5, "You couldn't join the party due to an expired invitation request."));
                 }
@@ -80,10 +82,12 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                 Character invited = world.getPlayerStorage().getCharacterByName(name);
                 if (invited != null) {
                     if (invited.getLevel() < 10 && (!YamlConfig.config.server.USE_PARTY_FOR_STARTERS || player.getLevel() >= 10)) { //min requirement is level 10
+                        BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "party invite refused by the server", "level requirement");
                         c.sendPacket(PacketCreator.serverNotice(5, "The player you have invited does not meet the requirements."));
                         return;
                     }
                     if (YamlConfig.config.server.USE_PARTY_FOR_STARTERS && invited.getLevel() >= 10 && player.getLevel() < 10) {    //trying to invite high level
+                        BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "party invite refused by the server", "level requirement");
                         c.sendPacket(PacketCreator.serverNotice(5, "The player you have invited does not meet the requirements."));
                         return;
                     }
@@ -98,18 +102,22 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                         }
                         if (party.getMembers().size() < 6) {
                             if (InviteCoordinator.createInvite(InviteType.PARTY, player, party.getId(), invited.getId())) {
+                                BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "invites to the party", null);
                                 if (invited.getClient() instanceof BotClient) {
                                     BotHooks.acceptPartyInvite(invited, party.getId());
                                 } else {
                                     invited.sendPacket(PacketCreator.partyInvite(player));
                                 }
                             } else {
+                                BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "party invite refused", "he is already handling an invite");
                                 c.sendPacket(PacketCreator.partyStatusMessage(22, invited.getName()));
                             }
                         } else {
+                            BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "party invite refused", "party is full");
                             c.sendPacket(PacketCreator.partyStatusMessage(17));
                         }
                     } else {
+                        BotTalk.emit(player, invited, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "party invite refused", "he is already in a party");
                         c.sendPacket(PacketCreator.partyStatusMessage(16));
                     }
                 } else {

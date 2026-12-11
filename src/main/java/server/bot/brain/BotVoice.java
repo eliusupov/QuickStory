@@ -2,6 +2,7 @@ package server.bot.brain;
 
 import client.Character;
 import server.bot.BotClient;
+import server.bot.BotTalk;
 import tools.PacketCreator;
 
 import java.util.Random;
@@ -176,13 +177,26 @@ public final class BotVoice {
     }
 
     public static void map(Character bot, String line) {
-        deliver(bot.getId(), line, 0, s -> bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0)));
+        map(bot, null, line);
+    }
+
+    /** `to`: the player the line is for (null = everyone in earshot). */
+    public static void map(Character bot, Character to, String line) {
+        String how = BotTalk.takeHow("template");
+        deliver(bot.getId(), line, 0, s -> {
+            bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0));
+            BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.MAP, 0, 0, 0, s, how);
+        });
     }
 
     /** A whisper to a real player; bots get none. */
     public static void whisper(Character bot, Character to, String line, long spentMs) {
         if (!(to.getClient() instanceof BotClient)) {
-            deliver(bot.getId(), line, spentMs, s -> to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s)));
+            String how = BotTalk.takeHow("template");
+            deliver(bot.getId(), line, spentMs, s -> {
+                to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
+                BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.WHISPER, 0, 0, 0, s, how);
+            });
         }
     }
 }

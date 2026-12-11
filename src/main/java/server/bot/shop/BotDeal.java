@@ -23,6 +23,7 @@ import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.BotStats;
+import server.bot.BotTalk;
 import server.bot.life.BotWorld;
 import server.bot.move.BotNav;
 import server.ItemInformationProvider;
@@ -81,6 +82,7 @@ public final class BotDeal {
         volatile Terms terms;     // null = haggled in the window; set once he agreed to buy what is in theirs
         long at = BotClock.now();
         boolean agreed, gift, confirmed, reacted, asked, scammed, lowballed;
+        String why = "his own offer";
         String sig = "";
         long price;
         int placed; // items he put in his window
@@ -110,13 +112,13 @@ public final class BotDeal {
         go(() -> {
             if (BotRelation.get(bot.getId(), player.getId()).scammer()) {
                 whisper(bot, player, BotRelation.refusal(Bot.rng()));
-                feed(bot, decline());
+                declined(bot, "scam check: known scammer");
                 return;
             }
             String busy = busy(bot);
             if (busy != null) {
                 whisper(bot, player, busy);
-                feed(bot, decline());
+                declined(bot, "busy: " + busy);
                 return;
             }
             Deal d = new Deal(bot, player, talk(bot, player), null);
@@ -135,7 +137,7 @@ public final class BotDeal {
             BotWorld.answered(bot.getId(), player.getId());
             if (d.agreed || d.terms != null) {
                 if (BotTradeText.readKeywords(text) == BotTrade.In.CANCEL) {
-                    exit(d);
+                    exit(d, "player said cancel");
                 }
                 return;
             }
@@ -188,7 +190,7 @@ public final class BotDeal {
             typed(bot, BotTradeText.say(r, d.talk.t, text, facts(d)));
             store(bot, player, d.talk.mem);
             if (m.kind() == BotTrade.In.CANCEL || r.kind() == BotTrade.Out.DECLINE && d.talk.done) {
-                exit(d);
+                exit(d, m.kind() == BotTrade.In.CANCEL ? "player said cancel" : "no deal: price not met");
             } else if (d.terms == null) {
                 ready(d);
             }
@@ -316,7 +318,7 @@ public final class BotDeal {
             Deal d = deal(bot, player);
             if (d != null && d.terms != null && d.confirmed && !d.done && !sig(d).equals(d.sig)) {
                 say(d, "nice try"); // he locked on what was there; a change after that is a swap
-                exit(d);
+                exit(d, "scam check: window changed after he confirmed");
             } else if (d != null && d.terms == null) {
                 d.at = BotClock.now();
                 Trade theirs = d.player.getTrade();
@@ -394,17 +396,22 @@ public final class BotDeal {
     /** The player asked for the window: an earlier failed deal does not count. */
     static void invite(Character bot, Character player) {
         FAILED.remove(key(bot, player));
-        offer(bot, player);
+        offer(bot, player, "player asked to trade");
     }
 
     /** He invites the player to trade (what a client sends: create, then invite), once out of mob reach. */
     public static void offer(Character bot, Character player) {
+        offer(bot, player, "his own offer");
+    }
+
+    private static void offer(Character bot, Character player, String why) {
         Long failed = FAILED.get(key(bot, player));
         if (!free(bot) || player.getTrade() != null || failed != null && BotClock.now() - failed < NO_REINVITE_MS) {
             return;
         }
         Deal d = new Deal(bot, player, talk(bot, player), null);
         d.mine = true;
+        d.why = why;
         DEALS.put(bot.getId(), d);
         start(d);
     }
@@ -420,7 +427,7 @@ public final class BotDeal {
                     end(d, d.done);
                 } else if (d.opened && now - d.at > IDLE_MS) {
                     say(d, "hello? ill go");
-                    exit(d);
+                    exit(d, "idle " + IDLE_MS / 1000 + "s");
                 } else if (d.opened && !d.mine && !d.asked && d.terms == null && now - d.at > SILENT_MS && d.talk.bundle.isEmpty()
                         && d.player.getTrade() != null && d.player.getTrade().getItems().isEmpty() && d.player.getTrade().getMeso() == 0) {
                     d.asked = true;
@@ -551,6 +558,7 @@ public final class BotDeal {
         String no = busy != null ? busy : check(d);
         if (no != null) {
             whisper(bot, partner, no);
+            BotTalk.emit(bot, partner, BotTalk.Kind.TRADE_CANCEL, BotTalk.Chan.WHISPER, 0, 0, 0, "agreed in whispers, cannot meet", "cannot: " + no);
             return;
         }
         DEALS.put(bot.getId(), d);
@@ -647,6 +655,16 @@ public final class BotDeal {
         if (s != null) {
             feed(bot, BotActs.tradeChat(s));
         }
+        BotTalk.takeHow(null);
+    }
+
+    private static void declined(Character bot, String why) {
+        BotTalk.why(why);
+        try {
+            feed(bot, decline());
+        } finally {
+            BotTalk.why(null);
+        }
     }
 
     private static void feed(Character bot, OutPacket o) {
@@ -658,8 +676,13 @@ public final class BotDeal {
         d.placed++;
     }
 
-    private static void exit(Deal d) {
-        feed(d.bot, BotActs.miniRoomExit());
+    private static void exit(Deal d, String why) {
+        BotTalk.why(why);
+        try {
+            feed(d.bot, BotActs.miniRoomExit());
+        } finally {
+            BotTalk.why(null);
+        }
         end(d, false);
     }
 
@@ -667,6 +690,9 @@ public final class BotDeal {
     private static void end(Deal d, boolean ok) {
         if (!DEALS.remove(d.bot.getId(), d) || ok || d.done) {
             return;
+        }
+        if (!d.opened) {
+            BotTalk.emit(d.bot, d.player, BotTalk.Kind.TRADE_CANCEL, BotTalk.Chan.TRADE, 0, 0, 0, "no window opened", BotTalk.takeWhy("not opened in time"));
         }
         FAILED.put(key(d.bot, d.player), BotClock.now());
         if (d.terms != null) {
@@ -716,8 +742,13 @@ public final class BotDeal {
     private static void open(Deal d) {
         Trade t = d.bot.getTrade();
         if (d.mine && t == null && d.player.getTrade() == null) {
-            feed(d.bot, BotActs.tradeCreate());
-            feed(d.bot, BotActs.tradeInvite(d.player.getId()));
+            BotTalk.why(d.terms == null ? d.why : "agreed: he " + d.terms.side().name().toLowerCase() + "s " + d.terms.qty() + "x " + d.terms.itemId() + " for " + d.terms.price());
+            try {
+                feed(d.bot, BotActs.tradeCreate());
+                feed(d.bot, BotActs.tradeInvite(d.player.getId()));
+            } finally {
+                BotTalk.why(null);
+            }
         } else if (!d.mine && t != null && !t.isFullTrade()) {
             feed(d.bot, BotActs.tradeAccept());
         } else {
@@ -732,7 +763,7 @@ public final class BotDeal {
     private static void resafe(Deal d, long now) {
         if (d.reinvited || d.player.getClient() instanceof BotClient) {
             say(d, "too many mobs, sry");
-            exit(d);
+            exit(d, "mobs reached him again");
             return;
         }
         say(d, "mobs, 1 sec");
@@ -754,7 +785,7 @@ public final class BotDeal {
         say(d, "too many mobs, meet in " + town(d.bot.getMap().getReturnMapId()) + "?");
         Trade t = d.bot.getTrade();
         if (!d.mine && t != null && !t.isFullTrade()) {
-            feed(d.bot, decline());
+            declined(d.bot, "mobs near him, no calm spot in time");
         }
         end(d, false);
     }
@@ -770,7 +801,7 @@ public final class BotDeal {
             String no = check(d);
             if (no != null) {
                 say(d, no);
-                exit(d);
+                exit(d, "cannot: " + no);
             } else if (d.placed == 0) {
                 put(d, has(d.bot, t), t.qty());
             } else if (theirs.getMeso() >= t.price()) {
@@ -800,7 +831,7 @@ public final class BotDeal {
                 d.wrongAt = now;
                 say(d, "thats not it");
             } else if (now - d.wrongAt >= WRONG_MS) {
-                exit(d);
+                exit(d, "wrong item left in the window");
             }
             return;
         }
@@ -810,7 +841,7 @@ public final class BotDeal {
         String no = check(d);
         if (no != null) {
             say(d, no);
-            exit(d);
+            exit(d, "cannot: " + no);
         } else if (!d.mesoPut) {
             d.mesoPut = true;
             feed(d.bot, BotActs.tradeMeso((int) t.price()));

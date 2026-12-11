@@ -148,6 +148,7 @@ final class BotTradeText {
             plain = null;
         }
         if (!words) {
+            server.bot.BotTalk.how("template " + r.kind());
             return plain != null ? plain : "?";
         }
         try {
@@ -158,11 +159,13 @@ final class BotTradeText {
             String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just answer about the trade, no prices");
             String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
             if (!out.isEmpty() && numbersOk(out, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
+                server.bot.BotTalk.how("llm " + r.kind());
                 return out;
             }
         } catch (Exception e) {
             // model down: template
         }
+        server.bot.BotTalk.how("template " + r.kind() + " (llm unusable)");
         return plain != null ? plain : "?";
     }
 
