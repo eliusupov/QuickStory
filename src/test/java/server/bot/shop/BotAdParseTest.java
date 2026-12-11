@@ -46,6 +46,19 @@ class BotAdParseTest {
             c("S> 10 Steely Throwing-Knives 500k", Side.SELL, 2070005, 500_000));
 
     @Test
+    void aLevelIsNeitherAPriceNorAQuantity() {
+        for (String t : new String[]{"S > maple claw level 35", "S > maple claw lv35", "S> maple claw lvl 35", "S> maple claw lv. 35", "S> level 35 maple claw", "S > maple claw level 35. S > work gloves"}) {
+            List<Order> out = BotTradeParse.parse(t, true);
+            assertTrue(!out.isEmpty(), "not parsed: " + t);
+            for (Order o : out) {
+                assertTrue(o.price() == 0 && o.qty() <= 1, t + " => price " + o.price() + " qty " + o.qty());
+            }
+        }
+        List<Order> priced = BotTradeParse.parse("S> maple claw lv35 3m", true);
+        assertTrue(priced.stream().anyMatch(o -> o.price() == 3_000_000 && o.qty() <= 1), priced.toString());
+    }
+
+    @Test
     void everyWayOfTypingTheAdReadsBack() {
         List<String> bad = new ArrayList<>();
         for (Case k : CASES) {

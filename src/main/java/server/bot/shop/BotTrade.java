@@ -50,12 +50,14 @@ public final class BotTrade {
     static final double REGULAR_STEP = 0.03;    // discount per past deal, capped by the trader's regMax
     static final double LOWBALL_STEP = 0.5;     // an offer below floor moves his ask this share of a normal concession
     static final double UPGRADE_BONUS = 1.25;   // their item counts more in a swap when it upgrades his gear
+    static final int HAGGLE_ROUNDS = 3;         // a haggle is at most this many rounds, then his final or he walks
+    static final double SMALL_GAP = 0.15;       // a gap this small (share of the price) is split
     static final int MAX_OFFERS = 5;            // items listed for "got anything for me?"
     static final long OPEN_MIN = 200_000;       // spare valuables total before he opens a Free Market shop
 
     enum In { ASK_PRICE, OFFER, COUNTER, ACCEPT, REJECT, ADD_ITEM, SWAP, ASK_GIFT, WANT_OFFERS, CANCEL, CHAT }
 
-    enum Out { QUOTE, COUNTER, ACCEPT, DECLINE, OFFER_LIST, GIFT, SMALLTALK }
+    enum Out { QUOTE, COUNTER, FINAL, ACCEPT, DECLINE, OFFER_LIST, GIFT, SMALLTALK }
 
     /** item: the item meant by ASK_PRICE / ADD_ITEM / SWAP (theirs) / ASK_GIFT, attached by the caller from the trade window. */
     record Move(In kind, long mesos, Item item, boolean upgrade) {
@@ -253,6 +255,9 @@ public final class BotTrade {
         double concede;
         int rounds;
         boolean done, desperate, buying;
+        /** The player called his price final (the caller reads the words); a price he repeats counts too. */
+        boolean playerFinal;
+        long theirLast, myFinal;
 
         Talk(Trader t, Values v, Memory mem, int botJob, Asker asker, List<Item> keep, List<Item> stock) {
             this.t = t;
@@ -272,6 +277,7 @@ public final class BotTrade {
             ask = Math.min(limit, roundDown(open));
             rounds = 0;
             done = false;
+            myFinal = theirLast = 0;
         }
 
         Reply move(Move m) {
@@ -332,6 +338,7 @@ public final class BotTrade {
                 askSum += ask(t, v, mem, it, asker.job());
                 floorSum += band(t, v, it, asker.job()).floor();
             }
+            myFinal = theirLast = 0;
             floor = roundUp(floorSum);
             ask = bundle.size() > 1 ? Math.max(floor, roundDown(Math.round(askSum * (1 - BUNDLE_DISCOUNT)))) : Math.max(floor, roundDown(askSum));
             if (desperate) {
@@ -347,17 +354,50 @@ public final class BotTrade {
             return Reply.of(Out.ACCEPT, price);
         }
 
+        private int rounds() {
+            return Math.min(t.maxRounds, HAGGLE_ROUNDS);
+        }
+
+        /** True when this price is the player's last word: said so, or the same price again. */
+        private boolean theirFinal(long m) {
+            boolean fin = playerFinal || m > 0 && m == theirLast;
+            theirLast = m;
+            playerFinal = false;
+            return fin;
+        }
+
+        private Reply decline() {
+            done = true;
+            return Reply.of(Out.DECLINE, 0);
+        }
+
+        /** He states his final once: from then on nothing moves. */
+        private Reply stateFinal(long price) {
+            myFinal = price;
+            ask = price;
+            return Reply.of(Out.FINAL, price);
+        }
+
         private Reply offer(long m) {
+            boolean fin = theirFinal(m);
             rounds++;
+            if (myFinal > 0) {
+                return m >= myFinal ? close(m) : decline();
+            }
             if (m >= ask) {
                 return close(ask);
             }
-            if (m >= floor && rounds >= t.maxRounds) {
+            if (fin) {
+                return m >= floor ? close(m) : decline();
+            }
+            if (m >= floor && ask - m <= SMALL_GAP * ask) {
+                return close(Math.max(m, roundUp((ask + m) / 2)));
+            }
+            if (m >= floor && rounds >= rounds()) {
                 return close(m);
             }
-            if (m < floor && rounds >= t.maxRounds) {
-                done = true;
-                return Reply.of(Out.DECLINE, 0);
+            if (rounds >= rounds() || ask <= floor) {
+                return stateFinal(Math.max(floor, ask <= floor ? floor : roundUp(Math.round((ask + Math.max(m, floor)) / 2.0))));
             }
             double share = concede * (m >= floor ? 1 : LOWBALL_STEP);
             long next = ask - Math.round(share * (ask - (m >= floor ? m : floor)));
@@ -366,18 +406,27 @@ public final class BotTrade {
             return Reply.of(Out.COUNTER, ask);
         }
 
-        /** The seller asks `m`: take it when it is at or under his bid, else raise toward min(m, limit); decline at maxRounds. */
+        /** The seller asks `m`: take it when it is at or under his bid or a final within his limit; else the midpoint, then his final at the limit. */
         private Reply bid(long m) {
+            boolean fin = theirFinal(m);
             rounds++;
+            if (myFinal > 0) {
+                return m <= myFinal ? close(m) : decline();
+            }
             if (m <= ask) {
                 return close(m);
             }
-            if (m <= limit && rounds >= t.maxRounds) {
+            if (fin) {
+                return m <= limit ? close(m) : decline();
+            }
+            if (m <= limit && m - ask <= SMALL_GAP * m) {
+                return close(Math.min(m, Math.max(ask, roundDown((ask + m) / 2))));
+            }
+            if (m <= limit && rounds >= rounds()) {
                 return close(m);
             }
-            if (rounds >= t.maxRounds) {
-                done = true;
-                return Reply.of(Out.DECLINE, 0);
+            if (rounds >= rounds() || ask >= limit) {
+                return stateFinal(Math.min(limit, Math.max(ask, roundDown(Math.min(m, limit)))));
             }
             long next = ask + Math.round(concede * (Math.min(m, limit) - ask));
             long step = roundDown(next) > ask ? roundDown(next) : roundUp(next); // a small concession must still move the bid

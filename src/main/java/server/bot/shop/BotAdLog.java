@@ -94,11 +94,11 @@ public final class BotAdLog {
     }
 
     /** Orders he cannot look at now. */
-    static void busy(Character bot, List<Order> open) {
+    static void busy(Character bot, List<Order> open, String why) {
         for (Order o : open) {
             Tally t = TALLIES.get(o.id());
             if (t != null && !t.by.containsKey(bot.getId())) {
-                decide(o, bot, IGNORE, "busy");
+                decide(o, bot, IGNORE, "busy: " + why);
             }
         }
     }

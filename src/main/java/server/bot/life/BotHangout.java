@@ -83,7 +83,7 @@ public final class BotHangout {
     static final long ADVERT_MIN_MS = 180_000, ADVERT_MAX_MS = 480_000, SILENCE_MS = 900_000, MAP_GAP_MS = 20_000, ACTIVE_MS = 300_000;
     static final int MAP_BOTS = 3, PRICE_FORMS = 5;
     private static final String[][] PREFIX = {{"S>", "selling", "wts"}, {"B>", "buying", "wtb", "lf"}};
-    private static final String[] TAIL = {"", "pm me", "@@", "whisp"};
+    private static final String[] TAIL = {"", "trade me", "come trade", "pm me"};
 
     /** One bot's habits: indexes into the parts tables (taken modulo their size). */
     record Style(int prefix, int item, int price, int tail) {
@@ -105,6 +105,8 @@ public final class BotHangout {
 
     private static final Map<Integer, Rate> RATE = new HashMap<>();
     private static final Map<Integer, Map<Integer, Long>> ADS = new HashMap<>();
+    private static final Map<Integer, Object[]> LAST = new ConcurrentHashMap<>();
+    static final long AD_MS = 10 * 60_000L;
     private static final Map<Target, List<Integer>> FITTING = new ConcurrentHashMap<>();
     private static volatile List<String[]> slang;
 
@@ -120,7 +122,16 @@ public final class BotHangout {
         if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
             return null;
         }
+        LAST.put(bot.getId(), new Object[]{a, now + AD_MS});
         return BotOrders.post(bot, a.text()).isEmpty() ? null : a.text();
+    }
+
+    /** What he is advertising now, {sell ? 1 : 0, item id}, or null: a player who opens a window with him gets that deal. */
+    public static int[] advertised(Character bot, long now) {
+        List<Ad> spam = BotSpam.advertising(bot, now);
+        Object[] last = LAST.get(bot.getId());
+        Ad a = !spam.isEmpty() ? spam.get(0) : last != null && now < (long) last[1] ? (Ad) last[0] : null;
+        return a == null ? null : new int[]{a.sell() ? 1 : 0, a.itemId()};
     }
 
     /** What the bot really sells and wants, as adverts that parse back. */

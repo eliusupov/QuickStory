@@ -121,6 +121,7 @@ public final class BotMerchant {
             case COUNTER -> t.buying ? new String[]{"thats too much, " + p, "c/o? " + p, p + "?", p + " max"}
                     : last ? new String[]{"i can do " + p + " final", p + " final"} : new String[]{"i can do " + p, "how bout " + p, p + " lowest"};
             case QUOTE -> new String[]{p, p + " ok?"};
+            case FINAL -> new String[]{p + " final", p + " lowest"};
             case ACCEPT -> new String[]{"deal " + p, "ok " + p, "ok deal"};
             case DECLINE -> new String[]{"no ty", "nah", "pass"};
             default -> null;

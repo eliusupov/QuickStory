@@ -82,6 +82,10 @@ public final class BotHooks {
         }
     }
 
+    private static boolean advertising(Bot b) {
+        return server.bot.life.BotHangout.advertised(b.bot, BotClock.now()) != null;
+    }
+
     /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
     public static void onChat(Character speaker, String text, BotBrain.Chat chat, Character target) {
         if (speaker.getClient() instanceof BotClient) {
@@ -121,7 +125,7 @@ public final class BotHooks {
                     Character c = b.bot;
                     if (c != null && c != speaker && c.getMap() == speaker.getMap()
                             && Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H
-                            && (best == null || c.getPosition().distanceSq(speaker.getPosition()) < best.bot.getPosition().distanceSq(speaker.getPosition()))) {
+                            && (best == null || (advertising(b) != advertising(best) ? advertising(b) : c.getPosition().distanceSq(speaker.getPosition()) < best.bot.getPosition().distanceSq(speaker.getPosition())))) {
                         best = b;
                     }
                 }

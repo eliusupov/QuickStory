@@ -66,6 +66,7 @@ public final class BotTradeChat {
         BotTrade.Talk talk;
         long lo, hi, typo;
         boolean declined, told, cantTold;
+        volatile boolean map; // he answers in the channel the player used: map chat stays map chat
         volatile long at = BotClock.now();
 
         Convo(Character bot, Character partner, boolean mine) {
@@ -105,6 +106,7 @@ public final class BotTradeChat {
             for (Bot b : BotRoster.bots()) { // he is already talking to this player: the answer is for him, whisper or not
                 Character c = b.bot;
                 if (c != null && c != speaker && talking(c, speaker) && (trade(text) || number(text.toLowerCase()) != null || BotTradeText.readKeywords(text) != In.CHAT)) {
+                    channel(c, speaker, true);
                     go(() -> whispered(c, speaker, text));
                     return true;
                 }
@@ -116,6 +118,7 @@ public final class BotTradeChat {
                 if (!posted.isEmpty() && c != null && c != speaker && c.getMap() == speaker.getMap()
                         && Pattern.compile("(?i)\\b" + Pattern.quote(c.getName()) + "\\b").matcher(text).find()) {
                     posted.forEach(o -> PICKS.computeIfAbsent(o.id(), k -> new Pick()).seen.add(c.getId()));
+                    pending(c, speaker, true);
                     go(() -> whispered(c, speaker, text));
                 }
             }
@@ -134,25 +137,49 @@ public final class BotTradeChat {
         if (!ours && until != null && BotClock.now() < until) {
             return true;
         }
+        channel(target, speaker, false);
         go(() -> whispered(target, speaker, text));
         return true;
     }
 
-    /** An order read from free text (BotRequests), answered like a whisper. */
+    /** The channel the player's line came in on: his conversation with this bot is answered there. */
+    private static void channel(Character bot, Character who, boolean map) {
+        Convo v = CONVOS.get(bot.getId());
+        if (v != null && v.partner.getId() == who.getId()) {
+            v.map = map;
+        }
+        pending(bot, who, map);
+    }
+
+    private static final Map<Integer, Boolean> LAST_MAP = new ConcurrentHashMap<>();
+
+    /** A conversation that starts next answers in this channel. */
+    private static void pending(Character bot, Character who, boolean map) {
+        LAST_MAP.put(bot.getId() * 31 + who.getId(), map);
+    }
+
+    /** An order read from free text (BotRequests), answered in the channel it came in on. */
+    static void order(Character bot, Character who, boolean map, Order o) {
+        pending(bot, who, map);
+        order(bot, who, o);
+    }
+
     static void order(Character bot, Character who, Order o) {
         go(() -> {
             Convo v = live(bot);
+            boolean map = LAST_MAP.getOrDefault(bot.getId() * 31 + who.getId(), false);
             if (BotRelation.get(bot.getId(), who.getId()).scammer()) {
-                whisper(bot, who, BotRelation.refusal(Bot.rng()));
+                reply(bot, who, map, BotRelation.refusal(Bot.rng()));
             } else if (v != null && v.partner.getId() != who.getId()) {
-                whisper(bot, who, "1 sec, trading");
+                reply(bot, who, map, "1 sec, trading");
             } else if (v == null && !BotDeal.free(bot)) {
-                whisper(bot, who, busyLine(bot));
+                reply(bot, who, map, busyLine(bot));
             } else {
                 if (v == null) {
                     v = new Convo(bot, who, false);
                     CONVOS.put(bot.getId(), v);
                 }
+                v.map = map;
                 v.at = BotClock.now();
                 open(v, o);
             }
@@ -170,8 +197,9 @@ public final class BotTradeChat {
     public static void scan(Bot b, Character c, long now) {
         if (BotAdLog.live()) {
             BotAdLog.flush(now);
-            if (CONVOS.containsKey(c.getId()) || WAITING.containsKey(c.getId()) || leashed(b) || !BotDeal.free(c)) {
-                BotAdLog.busy(c, BotOrders.open(c.getClient().getChannel(), c.getMapId(), now));
+            String why = CONVOS.containsKey(c.getId()) || WAITING.containsKey(c.getId()) ? "talking" : leashed(b) ? "leashed" : BotDeal.free(c) ? null : BotDeal.why(c) != null ? BotDeal.why(c) : "trade";
+            if (why != null) {
+                BotAdLog.busy(c, BotOrders.open(c.getClient().getChannel(), c.getMapId(), now), why);
             }
         }
         Convo v = CONVOS.get(c.getId());
@@ -226,6 +254,11 @@ public final class BotTradeChat {
                 p.seen.add(c.getId());
             }
             STARTS.computeIfAbsent(poster.getId(), k -> new ArrayDeque<>()).addLast(now);
+            if (o.side() == Side.SELL && o.target().ids().size() == 1 && BotDeal.approach(c, poster, o.price() * (o.each() ? Math.max(1, o.qty()) : 1))) { // same map: he walks up and invites; the haggle is in the window
+                BotAdLog.reacted(o, c, BotAdLog.WALK, "walk and invite");
+                BotVoice.map(c, o.target().ids().size() == 1 ? "ill take " + name(o.target().ids().iterator().next()) : "lemme see");
+                return;
+            }
             Convo n = new Convo(c, poster, true);
             n.origin = o;
             BotAdLog.reacted(o, c, BotAdLog.WHISPER, "whisper");
@@ -501,6 +534,7 @@ public final class BotTradeChat {
     }
 
     private static void move(Convo v, BotTrade.Move m, String text) {
+        v.talk.playerFinal = BotTradeText.isFinal(text);
         BotTrade.Reply r = v.talk.move(m);
         switch (r.kind()) {
             case ACCEPT -> agreed(v, r.price(), text);
@@ -508,7 +542,7 @@ public final class BotTradeChat {
                 v.declined = true;
                 whisper(v.bot, v.partner, say(r, v.bot, text));
             }
-            case QUOTE, COUNTER -> whisper(v.bot, v.partner, say(r, v.bot, text));
+            case QUOTE, COUNTER, FINAL -> whisper(v.bot, v.partner, say(r, v.bot, text));
             default -> {
             }
         }
@@ -691,7 +725,16 @@ public final class BotTradeChat {
     }
 
     private static void whisper(Character bot, Character to, String text) {
-        BotVoice.whisper(bot, to, text, 0);
+        Convo v = CONVOS.get(bot.getId());
+        reply(bot, to, v != null && v.partner.getId() == to.getId() && v.map, text);
+    }
+
+    private static void reply(Character bot, Character to, boolean map, String text) {
+        if (map && bot.getMap() == to.getMap()) {
+            BotVoice.map(bot, to, to.getName() + " " + text);
+        } else {
+            BotVoice.whisper(bot, to, text, 0);
+        }
     }
 
     /** 8m, 1.2m, 900k, 500. */

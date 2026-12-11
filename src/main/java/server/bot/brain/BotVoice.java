@@ -68,6 +68,11 @@ public final class BotVoice {
 
     /** Words, never numbers: any token with a digit is left as it is. */
     static String style(int botId, String line, Random r) {
+        return style(botId, line, r, true);
+    }
+
+    /** shout = false: the trade window never shouts (the all-caps voice is for ads). */
+    static String style(int botId, String line, Random r, boolean shout) {
         Persona p = persona(botId);
         String s = line.strip();
         String[] to = SLANG[p.slang()];
@@ -87,7 +92,7 @@ public final class BotVoice {
         s = switch (p.caps()) {
             case LOWER -> s.toLowerCase();
             case SENTENCE -> s.isEmpty() ? s : java.lang.Character.toUpperCase(s.charAt(0)) + s.substring(1);
-            case SHOUT -> s.split(" ").length <= 4 ? s.toUpperCase() : s.toLowerCase();
+            case SHOUT -> shout && s.split(" ").length <= 4 ? s.toUpperCase() : s.toLowerCase();
         };
         s = switch (p.end()) {
             case PLAIN -> s.replaceAll("[.!]+$", "");
@@ -173,7 +178,7 @@ public final class BotVoice {
         if (line == null || line.isBlank() || leaks(line)) {
             return null;
         }
-        return live ? style(botId, line, ThreadLocalRandom.current()) : line;
+        return live ? style(botId, line, ThreadLocalRandom.current(), false) : line;
     }
 
     public static void map(Character bot, String line) {

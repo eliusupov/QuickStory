@@ -47,6 +47,13 @@ final class BotTradeText {
         return Math.round(n * (s == null ? 1 : s.equalsIgnoreCase("k") ? 1_000 : 1_000_000));
     }
 
+    private static final Pattern FINAL = Pattern.compile("(?s).*\\b(final|last price|last offer|firm|lowest|rock bottom|bottom price|not going lower|no lower|cant go lower|wont go lower|take it or leave it|or no deal|or nothing|no haggl\\w*|non ?negotiable)\\b.*");
+
+    /** The player calls this price his last word. */
+    static boolean isFinal(String text) {
+        return FINAL.matcher(text.toLowerCase().replace("'", "")).matches();
+    }
+
     static boolean trust(String text) {
         return TRUST.matcher(text.toLowerCase().replace("'", "")).matches();
     }
@@ -130,6 +137,9 @@ final class BotTradeText {
             in = readKeywords(text);
         }
         long mesos = mesosIn(text);
+        if (mesos > 0 && isFinal(text) && (in == In.CHAT || in == In.REJECT || in == In.ASK_PRICE)) {
+            in = In.OFFER; // "90k or no deal" is a price
+        }
         if ((in == In.OFFER || in == In.COUNTER) && mesos < 0) {
             in = In.CHAT;
         }
@@ -153,20 +163,47 @@ final class BotTradeText {
         }
         try {
             String system = "You are a Maple Story player from 2005 with a " + t.name().toLowerCase() + " trading style, in a trade with another player, answering in one short line (max 8 words), lowercase, no emoji, no exclamation marks. "
-                    + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Never mention being an AI or bot. "
+                    + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Write prices the way players typed in 2005: 58k, 1.2m, never the word mesos, never the word accept. Never mention being an AI or bot. "
                     + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
                     + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
-            String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? plain : "just answer about the trade, no prices");
+            String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? shortLine(r) : "just answer about the trade, no prices");
             String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
-            if (!out.isEmpty() && numbersOk(out, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
+            String full = expand(out);
+            if (!out.isEmpty() && numbersOk(full, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
                 server.bot.BotTalk.how("llm " + r.kind());
-                return out;
+                return abbrev(full);
             }
         } catch (Exception e) {
             // model down: template
         }
         server.bot.BotTalk.how("template " + r.kind() + " (llm unusable)");
-        return plain != null ? plain : "?";
+        return plain != null ? shortLine(r) : "?";
+    }
+
+    private static final Pattern SHORT = Pattern.compile("(?i)(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*([km])(?![a-z])");
+    private static final Pattern DIGITS = Pattern.compile("(?<![\\d,.])\\d[\\d,]{3,}(?![\\d,])");
+
+    /** 58k, 1.2m -> 58000, 1200000, so the numbers can be checked. */
+    static String expand(String s) {
+        return SHORT.matcher(s.replaceAll("(?<=\\d),(?=\\d)", "")).replaceAll(x -> String.valueOf(Math.round(Double.parseDouble(x.group(1)) * (x.group(2).equalsIgnoreCase("k") ? 1_000 : 1_000_000))));
+    }
+
+    /** One number format in the window, the 2005 one: 58k, 4.5m (exact digits when the short form would round). */
+    static String abbrev(String s) {
+        return DIGITS.matcher(s).replaceAll(x -> BotMerchant.num(Long.parseLong(x.group().replace(",", ""))));
+    }
+
+    /** The move in the words players used: "58k?", "ill do 58k", "deal 58k"; no "mesos". */
+    static String shortLine(Reply r) {
+        String p = BotMerchant.num(r.price());
+        java.util.Random rng = server.bot.Bot.rng();
+        return switch (r.kind()) {
+            case QUOTE -> new String[]{p + "?", p + " ok?", p + " for it"}[rng.nextInt(3)];
+            case COUNTER -> new String[]{"ill do " + p, "how about " + p, p + "?", "can do " + p}[rng.nextInt(4)];
+            case FINAL -> new String[]{p + " final", p + " lowest"}[rng.nextInt(2)];
+            case ACCEPT -> r.price() > 0 ? new String[]{"deal " + p, "ok " + p, "deal"}[rng.nextInt(3)] : "deal";
+            default -> template(r);
+        };
     }
 
     private static boolean numbersOk(String out, Reply r) {
@@ -191,8 +228,9 @@ final class BotTradeText {
         return switch (r.kind()) {
             case QUOTE -> String.format("%,d mesos for it", r.price());
             case COUNTER -> String.format("how about %,d mesos", r.price());
+            case FINAL -> String.format("%,d final", r.price());
             case ACCEPT -> r.price() > 0 ? String.format("deal, %,d mesos", r.price()) : "deal";
-            case DECLINE -> "sorry, no deal";
+            case DECLINE -> "nah too much for me, no deal gl";
             case OFFER_LIST -> r.items().isEmpty() ? "nothing for you right now" : "I have: " + String.join(", ", r.items().stream().map(p -> name(p.item().getItemId()) + " " + String.format("%,d", p.price())).toList());
             case GIFT -> "sure, here, take it";
             case SMALLTALK -> "hm ok";

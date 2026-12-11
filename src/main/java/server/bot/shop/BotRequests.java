@@ -49,6 +49,7 @@ public final class BotRequests {
     private static final Pattern TRADE = Pattern.compile("^\\W*(?:(?:hey|hi|yo|pls|plz|please|can|could|will|u|you|ya|we|lets|wanna|want to|do|open|a|now|real quick)\\s+)*(?:trade|trading)"
             + "(?:\\s+(?:me|us|with me|pls|plz|please|now|here|quick|real quick))*\\W*$");
     private static final Pattern TRADEISH = Pattern.compile("\\b(?:trade|trading|give|gimme|buy|buying|sell|selling|wts|wtb|price|how much|worth|spare|offer|swap|exchange|mesos?)\\b");
+    private static final Pattern TAKE = Pattern.compile("\\b(?:ill|i will|i ll|ima|id)\\s*(?:buy|take|get)\\s+(?:that|it|this|them|one|ur|your)\\b|\\b(?:buying|taking)\\s+(?:that|it|this)\\b|^\\W*(?:ok |ya |yes |sure )?(?:i want|want|i need)\\s+(?:that|it|this)\\b");
     private static final Pattern KIND = Pattern.compile("\\b(TRADE_ME|GIVE|BUY|SELL|PRICE)\\b");
     private static final Pattern ITEM = Pattern.compile("\"item\"\\s*:\\s*\"([^\"]*)\"");
 
@@ -72,6 +73,10 @@ public final class BotRequests {
     /** Rules: the obvious phrasings, answered now. True = the brain never sees the line. */
     public static boolean heard(Bot b, Character speaker, String text, BotBrain.Chat chat) {
         Intent i = mine(b, speaker, chat) ? read(text) : null;
+        if (i == null && chat == BotBrain.Chat.MAP && mine(b, speaker, chat) && TAKE.matcher(text.toLowerCase().replace("'", "")).find()
+                && server.bot.life.BotHangout.advertised(b.bot, BotClock.now()) != null) {
+            i = new Intent(Kind.TRADE_ME, null, 0); // "ill buy that" to a bot that is advertising
+        }
         if (i == null || i.kind() == Kind.TRADE_ME && BotTradeChat.talking(b.bot, speaker)) {
             return false;
         }
@@ -156,10 +161,13 @@ public final class BotRequests {
             case GIVE -> give(bot, who, chat, i);
             default -> {
                 BotOrders.Target t = i.item();
-                if (t == null || t.ids().isEmpty() && (t.cat() == BotOrders.Cat.NONE || t.cat() == BotOrders.Cat.UNKNOWN)) {
+                int[] ad = chat == BotBrain.Chat.MAP ? server.bot.life.BotHangout.advertised(bot, BotClock.now()) : null;
+                if (ad != null && (t == null || t.ids().isEmpty() || t.fits(ad[1]))) { // he stands there advertising: the deal is in a window
+                    open(bot, who, chat);
+                } else if (t == null || t.ids().isEmpty() && (t.cat() == BotOrders.Cat.NONE || t.cat() == BotOrders.Cat.UNKNOWN)) {
                     say(bot, who, chat, "which one?");
                 } else {
-                    BotTradeChat.order(bot, who, new Order(0, who.getId(), who.getName(), false,
+                    BotTradeChat.order(bot, who, chat == BotBrain.Chat.MAP, new Order(0, who.getId(), who.getName(), false,
                             i.kind() == Kind.BUY ? Side.BUY : i.kind() == Kind.SELL ? Side.SELL : Side.PRICE_CHECK, t, 0, i.price(), false, false,
                             who.getClient().getChannel(), who.getMapId(), BotClock.now(), text));
                 }
@@ -233,7 +241,7 @@ public final class BotRequests {
     private static void say(Character bot, Character to, BotBrain.Chat chat, String text) {
         BotTalk.how("rules");
         if (chat == BotBrain.Chat.MAP) {
-            BotVoice.map(bot, to, text);
+            BotVoice.map(bot, to, to.getName() + " " + text);
         } else {
             BotVoice.whisper(bot, to, text, 0);
         }

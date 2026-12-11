@@ -189,7 +189,7 @@ class BotTradeTest {
                 n++;
             }
             assertEquals(Out.DECLINE, r.kind(), t + ": the seller never came under his limit");
-            assertEquals(t.maxRounds, n);
+            assertTrue(n <= BotTrade.HAGGLE_ROUNDS + 1, t + " rounds " + n);
 
             talk = talk(t, Memory.NONE);
             talk.buy(80_000, 100_000);

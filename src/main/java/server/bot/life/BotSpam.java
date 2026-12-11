@@ -30,11 +30,11 @@ public final class BotSpam {
     static final int SPAM_PCT = 40, MAX_CHARS = 70;
     static final long MAP_GAP_MS = 600, SPELL_MIN_MS = 120_000, SPELL_SPAN_MS = 180_000, GONE_MS = 60_000, ADS_MS = 60_000;
     private static final String[] SELL = {"S>", "S>", "s>", "WTS"}, BUY = {"B>", "B>", "b>", "WTB"};
-    private static final String[] TAIL = {"", "", "pm me", "pm me plz", "pm", "obo", "c/o", "pls pm", "cheap!!", "chaep, pm me"};
+    private static final String[] TAIL = {"", "", "trade me", "come trade", "trade me pls", "@ROOM", "@ROOM", "obo", "c/o", "pm me", "cheap!!"};
     private static final String[] FACE = {":)", "^^", "xD", ":D", ";)", ":P"};
     private static final String[] WRAP = {"~~~ %s ~~~", "@@@ %s @@@", "*** %s ***", "<<< %s >>>", "!!! %s !!!"};
-    private static final String[] HYPE = {"<<< TRADE ME >>>", "~~~ PM ME FOR DEALS ~~~", "SELLING CHEAP SCROLLS!!!", "$$$ CHEAP CHEAP CHEAP $$$", "@@@ BUYING EVERYTHING @@@"};
-    private static final String[] CALL = {"pm/trade me", "trade me pls", "pm me for deals", "pm me :)"};
+    private static final String[] HYPE = {"<<< TRADE ME >>>", "~~~ TRADE ME FOR DEALS ~~~", "SELLING CHEAP SCROLLS!!!", "$$$ CHEAP CHEAP CHEAP $$$", "@@@ BUYING EVERYTHING @@@"};
+    private static final String[] CALL = {"trade me", "trade me pls", "come trade for deals", "trade me :)"};
 
     private static final Map<Integer, Spammer> SPAMMERS = new ConcurrentHashMap<>();
     private static final Map<Long, Long> MAP_NEXT = new HashMap<>();
@@ -54,6 +54,7 @@ public final class BotSpam {
             SPAMMERS.put(c.getId(), s);
         }
         s.seen = now;
+        s.where = map == MapId.FM_ENTRANCE ? null : "@ room " + (map - MapId.FM_ENTRANCE) + " ch" + c.getClient().getChannel();
         if (!s.on || now >= s.endAt) {
             return Out.NONE;
         }
@@ -72,6 +73,12 @@ public final class BotSpam {
         }
         s.place.spoke(c, say, now);
         return new Out(true, say, null);
+    }
+
+    /** The ads of a bot spamming now (empty = not). */
+    static List<BotHangout.Ad> advertising(Character c, long now) {
+        Spammer s = SPAMMERS.get(c.getId());
+        return s != null && s.on && now < s.endAt && now - s.seen <= GONE_MS ? s.ads : List.of();
     }
 
     /** At most one line per MAP_GAP_MS in a map. */
@@ -195,6 +202,7 @@ public final class BotSpam {
         long seen, nextAt, adsAt;
         final Place place = new Place();
         List<BotHangout.Ad> ads = List.of();
+        String where;
         private String fixed;
         private int step;
         private final BotBurst burst = new BotBurst();
@@ -226,8 +234,8 @@ public final class BotSpam {
                 }
                 case ALTERNATE -> {
                     say = switch (step++ % 3) {
-                        case 0 -> trade(ads, true, 1, rng);
-                        case 1 -> trade(ads, false, 1, rng);
+                        case 0 -> trade(ads, true, 1, rng, where);
+                        case 1 -> trade(ads, false, 1, rng, where);
                         default -> CALL[rng.nextInt(CALL.length)];
                     };
                 }
@@ -248,7 +256,7 @@ public final class BotSpam {
 
         private String fixed(Random rng) {
             if (fixed == null) {
-                fixed = trade(ads, rng.nextBoolean(), 2, rng);
+                fixed = trade(ads, rng.nextBoolean(), 2, rng, where);
             }
             return fixed;
         }
@@ -257,7 +265,7 @@ public final class BotSpam {
             if (rng.nextInt(5) == 0) {
                 return HYPE[rng.nextInt(HYPE.length)];
             }
-            String t = trade(ads, rng.nextBoolean(), 1, rng);
+            String t = trade(ads, rng.nextBoolean(), 1, rng, where);
             return t == null ? null : String.format(WRAP[rng.nextInt(WRAP.length)], t.toUpperCase(Locale.ROOT));
         }
 
@@ -284,6 +292,11 @@ public final class BotSpam {
 
     /** "S> Ilbi 4m, Steely 1.2m, pm me": up to n real ads of one side (the other if none); never worse than one plain advert. */
     static String trade(List<BotHangout.Ad> ads, boolean sell, int n, Random rng) {
+        return trade(ads, sell, n, rng, null);
+    }
+
+    /** where = "@ room 3 ch1": a stander says where he is, since he is right there. */
+    static String trade(List<BotHangout.Ad> ads, boolean sell, int n, Random rng, String where) {
         if (ads.isEmpty()) {
             return null;
         }
@@ -309,6 +322,7 @@ public final class BotSpam {
                 sep = ", ";
             }
             String tail = pick(TAIL, rng);
+            tail = tail.equals("@ROOM") ? where == null ? "trade me" : where : tail;
             sb.append(tail.isEmpty() ? "" : ", " + tail);
             sb.append(rng.nextInt(4) == 0 ? " " + pick(FACE, rng) : "");
             if (sb.length() <= MAX_CHARS && ok(sb.toString(), use)) {
