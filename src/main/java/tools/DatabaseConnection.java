@@ -69,6 +69,7 @@ public class DatabaseConnection {
         config.addDataSourceProperty("cachePrepStmts", true);
         config.addDataSourceProperty("prepStmtCacheSize", 25);
         config.addDataSourceProperty("prepStmtCacheSqlLimit", 2048);
+        config.addDataSourceProperty("rewriteBatchedStatements", true); // a batch of INSERT rows goes as one multi-row statement
 
         return config;
     }
