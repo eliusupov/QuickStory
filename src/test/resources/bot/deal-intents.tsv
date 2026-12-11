@@ -554,3 +554,13 @@ i want that	ACCEPT
 can i get a blue snail shell	ASK_GIFT		item=blue_snail_shell
 whats for sale	ASK_WHAT		
 do u need anything	ASK_WHAT		
+offer?	WANT_OFFERS		locked
+offers?	WANT_OFFERS		locked
+any offers	WANT_OFFERS		locked
+any offers?	WANT_OFFERS		locked
+c/o?	WANT_OFFERS		locked
+co?	WANT_OFFERS		locked
+offer pls	WANT_OFFERS		locked
+pc?	ASK_PRICE		locked
+pc	ASK_PRICE		locked
+offer for ilbi	ASK_PRICE		locked

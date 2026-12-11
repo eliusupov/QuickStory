@@ -90,6 +90,7 @@ public final class BotDealIntent {
 
     private static final Pattern AD = p("(?:^|\\s)(?:[sbtw]|lf)\\s?>|\\b(?:wts|wtb|wtt|wtts)\\b|\\b(?:anyone|any1|anybody|who)\\s+(?:selling|sell|got|have|buying|buy|has)\\b|^(?:selling|buying|lf|looking for)\\b");
     private static final Pattern PC = p("^(?:pc|price check)\\b");
+    private static final Pattern BARE_OFFERS = p("^(?:(?:any|got any|no|so|hm+|pls|plz|ok|hey|hi) )*(?:offers?|c/o|co|bids?)(?: (?:pls|plz|anyone|anybody|any|ppl|people|now|here|me|u))?$");
     private static final Pattern TRUST_RE = p("\\b(?:trust|(?:u|you|ur) (?:go )?(?:first|1st)|go first|give first|send first|pay (?:u |you )?(?:after|later)|ill pay (?:u |you )?(?:after|later)|drop (?:the )?(?:trade|first)|(?:put|drop|send|trade|item|items|mesos?) .*\\bfirst\\b|half now|half first|lend|loan|borrow|let me (?:test|try|check|hold|borrow)|lemme (?:test|try|check)|test it|give (?:it |u |you )?back|return|double|im (?:a )?(?:gm|admin|staff|moderator)|admin|u won|you won|u win|you win|winner)\\b");
     private static final Set<String> ACCEPT_CORE = Set.of("ok", "okay", "k", "kay", "okie", "yes", "yep", "yup", "ya", "yea", "yeah", "ye", "sure", "fine", "alright", "aight", "deal", "done", "sold", "accept", "accepted", "agreed", "bet");
     private static final Set<String> ACCEPT_TAIL = Set.of("pls", "plz", "please", "thx", "ty", "thanks", "then", "now", "gl", "bro", "m8", "np", "sir", "it", "its", "a", "go", "ahead", "lets", "do", "i", "u");
@@ -358,6 +359,9 @@ public final class BotDealIntent {
         }
         if (PC.matcher(p).find()) {
             return r(ASK_PRICE, v.ask(c));
+        }
+        if (BARE_OFFERS.matcher(p).matches()) {
+            return r(WANT_OFFERS, v.ask(c));
         }
         String plain = BotTradeParse.normalize(text);
         boolean prefixed = plain.matches("^(?:[sbtw]|lf) ?>.*|^(?:wts|wtb|wtt)\\b.*");

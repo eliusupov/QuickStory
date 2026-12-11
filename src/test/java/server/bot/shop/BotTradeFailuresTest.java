@@ -242,6 +242,34 @@ class BotTradeFailuresTest {
         }
     }
 
+    /** Bots never scam a player: no lock while the agreed item is missing, and the mesos once in stay in until the deal ends. */
+    @Test
+    void aBotNeverLocksBeforeTheAgreedItemIsInAndNeverTakesItsMesosBack() {
+        market.interest = (b, o) -> o.side() == Side.SELL && (o.target().fits(WORK_GLOVES) || o.target().fits(BROWN_WORK_GLOVES))
+                ? new BotMarket.Interest(Side.BUY, equip(o.target().fits(WORK_GLOVES) ? WORK_GLOVES : BROWN_WORK_GLOVES), WORK_GLOVES, 1, 10_000, 12_000) : null;
+        market.price = it -> it.getItemId() == WORK_GLOVES ? new BotTrade.Band(58_000, 60_000) : new BotTrade.Band(10_000, 12_000);
+        open();
+        tell("work gloves");
+        tell("ok 11000");
+        for (int i = 0; i < 20; i++) {
+            ticks(1);
+            assertFalse(bot.getTrade() != null && bot.getTrade().isLocked(), "locked with nothing of his in the window");
+        }
+        Item glove = give(InventoryType.EQUIP, equip(WORK_GLOVES));
+        put(InventoryType.EQUIP, glove);
+        tell("work gloves");
+        tell("ok 11000");
+        int in = 0;
+        for (int i = 0; i < 10 && bot.getTrade() != null; i++) {
+            ticks(1);
+            if (bot.getTrade() != null) {
+                assertTrue(bot.getTrade().getMeso() >= in, "took mesos back: " + in + " -> " + bot.getTrade().getMeso());
+                in = bot.getTrade().getMeso();
+            }
+        }
+        assertTrue(in > 0 && in <= 12_000 || bot.getTrade() == null, "the agreed mesos went in: " + in + " " + botLines());
+    }
+
     // ---- c. "show spear" ----
 
     /** The seller bot puts the spear in on the first ask, says three different lines for show / show / show me\, and the price once. */

@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 public final class BotTradeChat {
     /** Responders (min, max), the first one's delay and the spacing, per kind of ad against one bot's own limit (7.4). */
     enum Tier {
-        STEAL(3, 3, 3, 8, 2), FAIR(1, 2, 8, 25, 10), DEAR(1, 1, 15, 40, 0), CRAZY(1, 1, 20, 60, 0),
+        STEAL(3, 3, 5, 10, 2), FAIR(1, 2, 8, 25, 10), DEAR(1, 1, 15, 40, 0), CRAZY(1, 1, 20, 60, 0),
         SELLER(1, 2, 8, 25, 10), CHECK(1, 2, 5, 20, 8), GENERIC(1, 1, 10, 30, 0);
 
         final int min, max;
@@ -51,7 +51,7 @@ public final class BotTradeChat {
 
     // behaviour, not game data
     static final int ORDER_MAX = 3;                  // the most bots answering one order (STEAL)
-    static final long DELAY_MIN = 3_000, DELAY_MAX = 60_000; // the shortest and longest first delay of the table
+    static final long DELAY_MIN = 5_000, DELAY_MAX = 60_000; // the shortest and longest first delay of the table
     static final long CLAIM_MS = 20_000;             // the first responder holds the order this long
     static final long QUEUE_MS = 5 * 60_000L;        // one QUEUE line per player while the bot is busy
     static final long WINDOW_MS = 10 * 60_000L;      // BotSocial: 3 bot-started contacts per player per 10 min
@@ -164,7 +164,7 @@ public final class BotTradeChat {
         Intent i = r.intent();
         return switch (i) {
             case INVITE_ME, ASK_WHAT, ASK_GIFT, BEG_MESOS -> named || advertising;
-            case NAME_ITEM, ASK_PRICE, OFFER, ASK_SHOW, SET_QTY, SWAP, TRUST_FIRST -> item || named && advertising;
+            case NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ASK_SHOW, SET_QTY, SWAP, TRUST_FIRST -> item || named && advertising;
             case ACCEPT -> advertising && TAKE.matcher(clean.toLowerCase().replace("'", "")).find();
             default -> false;
         };
@@ -335,7 +335,8 @@ public final class BotTradeChat {
             }
             STARTS.computeIfAbsent(poster.getId(), k -> new ArrayDeque<>()).addLast(now);
             OPENED.put(poster.getId(), c.getId());
-            if (BotDeal.open(c, poster, reading(o), BotTalk.Chan.MAP, Origin.AD_HIS)) {
+            boolean atShop = poster.getPlayerShop() != null || poster.getHiredMerchant() != null;
+            if (BotDeal.open(c, poster, reading(o), atShop ? BotTalk.Chan.WHISPER : BotTalk.Chan.MAP, Origin.AD_HIS)) {
                 BotAdLog.reacted(o, c, BotAdLog.INVITE, t + (p.claim == c.getId() ? " claimed" : "") + " after " + (now - p.first) / 1000 + "s");
             } else {
                 BotAdLog.ignored(o, c, "busy");

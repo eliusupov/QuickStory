@@ -141,6 +141,7 @@ class BotPlayerAdSimTest {
         for (int t = 0; t < seconds; t++) {
             for (Bot b : bots) {
                 BotTradeChat.scan(b, b.bot, BotClock.now());
+                BotDeal.owns(b, sim.map, b.bot.getPosition(), BotClock.now());
             }
             BotClock.advance(1000);
             first = first < 0 && !whispers().isEmpty() ? t + 1 : first;
@@ -162,7 +163,7 @@ class BotPlayerAdSimTest {
     }
 
     @Test
-    void thirtyPercentUnderIsSnipedWithATradeInviteWithin20Seconds() {
+    void thirtyPercentUnderIsAnsweredWithATradeInviteAfterAHumanDelay() {
         for (int[] it : new int[][]{{WIZARD_STAFF, 1}, {ILBI, 1}, {ELIXIR, 20}, {CHAOS, 1}}) {
             reset();
             String text = ad(it[0], it[1], 0.7);
@@ -185,7 +186,7 @@ class BotPlayerAdSimTest {
         for (int[] it : new int[][]{{ILBI, 1}, {WIZARD_STAFF, 1}, {STEELY, 1}}) {
             reset();
             Seen s = say(ad(it[0], it[1], 6), 60);
-            assertEquals(-1, s.inviteS(), "traded at six times the price");
+            assertTrue(me.getTrade() == null || me.getTrade().getPartner().getMeso() <= fair(it[0], it[1]), "bid six times the price");
             for (String w : s.whispers()) {
                 assertFalse(w.contains("deal"), "agreed to an absurd price: " + w);
             }

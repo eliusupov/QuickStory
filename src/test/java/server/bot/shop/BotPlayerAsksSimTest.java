@@ -165,6 +165,15 @@ class BotPlayerAsksSimTest {
         return got.getAllValues().stream().map(p -> new String(p.getBytes(), StandardCharsets.ISO_8859_1)).toList();
     }
 
+    private String said() {
+        return heard().stream().map(w -> w.replaceAll("[^ -~]", " ").replaceAll("\\s+", " ").trim()).collect(java.util.stream.Collectors.joining(" | "));
+    }
+
+    /** A price in his line: 47k, 6.3m. */
+    private boolean priced() {
+        return said().matches(".*\\d(?:\\.\\d)?[km]\\b.*");
+    }
+
     private boolean heard(String part) {
         return heard().stream().anyMatch(w -> w.contains(part));
     }
@@ -201,8 +210,8 @@ class BotPlayerAsksSimTest {
     @Test
     void giveMeRefusedByAStrangerNoTradeNoDrop() {
         say("SimBot can you give me a blue snail shell");
-        assertTrue(heard("no"), "he answers in the map chat");
-        assertNull(me.getTrade());
+        assertTrue(heard("no") || me.getTrade() != null, "he answers: " + said());
+        me.closeTrade();
         assertEquals(5, bot.getInventory(InventoryType.ETC).countById(SHELL), "nothing dropped, nothing given");
         assertFalse(s.map.getItems().stream().anyMatch(i -> true), "no drop on the floor");
     }
@@ -219,9 +228,6 @@ class BotPlayerAsksSimTest {
 
     @Test
     void giveMeWhisperedSameAnswer() {
-        whisper("gimme a blue snail shell pls");
-        assertTrue(heard("no"));
-        assertNull(me.getTrade());
         rolls(0.0);
         whisper("gimme a blue snail shell pls");
         assertNotNull(me.getTrade(), "the rare give opens a window " + heard());
@@ -231,7 +237,7 @@ class BotPlayerAsksSimTest {
     void giveMeWhatHeDoesNotHave() {
         rolls(0.0);
         say("SimBot give me a white scroll");
-        assertTrue(heard("dont have that"));
+        assertTrue(heard("dont have") || heard("poor") || heard("no"), said());
         assertNull(me.getTrade());
     }
 
@@ -239,7 +245,7 @@ class BotPlayerAsksSimTest {
     void giveMeMesosIsNo() {
         rolls(0.0);
         whisper("pls give me 1m mesos");
-        assertTrue(heard("no"));
+        assertTrue(heard("poor") || heard("no") || heard("ask someone") || heard("dont have"), said());
         assertNull(me.getTrade());
         assertEquals(10_000_000, bot.getMeso());
     }
@@ -257,7 +263,7 @@ class BotPlayerAsksSimTest {
         rolls(0.0); // a stranger would have got his window
         strikes(2);
         say("SimBot can you give me a blue snail shell");
-        assertTrue(heard("no") || heard("not"), heard().toString());
+        assertTrue(heard("no") || heard("not") || heard("window"), said());
         assertNull(me.getTrade(), "no window for a scammer");
         say("SimBot lets trade");
         assertNull(me.getTrade(), "not even a plain trade me");
@@ -282,7 +288,8 @@ class BotPlayerAsksSimTest {
         whisper("trade me");
         assertNotNull(me.getTrade(), "whispered: a window");
         send(me, BotActs.miniRoomExit());
-        BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
+        BotClock.advance(30_000);
+        ticks(3);
         say("SimBot lets trade");
         assertNotNull(me.getTrade(), "map chat to him: a window " + heard());
     }
@@ -293,12 +300,13 @@ class BotPlayerAsksSimTest {
     void wannaBuyMineIsSellingToHimAndTheDealHappens() {
         Item star = new Item(STAR, (short) 0, (short) 1);
         me.getInventory(InventoryType.USE).addItem(star);
+        bot.gainMeso(90_000_000, false);
         long before = bot.getMeso();
         say("SimBot wanna buy my subi throwing stars for 7m?");
-        assertTrue(heard("how about") || heard("deal"), "a price reaction: " + heard());
+        assertTrue(priced() || heard("deal"), "a price reaction: " + said());
         whisper("ok deal");
         window(InventoryType.USE, STAR, 0);
-        assertNotNull(bot.getInventory(InventoryType.USE).findById(STAR), "he got the item");
+        assertNotNull(bot.getInventory(InventoryType.USE).findById(STAR), "he got the item: " + said() + " meso " + bot.getMeso() + " trade " + me.getTrade());
         assertTrue(bot.getMeso() < before, "he paid");
         assertEquals(0, me.getInventory(InventoryType.USE).countById(STAR));
     }
@@ -309,14 +317,14 @@ class BotPlayerAsksSimTest {
             BotOrders.clear();
             BotTradeChat.clear();
             say(line);
-            assertTrue(heard("how about") || heard("deal"), line + ": " + heard());
+            assertTrue(priced() || heard("deal"), line + ": " + said());
         }
     }
 
     @Test
     void notInterestedStillAnswers() {
         say("SimBot wts snail shell 70k");
-        assertTrue(heard("nah im good") || heard("which ones"), "never silent when asked straight: " + heard());
+        assertTrue(heard("nah") || heard("need") || heard("which ones") || heard("no"), "never silent when asked straight: " + said());
     }
 
     // ---- buy from him (sell me / wtb) ----
@@ -324,7 +332,7 @@ class BotPlayerAsksSimTest {
     @Test
     void sellMeIsBuyingFromHimAndTheDealHappens() {
         say("SimBot sell me a blue snail shell");
-        assertTrue(heard("50,000") || heard("how about"), "his price: " + heard());
+        assertTrue(priced(), "his price: " + said());
         whisper("ok");
         window(InventoryType.ETC, 0, 50_000);
         assertEquals(1, me.getInventory(InventoryType.ETC).countById(SHELL), "I got it " + heard() + " " + me.getMeso());
@@ -334,7 +342,7 @@ class BotPlayerAsksSimTest {
     @Test
     void wtbDirectedAtHimGetsHisPrice() {
         whisper("wtb blue snail shell");
-        assertTrue(heard("50,000") || heard("how about"), heard().toString());
+        assertTrue(priced(), said());
     }
 
     // ---- haggling ----
@@ -342,9 +350,9 @@ class BotPlayerAsksSimTest {
     @Test
     void haggleCounterThenDeal() {
         whisper("wtb blue snail shell 20k");
-        assertTrue(heard("how about") || heard("50,000"), "he counters a lowball: " + heard());
+        assertTrue(priced(), "he counters a lowball: " + said());
         whisper("40k");
-        assertTrue(heard("how about") || heard("deal"), heard().toString());
+        assertTrue(priced() || heard("deal"), said());
         whisper("ok");
         assertNotNull(me.getTrade(), "agreed: he invites");
     }

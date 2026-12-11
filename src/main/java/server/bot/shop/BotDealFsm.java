@@ -24,7 +24,7 @@ public final class BotDealFsm {
     public enum Origin { AD_HIS, AD_MINE, WALK_UP, WHISPER, MAP, SHOP, BOT }
 
     public enum Intent {
-        NAME_ITEM, ASK_PRICE, OFFER, ACCEPT, REJECT, ASK_SHOW, ASK_WHAT, ADD_ITEM, DROP_ITEM, SET_QTY, SWAP, ASK_GIFT, BEG_MESOS,
+        NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ACCEPT, REJECT, ASK_SHOW, ASK_WHAT, ADD_ITEM, DROP_ITEM, SET_QTY, SWAP, ASK_GIFT, BEG_MESOS,
         TRUST_FIRST, INVITE_ME, WHERE, WAIT, CANCEL, THANKS, CHITCHAT, UNCLEAR
     }
 
@@ -478,7 +478,7 @@ public final class BotDealFsm {
             return;
         }
         switch (in) {
-            case NAME_ITEM, ASK_PRICE, ASK_SHOW, ASK_WHAT, ACCEPT, OFFER -> {
+            case NAME_ITEM, ASK_PRICE, WANT_OFFERS, ASK_SHOW, ASK_WHAT, ACCEPT, OFFER -> {
                 if (subject(s, sl.item() != null, ch, out)) {
                     haggle(s, e, sl, ch, out);
                 }
@@ -571,7 +571,7 @@ public final class BotDealFsm {
                     price(s, sl, ch, out);
                 }
             }
-            case ASK_PRICE -> price(s, sl, ch, out);
+            case ASK_PRICE, WANT_OFFERS -> price(s, sl, ch, out); // his "offer?": the bot's number on the table is its bid when it buys
             case ASK_WHAT -> {
                 if (sl.side() != null) {
                     say(s, out, SayKey.LIST, ch, "list", s.menu);
@@ -886,7 +886,7 @@ public final class BotDealFsm {
                     sayOnce(s, out, SayKey.CONFIRM_PLS, ch);
                 }
             }
-            case ASK_PRICE, ASK_SHOW, ASK_WHAT -> sayOnce(s, out, SayKey.ACCEPT_AGAIN, ch, "n", s.terms.total());
+            case ASK_PRICE, WANT_OFFERS, ASK_SHOW, ASK_WHAT -> sayOnce(s, out, SayKey.ACCEPT_AGAIN, ch, "n", s.terms.total());
             case NAME_ITEM -> {
                 if (s.pending != null) {
                     changeItem(s, ch, out);
