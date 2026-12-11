@@ -1445,8 +1445,9 @@ public class ItemInformationProvider {
     }
 
     public boolean isUntradeableRestricted(int itemId) {
-        if (untradeableCache.containsKey(itemId)) {
-            return untradeableCache.get(itemId);
+        Boolean cached = untradeableCache.get(itemId);
+        if (cached != null) {
+            return cached;
         }
 
         boolean bRestricted = false;
@@ -1503,8 +1504,9 @@ public class ItemInformationProvider {
     }
 
     public boolean isPickupRestricted(int itemId) {
-        if (pickupRestrictionCache.containsKey(itemId)) {
-            return pickupRestrictionCache.get(itemId);
+        Boolean cached = pickupRestrictionCache.get(itemId);
+        if (cached != null) {
+            return cached;
         }
 
         boolean bRestricted = false;

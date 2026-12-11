@@ -415,8 +415,9 @@ public final class ItemConstants {
     }
 
     public static InventoryType getInventoryType(final int itemId) {
-        if (inventoryTypeCache.containsKey(itemId)) {
-            return inventoryTypeCache.get(itemId);
+        InventoryType cached = inventoryTypeCache.get(itemId);
+        if (cached != null) {
+            return cached;
         }
 
         InventoryType ret = InventoryType.UNDEFINED;

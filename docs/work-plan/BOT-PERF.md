@@ -90,6 +90,16 @@ Phase 3 risks:
 
 Equivalence test for phase 3: `BotSim` FULL runs per (job, level band, map), 5 seeds, M sim hours: kills, exp, mesos, potions, deaths per hour, mean and seed-to-seed spread. COARSE must land inside the FULL spread on every rate. A 24 sim-hour economy drift test: mesos in and sunk, items in and sunk, FULL versus COARSE within the same spread. A transition test: switch a COARSE map to FULL and assert bot positions are on footholds, spread, and mobs alive.
 
+## Live profile (old jar, 2,300 bots, 5 min JFR)
+
+The process burns about 7.5 cores in the 14 bot-tick threads (about 52 us per bot-tick); the FM sim says 2-4 us, so the gap is what the sim does not have. Layers (share of bot-tick samples): BotShop.tick 18, BotTrip.tick 18, BotEngage.tick 15.5, BotHeal.drink 12.4, BotMove.drive 11, BotWorld.tick 6, BotHurt.touch 4.7. Allocation is about 1.2 GB/s (Integer/Long boxing 33%), G1 young GC every 0.9 s at 8-12 ms, under 1% of wall time but each pause stalls every tick thread.
+
+Gap causes found: (1) the sim keeps players out of `MapleMap.mapobjects`, live they are in it, so every `movePlayer` copied the whole map (600 players plus the shops) and scanned it again; fixed below. (2) The jar predates the platformAt, BotNav.of and USE-scan fixes (about 15% of samples). (3) Per-bot data is cold in cache at 2,300 bots (HashMap and lock hops), which a 300-bot sim hides.
+
+Landed: `MapleMap.movePlayer` no longer copies the map (one membership pass under the read lock, ranged scan by type mask, no list when nothing is in range): 2x at 1,000 objects in C1, same visible set (BotMovePlayerEquivTest). `getMapObjectsInRange/Rect/Box` test types by bit mask instead of `List.contains`. `ItemConstants.getInventoryType`, `isUntradeableRestricted`, `isPickupRestricted` do one get instead of containsKey + get.
+
+Not done, owners: fight/ (BotHeal.drink, BotLoot.nearestLoot, BotHurt.touch, BotTarget.farmable, `getCharacterById` scans the player list per drop); shop/ (`BotShopData.uses` rebuilt every tick, `BotShop.equips` Long boxing, `BotWorth.tracks` stream, `BotGear.score`); `BotTravelMap.route` builds a boxed list key per call.
+
 ## Handed to other agents
 
 - shop/BotShopData.uses, BotShop.tick, BotItems.defScroll / exists (trade lead).

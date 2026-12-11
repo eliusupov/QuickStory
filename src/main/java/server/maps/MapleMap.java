@@ -256,11 +256,12 @@ public class MapleMap {
     }
 
     public List<MapObject> getMapObjectsInRect(Rectangle box, List<MapObjectType> types) {
+        final int mask = typeMask(types);
         objectRLock.lock();
         final List<MapObject> ret = new LinkedList<>();
         try {
             for (MapObject l : mapobjects.values()) {
-                if (types.contains(l.getType())) {
+                if (inMask(mask, l.getType())) {
                     if (box.contains(l.getPosition())) {
                         ret.add(l);
                     }
@@ -1805,15 +1806,6 @@ public class MapleMap {
         }
     }
 
-    private Map<Integer, MapObject> getCopyMapObjects() {
-        objectRLock.lock();
-        try {
-            return new HashMap<>(mapobjects);
-        } finally {
-            objectRLock.unlock();
-        }
-    }
-
     public List<MapObject> getMapObjects() {
         objectRLock.lock();
         try {
@@ -3130,11 +3122,12 @@ public class MapleMap {
     }
 
     public List<MapObject> getMapObjectsInRange(Point from, double rangeSq, List<MapObjectType> types) {
+        final int mask = typeMask(types);
         List<MapObject> ret = new LinkedList<>();
         objectRLock.lock();
         try {
             for (MapObject l : mapobjects.values()) {
-                if (types.contains(l.getType())) {
+                if (inMask(mask, l.getType())) {
                     if (from.distanceSq(l.getPosition()) <= rangeSq) {
                         ret.add(l);
                     }
@@ -3147,11 +3140,12 @@ public class MapleMap {
     }
 
     public List<MapObject> getMapObjectsInBox(Rectangle box, List<MapObjectType> types) {
+        final int mask = typeMask(types);
         List<MapObject> ret = new LinkedList<>();
         objectRLock.lock();
         try {
             for (MapObject l : mapobjects.values()) {
-                if (types.contains(l.getType())) {
+                if (inMask(mask, l.getType())) {
                     if (box.contains(l.getPosition())) {
                         ret.add(l);
                     }
@@ -3350,14 +3344,25 @@ public class MapleMap {
 
         try {
             MapObject[] visibleObjects = player.getVisibleMapObjects();
-
-            Map<Integer, MapObject> mapObjects = getCopyMapObjects();
-            for (MapObject mo : visibleObjects) {
-                if (mo != null) {
-                    if (mapObjects.get(mo.getObjectId()) == mo) {
-                        updateMapObjectVisibility(player, mo);
-                    } else {
-                        player.removeVisibleMapObject(mo);
+            if (visibleObjects.length > 0) {
+                boolean[] here = new boolean[visibleObjects.length];
+                objectRLock.lock();
+                try {
+                    for (int i = 0; i < visibleObjects.length; i++) {
+                        MapObject mo = visibleObjects[i];
+                        here[i] = mo != null && mapobjects.get(mo.getObjectId()) == mo;
+                    }
+                } finally {
+                    objectRLock.unlock();
+                }
+                for (int i = 0; i < visibleObjects.length; i++) {
+                    MapObject mo = visibleObjects[i];
+                    if (mo != null) {
+                        if (here[i]) {
+                            updateMapObjectVisibility(player, mo);
+                        } else {
+                            player.removeVisibleMapObject(mo);
+                        }
                     }
                 }
             }
@@ -3365,12 +3370,55 @@ public class MapleMap {
             e.printStackTrace();
         }
 
-        for (MapObject mo : getMapObjectsInRange(player.getPosition(), getRangedDistance(), rangedMapobjectTypes)) {
-            if (!player.isMapObjectVisible(mo)) {
-                mo.sendSpawnData(player.getClient());
-                player.addVisibleMapObject(mo);
+        List<MapObject> inRange = rangedInRange(player.getPosition(), getRangedDistance());
+        if (inRange != null) {
+            for (MapObject mo : inRange) {
+                if (!player.isMapObjectVisible(mo)) {
+                    mo.sendSpawnData(player.getClient());
+                    player.addVisibleMapObject(mo);
+                }
             }
         }
+    }
+
+    private static final boolean[] RANGED = new boolean[MapObjectType.values().length];
+
+    private static int typeMask(List<MapObjectType> types) {
+        int mask = 0;
+        for (MapObjectType t : types) {
+            mask |= 1 << t.ordinal();
+        }
+        return mask;
+    }
+
+    private static boolean inMask(int mask, MapObjectType t) {
+        return t != null && (mask >> t.ordinal() & 1) != 0;
+    }
+
+    static {
+        for (MapObjectType t : rangedMapobjectTypes) {
+            RANGED[t.ordinal()] = true;
+        }
+    }
+
+    /** getMapObjectsInRange over rangedMapobjectTypes in the same order, null when none (no list per call). */
+    private List<MapObject> rangedInRange(Point from, double rangeSq) {
+        List<MapObject> ret = null;
+        objectRLock.lock();
+        try {
+            for (MapObject l : mapobjects.values()) {
+                MapObjectType type = l.getType();
+                if (type != null && RANGED[type.ordinal()] && from.distanceSq(l.getPosition()) <= rangeSq) {
+                    if (ret == null) {
+                        ret = new ArrayList<>(4);
+                    }
+                    ret.add(l);
+                }
+            }
+        } finally {
+            objectRLock.unlock();
+        }
+        return ret;
     }
 
     public final void toggleEnvironment(final String ms) {
