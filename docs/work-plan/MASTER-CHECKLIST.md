@@ -26,6 +26,7 @@ That is sections B and H1-H4. Everything else follows.
   - reviews each report against its spec, spot-reading key hunks;
   - sends each red back to its owner;
   - never re-does agent work.
+- **Fable (owner-approved, sparingly):** a Fable low-effort agent only for the hardest planning or review questions; never for routine work.
 - **Endgame, once all agents report:**
   1. one compile of HEAD;
   2. one fast full suite (P4) → a single regression agent fixes the list;
