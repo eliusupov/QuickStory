@@ -58,4 +58,48 @@ class BotCacheTest {
         }
         assertNull(by[0]);
     }
+
+    @Test
+    void intCacheMatchesComputeIfAbsent() {
+        BotIntCache<int[]> a = new BotIntCache<>();
+        Map<Integer, int[]> b = new ConcurrentHashMap<>();
+        AtomicInteger made = new AtomicInteger();
+        java.util.Random rnd = new java.util.Random(7);
+        for (int n = 0; n < 20_000; n++) { // mob-id-like keys, negatives and zero, enough to grow the table many times
+            int key = n % 5 == 0 ? rnd.nextInt() : n % 5 == 1 ? 0 : 100_100 + rnd.nextInt(3000) * 1000;
+            int[] x = a.get(key, i -> {
+                made.incrementAndGet();
+                return new int[]{i};
+            });
+            int[] y = b.computeIfAbsent(key, i -> new int[]{i});
+            assertEquals(y[0], x[0]);
+            assertEquals(x, a.get(key, i -> new int[]{-1}), "a second look-up returns the stored value");
+        }
+        assertEquals(b.size(), made.get());
+        assertNull(a.get(-77, i -> null));
+        assertEquals(5, a.get(-77, i -> new int[]{5})[0], "a null make keeps nothing");
+    }
+
+    @Test
+    void intCacheMakesOnceAcrossThreads() throws Exception {
+        BotIntCache<Integer> c = new BotIntCache<>();
+        AtomicInteger made = new AtomicInteger();
+        Thread[] ts = new Thread[8];
+        for (int t = 0; t < ts.length; t++) {
+            ts[t] = new Thread(() -> {
+                for (int k = 0; k < 5000; k++) {
+                    int key = k;
+                    assertEquals(key * 3, c.get(key, i -> {
+                        made.incrementAndGet();
+                        return i * 3;
+                    }));
+                }
+            });
+            ts[t].start();
+        }
+        for (Thread t : ts) {
+            t.join();
+        }
+        assertEquals(5000, made.get());
+    }
 }

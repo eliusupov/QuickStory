@@ -1,6 +1,5 @@
 package server.bot.fight;
 
-import server.bot.BotCache;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -17,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * When the client reports a mob hit on the bot, ported from HeavenClient (github.com/ryantpayton/HeavenClient, AGPL-3.0):
@@ -75,7 +73,7 @@ public final class BotHit {
     private record Info(boolean noFlip, boolean body, int acc, Rectangle bounds, List<Atk> attacks) {
     }
 
-    private static final Map<Integer, Info> CACHE = new ConcurrentHashMap<>();
+    private static final server.bot.BotIntCache<Info> CACHE = new server.bot.BotIntCache<>();
 
     private BotHit() {
     }
@@ -220,7 +218,7 @@ public final class BotHit {
     }
 
     private static Info info(int mobId) {
-        return BotCache.get(CACHE, mobId, id -> {
+        return CACHE.get(mobId, id -> {
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.MOB);
             Data d = wz.getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             if (d == null) {

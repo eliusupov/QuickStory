@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Numbers behind believable fighting: accuracy vs avoid, swing speed, reach, skill value. Mostly pure and unit-tested. */
 public final class BotFight {
-    private static final Map<Integer, int[]> MOBS = new ConcurrentHashMap<>(); // {avoid, invincible}
+    private static final server.bot.BotIntCache<int[]> MOBS = new server.bot.BotIntCache<>(); // {avoid, invincible}
     private static final Map<Integer, int[]> WEAPONS = new ConcurrentHashMap<>(); // {attackSpeed, lt.x, lt.y, rb.x, rb.y}
     private BotFight() {
     }
@@ -334,7 +334,7 @@ public final class BotFight {
     }
 
     public static int[] mob(int mobId) {
-        return BotCache.get(MOBS, mobId, id -> {
+        return MOBS.get(mobId, id -> {
             Data d = DataProviderFactory.getDataProvider(WZFiles.MOB).getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             return d == null ? new int[2] : new int[]{DataTool.getIntConvert("info/eva", d, 0), DataTool.getIntConvert("info/invincible", d, 0)};
         });
