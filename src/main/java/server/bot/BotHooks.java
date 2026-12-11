@@ -40,6 +40,9 @@ public final class BotHooks {
     }
 
     public static void onMapChange(Character chr) {
+        if (chr.getClient() instanceof BotClient) {
+            chr.setMapTransitionComplete(); // his client has loaded the map: a script or NPC warp too, not only his own portal
+        }
         for (Bot b : BotRoster.bots()) {
             if (b.leader() == chr) {
                 b.follow.followMapChange(chr);
