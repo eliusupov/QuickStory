@@ -41,6 +41,10 @@ physics, packet cadence, reactions - comes from the v84 client binary, the WZ da
 recorded real-client packets (`logs/client-truth.log`). Never a guess, a round number or a tuning
 knob. Each such number gets a test against recorded client data. The owner: *"This is a given."*
 
+**Bots are CPU-optimized, on every job.** Thousands run at once: per-tick work stays cheap (no
+per-tick scans of maps, bags or markets; count, cache or reuse what is already tracked). A change
+that adds per-tick cost says so and how much.
+
 ## Where the state lives — read these, do not re-derive them
 
 | file | what it answers |
