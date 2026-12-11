@@ -27,9 +27,11 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
@@ -249,6 +251,7 @@ public final class BotCreate {
     static List<int[]> ensure(int world, int channel, int[] numbers) throws SQLException {
         List<int[]> out = new ArrayList<>();
         BotData.importFiles(notes);
+        Set<Integer> known = knownToPlayers();
         for (int i : numbers) {
             String account = ACCOUNT + (i + 1);
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
@@ -256,6 +259,9 @@ public final class BotCreate {
             if (id >= 0) {
                 if (i >= FIRST_ROSTER) {
                     replan(id, plan(i).path());
+                }
+                if (!known.contains(id)) {
+                    rename(id);
                 }
                 out.add(new int[]{id, accId, 0, i});
                 continue;
@@ -269,6 +275,31 @@ public final class BotCreate {
     }
 
     /** A resident made before the popular mix who is still a Beginner takes his line from it; perma-beginners and advanced ones keep theirs. */
+    /** Bots a real player has talked with or buddied: their names stay. */
+    private static Set<Integer> knownToPlayers() throws SQLException {
+        Set<Integer> out = new HashSet<>();
+        String real = "SELECT c.id FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name NOT LIKE '" + ACCOUNT + "%'";
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT buddyid FROM buddies WHERE characterid IN (" + real + ") UNION SELECT characterid FROM buddies WHERE buddyid IN (" + real + ")"
+                     + " UNION SELECT char_id FROM bot_talk WHERE partner IN (" + real + ") UNION SELECT partner FROM bot_talk WHERE char_id IN (" + real + ")");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                out.add(rs.getInt(1));
+            }
+        }
+        return out;
+    }
+
+    /** A resident with a made-up name (no real word) gets a fresh one; at boot, before any login, so he is offline. */
+    private static void rename(int charId) {
+        String old = Character.getNameById(charId);
+        if (old != null && BotNames.madeUp(old)) {
+            String n = freshName();
+            Character.doNameChange(charId, old, n, -1);
+            log.info("bots: renamed {} to {}", old, n);
+        }
+    }
+
     private static void replan(int charId, int[] path) throws SQLException {
         String notes = BotData.notes(charId);
         if (notes == null || notes.contains("plan: 0\n") || scalarJob(charId) != 0) {
@@ -326,13 +357,7 @@ public final class BotCreate {
 
     private static String freshName() {
         Random r = new Random();
-        for (int i = 0; i < 500; i++) {
-            String n = BotNames.idea(r);
-            if (Character.getIdByName(n) < 0) {
-                return n;
-            }
-        }
-        throw new IllegalStateException("No free bot name.");
+        return BotNames.idea(r, n -> Character.getIdByName(n) >= 0);
     }
 
     /** The account (made when missing, with a password nobody knows) and a level-1 Beginner on it through the real creation path; returns {character id, account id}. */

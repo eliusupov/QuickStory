@@ -59,10 +59,47 @@ final class BotNames {
     private static final String[] TAIL = {"Jr", "Alt", "Chan", "Kun", "Baby", "Mini", "Bae", "Two", "XD", "Too", "Lite", "II"};
     private static final String[] ROOT = Stream.of(ANIMAL, FOOD, FANTASY, KAWAII, ADJ).flatMap(Stream::of).toArray(String[]::new);
     private static final String[] NOUN = Stream.of(ANIMAL, FOOD, FANTASY, KAWAII).flatMap(Stream::of).toArray(String[]::new);
-    private static final String[] ONSET = {"b", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "ch", "sh", "ky", "ry", "my", "ny"};
-    private static final String[] VOWEL = {"a", "e", "i", "o", "u", "a", "i", "o", "ae", "ai", "ou", "ia"};
+
+    /** The joke names real players picked: crude, cocky, meme, self-roasting. */
+    private static final String[] FUNNY = {"IAteUrMom", "UrMomsBF", "PoopyPants", "LagMaster", "MesoBeggar", "BuyMyStuff", "FreeMesosPls",
+            "NoobSlayer", "HugeMistake", "SnailKiller", "KSerKing", "ImNotAFK", "AFKDad", "MyMomSaysNo", "HomeworkLater", "SkipSchool",
+            "BigBoss69", "SirFartsALot", "LilPoop", "StinkyFeet", "SweatyGamer", "TouchGrass", "NoMesosLOL", "BrokeAsHeck", "PayMeLOL",
+            "StealYourDrop", "KSmeAgain", "DontKSme", "BlameLag", "WhoDisNoob", "UrNotPro", "ProAtFailing", "CantAim", "MissMissMiss",
+            "SlimeHater", "ShroomRage", "IHateSnails", "PigFarmer", "OrangeShroom", "StumpLover", "BoredAtWork", "MomsCreditCard",
+            "WaitForMe", "LeechMePls", "WhitescrollMe", "BoomedMyGear", "ChaosFailed", "FailScrolled", "DrinkPots", "PotionAddict",
+            "SweatyPalms", "NerfMe", "OopsIDied", "DiedToSlime", "JumpQuestRage", "PQorDie", "LudiAddict", "KerningKid", "HenesysHobo",
+            "FMBeggar", "ShopOnly", "HobbitFeet", "TacoBellLuv", "PizzaNinja", "CheezitKing", "DoritoDust", "BaconFreak", "HotPocket",
+            "LunchLady", "GymTeacher", "MrMuscles", "FatCat", "BaldEagle", "BigNoseJoe", "HairyLegs", "ChunkyMonkey", "TinyTim",
+            "GrandmasBoy", "ImmaFiringLazor", "ChuckNorris", "Leeroy", "OverNineThousand", "AllYourBase", "ZergRush",
+            "TheCakeIsALie", "NumaNuma", "RickRolled", "Kekeke", "LolHax", "HaxorPwn", "1337Haxor", "UrMom", "YourDad", "SoBored",
+            "NeedAGF", "NeedABF", "WifeBeater", "DrunkUncle", "BeerBelly", "SmellyPits", "BoogerEater", "ToiletLicker", "NippleTwist", "BigBallz", "SirPoopsAlot", "ButtScratcher", "Wedgie", "HairyNipples", "MoistTowel", "CrustySock", "LonelyOne", "SingleNReady", "MarryMePls", "NoGfLOL", "HatesMondays", "CoffeeBreath", "SleepyHead"};
+
+    /** Characters players named themselves after, twisted to get past a taken name. */
+    private static final String[] ANIME = {"Naruto", "Sasuke", "Itachi", "Kakashi", "Gaara", "Hinata", "Shikamaru", "Kyuubi", "Jiraiya", "Neji",
+            "Vegeta", "Gohan", "Trunks", "Piccolo", "Frieza", "Rukia", "Renji", "Byakuya", "Inuyasha", "Kagome", "Sesshomaru", "Kenshin",
+            "Elric", "Alphonse", "Mustang", "Ryuk", "Lelouch", "Haruhi", "Spike", "Vash", "Sephiroth", "Squall", "Tidus", "Auron", "Vivi",
+            "Pikachu", "Mewtwo", "Charizard", "Gengar", "Ash", "Misty", "Kenpachi", "Hitsugaya", "Sanji", "Nami", "Ace", "Shanks", "Totoro",
+            "Kirito", "Light", "Misa", "Alucard", "Dante", "Raiden", "Ryu", "Akuma", "Kratos", "Yoda", "Vader"};
 
     private BotNames() {
+    }
+
+    private static final String[] WORDS = Stream.of(ADJ, ANIMAL, FOOD, FANTASY, KAWAII, SHORT, GAMER, VERB, PREFIX, FUNNY, ANIME).flatMap(Stream::of)
+            .map(BotNames::plain).filter(w -> w.length() >= 4).toArray(String[]::new);
+
+    private static String plain(String s) {
+        return s.toLowerCase(Locale.ROOT).replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's').replace('1', 'i').replace('7', 't');
+    }
+
+    /** No real word in it, only made-up syllables (Chogokyo, myulaeryo): no real player picks that, so an old one is replaced. */
+    static boolean madeUp(String name) {
+        String s = plain(name);
+        for (String w : WORDS) {
+            if (s.contains(w)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 4-12 letters or digits, nothing the server blocks, no job word. */
@@ -89,12 +126,60 @@ final class BotNames {
 
     /** A valid made-up name; the database is not asked. */
     static String idea(Random r) {
+        return idea(r, n -> false);
+    }
+
+    /** A plain name first (Naruto, IAteUrMom, StormGoblin); only when it is taken, the twists players used to get one (xXNarutoXx, Naruto92). */
+    static String idea(Random r, java.util.function.Predicate<String> taken) {
         while (true) {
-            String n = raw(r);
-            if (ok(n)) {
-                return n;
+            String b = base(r);
+            if (madeUp(b)) {
+                continue;
+            }
+            if (ok(b) && !taken.test(b)) {
+                return b;
+            }
+            for (int i = 0; i < 6; i++) {
+                String d = decorate(b, r);
+                if (ok(d) && !madeUp(d) && !taken.test(d)) {
+                    return d;
+                }
             }
         }
+    }
+
+    private static String base(Random r) {
+        String noun = pick(NOUN, r);
+        return switch (r.nextInt(100) / 5) {
+            case 0, 1, 2, 3, 4 -> pick(ADJ, r) + noun;
+            case 5, 6 -> noun;
+            case 7, 8 -> noun + pick(NOUN, r);
+            case 9, 10, 11 -> pick(ANIME, r);
+            case 12, 13, 14 -> pick(FUNNY, r);
+            case 15 -> pick(GAMER, r);
+            case 16 -> pick(SHORT, r);
+            case 17 -> pick(PREFIX, r) + noun;
+            case 18 -> pick(VERB, r) + noun;
+            default -> pick(ADJ, r) + pick(ANIME, r);
+        };
+    }
+
+    private static String decorate(String b, Random r) {
+        char end = b.charAt(b.length() - 1);
+        return switch (r.nextInt(14)) {
+            case 0, 1 -> "xX" + b + "Xx";
+            case 2, 3 -> b + num(r);
+            case 4 -> "ii" + b;
+            case 5 -> b + end;
+            case 6 -> leet(b, r);
+            case 7 -> "x" + b + "x";
+            case 8 -> "oO" + b + "Oo";
+            case 9 -> b + pick(SUFFIX, r);
+            case 10 -> (r.nextBoolean() ? "Its" : "Im") + b;
+            case 11 -> b.toLowerCase(Locale.ROOT) + num(r);
+            case 12 -> altCaps(b, r);
+            default -> b + pick(TAIL, r);
+        };
     }
 
     /** The word an alt can share with his main (DarkWolf: Wolf), else the whole name. */
@@ -126,17 +211,6 @@ final class BotNames {
         };
     }
 
-    private static String syllables(Random r) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 2 + r.nextInt(2); i > 0; i--) {
-            b.append(pick(ONSET, r)).append(pick(VOWEL, r));
-        }
-        if (r.nextInt(3) == 0) {
-            b.append(pick(new String[]{"n", "k", "x", "r", "s", "l"}, r));
-        }
-        return b.substring(0, 1).toUpperCase() + b.substring(1);
-    }
-
     private static String leet(String s, Random r) {
         StringBuilder b = new StringBuilder();
         for (char c : s.toCharArray()) {
@@ -156,52 +230,4 @@ final class BotNames {
         return b.toString();
     }
 
-    private static String raw(Random r) {
-        String adj = pick(ADJ, r), noun = pick(NOUN, r), word = r.nextInt(5) == 0 ? pick(SHORT, r) : noun;
-        String s = switch (r.nextInt(100)) {
-            case 0, 1, 2, 3, 4, 5, 6, 7 -> adj + noun;
-            case 8, 9, 10 -> adj + noun + num(r);
-            case 11, 12, 13, 14 -> "xX" + noun + "Xx";
-            case 15, 16 -> "xX" + adj + noun + "Xx";
-            case 17 -> "Xx" + noun + "xX";
-            case 18 -> "xx" + noun + "xx";
-            case 19, 20, 21, 22 -> "ii" + noun;
-            case 23, 24 -> "oO" + noun + "Oo";
-            case 25 -> "oo" + noun.toLowerCase() + "oo";
-            case 26, 27 -> "i" + noun;
-            case 28, 29 -> "x" + pick(PREFIX, r) + noun + "x";
-            case 30, 31, 32, 33, 34 -> pick(PREFIX, r) + noun;
-            case 35, 36 -> "x" + adj + noun + "x";
-            case 37, 38, 39 -> adj + noun + pick(SUFFIX, r);
-            case 40, 41, 42 -> word + num(r);
-            case 43, 44 -> syllables(r) + noun;
-            case 45, 46 -> noun + noun.charAt(noun.length() - 1) + (r.nextBoolean() ? "" : String.valueOf(noun.charAt(noun.length() - 1)));
-            case 47 -> pick(PREFIX, r) + noun + num(r);
-            case 48, 49 -> altCaps(adj + noun, r);
-            case 50, 51 -> altCaps(noun, r);
-            case 52, 53, 54 -> (adj + noun).toLowerCase();
-            case 55, 56, 57 -> noun.toLowerCase() + pick(NOUN, r).toLowerCase();
-            case 58, 59, 60, 61 -> leet(adj + noun, r);
-            case 62 -> leet(noun, r);
-            case 63, 64, 65 -> pick(GAMER, r);
-            case 66 -> leet(pick(GAMER, r), r);
-            case 67 -> "4ever" + noun;
-            case 68 -> noun + "4ever";
-            case 69, 70, 71, 72 -> noun + pick(NOUN, r);
-            case 73, 74, 75, 76, 77 -> noun + pick(SUFFIX, r);
-            case 78, 79 -> noun + pick(SUFFIX, r) + num(r);
-            case 80, 81, 82, 83, 84, 85 -> syllables(r);
-            case 86, 87 -> syllables(r) + num(r);
-            case 88, 89 -> syllables(r) + pick(SUFFIX, r);
-            case 90, 91 -> (char) ('a' + r.nextInt(26)) + noun;
-            case 92, 93 -> pick(VERB, r) + noun;
-            case 94 -> pick(SHORT, r);
-            case 95 -> syllables(r).toLowerCase();
-            case 96 -> altCaps(syllables(r), r);
-            case 97 -> noun + (char) ('A' + r.nextInt(26));
-            case 98 -> adj.toLowerCase() + noun.toLowerCase() + num(r);
-            default -> pick(PREFIX, r) + adj + noun;
-        };
-        return s;
-    }
 }
