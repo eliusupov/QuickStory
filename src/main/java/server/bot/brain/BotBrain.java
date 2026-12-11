@@ -107,7 +107,7 @@ public final class BotBrain {
             String system = prompt(me);
             List<Integer> labs = labels;
             BotLlmGateway.Prio prio = m.speaker().getTrade() != null || me.getTrade() != null ? BotLlmGateway.Prio.TRADE
-                    : m.via() != Chat.MAP || self.leader() == m.speaker() || m.text().toLowerCase().contains(me.getName().toLowerCase()) ? BotLlmGateway.Prio.DIRECT : BotLlmGateway.Prio.AMBIENT;
+                    : BotLlmGateway.Prio.DIRECT; // a real player's line reaches one bot only (BotHooks), so it is always worth an answer
             long deadline = m.via() == Chat.WHISPER ? WHISPER_DEADLINE_MS : REPLY_DEADLINE_MS;
             BotBrainLlm.gateway.submit(prio, me.getId() + "/" + m.speaker().getId(), deadline,
                     budget -> BotBrainLlm.askValid(system, m.text(), me, labs, budget, shortPrompt ? BotBrainLlm.SHORT_TOKENS : BotBrainLlm.FULL_TOKENS))
