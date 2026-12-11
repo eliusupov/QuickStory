@@ -401,8 +401,9 @@ TYPO_CHECK	TALK	*	just checking, {n}
 TYPO_MEAN	TALK	*	did u mean {n}?
 TYPO_MEAN	TALK	*	u mean {n}?
 TYPO_MEAN	TALK	*	{n} maybe? typo?
-TYPO_MEAN	TALK	*	did u mean {n} lol
+TYPO_MEAN	TALK	*	meant {n} no?
 TYPO_MEAN	TALK	*	wait {n}, right?
+TYPO_MEAN	TALK	*	did u mean {n} tho
 WORTH_MORE	TALK	*	bro thats worth like {hi}, ill pay {lo}
 WORTH_MORE	TALK	*	thats worth {hi} tho, take {lo}
 WORTH_MORE	TALK	*	u sure? its {hi}, ill do {lo}
