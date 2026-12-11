@@ -66,6 +66,7 @@ public final class BotDeal {
         FAILED.clear();
         AGREED.clear();
         DEALS.clear();
+        LOOSE.clear();
     }
 
     private static final Map<Long, BotTrade.Memory> MEM = new ConcurrentHashMap<>(); // what each bot remembers of each player
@@ -122,7 +123,7 @@ public final class BotDeal {
                 declined(bot, "scam check: known scammer");
                 return;
             }
-            String busy = busy(bot);
+            String busy = busyLine(bot);
             if (busy != null) {
                 whisper(bot, player, busy);
                 declined(bot, "busy: " + busy);
@@ -699,6 +700,58 @@ public final class BotDeal {
         }
     }
 
+
+    // ---- the router's API (BotTradeChat / BotHooks) ----
+
+    private static final Map<Long, Map<BotDealFsm.SayKey, Integer>> LOOSE = new ConcurrentHashMap<>(); // lines said with no session
+
+    /** True while a session of this pair is open. */
+    public static boolean hasSession(Character bot, Character player) {
+        Deal d = DEALS.get(bot.getId());
+        return d != null && d.player == player;
+    }
+
+    /** True while the bot is in a window or has agreed terms with anyone. */
+    public static boolean busy(Character bot) {
+        Deal d = DEALS.get(bot.getId());
+        return d != null && (d.opened || d.agreed || d.terms != null);
+    }
+
+    /** A line to the open session: true = consumed, the brain never sees it. */
+    public static boolean hear(Character bot, Character player, String text, BotTalk.Chan chan) {
+        if (!hasSession(bot, player)) {
+            return false;
+        }
+        heard(bot, player, text);
+        return true;
+    }
+
+    /** Opens a session with this player; false = the router says QUEUE (bot busy) or nothing (known scammer). */
+    public static boolean open(Character bot, Character player, BotDealIntent.Reading first, BotTalk.Chan chan, BotDealFsm.Origin origin) {
+        if (BotRelation.get(bot.getId(), player.getId()).scammer() || DEALS.containsKey(bot.getId()) || !free(bot)) {
+            return false;
+        }
+        offer(bot, player, "opened by " + origin);
+        return true;
+    }
+
+    /** The one mouth for the router's lines: a pool line in TALK register, in the channel asked, with the typing delay. */
+    public static void say(Character bot, Character player, BotDealFsm.SayKey key, BotTalk.Chan chan, Map<String, Object> vars) {
+        Map<BotDealFsm.SayKey, Integer> said = LOOSE.computeIfAbsent(key(bot, player), k -> new ConcurrentHashMap<>());
+        Map<String, Object> v = new java.util.HashMap<>(vars == null ? Map.of() : vars);
+        v.put("said", said.getOrDefault(key, 0));
+        String line = BotDealSay.say(key, BotVoice.Register.TALK, bot.getId(), v, (int) (BotClock.now() / 1000) + key.ordinal());
+        if (line == null) {
+            return;
+        }
+        said.merge(key, 1, Integer::sum);
+        switch (chan == null ? BotTalk.Chan.MAP : chan) {
+            case WHISPER -> whisper(bot, player, line);
+            case TRADE -> typed(bot, line);
+            default -> BotVoice.map(bot, player, line);
+        }
+    }
+
     /** side = what the bot does. */
     public record Terms(BotOrders.Side side, int itemId, int qty, long price) {
     }
@@ -792,7 +845,7 @@ public final class BotDeal {
 
     /** Agreed in whispers: go trade. He checks his side first; a "no" is said, not dealt. */
     public static void meet(Character bot, Character partner, Terms terms) {
-        String busy = busy(bot);
+        String busy = busyLine(bot);
         if (busy == null && tied(partner)) {
             busy = "busy, 1 sec";
         }
@@ -849,7 +902,7 @@ public final class BotDeal {
 
     /** May start a deal now. */
     public static boolean free(Character bot) {
-        return busy(bot) == null && bot.getTrade() == null;
+        return busyLine(bot) == null && bot.getTrade() == null;
     }
 
     /** What he remembers of this player after a talk that was not in a window. */
@@ -944,7 +997,7 @@ public final class BotDeal {
     }
 
     /** Why he cannot trade now, as he says it; null = he can. */
-    private static String busy(Character bot) {
+    private static String busyLine(Character bot) {
         String why = why(bot);
         return why == null ? null : why.equals("pq") ? "in pq, after" : why.equals("boss") ? "bossing, sec" : "busy, 1 sec";
     }
