@@ -192,12 +192,16 @@ class BotCreateTest {
         assertEquals(199, BotCreate.plan(BotCreate.SPREAD - 1).level()); // last spread resident: 4th job, top of the seed range (below the level-200 broadcast)
         assertEquals(0, BotCreate.plan(0).job());
         assertEquals(412, BotCreate.plan(BotCreate.FIRST_ROSTER - 1).path()[3]); // the last 300 of the first roster are Night Lords
-        java.util.Set<Integer> lines = new java.util.HashSet<>();
+        java.util.Map<Integer, Integer> lines = new java.util.TreeMap<>();
         for (int i = BotCreate.FIRST_ROSTER; i < BotCreate.RESIDENTS; i++) {
             BotCreate.Plan p = BotCreate.plan(i);
             assertEquals(0, p.tier());
-            lines.add(p.path()[1] / 10);
+            lines.merge(p.path()[1], 1, Integer::sum);
         }
-        assertEquals(BotBuild.VARIANTS.keySet(), lines); // the new bots cover every line that has variants
+        // owner: the 700 are the classic favourites, 200 assassins
+        assertEquals(java.util.Map.of(410, 200, 230, 130, 310, 110, 130, 100, 110, 80, 420, 80), lines);
+        assertEquals(410, BotCreate.plan(BotCreate.FIRST_ROSTER).path()[1]);
+        assertTrue(BotCreate.plan(BotCreate.FIRST_ROSTER + 1).path()[1] != BotCreate.plan(BotCreate.FIRST_ROSTER + 2).path()[1]
+                || BotCreate.plan(BotCreate.FIRST_ROSTER + 2).path()[1] != BotCreate.plan(BotCreate.FIRST_ROSTER + 3).path()[1], "lines interleave");
     }
 }

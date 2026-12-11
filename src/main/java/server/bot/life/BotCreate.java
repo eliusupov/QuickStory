@@ -135,7 +135,11 @@ public final class BotCreate {
 
     private static final Logger log = LoggerFactory.getLogger(BotCreate.class);
     static final int RESIDENTS = 3000; // owner decision: how many bots live in the world
-    static final int FIRST_ROSTER = 2300; // the residents before the build variants; numbers from here on are level-1 beginners of every branch
+    static final int FIRST_ROSTER = 2300; // the residents before the build variants; numbers from here on are level-1 beginners of the popular lines
+    /** Owner: the 700 after the first roster are the classic favourites, 200 of them assassins; {path, how many}. */
+    private static final int[][][] POPULAR = {
+            {{400, 410, 411, 412}, {200}}, {{200, 230, 231, 232}, {130}}, {{300, 310, 311, 312}, {110}},
+            {{100, 130, 131, 132}, {100}}, {{100, 110, 111, 112}, {80}}, {{400, 420, 421, 422}, {80}}};
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest of the first roster are Night Lords (owner)
     static final int ONLINE_MAX = 2300; // how many are online at once: the tick holds this on one channel (BOT-BUILD-VARIANTS.md, headroom); main raises it after the perf work, the rest rotate in
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
@@ -164,10 +168,14 @@ public final class BotCreate {
      */
     static Plan plan(int i) {
         if (i >= FIRST_ROSTER) {
-            int k = i - FIRST_ROSTER;
-            int[] line = BRANCHES[k % BRANCHES.length];
-            int second = line[1 + k / BRANCHES.length % (line.length - 1)];
-            return new Plan(0, 1, new int[]{line[0], second, second + 1, second + 2});
+            int n = RESIDENTS - FIRST_ROSTER, slot = (int) ((long) (i - FIRST_ROSTER) * 7919 % n); // 7919 is prime to n: the lines interleave
+            for (int[][] line : POPULAR) {
+                if (slot < line[1][0]) {
+                    return new Plan(0, 1, line[0].clone());
+                }
+                slot -= line[1][0];
+            }
+            return new Plan(0, 1, POPULAR[0][0].clone());
         }
         if (i >= SPREAD) {
             return new Plan(0, 1, new int[]{400, 410, 411, 412});
@@ -246,6 +254,9 @@ public final class BotCreate {
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
             int id = accId < 0 ? -1 : scalar("SELECT id FROM characters WHERE accountid = ? ORDER BY id LIMIT 1", accId);
             if (id >= 0) {
+                if (i >= FIRST_ROSTER) {
+                    replan(id, plan(i).path());
+                }
                 out.add(new int[]{id, accId, 0, i});
                 continue;
             }
@@ -255,6 +266,43 @@ public final class BotCreate {
             out.add(new int[]{made[0], made[1], 1, i});
         }
         return out;
+    }
+
+    /** A resident made before the popular mix who is still a Beginner takes his line from it; perma-beginners and advanced ones keep theirs. */
+    private static void replan(int charId, int[] path) throws SQLException {
+        String notes = BotData.notes(charId);
+        if (notes == null || notes.contains("plan: 0\n") || scalarJob(charId) != 0) {
+            return;
+        }
+        StringBuilder want = new StringBuilder("plan:");
+        for (int j : path) {
+            want.append(' ').append(j);
+        }
+        StringBuilder out = new StringBuilder();
+        boolean had = false;
+        for (String l : notes.split("\n", -1)) {
+            if (l.startsWith("plan:") && !had) {
+                had = true;
+                if (l.equals(want.toString())) {
+                    return;
+                }
+                l = want.toString();
+            }
+            out.append(l).append('\n');
+        }
+        if (had) {
+            BotData.notes(charId, out.substring(0, out.length() - 1));
+        }
+    }
+
+    private static int scalarJob(int charId) throws SQLException {
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT job FROM characters WHERE id = ?")) {
+            ps.setInt(1, charId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : -1;
+            }
+        }
     }
 
     private static void writePlan(int charId, int[] path) {
