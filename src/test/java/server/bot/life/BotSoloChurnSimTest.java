@@ -36,7 +36,7 @@ class BotSoloChurnSimTest {
     static final class Sim {
         final Bot b = new Bot();
         final int[] at = {HOME};
-        final Character c = mock(Character.class);
+        final Character c = mock(Character.class, org.mockito.Mockito.withSettings().stubOnly().mockMaker(org.mockito.MockMakers.SUBCLASS));
         int off; // seconds of town life left
         int level = LEVEL;
         long noMobAt, noMobUntil;
@@ -49,9 +49,9 @@ class BotSoloChurnSimTest {
         Random rnd = new Random(11);
         Bot.rng = new Random(5);
         BotClock.useManual(10_000_000L);
-        Client client = mock(Client.class);
+        Client client = mock(Client.class, org.mockito.Mockito.withSettings().stubOnly().mockMaker(org.mockito.MockMakers.SUBCLASS));
         when(client.getChannel()).thenReturn(1);
-        MapleMap town = mock(MapleMap.class);
+        MapleMap town = mock(MapleMap.class, org.mockito.Mockito.withSettings().stubOnly().mockMaker(org.mockito.MockMakers.SUBCLASS));
         when(town.isTown()).thenReturn(true);
         when(town.getReturnMap()).thenReturn(town);
         when(town.getId()).thenReturn(HOME);
@@ -65,7 +65,7 @@ class BotSoloChurnSimTest {
         int n = capacity;
         List<Sim> sims = new ArrayList<>();
         Map<Integer, List<BotTravel.Link>> routes = new HashMap<>();
-        try (MockedStatic<BotTravel.Fighter> f = mockStatic(BotTravel.Fighter.class)) {
+        try (MockedStatic<BotTravel.Fighter> f = mockStatic(BotTravel.Fighter.class, org.mockito.Mockito.withSettings().stubOnly())) {
             f.when(() -> BotTravel.Fighter.of(any())).thenAnswer(x -> BotTrainingSpreadTest.fighter(((Character) x.getArgument(0)).getLevel()));
             for (int i = 0; i < n; i++) {
                 Sim s = new Sim();

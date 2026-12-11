@@ -242,10 +242,10 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <excludedGroups>${surefire.excludedGroups}</excludedGroups>
-                    <!-- one JVM per class, one per core: sims keep static state (BotRoster, mockStatic) that a reused JVM leaks into the next class; C1 + serial GC only: C2 warmup never pays back and 16 JVMs should not run 16 GC threads each -->
+                    <!-- one JVM per class, one per core: sims keep static state (BotRoster, mockStatic) that a reused JVM leaks into the next class; C1 + serial GC only: C2 warmup never pays back and 16 JVMs should not run 16 GC threads each; -Xmx caps a runaway fork -->
                     <forkCount>${forkCount}</forkCount>
                     <reuseForks>false</reuseForks>
-                    <argLine>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC</argLine>
+                    <argLine>-Xmx2g -XX:TieredStopAtLevel=1 -XX:+UseSerialGC</argLine>
                 </configuration>
                 <!--
                   Two executions on purpose.
