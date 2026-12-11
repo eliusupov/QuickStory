@@ -54,7 +54,7 @@ class BotValueTest {
         long ilbi = BotValue.starValue(-1, 27, 10);
         long hwabi = BotValue.starValue(-1, 27, 70);
         long fury = BotValue.starValue(-1, 30, 70);
-        assertTrue(subi > 500 && subi <= 1000, "shop-sold: modest premium over the NPC");
+        assertEquals(500, subi, "shop-sold: the NPC price, no premium");
         assertTrue(steely > 20 * subi);
         assertTrue(ilbi >= 3_000_000 && ilbi > 2 * steely);
         assertTrue(hwabi > 2 * ilbi && fury > 3 * hwabi && fury <= BotValue.CAP);

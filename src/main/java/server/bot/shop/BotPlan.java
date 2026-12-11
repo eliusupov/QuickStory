@@ -259,7 +259,7 @@ public final class BotPlan {
     /** Most he pays to use it, 0 when he has no use for it. */
     private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan) {
         int id = item.getItemId();
-        long hi = Math.round(HI * seen);
+        long hi = Math.min(Math.round(HI * seen), storeTotal(c, item, qty));
         long shop = BotValue.shopPrice(id);
         if (ItemConstants.isRechargeable(id)) {
             Item stack = item.copy();
@@ -268,7 +268,7 @@ public final class BotPlan {
         }
         if (item instanceof Equip) {
             if (BotGear.upgrade(c, mobs(c), List.of(item), List.of(price), plan.spendable) == 0) {
-                return shop > 0 && !BotValue.touched(item) ? Math.min(hi, Math.round(SHOP_CAP * shop)) : hi;
+                return shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(hi, Math.round(SHOP_CAP * shop)) : hi;
             }
             return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
         }
@@ -375,9 +375,18 @@ public final class BotPlan {
         }
     }
 
-    /** Units of qty: full stacks for stars and bullets, pieces otherwise. */
+    /** Units of qty: pieces, or for stars and bullets the share of the full set's worth the stack keeps (BotWorth.share). */
     static double units(Character c, int id, int qty) {
-        return ItemConstants.isRechargeable(id) ? qty / (double) Math.max(1, slotMax(c, id)) : qty;
+        if (!ItemConstants.isRechargeable(id)) {
+            return qty;
+        }
+        return BotWorth.share(BotPrices.fair(new Item(id, (short) 0, (short) 1)), id, qty, slotMax(c, id), ItemInformationProvider.getInstance().getUnitPrice(id));
+    }
+
+    /** What an average-or-worse copy of qty can cost at most: the store's price for it, MAX when no store sells it. */
+    static long storeTotal(Character c, Item item, int qty) {
+        long cap = BotPrices.storeCap(item);
+        return cap == Long.MAX_VALUE ? cap : Math.round(cap * units(c, item.getItemId(), qty));
     }
 
     private static int slotMax(Character c, int id) {
@@ -515,8 +524,9 @@ public final class BotPlan {
         }
     }
 
-    private static long hi(Character c, Item item) {
-        return Math.round(HI * BotPrices.perceived(c, item) * units(c, item.getItemId(), Math.max(1, item.getQuantity())));
+    static long hi(Character c, Item item) {
+        int qty = Math.max(1, item.getQuantity());
+        return Math.min(Math.round(HI * BotPrices.perceived(c, item) * units(c, item.getItemId(), qty)), storeTotal(c, item, qty));
     }
 
     /** Stars (claw users), NPC-shop gear now and as a saving target, the scrolls of his plan. */

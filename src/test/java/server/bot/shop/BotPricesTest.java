@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotPricesTest {
     private static final int SHOPPED = 1000;
     private static final int DROP = 2000;
+    private static final int WOLBI = 2070001;
     private static long clock = 0;
 
     @BeforeEach
@@ -29,7 +30,7 @@ class BotPricesTest {
             }
 
             public long farm(int id) {
-                return 50_000;
+                return id == WOLBI ? 15_000 : 50_000;
             }
 
             public double quality(Item item) {
@@ -38,6 +39,14 @@ class BotPricesTest {
 
             public long now() {
                 return clock;
+            }
+
+            public int slotMax(int id) {
+                return id == WOLBI ? 500 : 1;
+            }
+
+            public double unitPrice(int id) {
+                return id == WOLBI ? 0.40625 : 0;
             }
         };
     }
@@ -112,5 +121,13 @@ class BotPricesTest {
         var r = BotPrices.range(it);
         assertEquals(Math.round(fair * 0.8), r.floor());
         assertEquals(Math.round(fair * 1.2), r.ceil());
+    }
+
+    @Test
+    void aOneStarSaleIsTheFullSetsPriceLessTheRechargeNotAFiveHundredthOfIt() {
+        for (int i = 0; i < 8; i++) {
+            BotPrices.close(new Item(WOLBI, (short) 0, (short) 1), 1, 14_797, 100 + i, "trade");
+        }
+        assertEquals(15_000, BotLedger.price(WOLBI), 100, "the ledger keeps the price per full stack");
     }
 }

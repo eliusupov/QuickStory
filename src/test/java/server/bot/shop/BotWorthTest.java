@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The market value of items on injected item data: the numbers of BOT-MARKET-DESIGN 11.3 (value rows). */
 class BotWorthTest {
-    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
+    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, SUBI = 2070000, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
     private static final List<BotWorth.Opt> GLOVE_ATT = List.of(
             new BotWorth.Opt(2040803, 500_000, 100, Map.of("PAD", 1)),
             new BotWorth.Opt(2040804, 1_000_000, 60, Map.of("PAD", 2)),
@@ -60,6 +60,7 @@ class BotWorthTest {
                     case CLAW -> 3_000_000;
                     case CHAOS -> 1_000_000;
                     case WHITE -> 2_500_000;
+                    case SUBI -> 500;
                     default -> -1;
                 };
             }
@@ -74,6 +75,7 @@ class BotWorthTest {
                     case CHAOS -> 160_000;
                     case WHITE -> 60_000_000;
                     case DROP_A, DROP_B -> 800_000;
+                    case SUBI -> 500;
                     default -> -1;
                 };
             }
@@ -285,5 +287,21 @@ class BotWorthTest {
     void onlyARareScrolledItemIsHighEnd() {
         assertTrue(!BotWorth.highEnd(equip(BWG, 0, 7, 0)));
         assertTrue(BotWorth.highEnd(equip(BWG, 14, 0, 7)));
+    }
+
+    @Test
+    void anAverageCopyOfAShopItemNeverCostsMoreThanTheShopButAnAboveAverageOneMay() {
+        assertEquals(2_999_999, BotWorth.storeCap(equip(CLAW, 28, 7, 0)), "average roll: the shop price less 1");
+        assertEquals(2_999_999, BotPrices.storeCap(equip(CLAW, 26, 7, 0)), "worse than average");
+        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 29, 7, 0)), "above average: no cap");
+        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(2000000, 0, 0, 0)), "no shop sells it");
+        assertTrue(fair(equip(CLAW, 28, 7, 0)) < 3_000_000 && fair(equip(CLAW, 30, 7, 0)) > fair(equip(CLAW, 28, 7, 0)));
+    }
+
+    @Test
+    void aStarThePriceOfWhichTheShopSetsIsNeverAboveIt() {
+        long full = fair(new Item(SUBI, (short) 0, (short) 500));
+        assertTrue(full <= 499 && full > 400, "the full set: just under the shop's 500, was 1.5x: " + full);
+        assertEquals(499 - 157 + 1, fair(new Item(SUBI, (short) 0, (short) 1)), 2, "one star: the set less the recharge of 499 stars at the WZ unitPrice");
     }
 }

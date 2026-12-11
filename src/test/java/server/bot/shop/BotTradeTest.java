@@ -57,14 +57,19 @@ class BotTradeTest {
         public int slotMax(int id) {
             return 800;
         }
+
+        public double unitPrice(int id) {
+            return 0.8125;
+        }
     };
 
     @Test
-    void starsArePricedPerStackNotPerStar() {
+    void aShortStackOfStarsIsTheFullSetLessTheRechargeOfTheMissingOnes() {
         Trader t = Trader.values()[0];
         Item full = new Item(STAR, (short) 0, (short) 800);
         Item half = new Item(STAR, (short) 0, (short) 400);
-        assertEquals(BotTrade.band(t, V, full, 0).ceil(), 2 * BotTrade.band(t, V, half, 0).ceil());
+        assertEquals(BotTrade.band(t, V, full, 0).ceil() - 325, BotTrade.band(t, V, half, 0).ceil(), "400 missing x 0.8125");
+        assertTrue(BotTrade.band(t, V, new Item(STAR, (short) 0, (short) 1), 0).ceil() > 0.99 * BotTrade.band(t, V, full, 0).ceil(), "one rare star is nearly the whole set");
         assertTrue(BotTrade.band(t, V, full, 0).ceil() <= Math.round(4_000_000 * t.ceil) + 1);
     }
 

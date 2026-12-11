@@ -164,7 +164,7 @@ class BotPlayerAdSimTest {
 
     @Test
     void thirtyPercentUnderIsAnsweredWithATradeInviteAfterAHumanDelay() {
-        for (int[] it : new int[][]{{WIZARD_STAFF, 1}, {ILBI, 1}, {ELIXIR, 20}, {CHAOS, 1}}) {
+        for (int[] it : new int[][]{{WIZARD_STAFF, 1}, {STEELY, 1}, {ELIXIR, 20}, {CHAOS, 1}}) {
             reset();
             String text = ad(it[0], it[1], 0.7);
             Seen s = say(text, 20);
@@ -175,7 +175,7 @@ class BotPlayerAdSimTest {
 
     @Test
     void aFairPriceForWhatSomeoneUsesGetsAnAnswer() {
-        String text = ad(ILBI, 1, 1.0);
+        String text = ad(STEELY, 1, 1.0);
         Seen s = say(text, 30);
         assertTrue(s.inviteS() > 0 && s.inviteS() <= 30, "no invite for " + text);
         assertTrue(s.inviteS() >= 5, "too quick: " + s.inviteS());

@@ -202,7 +202,7 @@ public final class BotSupply {
                 own = Math.max(own, ii.getWatkForProjectile(it.getItemId()));
             }
         }
-        long hi = Math.round(BotPlan.HI * BotPrices.perceived(chr, stack) * BotPlan.units(chr, id, stack.getQuantity()));
+        long hi = BotPlan.hi(chr, stack);
         return (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(chr)) && price <= hi && price <= BotPlan.of(chr).spendable();
     }
 

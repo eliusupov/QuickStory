@@ -78,7 +78,7 @@ public final class BotWorth {
         }
 
         public long shopPrice(int id) {
-            return ItemConstants.isThrowingStar(id) ? -1 : BotValue.direct(id);
+            return BotValue.direct(id);
         }
 
         public Sub substitute(int id) {
@@ -168,7 +168,7 @@ public final class BotWorth {
     static Clean clean(Data d, int id) {
         boolean star = ItemConstants.isThrowingStar(id);
         long sell = d.npcSell(id);
-        long shop = star ? -1 : d.shopPrice(id);
+        long shop = d.shopPrice(id);
         long farm = d.farm(id);
         long floor = Math.round(sell * FLOOR_OVER_NPC);
         long subLow = -1;
@@ -192,7 +192,7 @@ public final class BotWorth {
             floor = Math.min(floor, ceiling);
         }
         double prior;
-        if (star) {
+        if (star && shop <= 0) {
             prior = farm > 0 ? farm : floor;
         } else if (subLow > 0 && ceiling > subLow) {
             prior = Math.sqrt((double) subLow * ceiling);
@@ -241,6 +241,44 @@ public final class BotWorth {
         return new Priced(fair, low, high, c, t);
     }
 
+    /**
+     * Pieces of the item the price is for: qty, or for stars and bullets the share of the full set's worth a short stack keeps. A rechargeable is the item itself;
+     * recharging refills it for the WZ unit price per missing piece, so a stack is worth the full set less that.
+     */
+    static double share(long full, int id, int qty, int slotMax, double unitPrice) {
+        if (!ItemConstants.isRechargeable(id)) {
+            return Math.max(1, qty);
+        }
+        return Math.max(1, full - recharge(qty, slotMax, unitPrice)) / (double) Math.max(1, full);
+    }
+
+    /** What an NPC charges to refill a short stack of stars or bullets. */
+    static long recharge(int qty, int slotMax, double unitPrice) {
+        return (long) Math.ceil(unitPrice * Math.max(0, slotMax - Math.max(1, qty)));
+    }
+
+    /** Stats above the WZ base (or a hammered slot): the only copy that may cost more than the store sells it for. */
+    static boolean aboveAverage(Item item) {
+        if (!(item instanceof Equip e)) {
+            return false;
+        }
+        Map<String, Integer> base = data.base(e.getItemId());
+        int points = 0;
+        for (String key : KEYS) {
+            points += stat(e, key) - base.getOrDefault(key, 0);
+        }
+        return points > 0 || e.getVicious() > 0;
+    }
+
+    /** Most one piece (one full stack for stars and bullets) of an average-or-worse copy is worth: the store's price less 1 (less still when a cheaper shop item is no worse); Long.MAX_VALUE when no store sells it or the copy is above average. */
+    static long storeCap(Item item) {
+        if (aboveAverage(item)) {
+            return Long.MAX_VALUE;
+        }
+        Clean c = clean(data, item.getItemId());
+        return c.shop() > 0 && c.ceiling() > 0 ? c.ceiling() : Long.MAX_VALUE;
+    }
+
     /** {fair, low, high} per piece (per full stack for stars and bullets), the market's own view. */
     static long[] unit(Item item) {
         Priced p = price(data, item);
@@ -251,8 +289,8 @@ public final class BotWorth {
     public static Quote quote(Item item, Character viewer) {
         Data d = data;
         int id = item.getItemId();
-        double u = BotTrade.units(BotTrade.REAL, item);
         Priced p = price(d, item);
+        double u = share(p.fair(), id, item.getQuantity(), BotTrade.REAL.slotMax(id), BotTrade.REAL.unitPrice(id));
         long sell = Math.round(d.npcSell(id) * u);
         long fair = Math.round(p.fair() * u);
         long low = Math.min(fair, Math.max(sell, Math.round(p.low() * u)));

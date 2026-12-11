@@ -129,6 +129,11 @@ public final class BotTrade {
         default int slotMax(int id) {
             return 1;
         }
+
+        /** WZ price of recharging one missing star or bullet. */
+        default double unitPrice(int id) {
+            return 0;
+        }
     }
 
     public static final Values REAL = new Values() {
@@ -155,6 +160,10 @@ public final class BotTrade {
 
         public int slotMax(int id) {
             return ItemInformationProvider.getInstance().getSlotMax(null, id);
+        }
+
+        public double unitPrice(int id) {
+            return ItemInformationProvider.getInstance().getUnitPrice(id);
         }
     };
 
@@ -195,19 +204,23 @@ public final class BotTrade {
     public record Band(long floor, long ceil) {
     }
 
-    /** Pieces of the item, or full stacks of stars and bullets, whose price is per stack. */
+    /** Pieces of the item, or for stars and bullets the share of the full set's worth the stack keeps (BotWorth.share). */
     static double units(Values v, Item it) {
-        return ItemConstants.isRechargeable(it.getItemId()) ? it.getQuantity() / (double) Math.max(1, v.slotMax(it.getItemId())) : Math.max(1, it.getQuantity());
+        return BotWorth.share(v.value(it, 0), it.getItemId(), it.getQuantity(), v.slotMax(it.getItemId()), v.unitPrice(it.getItemId()));
     }
 
     /** Per-stack floor and ceiling. A shop-sold item stays strictly under its shop price, whatever the value says. */
     public static Band band(Trader t, Values v, Item it, int job) {
         long unit = Math.max(1, v.value(it, job));
-        long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
+        long shop = BotWorth.aboveAverage(it) ? -1 : v.shopPrice(it.getItemId());
         long ceil = shop > 0 ? Math.min(Math.round(t.shopCap * shop), shop - 1) : Math.round(unit * t.ceil);
         ceil = Math.max(1, ceil);
         long floor = Math.min(Math.max(1, Math.round(t.floor * unit)), ceil);
-        double q = units(v, it);
+        if (ItemConstants.isRechargeable(it.getItemId())) {
+            long missing = BotWorth.recharge(it.getQuantity(), v.slotMax(it.getItemId()), v.unitPrice(it.getItemId()));
+            return new Band(Math.max(1, floor - missing), Math.max(1, ceil - missing));
+        }
+        double q = Math.max(1, it.getQuantity());
         return new Band(Math.round(floor * q), Math.round(ceil * q));
     }
 
@@ -229,7 +242,7 @@ public final class BotTrade {
         List<Priced> out = new ArrayList<>();
         for (Item it : keep) {
             Band b = band(t, v, it, job);
-            long shop = BotValue.touched(it) ? -1 : v.shopPrice(it.getItemId());
+            long shop = BotWorth.aboveAverage(it) ? -1 : v.shopPrice(it.getItemId());
             long q = Math.max(1, it.getQuantity());
             long p;
             if (shop > 0) {

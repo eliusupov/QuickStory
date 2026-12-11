@@ -34,6 +34,10 @@ public final class BotAsk {
 
         int slotMax(int id);
 
+        default double unitPrice(int id) {
+            return 0;
+        }
+
         /** The ledger's high for the item, per piece. */
         default long high(Item it) {
             return Math.round(fair(it) * 1.2);
@@ -52,6 +56,10 @@ public final class BotAsk {
 
             public int slotMax(int id) {
                 return ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
+            }
+
+            public double unitPrice(int id) {
+                return ItemInformationProvider.getInstance().getUnitPrice(id);
             }
 
             public long high(Item it) {
@@ -118,10 +126,10 @@ public final class BotAsk {
         return id / 10000 == 207 || id / 10000 == 233;
     }
 
-    /** Stars and bullets are priced per full stack, the rest per piece. */
+    /** Stars and bullets are priced per full stack (BotWorth.share), the rest per piece. */
     private static double scale(Item it, Env env) {
-        int q = Math.max(1, it.getQuantity());
-        return stackPriced(it.getItemId()) ? q / (double) Math.max(1, env.slotMax(it.getItemId())) : q;
+        int id = it.getItemId();
+        return stackPriced(id) ? BotWorth.share(env.fair(it), id, it.getQuantity(), env.slotMax(id), env.unitPrice(id)) : Math.max(1, it.getQuantity());
     }
 
     static boolean mistakeRoom(int channel, int mapId) {
@@ -148,7 +156,7 @@ public final class BotAsk {
             double scale = scale(it, env);
             long unitFair = env.fair(it) > 0 ? env.fair(it) : Math.max(1, v.value(it, job));
             long fair = Math.round(unitFair * scale);
-            long shop = BotValue.touched(it) ? -1 : v.shopPrice(id);
+            long shop = BotWorth.aboveAverage(it) ? -1 : v.shopPrice(id);
             long ceil = shop > 0 ? Math.max(1, Math.round((shop - 1) * scale)) : Long.MAX_VALUE;
             long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
             long cost = Math.min(ceil, Math.round(BotMerchant.floor(charId, id) * scale));

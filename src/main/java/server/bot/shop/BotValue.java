@@ -57,8 +57,6 @@ public final class BotValue {
     static final double SCROLL_FAIR = 0.9;
     static final double SCROLL_NPC = 1.3;
 
-    /** A shop-sold star stack goes for this x its NPC price. */
-    static final double STAR_SHOP_PREMIUM = 1.5;
     /** A drop-only star stack: STAR_BASE at effective attack 17 (Wolbi), x STAR_STEP per attack point; reqLevel / STAR_LEVEL_STEP adds attack points. */
     static final double STAR_BASE = 15_000;
     static final double STAR_STEP = 1.75;
@@ -382,9 +380,9 @@ public final class BotValue {
         return index().shopPrice().getOrDefault(itemId, -1);
     }
 
-    /** The shop price that caps what players pay: none for stars, whose price is starValue. */
+    /** The shop price that caps what players pay for an average copy. */
     static int marketShopPrice(int itemId) {
-        int shop = ItemConstants.isThrowingStar(itemId) ? -1 : shopPrice(itemId);
+        int shop = shopPrice(itemId);
         long ceiling = shop > 0 ? BotWorth.prior(itemId, true) : -1;
         return ceiling > 0 && ceiling < shop - 1 ? (int) ceiling + 1 : shop;
     }
@@ -408,10 +406,10 @@ public final class BotValue {
         return Math.min(CAP, Math.max(npcPrice, Math.round(mesosPerKill / Math.min(1, pPerKill))));
     }
 
-    /** Value of one full stack of stars: the NPC price plus a premium when an NPC sells it, else rarity by attack (and level need) up to CAP. */
+    /** Value of one full stack of stars: the NPC price when an NPC sells it, else rarity by attack (and level need) up to CAP. */
     static long starValue(int shop, int watk, int reqLevel) {
         if (shop > 0) {
-            return Math.round(shop * STAR_SHOP_PREMIUM);
+            return shop;
         }
         return Math.min(CAP, Math.round(STAR_BASE * Math.pow(STAR_STEP, watk + reqLevel / STAR_LEVEL_STEP - 17)));
     }
@@ -576,7 +574,7 @@ public final class BotValue {
         boolean stall;
         if (BotShopData.kind(id) == BotShopData.Kind.AMMO) { // another class's ammo: worth a stall only as a real stack
             int max = ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
-            stall = ammoWorth(value(id), item.getQuantity(), max, ItemConstants.isRechargeable(id)) >= VALUABLE_MIN;
+            stall = ammoWorth(value(id), id, item.getQuantity(), max, ItemInformationProvider.getInstance().getUnitPrice(id)) >= VALUABLE_MIN;
         } else if (item instanceof Equip e) { // a roll above average for the class that wears it, or worth a stall as it is
             stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || BotPrices.fair(item) >= VALUABLE_MIN;
         } else if (scroll) {
@@ -621,8 +619,8 @@ public final class BotValue {
         return better >= 2;
     }
 
-    /** Stars and bullets are priced per full stack, arrows per piece. */
-    static long ammoWorth(long unit, int qty, int slotMax, boolean stackPriced) {
-        return stackPriced ? unit * qty / Math.max(1, slotMax) : unit * qty;
+    /** Stars and bullets are priced per full stack (BotWorth.share), arrows per piece. */
+    static long ammoWorth(long unit, int id, int qty, int slotMax, double unitPrice) {
+        return Math.round(unit * BotWorth.share(unit, id, qty, slotMax, unitPrice));
     }
 }

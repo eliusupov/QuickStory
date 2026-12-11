@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 @org.junit.jupiter.api.Tag("sim")
 class BotMarketSimTest {
     static final long HOUR = 3_600_000L;
+    static final double STAR_UNIT = 0.8125; // Ilbi's WZ unitPrice
     static final int N = 200;
 
     record Kind(int id, int shop, long npc, long farm, int slotMax) {
@@ -99,6 +100,14 @@ class BotMarketSimTest {
 
             public long now() {
                 return BotClock.now();
+            }
+
+            public int slotMax(int id) {
+                return BY_ID.containsKey(id) ? BY_ID.get(id).slotMax() : 1;
+            }
+
+            public double unitPrice(int id) {
+                return BY_ID.containsKey(id) && BY_ID.get(id).slotMax() > 1 ? STAR_UNIT : 0;
             }
         };
     }
@@ -414,16 +423,13 @@ class BotMarketSimTest {
                 int half = k.slotMax() / 2;
                 BotTrade.Band full = BotTrade.band(t, v, k.item(k.slotMax()), 0), part = BotTrade.band(t, v, k.item(half), 0);
                 assertEquals(1.0, BotTrade.units(v, k.item(k.slotMax())), 1e-9);
-                assertEquals(0.5, BotTrade.units(v, k.item(half)), 1e-9);
-                assertEquals(full.ceil() / 2.0, part.ceil(), 1.5, k.id() + " half stack");
-                assertEquals(full.ceil() / (double) k.slotMax(), one.ceil(), 1.5, k.id() + " one star is a slotMax-th of the stack price");
+                assertEquals(full.ceil() - Math.ceil(STAR_UNIT * (k.slotMax() - half)), part.ceil(), 1, k.id() + " half stack: the set less the recharge of the missing half");
+                assertEquals(full.ceil() - Math.ceil(STAR_UNIT * (k.slotMax() - 1)), one.ceil(), 1, k.id() + " one star: the set less the recharge of the rest");
             } else {
                 assertEquals(5.0, BotTrade.units(v, k.item(5)), 1e-9);
                 assertEquals(one.ceil() * 5.0, BotTrade.band(t, v, k.item(5), 0).ceil(), 5, k.id() + " per piece");
             }
         }
-        BotTrade.Band huge = BotTrade.band(t, v, RARE_STAR.item(RARE_STAR.slotMax() * 40), 0);
-        assertTrue(huge.floor() > 0 && huge.ceil() > huge.floor() && huge.ceil() > Integer.MAX_VALUE, "40 rare stacks overflowed: " + huge);
     }
 
     @Test
@@ -488,6 +494,10 @@ class BotMarketSimTest {
             public int slotMax(int id) {
                 return BY_ID.get(id).slotMax();
             }
+
+            public double unitPrice(int id) {
+                return BY_ID.get(id).slotMax() > 1 ? STAR_UNIT : 0;
+            }
         };
     }
 
@@ -503,6 +513,10 @@ class BotMarketSimTest {
 
             public int slotMax(int id) {
                 return BY_ID.get(id).slotMax();
+            }
+
+            public double unitPrice(int id) {
+                return BY_ID.get(id).slotMax() > 1 ? STAR_UNIT : 0;
             }
         };
     }

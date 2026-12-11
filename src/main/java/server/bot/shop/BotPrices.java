@@ -3,6 +3,7 @@ package server.bot.shop;
 import client.Character;
 import client.inventory.Equip;
 import client.inventory.Item;
+import constants.inventory.ItemConstants;
 import server.ItemInformationProvider;
 import server.bot.BotClock;
 
@@ -35,6 +36,15 @@ public final class BotPrices {
         double quality(Item item);
 
         long now();
+
+        default int slotMax(int id) {
+            return 1;
+        }
+
+        /** WZ price of recharging one missing star or bullet. */
+        default double unitPrice(int id) {
+            return 0;
+        }
 
         /** The most a clean copy is worth, -1 for none. */
         default long cap(int id) {
@@ -71,6 +81,14 @@ public final class BotPrices {
         public long cap(int id) {
             return BotValue.cap(id);
         }
+
+        public int slotMax(int id) {
+            return ItemInformationProvider.getInstance().getSlotMax(null, id);
+        }
+
+        public double unitPrice(int id) {
+            return ItemInformationProvider.getInstance().getUnitPrice(id);
+        }
     };
 
     static volatile Source src = REAL;
@@ -97,8 +115,8 @@ public final class BotPrices {
         double c = learned > 0 ? BotLedger.confidence(id) : 0;
         double clean = (1 - c) * model(id) + c * learned;
         double x = Math.max(floor(id), clean * src.quality(item));
-        long cap = BotValue.touched(item) ? -1 : src.cap(id);
-        return Math.round(cap > 0 ? Math.min(cap - 1, x) : x);
+        long cap = storeCap(item);
+        return Math.round(Math.min(cap, x));
     }
 
     /** BotWorth's low..high; with injected test data 0.8 .. 1.2 x fair. */
@@ -111,11 +129,20 @@ public final class BotPrices {
         return new BotTrade.Band(Math.round(f * (1 - SPREAD)), Math.round(f * (1 + SPREAD)));
     }
 
+    /** Most an average-or-worse copy is worth: BotWorth's store cap, or with injected test data the source's cap less 1. */
+    static long storeCap(Item item) {
+        if (src == REAL) {
+            return BotWorth.storeCap(item);
+        }
+        long cap = BotWorth.aboveAverage(item) ? -1 : src.cap(item.getItemId());
+        return cap > 0 ? cap - 1 : Long.MAX_VALUE;
+    }
+
     /** Fair x (1 +- width of his persona), fixed per bot and item. */
     public static long perceived(Character bot, Item item) {
         double width = BotMerchant.is(bot.getId()) ? PERCEIVED_MERCHANT : bot.getLevel() < NOOB_LEVEL ? PERCEIVED_NOOB : PERCEIVED;
         double u = new Random(bot.getId() * 31L + item.getItemId()).nextDouble() * 2 - 1;
-        return Math.round(fair(item) * (1 + width * u));
+        return Math.min(Math.round(fair(item) * (1 + width * u)), storeCap(item));
     }
 
     /** Nobody lists under what an NPC pays. */
@@ -134,7 +161,10 @@ public final class BotPrices {
             return;
         }
         double q = src.quality(item);
-        BotLedger.close(item.getItemId(), Math.round(price / (double) qty / (q > 0 ? q : 1)), qty, counterpartyId, venue);
+        int id = item.getItemId();
+        // a short stack of stars or bullets is the full set less its recharge; the ledger keeps the full set's price
+        double each = ItemConstants.isRechargeable(id) ? price + BotWorth.recharge(qty, src.slotMax(id), src.unitPrice(id)) : price / (double) qty;
+        BotLedger.close(id, Math.round(each / (q > 0 ? q : 1)), qty, counterpartyId, venue);
     }
 
     /** Items that have changed hands: the ones that resell. */
