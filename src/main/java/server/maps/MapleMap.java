@@ -1333,7 +1333,7 @@ public class MapleMap {
     }
 
     public final List<Monster> getAllMonsters() {
-        List<Monster> list = new ArrayList<>();
+        List<Monster> list = new ArrayList<>(Math.max(10, spawnedMonstersOnMap.get())); // sized once, no growth copies
         objectRLock.lock();
         try {
             for (MapObject mmo : mapobjects.values()) {
@@ -3123,7 +3123,7 @@ public class MapleMap {
 
     public List<MapObject> getMapObjectsInRange(Point from, double rangeSq, List<MapObjectType> types) {
         final int mask = typeMask(types);
-        List<MapObject> ret = new LinkedList<>();
+        List<MapObject> ret = new ArrayList<>();
         objectRLock.lock();
         try {
             for (MapObject l : mapobjects.values()) {
@@ -3342,8 +3342,10 @@ public class MapleMap {
     public void movePlayer(Character player, Point newPosition) {
         player.setPosition(newPosition);
 
+        int seen = 0;
         try {
             MapObject[] visibleObjects = player.getVisibleMapObjects();
+            seen = visibleObjects.length;
             if (visibleObjects.length > 0) {
                 boolean[] here = new boolean[visibleObjects.length];
                 objectRLock.lock();
@@ -3370,7 +3372,7 @@ public class MapleMap {
             e.printStackTrace();
         }
 
-        List<MapObject> inRange = rangedInRange(player.getPosition(), getRangedDistance());
+        List<MapObject> inRange = rangedInRange(player.getPosition(), getRangedDistance(), seen);
         if (inRange != null) {
             for (MapObject mo : inRange) {
                 if (!player.isMapObjectVisible(mo)) {
@@ -3402,7 +3404,7 @@ public class MapleMap {
     }
 
     /** getMapObjectsInRange over rangedMapobjectTypes in the same order, null when none (no list per call). */
-    private List<MapObject> rangedInRange(Point from, double rangeSq) {
+    private List<MapObject> rangedInRange(Point from, double rangeSq, int sizeHint) {
         List<MapObject> ret = null;
         objectRLock.lock();
         try {
@@ -3410,7 +3412,7 @@ public class MapleMap {
                 MapObjectType type = l.getType();
                 if (type != null && RANGED[type.ordinal()] && from.distanceSq(l.getPosition()) <= rangeSq) {
                     if (ret == null) {
-                        ret = new ArrayList<>(4);
+                        ret = new ArrayList<>(Math.max(4, sizeHint)); // what he sees now is about what is in range
                     }
                     ret.add(l);
                 }
