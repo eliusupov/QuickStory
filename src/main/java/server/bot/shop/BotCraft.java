@@ -6,13 +6,14 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import server.ItemInformationProvider;
 import server.Trade;
+import server.bot.BotClock;
 
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Scrolling for profit: a greedy trader buys a clean equip an NPC sells and gambles with the shop's scrolls on it, on his body, lists it at the scrolled value. */
-final class BotCraft {
+public final class BotCraft {
     // behaviour, not game data
     /** Share of the greedy traders (a fifth of the bots) who craft: one bot in ten. */
     static final double SHARE = 0.5;
@@ -20,6 +21,23 @@ final class BotCraft {
     static final double BUDGET = 0.3;
     /** Share of the scrolled value he counts on getting (a sale takes a while, a stall undercuts). */
     static final double SELL = 0.9;
+
+    /** How long a project's mesos stay set aside (BotBudget) if he never finishes it. */
+    static final long HOLD_MS = 30 * 60_000L;
+    /** Unsold finished pieces one crafter holds: one, and one more for every STOCK_PER_CLOSES closes the ledger shows for the kind (demand, not hope). */
+    static final int STOCK_PER_CLOSES = 4, STOCK_MAX = 4;
+
+    /** Per crafter: spent on equips and scrolls, earned by his sales and NPC sales of failures, pieces finished and sold. */
+    record Books(long spent, long earned, int made, int sold) {
+        long profit() {
+            return earned - spent;
+        }
+    }
+
+    private static final Map<Integer, Books> BOOKS = new ConcurrentHashMap<>();
+    /** Finished pieces not yet sold: char id -> item id -> count. */
+    private static final Map<Integer, Map<Integer, Integer>> STOCK = new ConcurrentHashMap<>();
+    private static final Object KEY = new Object();
 
     /** One project per bot: char id -> {equip id, the id of his own piece it displaced}. */
     private static final Map<Integer, int[]> PROJECTS = new ConcurrentHashMap<>();
@@ -62,6 +80,9 @@ final class BotCraft {
         long most = 0;
         for (Map.Entry<Integer, Long> e : equips.entrySet()) {
             int id = e.getKey();
+            if (!room(c, id)) {
+                continue;
+            }
             int tuc = BotScrolled.tuc(id);
             BotScrolled.Typical t = tuc > 0 && BotGear.slotOf(id) != 0 && BotGear.genderFits(id, c.getGender()) && BotGear.canWear(c, id)
                     ? BotScrolled.gamble(id, BotValue.ownJob(id, c.getJob().getId())) : null;
@@ -89,8 +110,54 @@ final class BotCraft {
         return x;
     }
 
-    static void mark(Character c, int itemId) {
+    /** Pieces of his own making he still holds unsold. */
+    static int stock(Character c) {
+        return STOCK.getOrDefault(c.getId(), Map.of()).values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /** He may start another project of this kind: what he holds unsold is under what demand allows. */
+    static boolean room(Character c, int itemId) {
+        return stock(c) < allowed(itemId);
+    }
+
+    /** The unsold pieces of this kind he may hold: one, one more per STOCK_PER_CLOSES closes the ledger shows. */
+    static int allowed(int itemId) {
+        return Math.min(STOCK_MAX, 1 + BotLedger.closes(itemId) / STOCK_PER_CLOSES);
+    }
+
+    /** `cost`: the equip and every scroll of the project, set aside from his spendable mesos until it is over. */
+    static void mark(Character c, int itemId, long cost) {
         PROJECTS.put(c.getId(), new int[]{itemId, 0});
+        BotBudget.hold(c.getId(), KEY, cost, BotClock.now() + HOLD_MS);
+        spent(c, cost);
+    }
+
+    static void spent(Character c, long mesos) {
+        BOOKS.merge(c.getId(), new Books(mesos, 0, 0, 0), (a, b) -> new Books(a.spent() + b.spent(), a.earned(), a.made(), a.sold()));
+    }
+
+    public static Books books(int charId) {
+        return BOOKS.getOrDefault(charId, new Books(0, 0, 0, 0));
+    }
+
+    /** The project is over: a piece with a landed scroll is stock for the stall, a clean one (no scroll took) goes to the NPC for its price. */
+    static void finished(Character c, Equip e) {
+        if (e.getLevel() > 0) {
+            STOCK.computeIfAbsent(c.getId(), k -> new ConcurrentHashMap<>()).merge(e.getItemId(), 1, Integer::sum);
+            BOOKS.merge(c.getId(), new Books(0, 0, 1, 0), (a, b) -> new Books(a.spent(), a.earned(), a.made() + 1, a.sold()));
+        } else {
+            BOOKS.merge(c.getId(), new Books(0, ItemInformationProvider.getInstance().getPrice(e.getItemId(), 1), 0, 0), (a, b) -> new Books(a.spent(), a.earned() + b.earned(), a.made(), a.sold()));
+        }
+    }
+
+    /** A sale of one of his own pieces (stall or trade), `price` what reached him after the fee. Called where a bot's shop sells. */
+    public static void sold(int charId, int itemId, int qty, int price) {
+        Map<Integer, Integer> stock = STOCK.get(charId);
+        if (stock == null || stock.getOrDefault(itemId, 0) < qty) {
+            return;
+        }
+        stock.merge(itemId, -qty, Integer::sum);
+        BOOKS.merge(charId, new Books(0, price, 0, qty), (a, b) -> new Books(a.spent(), a.earned() + b.earned(), a.made(), a.sold() + b.sold()));
     }
 
     /** The piece his project displaced (0: the slot was empty). */
@@ -104,6 +171,7 @@ final class BotCraft {
 
     static void release(Character c) {
         PROJECTS.remove(c.getId());
+        BotBudget.release(c.getId(), KEY);
     }
 
     /** His project: on his body, or in the bag with slots left; a marked one that is gone is forgotten. */
@@ -129,5 +197,8 @@ final class BotCraft {
 
     static void reset() {
         PROJECTS.clear();
+        BOOKS.clear();
+        STOCK.clear();
+        BotBudget.reset();
     }
 }

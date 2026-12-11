@@ -197,6 +197,17 @@ public final class BotLedger {
         return out;
     }
 
+    /** Closes seen of the item (decay-free count). */
+    static int closes(int itemId) {
+        Entry e = rows.get(itemId);
+        if (e == null) {
+            return 0;
+        }
+        synchronized (e) {
+            return (int) Math.min(Integer.MAX_VALUE, e.closes);
+        }
+    }
+
     /** Unit price learned from closes, -1 = none. */
     public static long price(int itemId) {
         Entry e = rows.get(itemId);

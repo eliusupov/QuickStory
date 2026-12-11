@@ -290,6 +290,7 @@ public class PlayerShop extends AbstractMapObject {
                             owner.sendPacket(PacketCreator.getPlayerShopOwnerUpdate(soldItem, item));
 
                             server.bot.shop.BotDeal.sold(owner, c.getPlayer().getId(), soldItem.getItemId(), quantity, price);
+                            server.bot.shop.BotCraft.sold(owner.getId(), soldItem.getItemId(), quantity, price);
                             synchronized (sold) {
                                 sold.add(soldItem);
                             }

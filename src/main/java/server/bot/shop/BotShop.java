@@ -837,6 +837,7 @@ public final class BotShop {
             MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), own.getPosition(), slot, false)), bot.getClient());
         }
         if (p.getUpgradeSlots() == 0) {
+            BotCraft.finished(bot, p);
             BotCraft.release(bot);
         }
     }
@@ -851,7 +852,8 @@ public final class BotShop {
         purchase(bot, new BotSupply.Want(shop.getId(), indexOf(shop, id), id, item.getPrice(), 1));
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
         if (bot.getInventory(InventoryType.EQUIP).findById(id) != null) {
-            BotCraft.mark(bot, id);
+            BotScrolled.Typical t = BotScrolled.gamble(id, BotValue.ownJob(id, bot.getJob().getId()));
+            BotCraft.mark(bot, id, item.getPrice() + (long) BotScrolled.tuc(id) * t.price());
             acts.addFirst(() -> craft(bot));
         }
     }
