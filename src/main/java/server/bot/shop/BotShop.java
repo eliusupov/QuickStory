@@ -22,6 +22,7 @@ import server.bot.BotPackets;
 import server.bot.fight.BotAmmo;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotRanged;
+import server.bot.life.BotCashUse;
 import server.bot.life.BotLife;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
@@ -281,6 +282,9 @@ public final class BotShop {
                 acts.add(st == Step.TRADE ? () -> trade(bot) : st == Step.WEAR ? () -> wear(bot, -1) : () -> scroll(bot, -1));
             }
             if (scrolls && BotCraft.craftsman(bot.getId())) {
+            if (scrolls) {
+                acts.add(() -> karma(bot));
+            }
                 acts.add(() -> craft(bot));
             }
             phase = 3;
@@ -800,13 +804,34 @@ public final class BotShop {
     }
 
     /**
-     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (when he has no project), put it on, scroll it with the scroll
-     * of its slot, take his own piece back. Only while the expected sale beats the equip and the scrolls.
+     * Scrolling for profit, one move per step: buy the clean equip this shop sells that pays most (or take up the one he bought at the Free Market), hammer it for slots
+     * where the expected sale pays the NX, put it on, scroll it (the shop's scroll, or chaos where that gains more), clean-slate a failed slot that pays, take his own
+     * piece back. Only while the expected sale beats the equip and the scrolls.
      */
     private void craft(Character bot) {
+    /** Scissors of Karma on an item he keeps to sell that is untradeable only until the scissors, when it sells for more than they cost to make. */
+    private void karma(Character bot) {
+        long cost = bot.getItemQuantity(BotCashUse.KARMA_PLATINUM, false) > 0 ? 0 : BotSlots.nxMesos(BotCashUse.KARMA);
+        if (cost < 0 || BotCashUse.can(bot, BotCashUse.KARMA) + bot.getItemQuantity(BotCashUse.KARMA_PLATINUM, false) == 0) {
+            return;
+        }
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE}) {
+            for (Item it : bot.getInventory(t)) {
+                if (BotValue.fate(bot, it) == BotValue.Fate.KEEP && BotSlots.karmaPays(it, cost)) {
+                    BotCashUse.karma(bot, it);
+                    return;
+                }
+            }
+        }
+    }
+
         Equip p = BotCraft.project(bot);
         if (p == null) {
-            buyProject(bot);
+            if (BotCraft.adopt(bot, BotPlan.of(bot).spendable())) {
+                acts.addFirst(() -> craft(bot));
+            } else {
+                buyProject(bot);
+            }
             return;
         }
         short slot = (short) BotGear.slotOf(p.getItemId());
@@ -817,17 +842,31 @@ public final class BotShop {
             if (worn.getItem(slot) == null || worn.getItem(slot).getItemId() != p.getItemId()) {
                 BotCraft.release(bot);
                 return;
+            if (BotCraft.hammersLeft(bot, p) > 0) {
+                BotCashUse.hammer(bot, p);
+                acts.addFirst(() -> craft(bot));
+                return;
+            }
             }
             acts.addFirst(() -> craft(bot));
             return;
         }
         BotScrolled.Typical t = BotScrolled.gamble(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
         int level = p.getLevel();
-        if (p.getUpgradeSlots() > 0 && t.scroll() != null && fetch(bot, scrollStock(), t.scroll().id())) {
-            Item sc = bot.getInventory(InventoryType.USE).findById(t.scroll().id());
-            SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), slot, false)), bot.getClient());
+        int scroll = use != null ? use.scroll() : slate != null ? slate.id() : 0;
+        if (scroll != 0 && (use == null || !use.white() || fetch(bot, stock, ItemId.WHITE_SCROLL)) && fetch(bot, stock, scroll)) {
+            Item sc = bot.getInventory(InventoryType.USE).findById(scroll);
+            if (slate != null) {
+                BotCraft.slated(bot);
+            }
+            SCROLL.handlePacket(BotPackets.in(BotActs.scroll(tick(), sc.getPosition(), slot, use != null && use.white())), bot.getClient());
+        Map<Integer, Stock> stock = scrollStock();
+        Map<Integer, Long> prices = new HashMap<>();
+        stock.forEach((id, st) -> prices.put(id, st.price()));
             Item after = worn.getItem(slot);
-            BotEvents.emit(bot, BotEvents.Kind.SCROLL, t.scroll().id(), p.getItemId(), after instanceof Equip ae && ae.getLevel() > level ? 1 : 0,
+        BotCraft.Use use = p.getUpgradeSlots() > 0 ? BotCraft.next(p, t, prices) : null;
+        BotSlots.Slate slate = p.getUpgradeSlots() == 0 ? BotCraft.slate(bot, p, prices) : null;
+            BotEvents.emit(bot, BotEvents.Kind.SCROLL, scroll, p.getItemId(), after == null ? 2 : after instanceof Equip ae && ae.getLevel() > level ? 1 : 0,
                     after instanceof Equip ae2 ? ae2.getUpgradeSlots() : 0);
             acts.addFirst(() -> craft(bot));
             return;
@@ -843,7 +882,8 @@ public final class BotShop {
     }
 
     private void buyProject(Character bot) {
-        int id = shop == null ? 0 : BotCraft.pick(bot, equips(bot, shop), BotPlan.of(bot).spendable());
+        BotCraft.Plan plan = shop == null ? null : BotCraft.choose(bot, equips(bot, shop), BotPlan.of(bot).spendable());
+        int id = plan == null ? 0 : plan.id();
         if (id == 0 || bot.getInventory(InventoryType.EQUIP).getNumFreeSlot() < 2) { // one for the piece it displaces
             return;
         }
@@ -853,7 +893,7 @@ public final class BotShop {
         SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
         if (bot.getInventory(InventoryType.EQUIP).findById(id) != null) {
             BotScrolled.Typical t = BotScrolled.gamble(id, BotValue.ownJob(id, bot.getJob().getId()));
-            BotCraft.mark(bot, id, item.getPrice() + (long) BotScrolled.tuc(id) * t.price());
+            BotCraft.mark(bot, id, item.getPrice() + (long) (BotScrolled.tuc(id) + plan.hammers()) * t.price(), plan.hammers());
             acts.addFirst(() -> craft(bot));
         }
     }
