@@ -38,7 +38,7 @@ import java.util.Arrays;
  * @author Ronan
  */
 public final class ItemConstants {
-    protected static Map<Integer, InventoryType> inventoryTypeCache = new HashMap<>();
+    protected static Map<Integer, InventoryType> inventoryTypeCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public final static short LOCK = 0x01;
     public final static short SPIKES = 0x02;
