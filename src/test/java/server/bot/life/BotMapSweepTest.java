@@ -10,9 +10,6 @@ import server.bot.BotMaps;
 import server.bot.BotTrainingSpreadTest;
 import server.bot.move.BotNav;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("sim")
 class BotMapSweepTest {
     private static final int HOME = 100000000, MAX_LEVEL = 70;
-    private static final Pattern POPULAR = Pattern.compile("Burnt Land|Wild Boar|Iron Boar|Ant Tunnel|Pig Beach|Slime Tree|Construction Site|Subway|Sleepy Dungeon|Tree Dungeon|Thicket Around|Right Around Lith|"
+    static final Pattern POPULAR = Pattern.compile("Burnt Land|Wild Boar|Iron Boar|Ant Tunnel|Pig Beach|Slime Tree|Construction Site|Subway|Sleepy Dungeon|Tree Dungeon|Thicket Around|Right Around Lith|"
             + "Hunting Ground|Forest West|Hill West|Deep Valley|Swamp of Despair|Florina Road|Cloud Park|Garden of|Toy Factory|Eos Tower|Rocky Mountain|Rocky Road|Forest I|Kerning City Middle");
     /** The classic maps the owner named: the Burnt Land, and the boar maps of Perion / Ellinia. */
     private static final int[] NAMED = {106000101, 106000110, 106000120, 106000130, 106000140, 101030001, 101040001, 101040003};
@@ -37,9 +34,10 @@ class BotMapSweepTest {
     record Row(int map, String name, int lo, int hi, boolean reachable, boolean walkable, int drawnLevels, int lastDrawn, int firstDrawn) {
     }
 
-    private static String name(int map) {
-        Data names = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
-        for (Data region : names) {
+    private static final Data NAMES = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
+
+    static String name(int map) {
+        for (Data region : NAMES) {
             Data m = region.getChildByPath(Integer.toString(map));
             if (m != null) {
                 return DataTool.getString(m.getChildByPath("streetName"), "") + ": " + DataTool.getString(m.getChildByPath("mapName"), "");
@@ -48,7 +46,7 @@ class BotMapSweepTest {
         return "?";
     }
 
-    private static List<Row> sweep() {
+    static List<Row> sweep(int slice, int slices) {
         Set<Integer> reach = BotTravelMap.reach(HOME, true, true).keySet();
         Map<Integer, int[]> band = new TreeMap<>(); // map -> {lo, hi, drawn levels, first drawn, last drawn}
         for (int lv = 1; lv <= MAX_LEVEL; lv++) {
@@ -75,30 +73,12 @@ class BotMapSweepTest {
         band.entrySet().stream().map(e -> { // BotNav builds in parallel itself: nested parallel streams under its map lock can deadlock
             int m = e.getKey();
             int[] b = e.getValue();
-            boolean walk = BotTravelMap.node(m).walkable() && BotNav.of(BotMaps.real(m)) != null;
-            return new Row(m, name(m), b[0], b[1], reach.contains(m), walk, b[2], b[4], b[3]);
+            String nm = name(m);
+            boolean walk = BotTravelMap.node(m).walkable() && (Math.floorMod((int) (m * 2654435761L >>> 12), slices) != slice || BotNav.of(BotMaps.real(m)) != null);
+            return new Row(m, nm, b[0], b[1], reach.contains(m), walk, b[2], b[4], b[3]);
         }).forEachOrdered(rows::add);
         rows.sort(java.util.Comparator.comparingInt(Row::map));
         return rows;
-    }
-
-    @Test
-    void everyReachablePopularMapIsDrawnAtSomeLevelAndWalkable() {
-        List<Row> rows = sweep();
-        List<String> flagged = new ArrayList<>();
-        for (Row r : rows) {
-            boolean popular = POPULAR.matcher(r.name()).find();
-            boolean bad = !r.reachable() || !r.walkable() || r.drawnLevels() == 0;
-            System.out.println("SWEEP " + r.map() + " " + r.name() + " levels " + r.lo() + "-" + r.hi() + " reachable=" + r.reachable() + " walkable=" + r.walkable()
-                    + " drawnAt=" + r.drawnLevels() + (r.drawnLevels() > 0 ? " (" + r.firstDrawn() + "-" + r.lastDrawn() + ")" : "") + (popular ? " POPULAR" : "") + (popular && bad ? " FLAG" : ""));
-            if (popular && bad) {
-                flagged.add(r.map() + " " + r.name());
-            }
-        }
-        assertTrue(flagged.isEmpty(), "popular maps no bot can pick, reach or walk: " + flagged);
-        for (Row r : rows) {
-            assertTrue(r.walkable(), "map " + r.map() + " " + r.name() + " is a candidate but BotNav does not build it");
-        }
     }
 
     @Test
@@ -129,23 +109,15 @@ class BotMapSweepTest {
 
     private static final double LV11_20 = 0.75; // the live crowd: three of four bots stand at level 11-20
 
-    /** Every map file of Map.wz below the event areas. */
-    private static List<Integer> allMaps() throws IOException {
-        try (var files = Files.walk(Path.of("wz", "Map.wz", "Map"))) {
-            return files.map(f -> f.getFileName().toString()).filter(n -> n.matches("[0-9]+[.]img[.]xml")).map(n -> Integer.parseInt(n.substring(0, n.indexOf('.'))))
-                    .filter(m -> m < 900_000_000).sorted().toList();
-        }
-    }
-
     private static int levelOf(int i, int bots) {
         double x = (double) i / bots;
         return x < LV11_20 ? 11 + (int) (x / LV11_20 * 10) : 21 + (int) ((x - LV11_20) / (1 - LV11_20) * 49);
     }
 
     @Test
-    void everyReachableMapOfABandIsPickedAndNoMapPassesItsCap() throws IOException {
+    void everyReachableMapOfABandIsPickedAndNoMapPassesItsCap() {
         Set<Integer> reach = BotTravelMap.reach(HOME, true, true).keySet();
-        List<Integer> trainable = allMaps().parallelStream().filter(m -> !BotTravelMap.node(m).mobs().isEmpty() && BotZones.trainable(m, BotTravelMap.node(m).mobs())).toList();
+        List<Integer> trainable = reach.stream().filter(m -> !BotTravelMap.node(m).mobs().isEmpty() && BotZones.trainable(m, BotTravelMap.node(m).mobs())).toList();
         List<String> missed = new ArrayList<>();
         for (int lo = 10; lo < 70; lo += 5) {
             int from = lo;
@@ -177,10 +149,6 @@ class BotMapSweepTest {
             }
             if (hit < 0.9 * reachable.size()) {
                 missed.add(lo + "-" + (lo + 4) + ": " + hit + "/" + reachable.size());
-            }
-            List<String> far = inBand.stream().filter(m -> !reach.contains(m)).map(m -> m + " " + name(m)).toList();
-            if (!far.isEmpty()) {
-                System.out.println("BAND " + lo + " unreachable: " + far);
             }
         }
         assertTrue(missed.isEmpty(), "bands with under 90% of their reachable maps picked: " + missed);
