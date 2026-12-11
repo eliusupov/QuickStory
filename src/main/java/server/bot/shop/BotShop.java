@@ -150,9 +150,9 @@ public final class BotShop {
         return burn(hpDrinks);
     }
 
-    /** The HP potions he must hold to train: the flat low mark, or RESERVE_MIN minutes of what he drinks when that is more. */
+    /** The HP potions he must hold to train: the flat low mark, or RESERVE_MIN minutes of what he drinks when that is more, never over half of what he carries (a run refills to the carry, so more would send him back a minute later). */
     int reserve() {
-        return Math.max(LOW, (int) Math.ceil(burn() * RESERVE_MIN));
+        return Math.max(LOW, Math.min((int) Math.ceil(burn() * RESERVE_MIN), BotShopData.carry(b.bot) / 2));
     }
 
     /** The MP potions he must hold, as reserve() for HP. */

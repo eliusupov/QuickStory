@@ -4,6 +4,7 @@ import client.Client;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import client.inventory.manipulator.InventoryManipulator;
 import client.Job;
 import net.server.Server;
 import org.junit.jupiter.api.BeforeAll;
@@ -362,6 +363,42 @@ class BotShopVisitSimTest {
             runShopper(s);
 
             assertTrue(use.getNumFreeSlot() >= BotSupply.ROOM / 2, "free " + use.getNumFreeSlot());
+        }
+    }
+
+    @Test
+    void aBotThatBurnsMoreThanOneBagIsNotSentBackEveryMinute() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            s.bot.gainMeso(50_000_000, false);
+            BotShop shopper = s.self.shopper;
+            int burn = BotShopData.carry(s.bot) / 4;
+            for (int i = 0; i < 2 * burn; i++) {
+                shopper.drank(1, 0);
+            }
+            BotClock.advance(100);
+            assertTrue(shopper.start(s.bot, s.owner, BotClock.now(), shop, new Point(0, 0), false));
+            shopper.arrived(BotClock.now());
+            for (int i = 0; i < 600 && shopper.running(); i++) {
+                BotClock.advance(100);
+                shopper.tick(s.bot, s.owner, BotClock.now());
+            }
+            assertFalse(shopper.running());
+            int stocked = BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP);
+            assertTrue(stocked >= BotShopData.carry(s.bot) - 1, "one run fills the bag: " + stocked);
+            BotClock.advance(61_000);
+            for (int i = 0; i < burn; i++) {
+                shopper.drank(1, 0);
+            }
+            short hpSlot = BotShopData.uses(s.bot).stream().filter(u -> u.kind() == BotShopData.Kind.HP).findFirst().orElseThrow().slot();
+            InventoryManipulator.removeById(s.bot.getClient(), InventoryType.USE, use.getItem(hpSlot).getItemId(), burn, false, false);
+            int left = BotShopData.count(BotShopData.uses(s.bot), BotShopData.Kind.HP);
+            assertTrue(left >= shopper.reserve(), "a minute of burn out of a full bag: " + left + " held, reserve " + shopper.reserve());
         }
     }
 }
