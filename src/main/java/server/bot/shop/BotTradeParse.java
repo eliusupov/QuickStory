@@ -73,6 +73,7 @@ public final class BotTradeParse {
         }
         Lex lx = lex();
         List<String> toks = new ArrayList<>();
+        boolean fuzzy = false;
         for (String t : tokens(toBot(text))) {
             Matcher m = GLUED.matcher(t);
             String word = m.matches() ? m.group(1) != null ? m.group(1) : m.group(4) : null;
@@ -82,7 +83,9 @@ public final class BotTradeParse {
                 num += num.length() <= 3 && SUCCESS.contains(Integer.parseInt(num)) ? "%" : "";
                 toks.addAll(m.group(1) != null ? List.of(word, num) : List.of(num, word));
             } else {
-                toks.add(lx.alias.getOrDefault(t, lx.fix(t)));
+                String fixed = lx.alias.getOrDefault(t, lx.fix(t));
+                fuzzy |= !fixed.equals(t) && !lx.alias.containsKey(t);
+                toks.add(fixed);
             }
         }
         List<Clause> clauses = new ArrayList<>();
@@ -142,7 +145,10 @@ public final class BotTradeParse {
                 c.hits.add(catHit);
             }
             Order o = lx.read(c, c.side != null ? c.side : first != null ? first : Side.BUY, text);
-            if (o != null) {
+            // no marker in a whisper: only a catalog item, never a fuzzy near-hit on a common word
+            boolean sure = first != null || o != null && (o.price() > 0 || o.openToOffers() || c.exact && !fuzzy
+                    || c.hits.stream().anyMatch(h -> h != null && Set.of("scroll", "slot", "name", "cat").contains(h.kind)));
+            if (o != null && sure) {
                 out.add(o);
             }
             prev = c.hasItem ? c : prev;
@@ -340,6 +346,7 @@ public final class BotTradeParse {
         final List<Hit> hits = new ArrayList<>();
         boolean hasItem;
         boolean priced;
+        boolean exact;
         int itemEnd;
 
         Clause(Side side, boolean strong) {
@@ -696,6 +703,7 @@ public final class BotTradeParse {
                 List<String> all = new ArrayList<>(named);
                 all.addAll(words);
                 Set<Integer> found = byName(all);
+                c.exact = exact.containsKey(String.join(" ", all));
                 Cat want = cat;
                 found.removeIf(id -> want != null && want != Cat.SCROLL && catOf(id) != want);
                 if (ids.isEmpty() || !found.isEmpty() && ids.containsAll(found)) {
