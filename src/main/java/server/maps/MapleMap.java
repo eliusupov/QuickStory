@@ -727,9 +727,9 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 3.0f;
+            adjustedChanceMultiplier = 2.0f;
             if (boss) {
-                adjustedChanceMultiplier = 0.3f;
+                adjustedChanceMultiplier = 0.2f;
             }
         }
 
@@ -748,10 +748,10 @@ public class MapleMap {
 
          // stars/bullets drop rate
          if (ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId)) {
-            adjustedChanceMultiplier = 4.0f;
+            adjustedChanceMultiplier = 3.0f;
 
             if (boss) {
-                adjustedChanceMultiplier = 0.4f;
+                adjustedChanceMultiplier = 0.3f;
             }
         }
 
