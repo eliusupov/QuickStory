@@ -134,4 +134,65 @@ class BotBuildVariantTest {
             assertTrue(BotBuild.VARIANTS.containsKey(p.path()[1] / 10), "line " + p.path()[1]);
         }
     }
+
+    private static client.Character beginner(int id, int level, String notes) {
+        server.bot.brain.BotData.CACHE.put(id, new String[]{notes, null});
+        client.Character c = org.mockito.Mockito.mock(client.Character.class);
+        org.mockito.Mockito.when(c.getId()).thenReturn(id);
+        org.mockito.Mockito.when(c.getLevel()).thenReturn(level);
+        org.mockito.Mockito.when(c.getJob()).thenReturn(client.Job.BEGINNER);
+        return c;
+    }
+
+    @Test
+    void permaBeginnersAreAboutOnePercentFixedAndNeverAdvance() {
+        int n = 100_000, perma = 0, str = 0;
+        for (int id = 1; id <= n; id++) {
+            assertEquals(BotBuild.permaRoll(id), BotBuild.permaRoll(id));
+            if (BotBuild.permaRoll(id)) {
+                perma++;
+                str += BotBuild.permaName(id).equals("permastr") ? 1 : 0;
+            }
+        }
+        assertEquals(2.5, 100.0 * perma / n, 0.3, "of the beginners; about 1% of the 3000 roster");
+        assertEquals(60, 100.0 * str / perma, 3);
+        String notes = BotBuild.withPerma("plan: 100 110 111 112\nlikes: pizza\n", 7);
+        assertEquals("plan: 0\nbuild: " + BotBuild.permaName(7) + "\nlikes: pizza\n", notes);
+        try {
+            server.bot.brain.BotData.CACHE.put(7, new String[]{notes, null});
+            assertEquals(java.util.List.of(0), BotSolo.plan(7), "the plan holds only the beginner: nothing to advance to");
+            client.Character c = beginner(8, 10, "plan: 0\nbuild: permastr\n");
+            assertEquals(64, BotBuild.perma(c));
+            assertEquals(128, BotBuild.perma(beginner(9, 10, "plan: 0\nbuild: permadex\n")));
+            assertEquals(0, BotBuild.perma(beginner(10, 10, "plan: 100 110 111 112\nbuild: standard\n")));
+        } finally {
+            server.bot.brain.BotData.CACHE.clear();
+        }
+    }
+
+    @Test
+    void permaBeginnerSpendsEveryApOnItsStatAndFindsVictoriaMaps() {
+        try (var ap = org.mockito.Mockito.mockStatic(client.processor.stat.AssignAPProcessor.class)) {
+            client.Character c = beginner(11, 1, "plan: 0\nbuild: permadex\n");
+            org.mockito.Mockito.when(c.getRemainingAp()).thenReturn(3);
+            org.mockito.Mockito.when(c.getClient()).thenReturn(org.mockito.Mockito.mock(client.Client.class));
+            org.mockito.Mockito.when(c.getInventory(client.inventory.InventoryType.EQUIPPED)).thenReturn(org.mockito.Mockito.mock(client.inventory.Inventory.class));
+            BotBuild.spend(c);
+            ap.verify(() -> client.processor.stat.AssignAPProcessor.APAssignAction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(DEX)), org.mockito.Mockito.times(3));
+            assertEquals(STR, BotBuild.permaAp(STR, 40, 10), "STR beginner: STR while DEX is 1 in 5 of it");
+            assertEquals(DEX, BotBuild.permaAp(STR, 40, 8));
+        } finally {
+            server.bot.brain.BotData.CACHE.clear();
+        }
+        for (int level : new int[]{1, 5, 10, 20}) {
+            BotTravel.Fighter base = BotTrainingSpreadTest.fighter(level);
+            int ap = 5 * (level - 1);
+            int str = 4 + ap * 4 / 5, dex = 4 + ap / 5;
+            BotFight.Attacker a = new BotFight.Attacker(str, dex, 4.0, 17, 3, BotFight.baseAccuracy(0, dex, 4), level, 1302000, 6, 0, 0);
+            BotTravel.Fighter f = new BotTravel.Fighter(a, 50 + 12 * level, 0, 0, base.standardPdd(), base.body());
+            int m = BotSolo.choose(100000000, level, f, false, Set.of(), Set.of(), Set.of(), new HashMap<>(), 1L);
+            assertTrue(m >= 100000000 && m < 200000000 || level > 20, "level " + level + " picked " + m);
+            assertTrue(BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0 || level == 1 || level > 10, "level " + level + " picked " + m + " he cannot hit"); // from 20 on he may only find maps whose mobs he survives
+        }
+    }
 }

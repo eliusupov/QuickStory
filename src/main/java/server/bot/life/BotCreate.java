@@ -262,7 +262,8 @@ public final class BotCreate {
         for (int j : path) {
             b.append(' ').append(j);
         }
-        BotData.notes(charId, b.append('\n').toString());
+        String notes = b.append('\n').toString();
+        BotData.notes(charId, BotBuild.permaRoll(charId) ? BotBuild.withPerma(notes, charId) : notes);
     }
 
     private static int scalar(String sql, Object arg) throws SQLException {

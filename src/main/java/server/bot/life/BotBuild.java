@@ -411,6 +411,68 @@ public final class BotBuild {
         return v;
     }
 
+    /** Per mille of the beginners (job 0, level 10 or less) who never advance: the classic perma-beginner (about 1% of the roster, the rest of 3000 are on a branch). */
+    static final int PERMA_PER_MILLE = 25;
+
+    /** Perma-beginners are STR (all AP in STR) or DEX (all in DEX) beginners: oddjobs "STR Beginner" and "DEX Beginner"; 60% STR. */
+    static String permaName(int charId) {
+        java.util.Random r = seeded(charId, 23); // the same stream as permaRoll, its second draw
+        r.nextInt(1000);
+        return r.nextInt(100) < 60 ? "permastr" : "permadex";
+    }
+
+    private static java.util.Random seeded(int charId, int salt) {
+        java.util.Random r = new java.util.Random(charId * 0x9E3779B97F4A7C15L + salt);
+        r.nextLong(); // first draws of neighbouring seeds are correlated
+        r.nextLong();
+        return r;
+    }
+
+    /** Next AP of a perma-beginner: DEX beginners all DEX; STR beginners all STR but 1 point in 5 of it in DEX, or a beginner cannot hit what he trains on (accuracy is 0.8 DEX + 0.5 LUK). */
+    static int permaAp(int main, int str, int dex) {
+        return main == STR && dex * 4 >= str ? STR : DEX;
+    }
+
+    /** Whether this character is a perma-beginner: a fixed function of his id. */
+    static boolean permaRoll(int charId) {
+        return seeded(charId, 23).nextInt(1000) < PERMA_PER_MILLE;
+    }
+
+    private static String buildOf(String notes) {
+        if (notes != null) {
+            for (String l : notes.split("\n")) {
+                if (l.startsWith("build:")) {
+                    return l.substring(6).trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The notes of a perma-beginner: the plan is just the beginner (so BotSolo.job has nothing to advance to) and the build says which. */
+    static String withPerma(String notes, int charId) {
+        StringBuilder b = new StringBuilder("plan: 0\nbuild: ").append(permaName(charId)).append('\n');
+        if (notes != null) {
+            for (String l : notes.split("\n")) {
+                if (!l.isEmpty() && !l.startsWith("plan:") && !l.startsWith("build:")) {
+                    b.append(l).append('\n');
+                }
+            }
+        }
+        return b.toString();
+    }
+
+    /** The AP code a perma-beginner puts everything in (STR or DEX, see permaAp), 0 for anyone else. A beginner who rolls it becomes one here, once, and it is stored in his notes. */
+    public static int perma(Character chr) {
+        String notes = BotData.notes(chr.getId());
+        String build = buildOf(notes);
+        if (build == null && chr.getJob().getId() == 0 && chr.getLevel() <= 10 && permaRoll(chr.getId())) {
+            BotData.notes(chr.getId(), withPerma(notes, chr.getId()));
+            build = permaName(chr.getId());
+        }
+        return "permastr".equals(build) ? STR : "permadex".equals(build) ? DEX : 0;
+    }
+
     /** Branch by 2nd-job line (job / 10). */
     public static final Map<Integer, Branch> LINES = Map.ofEntries(
             Map.entry(11, FIGHTER), Map.entry(12, PAGE), Map.entry(13, SPEARMAN),
@@ -599,6 +661,12 @@ public final class BotBuild {
         }
         Branch b = branch(lineJob(chr), type);
         if (b == null) {
+            int main = job == 0 ? perma(chr) : 0;
+            for (int ap = chr.getRemainingAp(); main != 0 && ap > 0; ap--) {
+                int pick = permaAp(main, chr.getStr(), chr.getDex());
+                AssignAPProcessor.APAssignAction(c, pick);
+                BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
+            }
             return;
         }
         refund(chr, lineJob(chr) / 10);

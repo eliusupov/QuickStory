@@ -32,8 +32,12 @@ A variant is fixed per bot: first use derives it from the id and stores it, so l
 Funded vs unfunded is the gear split inside the table: pure, dexless and lukless builds assume funds for scrolled gear, standard builds assume none.
 Brawler vs Gunslinger is not a variant: the plan (`BotCreate.BRANCHES`) already splits pirates evenly by job line.
 
+## Perma-beginners (shipped)
+
+About 2.5% of beginners (job 0, level 10 or less) by a per-id hash, which is about 1% of the 3000 roster. Stored as `plan: 0` plus `build: permastr` (60%) or `build: permadex` (40%), set at creation for the new bots and at the first AP spend for existing low-level beginners. `plan: 0` never matches a `JobAdvance` option, so the existing advance flow is untouched and the bot never advances. Trains on Victoria Island maps through the normal map choice. AP: permadex puts all of it in DEX; permastr puts it in STR but keeps DEX at one fifth of STR, because a beginner hits with 0.8 DEX + 0.5 LUK and could not hit what he trains on otherwise. Source: oddjobs "STR Beginner" / "DEX Beginner".
+
 ## Documented, not implemented
-- **Perma-beginners and islanders** (STR, DEX and LUK beginners, permawarrior, permamagician, permarcher, permarogue, permapirate: stay on a first job or Maple Island by choice). Needs Maple Island bots, a plan that never advances (`plan: 0` already stops `BotSolo.job`), a beginner AP rule (BotBuild returns before AP for job 0) and Maple Island training maps. Our estimate is 2 to 3% of players (no count found); not started because the roster cannot grow (see Headroom).
+- **Islanders** (stay on Maple Island): not built, owner decision. Perma-warrior, mage, archer, rogue, pirate: not built, they are normal bots that advance.
 - **Joke builds**: STR / DEX mage (INT 20, rest STR or DEX; relies on Poison Mist ignoring caster accuracy), gish, magelet (LUK mage), STR bandit, HP warrior, low-DEX thief anti-build. Each under 1%; the bot could not train usefully.
 - Warrior weapon choice, 2-handed vs 1-handed, is already in `BotBuild.handFits` (60/40).
 
