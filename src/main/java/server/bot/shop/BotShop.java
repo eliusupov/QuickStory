@@ -238,8 +238,9 @@ public final class BotShop {
                 gear = null;
                 sellTrip = false;
             }
+            List<Use> held = uses(bot);
             if (gear == null) {
-                if (!ask && (now < cooldownUntil && !outOfMp(bot) && !outOfHp(bot, now) || now < brokeUntil || !needed(uses(bot), reserve()) && !lowAmmo(bot))) {
+                if (!ask && (now < cooldownUntil && !outOfMp(bot, held) && !outOfHp(held, now) || now < brokeUntil || !needed(held, reserve()) && !lowAmmo(bot))) {
                     return null;
                 }
                 if (!lowOnSupplies()) { // nothing to buy yet: keep farming for mesos, look again in a second
@@ -249,7 +250,7 @@ public final class BotShop {
             }
             sale = sellTrip;
             cooldownUntil = gear != null && !sellTrip ? now : now + COOLDOWN_MS; // a new bow still wants its arrows
-            if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : townShop(bot), safeSpot(bot), !ask && gear == null)) {
+            if (!start(bot, leader, now, gear != null ? gear : lowAmmo(bot) ? ammoShop(bot) : townShop(bot), safeSpot(bot), !ask && gear == null, held)) {
                 brokeUntil = now + 1000;
                 startFails++;
                 return null;
@@ -321,13 +322,13 @@ public final class BotShop {
     }
 
     /** HP potions under his reserve: the cooldown ends a minute after the last run, so a bot that burns through them does not wait out all of it. */
-    private boolean outOfHp(Character bot, long now) {
-        return count(uses(bot), Kind.HP) < reserve() && now >= cooldownUntil - COOLDOWN_MS + RETRY_MS;
+    private boolean outOfHp(List<Use> held, long now) {
+        return count(held, Kind.HP) < reserve() && now >= cooldownUntil - COOLDOWN_MS + RETRY_MS;
     }
 
     /** Owner rule "out means go refill": no MP potion left and MP under the cheapest attack skill he knows, so the run cooldown does not hold him. */
-    static boolean outOfMp(Character bot) {
-        if (count(uses(bot), Kind.MP) > 0) {
+    static boolean outOfMp(Character bot, List<Use> held) {
+        if (count(held, Kind.MP) > 0) {
             return false;
         }
         int cheapest = Integer.MAX_VALUE;
@@ -343,6 +344,10 @@ public final class BotShop {
 
     /** Begins a run to the spot; false when there is no shop or no safe spot. The owner's own question is answered in chat, so no announcement then. */
     boolean start(Character bot, Character leader, long now, Shop town, Point at, boolean announce) {
+        return start(bot, leader, now, town, at, announce, null);
+    }
+
+    private boolean start(Character bot, Character leader, long now, Shop town, Point at, boolean announce, List<Use> held) {
         shop = town;
         spot = at;
         if (shop == null) {
@@ -358,7 +363,7 @@ public final class BotShop {
             tripMap = to;
             home = home == 0 ? bot.getMapId() : home;
             spot = null;
-            if (!needed(uses(bot), reserve())) { // potions have their own cooldown; a gear trip must not repeat when it bought nothing
+            if (!needed(held != null ? held : uses(bot), reserve())) { // potions have their own cooldown; a gear trip must not repeat when it bought nothing
                 visited.put(to, BotClock.now() + COOLDOWN_MS);
             }
             if (b.solo.off) {
