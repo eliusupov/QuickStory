@@ -724,6 +724,9 @@ public final class BotWorld {
                 String known = i == BotSocial.Intent.GREET ? BotReact.greeting(rel, Bot.rng()) : null;
                 say = known != null ? known : BotSocial.text(i, Bot.rng());
                 BotEvents.emit(c, BotEvents.Kind.SOCIAL, p.getId(), i.ordinal(), 0, 0);
+                if (i == BotSocial.Intent.ASK_PARTY) {
+                    server.bot.party.BotRecruit.offered(c.getId(), p.getId(), now);
+                }
                 sayTo = p;
                 offerTo = i == BotSocial.Intent.OFFER_TRADE ? p : null;
             }

@@ -714,6 +714,11 @@ public class Guild {
 
         Character sender = c.getPlayer();
         if (InviteCoordinator.createInvite(InviteType.GUILD, sender, sender.getGuildId(), mc.getId())) {
+            if (mc.getClient() instanceof server.bot.BotClient) { // bots join no guild: he turns it down
+                server.bot.BotHooks.declineInvite(mc, sender, "not into guilds rn, sry");
+                answerInvitation(mc.getId(), mc.getName(), sender.getGuildId(), false);
+                return null;
+            }
             mc.sendPacket(GuildPackets.guildInvite(sender.getGuildId(), sender.getName()));
             return null;
         } else {

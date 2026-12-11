@@ -49,6 +49,7 @@ public final class BotReact {
     static final String[] TY_SALE = {"ty", "thx!", "ty for buying", "thanks", "enjoy", "ty, come again"};
     static final String[] GZ = {"gz", "gz!", "grats", "gratz", "congrats", "gz :D", "gj"};
     static final String[] ANNOYED = {"ks", "ks much?", "hey i was hitting that", "dude that was mine", "ugh ks", "seriously?", "mine lol"};
+    static final String[] SORRY = {"sry", "mb sry", "oops sry", "my bad", "sorry!", "oh sry"};
     static final String[] PARTY = {"ty", "hi", "yo", "ty for inv", "hey", "hi!"};
     static final String[] AGAIN = {"yo again", "hey again", "oh hey", "sup", "hey"};
     static final String[] AGAIN_NAMED = {"hey %s", "sup %s", "oh hey %s", "yo %s"};
@@ -107,6 +108,16 @@ public final class BotReact {
             return 0;
         }
         return (int) Math.min(100, Math.round(base * byType[BotLife.type(botId).ordinal()] * (rel.friend() ? FRIEND_BONUS : 1)));
+    }
+
+    /** 0..1: how readily he answers a stranger, by persona. */
+    public static double friendliness(int botId) {
+        return FRIENDLY[BotLife.type(botId).ordinal()];
+    }
+
+    /** He is told he kill-stole: an apology, no model. */
+    public static void sorry(Character bot, Character to) {
+        say(bot, to, pick(SORRY, Bot.rng()));
     }
 
     private static boolean real(Character c) {

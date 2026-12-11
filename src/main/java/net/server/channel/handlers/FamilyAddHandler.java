@@ -59,6 +59,10 @@ public final class FamilyAddHandler extends AbstractPacketHandler {
             c.sendPacket(PacketCreator.sendFamilyMessage(73, 0));
         } else if (chr.getFamily() != null && addChr.getFamily() != null && addChr.getFamily().getTotalGenerations() + chr.getFamily().getTotalGenerations() > YamlConfig.config.server.FAMILY_MAX_GENERATIONS) {
             c.sendPacket(PacketCreator.sendFamilyMessage(76, 0));
+        } else if (addChr.getClient() instanceof server.bot.BotClient) { // bots join no family: he turns it down
+            chr.sendPacket(PacketCreator.sendFamilyJoinResponse(false, addChr.getName()));
+            server.bot.BotHooks.declineInvite(addChr, chr, "not into family stuff, sry");
+            c.sendPacket(PacketCreator.enableActions());
         } else {
             InviteCoordinator.createInvite(InviteType.FAMILY, chr, addChr, addChr.getId());
             addChr.getClient().sendPacket(PacketCreator.sendFamilyInvite(chr.getId(), chr.getName()));

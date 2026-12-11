@@ -18,7 +18,7 @@ public final class BotSocial {
     private static final double GREET_CHANCE = 0.05;
     private static final double KNOWN_GREET_CHANCE = 0.4; // he has dealt with this player before
     private static final double OTHER_CHANCE = 0.02;
-    private static final int PARTY_LEVEL_GAP = 10;
+    public static final int PARTY_LEVEL_GAP = 10;
     private static final long PAIR_COOLDOWN_MS = 30 * 60_000L;
     private static final long PLAYER_WINDOW_MS = 10 * 60_000L;
     private static final int PLAYER_WINDOW_MAX = 3;

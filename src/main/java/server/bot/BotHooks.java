@@ -64,8 +64,16 @@ public final class BotHooks {
         }
     }
 
-    /** Auto-accepts a party invite, from anyone. */
+    /** Accepts a party invite from anyone, whatever the levels (the owner leads bots of every level), unless he is in a party quest or a trade. */
     public static void acceptPartyInvite(Character invited, int partyId) {
+        if (invited.getEventInstance() != null || !server.bot.shop.BotDeal.free(invited)) { // in a party quest or a trade: he says no, and why
+            InviteCoordinator.InviteResult res = InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, false);
+            if (res.from != null) {
+                res.from.sendPacket(tools.PacketCreator.partyStatusMessage(23, invited.getName()));
+                server.bot.brain.BotVoice.whisper(invited, res.from, invited.getEventInstance() != null ? "in a pq rn, sry" : "busy rn, sry", 0);
+            }
+            return;
+        }
         InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, true);
         Party.joinParty(invited, partyId, false);
         Party party = invited.getParty();
@@ -80,6 +88,27 @@ public final class BotHooks {
                 b.shopper.restock(invited); // stocked before the party's quest
             }
         }
+    }
+
+    private static final java.util.regex.Pattern KS = java.util.regex.Pattern.compile("(?i)\\bks+(?:ing|er|ed)?\\b|kill ?steal|\\bmy (?:mob|kill)\\b|stop (?:stealing|taking)");
+
+    /** The bot nearest to `speaker` on his map (onScreen: within one screen, and an advertising bot first), else null. */
+    private static Bot nearest(List<Bot> all, Character speaker, boolean onScreen) {
+        Bot best = null;
+        for (Bot b : all) {
+            Character c = b.bot;
+            if (c != null && c != speaker && c.getMap() == speaker.getMap()
+                    && (!onScreen || Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H)
+                    && (best == null || (onScreen && advertising(b) != advertising(best) ? advertising(b) : c.getPosition().distanceSq(speaker.getPosition()) < best.bot.getPosition().distanceSq(speaker.getPosition())))) {
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /** A guild or family invite to a bot: he turns it down in a whisper. */
+    public static void declineInvite(Character bot, Character from, String line) {
+        server.bot.brain.BotVoice.whisper(bot, from, line, 0);
     }
 
     private static boolean advertising(Bot b) {
@@ -103,6 +132,7 @@ public final class BotHooks {
                 to.add(b);
             }
         }
+        List<Bot> named = new ArrayList<>(to);
         if (to.isEmpty() && target == null) {
             for (Bot b : all) {
                 Character c = b.bot;
@@ -119,16 +149,9 @@ public final class BotHooks {
                     to.add(b);
                 }
             }
-            if (to.isEmpty() && chat == BotBrain.Chat.MAP) { // nobody follows him here: the nearest bot on this screen
-                Bot best = null;
-                for (Bot b : all) {
-                    Character c = b.bot;
-                    if (c != null && c != speaker && c.getMap() == speaker.getMap()
-                            && Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H
-                            && (best == null || (advertising(b) != advertising(best) ? advertising(b) : c.getPosition().distanceSq(speaker.getPosition()) < best.bot.getPosition().distanceSq(speaker.getPosition())))) {
-                        best = b;
-                    }
-                }
+            if (to.isEmpty() && chat == BotBrain.Chat.MAP) { // nobody follows him here: the nearest bot on this screen, else the nearest on the map
+                Bot best = nearest(all, speaker, true);
+                best = best != null ? best : nearest(all, speaker, false);
                 if (best != null) {
                     to.add(best);
                 }
@@ -136,6 +159,16 @@ public final class BotHooks {
         }
         if (target != null || chat == BotBrain.Chat.MAP || !to.isEmpty()) {
             BotTalk.emit(speaker, target, BotTalk.Kind.SAY, BotTalk.Chan.valueOf(chat.name()), 0, 0, 0, text, null);
+        }
+        if (server.bot.party.BotRecruit.heard(speaker, text, chat, named)) {
+            return;
+        }
+        if (chat == BotBrain.Chat.MAP && KS.matcher(text).find()) {
+            Bot b = named.isEmpty() ? nearest(all, speaker, true) : named.get(0);
+            if (b != null) {
+                BotReact.sorry(b.bot, speaker);
+                return;
+            }
         }
         boolean asked = false;
         for (Bot b : new ArrayList<>(to)) { // "give me X", "trade me": answered by code, with an action
@@ -157,6 +190,8 @@ public final class BotHooks {
                 }
             }
         }
+        boolean voiced = false;
+        to.sort(java.util.Comparator.comparingDouble(b -> b.bot != null && b.bot.getMap() == speaker.getMap() ? b.bot.getPosition().distanceSq(speaker.getPosition()) : Double.MAX_VALUE));
         for (Bot b : to) {
             Character c = b.bot;
             if (c != null) {
@@ -164,7 +199,14 @@ public final class BotHooks {
                 BotWorld.answered(c.getId(), speaker.getId());
             }
             b.strangers.told.add(speaker.getId());
-            BotAlly.ask(b, speaker, text);
+            if (BotAlly.ask(b, speaker, text) && !server.bot.party.BotParty.mine(b, speaker)) {
+                server.bot.party.BotRecruit.needParty(b, speaker, chat);
+                continue;
+            }
+            if (voiced && named.isEmpty()) { // one real-player line costs one answer, not one per bot that heard it
+                continue;
+            }
+            voiced = true;
             if (!server.bot.party.BotParty.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat)) && !server.bot.shop.BotRequests.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat))) {
                 b.brain.onChat(speaker, text, chat);
             }

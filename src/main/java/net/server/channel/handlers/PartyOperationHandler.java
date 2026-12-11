@@ -71,6 +71,7 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                 InviteResultType res = inviteRes.result;
                 if (res == InviteResultType.ACCEPTED) {
                     Party.joinParty(player, partyid, false);
+                    server.bot.party.BotRecruit.joined(player);
                     BotTalk.emit(player, world.getParty(partyid) == null ? null : world.getParty(partyid).getLeader().getPlayer(), BotTalk.Kind.PARTY_ANSWER, BotTalk.Chan.PARTY, 1, 0, 0, "joined the party", null);
                 } else {
                     c.sendPacket(PacketCreator.serverNotice(5, "You couldn't join the party due to an expired invitation request."));

@@ -67,6 +67,7 @@ public final class BotParty {
     private int judgedMap = -1;
     private long errandEnd;
     private long killsAtAsk;
+    private long recruitAt; // he opened a party for a player who asked
 
     public BotParty(Bot b) {
         this.b = b;
@@ -106,7 +107,7 @@ public final class BotParty {
     }
 
     /** A real player of his party: the only one whose words move him. */
-    static boolean mine(Bot b, Character speaker) {
+    public static boolean mine(Bot b, Character speaker) {
         Party p = b.bot == null ? null : b.bot.getParty();
         return p != null && speaker != null && !(speaker.getClient() instanceof server.bot.BotClient) && speaker.getParty() != null && speaker.getParty().getId() == p.getId();
     }
@@ -155,6 +156,10 @@ public final class BotParty {
         return true;
     }
 
+    void recruiting(long now) {
+        recruitAt = now;
+    }
+
     public boolean errand() {
         return errandEnd != 0;
     }
@@ -193,7 +198,9 @@ public final class BotParty {
                 case GO -> go(by, chat, map >= 0 ? map : BotBrainLlm.mapNamed(text, me.getMapId()));
                 case BUFF -> {
                     boolean ok = BotAlly.ask(b, by, text);
-                    say(by, chat, ok ? "k" : "cant buff that", o, 0, ok ? "queued" : "cant");
+                    if (ok || text.toLowerCase().contains(me.getName().toLowerCase())) { // the party's other bots stay quiet
+                        say(by, chat, ok ? "k" : "cant buff that", o, 0, ok ? "queued" : "cant");
+                    }
                 }
                 case ERRAND -> errand(by, chat);
                 case LEAVE -> {
@@ -301,6 +308,14 @@ public final class BotParty {
         if (me == null || me.getParty() == null) {
             pending = null;
             errandEnd = 0;
+            recruitAt = 0;
+            return;
+        }
+        if (recruitAt != 0 && me.getParty().getMembers().size() > 1) {
+            recruitAt = 0;
+        } else if (BotRecruit.abandoned(me.getParty(), recruitAt, now)) {
+            recruitAt = 0;
+            Party.leaveParty(me.getParty(), me.getClient());
             return;
         }
         if (pending == Order.FARM && askedBy != null) {
