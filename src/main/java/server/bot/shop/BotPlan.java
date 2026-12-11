@@ -271,6 +271,22 @@ public final class BotPlan {
         return (long) charId << 32 | itemId;
     }
 
+    /** An item offered that no order of his names, priced through BotWorth: the larger of its use toward his goals and its resale at a ledger-backed margin, within what he can spend. null = it cannot serve what he wants. */
+    static BotMarket.Interest offered(Character bot, Item item, int qty) {
+        int id = item.getItemId();
+        if (!tradeable(item)) {
+            return null;
+        }
+        BotWorth.Quote q = BotWorth.quote(item instanceof Equip ? item : BotEcon.item(id, qty), bot);
+        double margin = BotMerchant.is(bot.getId()) ? BotMerchant.FLIP.buy() : FLIP_BUY;
+        long value = Math.max(q.useValue(), q.basis() == BotWorth.Basis.TRADES ? Math.round(margin * q.fair()) : 0);
+        long limit = Math.min(BotTrade.roundDown(Math.max(1, value)), of(bot).spendable());
+        if (limit <= Math.max(q.npcSell(), 0)) {
+            return null;
+        }
+        return new BotMarket.Interest(BotOrders.Side.BUY, item, id, qty, Math.min(BotMerchant.bid(value), limit), limit);
+    }
+
     static boolean tradeable(Item item) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         int id = item.getItemId();
