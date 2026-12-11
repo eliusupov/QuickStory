@@ -247,4 +247,43 @@ class BotWorthTest {
         confidence.put(DROP_A, 1.0);
         assertEquals(800_000, quote(a).fair(), "clamped to the farm ceiling");
     }
+
+    @Test
+    void aSevenOfSevenSixtyPercentGloveIsRarerThanItsPointsSay() {
+        long full = fair(equip(BWG, 14, 0, 7));
+        long part = fair(equip(BWG, 6, 4, 3));
+        assertTrue(full / (double) part > 14 / 6.0 * 3, full + " vs " + part);
+    }
+
+    @Test
+    void fivePointsFromOneTenPercentScrollBeatFiveFromSixtyPercentOnes() {
+        long ten = fair(equip(BWG, 3, 6, 1));
+        long sixty = fair(equip(BWG, 2, 6, 1));
+        assertTrue(ten > sixty, ten + " vs " + sixty);
+        assertTrue(fair(equip(BWG, 5, 4, 3)) > fair(equip(BWG, 4, 4, 2)));
+    }
+
+    @Test
+    void theScrollsUsedMoveTheValue() {
+        long cheap = fair(equip(BWG, 14, 0, 7));
+        List<BotWorth.Opt> dear = List.of(new BotWorth.Opt(2040804, 2_000_000, 60, Map.of("PAD", 2)));
+        BotWorth.Data base = BotWorth.data;
+        BotWorth.data = new BotWorth.Data() {
+            public long npcSell(int id) { return base.npcSell(id); }
+            public long shopPrice(int id) { return base.shopPrice(id); }
+            public BotWorth.Sub substitute(int id) { return base.substitute(id); }
+            public long farm(int id) { return base.farm(id); }
+            public Map<String, Integer> base(int id) { return base.base(id); }
+            public List<BotWorth.Opt> scrolls(int id) { return dear; }
+            public long ledger(int id) { return base.ledger(id); }
+            public double confidence(int id) { return base.confidence(id); }
+        };
+        assertTrue(fair(equip(BWG, 14, 0, 7)) > cheap * 1.5);
+    }
+
+    @Test
+    void onlyARareScrolledItemIsHighEnd() {
+        assertTrue(!BotWorth.highEnd(equip(BWG, 0, 7, 0)));
+        assertTrue(BotWorth.highEnd(equip(BWG, 14, 0, 7)));
+    }
 }

@@ -353,6 +353,16 @@ public final class BotWorth {
         return t.isEmpty() ? null : t.get(t.size() - 1);
     }
 
+    /** Worth a megaphone: the luck premium is 3+ (tail under about 5%) or the quote is 20x a clean one; no megaphone price is reachable from here. */
+    public static boolean highEnd(Item item) {
+        Data d = data;
+        long clean = clean(d, item.getItemId()).fair();
+        Traits t = traits(d, item);
+        Best on = item instanceof Equip e && t.successes() > 0 && t.points() > 0 ? chosen(d, e, d.base(e.getItemId()), t.priceStat(), t.points(), t.successes(), clean) : null;
+        boolean rare = on != null && on.success() < 100 && BotScrolled.rarity(t.successes(), t.scrollsUsed(), on.success() / 100.0) >= 3;
+        return rare || price(d, item).fair() >= 20 * clean;
+    }
+
     /** body + slots left x slot + points x perPoint x rarity. */
     private static long instance(Data d, Equip e, Clean c, Traits t) {
         int id = e.getItemId();
