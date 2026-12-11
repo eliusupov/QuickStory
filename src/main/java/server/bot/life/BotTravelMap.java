@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import java.util.function.ToDoubleBiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -231,6 +232,11 @@ public final class BotTravelMap {
 
     /** Sum over the map's respawning spawn points of EXP per swing to kill (more EXP in less time) for the mobs he can hurt; 0 when he would not survive SURVIVE_HITS hits of any mob there. */
     public static double score(Node n, Fighter f, IntFunction<Mob> mobs) {
+        return score(n, f, mobs, (id, m) -> m.exp());
+    }
+
+    /** As `score` with `value` in place of the mob's exp (its drops' mesos, say), over the same mobs he kills. */
+    public static double score(Node n, Fighter f, IntFunction<Mob> mobs, ToDoubleBiFunction<Integer, Mob> value) {
         double sum = 0;
         for (int id : n.mobs()) {
             Mob m = mobs.apply(id);
@@ -239,7 +245,7 @@ public final class BotTravelMap {
             }
             int swings = swings(f, m);
             if (swings < Integer.MAX_VALUE && m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
-                sum += (double) m.exp() / swings;
+                sum += value.applyAsDouble(id, m) / swings;
             }
         }
         return sum;

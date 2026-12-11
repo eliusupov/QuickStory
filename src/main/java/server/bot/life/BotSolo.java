@@ -68,6 +68,7 @@ public final class BotSolo {
     private String why; // what made him look for a map, logged with the pick
     private long retryAt, boredAt, bookAt, capAt;
     private BotBook.Goal pendingGoal;
+    private BotMapMarket.Market pendingMarket;
     private long outSince; // when his map first showed as outleveled while he still lacks its cards
     private boolean collecting; // his training map still has mobs whose card he holds fewer than 5 of
     private volatile long hopAt; // earliest next channel change (or check for room on the other channels)
@@ -163,6 +164,11 @@ public final class BotSolo {
             if (m >= 0) {
                 if (m != choice) {
                     BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, pool, 0, why);
+                    int item = pendingMarket == null ? 0 : BotMapMarket.target(m, pendingMarket);
+                    if (item > 0) {
+                        BotEvents.emit(c, BotEvents.Kind.FARM, 0, 0, 0, 0, "target " + item);
+                    }
+                    BotMapMarket.camp(m, c.getId(), pendingMarket, now);
                 }
                 choice = m;
                 if (!b.shopper.running()) { // a shop trip goes on: he trains after it
@@ -218,11 +224,13 @@ public final class BotSolo {
             hopTo = 0;
             BotBook.Goal goal = BotBook.of(c);
             pendingGoal = goal;
+            BotMapMarket.Market market = BotMapMarket.of(c);
+            pendingMarket = market;
             pending = CHOOSER.submit(() -> {
                 int slack = wide;
                 wide = 0;
                 Settle r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
-                        now >= hopAt, BotLife.makesDo(b.bot.getId(), Bot.rng())); // counted here, one choice at a time, so each sees the claims of those before it
+                        now >= hopAt, BotLife.makesDo(b.bot.getId(), Bot.rng()), market); // counted here, one choice at a time, so each sees the claims of those before it
                 int m = r.map();
                 pool = OPEN.get() == null ? 0 : OPEN.get();
                 claim = m;
@@ -249,7 +257,12 @@ public final class BotSolo {
      */
     static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int current, BotBook.Goal goal, int slack,
                          int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, boolean look, boolean makeDo) {
-        int m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, current, goal, slack);
+        return settle(from, level, f, boat, skip, invited, taste, current, goal, slack, ch, channels, load, players, look, makeDo, null);
+    }
+
+    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int current, BotBook.Goal goal, int slack,
+                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, boolean look, boolean makeDo, BotMapMarket.Market market) {
+        int m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, current, goal, slack, market);
         if (m >= 0 || !look) {
             return new Settle(m, 0, 0, false);
         }
@@ -257,7 +270,7 @@ public final class BotSolo {
         if (hop > 0 || !makeDo) {
             return new Settle(-1, hop, 0, true);
         }
-        m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, -1, null, STRETCH);
+        m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, -1, null, STRETCH, market);
         hop = m < 0 ? elsewhere(from, level, f, boat, skip, invited, taste, ch, channels, load, players, STRETCH) : 0;
         return new Settle(m, hop, hop > 0 ? STRETCH : 0, true);
     }
@@ -419,19 +432,37 @@ public final class BotSolo {
     /** `slack` widens the band of the maps he may pick (BotZones.fits). */
     public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book, int slack) {
+        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, book, slack, null);
+    }
+
+    /**
+     * `market` (null for exp alone) adds what a map's drops pay at ledger prices: worth = (1 - w) x exp share of the best + w x drop mesos share of the best, per swing,
+     * w by persona (BotMapMarket.weight). Maps that drop an item of his plan that no NPC sells are drawn first (a farm goal), within the same caps and room.
+     */
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+                      long taste, int current, BotBook.Goal book, int slack, BotMapMarket.Market market) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
         List<Integer> open = BotTravelMap.reach(from, boat, true).entrySet().stream().filter(e -> BotTravel.rideLevel(e.getValue()) <= level).map(Map.Entry::getKey)
-                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && suits(m, level, f, tough, slack))
+                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && (suits(m, level, f, tough, slack) || camps(m, f, market)))
                 .toList();
         OPEN.set(open.size());
+        Map<Integer, double[]> raw = new HashMap<>(); // exp and drop mesos per swing of one spawn: a big map is not worth more per bot
+        double bestExp = 0, bestDrop = 0;
+        for (int m : open) {
+            double[] r = perSwing(m, f, market);
+            raw.put(m, r);
+            bestExp = Math.max(bestExp, r[0]);
+            bestDrop = Math.max(bestDrop, r[1]);
+        }
         Map<Integer, Double> worth = new HashMap<>();
         double best = 0;
         for (int m : open) {
-            double s = BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) / BotTravelMap.node(m).mobs().size(); // exp per swing of one spawn: a big map is not worth more per bot
+            double s = market == null ? raw.get(m)[0] : BotMapMarket.worth(raw.get(m)[0], raw.get(m)[1], bestExp, bestDrop, market.weight());
             worth.put(m, s);
             best = Math.max(best, s);
         }
-        double here = current < 0 ? 0 : BotTravelMap.score(BotTravelMap.node(current), f, BotTravelMap::mob) / BotTravelMap.node(current).mobs().size(); // not in `open` once his level is past its band
+        double[] cur = current < 0 ? new double[2] : raw.containsKey(current) ? raw.get(current) : perSwing(current, f, market); // not in `open` once his level is past its band
+        double here = market == null ? cur[0] : BotMapMarket.worth(cur[0], cur[1], bestExp, bestDrop, market.weight());
         boolean outleveled = current >= 0 && here < STAY_SHARE * best;
         boolean allowed = current >= 0 && !skip.contains(current) && (!playerMaps.contains(current) || invited.contains(current));
         boolean stays = allowed && here > 0 && (BotZones.fits(level, current) && !outleveled || book != null && book.missing(current) > 0);
@@ -446,10 +477,13 @@ public final class BotSolo {
         double floor = STAY_SHARE * best;
         Map<Integer, Double> pull = new HashMap<>();
         double top = best;
-        worth.forEach((x, w) -> pull.put(x, pull(w, top)));
+        double richest = bestDrop;
+        worth.forEach((x, w) -> pull.put(x, pull(w, top) * (market == null || richest <= 0 ? 1 : 1 + market.weight() * raw.get(x)[1] / richest))); // the pull saturates at 1: the richest drops draw a persona's share more
         List<Integer> pool = stays ? open : open.stream().filter(x -> x != current).toList(); // he does not draw the map he is leaving
         List<Integer> wanted = book == null ? List.of() : pool.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0 && book.missing(x) > 0).toList();
-        int m = draw(wanted, load, pull, legs, taste);
+        List<Integer> farm = market == null ? List.of() : pool.stream().filter(x -> worth.get(x) > 0 && BotMapMarket.target(x, market) > 0).toList();
+        int m = draw(farm, load, pull, legs, taste);
+        m = m >= 0 ? m : draw(wanted, load, pull, legs, taste);
         m = m >= 0 ? m : draw(pool, load, pull, legs, taste); // none: every map is full and he does something else, then tries again
         if (m < 0 && stays) {
             return current;
@@ -460,6 +494,18 @@ public final class BotSolo {
             }
         }
         return m;
+    }
+
+    /** A boss map outside his level band that he may camp: its boss pays him (level, damage and survival as BotTravelMap.score reads them) and nobody else holds it. */
+    private static boolean camps(int map, BotTravel.Fighter f, BotMapMarket.Market market) {
+        return market != null && BotMapMarket.boss(map)[0] > 0 && perSwing(map, f, market)[1] > 0;
+    }
+
+    private static double[] perSwing(int map, BotTravel.Fighter f, BotMapMarket.Market market) {
+        BotTravel.Node n = BotTravelMap.node(map);
+        int spawns = n.mobs().size();
+        return new double[]{BotTravelMap.score(n, f, BotTravelMap::mob) / spawns,
+                market == null ? 0 : BotTravelMap.score(n, f, BotTravelMap::mob, (id, mb) -> market.kill().applyAsDouble(map, id)) / spawns};
     }
 
     /** How strongly a map worth `worth` is drawn, of the best's `best`: 1 from the STAY_SHARE floor up, falling with the root of the share below it (a tie-breaker, the free room decides). */

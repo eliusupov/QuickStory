@@ -31,14 +31,14 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 
 public class SpawnPoint {
     /** How long a field boss stays dead, matching the AreaBoss*.js spawners (King Clang, Mano, ...). */
-    private static final long FIELD_BOSS_RESPAWN_MILLIS = SECONDS.toMillis(30);
+    public static final long FIELD_BOSS_RESPAWN_MILLIS = SECONDS.toMillis(30);
 
     /**
      * Shortest mobTime we treat as a real respawn timer. Below this the wz boss flag belongs to a
      * PQ/event mob whose timing is encounter design, not a spawn timer - Monster Carnival's Buffy
      * and Rombot sit at 1s, Watermelon Guard at 3-8s. Every field boss is 600s or longer.
      */
-    private static final int FIELD_BOSS_MIN_MOB_TIME = 60;
+    public static final int FIELD_BOSS_MIN_MOB_TIME = 60;
 
     private final int monster;
     private final int mobTime;
