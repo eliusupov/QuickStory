@@ -10,6 +10,7 @@ import org.mockito.Mockito;
 import server.Trade;
 import server.bot.BotClock;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -147,7 +148,7 @@ class BotMarketSimTest {
                     }
                 }
                 int qty = k.slotMax() > 1 ? k.slotMax() : 1 + rng.nextInt(50);
-                BotPrices.sold(k.item(qty), qty, Math.round(fair(k) * qty * (0.2 + rng.nextDouble() * 3)));
+                BotPrices.close(k.item(qty), qty, Math.round(fair(k) * qty * (0.6 + rng.nextDouble() * 0.8)), 1 + rng.nextInt(N), "trade");
                 long f = fair(k);
                 inBounds(k, f, "hour " + hour);
                 long total = Math.multiplyExact(f, 30_000L);
@@ -170,53 +171,41 @@ class BotMarketSimTest {
         assertEquals(BotValue.CAP, BotValue.starValue(-1, Integer.MAX_VALUE / 2, Integer.MAX_VALUE));
     }
 
+    /** 48 hours of four closes an hour at `factor` x the starting fair, each from a new counterparty; returns the last fair, checking the way there. */
+    long closesAt(Kind k, double factor, long base) {
+        long prev = base;
+        for (int h = 1; h <= 48; h++) {
+            for (int i = 0; i < 4; i++) {
+                BotPrices.close(k.item(1), 1, Math.round(base * factor), h * 10 + i, "trade");
+            }
+            hours(1);
+            long f = fair(k);
+            inBounds(k, f, "hour " + h);
+            assertTrue(factor > 1 ? f >= prev : f <= prev, k.id() + " hour " + h + ": " + prev + " -> " + f);
+            prev = f;
+        }
+        return prev;
+    }
+
     @Test
-    void demandShockRisesGraduallyThenEasesBack() {
+    void closesAboveFairRaiseItGraduallyAndItEasesBackWhenTradingStops() {
         for (Kind k : KINDS) {
             fresh();
             long base = fair(k);
-            double top = 3 * k.model();
-            wantAll(k, true);
-            long prev = base;
-            for (int h = 1; h <= 48; h++) {
-                hours(1);
-                long f = fair(k);
-                inBounds(k, f, "shock hour " + h);
-                assertTrue(f >= prev, k.id() + " shock hour " + h + ": fell " + prev + " -> " + f);
-                assertTrue(f - prev <= (top - prev) / 2 + 1, k.id() + " shock hour " + h + ": rose " + prev + " -> " + f + ", half-life allows " + (top - prev) / 2);
-                prev = f;
-            }
-            assertTrue(prev >= Math.min(0.99 * top, k.shop() > 0 ? k.shop() - 1 : top) - 1, k.id() + " never reached the ceiling: " + prev + " of " + top);
-            wantAll(k, false);
-            for (int h = 1; h <= 24; h++) {
-                hours(1);
-                long f = fair(k);
-                assertTrue(f <= prev, k.id() + " ease hour " + h + ": rose " + prev + " -> " + f);
-                prev = f;
-            }
-            assertEquals(base, prev, 0.01 * base + 1, k.id() + " did not return to base after demand left");
+            long top = closesAt(k, 1.5, base);
+            assertTrue(top > 1.2 * base || top >= highest(k) - 1 || k.shop() > 0 && top >= k.shop() - 2, k.id() + " closes did not lift the price: " + base + " -> " + top);
+            hours(24 * 10);
+            assertEquals(base, fair(k), 0.02 * base + 1, k.id() + " did not ease back after trading stopped");
         }
     }
 
     @Test
-    void supplyFloodSinksGraduallyAndStopsAtHalf() {
+    void closesBelowFairSinkItButNotUnderTheNpcFloor() {
         for (Kind k : KINDS) {
             fresh();
             long base = fair(k);
-            double bottom = 0.5 * k.model();
-            long prev = base;
-            for (int h = 1; h <= 48; h++) {
-                listAll(k);
-                hours(1);
-                long f = fair(k);
-                inBounds(k, f, "flood hour " + h);
-                assertTrue(f <= prev, k.id() + " flood hour " + h + ": rose " + prev + " -> " + f);
-                assertTrue(prev - f <= (prev - bottom) / 2 + 1, k.id() + " flood hour " + h + ": fell " + prev + " -> " + f + ", half-life allows " + (prev - bottom) / 2);
-                prev = f;
-            }
-            assertTrue(prev <= Math.max(bottom * 1.01, BotPrices.floor(k.id())) + 1, k.id() + " did not sink to the bottom: " + prev);
-            hours(24);
-            assertEquals(base, fair(k), 0.01 * base + 1, k.id() + " did not recover after the flood left");
+            long low = closesAt(k, 0.6, base);
+            assertTrue(low <= Math.max(0.8 * base, BotPrices.floor(k.id())) + 1, k.id() + " closes did not sink the price: " + base + " -> " + low);
         }
     }
 
@@ -429,23 +418,40 @@ class BotMarketSimTest {
     }
 
     @Test
-    void restartResetsPressureToOne() {
+    void restartReloadsTheLedger() {
         Kind k = EQUIP;
+        List<BotLedger.Row> disk = new ArrayList<>();
+        BotLedger.Source mem = new BotLedger.Source() {
+            public long now() {
+                return BotClock.now();
+            }
+
+            public long[] band(int id) {
+                return BotLedger.REAL.band(id);
+            }
+
+            public List<BotLedger.Row> load() {
+                return List.copyOf(disk);
+            }
+
+            public void save(List<BotLedger.Row> rows) {
+                disk.clear();
+                disk.addAll(rows);
+            }
+        };
+        BotLedger.src = mem;
         long base = fair(k);
-        wantAll(k, true);
-        hours(12);
-        long hot = fair(k);
-        assertTrue(hot > 1.5 * base, "shock did not lift the price: " + base + " -> " + hot);
-        fresh();
-        assertEquals(base, fair(k), "a fresh state must start at base after a shock");
-        for (int h = 0; h < 12; h++) {
-            listAll(k);
-            hours(1);
+        for (int i = 0; i < 8; i++) {
+            BotPrices.close(k.item(1), 1, Math.round(1.5 * base), 100 + i, "trade");
         }
-        long cold = fair(k);
-        assertTrue(cold < 0.75 * base, "flood did not sink the price: " + base + " -> " + cold);
+        long hot = fair(k);
+        assertTrue(hot > 1.1 * base, "closes did not lift the price: " + base + " -> " + hot);
+        BotLedger.flush();
         fresh();
-        assertEquals(base, fair(k), "a fresh state must start at base after a flood");
+        assertEquals(base, fair(k), "a fresh state without the table starts at the model");
+        BotLedger.src = mem;
+        BotLedger.load();
+        assertEquals(hot, fair(k), "the table brings the learned price back");
     }
 
     static BotTrade.Values values() {
@@ -505,6 +511,7 @@ class BotMarketSimTest {
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }
+            c.setLevel(50);
             return c;
         });
     }
