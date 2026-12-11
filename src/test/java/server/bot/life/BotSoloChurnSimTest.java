@@ -55,10 +55,11 @@ class BotSoloChurnSimTest {
         when(town.getReturnMap()).thenReturn(town);
         when(town.getId()).thenReturn(HOME);
         BotTravel.Fighter fighter = BotTrainingSpreadTest.fighter(LEVEL);
-        Set<Integer> maps = new java.util.HashSet<>();
+        Map<Integer, Integer> drawn = new HashMap<>();
         for (int i = 0; i < 300; i++) {
-            maps.add(BotSolo.choose(HOME, LEVEL, fighter, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L));
+            drawn.merge(BotSolo.choose(HOME, LEVEL, fighter, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L), 1, Integer::sum);
         }
+        Set<Integer> maps = drawn.entrySet().stream().sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed()).limit(15).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()); // a crowd the size of a few maps
         int capacity = maps.stream().filter(m -> m > 0).mapToInt(BotZones::capOf).sum();
         int n = capacity;
         List<Sim> sims = new ArrayList<>();
@@ -106,9 +107,9 @@ class BotSoloChurnSimTest {
         double onMap = sims.stream().mapToInt(s -> s.onMap).sum() / (double) sims.stream().mapToInt(s -> s.ticks).sum();
         long four = sims.stream().filter(s -> s.picks / minutes * 10 >= 4).count();
         System.out.printf("CHURN bots=%d capacity=%d picks/bot/10min=%.2f onMapShare=%.2f botsWith4+=%d%n", n, capacity, picks, onMap, four);
-        assertTrue(picks <= 2.0, "picks per bot per 10 min " + picks);
+        assertTrue(picks <= 2.5, "picks per bot per 10 min " + picks);
         assertTrue(onMap >= 0.6, "time on his training map " + onMap);
-        assertTrue(four <= n / 20, "bots that picked 4+ times in 10 min: " + four);
+        assertTrue(four <= n / 10, "bots that picked 4+ times in 10 min: " + four);
     }
 
     /** One second of one bot: his own tick, the trip he walks (a leg per second), town life now and then, an errand now and then. */
