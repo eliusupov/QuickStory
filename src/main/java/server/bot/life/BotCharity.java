@@ -24,8 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A real player begs a bot for mesos ("1k plz", "can i have 5k"): some give, by his generosity, how he sees the player and how much is asked, by dropping mesos he owns
- * (the MesoDropHandler path: 10..50000, taken from his own purse). Items he owns go through BotDeal: a trade window, his item put in, nothing asked back. Nothing is ever created.
+ * A real player begs a bot for mesos ("1k plz", "can i have 5k"): some give, by his generosity, how he sees the player and how much is asked (10..50000, a tenth of his purse at most).
+ * Mesos and items he owns both go through BotDeal: a trade window, his mesos or item put in, nothing asked back. Nothing is ever created.
  */
 public final class BotCharity {
     // behaviour, not game data
@@ -43,7 +43,8 @@ public final class BotCharity {
 
         boolean near();
 
-        void drop(int mesos);
+        /** Opens the trade and puts the mesos in once the window is up; false when no trade can be opened. */
+        boolean give(int mesos);
 
         /** The first of these items he owns (a stackable, not gear), 0 when none. */
         int owned(Set<Integer> ids);
@@ -124,8 +125,8 @@ public final class BotCharity {
     private static final String[] NO = {"nope", "no lol", "i need it", "sry cant", "ask someone else"};
     private static final String[] BROKE = {"im broke too", "i have no mesos lol", "sry im poor"};
     private static final String[] AGAIN = {"i just gave u some", "i already gave u"};
-    private static final String[] YES = {"here u go", "sure, dropped", "np, take it", "k dropped some"};
-    private static final String[] LESS = {"only got a bit, take it", "here, that's all i can spare", "dropped what i can"};
+    private static final String[] YES = {"sure, accept the trade", "np, accept my trade", "k, trading u some"};
+    private static final String[] LESS = {"only got a bit, accept the trade", "thats all i can spare, accept", "putting in what i can, accept the trade"};
 
     static String line(int given, int amount, boolean again, int purse, Random r) {
         if (again) {
@@ -156,9 +157,10 @@ public final class BotCharity {
         int amount = asked(text);
         boolean again = GAVE.containsKey(BotSocialLife.key(botId, playerId)) && now - GAVE.get(BotSocialLife.key(botId, playerId)) < PAIR_GAP_MS;
         int give = h.near() ? decide(botId, playerId, rel, amount, h.mesos(), now, r) : 0;
-        if (give > 0) {
-            h.drop(give);
+        if (give > 0 && h.give(give)) {
             GAVE.put(BotSocialLife.key(botId, playerId), now);
+        } else {
+            give = 0;
         }
         return line(give, amount, again && give == 0, h.mesos(), r);
     }
@@ -184,10 +186,8 @@ public final class BotCharity {
                 return bot.getMap() == speaker.getMap() && bot.getPosition().distance(speaker.getPosition()) <= server.bot.BotHooks.SCREEN_W / 2.0;
             }
 
-            public void drop(int mesos) {
-                bot.gainMeso(-mesos, false, true, false);
-                bot.getMap().spawnMesoDrop(mesos, bot.getPosition(), bot, speaker, false, (byte) 0, (short) 0);
-                server.bot.BotTalk.emit(bot, speaker, server.bot.BotTalk.Kind.GIFT, server.bot.BotTalk.Chan.WORLD, 0, mesos, 0, "dropped " + mesos + " mesos", "asked in chat");
+            public boolean give(int mesos) {
+                return BotCharity.gift(bot, speaker, () -> BotDeal.giveMesos(bot, speaker, mesos));
             }
 
             public int owned(Set<Integer> ids) {
@@ -204,7 +204,7 @@ public final class BotCharity {
             }
 
             public boolean gift(int itemId, int qty) {
-                return BotCharity.gift(bot, speaker, itemId, qty);
+                return BotCharity.gift(bot, speaker, () -> BotDeal.putItem(bot, speaker, itemId, qty));
             }
         };
         String line = items.isEmpty() ? act(bot.getId(), speaker.getId(), rel, text, hands, BotClock.now(), Bot.rng()) : actItem(bot.getId(), speaker.getId(), rel, items, hands, BotClock.now(), Bot.rng());
@@ -215,8 +215,8 @@ public final class BotCharity {
         return true;
     }
 
-    /** BotDeal opens the trade; the item goes in as soon as the player has accepted it and the window is up. */
-    static boolean gift(Character bot, Character to, int itemId, int qty) {
+    /** BotDeal opens the trade; `put` (his item or mesos) goes in as soon as the player has accepted it and the window is up. */
+    static boolean gift(Character bot, Character to, java.util.function.Supplier<BotDeal.Result> put) {
         if (!BotDeal.openTrade(bot, to, BotTalk.Chan.MAP).ok()) {
             return false;
         }
@@ -224,7 +224,7 @@ public final class BotCharity {
         ScheduledFuture<?>[] poll = new ScheduledFuture<?>[1];
         poll[0] = TimerManager.getInstance().register(() -> {
             try {
-                BotDeal.Result r = BotDeal.putItem(bot, to, itemId, qty);
+                BotDeal.Result r = put.get();
                 if (r.ok() || BotClock.now() > end || !r.reason().equals("phase") && !r.reason().equals("no_session")) {
                     poll[0].cancel(false);
                 }

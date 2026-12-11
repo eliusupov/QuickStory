@@ -42,7 +42,7 @@ public final class BotDealIntent {
 
     /** First amount in the text ("50k", "1.5m", "4m5", "half mil", "50,000"), -1 if none. */
     static long mesosIn(String text) {
-        String t = text.replace(",", "").replaceAll("(?i)\\bhalf\\s*(?:a\\s*)?(?:mil|mill|million|m)\\b", "500k").replaceAll("(?i)\\b(\\d+)m(\\d{1,3})\\b", "$1.$2m");
+        String t = text.replace(",", "").replaceAll("(?i)\\b\\d+\\s?(?:sec|secs|seconds?)\\b", " ").replaceAll("(?i)\\bhalf\\s*(?:a\\s*)?(?:mil|mill|million|m)\\b", "500k").replaceAll("(?i)\\b(\\d+)m(\\d{1,3})\\b", "$1.$2m");
         Matcher m = MESOS.matcher(t);
         if (!m.find()) {
             return -1;

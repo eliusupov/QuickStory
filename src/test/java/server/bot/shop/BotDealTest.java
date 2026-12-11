@@ -155,6 +155,30 @@ class BotDealTest {
     }
 
     @Test
+    void aMesoGiftGoesThroughTheWindowAndCompletesOnHisConfirm() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            bot.gainMeso(1_000_000, false);
+            int botMeso = bot.getMeso(), myMeso = me.getMeso();
+
+            BotDeal.Result open = BotDeal.openTrade(bot, me, server.bot.BotTalk.Chan.MAP);
+            assertTrue(open.ok(), open.toString());
+            assertFalse(BotDeal.giveMesos(bot, me, 5_000).ok(), "no window yet");
+            send(me, BotActs.tradeAccept());
+            ticks(s.self, 2);
+            assertTrue(BotDeal.giveMesos(bot, me, 5_000).ok());
+            assertEquals(5_000, bot.getTrade().getMeso());
+            assertFalse(BotDeal.giveMesos(bot, me, 5_000).ok(), "once");
+            send(me, BotActs.tradeConfirm());
+            ticks(s.self, 2);
+
+            assertNull(bot.getTrade());
+            assertEquals(botMeso - 5_000, bot.getMeso());
+            assertEquals(myMeso + 5_000 - Trade.getFee(5_000), me.getMeso());
+        }
+    }
+
+    @Test
     void wrongItemNoMesos() throws Exception {
         try (BotSim s = town()) {
             Character bot = s.bot, me = me(s);

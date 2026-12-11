@@ -37,6 +37,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -150,8 +151,8 @@ class BotTalkSimTest {
         BotHooks.onChat(me, "wts white scroll", BotBrain.Chat.WHISPER, bot);
         assertTrue(said("whisper", me.getId(), bot.getId(), "wts white scroll"), "his whisper to the bot: " + of("SAY"));
 
-        send(me, BotActs.tradeCreate());
-        send(me, BotActs.tradeInvite(bot.getId()));
+        assertNotNull(me.getTrade(), "on the same map he opens the window himself: " + of("SAY"));
+        send(me, BotActs.tradeAccept());
         Item it = me.getInventory(InventoryType.USE).findById(WHITE);
         send(me, BotActs.tradeItem(InventoryType.USE, it.getPosition(), (short) 1, 1));
         send(me, BotActs.tradeChat("selling white scroll"));
@@ -163,8 +164,8 @@ class BotTalkSimTest {
         assertNull(bot.getTrade());
 
         assertEquals(1, of("TRADE_INVITE").size());
-        assertEquals(me.getId(), of("TRADE_INVITE").get(0).charId());
-        assertEquals(1, of("TRADE_ANSWER").stream().filter(r -> r.charId() == bot.getId() && r.a() == 1).count(), "he accepted");
+        assertEquals(bot.getId(), of("TRADE_INVITE").get(0).charId(), "same map: he invites");
+        assertEquals(1, of("TRADE_ANSWER").stream().filter(r -> r.charId() == me.getId() && r.a() == 1).count(), "the player accepted");
         BotTalk.Row item = of("TRADE_ITEM").get(0);
         assertEquals(WHITE, item.a());
         assertTrue(item.txt().contains("White Scroll"), item.txt());
@@ -185,13 +186,13 @@ class BotTalkSimTest {
         player();
         send(me, BotActs.tradeCreate());
         send(me, BotActs.tradeInvite(bot.getId()));
-        BotClock.advance(61_000);
+        BotClock.advance(76_000);
         BotDeal.sweep(BotClock.now());
         assertNull(bot.getTrade());
         List<BotTalk.Row> c = of("TRADE_CANCEL");
         assertEquals(1, c.size(), c.toString());
         assertEquals(bot.getId(), c.get(0).charId());
-        assertEquals("idle 60s", c.get(0).note());
+        assertEquals("idle 75s", c.get(0).note());
     }
 
     @Test
@@ -253,7 +254,7 @@ class BotTalkSimTest {
             System.out.println("TRANSCRIPT\n" + String.join("\n", lines));
             assertTrue(lines.stream().anyMatch(l -> l.matches("\\d\\d:\\d\\d:\\d\\d \\[whisper] LongBoi -> bSenpai: wts white scroll")), lines.toString());
             assertTrue(lines.stream().anyMatch(l -> l.matches("\\d\\d:\\d\\d:\\d\\d \\[trade] LongBoi -> bSenpai: selling white scroll")), lines.toString());
-            assertTrue(lines.stream().anyMatch(l -> l.matches("\\d\\d:\\d\\d:\\d\\d \\[trade] bSenpai -> LongBoi: .*   \\{template .*}")), lines.toString());
+            assertTrue(lines.stream().anyMatch(l -> l.matches("\\d\\d:\\d\\d:\\d\\d \\[trade] bSenpai -> LongBoi: .*   \\{template.*}")), lines.toString());
             assertTrue(lines.stream().anyMatch(l -> l.contains("[trade] LongBoi -> bSenpai: * trade item put 1x White Scroll")), lines.toString());
             int doneAt = -1;
             for (int i = 0; i < lines.size(); i++) {

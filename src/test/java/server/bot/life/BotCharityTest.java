@@ -43,9 +43,10 @@ class BotCharityTest {
             return near;
         }
 
-        public void drop(int n) {
+        public boolean give(int n) {
             mesos -= n;
             dropped.addAndGet(n);
+            return true;
         }
 
         int have = 200, gifted;
@@ -85,9 +86,9 @@ class BotCharityTest {
         int vet = SocialFixture.idOf(BotPersona.Archetype.VET, 0);
         Purse p = new Purse(20_000);
         String line = BotCharity.act(vet, 1, FRIEND, "gimme 5k mesos", p, 0, YES);
-        assertEquals(2000, p.dropped.get(), "a tenth of 20k, not the 5k asked");
+        assertEquals(2000, p.dropped.get(), "a tenth of 20k, not the 5k asked, put in through the window");
         assertEquals(18_000, p.mesos);
-        assertTrue(line.matches("only got a bit, take it|here, that's all i can spare|dropped what i can"), line);
+        assertTrue(line.matches("only got a bit, accept the trade|thats all i can spare, accept|putting in what i can, accept the trade"), line);
     }
 
     @Test

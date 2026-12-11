@@ -490,7 +490,10 @@ public final class BotDeal {
         if (d == null) {
             return Result.no(BotRelation.get(bot.getId(), player.getId()).scammer() ? "scam_risk" : "no_session");
         }
-        return move(d, () -> feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, d.s.chan)));
+        synchronized (d) {
+            Result r = move(d, () -> feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, d.s.chan)));
+            return r.ok() || d.s.place != Place.INVITED && d.s.place != Place.WINDOW ? r : new Result(true, null, r.line()); // the invite went out even when the machine had a stale note
+        }
     }
 
     /** Price of an item; variant null or "any" = any variant. */
@@ -643,6 +646,31 @@ public final class BotDeal {
             }
             if (s.hisItems.isEmpty() && !s.terms.lines().isEmpty()) {
                 return Result.no("scam_risk");
+            }
+            return move(d, () -> {
+                feed(bot, BotActs.tradeMeso((int) mesos));
+                s.myMesos += mesos;
+            });
+        }
+    }
+
+    /** A gift: his own mesos in an open window, nothing asked back; inside his reserve and the lv15 cap. */
+    public static Result giveMesos(Character bot, Character player, long mesos) {
+        Deal d = session(bot, player);
+        if (d == null) {
+            return Result.no("no_session");
+        }
+        synchronized (d) {
+            syncWindow(d);
+            Session s = d.s;
+            if (s.place != Place.WINDOW || s.terms != null || s.myMesos > 0) {
+                return Result.no("phase");
+            }
+            if (mesos <= 0 || mesos > bot.getMeso() - BotDealFsm.reserve(s)) {
+                return Result.no("over_budget");
+            }
+            if (mesos > s.lvRoom) {
+                return Result.no("cap");
             }
             return move(d, () -> {
                 feed(bot, BotActs.tradeMeso((int) mesos));
@@ -1294,7 +1322,7 @@ public final class BotDeal {
             return;
         }
         if (d.bot.getTrade().isLocked() && (d.seen.size() != ht.getItems().size() || d.seenMesos != ht.getMeso())) { // he changed it after I confirmed: never stay locked on other contents
-            feed(d.bot, BotActs.miniRoomExit());
+            feed(d.bot, BotActs.miniRoomExit(), "scam check: window changed after he confirmed");
             feed(d, Event.windowClosed(BotClock.now(), Cause.MANUAL));
             return;
         }
@@ -1384,7 +1412,7 @@ public final class BotDeal {
             }
             case LEAVE -> {
                 if (d.bot.getTrade() != null) {
-                    feed(d.bot, a.vars().get("decline") != null ? decline() : BotActs.miniRoomExit());
+                    feed(d.bot, a.vars().get("decline") != null ? decline() : BotActs.miniRoomExit(), (String) a.vars().get("why"));
                 }
             }
             case CHANGE_ITEM -> {
@@ -1510,6 +1538,16 @@ public final class BotDeal {
         BotTalk.why(why);
         try {
             feed(bot, decline());
+        } finally {
+            BotTalk.why(null);
+        }
+    }
+
+    /** A packet that closes the window, with the reason the log shows. */
+    private static void feed(Character bot, OutPacket o, String why) {
+        BotTalk.why(why);
+        try {
+            feed(bot, o);
         } finally {
             BotTalk.why(null);
         }

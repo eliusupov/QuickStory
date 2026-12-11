@@ -335,9 +335,25 @@ public final class BotDealFsm {
         return s.reserve + BotBudget.held(s.bot) - BotBudget.held(s.bot, s);
     }
 
+    private static Act leave(String why) {
+        return new Act(ActType.LEAVE, null, vars("why", why), null, 0, 0);
+    }
+
+    /** What the log says when he closes the window on this failure. */
+    private static String because(Session s, Fail f) {
+        return switch (f) {
+            case SCAM -> "scam check: " + (s.scammer ? "known scammer" : "pushed for trust first");
+            case WRONG_ITEM -> "scam check: wrong item left in the window";
+            case CANCEL -> "player said cancel";
+            case PRICE -> "no deal: price not met";
+            case NO_SHOW -> "idle " + (long) (IDLE_END_MS * s.slow / 1000) + "s";
+            default -> "deal off: " + f.name().toLowerCase();
+        };
+    }
+
     private static void fail(Session s, Fail why, List<Act> out) {
         if (s.place == Place.WINDOW) {
-            out.add(Act.of(ActType.LEAVE));
+            out.add(leave(because(s, why)));
         }
         s.failed = why;
         s.reserved = false;
@@ -1251,6 +1267,9 @@ public final class BotDealFsm {
                     out.add(Act.of(ActType.CONFIRM));
                     say(s, out, SayKey.GIFT_THANKS, bot(s));
                     go(s, Phase.LOCKED);
+                } else if (s.terms == null && s.standing == null && s.hisItems.isEmpty() && s.hisMesos == 0 && (s.myMesos > 0 || !s.myPlaced.isEmpty())) { // his gift is in the window: he locks when the player does
+                    out.add(Act.of(ActType.CONFIRM));
+                    go(s, Phase.LOCKED);
                 } else {
                     s.note = "ignored: HE_CONFIRMED";
                 }
@@ -1321,7 +1340,7 @@ public final class BotDealFsm {
 
     /** The bot leaves its own window: terms kept, a strike on him (he did not fill his part in time). */
     private static void leaveWindow(Session s, List<Act> out) {
-        out.add(Act.of(ActType.LEAVE));
+        out.add(leave("his part was not filled in time"));
         clearWindow(s);
         s.place = Place.NEAR;
         s.autoInvite = false;
@@ -1335,7 +1354,7 @@ public final class BotDealFsm {
         s.lastHeardAt = s.now;
         if (s.scammer || s.queueOf != 0) {
             blocked(s, bot(s), out);
-            out.add(new Act(ActType.LEAVE, null, vars("decline", true), null, 0, 0));
+            out.add(new Act(ActType.LEAVE, null, vars("decline", true, "why", s.scammer ? "scam check: known scammer" : "busy with another player"), null, 0, 0));
         } else if (s.place == Place.WINDOW) {
             s.note = "ignored: window already open";
         } else {
@@ -1377,7 +1396,7 @@ public final class BotDealFsm {
             return;
         }
         say(s, out, SayKey.SAFE_MOVE, BotTalk.Chan.TRADE);
-        out.add(Act.of(ActType.LEAVE));
+        out.add(leave("mobs reached him"));
         out.add(Act.of(ActType.WALK));
         clearWindow(s);
         s.place = Place.NEAR;

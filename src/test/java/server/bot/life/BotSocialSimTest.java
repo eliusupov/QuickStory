@@ -57,7 +57,7 @@ class BotSocialSimTest {
         assertTrue(BotSocialLife.plan(eli, List.of(SocialFixture.who(social, "Newbie", 10, MAP, 40, true)), List.of(), env, SocialFixture.YES).stream()
                 .anyMatch(a -> a.why().equals("noob asks")));
 
-        // 5. he begs a rich generous bot for 1k and a mesos drop follows, from the bot's own purse
+        // 5. he begs a rich generous bot for 1k and a trade with the mesos follows, from the bot's own purse
         int[] purse = {50_000};
         String line = BotCharity.act(vet, 9000, new Rel(true, true, false, 3), "1k plz", new BotCharity.Hands() {
             public int mesos() {
@@ -68,8 +68,9 @@ class BotSocialSimTest {
                 return true;
             }
 
-            public void drop(int n) {
+            public boolean give(int n) {
                 purse[0] -= n;
+                return true;
             }
 
             public int owned(java.util.Set<Integer> ids) {
