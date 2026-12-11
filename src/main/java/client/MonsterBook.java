@@ -271,7 +271,7 @@ public final class MonsterBook {
         final String query = """
                 INSERT INTO monsterbook (charid, cardid, level, isGainedMainStatBuff)
                 VALUES (?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE level = ?, isGainedMainStatBuff = ?;
+                ON DUPLICATE KEY UPDATE level = VALUES(level), isGainedMainStatBuff = VALUES(isGainedMainStatBuff)
                 """;
         try (final PreparedStatement ps = con.prepareStatement(query)) {
             for (Map.Entry<Integer, Integer> cardAndLevel : cards.entrySet()) {
@@ -284,10 +284,6 @@ public final class MonsterBook {
                 ps.setInt(3, level);
                 ps.setInt(4, isGainedMainStatBuff ? 1 : 0);
 
-                // update
-                ps.setInt(5, level);
-                ps.setInt(6, isGainedMainStatBuff ? 1 : 0);
-
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -296,7 +292,7 @@ public final class MonsterBook {
 
     public static int[] getCardTierSize() {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM monstercarddata GROUP BY floor(cardid / 1000);", ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
+             PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM monstercarddata GROUP BY floor(cardid / 1000)", ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
              ResultSet rs = ps.executeQuery()) {
             rs.last();
             int[] tierSizes = new int[rs.getRow()];

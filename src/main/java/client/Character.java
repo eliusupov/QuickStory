@@ -7533,7 +7533,7 @@ public class Character extends AbstractCharacterObject {
             ret.maplemount.setActive(false);
 
             // Quickslot key config
-            try (final PreparedStatement pSelectQuickslotKeyMapped = con.prepareStatement("SELECT keymap FROM quickslotkeymapped WHERE accountid = ?;")) {
+            try (final PreparedStatement pSelectQuickslotKeyMapped = con.prepareStatement("SELECT keymap FROM quickslotkeymapped WHERE accountid = ?")) {
                 pSelectQuickslotKeyMapped.setInt(1, ret.getAccountID());
 
                 try (final ResultSet pResultSet = pSelectQuickslotKeyMapped.executeQuery()) {
@@ -8477,7 +8477,7 @@ public class Character extends AbstractCharacterObject {
                     long nQuickslotKeymapped = LongTool.BytesToLong(this.m_pQuickslotKeyMapped.GetKeybindings());
 
                     // Quickslot key config
-                    try (PreparedStatement ps = con.prepareStatement("INSERT INTO quickslotkeymapped (accountid, keymap) VALUES (?, ?) ON DUPLICATE KEY UPDATE keymap = ?;")) {
+                    try (PreparedStatement ps = con.prepareStatement("INSERT INTO quickslotkeymapped (accountid, keymap) VALUES (?, ?) ON DUPLICATE KEY UPDATE keymap = ?")) {
                         ps.setInt(1, this.getAccountID());
                         ps.setLong(2, nQuickslotKeymapped);
                         ps.setLong(3, nQuickslotKeymapped);
@@ -8730,7 +8730,7 @@ public class Character extends AbstractCharacterObject {
                 if (!bQuickslotEquals) {
                     long nQuickslotKeymapped = LongTool.BytesToLong(this.m_pQuickslotKeyMapped.GetKeybindings());
 
-                    try (final PreparedStatement psQuick = con.prepareStatement("INSERT INTO quickslotkeymapped (accountid, keymap) VALUES (?, ?) ON DUPLICATE KEY UPDATE keymap = ?;")) {
+                    try (final PreparedStatement psQuick = con.prepareStatement("INSERT INTO quickslotkeymapped (accountid, keymap) VALUES (?, ?) ON DUPLICATE KEY UPDATE keymap = ?")) {
                         psQuick.setInt(1, this.getAccountID());
                         psQuick.setLong(2, nQuickslotKeymapped);
                         psQuick.setLong(3, nQuickslotKeymapped);
@@ -11005,7 +11005,7 @@ public class Character extends AbstractCharacterObject {
 
     public int getRewardPoints() {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT rewardpoints FROM accounts WHERE id=?;")) {
+             PreparedStatement ps = con.prepareStatement("SELECT rewardpoints FROM accounts WHERE id=?")) {
             ps.setInt(1, accountid);
             ResultSet resultSet = ps.executeQuery();
             int point = -1;
@@ -11021,7 +11021,7 @@ public class Character extends AbstractCharacterObject {
 
     public void setRewardPoints(int value) {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("UPDATE accounts SET rewardpoints=? WHERE id=?;")) {
+             PreparedStatement ps = con.prepareStatement("UPDATE accounts SET rewardpoints=? WHERE id=?")) {
             ps.setInt(1, value);
             ps.setInt(2, accountid);
             ps.executeUpdate();

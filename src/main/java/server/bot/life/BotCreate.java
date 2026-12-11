@@ -294,7 +294,7 @@ public final class BotCreate {
             byte[] secret = new byte[32];
             new SecureRandom().nextBytes(secret);
             try (Connection con = DatabaseConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement("INSERT INTO accounts (name, password, birthday, tempban) VALUES (?, ?, ?, ?);", Statement.RETURN_GENERATED_KEYS)) {
+                 PreparedStatement ps = con.prepareStatement("INSERT INTO accounts (name, password, birthday, tempban) VALUES (?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, account);
                 ps.setString(2, BCrypt.hashpw(HexFormat.of().formatHex(secret), BCrypt.gensalt(12)));
                 ps.setDate(3, Date.valueOf(DefaultDates.getBirthday()));

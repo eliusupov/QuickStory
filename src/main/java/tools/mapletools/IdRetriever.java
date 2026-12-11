@@ -151,7 +151,7 @@ public class IdRetriever {
                     continue;
                 }
 
-                PreparedStatement ps = con.prepareStatement("SELECT `id` FROM `handbook` WHERE `name` LIKE ? ORDER BY `id` ASC;");
+                PreparedStatement ps = con.prepareStatement("SELECT `id` FROM `handbook` WHERE `name` LIKE ? ORDER BY `id` ASC");
                 ps.setString(1, line);
 
                 ResultSet rs = ps.executeQuery();

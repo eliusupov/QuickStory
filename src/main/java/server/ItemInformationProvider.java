@@ -2194,7 +2194,7 @@ public class ItemInformationProvider {
             itemid = -1;
 
             try (Connection con = DatabaseConnection.getConnection();
-                 PreparedStatement ps = con.prepareStatement("SELECT dropperid FROM drop_data WHERE itemid = ? ORDER BY dropperid;")) {
+                 PreparedStatement ps = con.prepareStatement("SELECT dropperid FROM drop_data WHERE itemid = ? ORDER BY dropperid")) {
                 ps.setInt(1, leftoverId);
 
                 try (ResultSet rs = ps.executeQuery()) {

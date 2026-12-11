@@ -89,7 +89,7 @@ public class MobBookUpdate {
             String toPrint;
             int itemId, cont = 0;
 
-            PreparedStatement ps = con.prepareStatement("SELECT itemid FROM drop_data WHERE (dropperid = ? AND itemid > 0) GROUP BY itemid;");
+            PreparedStatement ps = con.prepareStatement("SELECT itemid FROM drop_data WHERE (dropperid = ? AND itemid > 0) GROUP BY itemid");
             ps.setInt(1, mobId);
             ResultSet rs = ps.executeQuery();
 

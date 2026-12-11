@@ -77,7 +77,7 @@ public class MobBookIndexer {
             PreparedStatement ps, ps2;
             ResultSet rs;
 
-            ps = con.prepareStatement("SELECT itemid FROM drop_data WHERE (dropperid = ? AND itemid > 0) GROUP BY itemid;");
+            ps = con.prepareStatement("SELECT itemid FROM drop_data WHERE (dropperid = ? AND itemid > 0) GROUP BY itemid");
             ps.setInt(1, mobId);
             rs = ps.executeQuery();
 

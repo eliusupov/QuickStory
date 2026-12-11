@@ -169,7 +169,7 @@ public class SkillbookInformationProvider {
         Map<Integer, SkillBookEntry> loadedSkillbooks = new HashMap<>();
 
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT itemid FROM reactordrops WHERE itemid >= ? AND itemid < ?;")) {
+             PreparedStatement ps = con.prepareStatement("SELECT itemid FROM reactordrops WHERE itemid >= ? AND itemid < ?")) {
             ps.setInt(1, SKILLBOOK_MIN_ITEMID);
             ps.setInt(2, SKILLBOOK_MAX_ITEMID);
 

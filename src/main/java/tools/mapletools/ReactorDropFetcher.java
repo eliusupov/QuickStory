@@ -56,7 +56,7 @@ public class ReactorDropFetcher {
     }
 
     private static void loadReactoridsOnDB() throws SQLException {
-        PreparedStatement ps = con.prepareStatement("SELECT DISTINCT reactorid FROM reactordrops;");
+        PreparedStatement ps = con.prepareStatement("SELECT DISTINCT reactorid FROM reactordrops");
         ResultSet rs = ps.executeQuery();
 
         while (rs.next()) {
