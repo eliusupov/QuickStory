@@ -50,7 +50,7 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 **P1 - bug fixes in flight (finish, commit, no new scope)**
 - [ ] Map coverage: Line 3 unban, even fill of every in-band map (draw weights), real TRAIN_PICK pool size, NO_MAPS audit, hidden streets
 - [ ] Trainers with zero kills (pillar-top bot on 221024300) + general no-kill re-plan
-- [ ] Party bot: farm/follow/stay/go requests act for real; no rope idling; portals not warps; no pet-trailing in town
+- [x] Party bot (5efbdacdd): farm/follow/stay/go requests act for real; no rope idling; portals not warps; no pet-trailing in town
 - [ ] KPQ Pirate gets no home platform
 - [ ] LLM on Muse Ember: per-feature caps (TRADE/DIRECT $0.50, AMBIENT $0 scripted, eval $0.05), test guard, prompt caching, hourly [llm] line
 - [ ] Trade-chat stopgap (last patch before the rebuild): buyer places agreed mesos, final means final, same-channel replies
@@ -60,13 +60,13 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 - [ ] Full bot suite once; build jar; tell the owner; restart (3 channels, permit + NX refund changeSet 189)
 - [ ] 30-min live soak: bot_talk transcripts, TRAIN_PICK spread, FARM per trainer, STUCK rate, [llm] spend; findings go to P3 or P4
 
-**P3 - trade and market rebuild (schedule above; one wave at a time)**
-- [ ] Wave 0 contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, permit)
-- [ ] Wave 1 (7 agents) -> orchestrator review (diff vs design + owner failures) -> fixes
-- [ ] Wave 2 (3 agents) -> review -> fixes
-- [ ] Wave 3 (2 agents) -> review -> fixes
-- [ ] Wave 4 (2 agents: shops/ads, eval + week economy sim) -> review -> fixes
-- [ ] Wave 5 cleanup; join: full suite, eval, jar, owner told, restart, 30-min soak read by the orchestrator before the owner plays
+**P3 - trade and market rebuild, cut to the minimum that fixes what the owner hits (owner: minimal work, speed matters)**
+- [ ] Wave 0 (1 agent): contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves)
+- [ ] Wave 1 (4 agents): 1A value (scrolled/godly/clean, NPC-anchored caps); I-A machine + I-B haggle walk; I-C reader; I-D wording
+- [ ] Wave 2 (2 agents): I-F driver (BotDeal, Trade); I-G router (BotTradeChat, BotAdLog, BotHooks; delete BotRequests/BotTradeText after porting party intents)
+- [ ] Wave 3 (2 agents): 1D budget (bots can afford to buy); I-H stall/browse/ads talk
+- [ ] Each wave: orchestrator review; tests = the failure tests + each agent's own unit test only. Join: full suite once, eval, jar, owner told, restart, 30-min soak
+- Deferred to P4 (not needed for the owner's failures): ledger/price discovery, hired-merchant and Owl bots, FM room spreading, week economy sim, dead-code cleanup
 
 **P4 - after the rebuild**
 - [ ] STUCK still 600-900 per 10 min: root causes
