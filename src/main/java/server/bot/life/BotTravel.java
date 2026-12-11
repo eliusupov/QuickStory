@@ -57,9 +57,9 @@ import java.util.regex.Pattern;
  * One instance per bot; Bot walks inside the map (`go`), this only says where to and does the transition.
  */
 public final class BotTravel {
-    enum Kind {PORTAL, BOAT, GOTO}
+    enum Kind {PORTAL, BOAT, GOTO, NPC}
 
-    /** A way out of a map to map `to`: a portal (named), the boat NPC, or the player command @goto. */
+    /** A way out of a map to map `to`: a portal (named), the boat NPC, an NPC ride (`portal` is the NPC id) or the player command @goto. */
     public record Link(int to, Kind kind, String portal) {
     }
 
@@ -124,12 +124,31 @@ public final class BotTravel {
     }
 
     static final Boat SHANKS = new Boat(22000, 104000000, 150, 7);
+
+    /** An NPC on `map` whose conversation (Next, Yes) warps a player of `minLevel` up to `dest`. */
+    record Ride(int npc, int map, int dest, int minLevel) {
+    }
+
+    /** scripts/npc/2030000.js: Jeff in Ice Valley II lets level 50+ through to Sharp Cliff, the way to El Nath's Wolf Territory, Dead Trees and Dead Mine. */
+    static final List<Ride> RIDES = List.of(new Ride(2030000, 211040200, 211040300, 50));
+
+    /** The level the NPC rides on `route` ask for. */
+    public static int rideLevel(List<Link> route) {
+        int level = 0;
+        for (Link l : route) {
+            for (Ride r : RIDES) {
+                if (l.kind() == Kind.NPC && l.portal().equals(Integer.toString(r.npc()))) {
+                    level = Math.max(level, r.minLevel());
+                }
+            }
+        }
+        return level;
+    }
     /** Stand this close (px) to the portal / NPC before pressing up / talking. */
     public static final int STOP = 20;
     // Behaviour constants, not game formulas:
     public static final int WALK_LEGS = 3; // a target this many portal legs away or fewer is walked to even when @goto is shorter
     static final int MAX_MAPS = 1000; // a route search or training-map search visits at most this many maps
-    static final int KILL_HITS = 6; // a mob suits him when he kills it in at most this many swings
     public static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
     public static final int REACH_X = 40, REACH_Y = 100;
     private static final int MAX_TRIES = 5;
@@ -221,8 +240,8 @@ public final class BotTravel {
                 Portal p = bot.getMap().getPortal(l.portal());
                 return p == null ? drop() : p.getPosition();
             }
-            case BOAT -> {
-                NPC n = npc(bot, SHANKS.npc());
+            case BOAT, NPC -> {
+                NPC n = npc(bot, l.kind() == Kind.BOAT ? SHANKS.npc() : Integer.parseInt(l.portal()));
                 return n == null ? drop() : n.getPosition();
             }
             default -> {
@@ -262,6 +281,7 @@ public final class BotTravel {
         switch (l.kind()) {
             case PORTAL -> changeMap(bot, l.portal());
             case BOAT -> boat(bot);
+            case NPC -> talk(bot, Integer.parseInt(l.portal()));
             default -> gotoTown(bot, l.to());
         }
         if (bot.getMapId() != from) {
@@ -304,10 +324,14 @@ public final class BotTravel {
 
     /** Talk to Shanks as the handlers do: click (start), then Yes and each Next (action). */
     static void boat(Character bot) {
-        NPC n = npc(bot, SHANKS.npc());
+        talk(bot, SHANKS.npc());
+    }
+
+    static void talk(Character bot, int npc) {
+        NPC n = npc(bot, npc);
         Client c = bot.getClient();
         NPCScriptManager nsm = NPCScriptManager.getInstance();
-        if (n == null || !nsm.start(c, SHANKS.npc(), n.getObjectId(), bot)) {
+        if (n == null || !nsm.start(c, npc, n.getObjectId(), bot)) {
             return;
         }
         for (int i = 0; i < 4 && c.getCM() != null; i++) {

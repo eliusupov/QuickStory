@@ -33,8 +33,8 @@ import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static server.bot.life.BotTravel.KILL_HITS;
 import static server.bot.life.BotTravel.MAX_MAPS;
+import static server.bot.life.BotTravel.RIDES;
 import static server.bot.life.BotTravel.SHANKS;
 import static server.bot.life.BotTravel.SURVIVE_HITS;
 import static server.bot.life.BotTravel.WALK_LEGS;
@@ -204,6 +204,7 @@ public final class BotTravelMap {
         if (boat && n.npcs().contains(SHANKS.npc())) {
             out.add(new Link(SHANKS.dest(), Kind.BOAT, null));
         }
+        RIDES.stream().filter(r -> r.map() == map && n.npcs().contains(r.npc())).forEach(r -> out.add(new Link(r.dest(), Kind.NPC, Integer.toString(r.npc()))));
         return out;
     }
 
@@ -228,7 +229,7 @@ public final class BotTravelMap {
         return scored.entrySet().stream().sorted(Map.Entry.<Integer, Double>comparingByValue().reversed()).limit(n).map(Map.Entry::getKey).toList();
     }
 
-    /** Sum over the map's respawning spawn points of EXP per swing to kill (more EXP in less time) for the mobs he kills in KILL_HITS swings; 0 when he would not survive SURVIVE_HITS hits of any mob there. */
+    /** Sum over the map's respawning spawn points of EXP per swing to kill (more EXP in less time) for the mobs he can hurt; 0 when he would not survive SURVIVE_HITS hits of any mob there. */
     public static double score(Node n, Fighter f, IntFunction<Mob> mobs) {
         double sum = 0;
         for (int id : n.mobs()) {
@@ -237,7 +238,7 @@ public final class BotTravelMap {
                 return 0;
             }
             int swings = swings(f, m);
-            if (swings <= KILL_HITS && m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
+            if (swings < Integer.MAX_VALUE && m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
                 sum += (double) m.exp() / swings;
             }
         }

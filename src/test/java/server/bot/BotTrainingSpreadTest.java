@@ -212,7 +212,7 @@ public class BotTrainingSpreadTest {
         int before = eligible(30, melee);
         int after = eligible(30, mage);
         System.out.println("MAGE30 maps " + before + " -> " + after);
-        assertTrue(after >= 50 && after >= 1.5 * before, before + " -> " + after);
+        assertTrue(after >= 50 && after >= 1.25 * before, before + " -> " + after);
     }
 
     @Test

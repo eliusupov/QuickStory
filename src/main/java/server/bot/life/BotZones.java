@@ -60,8 +60,8 @@ public final class BotZones {
     static final double MIN_RESPAWN_S = 5; // Cosmic's delay at mobTime 0 (MapleMap.mobInterval); mobTime N > 0 is N seconds; mobRate is not used by the server
 
     private static final Set<Integer> NO_AREAS = Set.of(108, 109, 670, 680); // job tests, events, Amoria / wedding
-    private static final int[][] NO_MAPS = {{103000800, 103000999}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
-            {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ and Line 3, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
+    private static final int[][] NO_MAPS = {{103000800, 103000890}, {105070002, 105070002}, {106020000, 106029999}, {240050000, 240050999},
+            {240070000, 240089999}, {610020000, 610039999}}; // Kerning PQ, Mushmom's grave, Mushroom Castle, Cave of Life, Neo City, Crimson Sky, Crimsonwood
     private static final int EVENT_AREA = 900;
     private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
     private static final Map<Integer, Double> MEANS = new ConcurrentHashMap<>();

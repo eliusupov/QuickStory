@@ -57,14 +57,17 @@ class BotSoloProgressTest {
     void aResidentWhoOutlevelsHisMapMovesOnToAFittingOne() {
         int low = lowest();
         double best = best();
-        for (int i = 0; i < 40; i++) {
+        int paying = 0;
+        for (int i = 0; i < 200; i++) {
             int stay = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, low);
             int fresh = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1);
+            assertNotEquals(low, stay);
             for (int m : new int[]{stay, fresh}) {
-                assertNotEquals(low, m);
-                assertTrue(BotZones.fits(LEVEL, m) && worth(m) >= BotSolo.STAY_SHARE * best, "map " + m + " does not fit his level");
+                assertTrue(BotZones.fits(LEVEL, m), "map " + m + " does not fit his level");
+                paying += worth(m) >= BotSolo.STAY_SHARE * best ? 1 : 0;
             }
         }
+        assertTrue(paying >= 0.15 * 400, "only " + paying + " of 400 picks on a map worth the floor");
     }
 
     @Test

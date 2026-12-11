@@ -38,13 +38,13 @@ public final class BotSolo {
     static final long JOB_CHECK_MS = 10_000;
     public static final int CLASSIC_HITS = 3; // on a classic map of his level he need only survive this many hits of the hardest mob (BotTravel.SURVIVE_HITS elsewhere)
     public static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
-    static final double MIN_WORTH = 0.01; // weight floor of a map worth little (or that he only survives), so it can still be drawn
+    static final double MIN_WORTH = 0.01; // pull floor of a map worth little (or that he only survives), so it can still be drawn
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
     static final int STRETCH = BotZones.BAND_BELOW / 2; // when every map of his band is full he takes one this many levels off it
-    static final int CANDIDATES = 24; // one of the best this many training maps: near the real players when there are some, else at random so residents scatter
+    private static final ThreadLocal<Integer> OPEN = new ThreadLocal<>(); // size of the last `open` pool a choice on this thread drew from
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
     static final List<Integer> DEFAULT_PLAN = List.of(100, 110, 111, 112);
 
@@ -72,6 +72,7 @@ public final class BotSolo {
     private boolean collecting; // his training map still has mobs whose card he holds fewer than 5 of
     private volatile long hopAt; // earliest next channel change (or check for room on the other channels)
     private volatile int wide; // the slack he took a channel change for: his next choice (on that channel) allows it too
+    private volatile int pool; // maps his pending choice could draw from
     private volatile int hopTo; // the channel his pending choice found room on, 0 for none
     private int ourDest = -1; // the trip he started himself; any other active trip is an order
     private int orderDest = -1;
@@ -161,7 +162,7 @@ public final class BotSolo {
             boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
             if (m >= 0) {
                 if (m != choice) {
-                    BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, CANDIDATES, 0, why);
+                    BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, pool, 0, why);
                 }
                 choice = m;
                 if (!b.shopper.running()) { // a shop trip goes on: he trains after it
@@ -223,6 +224,7 @@ public final class BotSolo {
                 Settle r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
                         now >= hopAt, BotLife.makesDo(b.bot.getId(), Bot.rng())); // counted here, one choice at a time, so each sees the claims of those before it
                 int m = r.map();
+                pool = OPEN.get() == null ? 0 : OPEN.get();
                 claim = m;
                 hopTo = r.hop();
                 wide = r.wide();
@@ -406,8 +408,8 @@ public final class BotSolo {
     }
 
     /**
-     * `book` is his Monster Book goal (null for none). A map is outleveled when it is worth less than STAY_SHARE of the best (exp per swing); he does not
-     * draw one, and keeps his own only while it still misses cards (BotBook.GIVE_UP_MS is BotSolo's clock). Among the rest he draws a map that misses cards first.
+     * `book` is his Monster Book goal (null for none). A map is outleveled when it is worth less than STAY_SHARE of the best (exp per swing); he keeps his own only
+     * while it still misses cards (BotBook.GIVE_UP_MS is BotSolo's clock) and draws such a map less the less it pays. Among the maps worth the floor he draws one that misses cards first.
      */
     public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book) {
@@ -418,9 +420,10 @@ public final class BotSolo {
     public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book, int slack) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
-        List<Integer> open = BotTravelMap.reach(from, boat, true).keySet().stream()
+        List<Integer> open = BotTravelMap.reach(from, boat, true).entrySet().stream().filter(e -> BotTravel.rideLevel(e.getValue()) <= level).map(Map.Entry::getKey)
                 .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && suits(m, level, f, tough, slack))
                 .toList();
+        OPEN.set(open.size());
         Map<Integer, Double> worth = new HashMap<>();
         double best = 0;
         for (int m : open) {
@@ -441,11 +444,13 @@ public final class BotSolo {
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravelMap.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
         double floor = STAY_SHARE * best;
-        List<Integer> fresh = open.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0).toList();
-        List<Integer> wanted = book == null ? List.of() : fresh.stream().filter(x -> book.missing(x) > 0).toList();
-        int m = draw(wanted, load, worth, legs, taste);
-        m = m >= 0 ? m : draw(fresh, load, worth, legs, taste);
-        m = m >= 0 ? m : draw(open, load, worth, legs, taste); // none: every map is full and he does something else, then tries again
+        Map<Integer, Double> pull = new HashMap<>();
+        double top = best;
+        worth.forEach((x, w) -> pull.put(x, pull(w, top)));
+        List<Integer> pool = stays ? open : open.stream().filter(x -> x != current).toList(); // he does not draw the map he is leaving
+        List<Integer> wanted = book == null ? List.of() : pool.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0 && book.missing(x) > 0).toList();
+        int m = draw(wanted, load, pull, legs, taste);
+        m = m >= 0 ? m : draw(pool, load, pull, legs, taste); // none: every map is full and he does something else, then tries again
         if (m < 0 && stays) {
             return current;
         }
@@ -455,6 +460,11 @@ public final class BotSolo {
             }
         }
         return m;
+    }
+
+    /** How strongly a map worth `worth` is drawn, of the best's `best`: 1 from the STAY_SHARE floor up, falling with the root of the share below it (a tie-breaker, the free room decides). */
+    static double pull(double worth, double best) {
+        return best > 0 ? Math.sqrt(Math.min(1, worth / (STAY_SHARE * best))) : 0;
     }
 
     /** A map he can train on: his level is in its band (BotZones.fits) and he kills its mobs (BotTravelMap.score), or at least survives CLASSIC_HITS hits of the hardest. */
@@ -473,15 +483,15 @@ public final class BotSolo {
         return 0.5 + ((h ^ h >>> 32) & 0xFF) / 255.0;
     }
 
-    /** One map at random, weighted by the square of its free share (the emptier the map the more likely, whatever its size) and by how near it is. */
-    static int draw(List<Integer> maps, Map<Integer, Integer> load, Map<Integer, Double> worth, Map<Integer, Integer> legs, long taste) {
+    /** One map at random, weighted mainly by the square of its free share (the emptier the map the more likely, whatever its size) and mildly by its `pull` (what it pays, 0 to 1) and by how near it is. */
+    static int draw(List<Integer> maps, Map<Integer, Integer> load, Map<Integer, Double> pull, Map<Integer, Integer> legs, long taste) {
         double[] w = new double[maps.size()];
         double total = 0;
         for (int i = 0; i < w.length; i++) {
             int m = maps.get(i);
             double room = BotZones.room(load.getOrDefault(m, 0), BotZones.capOf(m));
-            double near = 1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
-            w[i] = (worth.getOrDefault(m, 0.0) > 0 ? 1 : MIN_WORTH) * room * room * near * taste(taste, m);
+            double near = Math.sqrt(1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS));
+            w[i] = Math.max(MIN_WORTH, pull.getOrDefault(m, 0.0)) * room * room * near * taste(taste, m);
             total += w[i];
         }
         if (total <= 0) {

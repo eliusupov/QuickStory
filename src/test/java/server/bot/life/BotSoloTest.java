@@ -47,7 +47,7 @@ class BotSoloTest {
     @Test
     void mapScoreIsExpOfMobsHeKillsAndZeroWithAnUnsurvivableMob() {
         assertTrue(score(BEGINNER, 0, 0) > 0);
-        assertEquals(score(BEGINNER, 0, 0), score(BEGINNER, 0, 0, 1), 1e-9); // a mob he cannot kill adds nothing
+        assertEquals(score(BEGINNER, 0, 0), score(BEGINNER, 0, 0, 1), 0.05); // a mob he needs many swings for adds little
         assertEquals(0, score(BEGINNER, 0, 0, 2));
         assertEquals(0, score(BEGINNER, 2));
         assertEquals(score(BEGINNER, 0), score(BEGINNER, 0, 3), 1e-9); // a mob over his level + 10 adds nothing

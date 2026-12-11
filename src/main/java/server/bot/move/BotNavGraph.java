@@ -550,6 +550,9 @@ public abstract class BotNavGraph {
             for (int[] off : ropeOff.get(j)) {
                 if (off[0] != on.getKey() && ropeOff.get(i).stream().noneMatch(o -> o[0] == off[0])) { // only what rope i alone does not reach
                     int[] take = ropeTake.get(i).get(on.getKey());
+                    if (take == null) { // a ledge beside the rope with no takeoff on it: no way on from there
+                        continue;
+                    }
                     add(new Edge(on.getKey(), off[0], k, take[0], r[0], hy, on.getValue(), side, new int[]{r[0], off[2], off[3], off[1]}, take[1]));
                 }
             }
