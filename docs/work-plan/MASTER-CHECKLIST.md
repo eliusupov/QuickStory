@@ -65,7 +65,7 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] H2 boss farming: field bosses (Mushmom, Zombie Mushmom...) camped near respawn by bots strong enough, for lucrative drops (Ilbis); one camper per boss; loot sold or used to upgrade
 - [ ] H3 reinvest: profits flow into upgrades (gear, scrolls) via the goal planner (B7)
 - [ ] H4 scrolling business live (crafters buy, scroll and sell; keep upgrades)
-- [ ] H5 build variants researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
+- [~] H5 build variants (a175941bc: dexless/standard sin and bandit, low-DEX/dexless warrior, lukless mage, pure-DEX archer, pure pirate; roster 3,000 characters, created at next start; online 2,300 until P3). Not built yet: perma-beginners/islanders, joke builds. Was: researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
 
 ## G. Owner-approved player-interaction additions (after B/C land)
 - [ ] G1 buddies remember you: bots you met whisper later, say gz on your level, ask to hunt (built on C3 memory)
