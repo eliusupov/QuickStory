@@ -52,6 +52,7 @@ class BotBrowseSimTest {
         MockedStatic<BotPlan> m = Mockito.mockStatic(BotPlan.class, Mockito.CALLS_REAL_METHODS);
         BotPlan p = Mockito.mock(BotPlan.class);
         Mockito.when(p.allowance()).thenReturn(allowance);
+        Mockito.when(p.spendable()).thenReturn(allowance);
         Mockito.when(p.wants()).thenReturn(List.of(new BotMarket.Want(null, 1, 1, 1)));
         m.when(() -> BotPlan.of(Mockito.any())).thenReturn(p);
         m.when(() -> BotPlan.judge(Mockito.any(), Mockito.any(), Mockito.anyInt(), Mockito.anyLong(), Mockito.anyInt(), Mockito.anyDouble())).thenAnswer(i -> {
@@ -192,6 +193,10 @@ class BotBrowseSimTest {
     @Test
     void aListingJustOverTheLimitGetsOneAskInTheShopChat() throws Exception {
         server.bot.brain.BotVoice.live = false;
+        java.lang.reflect.Field run = BotDeal.class.getDeclaredField("run");
+        run.setAccessible(true);
+        Object was = run.get(null);
+        run.set(null, (java.util.concurrent.Executor) Runnable::run);
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
             s.self.leader = null;
@@ -213,7 +218,24 @@ class BotBrowseSimTest {
             assertEquals(meso, s.bot.getMeso(), "nothing bought over the limit");
             BotWorld.RES.remove(r.charId);
         } finally {
+            run.set(null, was);
             server.bot.brain.BotVoice.live = true;
+        }
+    }
+
+    /** Owner rule: a listing within 10% over his limit is just bought at its price, no offer. */
+    @Test
+    void aListingWithinTenPercentOverTheLimitIsBoughtNotOffered() throws Exception {
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.leader = null;
+            s.bot.setPosition(s.map.getPortal("out00").getPosition());
+            stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 105_000);
+            s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+            BotWorld.Res r = errand(s, ROOM);
+            assertTrue(s.run(300_000, () -> s.bot.getMeso() < 1_000_000 && r.trip == null), "bought it");
+            assertEquals(1_000_000 - 105_000, s.bot.getMeso());
+            BotWorld.RES.remove(r.charId);
         }
     }
 

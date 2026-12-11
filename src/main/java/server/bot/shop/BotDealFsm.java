@@ -28,7 +28,9 @@ public final class BotDealFsm {
         NAME_ITEM, ASK_PRICE, WANT_OFFERS, OFFER, ACCEPT, REJECT, ASK_SHOW, ASK_WHAT, ADD_ITEM, DROP_ITEM, SET_QTY, SWAP, ASK_GIFT, BEG_MESOS,
         TRUST_FIRST, INVITE_ME, WHERE, WAIT, CANCEL, THANKS, CHITCHAT, UNCLEAR,
         /** "what stats" / "slots left" / "lvl?" (spec = what), "chaos'd?" / "what % did u use" (a fact the bot does not keep), "any more?", "its 7 slot clean" (spec = the claim). */
-        ASK_STATS, ASK_FACT, ASK_MORE, CLAIM
+        ASK_STATS, ASK_FACT, ASK_MORE, CLAIM,
+        /** "come buy it at my shop" (spec = the place he said), "where is the money". Read only: the machine has no move for them yet. */
+        COME_SHOP, ASK_PAY
     }
 
     public enum SayKey {

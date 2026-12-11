@@ -64,6 +64,7 @@ final class BotBrowse {
     private long walkStart, dwellEnd, nextBuy, left;
     private int bought, miss, looks;
     private final Deque<BotPlan.Buy> buys = new ArrayDeque<>();
+    private final java.util.Map<PlayerShopItem, BotPlan.Cap> caps = new java.util.HashMap<>();
     private final List<PlayerShopItem> held = new ArrayList<>(); // would pay the ask but leaves a fresh listing alone (I2): no lowball on it
     private final Set<Long> orders = new HashSet<>();
 
@@ -156,8 +157,9 @@ final class BotBrowse {
         }
         for (PlayerShopItem it : shop.getItems()) {
             if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)) {
-                long n = BotPlan.dear(c, it, owner(at), tired());
-                if (n > 0 && BotDeal.shopLooked(c, shop, it, n)) {
+                BotPlan.Cap cap = caps.get(it);
+                long open = cap == null || cap.why() != BotPlan.Why.OK ? 0 : BotPlan.opening(c, it.getPrice(), cap.limit());
+                if (open > 0 && BotDeal.shopLooked(c, shop, it, open, cap.limit())) {
                     miss = DEAR;
                     dwellEnd = nextBuy = Math.max(dwellEnd, now + ASK_WAIT_MS);
                     return;
@@ -179,6 +181,17 @@ final class BotBrowse {
         buys.clear();
         held.clear();
         buys.addAll(BotPlan.read(c, stock, seller, tired()));
+        caps.clear();
+        for (PlayerShopItem it : BotWorld.RES.containsKey(seller) ? List.<PlayerShopItem>of() : stock) { // a real player's listing: the stretch, or an offer
+            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)) {
+                Item item = it.getItem();
+                BotPlan.Cap cap = BotPlan.limit(c, item, Math.max(1, item.getQuantity()), it.getPrice(), seller, tired());
+                caps.put(it, cap);
+                if (BotPlan.stretches(cap, it.getPrice(), BotPlan.of(c).spendable())) {
+                    buys.add(new BotPlan.Buy(it, it.getPrice(), 0));
+                }
+            }
+        }
         buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()) && held.add(b.it()));
     }
 

@@ -106,6 +106,9 @@ public final class BotDealIntent {
     private static final Set<String> THANKS_TAIL = Set.of("you", "u", "so", "much", "very", "a", "lot", "alot", "gl", "bro", "m8", "mate", "man", "sir", "again", "for", "the", "trade", "deal", "bye", "cya", "nice", "good", "pls");
     private static final Pattern CANCEL_RE = p("\\b(?:cancel|nvm|nevermind|never mind|nm|forget it|forget about it|fgt|nty|no ty|no thx|no thanks|no thank you|bye|byee|cya|gtg|g2g|gotta go|got to go|not interested|dont want it|changed my mind|im out|im done|dont need it|leave it|nah im good|no im good)\\b");
     private static final Pattern WAIT_RE = p("\\b(?:sec|secs|wait|wait up|hold on|hold up|hold it|brb|afk|one moment|moment|hang on|hang tight|bear with me|just a (?:sec|min)|a (?:sec|min|moment)|\\d+ ?(?:sec|secs|min|mins|minutes)|dont sell|dont go|dont leave|dont log|stay there|coming|omw|on my way|ill get)\\b");
+    private static final Pattern COME_SHOP_RE = p("\\b(?:come|go) (?:and |n )?(?:buy|get|take|pick)\\b|\\bbuy (?:it )?(?:from|at|in) my (?:shop|store|stall)\\b|\\bcome to my (?:shop|store|stall)\\b");
+    private static final Pattern IN_SHOP_RE = p("\\b(?:in|at|from) my (?:shop|store|stall)\\b|\\b(?:i have|ive got|i got|ive) (?:a |my )?(?:shop|store|stall)\\b|\\bmy (?:shop|store|stall) (?:is )?open\\b");
+    private static final Pattern ASK_PAY_RE = p("\\bwheres?(?: is)? (?:the |ur |my )?(?:money|mesos?|pay(?:ment)?)\\b|\\b(?:u|you) (?:gonna|going to|gunna|will) pay\\b|\\bpay (?:me|up)\\b|^(?:money|mesos?|pay)\\s?\\?$");
     private static final Pattern WHERE_RE = p("\\b(?:where|wher|whr|wheres)\\b.*\\b(?:u|you|r u|are u|ur)\\b|\\bwheres? (?:the|ur)\\b|\\b(?:which|what|wat) (?:ch|channel|fm|room|map|cc)\\b|\\b(?:come|meet|go|join|cc|come to) (?:to |at |in |me )?(?:fm|ch|channel|room|here|there|cc|map)\\b|^cc\\b|\\bcc \\d|\\bfm ?\\d|\\bch ?\\d|\\bchannel ?\\d|\\broom ?\\d|\\bmeet (?:me )?(?:in|at)\\b(?! (?:the )?middle)|\\bcome here\\b|\\bcome to me\\b|^where$|^wher$");
     private static final Pattern INVITE_RE = p("\\b(?:trade|invite|inv|trademe)\\b");
     private static final Pattern SWAP_RE = p("\\b(?:swap|swaps|1:1|1 ?for ?1|1 to 1|exchange|trade (?:u|you)|trade for|even swap|straight swap|straight up)\\b|\\b(?:ur|your)\\b.*\\bfor (?:my|mine)\\b|\\bmy\\b.*\\bfor (?:ur|your)\\b");
@@ -404,6 +407,12 @@ public final class BotDealIntent {
         }
         if (CANCEL_RE.matcher(p).find()) {
             return r(CANCEL);
+        }
+        if (COME_SHOP_RE.matcher(p).find() || !v.money() && IN_SHOP_RE.matcher(p).find()) {
+            return r(COME_SHOP, v.slots(c, null));
+        }
+        if (ASK_PAY_RE.matcher(p).find()) {
+            return r(ASK_PAY);
         }
         if (WHERE_RE.matcher(p).find()) {
             return r(WHERE);

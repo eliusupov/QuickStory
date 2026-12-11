@@ -102,6 +102,25 @@ class BotPlanTest {
     }
 
     @Test
+    void limitIsJudgesLimitAndTellsWhyNot() {
+        market(() -> {
+            Character c = bot(901, 1, 10_000_000, false);
+            BotPlan.stale(901);
+            Item s = new Item(SCROLL, (short) 1, (short) 1);
+            assertEquals(new BotPlan.Cap(BotPlan.Why.OK, BotPlan.judge(c, s, 1, 50_000, 0).limit()), BotPlan.limit(c, s, 1, 50_000, 0, 1), "at a price he takes");
+            assertEquals(new BotPlan.Cap(BotPlan.Why.OK, 69_999), BotPlan.limit(c, s, 1, 80_000, 0, 1), "a little over: the same limit, not a share of the ask");
+            assertEquals(BotPlan.Why.NO_USE, BotPlan.limit(c, new Item(5000000, (short) 1, (short) 1), 1, 50_000, 0, 1).why(), "nothing he wants");
+            assertEquals(BotPlan.Why.NO_USE, BotPlan.limit(c, s, 1, 50_000, 901, 1).why(), "his own stall");
+            Character broke = bot(904, 1, 10_000, false);
+            BotPlan.stale(904);
+            assertEquals(BotPlan.Why.CANT_AFFORD, BotPlan.limit(broke, s, 1, 50_000, 0, 1).why(), "wants it, cannot pay");
+            Character full = bot(905, 1, 10_000_000, false);
+            Mockito.when(full.getInventory(InventoryType.USE).getNumFreeSlot()).thenReturn((short) 0);
+            assertEquals(BotPlan.Why.NO_SLOT, BotPlan.limit(full, s, 1, 50_000, 0, 1).why());
+        });
+    }
+
+    @Test
     void aPlannedScrollHeHoldsIsNotBoughtAgain() {
         market(() -> {
             Character c = bot(904, 1, 10_000_000, false);

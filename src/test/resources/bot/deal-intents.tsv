@@ -570,3 +570,5 @@ what % did u use	ASK_FACT		locked
 chaos'd?	ASK_FACT		locked
 u said 10 att	CLAIM		spec=10_att
 its 7 slot clean	CLAIM		spec=7_slots,clean
+come buy it at my shop	COME_SHOP		
+where is the money	ASK_PAY		

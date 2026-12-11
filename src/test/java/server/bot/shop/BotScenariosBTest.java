@@ -1366,16 +1366,16 @@ class BotScenariosBTest {
         PlayerShop shop = stall(me, equip(POLE_ARM), 3_200_000);
         assertTrue(shop.visitShop(bot));
         PlayerShopItem it = shop.getItems().get(0);
-        assertTrue(BotDeal.shopLooked(bot, shop, it, 2_700_000));
+        assertTrue(BotDeal.shopLooked(bot, shop, it, 2_700_000, 3_000_000));
         List<String> l = lines();
         assertEquals(1, l.size(), "one ask: " + said());
         assertTrue(prices(l.get(0)).contains(2_700_000L), "the number he would pay: " + l);
-        BotDeal.shopLooked(bot, shop, it, 2_700_000);
+        BotDeal.shopLooked(bot, shop, it, 2_700_000, 3_000_000);
         assertEquals(1, lines().size(), "never a second ask: " + said());
         assertEquals(0, whispers());
         shop.removeVisitor(bot);
         bot.setPlayerShop(null);
-        assertFalse(BotDeal.shopLooked(bot, shop, it, 2_700_000), "left the stall");
+        assertFalse(BotDeal.shopLooked(bot, shop, it, 2_700_000, 3_000_000), "left the stall");
         assertEquals(1, lines().size(), "no more lines: " + said());
     }
 

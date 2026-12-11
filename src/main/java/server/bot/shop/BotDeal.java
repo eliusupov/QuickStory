@@ -98,6 +98,7 @@ public final class BotDeal {
         FAILED.clear();
         DEALS.clear();
         STALLS.clear();
+        BotThread.clear();
         LOOSE.clear();
         BotBudget.reset();
     }
@@ -135,6 +136,7 @@ public final class BotDeal {
         Terms terms;
         long seenMesos, tickAt, goneAt, by, hurtMark;
         String fairKey;
+        boolean seeded;
         Point spot;
         BotNav.Edge rope; // a rope out of the mobs' reach he hangs on for the trade
         int ropeY;
@@ -306,6 +308,10 @@ public final class BotDeal {
     /** A line in a stall's chat. */
     public static void shopHeard(PlayerShop shop, Character speaker, String text) {
         Character owner = shop.getOwner();
+        if (speaker == owner && !(owner.getClient() instanceof BotClient)) {
+            BotShopTalk.ownerSaid(shop, owner, text);
+            return;
+        }
         if (speaker == owner || speaker.getClient() instanceof BotClient || !(owner.getClient() instanceof BotClient)) {
             return;
         }
@@ -334,14 +340,23 @@ public final class BotDeal {
         });
     }
 
-    /** A bot browsing a player's stall found a listing a little over his limit: one ask for `ask` (the most he would pay). False = no line (the owner is a bot). */
-    public static boolean shopLooked(Character bot, PlayerShop shop, PlayerShopItem listing, long ask) {
+    /** A bot browsing a player's stall found a listing a little over his limit: one ask in the shop's chat, once per item a day. False = no line (the owner is a bot, or he asked already). */
+    public static boolean shopLooked(Character bot, PlayerShop shop, PlayerShopItem listing, long open, long limit) {
         Character owner = shop.getOwner();
         if (owner.getClient() instanceof BotClient || bot.getPlayerShop() != shop) {
             return false;
         }
-        int id = listing.getItem().getItemId();
-        go(() -> stall(bot, owner, Role.BUYER, lineOf(id, 1, ask, ask, null, 0)));
+        Item item = listing.getItem();
+        int id = item.getItemId(), qty = Math.max(1, item.getQuantity());
+        BotThread.Topic t = BotThread.topic(bot.getId(), owner.getId(), id, qty, sigOf(item), BotThread.Side.BUY);
+        if (t.myOffer > 0) {
+            return false;
+        }
+        t.limit = limit;
+        t.hisAsk = listing.getPrice();
+        t.hisAskChan = BotTalk.Chan.SHOP;
+        BotThread.offered(t, open, BotTalk.Chan.SHOP, false);
+        go(() -> stall(bot, owner, Role.BUYER, lineOf(id, qty, open, limit, sigOf(item), 0)));
         return true;
     }
 
@@ -366,6 +381,7 @@ public final class BotDeal {
                     speak(d, a);
                 }
             }
+            note(d);
         }
     }
 
@@ -1590,6 +1606,23 @@ public final class BotDeal {
         return BotClock.now() < until;
     }
 
+    /** The buyer session's numbers into the player's thread. */
+    private static void note(Deal d) {
+        Session s = d.s;
+        if (s.role != Role.BUYER || s.lines.size() != 1 || s.myLast <= 0 || d.player.getClient() instanceof BotClient) {
+            return;
+        }
+        Line l = s.lines.get(0);
+        BotThread.Topic t = BotThread.topic(d.bot.getId(), d.player.getId(), l.itemId, l.qty, l.statSig, BotThread.Side.BUY);
+        BotThread.offered(t, s.myLast, s.outChan, s.myFinal);
+        t.limit = l.unitLimit * l.qty;
+        t.hisAsk = s.hisLast > 0 ? s.hisLast : t.hisAsk;
+        t.hisAskChan = s.hisLast > 0 ? s.chan : t.hisAskChan;
+        t.status = s.phase == Phase.DONE ? BotThread.Status.DONE : s.phase == Phase.FAILED ? BotThread.Status.DEAD : s.phase.compareTo(Phase.AGREED) >= 0 ? BotThread.Status.AGREED : BotThread.Status.OPEN;
+        t.agreed = t.status == BotThread.Status.AGREED || t.status == BotThread.Status.DONE ? s.terms == null ? t.agreed : s.terms.total() : 0;
+        t.myFinal = s.myFinal;
+    }
+
     private static List<Act> feed(Deal d, Event e) {
         synchronized (d) {
             facts(d);
@@ -1609,6 +1642,7 @@ public final class BotDeal {
                 }
             }
             d.s.rel.clear();
+            note(d);
             if (d.s.phase == Phase.DONE || d.s.phase == Phase.FAILED) {
                 finish(d);
             }
@@ -1950,7 +1984,7 @@ public final class BotDeal {
         }
         d.fairKey = key;
         s.fair = s.fairLow = 0;
-        if (s.role != Role.BUYER || s.lines.isEmpty()) {
+        if (d.seeded || s.role != Role.BUYER || s.lines.isEmpty()) { // a continued shop offer is never re-priced as a worth correction
             return;
         }
         for (Line l : s.lines) {
@@ -2336,10 +2370,12 @@ public final class BotDeal {
         Item hisItem = d.player.getTrade() == null || d.player.getTrade().getItems().isEmpty() ? null : d.player.getTrade().getItems().get(0);
         if (s.lines.isEmpty() && s.phase == Phase.CONTACT) {
             s.adLine = s.windowLine = s.onlyLine = null;
-            if (hisItem != null) {
+            if (hisItem == null && seed(d, sl)) {
+                s.serve = Serve.OK;
+            } else if (hisItem != null) {
                 windowFacts(d, hisItem);
                 if (s.windowLine != null) {
-                    s.role = Role.BUYER;
+        s.role = Role.BUYER;
                     s.lines.add(s.windowLine);
                     s.windowLine = null;
                     s.lines.get(0).statSig = sigOf(hisItem);
@@ -2387,6 +2423,39 @@ public final class BotDeal {
             double sure = mk().haggle(d.bot, inst, BotOrders.Side.SELL, relation(d), BotMarket.Venue.TRADE).confidence();
             s.unsure = (sure > 0 ? sure : BotWorth.quote(inst, d.bot).confidence()) < UNSURE_BELOW;
         }
+    }
+
+    /** The line names this item: by id, or by its words ("the pole arm" for a Pole Arm). */
+    private static boolean names(int itemId, Slots sl) {
+        String text = sl.item().toLowerCase().replaceAll("[^a-z0-9 ]", "").trim();
+        String n = name(itemId);
+        return idsOf(sl.item(), sl.spec()).contains(itemId) || !text.isEmpty() && (n.contains(text) || text.contains(n));
+    }
+
+    /** A player who comes back to an open offer of his (shop chat, a whisper, the map) gets the same haggle: the walk starts at the bot's last number, never behind it. */
+    private static boolean seed(Deal d, Slots sl) {
+        BotThread th = d.player.getClient() instanceof BotClient ? null : BotThread.live(d.bot.getId(), d.player.getId());
+        BotThread.Topic o = th == null ? null : th.topic;
+        if (o == null || o.side != BotThread.Side.BUY || o.status != BotThread.Status.OPEN || o.myOffer <= 0 || sl.item() != null && !names(o.itemId, sl)) {
+            return false;
+        }
+        Session s = d.s;
+        Line l = lineOf(o.itemId, o.qty, o.myOffer, o.limit, o.sig, 0);
+        BotTrade.Haggler w = new BotTrade.Haggler(true, o.myOffer, o.limit, BotTrade.HAGGLE_ROUNDS, BotTrade.trader(d.bot.getId()).concede);
+        w.mine = o.myOffer;
+        w.hisLast = o.hisAsk;
+        w.myFinal = o.myFinal;
+        d.seeded = true;
+        s.role = Role.BUYER;
+        s.lines.add(l);
+        s.walker = w;
+        s.myLast = o.myOffer;
+        s.hisLast = o.hisAsk;
+        s.myFinal = o.myFinal;
+        s.standing = new BotDealFsm.Standing(true, o.myOffer, o.myFinal);
+        s.phase = Phase.HAGGLE;
+        s.phaseAt = BotClock.now();
+        return true;
     }
 
     private static Line other(Deal d, Set<Integer> ids, Slots sl) {

@@ -208,18 +208,50 @@ public final class BotPlan {
         return want;
     }
 
-    /** The most he would pay for a listing he does not take at its price, when that is within 1.3x of the price (a haggle worth one ask); 0 = none. */
-    public static long dear(Character bot, PlayerShopItem it, int sellerId, double tired) {
-        Item item = it.getItem();
-        int qty = Math.max(1, item.getQuantity());
-        long price = it.getPrice();
-        for (long p = price * 95 / 100; p * 13 >= price * 10; p -= Math.max(1, price / 20)) {
+    public enum Why { OK, NO_USE, CANT_AFFORD, NO_SLOT, SOLD_IT }
+
+    /** why OK: he has a use for it and limit is the most he pays (0 when no price in the probe range passes). */
+    public record Cap(Why why, long limit) {
+    }
+
+    // Owner rule: a player stretches ~10% over his value for what he wants, so he buys it; an offer is only for an ask really above it, and a real opening, never a few-percent shave.
+    public static final double STRETCH = 1.10;
+
+    /** He buys at the ask: he can pay it and it is no more than STRETCH over his limit. */
+    public static boolean stretches(Cap cap, long ask, long spendable) {
+        return cap.why() == Why.OK && cap.limit() > 0 && cap.limit() < ask && ask <= STRETCH * cap.limit() && ask <= spendable;
+    }
+
+    /** His offer on an ask he will not stretch to: the walker's opening from his limit (what a want opens with), within his purse; 0 = none, he would pay under half. */
+    public static long opening(Character bot, long ask, long limit) {
+        return limit * 2 >= ask ? Math.min(BotTrade.roundDown(Math.round(OPEN * limit)), of(bot).spendable()) : 0;
+    }
+
+    /** The most he would pay for a listing, or why none. judge has no verdict above his limit, so a listing he does not take at its price is read at 95% down to 77% of it (what the price gates let through). */
+    public static Cap limit(Character bot, Item item, int qty, long price, int sellerId, double tired) {
+        if (price <= 0) {
+            return new Cap(Why.NO_USE, 0);
+        }
+        long step = Math.max(1, price / 20);
+        for (long p = price; p * 13 >= price * 10; p = p == price ? price * 95 / 100 : p - step) {
             Verdict v = judge(bot, item, qty, p, sellerId, tired);
             if (v.kind() != Kind.SKIP && p <= v.limit()) {
-                return p;
+                return new Cap(Why.OK, p == price || v.limit() < price ? v.limit() : p); // a gate that binds under the price caps him at the probe that passed
             }
         }
-        return 0;
+        if (item == null || bot.getInventory(ItemConstants.getInventoryType(item.getItemId())).getNumFreeSlot() == 0) {
+            return new Cap(Why.NO_SLOT, 0);
+        }
+        Long sold = SOLD.get(key(bot.getId(), item.getItemId()));
+        if (sold != null && BotClock.now() - sold < NO_BUYBACK_MS) {
+            return new Cap(Why.SOLD_IT, 0);
+        }
+        boolean broke = price > of(bot).spendable();
+        Verdict use = broke ? judge(bot, item, qty, 1, sellerId, tired, false) : judge(bot, item, qty, 1, sellerId, tired);
+        if (use.kind() == Kind.SKIP) {
+            return new Cap(Why.NO_USE, 0);
+        }
+        return broke ? new Cap(Why.CANT_AFFORD, 0) : new Cap(Why.OK, use.limit());
     }
 
     /** A player offering it in a trade: he cannot shop around from there, so he pays what a tired shopper would. */
@@ -229,6 +261,11 @@ public final class BotPlan {
 
     /** price is the total for qty. */
     public static Verdict judge(Character bot, Item item, int qty, long price, int sellerId, double tired) {
+        return judge(bot, item, qty, price, sellerId, tired, true);
+    }
+
+    /** afford false: what he would use at this price whatever he can spend. */
+    private static Verdict judge(Character bot, Item item, int qty, long price, int sellerId, double tired, boolean afford) {
         if (item == null || !BotItems.exists(item.getItemId()) || qty <= 0 || price <= 0 || !tradeable(item) || sameAccount(bot, sellerId)
                 || bot.getInventory(ItemConstants.getInventoryType(item.getItemId())).getNumFreeSlot() == 0) { // ponytail: a free slot, stacking ignored
             return Verdict.SKIP;
@@ -240,7 +277,7 @@ public final class BotPlan {
         }
         Long sold = SOLD.get(key(bot.getId(), id));
         BotPlan plan = of(bot);
-        if (sold != null && BotClock.now() - sold < NO_BUYBACK_MS || price > plan.spendable) {
+        if (sold != null && BotClock.now() - sold < NO_BUYBACK_MS || afford && price > plan.spendable) {
             return Verdict.SKIP;
         }
         double units = units(bot, id, qty);
