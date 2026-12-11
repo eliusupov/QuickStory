@@ -234,6 +234,10 @@ public final class BotTarget {
         if (!circuitSteers && hit != null && hitsHim(hit) && fair(hit) && canHit(acc, hit) && (nav.platformAt(hit.getPosition()) == here || reach.containsKey(nav.platformAt(hit.getPosition())))) {
             return keep(hit);
         }
+        if (b.solo.passing(map)) { // on the way to his training map he fights only what is on him (above) or in his path (BotTrip.meet)
+            noMobAt = 0;
+            return null;
+        }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
         List<Monster> all = monsters(map);
         for (int i = 0; i < all.size(); i++) {

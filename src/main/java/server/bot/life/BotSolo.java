@@ -5,6 +5,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotRoster;
 import server.bot.brain.BotData;
+import server.maps.MapleMap;
 
 import client.Character;
 import client.Job;
@@ -41,6 +42,8 @@ public final class BotSolo {
     public static final double STAY_SHARE = 0.5; // after a level-up he stays on a map that still suits and scores at least this share of the best one
     static final double MIN_WORTH = 0.01; // pull floor of a map worth little (or that he only survives), so it can still be drawn
     static final int FAR_LEGS = 3 * BotTravel.WALK_LEGS; // a map he can only warp to counts as this many legs away
+    static final long LOOK_MS = 180_000, SNAP_MS = 5_000; // he looks for an emptier map every 3 to 6 minutes; the crowd count is shared and at most SNAP_MS old
+    static final int CROWD = 2, GAIN = 2; // he leaves a map holding this many others for one holding this many fewer
     static final int WARP_ONLY = Integer.MAX_VALUE / 2; // a map with no walk from his town lies beyond every walkable one
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
@@ -69,7 +72,7 @@ public final class BotSolo {
     private volatile int claim = -1; // the map his pending choice took, so the next to choose sees it filled
     private int pendingLevel;
     private String why; // what made him look for a map, logged with the pick
-    private long retryAt, boredAt, bookAt, capAt;
+    private long retryAt, boredAt, bookAt, capAt, lookAt;
     private BotBook.Goal pendingGoal;
     private BotMapMarket.Market pendingMarket;
     private final BotMapLearn.Meter meter = new BotMapLearn.Meter();
@@ -167,7 +170,9 @@ public final class BotSolo {
             pending = null;
             outSince = m >= 0 && m == choice && pendingGoal != null && pendingGoal.outleveled()[0] ? outSince > 0 ? outSince : now : 0;
             choiceLevel = pendingLevel;
-            boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
+            if (!"crowd".equals(why)) {
+                boredAt = now + BORED_MIN_MS + (long) (Bot.rng().nextDouble() * (BORED_MAX_MS - BORED_MIN_MS));
+            }
             if (m >= 0) {
                 if (m != choice) {
                     BotEvents.emit(c, BotEvents.Kind.TRAIN_PICK, m, 0, pool, 0, why);
@@ -209,10 +214,15 @@ public final class BotSolo {
                 crowded(now);
             }
         }
+        boolean crowd = false;
+        if (pending == null && choice >= 0 && c.getMapId() == choice && now >= lookAt && c.getClient() != null) {
+            lookAt = now + LOOK_MS + (long) (Bot.rng().nextDouble() * LOOK_MS);
+            crowd = alongside(c.getClient().getChannel(), choice, now) >= CROWD;
+        }
         boolean bored = boredAt > 0 && now >= boredAt;
         boolean giveUp = collecting && outSince > 0 && now - outSince >= BotBook.GIVE_UP_MS;
         boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || giveUp || bored && !collecting);
-        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave || bored)) {
+        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave || bored || crowd)) {
             Set<Integer> skip = new HashSet<>();
             b.avoid.forEach((m, until) -> {
                 if (until > now) {
@@ -227,7 +237,7 @@ public final class BotSolo {
             pendingLevel = c.getLevel();
             int level = c.getLevel();
             int current = leave ? -1 : choice;
-            why = choice < 0 ? "new" : b.avoid.getOrDefault(choice, 0L) > now ? "avoid" : giveUp ? "cards" : choiceLevel < 0 ? "town" : c.getLevel() != choiceLevel ? "level" : "bored";
+            why = choice < 0 ? "new" : b.avoid.getOrDefault(choice, 0L) > now ? "avoid" : giveUp ? "cards" : choiceLevel < 0 ? "town" : c.getLevel() != choiceLevel ? "level" : bored ? "bored" : "crowd";
             hopTo = 0;
             BotBook.Goal goal = BotBook.of(c);
             pendingGoal = goal;
@@ -372,11 +382,35 @@ public final class BotSolo {
         for (Bot o : BotRoster.bots()) {
             Character c = o.bot; // a bot logging out clears it mid-tick
             int slot = o.solo.slot();
-            if (o != b && c != null && (slot == map || slot < 0 && c.getMapId() == map) && c.getClient().getChannel() == ch && rank(c.getId(), map) < mine) {
+            if (o != b && c != null && (slot == map || c.getMapId() == map) && c.getClient().getChannel() == ch && rank(c.getId(), map) < mine) {
                 ahead++;
             }
         }
         return ahead >= BotZones.capOf(map);
+    }
+
+    private static volatile Map<Long, Integer> crowds = Map.of();
+    private static volatile long crowdsAt;
+
+    /** The others on `map` of channel `ch`, standing there or heading there: one count of all bots, shared and at most SNAP_MS old. */
+    private static int alongside(int ch, int map, long now) {
+        if (now - crowdsAt > SNAP_MS) {
+            Map<Long, Integer> n = new HashMap<>();
+            for (Bot o : BotRoster.bots()) {
+                Character c = o.bot;
+                if (c != null && c.getClient() != null) {
+                    long k = (long) c.getClient().getChannel() << 32;
+                    int m = o.solo.slot();
+                    n.merge(k | (m >= 0 ? m : c.getMapId()), 1, Integer::sum);
+                    if (m >= 0 && m != c.getMapId()) {
+                        n.merge(k | c.getMapId(), 1, Integer::sum);
+                    }
+                }
+            }
+            crowds = n;
+            crowdsAt = now;
+        }
+        return crowds.getOrDefault((long) ch << 32 | map, 0) - 1;
     }
 
     private static long rank(int id, int map) {
@@ -411,7 +445,7 @@ public final class BotSolo {
         }
     }
 
-    /** The bots on each map of this channel (the cap is per map instance): where the others are headed, already are or pass through. */
+    /** The bots on each map of this channel (the cap is per map instance): where the others are, and where they are headed. */
     private Map<Integer, Integer> load(int ch) {
         Map<Integer, Integer> out = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
@@ -420,7 +454,12 @@ public final class BotSolo {
                 continue;
             }
             int m = o.solo.slot();
-            out.merge(m >= 0 ? m : c.getMapId(), 1, Integer::sum); // a bot with a training map holds that one; one passing through a map holds nothing of it
+            if (m >= 0) {
+                out.merge(m, 1, Integer::sum); // the map he trains on or is heading for
+            }
+            if (m != c.getMapId()) {
+                out.merge(c.getMapId(), 1, Integer::sum); // the map he stands on, passing through or not
+            }
         }
         long now = BotClock.now();
         FULL.entrySet().removeIf(e -> e.getValue() <= now);
@@ -504,9 +543,6 @@ public final class BotSolo {
         if (book != null) {
             book.outleveled()[0] = outleveled;
         }
-        if (stays && load.getOrDefault(current, 0) < BotZones.capOf(current)) {
-            return current;
-        }
         Map<Integer, Integer> legs = new HashMap<>();
         BotTravelMap.reach(from, boat, false).forEach((m, path) -> legs.put(m, path.size()));
         double floor = STAY_SHARE * best;
@@ -514,6 +550,11 @@ public final class BotSolo {
         double top = best;
         double richest = bestDrop;
         worth.forEach((x, w) -> pull.put(x, pull(w, top) * (market == null || richest <= 0 ? 1 : 1 + market.weight() * raw.get(x)[1] / richest))); // the pull saturates at 1: the richest drops draw a persona's share more
+        int others = load.getOrDefault(current, 0);
+        int emptier = open.stream().filter(x -> x != current && load.getOrDefault(x, 0) < BotZones.capOf(x) && pull.getOrDefault(x, 0.0) >= STAY_SHARE).mapToInt(x -> load.getOrDefault(x, 0)).min().orElse(Integer.MAX_VALUE);
+        if (stays && others < BotZones.capOf(current) && (others < CROWD || emptier > others - GAIN)) { // he moves only from a crowd and to a map that holds fewer by GAIN: no back and forth
+            return current;
+        }
         List<Integer> pool = stays ? open : open.stream().filter(x -> x != current).toList(); // he does not draw the map he is leaving
         List<Integer> wanted = book == null ? List.of() : pool.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0 && book.missing(x) > 0).toList();
         List<Integer> farm = market == null ? List.of() : pool.stream().filter(x -> worth.get(x) > 0 && BotMapMarket.target(x, market) > 0).toList();
@@ -564,26 +605,25 @@ public final class BotSolo {
         return 0.5 + ((h ^ h >>> 32) & 0xFF) / 255.0;
     }
 
-    /** One map at random, weighted mainly by the square of its free share (the emptier the map the more likely, whatever its size), HOT_WEIGHT times for a hotspot, and mildly by its `pull` (what it pays, 0 to 1) and by how near it is. */
+    /**
+     * One map at random among the emptiest: of the maps with room (below their cap) that are worth a visit (`pull` at least STAY_SHARE, else all with room), those holding the fewest
+     * people (alone is best), and of those the ones within WALK_LEGS of the nearest, weighted by `pull`, nearness and (HOT_WEIGHT times) a hotspot: every empty map fills before any gets a second.
+     */
     static int draw(List<Integer> maps, Map<Integer, Integer> load, Map<Integer, Double> pull, Map<Integer, Integer> legs, long taste) {
-        double[] w = new double[maps.size()];
+        List<Integer> room = maps.stream().filter(m -> load.getOrDefault(m, 0) < BotZones.capOf(m)).toList();
+        List<Integer> worth = room.stream().filter(m -> pull.getOrDefault(m, 0.0) >= STAY_SHARE).toList();
+        List<Integer> from = worth.isEmpty() ? room : worth;
+        int fewest = from.stream().mapToInt(m -> load.getOrDefault(m, 0)).min().orElse(0);
+        List<Integer> tier = from.stream().filter(m -> load.getOrDefault(m, 0) == fewest).toList();
+        long nearest = tier.stream().mapToLong(m -> legs.getOrDefault(m, WARP_ONLY)).min().orElse(0);
+        double[] w = new double[tier.size()];
         double total = 0;
         for (int i = 0; i < w.length; i++) {
-            int m = maps.get(i);
-            double room = BotZones.room(load.getOrDefault(m, 0), BotZones.capOf(m));
-            double near = 1 / (1 + legs.getOrDefault(m, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
-            w[i] = Math.max(MIN_WORTH, pull.getOrDefault(m, 0.0)) * room * room * near * taste(taste, m) * (BotZones.hot(m) ? BotZones.HOT_WEIGHT : 1);
+            int m = tier.get(i);
+            int away = legs.getOrDefault(m, WARP_ONLY);
+            double near = 1 / (1 + Math.min(away, FAR_LEGS) / (double) BotTravel.WALK_LEGS);
+            w[i] = away > nearest + BotTravel.WALK_LEGS ? 0 : Math.max(MIN_WORTH, pull.getOrDefault(m, 0.0)) * near * taste(taste, m) * (BotZones.hot(m) ? BotZones.HOT_WEIGHT : 1);
             total += w[i];
-        }
-        long nearest = Long.MAX_VALUE / 2;
-        for (int i = 0; i < w.length; i++) {
-            nearest = w[i] > 0 && pull.getOrDefault(maps.get(i), 0.0) >= STAY_SHARE ? Math.min(nearest, legs.getOrDefault(maps.get(i), WARP_ONLY)) : nearest;
-        }
-        for (int i = 0; i < w.length; i++) { // water filling: of the maps worth a visit, only those within WALK_LEGS of the nearest one with room, so the rings around his town fill before a far map is drawn
-            if (legs.getOrDefault(maps.get(i), WARP_ONLY) > nearest + BotTravel.WALK_LEGS) {
-                total -= w[i];
-                w[i] = 0;
-            }
         }
         if (total <= 0) {
             return -1;
@@ -592,7 +632,7 @@ public final class BotSolo {
         int last = -1;
         for (int i = 0; i < w.length; i++) {
             if (w[i] > 0) {
-                last = maps.get(i);
+                last = tier.get(i);
                 x -= w[i];
                 if (x < 0) {
                     break;
@@ -617,6 +657,11 @@ public final class BotSolo {
 
     public int map() {
         return choice;
+    }
+
+    /** On a map other than the training map he has: he is passing through. */
+    public boolean passing(MapleMap map) {
+        return !off && choice >= 0 && map.getId() != choice && b.leader() == null && b.farmSpot == null && !b.stay;
     }
 
     /** Takes the next job of his plan as soon as JobAdvance allows it, then spends the AP / SP it leaves. */
