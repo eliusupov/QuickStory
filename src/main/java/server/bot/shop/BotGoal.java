@@ -143,7 +143,7 @@ final class BotGoal {
             if (p == null || p.source() != Source.DROP && p.cost() > cap) {
                 continue;
             }
-            bySlot.computeIfAbsent(slot, s -> new ArrayList<>()).add(new Cand(BotGear.piece((Equip) ii.getEquipById(id), slot, me.job(), p.cost(), false), p));
+            bySlot.computeIfAbsent(slot, s -> new ArrayList<>()).add(new Cand(BotGear.piece((Equip) ii.getEquipById(id), slot, me, p.cost(), false), p));
         }
         List<Cand> out = new ArrayList<>();
         for (List<Cand> l : bySlot.values()) {
@@ -177,7 +177,7 @@ final class BotGoal {
     static List<Piece> worn(Character c, Me me) {
         List<Piece> worn = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(BotGear.piece((Equip) it, it.getPosition(), me.job(), 0, false));
+            worn.add(BotGear.piece((Equip) it, it.getPosition(), me, 0, false));
         }
         return worn;
     }

@@ -86,9 +86,27 @@ public final class BotGear {
     }
 
     /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), the mobs he fights, and the job whose weapon types he wears (BotBuild.lineJob). */
-    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id) {
+    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec) {
         Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs) {
-            this(job, level, fame, weaponId, step, stdPdd, total, mobs, job, 0);
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, job, 0, null);
+        }
+
+        Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id) {
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, null);
+        }
+
+        /** His totals as the build counts them: the secondary stat only where it is worth something. */
+        Stats effective() {
+            return sec == null ? total : sec.apply(total);
+        }
+
+        Me withTotal(Stats t) {
+            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec);
+        }
+
+        /** Whether gear and scrolls that raise his secondary stat are worth anything to him now. */
+        boolean secWorth() {
+            return sec == null || sec.hi() > sec.lo();
         }
 
         boolean mage() {
@@ -110,7 +128,18 @@ public final class BotGear {
             }
             t = in == null ? t : t.plus(in.stats());
             int w = in != null && in.slot() == -11 ? in.id() : unarmed ? 0 : weaponId;
-            return new Me(job, level, fame, w, step, stdPdd, t, mobs, line, id);
+            return new Me(job, level, fame, w, step, stdPdd, t, mobs, line, id, sec);
+        }
+    }
+
+    /**
+     * How his build weighs the secondary stat of his gear (null = fully, the standard build): it counts between lo and hi of his total, so a dexless or pure one
+     * (lo = hi) gains nothing from it and a low one counts it up to the next piece's requirement only.
+     */
+    record Sec(int code, int lo, int hi) {
+        Stats apply(Stats t) {
+            int v = Math.max(lo, Math.min(hi, stat(code, t)));
+            return new Stats(code == 64 ? v : t.str(), code == 128 ? v : t.dex(), code == 256 ? v : t.intl(), code == 512 ? v : t.luk(), t.watk(), t.matk(), t.wdef(), t.mdef(), t.acc(), t.avoid());
         }
     }
 
@@ -186,7 +215,7 @@ public final class BotGear {
         Item worn = c.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
         Req wr = worn == null ? null : Req.of(worn.getItemId());
         Me me = me(c, List.of());
-        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id());
+        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec());
         return (wr == null || wr.level() < r.level()) && canWear(then, r, itemId);
     }
 
@@ -253,7 +282,7 @@ public final class BotGear {
         if (me.mobs().isEmpty()) {
             return 0;
         }
-        Stats t = me.total();
+        Stats t = me.effective();
         BotFight.Attacker a = me.mage() ? null : BotFight.attacker(me.job(), me.weaponId(), t.str(), t.dex(), t.intl(), t.luk(), t.watk(), me.step(),
                 BotFight.baseAccuracy(me.job(), t.dex(), t.luk()) + t.acc(), me.level(), 0, 0, 0);
         double mult = a == null ? 0 : BotFight.mult(me.weaponId(), 5, a.mult());
@@ -281,7 +310,7 @@ public final class BotGear {
         if (me.mobs().isEmpty()) {
             return 0;
         }
-        Stats t = me.total();
+        Stats t = me.effective();
         int avoid = BotFight.baseAvoid(me.job(), t.dex(), t.luk()) + t.avoid();
         var body = new BotHit.Body(me.level(), me.job(), t.str(), t.dex(), t.intl(), t.luk());
         double sum = 0;
@@ -369,7 +398,7 @@ public final class BotGear {
             orig.put(c, p);
             o.add(c);
         }
-        Me ceil = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
+        Me ceil = me.withTotal(me.total().plus(up));
         Map<Integer, Piece> out = new LinkedHashMap<>();
         pick(ceil, w, o, mesos, seed, orig).forEach((slot, p) -> out.put(slot, orig.get(p)));
         return out;
@@ -500,25 +529,38 @@ public final class BotGear {
         }
         Stats t = new Stats(c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(), c.getTotalMagic(), wdef, mdef,
                 BotFight.accuracy(c, m[1]) - BotFight.baseAccuracy(job, c.getTotalDex(), c.getTotalLuk()), avoid);
-        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, BotBuild.lineJob(c), c.getId());
+        int line = BotBuild.lineJob(c);
+        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t));
     }
 
-    static Piece piece(Equip e, int slot, int job, long price, boolean chaosWorse) {
-        return new Piece(e.getItemId(), slot, Stats.of(e), e.getUpgradeSlots(), e.getLevel(), BotValue.value(e, job), price, chaosWorse, e, lift(e, job));
+    /** Dexless, pure and lukless builds count their secondary stat for nothing; a low one counts it up to what the best shop piece of his band asks. */
+    private static Sec sec(Character c, int line, int weaponId, Stats t) {
+        String name = BotBuild.variant(c.getId(), line / 10).name();
+        BotBuild.Branch b = name.equals("standard") ? null : BotBuild.branch(line, weaponId / 10000);
+        if (b == null) {
+            return null;
+        }
+        int have = stat(b.sec(), t);
+        int need = name.equals("lowdex") ? secNeed(line, c.getLevel(), b.main(), b.sec(), stat(b.main(), t), 0) : -1;
+        return need > have ? new Sec(b.sec(), Integer.MIN_VALUE, need) : new Sec(b.sec(), have, have);
+    }
+
+    static Piece piece(Equip e, int slot, Me me, long price, boolean chaosWorse) {
+        return new Piece(e.getItemId(), slot, Stats.of(e), e.getUpgradeSlots(), e.getLevel(), BotValue.value(e, me.job()), price, chaosWorse, e, lift(e, me.job(), me.secWorth()));
     }
 
     /** Open slots x the success chance x the gain of the shop scroll that fits (BotScrolled.typical), and one such scroll per slot. */
-    static Lift lift(Equip e, int job) {
+    static Lift lift(Equip e, int job, boolean secWorth) {
         int n = e.getUpgradeSlots();
-        BotScrolled.Typical t = n > 0 ? scrollFor(e.getItemId(), job) : null;
+        BotScrolled.Typical t = n > 0 ? scrollFor(e.getItemId(), job, secWorth) : null;
         return t == null || t.scroll() == null ? Lift.NONE : lift(n, t.scroll(), t.price());
     }
 
     private static final Map<Long, BotScrolled.Typical> SCROLL_FOR = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** The shop scroll he would put on this item: one that fits and cannot destroy it, attack first, then the main or secondary stat of his build, then the cheapest per success. Cached per item and job. */
-    static BotScrolled.Typical scrollFor(int itemId, int job) {
-        return SCROLL_FOR.computeIfAbsent(((long) itemId << 16) | job, k -> {
+    /** The shop scroll he would put on this item: one that fits and cannot destroy it, attack first, then the main stat of his build (and the secondary one while it is worth something to him), then the cheapest per success. Cached per item, job and that. */
+    static BotScrolled.Typical scrollFor(int itemId, int job, boolean secWorth) {
+        return SCROLL_FOR.computeIfAbsent(((long) itemId << 17) | job << 1 | (secWorth ? 1 : 0), k -> {
             BotBuild.Branch b = BotBuild.branch(job, itemId / 10000);
             boolean mage = b != null && b.main() == 256;
             BotScrolled.Typical best = new BotScrolled.Typical(null, 0);
@@ -529,7 +571,7 @@ public final class BotGear {
                 if (s == null || s.chaos() || s.cursed() > 0 || !BotScrolls.scrollFits(s.id(), itemId)) {
                     continue;
                 }
-                int rank = (mage ? s.gain().matk() : s.gain().watk()) > 0 ? 2 : b != null && (stat(b.main(), s.gain()) > 0 || stat(b.sec(), s.gain()) > 0) ? 1 : 0;
+                int rank = (mage ? s.gain().matk() : s.gain().watk()) > 0 ? 2 : b != null && (stat(b.main(), s.gain()) > 0 || secWorth && stat(b.sec(), s.gain()) > 0) ? 1 : 0;
                 double cost = p.getValue() * 100.0 / s.success();
                 if (rank > bestRank || rank == bestRank && cost < bestCost) {
                     best = new BotScrolled.Typical(s, p.getValue());
@@ -566,7 +608,7 @@ public final class BotGear {
         Me me = me(c, mobs);
         List<Piece> worn = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, false));
+            worn.add(piece((Equip) it, it.getPosition(), me, 0, false));
         }
         List<Piece> offers = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIP)) {
@@ -581,7 +623,7 @@ public final class BotGear {
         Me me = me(c, mobs);
         List<Piece> worn = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, false));
+            worn.add(piece((Equip) it, it.getPosition(), me, 0, false));
         }
         List<Piece> offers = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
@@ -608,11 +650,11 @@ public final class BotGear {
         List<Piece> worn = new ArrayList<>();
         Stats up = Stats.ZERO;
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            Piece w = piece((Equip) it, it.getPosition(), me.job(), 0, false);
+            Piece w = piece((Equip) it, it.getPosition(), me, 0, false);
             up = up.plus(w.lift().gain());
             worn.add(w.ceiling());
         }
-        me = new Me(me.job(), me.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total().plus(up), me.mobs(), me.line(), me.id());
+        me = me.withTotal(me.total().plus(up));
         Piece o = offers.get(0).ceiling();
         if (o.slot() == RING_SLOTS[0]) { // a free ring slot, else the first
             for (int slot : RING_SLOTS) {
@@ -632,7 +674,7 @@ public final class BotGear {
         int slot = slotOf(itemId);
         Req r = slot == 0 ? null : Req.of(itemId);
         if (r != null && genderFits(itemId, gender) && (canWear(me, r, itemId) || price == 0 && slot == -11 && me.weaponId() == 0 && meets(me, r, itemId))) { // a bare-handed bot wears any weapon he owns that his job can
-            offers.add(piece(e != null ? e : (Equip) ItemInformationProvider.getInstance().getEquipById(itemId), slot, me.job(), price, false));
+            offers.add(piece(e != null ? e : (Equip) ItemInformationProvider.getInstance().getEquipById(itemId), slot, me, price, false));
         }
     }
 

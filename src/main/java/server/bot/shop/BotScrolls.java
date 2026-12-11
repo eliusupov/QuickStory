@@ -174,7 +174,7 @@ final class BotScrolls {
         Me me = me(c, mobs);
         List<Piece> worn = new ArrayList<>();
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, chaosWorse.contains((int) it.getPosition())));
+            worn.add(piece((Equip) it, it.getPosition(), me, 0, chaosWorse.contains((int) it.getPosition())));
         }
         Map<Integer, Integer> owned = new HashMap<>();
         for (Item it : c.getInventory(InventoryType.USE)) {
