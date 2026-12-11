@@ -90,4 +90,13 @@ class BotMerchantHaggleTest {
         assertTrue(BotMerchant.sellsInto(fair + fee + 1, 950_000, fair));
         assertFalse(BotMerchant.sellsInto(2_000_000, 3_000_000, fair), "never under his floor");
     }
+
+    @Test
+    void aMerchantNeverConcedesMoreThanItsStepAndOthersKeepTheirShare() {
+        assertEquals(0.5, BotMerchant.concede(-1, 0.5), 1e-9, "not a merchant: the share is kept");
+        BotMerchantTest.market((c, scroll) -> {
+            assertTrue(BotMerchant.is(c.getId()) || BotMerchant.concede(c.getId(), 0.5) == 0.5);
+            assertTrue(BotMerchant.concede(c.getId(), 0.1) <= 0.1);
+        });
+    }
 }

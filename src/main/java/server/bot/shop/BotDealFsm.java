@@ -3,8 +3,11 @@ package server.bot.shop;
 import server.bot.BotTalk;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,8 +56,15 @@ public final class BotDealFsm {
         public static final Slots NONE = new Slots(null, 0, false, 0, false, false, false, false, 0, null, null);
     }
 
-    /** One input. TEXT carries intent, slots and chan; window events carry itemId, qty, mesos; WINDOW_CLOSED carries cause; TICK only at (ms). */
-    public record Event(Kind kind, long at, Intent intent, Slots slots, BotTalk.Chan chan, Cause cause, int itemId, int qty, long mesos) {
+    /**
+     * One input. TEXT carries intent, slots and chan; HE_PUT_ITEM carries itemId, qty, sig (stat signature, null = none) and name; HE_PUT_MESOS carries mesos = his total in the window now;
+     * WINDOW_CLOSED carries cause; TICK only at (ms).
+     */
+    public record Event(Kind kind, long at, Intent intent, Slots slots, BotTalk.Chan chan, Cause cause, int itemId, int qty, long mesos, String sig, String name) {
+        public Event(Kind kind, long at, Intent intent, Slots slots, BotTalk.Chan chan, Cause cause, int itemId, int qty, long mesos) {
+            this(kind, at, intent, slots, chan, cause, itemId, qty, mesos, null, null);
+        }
+
         public static Event text(long at, Intent intent, Slots slots, BotTalk.Chan chan) {
             return new Event(Kind.TEXT, at, intent, slots, chan, null, 0, 0, 0);
         }
@@ -65,6 +75,14 @@ public final class BotDealFsm {
 
         public static Event windowClosed(long at, Cause cause) {
             return new Event(Kind.WINDOW_CLOSED, at, null, null, null, cause, 0, 0, 0);
+        }
+
+        public static Event item(long at, int itemId, int qty, String sig, String name) {
+            return new Event(Kind.HE_PUT_ITEM, at, null, null, null, null, itemId, qty, 0, sig, name);
+        }
+
+        public static Event mesos(long at, long total) {
+            return new Event(Kind.HE_PUT_MESOS, at, null, null, null, null, 0, 0, total);
         }
     }
 
@@ -87,7 +105,25 @@ public final class BotDealFsm {
         public int qty;
         public long unitOpen, unitLimit;
         public String statSig;
+        public String name;
+        /** Most that can be had or is wanted (stock when the bot sells, the want when it buys); 0 = no cap. */
+        public int have;
+
+        public Line copy() {
+            Line l = new Line();
+            l.itemId = itemId;
+            l.qty = qty;
+            l.unitOpen = unitOpen;
+            l.unitLimit = unitLimit;
+            l.statSig = statSig;
+            l.name = name;
+            l.have = have;
+            return l;
+        }
     }
+
+    /** What the driver found when it resolved the item he named. */
+    public enum Serve { OK, NOT_WANTED, NOT_HAVE, CANT_TRADE }
 
     /** The one offer on the table; by = true when the bot made it. */
     public record Standing(boolean byMe, long total, boolean fin) {
@@ -118,16 +154,1342 @@ public final class BotDealFsm {
         public long startedAt, lastHeardAt, phaseAt, inviteAt;
         public int queueOf;
 
+        // facts the driver sets before an event (no IO in the machine); the defaults mean "nothing in the way"
+        public Serve serve = Serve.OK;
+        /** Subject candidates, bounds filled: the live ad, the item in his window, the bot's only sellable item. */
+        public Line adLine, windowLine, onlyLine;
+        /** The resolved item of an ADD_ITEM / NAME_ITEM change / the gift asked for; pendingIdx the line a DROP_ITEM / SET_QTY means (-1 = the last). */
+        public Line pending;
+        public int pendingIdx = -1;
+        public String altItem, wantedItem, heldBy;
+        public long altPrice, swapValue;
+        public List<String> menu = List.of();
+        public final List<Line> swapLines = new ArrayList<>();
+        public boolean swapOk, giftOk, itemGone, bagFull, cantHold, scammer, wary, hisInvite;
+        public long botMesos = Long.MAX_VALUE, reserve, lvRoom = Long.MAX_VALUE;
+        public int fitQty = -1, myMap, myCh;
+        public double concede = BotTrade.Trader.FAIR.concede;
+
+        // the walk and what the machine keeps between events
+        public BotTrade.Haggler walker;
+        public BotTalk.Chan outChan = BotTalk.Chan.MAP;
+        public long now, settleAt, windowAt, stepAt, holdUntil, wrongAt, stillWantAt, reservedUntil, hisMesos, myMesos;
+        public BotTalk.Chan stillWantChan = BotTalk.Chan.WHISPER;
+        public Fail holdFail = Fail.NO_SHOW;
+        public double slow = 1;
+        public int showCount, invites, refusals, reneges, begs;
+        public boolean autoInvite, reEntered, nudge1, nudge2, over, declined, lowball, pushy, scamStrike, reserved, preSoft;
+        public final List<Line> hisItems = new ArrayList<>();
+        public final Set<Integer> myPlaced = new HashSet<>();
+        public boolean hisConfirmed;
+        public String windowSig;
+        /** Relation events for the driver to write: FAIR_DEAL, GIFT_FROM_HIM, LOWBALL, SCAM, PUSHY, FLAKE, BEG. */
+        public final List<String> rel = new ArrayList<>();
+        /** Set when the last event changed nothing: "ignored: ...". */
+        public String note;
+
         public Session(int bot, int partner) {
             this.bot = bot;
             this.partner = partner;
         }
     }
 
+    // section 8 timers
+    static final long STEP_MS = 2_000, ASK_WHAT_MS = 8_000, IDLE_PING_MS = 45_000, IDLE_END_MS = 75_000, INVITE_MS = 20_000, NUDGE1_MS = 20_000, NUDGE2_MS = 45_000,
+            SETTLE_LEAVE_MS = 90_000, LOCK_NUDGE_MS = 30_000, LOCK_LEAVE_MS = 75_000, WRONG_MS = 30_000, STILL_WANT_MS = 5_000, HOLD_MS = 300_000, CC_HOLD_MS = 120_000,
+            RESERVE_MS = 300_000, SAFE_SETTLE_MS = STEP_MS;
+    static final int MAX_STRIKES = 3, BEG_LIMIT = 3, MAX_INVITES = 2;
+    /** Mesos at this multiple of the terms (or more) are a typo, not a gift. */
+    static final int OVERPUT_X = 2;
+    /** Keys whose repeats differ by a number: deduped by (key, vars) instead of counted twice. */
+    private static final Set<SayKey> BY_NUMBER = EnumSet.of(SayKey.COUNTER, SayKey.SHORT_MESOS, SayKey.SHORT_QTY, SayKey.OVERPUT, SayKey.WRONG_ITEM);
+
+    private enum Bad { OK, MISSING, SHORT, WRONG, OVER }
+
+    private record Check(Bad bad, Line want, int have, String seen) {
+        static final Check FINE = new Check(Bad.OK, null, 0, null);
+    }
+
     private BotDealFsm() {
     }
 
+    /** Feeds one event to the session; mutates it and returns what the bot does. Pure: no clock, no IO, no Character. */
     public static List<Act> step(Session s, Event e) {
-        return List.of();
+        List<Act> out = new ArrayList<>();
+        s.now = e.at();
+        if (s.startedAt == 0) {
+            s.startedAt = s.now;
+        }
+        if (s.lastHeardAt == 0) {
+            s.lastHeardAt = s.now;
+        }
+        if (s.phaseAt == 0) {
+            s.phaseAt = s.now;
+        }
+        s.note = null;
+        if (s.phase == Phase.DONE || s.phase == Phase.FAILED) {
+            s.note = "ignored: closed";
+            return out;
+        }
+        switch (e.kind()) {
+            case TEXT -> text(s, e, out);
+            case TICK -> tick(s, out);
+            case INVITE_IN -> inviteIn(s, out);
+            case WINDOW_OPEN -> windowOpen(s, out);
+            case HE_PUT_ITEM -> hePutItem(s, e, out);
+            case HE_PUT_MESOS -> hePutMesos(s, e, out);
+            case HE_CONFIRMED -> heConfirmed(s, out);
+            case WINDOW_CLOSED -> windowClosed(s, e, out);
+            case TRADE_DONE -> tradeDone(s, out);
+            case HE_LEFT_MAP -> heLeftMap(s, out);
+            case HE_LOGGED_OUT -> fail(s, Fail.GONE, out);
+            case HE_ARRIVED -> heArrived(s, out);
+            case MOB_NEAR -> mobNear(s, out);
+            case ITEM_GONE -> itemGone(s, out);
+            case MESOS_SHORT -> mesosShort(s, out);
+            case BAG_FULL -> bagFull(s, out);
+            case BETTER_SEEN -> betterSeen(s, out);
+            default -> s.note = "ignored: " + e.kind();
+        }
+        return out;
+    }
+
+    // ---- helpers ----
+
+    private static Map<String, Object> vars(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    /** One line, with the ladder: a key at most twice (the second time nth = 2, a shorter variant), a numbered key once per distinct numbers. */
+    private static boolean say(Session s, List<Act> out, SayKey k, BotTalk.Chan ch, Object... kv) {
+        Map<String, Object> v = vars(kv);
+        int n = s.said.getOrDefault(k, 0);
+        if (BY_NUMBER.contains(k) ? !s.saidLines.add(k + v.toString()) : n >= 2) {
+            return false;
+        }
+        s.said.merge(k, 1, Integer::sum);
+        v.put("nth", n + 1);
+        out.add(Act.say(k, ch, v));
+        return true;
+    }
+
+    private static boolean sayOnce(Session s, List<Act> out, SayKey k, BotTalk.Chan ch, Object... kv) {
+        return s.said.getOrDefault(k, 0) == 0 && say(s, out, k, ch, kv);
+    }
+
+    /** Where a line the bot starts goes: the window when one is open, else the channel of his last line (never a closed window's). */
+    private static BotTalk.Chan bot(Session s) {
+        return s.place == Place.WINDOW ? BotTalk.Chan.TRADE : s.chan == BotTalk.Chan.TRADE ? s.outChan : s.chan;
+    }
+
+    private static boolean sells(Session s) {
+        return s.role == Role.SELLER || s.role == Role.SWAP || s.role == Role.GIVER;
+    }
+
+    private static void go(Session s, Phase p) {
+        s.phase = p;
+        s.phaseAt = s.now;
+    }
+
+    private static void fail(Session s, Fail why, List<Act> out) {
+        if (s.place == Place.WINDOW) {
+            out.add(Act.of(ActType.LEAVE));
+        }
+        s.failed = why;
+        s.reserved = false;
+        go(s, Phase.FAILED);
+    }
+
+    private static void clearWindow(Session s) {
+        s.hisItems.clear();
+        s.myPlaced.clear();
+        s.hisMesos = 0;
+        s.myMesos = 0;
+        s.hisConfirmed = false;
+        s.stepAt = 0;
+        s.nudge1 = s.nudge2 = false;
+        s.wrongAt = 0;
+        s.over = false;
+        s.reEntered = false;
+    }
+
+    private static List<Line> copies(List<Line> ls) {
+        List<Line> c = new ArrayList<>();
+        for (Line l : ls) {
+            c.add(l.copy());
+        }
+        return c;
+    }
+
+    private static String itemName(Session s) {
+        StringBuilder b = new StringBuilder();
+        for (Line l : s.lines) {
+            b.append(b.length() > 0 ? " + " : "").append(l.name != null ? l.name : "item " + l.itemId);
+        }
+        return b.toString();
+    }
+
+    private static BotTrade.Haggler walker(Session s) {
+        return s.walker;
+    }
+
+    // ---- text ----
+
+    private static void text(Session s, Event e, List<Act> out) {
+        Slots sl = e.slots() == null ? Slots.NONE : e.slots();
+        if (e.chan() != null) {
+            s.chan = e.chan();
+            if (e.chan() != BotTalk.Chan.TRADE) {
+                s.outChan = e.chan();
+            }
+        }
+        BotTalk.Chan ch = s.chan;
+        s.lastHeardAt = s.now;
+        if (s.phase == Phase.AGREED && s.holdFail == Fail.LEFT) {
+            s.holdUntil = s.now + HOLD_MS;
+            s.holdFail = Fail.NO_SHOW;
+            s.stillWantAt = 0;
+            s.reEntered = false;
+        }
+        if (blocked(s, ch, out)) {
+            return;
+        }
+        Intent in = e.intent() == null ? Intent.UNCLEAR : e.intent();
+        switch (in) {
+            case CANCEL -> {
+                sayOnce(s, out, SayKey.K_BYE, ch);
+                fail(s, Fail.CANCEL, out);
+            }
+            case TRUST_FIRST -> trustFirst(s, ch, out);
+            case ASK_GIFT -> askGift(s, ch, out);
+            case BEG_MESOS -> {
+                say(s, out, SayKey.BEG_NO, ch);
+                if (++s.begs == BEG_LIMIT) {
+                    s.rel.add("BEG");
+                }
+            }
+            case WAIT -> waitFor(s, ch, out);
+            case WHERE -> sayOnce(s, out, SayKey.MEET_HERE, ch, "map", s.myMap, "ch", s.myCh);
+            case INVITE_ME -> inviteMe(s, ch, out);
+            case UNCLEAR -> sayOnce(s, out, SayKey.UNCLEAR, ch);
+            case CHITCHAT, THANKS -> s.note = "ignored: " + in;
+            default -> {
+                switch (s.phase) {
+                    case CONTACT -> contact(s, e, sl, ch, out);
+                    case HAGGLE -> haggle(s, e, sl, ch, out);
+                    default -> agreedText(s, e, sl, ch, out);
+                }
+            }
+        }
+    }
+
+    /** A scammer or a second player while one is being served: said, nothing else happens. */
+    private static boolean blocked(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.scammer) {
+            say(s, out, SayKey.SCAM_NO, ch);
+            fail(s, Fail.SCAM, out);
+            return true;
+        }
+        if (s.queueOf != 0) {
+            sayOnce(s, out, SayKey.QUEUE, ch);
+            return true;
+        }
+        return false;
+    }
+
+    private static void trustFirst(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.phase == Phase.LOCKED) {
+            s.note = "ignored: TRUST_FIRST";
+            return;
+        }
+        say(s, out, SayKey.SCAM_NO, ch);
+        if (s.pushy) {
+            fail(s, Fail.SCAM, out);
+        } else {
+            s.pushy = true;
+            s.rel.add("PUSHY");
+        }
+    }
+
+    private static void askGift(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (!s.giftOk || s.pending == null || s.phase.compareTo(Phase.AGREED) >= 0) {
+            say(s, out, SayKey.BEG_NO, ch);
+            return;
+        }
+        s.lines.clear();
+        s.lines.add(s.pending);
+        s.role = Role.GIVER;
+        s.terms = new Terms(copies(s.lines), 0, false);
+        s.holdUntil = s.now + HOLD_MS;
+        go(s, Phase.AGREED);
+        say(s, out, SayKey.GIFT_GIVE, ch, "item", itemName(s));
+        enter(s, ch, out);
+    }
+
+    private static void waitFor(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.slow == 1) {
+            s.slow = 3;
+            if (s.holdUntil > s.now) {
+                s.holdUntil = s.now + 3 * (s.holdUntil - s.now);
+            }
+        }
+        sayOnce(s, out, SayKey.K, ch);
+        boolean subject = !s.lines.isEmpty() || s.terms != null;
+        if (subject && sells(s) && !s.reserved) {
+            s.reserved = true;
+            s.reservedUntil = s.now + RESERVE_MS;
+        }
+    }
+
+    private static void inviteMe(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.place == Place.WINDOW || s.place == Place.SHOP) {
+            s.note = "ignored: INVITE_ME";
+        } else if (s.place == Place.APART) {
+            sayOnce(s, out, SayKey.MEET_HERE, ch, "map", s.myMap, "ch", s.myCh);
+        } else if (s.hisInvite) {
+            out.add(new Act(ActType.INVITE, null, vars("accept", true), null, 0, 0));
+            s.place = Place.INVITED;
+            s.inviteAt = s.now;
+        } else if (s.inviteAt == 0 || s.now - s.inviteAt >= INVITE_MS) {
+            invite(s, out);
+        } else {
+            s.note = "ignored: invite out";
+        }
+    }
+
+    private static void invite(Session s, List<Act> out) {
+        out.add(Act.of(ActType.WALK));
+        out.add(Act.of(ActType.INVITE));
+        s.place = Place.INVITED;
+        s.inviteAt = s.now;
+        s.invites++;
+    }
+
+    // ---- CONTACT ----
+
+    private static void contact(Session s, Event e, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        Intent in = e.intent();
+        if (in == Intent.ASK_WHAT && sl.side() != null) {
+            say(s, out, SayKey.LIST, ch, "list", s.menu);
+            return;
+        }
+        switch (in) {
+            case NAME_ITEM, ASK_PRICE, ASK_SHOW, ASK_WHAT, ACCEPT, OFFER -> {
+                if (subject(s, sl.item() != null, ch, out)) {
+                    haggle(s, e, sl, ch, out);
+                }
+            }
+            default -> s.note = "ignored: " + in;
+        }
+    }
+
+    /** Takes the subject (a named one, the live ad, the window item, the only sellable one) and freezes the bounds; false = said why not. */
+    private static boolean subject(Session s, boolean named, BotTalk.Chan ch, List<Act> out) {
+        if (s.heldBy != null) {
+            say(s, out, SayKey.HELD, ch, "who", s.heldBy);
+            return false;
+        }
+        if (named && s.serve != Serve.OK) {
+            refuse(s, ch, out);
+            return false;
+        }
+        if (s.lines.isEmpty()) {
+            Line c = named ? null : s.adLine != null ? s.adLine : s.windowLine != null ? s.windowLine : s.onlyLine;
+            if (c == null) {
+                if (named) {
+                    s.serve = Serve.NOT_HAVE;
+                    refuse(s, ch, out);
+                } else {
+                    say(s, out, SayKey.ASK_WHICH, ch);
+                }
+                return false;
+            }
+            s.lines.add(c);
+        }
+        return freeze(s, ch, out);
+    }
+
+    private static void refuse(Session s, BotTalk.Chan ch, List<Act> out) {
+        switch (s.serve) {
+            case NOT_WANTED -> sayOnce(s, out, SayKey.NOT_WANTED, ch, "wanted", s.wantedItem);
+            case CANT_TRADE -> sayOnce(s, out, SayKey.CANT_TRADE_THAT, ch);
+            default -> sayOnce(s, out, SayKey.NOT_HAVE, ch, "alt", s.altItem, "price", s.altPrice);
+        }
+        if (++s.refusals >= 2) {
+            fail(s, Fail.NOT_WANTED, out);
+        }
+    }
+
+    private static long[] totals(Session s) {
+        long open = 0, limit = 0;
+        for (Line l : s.lines) {
+            open += l.unitOpen * l.qty;
+            limit += l.unitLimit * l.qty;
+        }
+        if (s.role == Role.BUYER) {
+            limit = Math.min(limit, Math.min(s.botMesos - s.reserve, s.lvRoom));
+            open = Math.min(open, limit);
+        } else if (s.lines.size() > 1) {
+            open = Math.max(limit, BotTrade.roundDown(Math.round(open * (1 - BotTrade.BUNDLE_DISCOUNT))));
+        }
+        return new long[]{open, limit};
+    }
+
+    /** Bounds are taken once per session (I3): a second subject keeps the walk. */
+    private static boolean freeze(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.walker == null) {
+            long[] t = totals(s);
+            if (s.role == Role.BUYER && t[1] <= 0) {
+                say(s, out, SayKey.BROKE, ch);
+                fail(s, Fail.BROKE, out);
+                return false;
+            }
+            int patience = s.bounds != null ? s.bounds.patience() : BotTrade.HAGGLE_ROUNDS;
+            s.walker = new BotTrade.Haggler(s.role == Role.BUYER, t[0], t[1], patience, s.concede);
+        }
+        if (s.phase == Phase.CONTACT) {
+            go(s, Phase.HAGGLE);
+        }
+        return true;
+    }
+
+    // ---- HAGGLE ----
+
+    private static void haggle(Session s, Event e, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        if (s.walker == null && !subject(s, false, ch, out)) {
+            return;
+        }
+        switch (e.intent()) {
+            case NAME_ITEM -> {
+                if (sl.amount() > 0 || sl.delta() != 0) {
+                    offer(s, sl, ch, out);
+                } else {
+                    price(s, sl, ch, out);
+                }
+            }
+            case ASK_PRICE -> price(s, sl, ch, out);
+            case ASK_WHAT -> {
+                if (sl.side() != null) {
+                    say(s, out, SayKey.LIST, ch, "list", s.menu);
+                } else {
+                    price(s, sl, ch, out);
+                }
+            }
+            case ASK_SHOW -> show(s, ch, out);
+            case OFFER -> offer(s, sl, ch, out);
+            case ACCEPT -> accept(s, ch, out);
+            case REJECT -> apply(s, walker(s).walk(0, false, false), ch, out);
+            case ADD_ITEM -> addItem(s, ch, out);
+            case DROP_ITEM -> dropItem(s, ch, out);
+            case SET_QTY -> setQty(s, sl.qty(), sl.all(), ch, out);
+            case SWAP -> swap(s, sl, ch, out);
+            default -> s.note = "ignored: " + e.intent();
+        }
+    }
+
+    private static Object[] priceVars(Session s, long n, Object... more) {
+        Object[] v = new Object[]{"n", n, "item", itemName(s), "stats", s.lines.isEmpty() ? null : s.lines.get(0).statSig, "qty", s.lines.size() == 1 ? s.lines.get(0).qty : 0};
+        Object[] all = Arrays.copyOf(v, v.length + more.length);
+        System.arraycopy(more, 0, all, v.length, more.length);
+        return all;
+    }
+
+    /** The bot's own number on the table: the first quote, or a rebuilt total. */
+    private static void quote(Session s, BotTalk.Chan ch, List<Act> out) {
+        BotTrade.Haggler w = walker(s);
+        s.standing = new Standing(true, w.mine, w.myFinal);
+        s.myLast = w.mine;
+        if (s.place == Place.WINDOW) {
+            placeItems(s, out);
+        }
+        if (w.mine > s.lvRoom) {
+            say(s, out, SayKey.CAP_LV15, ch, "room", s.lvRoom, "n", w.mine);
+        } else {
+            say(s, out, s.role == Role.BUYER ? SayKey.NAME_AND_BID : SayKey.QUOTE, ch, priceVars(s, w.mine));
+        }
+    }
+
+    private static void price(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        if ((sl.qty() > 0 || sl.all()) && s.lines.size() == 1 && (sl.all() || sl.qty() != s.lines.get(0).qty)) {
+            s.pendingIdx = 0;
+            setQty(s, sl.qty(), sl.all(), ch, out);
+        } else if (s.standing == null) {
+            quote(s, ch, out);
+        } else {
+            sayOnce(s, out, SayKey.HOLD, ch, "n", s.standing.total());
+        }
+    }
+
+    private static void show(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.role == Role.BUYER) {
+            say(s, out, SayKey.PUT_ITEM_PLS, ch);
+            return;
+        }
+        int n = ++s.showCount;
+        if (n == 1) {
+            if (s.standing == null) {
+                quote(s, ch, out);
+            } else {
+                placeItems(s, out);
+            }
+            if (s.place == Place.NEAR) {
+                invite(s, out);
+            } else if (s.place != Place.WINDOW && s.place != Place.INVITED && s.standing != null) {
+                say(s, out, SayKey.DESCRIBE, ch, "item", itemName(s), "stats", s.lines.get(0).statSig);
+            }
+        } else if (n == 2) {
+            say(s, out, SayKey.DESCRIBE, ch, "item", itemName(s), "stats", s.lines.get(0).statSig);
+        } else if (n == 3) {
+            say(s, out, SayKey.IN_WINDOW, ch);
+        } else {
+            s.note = "ignored: ASK_SHOW";
+        }
+    }
+
+    private static void placeItems(Session s, List<Act> out) {
+        if (!sells(s) || s.place != Place.WINDOW) {
+            return;
+        }
+        for (int i = 0; i < s.lines.size(); i++) {
+            if (s.myPlaced.add(i)) {
+                out.add(new Act(ActType.PUT_ITEM, null, Map.of(), null, i, 0));
+            }
+        }
+    }
+
+    /** His number: absolute, or relative to the bot's own ask (selling) or to his last ask (buying); -1 = relative with nothing to be relative to. */
+    private static long amount(Session s, Slots sl) {
+        long a = sl.amount();
+        if (a == 0 && sl.delta() != 0) {
+            BotTrade.Haggler w = walker(s);
+            long base = w.buying ? w.hisLast : w.mine;
+            return base == 0 ? -1 : Math.max(0, base + sl.delta());
+        }
+        if (sl.each() && s.lines.size() == 1) {
+            a *= Math.max(1, s.lines.get(0).qty);
+        }
+        return sl.net() && a > 0 ? BotDeal.gross(a) : a;
+    }
+
+    private static void offer(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        long a = amount(s, sl);
+        if (a < 0) {
+            say(s, out, SayKey.ASK_WHICH, ch);
+            return;
+        }
+        walk(s, a, sl.fin(), sl.split(), ch, out);
+    }
+
+    private static void walk(Session s, long a, boolean fin, boolean split, BotTalk.Chan ch, List<Act> out) {
+        if (fin && a > 0) {
+            s.hisFinal = true;
+        }
+        apply(s, walker(s).walk(a, fin, split), ch, out);
+    }
+
+    private static void accept(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.standing == null) {
+            quote(s, ch, out);
+        } else if (s.standing.byMe()) {
+            agree(s, s.standing.total(), ch, out);
+        } else {
+            walk(s, s.standing.total(), true, false, ch, out);
+        }
+    }
+
+    /** One walk result becomes a standing offer, a line, or the terms. */
+    private static void apply(Session s, BotTrade.Step r, BotTalk.Chan ch, List<Act> out) {
+        BotTrade.Haggler w = walker(s);
+        s.hisLast = w.hisLast;
+        s.myLast = w.mine;
+        s.rounds = w.rounds;
+        s.myFinal = w.myFinal;
+        long off = s.role == Role.SWAP ? s.swapValue : 0;
+        long shown = Math.max(0, r.price() - off);
+        if (r.lowball()) {
+            s.lowball = true;
+            s.rel.add("LOWBALL");
+        }
+        switch (r.kind()) {
+            case ACCEPT -> agree(s, shown, ch, out);
+            case COUNTER -> {
+                s.standing = new Standing(true, shown, false);
+                say(s, out, SayKey.COUNTER, ch, priceVars(s, shown));
+            }
+            case FINAL -> {
+                s.standing = new Standing(true, shown, true);
+                say(s, out, SayKey.FINAL, ch, priceVars(s, shown));
+            }
+            case DECLINE -> {
+                s.declined = true;
+                if (s.standing == null) {
+                    s.standing = new Standing(false, w.hisLast, s.hisFinal);
+                }
+                sayOnce(s, out, SayKey.DECLINE_PRICE, ch);
+            }
+            default -> sayOnce(s, out, SayKey.HOLD, ch, "n", w.hisLast);
+        }
+    }
+
+    /** Preflight (5.5); null = fine. A soft failure only says why and keeps the haggle going. */
+    private static Fail pre(Session s, long total, BotTalk.Chan ch, List<Act> out) {
+        s.preSoft = false;
+        if (sells(s) && s.itemGone) {
+            say(s, out, SayKey.SOLD_ALREADY, ch);
+            return Fail.SOLD;
+        }
+        if (s.role == Role.SELLER && s.cantHold) {
+            say(s, out, SayKey.CANT_HOLD, ch);
+            return Fail.CAP;
+        }
+        if (total > s.lvRoom) {
+            say(s, out, SayKey.CAP_LV15, ch, "room", s.lvRoom, "n", total);
+            s.preSoft = true;
+            return Fail.CAP;
+        }
+        if (s.role == Role.BUYER && s.botMesos - s.reserve < total) {
+            say(s, out, SayKey.BROKE, ch);
+            return Fail.BROKE;
+        }
+        if ((s.role == Role.BUYER || s.role == Role.RECEIVER) && s.bagFull) {
+            say(s, out, SayKey.INV_FULL_ME, ch, "qty", s.fitQty);
+            s.preSoft = s.fitQty > 0;
+            return Fail.BAG_FULL;
+        }
+        return null;
+    }
+
+    /** The terms are frozen here and never change (I2). */
+    private static void agree(Session s, long total, BotTalk.Chan ch, List<Act> out) {
+        Fail f = pre(s, total, ch, out);
+        if (f != null) {
+            if (!s.preSoft) {
+                fail(s, f, out);
+            }
+            return;
+        }
+        s.standing = new Standing(s.standing != null && s.standing.byMe(), total, s.standing != null && s.standing.fin());
+        s.terms = new Terms(copies(s.lines), total, s.role == Role.BUYER);
+        s.holdUntil = s.now + HOLD_MS;
+        s.holdFail = Fail.NO_SHOW;
+        go(s, Phase.AGREED);
+        say(s, out, SayKey.ACCEPT, ch, priceVars(s, total));
+        enter(s, ch, out);
+    }
+
+    /** AGREED enter: settle in an open window, invite when near, say where when apart. */
+    private static void enter(Session s, BotTalk.Chan ch, List<Act> out) {
+        switch (s.place) {
+            case WINDOW -> {
+                go(s, Phase.SETTLE);
+                s.settleAt = s.now;
+                settle(s, out, false);
+            }
+            case NEAR -> {
+                if (s.invites < MAX_INVITES && (s.inviteAt == 0 || s.now - s.inviteAt >= INVITE_MS)) {
+                    invite(s, out);
+                }
+            }
+            case APART -> sayOnce(s, out, SayKey.MEET_HERE, ch, "map", s.myMap, "ch", s.myCh);
+            default -> {
+            }
+        }
+    }
+
+    private static void reprice(Session s) {
+        long[] t = totals(s);
+        walker(s).reprice(t[0], t[1]);
+    }
+
+    private static void addItem(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.pending == null) {
+            say(s, out, SayKey.ASK_WHICH, ch);
+            return;
+        }
+        s.lines.add(s.pending);
+        s.pending = null;
+        reprice(s);
+        quote(s, ch, out);
+    }
+
+    private static void dropItem(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.lines.isEmpty()) {
+            return;
+        }
+        s.lines.remove(s.pendingIdx >= 0 && s.pendingIdx < s.lines.size() ? s.pendingIdx : s.lines.size() - 1);
+        s.pendingIdx = -1;
+        s.myPlaced.clear();
+        if (s.lines.isEmpty()) {
+            s.walker = null;
+            s.standing = null;
+            go(s, Phase.CONTACT);
+            return;
+        }
+        reprice(s);
+        quote(s, ch, out);
+    }
+
+    /** A quantity above stock (selling) or above the want (buying) is cut to it and said; the total is rebuilt keeping the concession (H9). */
+    private static void setQty(Session s, int qty, boolean all, BotTalk.Chan ch, List<Act> out) {
+        if (s.lines.isEmpty()) {
+            return;
+        }
+        int idx = s.pendingIdx >= 0 && s.pendingIdx < s.lines.size() ? s.pendingIdx : s.lines.size() - 1;
+        s.pendingIdx = -1;
+        Line l = s.lines.get(idx);
+        int cap = l.have > 0 ? l.have : Integer.MAX_VALUE;
+        int q = all ? (l.have > 0 ? l.have : l.qty) : qty;
+        if (q > cap) {
+            q = cap;
+            say(s, out, SayKey.HAVE, ch, "n", cap, "buying", s.role == Role.BUYER);
+        }
+        if (q <= 0 || q == l.qty) {
+            return;
+        }
+        l.qty = q;
+        s.myPlaced.remove(idx);
+        reprice(s);
+        quote(s, ch, out);
+    }
+
+    /** His item for the bot's: the walk runs on his item's value plus the top-up he offers; the terms carry the top-up. */
+    private static void swap(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        if (s.swapLines.isEmpty() && s.swapValue <= 0) {
+            say(s, out, SayKey.ASK_WHICH, ch);
+            return;
+        }
+        s.role = Role.SWAP;
+        if (sl.amount() == 0 && s.swapOk) {
+            agree(s, 0, ch, out);
+        } else {
+            walk(s, s.swapValue + sl.amount(), sl.fin(), sl.split(), ch, out);
+        }
+    }
+
+    // ---- AGREED, SETTLE, LOCKED ----
+
+    private static void agreedText(Session s, Event e, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        switch (e.intent()) {
+            case ACCEPT -> {
+                if (s.phase == Phase.AGREED) {
+                    if (!s.reEntered) {
+                        s.reEntered = true;
+                        enter(s, ch, out);
+                    }
+                } else if (s.phase == Phase.SETTLE) {
+                    settle(s, out, true);
+                } else if (!s.hisConfirmed) {
+                    sayOnce(s, out, SayKey.CONFIRM_PLS, ch);
+                }
+            }
+            case ASK_PRICE, ASK_SHOW, ASK_WHAT -> sayOnce(s, out, SayKey.ACCEPT_AGAIN, ch, "n", s.terms.total());
+            case NAME_ITEM -> {
+                if (s.pending != null) {
+                    changeItem(s, ch, out);
+                } else {
+                    sayOnce(s, out, SayKey.ACCEPT_AGAIN, ch, "n", s.terms.total());
+                }
+            }
+            case DROP_ITEM -> changeItem(s, ch, out);
+            case OFFER -> agreedOffer(s, sl, ch, out);
+            default -> s.note = "ignored: " + e.intent();
+        }
+    }
+
+    private static void agreedOffer(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
+        long a = sl.amount();
+        boolean betterOrEqual = s.terms.botPays() ? a <= s.terms.total() : a >= s.terms.total();
+        if (betterOrEqual) {
+            sayOnce(s, out, SayKey.ACCEPT_AGAIN, ch, "n", s.terms.total());
+        } else if (++s.reneges >= 2) {
+            s.rel.add("FLAKE");
+            fail(s, Fail.FLAKE, out);
+        } else {
+            say(s, out, SayKey.HOLD, ch, "n", s.terms.total());
+        }
+    }
+
+    /** The bot put the wrong one of several similar items, or he put too much: the window closes and opens again with the price unchanged, no strike. */
+    private static void changeItem(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.phase == Phase.LOCKED || s.terms == null) {
+            s.note = "ignored: change item";
+            return;
+        }
+        if (s.pending != null) {
+            List<Line> ls = copies(s.terms.lines());
+            int idx = s.pendingIdx >= 0 && s.pendingIdx < ls.size() ? s.pendingIdx : 0;
+            ls.set(idx, s.pending.copy());
+            s.terms = new Terms(ls, s.terms.total(), s.terms.botPays());
+            if (idx < s.lines.size()) {
+                s.lines.set(idx, s.pending);
+            }
+            s.pending = null;
+            s.pendingIdx = -1;
+        } else if (!s.over) {
+            sayOnce(s, out, SayKey.ASK_WHICH, ch);
+            return;
+        }
+        sayOnce(s, out, SayKey.K, ch);
+        if (s.place == Place.WINDOW) {
+            out.add(Act.of(ActType.CHANGE_ITEM));
+            clearWindow(s);
+            s.place = Place.NEAR;
+            s.autoInvite = true;
+            s.invites = 0;
+            s.inviteAt = 0;
+            go(s, Phase.AGREED);
+        }
+    }
+
+    // ---- the window ----
+
+    private static void windowOpen(Session s, List<Act> out) {
+        if (s.place == Place.WINDOW) {
+            s.note = "ignored: window already open";
+            return;
+        }
+        s.place = Place.WINDOW;
+        s.windowAt = s.now;
+        clearWindow(s);
+        switch (s.phase) {
+            case CONTACT -> {
+                if (s.lines.isEmpty() && s.role == Role.SELLER && s.adLine != null) {
+                    s.lines.add(s.adLine);
+                    if (!freeze(s, bot(s), out)) {
+                        return;
+                    }
+                }
+                placeItems(s, out);
+            }
+            case HAGGLE -> placeItems(s, out);
+            case AGREED -> enter(s, bot(s), out);
+            default -> {
+            }
+        }
+    }
+
+    private static void hePutItem(Session s, Event e, List<Act> out) {
+        s.lastHeardAt = s.now;
+        if (s.place != Place.WINDOW) {
+            windowOpen(s, out);
+            if (s.phase == Phase.FAILED) {
+                return;
+            }
+        }
+        Line l = new Line();
+        l.itemId = e.itemId();
+        l.qty = e.qty();
+        l.statSig = e.sig();
+        l.name = e.name();
+        s.hisItems.add(l);
+        BotTalk.Chan ch = bot(s);
+        switch (s.phase) {
+            case CONTACT, HAGGLE -> {
+                boolean known = false;
+                for (Line x : s.lines) {
+                    known |= x.itemId == l.itemId;
+                }
+                if (known) {
+                    s.note = "ignored: item already in the deal";
+                } else if (s.phase == Phase.CONTACT) {
+                    if (s.serve != Serve.OK || s.windowLine == null) {
+                        s.serve = s.serve == Serve.OK ? Serve.NOT_WANTED : s.serve;
+                        refuse(s, ch, out);
+                    } else {
+                        s.lines.add(s.windowLine);
+                        s.role = s.role == null ? Role.BUYER : s.role;
+                        if (freeze(s, ch, out)) {
+                            quote(s, ch, out);
+                        }
+                    }
+                } else if (s.role == Role.BUYER && s.pending != null) {
+                    s.lines.add(s.pending);
+                    s.pending = null;
+                    reprice(s);
+                    quote(s, ch, out);
+                } else if (s.role == Role.BUYER) {
+                    say(s, out, SayKey.NOT_WANTED, ch, "item", l.name, "wanted", s.wantedItem);
+                }
+            }
+            case SETTLE -> settle(s, out, false);
+            default -> s.note = "ignored: HE_PUT_ITEM";
+        }
+    }
+
+    private static void hePutMesos(Session s, Event e, List<Act> out) {
+        s.lastHeardAt = s.now;
+        if (s.place != Place.WINDOW) {
+            windowOpen(s, out);
+            if (s.phase == Phase.FAILED) {
+                return;
+            }
+        }
+        s.hisMesos = e.mesos();
+        BotTalk.Chan ch = bot(s);
+        switch (s.phase) {
+            case CONTACT, HAGGLE -> {
+                if (s.role == Role.BUYER) {
+                    s.note = "ignored: HE_PUT_MESOS";
+                } else if (s.phase == Phase.CONTACT && !subject(s, false, ch, out)) {
+                    return;
+                } else {
+                    walk(s, s.hisMesos, false, false, ch, out);
+                }
+            }
+            case SETTLE -> settle(s, out, false);
+            default -> s.note = "ignored: HE_PUT_MESOS";
+        }
+    }
+
+    private static void heConfirmed(Session s, List<Act> out) {
+        s.hisConfirmed = true;
+        s.lastHeardAt = s.now;
+        switch (s.phase) {
+            case SETTLE -> settle(s, out, true);
+            case CONTACT -> {
+                boolean gift = s.standing == null && (!s.hisItems.isEmpty() || s.hisMesos > 0) && s.myPlaced.isEmpty() && s.myMesos == 0;
+                if (gift) {
+                    s.role = Role.RECEIVER;
+                    s.terms = new Terms(List.of(), 0, false);
+                    out.add(Act.of(ActType.CONFIRM));
+                    say(s, out, SayKey.GIFT_THANKS, bot(s));
+                    go(s, Phase.LOCKED);
+                } else {
+                    s.note = "ignored: HE_CONFIRMED";
+                }
+            }
+            default -> s.note = "ignored: HE_CONFIRMED";
+        }
+    }
+
+    private static void tradeDone(Session s, List<Act> out) {
+        if (s.phase == Phase.SETTLE || s.phase == Phase.LOCKED || s.role == Role.RECEIVER) {
+            if (s.role == Role.RECEIVER) {
+                s.rel.add("GIFT_FROM_HIM");
+            } else {
+                s.rel.add("FAIR_DEAL");
+            }
+            say(s, out, SayKey.THANKS_DONE, bot(s));
+            s.reserved = false;
+            go(s, Phase.DONE);
+        } else {
+            s.note = "ignored: TRADE_DONE";
+        }
+    }
+
+    private static void windowClosed(Session s, Event e, List<Act> out) {
+        if (s.place != Place.WINDOW) {
+            s.note = "ignored: window already left";
+            return;
+        }
+        Cause c = e.cause() == null ? Cause.MANUAL : e.cause();
+        clearWindow(s);
+        s.place = c == Cause.MANUAL || c == Cause.SERVER ? Place.NEAR : Place.APART;
+        if (s.phase != Phase.SETTLE && s.phase != Phase.LOCKED) {
+            s.chan = s.outChan;
+            return;
+        }
+        go(s, Phase.AGREED);
+        s.autoInvite = false;
+        s.holdUntil = s.now + HOLD_MS;
+        s.holdFail = Fail.NO_SHOW;
+        switch (c) {
+            case MANUAL -> {
+                s.stillWantAt = s.now + STILL_WANT_MS;
+                s.stillWantChan = s.outChan;
+                strike(s, out);
+            }
+            case CC -> {
+                s.holdUntil = s.now + CC_HOLD_MS;
+                s.holdFail = Fail.LEFT;
+                s.stillWantAt = s.now + STILL_WANT_MS;
+                s.stillWantChan = BotTalk.Chan.WHISPER;
+            }
+            case MAP -> {
+                s.holdFail = Fail.LEFT;
+                s.stillWantAt = s.now + STILL_WANT_MS;
+                s.stillWantChan = BotTalk.Chan.WHISPER;
+            }
+            case DC -> s.holdFail = Fail.LEFT;
+            default -> say(s, out, SayKey.INV_FULL_YOU, s.outChan);
+        }
+    }
+
+    private static void strike(Session s, List<Act> out) {
+        if (++s.strikes >= MAX_STRIKES) {
+            s.rel.add("FLAKE");
+            fail(s, Fail.FLAKE, out);
+        }
+    }
+
+    /** The bot leaves its own window: terms kept, a strike on him (he did not fill his part in time). */
+    private static void leaveWindow(Session s, List<Act> out) {
+        out.add(Act.of(ActType.LEAVE));
+        clearWindow(s);
+        s.place = Place.NEAR;
+        s.autoInvite = false;
+        s.holdUntil = s.now + HOLD_MS;
+        s.holdFail = Fail.NO_SHOW;
+        go(s, Phase.AGREED);
+        strike(s, out);
+    }
+
+    private static void inviteIn(Session s, List<Act> out) {
+        s.lastHeardAt = s.now;
+        if (s.scammer || s.queueOf != 0) {
+            blocked(s, bot(s), out);
+            out.add(new Act(ActType.LEAVE, null, vars("decline", true), null, 0, 0));
+        } else if (s.place == Place.WINDOW) {
+            s.note = "ignored: window already open";
+        } else {
+            out.add(new Act(ActType.INVITE, null, vars("accept", true), null, 0, 0));
+            s.place = Place.INVITED;
+            s.inviteAt = s.now;
+        }
+    }
+
+    private static void heLeftMap(Session s, List<Act> out) {
+        s.place = s.place == Place.WINDOW ? s.place : Place.APART;
+        if (s.phase == Phase.AGREED) {
+            s.holdUntil = s.now + HOLD_MS;
+            sayOnce(s, out, SayKey.MEET_HERE, bot(s), "map", s.myMap, "ch", s.myCh);
+        } else {
+            s.note = "parked";
+        }
+    }
+
+    private static void heArrived(Session s, List<Act> out) {
+        s.lastHeardAt = s.now;
+        if (s.place == Place.APART) {
+            s.place = Place.NEAR;
+        }
+        if (s.phase == Phase.AGREED) {
+            s.holdUntil = s.now + HOLD_MS;
+            s.holdFail = Fail.NO_SHOW;
+            s.stillWantAt = 0;
+            s.reEntered = true;
+            enter(s, bot(s), out);
+        } else {
+            s.note = "ignored: HE_ARRIVED";
+        }
+    }
+
+    private static void mobNear(Session s, List<Act> out) {
+        if (s.phase != Phase.SETTLE && s.phase != Phase.LOCKED) {
+            s.note = "ignored: MOB_NEAR";
+            return;
+        }
+        say(s, out, SayKey.SAFE_MOVE, BotTalk.Chan.TRADE);
+        out.add(Act.of(ActType.LEAVE));
+        out.add(Act.of(ActType.WALK));
+        clearWindow(s);
+        s.place = Place.NEAR;
+        s.autoInvite = true;
+        s.invites = 0;
+        s.inviteAt = 0;
+        go(s, Phase.AGREED);
+    }
+
+    private static void itemGone(Session s, List<Act> out) {
+        if (sells(s)) {
+            s.itemGone = true;
+            say(s, out, SayKey.SOLD_ALREADY, bot(s));
+            fail(s, Fail.SOLD, out);
+        } else {
+            s.note = "ignored: ITEM_GONE";
+        }
+    }
+
+    private static void mesosShort(Session s, List<Act> out) {
+        if (s.role == Role.BUYER) {
+            say(s, out, SayKey.BROKE, bot(s));
+            fail(s, Fail.BROKE, out);
+        } else {
+            s.note = "ignored: MESOS_SHORT";
+        }
+    }
+
+    private static void bagFull(Session s, List<Act> out) {
+        say(s, out, SayKey.INV_FULL_ME, bot(s), "qty", s.fitQty);
+        if (s.role == Role.BUYER || s.role == Role.RECEIVER) {
+            fail(s, Fail.BAG_FULL, out);
+        }
+    }
+
+    private static void betterSeen(Session s, List<Act> out) {
+        if (s.role == Role.BUYER && (s.phase == Phase.CONTACT || s.phase == Phase.HAGGLE)) {
+            say(s, out, SayKey.K_BYE, bot(s), "why", "found_cheaper");
+            fail(s, Fail.FOUND_CHEAPER, out);
+        } else {
+            s.note = "ignored: BETTER_SEEN";
+        }
+    }
+
+    // ---- SETTLE rule (5.2) ----
+
+    private static boolean sameSig(Line want, Line seen) {
+        return want.statSig == null || want.statSig.equals(seen.statSig);
+    }
+
+    /** His items against the priced ones: per line the right id and signature at the right quantity. */
+    private static Check verify(Session s, List<Line> expected) {
+        Check first = Check.FINE;
+        boolean unmet = false;
+        for (Line x : expected) {
+            int same = 0, other = 0;
+            String seen = null;
+            for (Line p : s.hisItems) {
+                if (p.itemId == x.itemId) {
+                    if (sameSig(x, p)) {
+                        same += p.qty;
+                    } else {
+                        other += p.qty;
+                        seen = p.name;
+                    }
+                }
+            }
+            Check c;
+            if (same > x.qty) {
+                c = new Check(Bad.OVER, x, same, null);
+            } else if (same == x.qty) {
+                continue;
+            } else if (same > 0) {
+                c = new Check(Bad.SHORT, x, same, null);
+                unmet = true;
+            } else if (other > 0) {
+                c = new Check(Bad.WRONG, x, other, seen);
+                unmet = true;
+            } else {
+                c = new Check(Bad.MISSING, x, 0, null);
+                unmet = true;
+            }
+            if (first.bad() == Bad.OK || severity(c.bad()) > severity(first.bad())) {
+                first = c;
+            }
+        }
+        if (unmet && first.bad() != Bad.WRONG) {
+            for (Line p : s.hisItems) {
+                boolean owed = false;
+                for (Line x : expected) {
+                    owed |= x.itemId == p.itemId;
+                }
+                if (!owed) {
+                    return new Check(Bad.WRONG, first.want(), p.qty, p.name);
+                }
+            }
+        }
+        return first;
+    }
+
+    private static int severity(Bad b) {
+        return switch (b) {
+            case OK -> 0;
+            case OVER -> 1;
+            case MISSING -> 2;
+            case SHORT -> 3;
+            case WRONG -> 4;
+        };
+    }
+
+    private static List<Line> hisLines(Session s) {
+        return s.role == Role.SWAP ? s.swapLines : sells(s) ? List.of() : s.terms.lines();
+    }
+
+    /** Run on every window event and once a second: place the bot's part, check his, nudge what is missing, confirm only from a passed verify (I10). */
+    private static void settle(Session s, List<Act> out, boolean pressed) {
+        Terms t = s.terms;
+        if (t == null || s.phase != Phase.SETTLE) {
+            return;
+        }
+        if (s.settleAt == 0) {
+            s.settleAt = s.now;
+        }
+        BotTalk.Chan ch = BotTalk.Chan.TRADE;
+        boolean botPays = t.botPays(), canStep = s.stepAt == 0 || s.now - s.stepAt >= STEP_MS;
+        long total = t.total();
+        Check c = verify(s, hisLines(s));
+        boolean mesosShort = !botPays && s.hisMesos < total;
+        boolean over = c.bad() == Bad.OVER || !botPays && total > 0 && s.hisMesos >= OVERPUT_X * total;
+        s.over = over;
+        if (c.bad() == Bad.WRONG) {
+            if (s.wrongAt == 0) {
+                s.wrongAt = s.now;
+            }
+            say(s, out, SayKey.WRONG_ITEM, ch, "seen", c.seen() != null ? c.seen() : "other", "expected", c.want() == null ? null : c.want().name);
+            return;
+        }
+        s.wrongAt = 0;
+        if (c.bad() == Bad.SHORT) {
+            say(s, out, SayKey.SHORT_QTY, ch, "have", c.have(), "need", c.want().qty);
+        }
+        if (!botPays && s.hisMesos > 0 && s.hisMesos < total) {
+            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", total);
+        }
+        if (over) {
+            say(s, out, SayKey.OVERPUT, ch, "put", c.bad() == Bad.OVER ? c.have() : s.hisMesos, "need", c.bad() == Bad.OVER ? c.want().qty : total);
+            return;
+        }
+        int next = -1;
+        if (sells(s)) {
+            for (int i = 0; i < s.lines.size() && next < 0; i++) {
+                next = s.myPlaced.contains(i) ? -1 : i;
+            }
+        }
+        if (next >= 0) {
+            if (canStep) {
+                out.add(new Act(ActType.PUT_ITEM, null, Map.of(), null, next, 0));
+                s.myPlaced.add(next);
+                s.stepAt = s.now;
+            }
+            return;
+        }
+        if (botPays && c.bad() == Bad.OK && s.myMesos < total) {
+            if (canStep) {
+                out.add(new Act(ActType.PUT_MESOS, null, Map.of(), null, 0, total - s.myMesos));
+                s.myMesos = total;
+                s.stepAt = s.now;
+                sayOnce(s, out, SayKey.MESOS_IN, ch, "n", total);
+            }
+            return;
+        }
+        boolean allIn = c.bad() == Bad.OK && !mesosShort && (!botPays || s.myMesos >= total);
+        if (allIn) {
+            if (canStep) {
+                Fail f = pre(s, total, ch, out);
+                if (f != null) {
+                    fail(s, f, out);
+                    return;
+                }
+                out.add(Act.of(ActType.CONFIRM));
+                s.windowSig = windowSig(s);
+                s.stepAt = s.now;
+                go(s, Phase.LOCKED);
+            }
+        } else if (pressed) {
+            nudge(s, c, out);
+        }
+    }
+
+    private static String windowSig(Session s) {
+        StringBuilder b = new StringBuilder("m").append(s.hisMesos);
+        for (Line l : s.hisItems) {
+            b.append(',').append(l.itemId).append('x').append(l.qty).append('/').append(l.statSig);
+        }
+        return b.toString();
+    }
+
+    /** What is missing on his side, said in the words of rules 2 to 4. */
+    private static void nudge(Session s, Check c, List<Act> out) {
+        BotTalk.Chan ch = BotTalk.Chan.TRADE;
+        if (c.bad() == Bad.MISSING) {
+            say(s, out, SayKey.PUT_ITEM_PLS, ch);
+        } else if (c.bad() == Bad.SHORT) {
+            say(s, out, SayKey.SHORT_QTY, ch, "have", c.have(), "need", c.want().qty);
+        } else if (!s.terms.botPays() && s.hisMesos < s.terms.total()) {
+            say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", s.terms.total());
+        }
+    }
+
+    // ---- timers ----
+
+    private static void tick(Session s, List<Act> out) {
+        long now = s.now;
+        if (s.reserved && now >= s.reservedUntil) {
+            s.reserved = false;
+        }
+        if (s.place == Place.INVITED && s.inviteAt > 0 && now - s.inviteAt >= INVITE_MS) {
+            s.place = Place.NEAR;
+        }
+        switch (s.phase) {
+            case CONTACT, HAGGLE -> idle(s, out);
+            case AGREED -> agreedTick(s, out);
+            case SETTLE -> settleTick(s, out);
+            case LOCKED -> lockedTick(s, out);
+            default -> {
+            }
+        }
+    }
+
+    private static void idle(Session s, List<Act> out) {
+        long now = s.now, quiet = now - s.lastHeardAt;
+        BotTalk.Chan ch = bot(s);
+        if (s.phase == Phase.CONTACT && s.place == Place.WINDOW && s.said.isEmpty() && s.myPlaced.isEmpty() && s.hisItems.isEmpty() && s.hisMesos == 0
+                && now - s.windowAt >= ASK_WHAT_MS) {
+            sayOnce(s, out, SayKey.ASK_WHAT, ch);
+        }
+        if (quiet >= IDLE_END_MS * s.slow) {
+            say(s, out, SayKey.BYE_IDLE, ch);
+            fail(s, s.declined || s.myFinal ? Fail.PRICE : Fail.NO_SHOW, out);
+        } else if (quiet >= IDLE_PING_MS * s.slow) {
+            sayOnce(s, out, SayKey.IDLE_PING, ch);
+        }
+    }
+
+    private static void agreedTick(Session s, List<Act> out) {
+        long now = s.now;
+        if (s.stillWantAt > 0 && now >= s.stillWantAt) {
+            s.stillWantAt = 0;
+            sayOnce(s, out, SayKey.STILL_WANT, s.stillWantChan);
+        }
+        if (s.autoInvite && s.place == Place.NEAR && s.invites == 0 && now - s.phaseAt >= SAFE_SETTLE_MS) {
+            invite(s, out);
+        }
+        if (now >= s.holdUntil) {
+            fail(s, s.holdFail, out);
+        }
+    }
+
+    private static void settleTick(Session s, List<Act> out) {
+        long now = s.now;
+        settle(s, out, false);
+        if (s.phase != Phase.SETTLE) {
+            return;
+        }
+        if (s.wrongAt > 0 && now - s.wrongAt >= WRONG_MS) {
+            s.rel.add("SCAM");
+            s.scamStrike = true;
+            fail(s, Fail.WRONG_ITEM, out);
+            return;
+        }
+        Terms t = s.terms;
+        Check c = verify(s, hisLines(s));
+        boolean missing = c.bad() == Bad.MISSING || c.bad() == Bad.SHORT || !t.botPays() && s.hisMesos < t.total();
+        if (!missing) {
+            return;
+        }
+        double el = (now - s.settleAt) / s.slow;
+        if (el >= SETTLE_LEAVE_MS) {
+            leaveWindow(s, out);
+        } else if (el >= NUDGE2_MS && !s.nudge2) {
+            s.nudge2 = true;
+            nudge(s, c, out);
+        } else if (el >= NUDGE1_MS && !s.nudge1) {
+            s.nudge1 = true;
+            boolean breaker = t.botPays() && s.hisItems.isEmpty() && !s.scammer && !s.wary && s.myMesos < t.total();
+            if (breaker) {
+                out.add(new Act(ActType.PUT_MESOS, null, Map.of(), null, 0, t.total() - s.myMesos));
+                s.myMesos = t.total();
+                s.stepAt = now;
+                say(s, out, SayKey.MESOS_IN, BotTalk.Chan.TRADE, "n", t.total());
+            } else {
+                nudge(s, c, out);
+            }
+        }
+    }
+
+    private static void lockedTick(Session s, List<Act> out) {
+        double el = (s.now - s.phaseAt) / s.slow;
+        if (s.hisConfirmed) {
+            return;
+        }
+        if (el >= LOCK_LEAVE_MS) {
+            leaveWindow(s, out);
+        } else if (el >= LOCK_NUDGE_MS) {
+            sayOnce(s, out, SayKey.CONFIRM_PLS, BotTalk.Chan.TRADE);
+        }
     }
 }

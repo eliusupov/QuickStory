@@ -51,6 +51,7 @@ public final class BotTrade {
     static final double LOWBALL_STEP = 0.5;     // an offer below floor moves his ask this share of a normal concession
     static final double UPGRADE_BONUS = 1.25;   // their item counts more in a swap when it upgrades his gear
     static final int HAGGLE_ROUNDS = 3;         // a haggle is at most this many rounds, then his final or he walks
+    static final double INSULT = 0.7;           // an offer under this share of a seller's limit is a lowball
     static final double SMALL_GAP = 0.15;       // a gap this small (share of the price) is split
     static final int MAX_OFFERS = 5;            // items listed for "got anything for me?"
     static final long OPEN_MIN = 200_000;       // spare valuables total before he opens a Free Market shop
@@ -242,6 +243,134 @@ public final class BotTrade {
         return out;
     }
 
+    public enum Walk { ACCEPT, COUNTER, FINAL, DECLINE, HOLD }
+
+    /** price is the number to say or take; 0 for DECLINE. lowball: first insult of the session (a seller bot only). */
+    public record Step(Walk kind, long price, boolean lowball) {
+        Step(Walk kind, long price) {
+            this(kind, price, false);
+        }
+    }
+
+    /**
+     * The haggle walk of one session, pure arithmetic: it never decides to speak or to place. Selling, his numbers are bids and ours fall to limit;
+     * buying, his numbers are asks and ours rise to limit. Numbers move only toward him and never past limit (H1, H2); a final is stated once (H6, H10).
+     */
+    public static final class Haggler {
+        public final boolean buying;
+        public long open, limit, mine, hisLast;
+        public final int maxRounds;
+        public final double concede;
+        public int rounds, backwards;
+        public boolean myFinal, midUsed, lowballed;
+
+        public Haggler(boolean buying, long open, long limit, int patience, double concede) {
+            this.buying = buying;
+            this.open = open;
+            this.limit = limit;
+            this.maxRounds = Math.min(Math.max(1, patience), HAGGLE_ROUNDS);
+            this.concede = concede;
+            this.mine = buying ? Math.min(limit, roundDown(open)) : Math.max(limit, roundDown(open));
+        }
+
+        /** Higher is better for the bot. */
+        private long gain(long x) {
+            return buying ? -x : x;
+        }
+
+        private boolean within(long a) {
+            return gain(a) >= gain(limit);
+        }
+
+        private long round(long x) {
+            return buying ? roundDown(x) : roundUp(x);
+        }
+
+        /** Halfway between two numbers, rounded to the bot's side and kept between them. */
+        private long mid(long x, long y) {
+            return Math.max(Math.min(x, y), Math.min(Math.max(x, y), round((x + y) / 2)));
+        }
+
+        private Step accept(long a) {
+            return new Step(Walk.ACCEPT, buying ? a : mine);
+        }
+
+        private Step finalAt(long price) {
+            price = buying ? Math.min(limit, Math.max(mine, price)) : Math.max(limit, Math.min(mine, price));
+            myFinal = true;
+            mine = price;
+            return new Step(Walk.FINAL, price);
+        }
+
+        /** A concession of `share` of the gap to target, at least one rounding step, else the bot's final. */
+        private Step counter(long target, double share) {
+            long raw = buying ? mine + Math.round(share * (target - mine)) : mine - Math.round(share * (mine - target));
+            long next = buying ? Math.min(limit, Math.max(mine, round(raw))) : Math.max(limit, Math.min(mine, round(raw)));
+            if (Math.abs(next - mine) < step(Math.min(next, mine)) || rounds >= maxRounds) {
+                return finalAt(mid(mine, target));
+            }
+            rounds++;
+            mine = next;
+            return new Step(Walk.COUNTER, next);
+        }
+
+        /** His number a (0 = none: a plain no, "last price?"), flagged final, or asking to meet in the middle. */
+        public Step walk(long a, boolean fin, boolean split) {
+            if (a <= 0) {
+                return myFinal ? new Step(Walk.DECLINE, 0) : mine == limit ? finalAt(limit) : counter(limit, concede);
+            }
+            if (myFinal) {
+                return gain(a) >= gain(mine) ? accept(a) : new Step(Walk.DECLINE, 0);
+            }
+            if (gain(a) >= gain(mine)) {
+                hisLast = a;
+                return accept(a);
+            }
+            if (hisLast > 0 && gain(a) < gain(hisLast)) {
+                return ++backwards == 1 ? new Step(Walk.HOLD, mine) : new Step(Walk.DECLINE, 0);
+            }
+            fin |= a == hisLast;
+            hisLast = a;
+            boolean low = !buying && !lowballed && a < Math.round(INSULT * limit);
+            lowballed |= low;
+            Step r = decide(a, fin, split);
+            return low ? new Step(r.kind(), r.price(), true) : r;
+        }
+
+        private Step decide(long a, boolean fin, boolean split) {
+            boolean in = within(a);
+            if (fin) {
+                return in ? new Step(Walk.ACCEPT, a) : finalAt(limit);
+            }
+            if (!midUsed && (split || Math.abs(mine - a) <= SMALL_GAP * mine)) {
+                long m = mid(mine, a);
+                if (within(m)) {
+                    midUsed = true;
+                    return new Step(Walk.ACCEPT, m);
+                }
+            }
+            if (in && rounds >= maxRounds) {
+                return new Step(Walk.ACCEPT, a);
+            }
+            if (rounds >= maxRounds || mine == limit) {
+                return finalAt(mid(mine, in ? a : limit));
+            }
+            return counter(in ? a : limit, concede * (in ? 1 : LOWBALL_STEP));
+        }
+
+        /** A changed bundle or quantity: the share of the gap already conceded carries over to the new totals; rounds and finals stay (H9). */
+        public void reprice(long newOpen, long newLimit) {
+            double share = open == limit ? 0 : (double) (mine - open) / (limit - open);
+            if (hisLast > 0 && limit > 0) {
+                hisLast = Math.round(hisLast * (double) newLimit / limit);
+            }
+            long x = Math.round(newOpen + share * (newLimit - newOpen));
+            open = newOpen;
+            limit = newLimit;
+            mine = buying ? Math.min(limit, Math.max(open, roundDown(x))) : Math.max(limit, Math.min(open, roundUp(x)));
+        }
+    }
+
     /** One conversation with one player. */
     static final class Talk {
         final Trader t;
@@ -251,7 +380,7 @@ public final class BotTrade {
         final List<Item> keep, stock;
         final List<Item> bundle = new ArrayList<>();
         Memory mem;
-        long ask, floor, limit;
+        long ask, floor, limit, open;
         double concede;
         int rounds;
         boolean done, desperate, buying;
@@ -270,14 +399,18 @@ public final class BotTrade {
             this.concede = t.concede;
         }
 
-        /** Buy mode: `ask` is his bid, from `open` up to `limit`, never above it. */
+        /** Buy mode: `ask` is his bid, from `open` up to `limit`, never above it. A second call keeps the rounds, his final and the price he said last. */
         void buy(long open, long limit) {
+            boolean again = buying;
             buying = true;
             this.limit = limit;
-            ask = Math.min(limit, roundDown(open));
-            rounds = 0;
+            long first = Math.min(limit, roundDown(open));
+            ask = myFinal > 0 ? myFinal : again ? Math.min(limit, Math.max(ask, first)) : first;
+            if (!again) {
+                rounds = 0;
+                myFinal = theirLast = 0;
+            }
             done = false;
-            myFinal = theirLast = 0;
         }
 
         Reply move(Move m) {
@@ -332,19 +465,24 @@ public final class BotTrade {
             return Reply.of(Out.ACCEPT, 0);
         }
 
+        /** A changed bundle: the share of the gap already conceded carries over; rounds, his final and his last price stay. */
         private void reprice() {
             long askSum = 0, floorSum = 0;
             for (Item it : bundle) {
                 askSum += ask(t, v, mem, it, asker.job());
                 floorSum += band(t, v, it, asker.job()).floor();
             }
-            myFinal = theirLast = 0;
+            double share = open > floor && ask < open ? (double) (open - ask) / (open - floor) : 0;
             floor = roundUp(floorSum);
-            ask = bundle.size() > 1 ? Math.max(floor, roundDown(Math.round(askSum * (1 - BUNDLE_DISCOUNT)))) : Math.max(floor, roundDown(askSum));
+            open = bundle.size() > 1 ? Math.max(floor, roundDown(Math.round(askSum * (1 - BUNDLE_DISCOUNT)))) : Math.max(floor, roundDown(askSum));
             if (desperate) {
-                floor = Math.min(floor, roundUp(Math.round(ask * DESPERATE_FLOOR)));
+                floor = Math.min(floor, roundUp(Math.round(open * DESPERATE_FLOOR)));
+                open = Math.max(open, floor);
             }
-            rounds = 0;
+            ask = share > 0 ? Math.min(open, Math.max(floor, roundUp(Math.round(open - share * (open - floor))))) : open;
+            if (myFinal > 0) {
+                myFinal = ask;
+            }
             done = false;
         }
 
@@ -446,6 +584,7 @@ public final class BotTrade {
             }
             ask = roundUp((long) Math.ceil(need - worth));
             floor = desperate ? roundUp(Math.round(ask * DESPERATE_FLOOR)) : roundUp(Math.max(1, Math.round(t.floor * ask)));
+            open = ask;
             rounds = 0;
             done = false;
             return Reply.of(Out.COUNTER, ask);

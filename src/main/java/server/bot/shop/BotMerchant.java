@@ -106,11 +106,13 @@ public final class BotMerchant {
         return out.subList(0, Math.min(ADVERTS, out.size()));
     }
 
-    /** He haggles in small steps. */
+    /** He haggles in small steps: the share of the gap he concedes a round. */
+    static double concede(int charId, double base) {
+        return is(charId) ? Math.min(base, STEP) : base;
+    }
+
     static void pace(Character c, BotTrade.Talk t) {
-        if (is(c.getId())) {
-            t.concede = Math.min(t.concede, STEP);
-        }
+        t.concede = concede(c.getId(), t.concede);
     }
 
     /** His short lines; null = the usual wording. */
