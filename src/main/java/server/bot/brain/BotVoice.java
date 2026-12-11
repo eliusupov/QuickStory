@@ -36,14 +36,16 @@ public final class BotVoice {
     enum End { PLAIN, DOTS, EXCL }
 
     /** typoPct and emoPct are per word / per line chances; slang indexes SLANG; emo indexes EMOTES. */
-    record Persona(Caps caps, End end, int slang, int typoPct, int emo, int emoPct, int typingSpeed) {
+    record Persona(Caps caps, End end, int slang, int typoPct, int emo, int emoPct, int typingSpeed, boolean commas) {
     }
 
     private static final String[][] SLANG = { // you, your, are, please, thanks, okay
             {"u", "ur", "r", "pls", "ty", "k"},
             {"u", "ur", "r", "plz", "thx", "ok"},
             {"you", "your", "are", "please", "thanks", "ok"},
-            {"ya", "ur", "r", "plz", "ty", "kk"}};
+            {"ya", "ur", "r", "plz", "ty", "kk"},
+            {"u", "ur", "r", "pls", "thx", "ok"},
+            {"you", "ur", "are", "pls", "ty", "ok"}};
     private static final String[][] EMOTES = {{":P", "xD", "lol"}, {":D", "^^", "haha"}, {"xD", "lol", ":)"}, {"lol", ":P", "heh"}};
     private static final Pattern[] SLANG_FROM = {Pattern.compile("(?i)\\byou\\b"), Pattern.compile("(?i)\\byour\\b"), Pattern.compile("(?i)\\bare\\b"),
             Pattern.compile("(?i)\\bplease\\b"), Pattern.compile("(?i)\\bthanks?\\b"), Pattern.compile("(?i)\\b(?:okay|ok|k)\\b")};
@@ -63,13 +65,13 @@ public final class BotVoice {
     }
 
     private static final java.util.Map<BotPersona.Archetype, Voice> VOICES = new java.util.EnumMap<>(java.util.Map.of(
-            BotPersona.Archetype.CHILL, new Voice(Caps.LOWER, new End[]{End.PLAIN, End.DOTS}, new int[]{0, 1}, 3, 1, "relaxed and easygoing, not in a hurry"),
-            BotPersona.Archetype.GRINDER, new Voice(Caps.LOWER, new End[]{End.PLAIN}, new int[]{0, 1}, 3, 2, "all business, here for exp, you keep answers very short"),
-            BotPersona.Archetype.MERCHANT, new Voice(Caps.SENTENCE, new End[]{End.PLAIN}, new int[]{2, 1}, 2, 2, "a trader who thinks in mesos and deals"),
-            BotPersona.Archetype.SOCIAL, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{1, 3}, 1, 1, "chatty and friendly, you love parties and meeting people"),
+            BotPersona.Archetype.CHILL, new Voice(Caps.LOWER, new End[]{End.PLAIN, End.DOTS}, new int[]{0, 1, 4}, 3, 1, "relaxed and easygoing, not in a hurry"),
+            BotPersona.Archetype.GRINDER, new Voice(Caps.LOWER, new End[]{End.PLAIN}, new int[]{0, 1, 4}, 3, 2, "all business, here for exp, you keep answers very short"),
+            BotPersona.Archetype.MERCHANT, new Voice(Caps.SENTENCE, new End[]{End.PLAIN}, new int[]{2, 1, 5}, 2, 2, "a trader who thinks in mesos and deals"),
+            BotPersona.Archetype.SOCIAL, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{1, 3, 4}, 1, 1, "chatty and friendly, you love parties and meeting people"),
             BotPersona.Archetype.SHY, new Voice(Caps.LOWER, new End[]{End.DOTS, End.PLAIN}, new int[]{0, 3}, 2, 1, "quiet and a bit shy, short answers, a little unsure"),
-            BotPersona.Archetype.JOKER, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{0, 3}, 0, 1, "a joker who teases and never takes things seriously"),
-            BotPersona.Archetype.VET, new Voice(Caps.SENTENCE, new End[]{End.PLAIN, End.DOTS}, new int[]{2, 1}, 2, 2, "an old hand who is patient and likes to help newbies"),
+            BotPersona.Archetype.JOKER, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{0, 3, 4}, 0, 1, "a joker who teases and never takes things seriously"),
+            BotPersona.Archetype.VET, new Voice(Caps.SENTENCE, new End[]{End.PLAIN, End.DOTS}, new int[]{2, 1, 5}, 2, 2, "an old hand who is patient and likes to help newbies"),
             BotPersona.Archetype.FASHION, new Voice(Caps.LOWER, new End[]{End.EXCL}, new int[]{1, 3}, 1, 1, "into looks and cute gear, friendly")));
 
     /** Same bot, same persona, always: BotPersona's type picks the voice, its knobs (talk, social, risk) set typing speed, emotes and typos, the player's gender picks the emotes. */
@@ -82,7 +84,8 @@ public final class BotVoice {
         int slang = r.nextInt(100) < 40 ? r.nextInt(SLANG.length) : v.slangs()[r.nextInt(v.slangs().length)];
         int emoPct = Math.min(100, bp.social() / 4 + (bp.playerFemale() ? 5 : 0) + r.nextInt(12));
         int typo = bp.risk() >= 65 ? 5 : bp.risk() >= 35 ? 2 : 0;
-        return new Persona(caps, end, slang, typo, bp.playerFemale() ? v.femaleEmo() : v.emo(), emoPct, (100 - bp.talk()) * CHAR_SPREAD_MS / 100);
+        boolean commas = r.nextInt(100) < (caps == Caps.SENTENCE ? 85 : 45);
+        return new Persona(caps, end, slang, typo, bp.playerFemale() ? v.femaleEmo() : v.emo(), emoPct, (100 - bp.talk()) * CHAR_SPREAD_MS / 100, commas);
     }
 
     /** The persona as a few sentences for the prompt, so the model writes the way the voice layer will finish the line. Static per bot. */
@@ -91,7 +94,7 @@ public final class BotVoice {
         Persona p = persona(botId);
         Voice v = VOICES.get(bp.type());
         String caps = p.caps() == Caps.LOWER ? "all lowercase" : p.caps() == Caps.SHOUT ? "in loud caps sometimes" : "with a capital first letter";
-        return "You are " + v.says() + ". You are played by a " + (bp.playerFemale() ? "girl" : "guy") + ". You type " + caps + ", " + (p.slang() == 2 ? "you spell words out" : "you type u, ur, r")
+        return "You are " + v.says() + ". You are played by a " + (bp.playerFemale() ? "girl" : "guy") + ". You type " + caps + ", " + ("you".equals(SLANG[p.slang()][0]) ? "you spell words out" : "you type u, ur, r")
                 + (p.end() == End.DOTS ? ", you trail off with .." : p.end() == End.EXCL ? ", you like a !" : "") + (p.typoPct() > 0 ? ", you make typos" : "")
                 + (bp.talk() >= 70 ? ", you talk a lot" : bp.talk() < 35 ? ", you say little" : "") + ".";
     }
@@ -129,6 +132,9 @@ public final class BotVoice {
             out.append(i == 0 ? "" : " ").append(w);
         }
         s = out.toString();
+        if (!p.commas()) {
+            s = s.replace(", ", " ");
+        }
         s = switch (p.caps()) {
             case LOWER -> s.toLowerCase();
             case SENTENCE -> s.isEmpty() ? s : java.lang.Character.toUpperCase(s.charAt(0)) + s.substring(1);

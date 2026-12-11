@@ -3,6 +3,7 @@ package server.bot.shop;
 import client.Character;
 import client.inventory.Item;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -54,6 +55,13 @@ class BotMarketSimTest {
 
     private final Map<Integer, Set<Integer>> held = new HashMap<>();
 
+    @BeforeAll
+    static void loadItemData() {
+        try (MockedStatic<tools.DatabaseConnection> db = BotPlanTest.noRows()) {
+            server.ItemInformationProvider.getInstance();
+        }
+    }
+
     @BeforeEach
     void setUp() {
         BotClock.useManual(1_000_000_000_000L);
@@ -74,15 +82,15 @@ class BotMarketSimTest {
         held.clear();
         BotPrices.src = new BotPrices.Source() {
             public int shopPrice(int id) {
-                return BY_ID.get(id).shop();
+                return BY_ID.containsKey(id) ? BY_ID.get(id).shop() : -1;
             }
 
             public long npcSell(int id) {
-                return BY_ID.get(id).npc();
+                return BY_ID.containsKey(id) ? BY_ID.get(id).npc() : 0;
             }
 
             public long farm(int id) {
-                return BY_ID.get(id).farm();
+                return BY_ID.containsKey(id) ? BY_ID.get(id).farm() : 0;
             }
 
             public double quality(Item item) {
@@ -458,7 +466,7 @@ class BotMarketSimTest {
     static BotTrade.Values values() {
         return new BotTrade.Values() {
             public int shopPrice(int id) {
-                return BY_ID.get(id).shop();
+                return BY_ID.containsKey(id) ? BY_ID.get(id).shop() : -1;
             }
 
             public long value(Item it, int job) {

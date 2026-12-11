@@ -219,6 +219,7 @@ class BotStallSimTest {
             buyer.gainMeso(100_000 - buyer.getMeso(), false);
             s.mob(1210100, 0, 0); // his gear is scored against the mobs he trains on
 
+            BotBrowse.LISTED.put(((long) s.bot.getId() << 32) | better.getItemId(), Long.MIN_VALUE / 2); // listed long ago: a new real listing is left alone for a round
             BotBrowse.browse(buyerBot, buyer, s.map);
 
             assertEquals(95_000, buyer.getMeso());

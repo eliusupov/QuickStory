@@ -382,6 +382,7 @@ FOUND_CHEAPER	TALK	*	sry found it cheaper
 FOUND_CHEAPER	TALK	*	nvm, found one cheaper
 FOUND_CHEAPER	TALK	*	found cheaper, sry bye
 FOUND_CHEAPER	TALK	*	found a cheaper one sry
+FOUND_CHEAPER	TALK	*	someone has it cheaper, sry
 PC_ANSWER	TALK	*	prob {lo}-{hi}
 PC_ANSWER	TALK	*	around {lo} to {hi}
 PC_ANSWER	TALK	*	{lo}-{hi} i think
@@ -511,8 +512,10 @@ ALL_GONE	TALK	*	no thats all i had
 ALL_GONE	TALK	*	nope, all of it
 ALL_GONE	TALK	*	no more, that was all
 ALL_GONE	TALK	*	no, thats all i got
+ALL_GONE	TALK	*	thats everything
 WRONG_CLAIM	TALK	*	thats {stat} not {want}
 WRONG_CLAIM	TALK	*	its {stat}, not {want}
 WRONG_CLAIM	TALK	*	{stat} not {want} tho
 WRONG_CLAIM	TALK	*	u said {want}, its {stat}
 WRONG_CLAIM	TALK	*	thats {stat} tho, not {want}
+WRONG_CLAIM	TALK	*	no wait, thats {stat}, i asked {want}
