@@ -73,7 +73,7 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] D2 live check: hi, who wants party, invite, buddy, whisper, all answered (bot_talk)
 
 ## E. Verify and ship
-- [ ] E1 full suite once on the final tree; real regressions fixed
+- [ ] E1 full suite once on the final tree (`./mvnw -o -q test -Dsurefire.excludedGroups=eval`, never empty: empty runs paid eval); real regressions fixed. Snapshot reds to triage: BotChatLeakSim, BotZones, BotPlayerAsksSim, BotTalkSim, BotEtiquette, BotFreshSim, BotTownTrainSim, BotTrainingSpread, BotHotspot, BotMapSweep, BotSoloFullSim, BotOutOfPotsSim, BotPlayerAdSim, BotShopVisitSim x2
 - [ ] E2 build, deploy, 30-min soak: bot_talk quality, TRAIN_PICK spread, STUCK rate, [llm] spend and cache
 - [ ] E3 STUCK rate (600-900 per 10 min) investigated
 - [ ] E4 maps: BotRouteSweepTest/BotNavSweepTest re-run after the ride change
@@ -92,7 +92,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 ## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
 - [ ] P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
 - [ ] P2 top fixes landed with equivalence tests (same seed, same result); no client-derived behaviour changed
-- [ ] P4 fast tests: per-core forks, shared WZ setup per JVM, right-sized sims, @Tag("slow") for long sims; fast dev run plus full run documented in WORKFLOW.md; no coverage lost
+- [~] P4 (b281f89fd: fast run `./mvnw -o -q test` 2m21, full `-Dsurefire.excludedGroups=eval` 8m36; reuseForks dropped because static state leaks; eval guard -Dbot.eval sent to the LLM agent) fast tests: per-core forks, shared WZ setup per JVM, right-sized sims, @Tag("slow") for long sims; fast dev run plus full run documented in WORKFLOW.md; no coverage lost
 - [ ] P3 3,000 bots online at p95 tick ≤ 16 ms on 1 channel; then raise ONLINE_MAX
 
 ## F. Cleanup (last)
