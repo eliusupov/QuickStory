@@ -102,7 +102,7 @@ public final class BotBrainLlm {
     }
 
     /** The real model is reachable and the feature has budget left; a test's fake backend is always usable. */
-    static boolean usable(BotLlmGateway.Prio p) {
+    public static boolean usable(BotLlmGateway.Prio p) {
         return backend != REAL || live && budget.allow(budget.featureFor(p));
     }
 

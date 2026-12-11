@@ -151,22 +151,38 @@ final class BotTradeText {
         return say(r, t, playerText, "");
     }
 
+    /** The model can be asked now: wording is on, it is up, and the trade lane has budget left. */
+    static boolean model() {
+        return words && BotBrainLlm.usable(BotLlmGateway.Prio.TRADE);
+    }
+
     /** facts: what the server says is in the window and the last offer; a line in the assistant register is dropped for the template. */
     static String say(Reply r, Trader t, String playerText, String facts) {
-        String plain = template(r);
-        if (r.kind() == Out.SMALLTALK) {
-            plain = null;
-        }
+        String plain = r.kind() == Out.SMALLTALK ? null : template(r);
         if (!words) {
             server.bot.BotTalk.how("template " + r.kind());
             return plain != null ? plain : "?";
         }
+        String w = word(r, t, playerText, facts);
+        if (w != null) {
+            return w;
+        }
+        server.bot.BotTalk.how("template " + r.kind() + " (llm unusable)");
+        return plain != null ? shortLine(r) : "?";
+    }
+
+    /** The model's wording of the reply, null when it is down, late or unusable (a number changed or missing, the assistant register). */
+    static String word(Reply r, Trader t, String playerText, String facts) {
+        if (!words) {
+            return null;
+        }
         try {
+            boolean small = r.kind() == Out.SMALLTALK;
             String system = "You are a Maple Story player from 2005 with a " + t.name().toLowerCase() + " trading style, in a trade with another player, answering in one short line (max 8 words), lowercase, no emoji, no exclamation marks. "
                     + "State your move exactly as given and use ONLY the numbers given, which are already round; never round differently or invent a price. Write prices the way players typed in 2005: 58k, 1.2m, never the word mesos, never the word accept. Never mention being an AI or bot. "
                     + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
                     + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
-            String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? shortLine(r) : "just answer about the trade, no prices");
+            String user = "Player said: " + playerText + "\nYour move: " + (small ? "just answer about the trade, no prices" : shortLine(r));
             String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, BotBrainLlm.TRADE_EFFORT, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
             String full = expand(out);
             if (!out.isEmpty() && numbersOk(full, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
@@ -174,10 +190,9 @@ final class BotTradeText {
                 return abbrev(full);
             }
         } catch (Exception e) {
-            // model down: template
+            // model down
         }
-        server.bot.BotTalk.how("template " + r.kind() + " (llm unusable)");
-        return plain != null ? shortLine(r) : "?";
+        return null;
     }
 
     private static final Pattern SHORT = Pattern.compile("(?i)(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*([km])(?![a-z])");
