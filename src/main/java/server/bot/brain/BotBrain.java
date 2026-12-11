@@ -34,6 +34,14 @@ import java.util.concurrent.Executors;
 
 /** Owner's chat (map, party, buddy, guild, whisper) -> local LLM (LM Studio) -> one action from a fixed list -> reply in the same chat. */
 public final class BotBrain {
+    /** Where he is as a player reads it: the map with its area (Map.wz streetName) and the world, e.g. "Henesys Hunting Ground I (Victoria Road), world Scania". */
+    static String where(Character bot) {
+        String street = bot.getMap().getStreetName();
+        int w = bot.getWorld();
+        return bot.getMap().getMapName() + (street == null || street.isBlank() ? "" : " (" + street + ")")
+                + (w >= 0 && w < constants.game.GameConstants.WORLD_NAMES.length ? ", world " + constants.game.GameConstants.WORLD_NAMES[w] : "");
+    }
+
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrain.class);
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-brain");
@@ -475,7 +483,7 @@ public final class BotBrain {
         String who = who(bot);
         if (stranger && history.size() < FULL_AFTER_LINES) {
             labels = List.of();
-            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + bot.getMap().getMapName() + ", channel " + bot.getClient().getChannel()
+            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel()
                     + ". HP " + bot.getHp() * 100 / Math.max(1, bot.getCurrentMaxHp()) + "%. Doing: " + (self.mode().isEmpty() ? "farming" : self.mode()) + ".");
             if (train >= 0) {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
@@ -536,7 +544,7 @@ public final class BotBrain {
             }
         }
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
-                + ". Map " + bot.getMap().getMapName() + ", channel " + bot.getClient().getChannel() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
+                + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", mesos " + bot.getMeso() + ", potions HP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP)
                 + " MP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
                 + (self.stay ? "standing still" : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
