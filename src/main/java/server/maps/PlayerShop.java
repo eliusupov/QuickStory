@@ -275,7 +275,7 @@ public class PlayerShop extends AbstractMapObject {
 
                         if (canBuy(c, newItem)) {
                             c.getPlayer().gainMeso(-price, false);
-                            server.bot.shop.BotPrices.sold(newItem, newItem.getQuantity(), price);
+                            server.bot.shop.BotPrices.close(newItem, newItem.getQuantity(), price, c.getPlayer().getId(), "stall");
                             final int paid = price;
                             BotTalk.emit(c.getPlayer(), owner, BotTalk.Kind.SHOP_BUY, BotTalk.Chan.SHOP, newItem.getItemId(), quantity, paid, () -> "bought " + BotTalk.describe(newItem) + " for " + String.format("%,d", paid) + " mesos", null);
                             price -= Trade.getFee(price);  // thanks BHB for pointing out trade fees not applying here

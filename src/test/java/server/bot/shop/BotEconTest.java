@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 
 class BotEconTest {
     static final int SCROLL = 2043001;
@@ -84,8 +85,17 @@ class BotEconTest {
         market((c, pr) -> {
             Item it = new Item(SCROLL, (short) 0, (short) 1);
             econ.done(c, 2, List.of(it), 0, List.of(), 9_000, true);
-            pr.verify(() -> BotPrices.sold(it, 1, 9_000));
+            pr.verify(() -> BotPrices.close(it, 1, 9_000, 2, "trade"));
             assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(c, it, 1, 1, 0), "sold today: not bought back");
+        });
+    }
+
+    @Test
+    void doneFromOwnAccountFeedsNothing() {
+        market((c, pr) -> {
+            Item it = new Item(SCROLL, (short) 0, (short) 1);
+            econ.done(c, c.getId(), List.of(it), 0, List.of(), 9_000, true);
+            pr.verify(() -> BotPrices.close(any(), anyInt(), anyLong(), anyInt(), any()), Mockito.never());
         });
     }
 }

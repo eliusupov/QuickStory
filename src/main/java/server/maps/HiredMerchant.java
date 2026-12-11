@@ -302,7 +302,7 @@ public class HiredMerchant extends AbstractMapObject {
             if (c.getPlayer().getMeso() >= price) {
                 if (canBuy(c, newItem)) {
                     c.getPlayer().gainMeso(-price, false);
-                    server.bot.shop.BotPrices.sold(newItem, newItem.getQuantity(), price);
+                    server.bot.shop.BotPrices.close(newItem, newItem.getQuantity(), price, c.getPlayer().getId(), "merchant");
                     final int paid = price;
                     BotTalk.emit(c.getPlayer(), talkOwner(), BotTalk.Kind.SHOP_BUY, BotTalk.Chan.SHOP, newItem.getItemId(), quantity, paid,
                             () -> "bought " + BotTalk.describe(newItem) + " for " + String.format("%,d", paid) + " mesos", "merchant " + ownerName);

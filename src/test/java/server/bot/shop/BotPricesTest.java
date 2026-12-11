@@ -7,8 +7,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,51 +59,22 @@ class BotPricesTest {
         assertEquals(2_200, BotPrices.floor(SHOPPED));
     }
 
-    private static final long HOUR = 3_600_000L;
-
     @Test
-    void manyWantersNoListingsClimbGraduallyAndBounded() {
-        long base = BotPrices.fair(item(DROP));
-        for (int i = 0; i < 20; i++) {
-            BotPrices.want(i, Set.of(DROP));
+    void floodOfListingsIsCountedForAnHour() {
+        for (int o = 0; o < 30; o++) {
+            BotPrices.seen(o, DROP);
         }
-        assertEquals(base, BotPrices.fair(item(DROP)));
-        long prev = base;
-        for (int i = 0; i < 40; i++) {
-            clock += HOUR / 2;
-            long f = BotPrices.fair(item(DROP));
-            assertTrue(f >= prev && f <= base * 3);
-            assertTrue(f - prev <= base);
-            prev = f;
-        }
-        assertEquals(base * 3, prev, base * 0.01);
+        assertEquals(30, BotPrices.listed(DROP));
+        clock += 3_600_001L;
+        assertEquals(0, BotPrices.listed(DROP));
     }
 
     @Test
-    void floodOfListingsSinksGraduallyAndBounded() {
-        long base = BotPrices.fair(item(DROP));
-        long prev = base;
-        for (int i = 0; i < 40; i++) {
-            clock += HOUR / 2;
-            for (int o = 0; o < 30; o++) {
-                BotPrices.seen(o, DROP);
-            }
-            long f = BotPrices.fair(item(DROP));
-            assertTrue(f <= prev && f >= base / 2);
-            assertTrue(prev - f <= base / 2);
-            prev = f;
-        }
-        assertEquals(base / 2, prev, base * 0.01);
-    }
-
-    @Test
-    void eightSalesPullFairButStayClamped() {
+    void eightIndependentClosesPullFairHalfwayToTheLedger() {
         for (int i = 0; i < 8; i++) {
-            BotPrices.sold(item(DROP), 1, 70_000);
+            BotPrices.close(item(DROP), 1, 70_000, 100 + i, "trade");
         }
-        long f = BotPrices.fair(item(DROP));
-        assertEquals(Math.round(0.3 * 50_000 + 0.7 * 70_000), f);
-        assertTrue(f >= 25_000 && f <= 100_000);
+        assertEquals(60_000, BotPrices.fair(item(DROP)), 1);
     }
 
     @Test
@@ -116,36 +85,30 @@ class BotPricesTest {
         assertEquals(before, BotPrices.fair(item(DROP)));
     }
 
-    @Test
-    void pressureEasesBackWhenDemandLeaves() {
-        long base = BotPrices.fair(item(DROP));
-        for (int i = 0; i < 20; i++) {
-            BotPrices.want(i, Set.of(DROP));
-        }
-        clock += 2 * HOUR;
-        long high = BotPrices.fair(item(DROP));
-        assertTrue(high > base);
-        for (int i = 0; i < 20; i++) {
-            BotPrices.want(i, Set.of());
-        }
-        clock += 20 * HOUR;
-        assertEquals(base, BotPrices.fair(item(DROP)), base * 0.01);
+    private static Character bot(int id, int level) {
+        Character c = Mockito.mock(Character.class);
+        Mockito.when(c.getId()).thenReturn(id);
+        Mockito.when(c.getLevel()).thenReturn(level);
+        return c;
     }
 
     @Test
-    void perceivedWithinTenPercentAndDiffersPerBot() {
+    void perceivedWidthByPersonaAndStable() {
         Item it = item(DROP);
         long fair = BotPrices.fair(it);
-        Character a = Mockito.mock(Character.class);
-        Character b = Mockito.mock(Character.class);
-        Mockito.when(a.getId()).thenReturn(11);
-        Mockito.when(b.getId()).thenReturn(12);
-        long pa = BotPrices.perceived(a, it);
-        long pb = BotPrices.perceived(b, it);
-        assertTrue(Math.abs(pa - fair) <= fair * 0.1 + 1);
-        assertTrue(Math.abs(pb - fair) <= fair * 0.1 + 1);
-        assertTrue(pa != pb);
-        assertEquals(pa, BotPrices.perceived(a, it));
+        double widest = 0;
+        for (int id = 1; id <= 200; id++) {
+            Character regular = bot(id, 50);
+            Character noob = bot(id, 10);
+            long pr = BotPrices.perceived(regular, it);
+            long pn = BotPrices.perceived(noob, it);
+            assertTrue(Math.abs(pr - fair) <= fair * 0.1 + 1);
+            assertTrue(Math.abs(pn - fair) <= fair * 0.25 + 1);
+            widest = Math.max(widest, Math.abs(pn - fair) / (double) fair);
+            assertEquals(pr, BotPrices.perceived(regular, it));
+        }
+        assertTrue(widest > 0.15, "a noob's error goes wider than a regular's");
+        assertTrue(BotPrices.perceived(bot(11, 50), it) != BotPrices.perceived(bot(12, 50), it));
         var r = BotPrices.range(it);
         assertEquals(Math.round(fair * 0.8), r.floor());
         assertEquals(Math.round(fair * 1.2), r.ceil());

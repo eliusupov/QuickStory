@@ -6,26 +6,21 @@ import client.inventory.Item;
 import server.ItemInformationProvider;
 import server.bot.BotClock;
 
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Market price per item id: model, demand and sale memory. In memory, lost on restart. */
+/** Market price per item id: the model drawn toward the ledger, the persona noise, the listings seen. */
 public final class BotPrices {
     private static final double SHOP_SHARE = 0.75;
     private static final double FLOOR_OVER_NPC = 1.1;
-    private static final double PRESSURE_MIN = 0.5;
-    private static final double PRESSURE_MAX = 3.0;
-    private static final long PRESSURE_HALF_LIFE_MS = 3_600_000;
-    private static final int MEMORY = 8;
-    private static final double MEMORY_WEIGHT = 0.7;
-    private static final double OUTLIER_LO = 0.5;
-    private static final double OUTLIER_HI = 2;
     private static final double SPREAD = 0.2;
     private static final double PERCEIVED = 0.1;
+    private static final double PERCEIVED_NOOB = 0.25;
+    private static final double PERCEIVED_MERCHANT = 0.03;
+    private static final int NOOB_LEVEL = 30;
     private static final long SEEN_MS = 3_600_000;
 
     /** Item data; tests inject their own. */
@@ -80,12 +75,9 @@ public final class BotPrices {
 
     static volatile Source src = REAL;
 
-    private static final Map<Integer, ArrayDeque<Double>> sales = new ConcurrentHashMap<>();
     private static final Map<Integer, Set<Integer>> wants = new HashMap<>();
     private static final Map<Integer, Integer> wanters = new ConcurrentHashMap<>();
     private static final Map<Integer, Map<Integer, Long>> seen = new ConcurrentHashMap<>();
-    /** Eased supply/demand multiplier per item: {value, stamp of last easing}. */
-    private static final Map<Integer, double[]> pressure = new ConcurrentHashMap<>();
 
     private BotPrices() {
     }
@@ -95,41 +87,15 @@ public final class BotPrices {
         return shop > 0 ? shop * SHOP_SHARE : src.farm(id);
     }
 
-    /** Per unit (per full stack for stars and bullets). */
+    /** Per unit (per full stack for stars and bullets): the model, drawn toward the ledger as its confidence grows. */
     public static long fair(Item item) {
         int id = item.getItemId();
-        double model = model(id);
-        double mixed = model * pressure(id);
-        ArrayDeque<Double> q = sales.get(id);
-        if (q != null) {
-            double[] v;
-            synchronized (q) {
-                v = q.stream().mapToDouble(Double::doubleValue).sorted().toArray();
-            }
-            if (v.length > 0) {
-                double med = (v[(v.length - 1) / 2] + v[v.length / 2]) / 2;
-                med = Math.max(OUTLIER_LO * model, Math.min(OUTLIER_HI * model, med));
-                double w = MEMORY_WEIGHT * Math.min(1, v.length / (double) MEMORY);
-                mixed = (1 - w) * mixed + w * med;
-            }
-        }
-        double x = Math.max(floor(id), mixed * src.quality(item));
+        long learned = BotLedger.price(id);
+        double c = learned > 0 ? BotLedger.confidence(id) : 0;
+        double clean = (1 - c) * model(id) + c * learned;
+        double x = Math.max(floor(id), clean * src.quality(item));
         long cap = BotValue.touched(item) ? -1 : src.cap(id);
         return Math.round(cap > 0 ? Math.min(cap - 1, x) : x);
-    }
-
-    /** Scarce climbs, flooded sinks: sqrt of wanters over listings, eased toward it by an hour half-life. */
-    private static double pressure(int id) {
-        double raw = Math.sqrt((wanters.getOrDefault(id, 0) + 1.0) / (listed(id) + 1.0));
-        double target = Math.max(PRESSURE_MIN, Math.min(PRESSURE_MAX, raw));
-        long now = src.now();
-        return pressure.compute(id, (k, s) -> {
-            if (s == null) {
-                return new double[]{1, now};
-            }
-            double keep = Math.pow(0.5, Math.max(0, now - s[1]) / (double) PRESSURE_HALF_LIFE_MS);
-            return new double[]{target + (s[0] - target) * keep, Math.max(now, s[1])};
-        })[0];
     }
 
     /** 0.8 .. 1.2 x fair. */
@@ -138,10 +104,11 @@ public final class BotPrices {
         return new BotTrade.Band(Math.round(f * (1 - SPREAD)), Math.round(f * (1 + SPREAD)));
     }
 
-    /** Fair x (1 +- 10%), fixed per bot and item. */
+    /** Fair x (1 +- width of his persona), fixed per bot and item. */
     public static long perceived(Character bot, Item item) {
+        double width = BotMerchant.is(bot.getId()) ? PERCEIVED_MERCHANT : bot.getLevel() < NOOB_LEVEL ? PERCEIVED_NOOB : PERCEIVED;
         double u = new Random(bot.getId() * 31L + item.getItemId()).nextDouble() * 2 - 1;
-        return Math.round(fair(item) * (1 + PERCEIVED * u));
+        return Math.round(fair(item) * (1 + width * u));
     }
 
     /** Nobody lists under what an NPC pays. */
@@ -151,26 +118,21 @@ public final class BotPrices {
 
     /** A stall or trade sale; price is the total for qty. */
     public static void sold(Item item, int qty, long price) {
+        close(item, qty, price, 0, "stall");
+    }
+
+    /** A close for the ledger, by clean unit price; counterparty 0 = unknown. */
+    public static void close(Item item, int qty, long price, int counterpartyId, String venue) {
         if (qty <= 0 || price <= 0) {
             return;
         }
-        double norm = price / (double) qty / src.quality(item);
-        double model = model(item.getItemId());
-        if (model <= 0 || norm < OUTLIER_LO * model || norm > OUTLIER_HI * model) {
-            return;
-        }
-        ArrayDeque<Double> q = sales.computeIfAbsent(item.getItemId(), k -> new ArrayDeque<>());
-        synchronized (q) {
-            q.addLast(norm);
-            if (q.size() > MEMORY) {
-                q.removeFirst();
-            }
-        }
+        double q = src.quality(item);
+        BotLedger.close(item.getItemId(), Math.round(price / (double) qty / (q > 0 ? q : 1)), qty, counterpartyId, venue);
     }
 
     /** Items that have changed hands: the ones that resell. */
     static Set<Integer> traded() {
-        return Set.copyOf(sales.keySet());
+        return BotLedger.traded();
     }
 
     /** The ids a bot's current plan names (demand). */
@@ -189,7 +151,7 @@ public final class BotPrices {
         seen.computeIfAbsent(itemId, k -> new ConcurrentHashMap<>()).put(ownerId, src.now());
     }
 
-    private static int listed(int id) {
+    public static int listed(int id) {
         Map<Integer, Long> m = seen.get(id);
         if (m == null) {
             return 0;
@@ -200,11 +162,10 @@ public final class BotPrices {
     }
 
     static void reset() {
-        sales.clear();
         wants.clear();
         wanters.clear();
         seen.clear();
-        pressure.clear();
         src = REAL;
+        BotLedger.reset();
     }
 }
