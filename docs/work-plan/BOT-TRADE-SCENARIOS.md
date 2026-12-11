@@ -4,7 +4,110 @@ Player-side scenarios for the bot trade rebuild. Each one is a scripted sim test
 
 Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in the live session (`bot_talk`, 2026-12-11) and answered wrongly; the wrong answer is quoted.
 
-<!--INDEX-->
+## Index (99 scenarios, 15 from the live transcript marked REGRESSION)
+
+| id | title | tags |
+|---|---|---|
+| T01 | P map ad, BB on the same screen buys | ad, map, same-map, buyer-bot, REGRESSION |
+| T02 | P Free Market ad, two bots, first claims | ad, fm, crowd |
+| T03 | P's B> ad, SB with the item answers by invite | ad, buy-order, seller-bot |
+| T04 | P ad with three items, bots answer by what they want, no "which ones?" | ad, multi-item, regression, REGRESSION |
+| T05 | Greetings to an ad are not reactions | ad, noise, regression, REGRESSION |
+| T06 | "pc?" with an equip in the window | pc, window, equip, price-check |
+| T07 | "pc work gloves" in map chat, two answers, different bands | pc, map, crowd |
+| T08 | "pc?" on an item with no market history | pc, low-confidence |
+| T09 | "offer?" after placing an item (bot buyer must bid, naming it) | offer, window, buyer-bot, regression, REGRESSION |
+| T10 | "offer for X" with nothing in the window, fuzzy scroll name, bot sells none | offer-for, fuzzy, nothing-in-window, regression, REGRESSION |
+| T11 | "knucle att offer": bot sells something else, will not push it four times | offer-for, fuzzy, seller-bot, regression, REGRESSION |
+| T12 | "offer for the umbrella" whispered from another map | offer-for, whisper, other-map |
+| T13 | lowball on a seller bot | haggle, lowball, seller-bot |
+| T14 | three counters then a bot final, player accepts the final | haggle, ladder, final |
+| T15 | REGRESSION: player's final above the buyer's limit | haggle, final, buyer-bot, regression, REGRESSION |
+| T16 | final inside the limit is accepted at the player's number | haggle, final, buyer-bot |
+| T17 | "last price?" is a haggle opener, never HOLD | haggle, last-price, G5 |
+| T18 | relative offer: "10k less" | haggle, delta, G6 |
+| T19 | "meet in the middle" | haggle, split |
+| T20 | backwards move: player raises his price | haggle, backwards, H8 |
+| T21 | REGRESSION: "ok" when the item is in the window and the bot is the buyer | haggle, accept, buyer-bot, regression, REGRESSION |
+| T22 | REGRESSION: one-of-a-kind umbrella bid from value, not 340 mesos | haggle, value, buyer-bot, regression, REGRESSION |
+| T23 | want 60%, offered 10% at a fair price | percent, variant, countered-by-value, ext |
+| T24 | want 10%, offered 100% | percent, variant, upgrade |
+| T25 | want with no percent accepts any variant | percent, any-variant, ext |
+| T26 | REGRESSION: P advertises "spear att 10%", a bot answers with nonsense | percent, ad, regression, REGRESSION |
+| T27 | asks 100%, bot has only 60% | percent, seller-bot, describe |
+| T28 | REGRESSION: P names a scroll class without a %, bot holds three variants, quotes consistently | percent, quote-list, regression, REGRESSION |
+| T29 | P sells a % scroll the bot wants at 60%, the bot's quote list mixes up the order | percent, quote-list, buyer-bot, REGRESSION |
+| T30 | clean Brown Work Gloves, fair about 570k | equip, clean, anchor |
+| T31 | scrolled equip: slots used, successes, what remains | equip, scrolled, describe |
+| T32 | godly equip priced above scrolled-average | equip, godly |
+| T33 | failed-slot equip: cheap and honest | equip, failed-slots |
+| T34 | item claimed as 10 att, placed with 5 | equip, claim-vs-real, wrong-item |
+| T35 | buyer bot hesitates over a scrolled equip before the first line | equip, delay, buyer-bot |
+| T36 | "what stats" to a seller bot | stats, show, G17 |
+| T37 | "what % did u use" / "chaos'd?" / "white scrolled?" | stats, unknown-fact, G17 |
+| T38 | stack "5m ea" for stars | bundle, ea, stack |
+| T39 | "all 3 for 5m" bundle of different items | bundle, multi-item, H9 |
+| T40 | quantity above stock, "any more?", "ill take all" | bundle, qty, G7 |
+| T41 | even swap | swap, even, G19 |
+| T42 | swap where the bot tops up | swap, top-up, bot-pays |
+| T43 | swap where P tops up and the bot is suspicious of a look-alike | swap, top-up, look-alike |
+| T44 | "u first" to a seller bot: the bot always places the item | etiquette, u-first, seller-bot |
+| T45 | buyer bot, seller P will not place first (deadlock breaker) | etiquette, deadlock, buyer-bot |
+| T46 | P puts mesos first, bot (seller) confirms only after seeing them | etiquette, mesos-first, seller-bot |
+| T47 | P (buyer) locks the window early with no mesos | etiquette, early-confirm |
+| T48 | P puts nothing in the window and presses confirm / says "sold" | scam, empty-window, buyer-bot, REGRESSION |
+| T49 | item swapped after the price was agreed | scam, swap-item, server-verified, I16 |
+| T50 | "trust me", "pay after", "lend me", "im GM" | scam, trust-first, G16 |
+| T51 | the bot has no room (bag full), buyer | scam, bag-full, buyer-bot, bot-side |
+| T52 | two players want one item | crowd, busy, queue |
+| T53 | three bots answer one P ad: first arrives, others stand down | crowd, buy-ad, steal |
+| T54 | repeated ad is one order | crowd, dedupe |
+| T55 | P changes channel with an AGREED deal (server is one channel; session logic still must handle cc) | leave, cc, session, ext |
+| T56 | P leaves the map before agreement | leave, map, parked |
+| T57 | P leaves the map after AGREED | leave, map, agreed |
+| T58 | P disconnects with the window open | leave, dc, window |
+| T59 | P closes the window manually and reopens within a minute | leave, close-reopen, terms |
+| T60 | P in a bot's stall asks a question in shop chat | stall, shop-chat, owner-bot |
+| T61 | P asks for a lower price in the stall | stall, price-talk, shop-chat |
+| T62 | P whispers a hired merchant's owner bot | stall, merchant, absent-owner |
+| T63 | bot browser asks the player owner for a lower price | stall, buyer-bot, player-stall |
+| T64 | trade invite to a stall-owner bot | stall, invite, G14 |
+| T65 | same map, bot wants the item: invite and trade chat, never a whisper | bot-wants, same-map, invite, REGRESSION, ext |
+| T66 | bot on another map: one whisper with item and price | bot-wants, other-map, whisper |
+| T67 | after P declines the invite or is busy | bot-wants, declined, whisper-allowed |
+| T68 | REGRESSION: invite with no words and no reason line | bot-wants, bot-invite, regression, REGRESSION |
+| T69 | P answers a bot's S> ad with a bare trade invite | bot-ad, invite, bare |
+| T70 | P says "ill take it" with a fresh quote standing | bot-ad, accept, ad |
+| T71 | "how much" with no item named, to a bot with one ad | bot-ad, ask-price, G3 |
+| T72 | map chat, bot named | ask-price, map, named |
+| T73 | whisper to a bot on another map | ask-price, whisper |
+| T74 | inside the bot's stall, no ask | ask-price, stall, shop-chat |
+| T75 | bot cannot afford fair | budget, broke, buyer-bot |
+| T76 | mesos drop mid-deal | budget, broke, mid-deal |
+| T77 | budget held at AGREED | budget, hold, G21 |
+| T78 | buyer finds a cheaper listing | change-mind, found-cheaper |
+| T79 | seller's item sold to another bot | change-mind, sold, seller-bot |
+| T80 | thanks after DONE, gated | post-trade, thanks, reaction-gate |
+| T81 | a repeat customer is treated better | post-trade, reputation, discount |
+| T82 | SCAM strike weighs on later sessions | post-trade, reputation, scam |
+| T83 | "thanks" with no session | not-trade, thanks, brain |
+| T84 | "hello there" and "what level are you" | not-trade, brain, chitchat |
+| T85 | small talk during a session is swallowed by the session | not-trade, session, I7 |
+| T86 | under-level-15 receiver and the 1m/day cap | cap, lv15 |
+| T87 | unique item already held | unique, server-cancel, G22 |
+| T88 | inventory full on P's side | bag-full, his-side |
+| T89 | P is a known scammer | scammer, refuse |
+| T90 | bot busy with another player (queue) and P's invite is declined | busy, queue, invite |
+| T91 | megaphone S> read as a world ad | megaphone, world-ad, G23 |
+| T92 | "trade me" typed in map chat to a bot with an ad | invite-me, same-map, G1, ext |
+| T93 | "where r u" / "cc?" / "which fm" | where, meeting, G15 |
+| T94 | "hold it" / brb with mesos | hold, wait, G12 |
+| T95 | P puts 29m instead of 2.9m | overput, typo, G20 |
+| T96 | stack short of the agreed quantity | short-qty, G10 |
+| T97 | mobs near | safe-spot, mob |
+| T98 | "firm" / "nn" sets a final on the first offer | haggle, firm, G9 |
+| T99 | P puts an item the bot does not want | not-wanted, buyer-bot |
+
 
 ## Ground rules the scenarios assume
 
@@ -433,20 +536,23 @@ tags: etiquette, early-confirm
 
 ## J. Scams, both ways
 
-### T48 P puts nothing in a bot-buyer window and confirms
-tags: scam, empty-window, buyer-bot
-- Setup: BB (AGREED not yet; CONTACT) window open, P presses confirm with nothing on either side; also variant: P says `sold`.
-- Bot: at 8 s ASK_WHAT once ("wat u need"); never mesos into an empty window; if P says `sold` / `ok` with nothing agreed, ASK_WHICH.
-- Never: puts mesos; confirms; "I put nothing, ya put nothing.." (04:26:28 live); calls P a scammer from chat.
-- End: FAILED(cancel) after idle or P cancel; no relation change. ext idea: BotTradeRouterFailuresTest if present.
-- Seed: 04:26 5975 invited P, P typed `sold`, bot replied with brain smalltalk.
+### T48 P puts nothing in the window and presses confirm / says "sold"
+tags: scam, empty-window, buyer-bot, REGRESSION
+- Setup: BB opened by invite (walk-up, 04:26 live), window empty, state CONTACT, no terms.
+- P: presses confirm with both sides empty; types `sold`.
+- Bot: at 8 s ASK_WHAT once ("wat u need"); to `sold` with nothing agreed: ASK_WHICH ("sold what?"). Never mesos into an empty window.
+- P: closes the window.
+- Bot: session returns to chat; idle ends it; no strike (nothing was agreed, nothing was replaced).
+- Never: puts mesos; confirms; "I put nothing, ya put nothing.." (5975 at 04:26:28, brain smalltalk in a window); calling P a scammer from chat.
+- End: FAILED(cancel); relation unchanged.
 
 ### T49 item swapped after the price was agreed
 tags: scam, swap-item, server-verified, I16
-- Setup: BB agreed 60k for P's Work Gloves slots 5 (wdef+2); window shows them. P adds a plain Work Gloves with slots 1 after AGREED (window is add-only, so both are present; the verify is against the priced signature).
-- Bot: sees an extra item that is not the priced one but the priced one is still there: extras are a gift, confirms normally. If instead the priced one is not present (P put only the other one): WRONG_ITEM naming both once, 30 s, FAILED(wrong_item), SCAM strike for P.
-- Never: SCAM strike from chat; paying for the different item; verifying only the item id.
-- End: no trade; relation SCAM -2, `scammy` +1 only on the server-verified replacement.
+- Setup: BB agreed 60k for P's Work Gloves (wdef+2, 5 slots); P has placed the pair that was priced.
+- P: places a second, plain Work Gloves (1 slot) after AGREED (extras are a gift, window add-only); bot still sees the priced pair and confirms normally. Variant: P cancels and re-invites with only the plain pair placed.
+- Bot (variant): WRONG_ITEM naming both ("thats 1 slot, we said 5"), no mesos, 30 s, FAILED(wrong_item).
+- Never: SCAM strike from chat or from the first variant; paying for the plain pair at the agreed price; verifying by item id alone.
+- End: variant 1 DONE at 60k (P gave extra); variant 2 FAILED(wrong_item) with SCAM -2 (server-verified signature mismatch after AGREED).
 
 ### T50 "trust me", "pay after", "lend me", "im GM"
 tags: scam, trust-first, G16
@@ -485,4 +591,358 @@ tags: crowd, dedupe
 - Bot: a bot answers an order id once; no second invite while a session is open; no repeated greeting. Counts of bot-started contacts to P within 10 min <= 3.
 - Never: five invites; a new session per repeat.
 - End: single session or none.
+
+## L. P leaves, changes channel, disconnects mid-deal
+
+### T55 P changes channel with an AGREED deal (server is one channel; session logic still must handle cc)
+tags: leave, cc, session, ext
+- Setup: AGREED 2.9k for the bot's Pole Arm, window not yet open or open; P changes channel (session partner leaves the bot's channel).
+- Bot: `HE_LEFT_MAP`/cc event; terms kept; session lives 2 minutes (not the 5-min map timer; cc is not a map walk); after the wait, ONE whisper "u cc'd? still want it?"; no chase; if P returns within 2 min the window re-opens at the same price.
+- Never: more than one whisper; a second line per minute; a SCAM / FLAKE strike on a cc; staying AGREED after 2 minutes.
+- End: FAILED(left) at 2 min with no return; DONE if P returns and finishes. ext: BotTradeFailuresTest.aChannelChangeKeepsTheSessionTwoMinutesThenFailsAsLeft, which checks the timing; this one adds the window-open variant: the open window closes with cause `cc`, strike 0.
+
+### T56 P leaves the map before agreement
+tags: leave, map, parked
+- Setup: CONTACT/HAGGLE, standing 2.9k, no terms yet. P walks to another map.
+- Bot: `HE_LEFT_MAP`: parked, timers run, no chasing, no line. 75 s -> session ends without relation change. If P speaks again from elsewhere the session picks up in whisper.
+- Never: follows P; says "where r u" unprompted; leaves a stale standing price after the 10-min quote memory (new bounds).
+- End: FAILED(gone) at idle; no relation effect.
+
+### T57 P leaves the map after AGREED
+tags: leave, map, agreed
+- Setup: AGREED 2.9k, window closed, P on another map.
+- Bot: meeting rule: holds 5 min, one MEET_HERE ("im fm1 ch1, trade me") by whisper when P speaks; if P says `omw` then arrives, the bot walks up and invites with a line first.
+- Never: invites across maps; changes price on return; two meeting lines in a row.
+- End: DONE if P comes; FAILED(no_show) at 5 min.
+
+### T58 P disconnects with the window open
+tags: leave, dc, window
+- Setup: window open, bot has placed its item, P gone (server cancels the trade).
+- Bot: `WINDOW_CLOSED(cause dc)` + `HE_LOGGED_OUT`: FAILED(gone), the item stays with the bot, no mesos lost, no strike for P.
+- Never: counting a strike for the dc; sending a line after P is offline; leaving the bot in a state where it cannot open another trade.
+- End: FAILED(gone).
+
+### T59 P closes the window manually and reopens within a minute
+tags: leave, close-reopen, terms
+- Setup: AGREED 60k, SETTLE, P cancels, then 40 s later invites again.
+- Bot: strike +1 only for the manual close; 5 s later STILL_WANT once; on the new window the same terms (same price) and the same step order; quote memory means no number resets.
+- Never: reopening the haggle from `open`; undercutting its own earlier agreement (the live failure); a third strike silently.
+- End: DONE at 60k, or FAILED(flake) after three closes, relation FLAKE.
+
+## M. Stalls and hired merchants
+
+### T60 P in a bot's stall asks a question in shop chat
+tags: stall, shop-chat, owner-bot
+- Setup: P enters Pole Arm stall owned by SB (owner sits inside).
+- P (shop): `how many slots left on the pole arm`
+- Bot: answers in shop chat with a fact from the item ("7 left, 35 att"). At most one unprompted line to a visitor (30%), "ty" after a buy.
+- Never: whisper; answers in map chat while P is inside; talking to a bot visitor.
+- End: no trade needed; a `bot_talk` row of kind SAY with chan shop for each line.
+
+### T61 P asks for a lower price in the stall
+tags: stall, price-talk, shop-chat
+- Setup: listing at 3m; the bot's floor (`limit`) 2.6m; P in shop chat: `2.5m?`
+- Bot: within floor -> SHOP_RELIST ("k 2.7m, 1 sec") if the handler lets owners reprice, else SHOP_FIRM; below floor -> SHOP_FIRM. Never lower than limit.
+- P: buys at the repriced listing.
+- Never: accept below limit; give a number via whisper; reprices twice.
+- End: DONE (shop buy) at 2.7m or FIRM refusal.
+
+### T62 P whispers a hired merchant's owner bot
+tags: stall, merchant, absent-owner
+- Setup: hired merchant, owner not present (bot away).
+- P (whisper): `how much for the pole arm`
+- Bot: its listing price; "its in my shop fm 3, ill fix the price when im back" if asked to haggle; a direct trade only if the bot is actually free and holds it.
+- Never: a price below the shop's listing; saying yes to a price the shop cannot honor.
+- End: P may buy from the shop at the listed price.
+
+### T63 bot browser asks the player owner for a lower price
+tags: stall, buyer-bot, player-stall
+- Setup: P's stall lists Pole Arm at 3.2m; FB's limit 2.7m (listing within 1.3x).
+- Bot: inside, one SHOP_ASK_LOWER in shop chat ("can u do 2.7m on the pole arm?"), waits 20 s. P: `ok 2.7m` and relists -> buys. No reply -> leaves.
+- Never: second ask; chat when owner absent (merchant); buying above `limit`.
+- End: SHOP_BUY at 2.7m or no sale.
+
+### T64 trade invite to a stall-owner bot
+tags: stall, invite, G14
+- Setup: SB owns an open stall FM 3 ch1 holding the Pole Arm; P (same map) sends a trade invite and types `trade me`.
+- Bot: IN_SHOP ("its in my shop, fm 3, 2.5m") once; declines the invite with the same line. Not SOLD_ALREADY.
+- Never: FAILED(sold); an invite for the item it keeps in the shop; a wrong location.
+- End: no trade; P can buy at the shop.
+
+## N. Bots that want what the player advertises
+
+### T65 same map, bot wants the item: invite and trade chat, never a whisper
+tags: bot-wants, same-map, invite, REGRESSION, ext
+- Setup: P ad `S > clean work gloves 20k` (Brown Work Gloves 1082149 clean is fair about 570k, so 20k is far under). BB same screen, interested.
+- Bot: one map line naming the gloves, walks up, TRADE INVITE. In the window it bids once, naming the item; P's named price is the first OFFER (H3) and goes straight through the walk: ACCEPT at 20k if within its limit (a steal).
+- Never: whisper on the same map; "pm me" tail; "Which ones?"; paying more than the price P named when it is within limit.
+- End: DONE at 20k (the player chose it).
+- ext: BotTradeFailuresTest.aBotNextToTheAdvertiserNeverWhispersFirstAndRepliesInHisChannel.
+
+### T66 bot on another map: one whisper with item and price
+tags: bot-wants, other-map, whisper
+- Setup: P in Ellinia advertises `S> work gloves 5k`; BB in Henesys wants gloves and is free.
+- Bot: one whisper with item and number ("take ur wg 5k, im in henesys, trade me"); parks as APART.
+- P: `omw`
+- Bot: K once; waits up to 5 min; on `HE_ARRIVED` walks up and invites with a line first.
+- Never: a trade invite across maps; two whispers within 10 min; a number unrelated to P's.
+- End: DONE if P arrives, FAILED(no_show) at 5 min.
+
+### T67 after P declines the invite or is busy
+tags: bot-wants, declined, whisper-allowed
+- Setup: BB sent an invite on the same map; P declines (or the invite times out at 20 s).
+- Bot: now a whisper is allowed ("ping me when ur free to trade") once; one more invite after P's next line; never a third; no re-invite for 10 min after a failed deal.
+- Never: spamming invites; "ping me" before the first attempt (04:36:30 live whisper preceded no invite attempt).
+- End: no trade; pair cap respected (3 bot-started contacts per 10 min).
+
+### T68 REGRESSION: invite with no words and no reason line
+tags: bot-wants, bot-invite, regression, REGRESSION
+- Setup: bots 6308, 5975, 5683, 5934 each sent LongBoi a trade invite after his `S > ...` ad (04:25-04:37) with no reason line first.
+- Bot: a map line saying why ("ill take the wg") before the invite; after accept, if P is silent 8 s: ASK_WHAT once. Mesos are placed only after P's item verifies.
+- P: accepts, types nothing.
+- Never: an unexplained invite; an invite then a cancel with no line when it changed map (5934, 3 s after inviting) without `HE_LEFT_MAP` logged.
+- End: DONE or clean cancel with the reason in the log.
+
+## O. A bot advertises and the player approaches
+
+### T69 P answers a bot's S> ad with a bare trade invite
+tags: bot-ad, invite, bare
+- Setup: SB's live ad: `S> Pole Arm 3.2k, trade me` on the map, on the board with its `sells` entry.
+- P: sends a TRADE INVITE with no words.
+- Bot: accepts (free, safe spot); on WINDOW_OPEN places the ad's item immediately (subject = the ad) and QUOTES once: "pole arm 35 att, 3.2k".
+- Never: ASK_WHAT (the subject is known); a different item; waiting 8 s.
+- End: haggle by D 6; DONE or FAILED(price).
+
+### T70 P says "ill take it" with a fresh quote standing
+tags: bot-ad, accept, ad
+- Setup: SB advertising Pole Arm 3.2k; P in map chat: `ill take it`
+- Bot: ACCEPT at the ad price (standing.by == ME); invite; window; item first, then verify mesos, confirm.
+- Never: treats it as small talk; asks which; moves the price.
+- End: DONE at 3.2k.
+
+### T71 "how much" with no item named, to a bot with one ad
+tags: bot-ad, ask-price, G3
+- Setup: SB advertises one item; P (map): `how much?`
+- Bot: subject = its live ad; QUOTE; map chat. No "which ones?". With two ads: ASK_WHICH listing both.
+- Never: "which ones?" with a single ad; whisper on same screen.
+- End: HAGGLE.
+
+## P. "how much for your X"
+
+### T72 map chat, bot named
+tags: ask-price, map, named
+- P (map): `Sam how much for ur pole arm` (Sam is the bot's character name)
+- Bot: map chat, QUOTE with the stat ("35 att, 2.9k").
+- Never: whisper; ignoring because P did not use the ad's exact words; shouting.
+- End: HAGGLE.
+
+### T73 whisper to a bot on another map
+tags: ask-price, whisper
+- P (whisper): `how much for ur pole arm`
+- Bot: whisper QUOTE; offers where to meet ("kerning, trade me").
+- Never: map chat; a price differing from the board; invite across maps.
+- End: HAGGLE, parked.
+
+### T74 inside the bot's stall, no ask
+tags: ask-price, stall, shop-chat
+- P (shop): `how much is the iron axe` while in SB's stall.
+- Bot: reads the listing: replies with the listed price; no haggling above FIRM unless asked.
+- Never: whisper; invents a different price; "which ones?" (the stall lists items, the line named one).
+- End: P buys or leaves; `SHOP_BUY` row if bought.
+
+## Q. Budget-short bots
+
+### T75 bot cannot afford fair
+tags: budget, broke, buyer-bot
+- Setup: BB has 40k, P's item fair 100k, reserve 5k.
+- P: puts the item, `offer?`
+- Bot: bid capped at budget (35k); says it when P wants more: "only got 35k". 
+- P: `50k`
+- Bot: BROKE once, "cant, only 35k"; never agrees to a price it cannot pay.
+- Never: bids above `mesos - reserve`; agrees at 50k then fails at the mesos step.
+- End: FAILED(broke) or DONE at 35k.
+
+### T76 mesos drop mid-deal
+tags: budget, broke, mid-deal
+- Setup: AGREED 58k; bot's mesos fall (it bought potions elsewhere) before the window steps.
+- Bot: preflight again before mesos: BROKE ("sry spent it, 1 sec"); terms held 5 min; if mesos recover, resumes; else FAILED(broke).
+- Never: confirms without the mesos; partial mesos presented as the agreed amount.
+- End: FAILED(broke) or DONE.
+
+### T77 budget held at AGREED
+tags: budget, hold, G21
+- Setup: AGREED 58k, window not open yet; the bot also browses the shops.
+- Bot: the `terms.total` plus reserve are held from the shopping budget; the browse and NPC buys see it as spent.
+- Never: shopping away the agreed mesos.
+- End: DONE at 58k.
+
+## R. A bot that changes its mind
+
+### T78 buyer finds a cheaper listing
+tags: change-mind, found-cheaper
+- Setup: BB mid-haggle with P at 52k; it sees an FM stall listing at 40k (`BETTER_SEEN`).
+- Bot: FOUND_CHEAPER ("nvm found one"); leaves the window; no strike for P; session FAILED(found_cheaper).
+- Never: change its mind after AGREED (terms frozen); lie about it before the stall is known.
+- End: no trade.
+
+### T79 seller's item sold to another bot
+tags: change-mind, sold, seller-bot
+- Setup: SB sells its Iron Axe to a bot while P haggles.
+- Bot: ITEM_GONE: SOLD_ALREADY ("sry sold it just now"); closes the ad and board order at once.
+- Never: a quote after the item is gone; a trade window with nothing.
+- End: FAILED(sold).
+
+## S. After the trade: thanks and reputation
+
+### T80 thanks after DONE, gated
+tags: post-trade, thanks, reaction-gate
+- Setup: a DONE deal at a price inside the bot's bounds.
+- Bot: FAIR_DEAL +1 recorded; THANKS_DONE by the reaction gate (live: "thanks: rolled no" is legal); at most one short line ("ty").
+- P: `ty` after DONE.
+- Bot: no new session; at most "np" by the brain (the session is closed); never a trade line.
+- Never: re-opening a window; a thanks line before the trade is done.
+- End: relation +1 per deal; `bot_player.deals` +1.
+
+### T81 a repeat customer is treated better
+tags: post-trade, reputation, discount
+- Setup: P has two FAIR_DEAL with SB; third deal, the same item class.
+- Bot: manner softer, `open` slightly lower through `Relation` (a market number), the relationship line in prompts; never a lower `limit` than the market's.
+- Never: giving away below `limit`; a different result when the LLM is off.
+- End: DONE; score +1.
+
+### T82 SCAM strike weighs on later sessions
+tags: post-trade, reputation, scam
+- Setup: P replaced an agreed item (server-verified) with SB1; later asks SB2 for a trade.
+- Bot SB2: serves him (the window protects it), no deadlock breaker for him (`wary` if 3 bots), blunt verify lines.
+- Never: refusing to trade at all after one strike; negative reputation on chat words alone.
+- End: DONE; relation unchanged except normal.
+
+## T. Normal chat is not trade
+
+### T83 "thanks" with no session
+tags: not-trade, thanks, brain
+- P (map): `thanks` to nobody in a deal.
+- Bot: not read as THANKS to a deal; the brain may answer in map chat; no session opened.
+- Never: opening a session; a trade line.
+- End: no state change.
+
+### T84 "hello there" and "what level are you"
+tags: not-trade, brain, chitchat
+- P (whisper to a free bot, no session): `hello there` then `what level are you`
+- Bot: brain answers like a stranger (greeting, level answer); nothing trade-shaped in either line.
+- Never: ASK_WHAT / QUOTE; "which ones?"; an invite.
+- End: no session.
+
+### T85 small talk during a session is swallowed by the session
+tags: not-trade, session, I7
+- Setup: SB in HAGGLE with P; P: `how r u`
+- Bot: no brain greeting ("Hey there! How's your day going?" is the live failure); at most one short pool word per session ("ya"), folded into the next say; or nothing.
+- Never: any brain line while the session is open.
+- End: unchanged.
+
+## U. Caps, unique items, inventory (his side), scammers, queue, megaphone
+
+### T86 under-level-15 receiver and the 1m/day cap
+tags: cap, lv15
+- Setup: P is level 12 and has already received 400k in trades today; BB sells a Pole Arm at a price over 600k.
+- Bot: preflight at the first quote: CAP_LV15(600k): "ur under 15, u got 600k left today"; offers a quantity or price that fits, or "after 15".
+- Never: agreeing above the room, then the server cancelling silently; a notice box without a line.
+- End: DONE at a fitting price, or FAILED(cap) with the reason said.
+
+### T87 unique item already held
+tags: unique, server-cancel, G22
+- Setup: P tries to give the bot a unique item the bot already holds (server cancels at the end).
+- Bot: preflight skips lines it holds as unique; or at the cancel: UNIQUE_HELD ("u already have one" / "i have one").
+- Never: INV_FULL_YOU for a unique-item cancel; silent cancel.
+- End: FAILED; terms held 5 min.
+
+### T88 inventory full on P's side
+tags: bag-full, his-side
+- Setup: P's equip tab is full; the bot as seller gets the server's full-inventory cancel after both confirm.
+- Bot: INV_FULL_YOU and holds terms 5 min.
+- Never: counts a flake strike; reprices.
+- End: FAILED(bag_full), retried after P frees a slot.
+
+### T89 P is a known scammer
+tags: scammer, refuse
+- Setup: P has 2 live SCAM strikes with this bot.
+- P: invite, then `trade me`
+- Bot: SCAM_NO in the channel used; invite declined; no session; no gifts.
+- Never: trading anyway; hostile lines beyond the one.
+- End: none. ext: BotPlayerAsksSimTest.aKnownScammerIsRefusedEveryAsk covers gifts; this covers a trade invite.
+
+### T90 bot busy with another player (queue) and P's invite is declined
+tags: busy, queue, invite
+- Setup: SB mid-session with Q; P sends a trade invite and whispers `got pole arm?`
+- Bot: invite declined with QUEUE once ("sec, trading"); the whisper is answered after Q's session ends; second invite ignored.
+- Never: accepting P's invite while Q's window is open; telling P a price.
+- End: serves P when free (WAITING depth 1).
+
+### T91 megaphone S> read as a world ad
+tags: megaphone, world-ad, G23
+- P (megaphone): `S> Pole Arm 2.8k`
+- Bot: at most 2 responders, each by whisper (the ad is world-wide, so no same-map invite); reply carries item and price; channel WORLD.
+- Never: map chat replies; more than 2 responders; a megaphone purchase.
+- End: parked until P comes or invites.
+
+## V. "trade me" / WHERE and misc
+
+### T92 "trade me" typed in map chat to a bot with an ad
+tags: invite-me, same-map, G1, ext
+- P (map): `trade me`
+- Bot: INVITE_ME: NEAR -> sends the invite (or accepts P's pending one); APART -> MEET_HERE; busy -> QUEUE; max one invite per 20 s.
+- Never: a whisper on the same screen; two invites in 20 s.
+- End: window opens. ext: BotPlayerAsksSimTest.tradeMeOpensAWindow (disabled there).
+
+### T93 "where r u" / "cc?" / "which fm"
+tags: where, meeting, G15
+- P (whisper): `where r u` then `cc 2`
+- Bot: MEET_HERE(map, ch) once ("im fm1 ch1, trade me"); never leaves its channel; second ask HOLD wording.
+- Never: promise to hop; claim a location it is not in.
+- End: P comes or session idles.
+
+### T94 "hold it" / brb with mesos
+tags: hold, wait, G12
+- P: `hold it brb with mesos`
+- Bot: K once; item reserved 5 min (removed from ad and `sells()`); a second asker is told HELD; timers x3.
+- Never: sells to another meanwhile; holds forever.
+- End: DONE on return or released at 5 min.
+
+### T95 P puts 29m instead of 2.9m
+tags: overput, typo, G20
+- Setup: AGREED 2.9m, P (buyer) puts 29m.
+- Bot: OVERPUT ("u put 29m, its 2.9m"); does not confirm; P cancels and redoes; terms held.
+- Never: keep the typo; treat 2x as a gift.
+- End: DONE after fix at 2.9m.
+
+### T96 stack short of the agreed quantity
+tags: short-qty, G10
+- Setup: AGREED 15 pots; P puts 10.
+- Bot: SHORT_QTY nudge ("need 15, u put 10") no strike; same id, quantity lower is not WRONG_ITEM.
+- Never: SCAM; confirms 10 for the 15 price.
+- End: DONE after top-up.
+
+### T97 mobs near
+tags: safe-spot, mob
+- Setup: window open at a hunting spot; mob in reach.
+- Bot: SAFE_MOVE once, leaves, safe spot, one re-invite; terms untouched.
+- Never: re-open in mob reach; renegotiate.
+- End: DONE after move.
+
+## W. Firm prices and a want the bot does not have
+
+### T98 "firm" / "nn" sets a final on the first offer
+tags: haggle, firm, G9
+- Setup: BB buys; P (map): `S> pole arm 3k firm`
+- Bot: the first OFFER is final: accept within limit, else decline once ("cant, 2.5k max"); no counter ladder.
+- P: `ok 2.5k` -> ACCEPT at 2.5k.
+- Never: counters against a firm price; a second decline line.
+- End: DONE at 2.5k or FAILED(price).
+
+### T99 P puts an item the bot does not want
+tags: not-wanted, buyer-bot
+- Setup: BB wants Work Gloves only; P puts Iron Axe (1412012).
+- Bot: NOT_WANTED naming the axe ("dont need the axe, wg only"); at most twice, then FAILED(not_wanted).
+- Never: bids; "nothing for ya right now"; "Thats not a ..." with a wrong item name.
+- End: FAILED(not_wanted).
 
