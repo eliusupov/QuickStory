@@ -1367,11 +1367,12 @@ class BotScenariosATest {
             return null;
         };
         open();
-        long sum = 0;
+        long running = 0;
         for (Equip e : all) {
             put(InventoryType.EQUIP, mine(InventoryType.EQUIP, equip(e.getItemId(), e.getWatk(), e.getUpgradeSlots(), e.getLevel())));
-            sum += band(e).ceil();
+            running += band(e).ceil();
         }
+        final long sum = running;
         ticks(4);
         tell("all 3 for " + fmt(r(sum)));
         ticks(3);
