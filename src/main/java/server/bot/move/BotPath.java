@@ -120,7 +120,8 @@ public final class BotPath {
                     continue;
                 }
                 double walk = Math.abs(at.get(plat) - e.x()) * 1000 / BotNavGraph.WALK_SPEED;
-                double c = cur[0] + (walk + BotRouteLearn.hopMs(nav.mapId, e, hopMs(nav, e))) * factor(p, e) * BotRouteLearn.penalty(nav.mapId, e);
+                BotRouteLearn.Row row = BotRouteLearn.row(nav.mapId, e); // one lookup for both terms
+                double c = cur[0] + (walk + BotRouteLearn.hopMs(row, hopMs(nav, e))) * factor(p, e) * BotRouteLearn.penalty(row);
                 if (c < dist.getOrDefault(e.to(), Double.MAX_VALUE)) {
                     dist.put(e.to(), c);
                     at.put(e.to(), e.via() == null ? e.landX() : e.via()[3]);

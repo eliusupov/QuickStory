@@ -165,13 +165,25 @@ public final class BotRouteLearn {
 
     /** The hop's cost scale: 1 / success rate (a hop that lands one time in two takes twice as long on average), pulled toward 1 while few were tried. */
     static double penalty(int mapId, BotNav.Edge e) {
-        Row r = rows(mapId).get(key(e));
+        return penalty(row(mapId, e));
+    }
+
+    /** The learned row of the edge, or null; no key is built for a map with nothing learned. */
+    static Row row(int mapId, BotNav.Edge e) {
+        Map<String, Row> rows = rows(mapId);
+        return rows.isEmpty() ? null : rows.get(key(e));
+    }
+
+    static double penalty(Row r) {
         return r == null ? 1 : 1 / Math.max(0.05, (r.ok() * r.n() + PRIOR) / (r.n() + PRIOR));
     }
 
     /** The hop time in ms: the measured one once enough hops landed, the model's before. */
     static double hopMs(int mapId, BotNav.Edge e, double model) {
-        Row r = rows(mapId).get(key(e));
+        return hopMs(row(mapId, e), model);
+    }
+
+    static double hopMs(Row r, double model) {
         if (r == null || r.ms() <= 0) {
             return model;
         }
