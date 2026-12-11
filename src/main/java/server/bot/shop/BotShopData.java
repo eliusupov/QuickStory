@@ -23,6 +23,7 @@ import server.maps.Portal;
 import server.maps.MapleMap;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -165,13 +166,18 @@ public final class BotShopData {
     public static List<Use> uses(Character bot) {
         List<Use> out = new ArrayList<>();
         Inventory inv = bot.getInventory(InventoryType.USE);
-        short limit = inv.getSlotLimit();
-        for (short s = 1; s <= limit; s++) {
-            Item it = inv.getItem(s);
-            if (it != null) {
-                out.add(new Use(s, it.getQuantity(), kind(it.getItemId())));
+        inv.lockInventory();
+        try {
+            short limit = inv.getSlotLimit();
+            for (Item it : inv.list()) {
+                if (it.getPosition() >= 1 && it.getPosition() <= limit) {
+                    out.add(new Use(it.getPosition(), it.getQuantity(), kind(it.getItemId())));
+                }
             }
+        } finally {
+            inv.unlockInventory();
         }
+        out.sort(Comparator.comparingInt(Use::slot));
         return out;
     }
     private static long restore(StatEffect e, Kind kind, int max) {

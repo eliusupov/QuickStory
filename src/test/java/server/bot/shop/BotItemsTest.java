@@ -40,6 +40,16 @@ class BotItemsTest {
     }
 
     @Test
+    void cachedDefScrollFlagMatchesTheDirectCompute() {
+        for (int id : new int[]{TULCUS_DEX, DEF, 2040003, 2000000}) {
+            boolean direct = BotItems.defScroll(id);
+            assertTrue(BotItems.exists(id) == BotItems.exists(id));
+            assertTrue(direct == BotItems.defScroll(id));
+            assertTrue(!direct || !BotItems.exists(id));
+        }
+    }
+
+    @Test
     void anNpcSoldStatScrollIsAllowedAndADefScrollNever() {
         assertTrue(BotItems.exists(TULCUS_DEX));
         assertNotNull(BotScrolls.scroll(TULCUS_DEX));

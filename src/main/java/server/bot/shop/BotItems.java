@@ -11,16 +11,18 @@ import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Items bots may want, advertise, buy or list: not owner-removed drops (ItemConstants.ITEMS_TO_FILTER_OUT) unless an NPC shop still sells them, and no scroll that gives only DEF, HP or MP. */
 public final class BotItems {
     private static volatile Set<Integer> sold;
+    private static final Map<Integer, Boolean> DEF_SCROLL = new ConcurrentHashMap<>();
 
     private BotItems() {
     }
 
     public static boolean exists(int itemId) {
-        return (!ItemConstants.ITEMS_TO_FILTER_OUT.contains(itemId) || sold().contains(itemId)) && !defScroll(itemId);
+        return (!ItemConstants.ITEMS_TO_FILTER_OUT.contains(itemId) || sold().contains(itemId)) && !DEF_SCROLL.computeIfAbsent(itemId, BotItems::defScroll);
     }
 
     static void sold(Set<Integer> ids) {
@@ -35,7 +37,7 @@ public final class BotItems {
         };
     }
 
-    private static boolean defScroll(int itemId) {
+    static boolean defScroll(int itemId) {
         if (itemId / 10000 != 204) {
             return false;
         }
