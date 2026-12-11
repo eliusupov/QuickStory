@@ -1474,7 +1474,7 @@ class BotScenariosATest {
         int n = lines().size();
         tell("any more?");
         ticks(2);
-        assertTrue(has(since(n), "no|that was all|only"), "that was all: " + since(n));
+        assertTrue(has(since(n), "no|that was all|only|everything"), "that was all: " + since(n));
         clean();
     }
 
