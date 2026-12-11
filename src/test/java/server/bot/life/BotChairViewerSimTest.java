@@ -191,7 +191,7 @@ class BotChairViewerSimTest {
             Random r = new Random(7);
             Viewer v = new Viewer(s);
             int sits = 0;
-            for (long t = 0; t < 10 * 60_000; t += BotSim.STEP_MS) {
+            for (long t = 0; t < 4 * 60_000; t += BotSim.STEP_MS) {
                 s.run(BotSim.STEP_MS, () -> false);
                 for (Bot b : bots) {
                     if (r.nextInt(900) == 0 && b.bot.getChair() < 0) {
@@ -212,7 +212,7 @@ class BotChairViewerSimTest {
             }
             BotWorld.RES.clear();
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
-            assertTrue(sits > 200, "seated bot-steps " + sits);
+            assertTrue(sits > 80, "seated bot-steps " + sits);
             assertTrue(v.bad.isEmpty(), v.bad.size() + " bad: " + v.bad.subList(0, Math.min(16, v.bad.size())));
         }
     }

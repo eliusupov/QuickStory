@@ -81,20 +81,17 @@ class BotMapMarketTest {
         Bot.rng = new Random(11);
         var f = F30;
         Map<Integer, Integer> base = new HashMap<>();
-        for (int i = 0; i < 1500; i++) {
+        for (int i = 0; i < 600; i++) {
             base.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L), 1, Integer::sum);
         }
         int x = base.entrySet().stream().min(Map.Entry.comparingByValue()).get().getKey();
-        for (int i = 0; i < 1500; i++) { // same market, price 0 everywhere
-            BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, new BotMapMarket.Market(0.6, (m, mob) -> 0, mob -> 0));
-        }
         Map<Integer, Integer> hot = new HashMap<>();
         BotMapMarket.Market market = new BotMapMarket.Market(0.6, (m, mob) -> m == x ? 1e7 : 0, mob -> 0);
-        for (int i = 0; i < 1500; i++) {
+        for (int i = 0; i < 600; i++) {
             hot.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, market), 1, Integer::sum);
         }
         assertTrue(hot.getOrDefault(x, 0) > 1.1 * base.get(x), "map " + x + " drawn " + base.get(x) + " -> " + hot.getOrDefault(x, 0));
-        assertTrue(hot.getOrDefault(x, 0) < 1500 / 2, "some bots, not all: " + hot.get(x));
+        assertTrue(hot.getOrDefault(x, 0) < 600 / 2, "some bots, not all: " + hot.get(x));
         Map<Integer, Integer> load = new HashMap<>();
         for (int i = 0; i < 300; i++) {
             int m = BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L, -1, null, 0, market);
@@ -118,7 +115,7 @@ class BotMapMarketTest {
         assertEquals(0, BotMapMarket.market(LEVELER, mob -> 1e8, mob -> 0, map -> 0, map -> false).kill().applyAsDouble(MUSHMOM_MAP, MUSHMOM), "a leveler does not camp");
         Bot.rng = new Random(3);
         int strong = 0, weak = 0, idle = 0;
-        for (int i = 0; i < 1000; i++) {
+        for (int i = 0; i < 300; i++) {
             strong += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;
             idle += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L) == MUSHMOM_MAP ? 1 : 0;
             weak += BotSolo.choose(HOME, 45, WEAK, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;

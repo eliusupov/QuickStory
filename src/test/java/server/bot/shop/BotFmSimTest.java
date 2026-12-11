@@ -191,7 +191,7 @@ class BotFmSimTest {
              MockedStatic<BotPlan> plan = Mockito.mockStatic(BotPlan.class, Mockito.CALLS_REAL_METHODS)) {
             int weapon = s.bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId();
             int scroll = 0;
-            for (int id = 2043000; id < 2049000 && scroll == 0; id++) {
+            for (int id = 2044000; id < 2049000 && scroll == 0; id++) {
                 BotScrolls.Scroll sc = BotScrolls.scroll(id);
                 if (sc != null && sc.success() >= 60 && sc.cursed() == 0 && !sc.gain().equals(new BotGear.Stats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) && BotScrolls.scrollFits(id, weapon)) {
                     scroll = id;

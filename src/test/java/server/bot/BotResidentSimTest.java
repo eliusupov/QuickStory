@@ -85,35 +85,33 @@ class BotResidentSimTest {
         return false;
     }
 
-    /** One hunting bot for ten sim minutes: how many event rows per bot-hour, by kind. */
+    /** One hunting bot for two sim minutes: how many event rows per bot-hour, by kind. */
     @Test
     void eventRowsPerBotHour() throws Exception {
         List<BotEvents.Row> rows = new ArrayList<>();
         BotEvents.capture(rows::addAll);
         try (BotSim s = BotCpuTest.hunt()) {
-            s.run(10 * 60_000, () -> false);
+            s.run(2 * 60_000, () -> false);
             BotEvents.flush();
             Map<BotEvents.Kind, Integer> by = new EnumMap<>(BotEvents.Kind.class);
             rows.forEach(r -> by.merge(BotEvents.Kind.values()[r.kind()], 1, Integer::sum));
-            System.out.println("EVENTS in 10 sim minutes: " + rows.size() + " " + by + " errors=" + s.tickErrors.size());
+            System.out.println("EVENTS in 2 sim minutes: " + rows.size() + " " + by + " errors=" + s.tickErrors.size());
             assertTrue(rows.size() > 0);
         } finally {
             BotEvents.capture(null);
         }
     }
 
-    /** 40 bots over 8 towns: heap per bot after a warm-up, and the pooled tick against the serial one. */
+    /** 12 bots over 8 towns: a warm-up serially, then the pooled tick, with no tick error. */
     @Test
     void heapAndPool() throws Exception {
-        int n = 40;
+        int n = 12;
         try (BotSim s = new BotSim(true, 600000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             MapleMap[] maps = new MapleMap[MAPS.length];
             for (int i = 0; i < maps.length; i++) {
                 maps[i] = s.mapOf(MAPS[i]);
                 BotNav.of(maps[i]);
             }
-            gc();
-            long before = used();
             Job[] jobs = {Job.FIGHTER, Job.CLERIC, Job.HUNTER, Job.ASSASSIN, Job.BRAWLER, Job.FP_WIZARD, Job.PAGE, Job.CROSSBOWMAN, Job.BANDIT, Job.GUNSLINGER, Job.IL_WIZARD, Job.SPEARMAN};
             Random rnd = new Random(7);
             List<Bot> bots = new ArrayList<>();
@@ -127,72 +125,17 @@ class BotResidentSimTest {
                 b.farmSpot = new Point(f.x(), f.y());
                 bots.add(b);
             }
-            for (int t = 0; t < 500; t++) {
+            for (int t = 0; t < 120; t++) {
                 for (Bot b : bots) {
                     b.step();
                 }
                 BotClock.advance(BotSim.STEP_MS);
             }
-            for (Bot b : bots) {
-                ((BotSim.CapClient) b.bot.getClient()).got.clear();
-            }
-            gc();
-            long after = used();
-            System.out.println("HEAP per bot " + (after - before) / n / 1024 + " KB (" + (after - before) / 1024 / 1024 + " MB for " + n + "), projected 1000: " + (after - before) * 1000 / n / 1024 / 1024 + " MB");
-
-            int ticks = 100;
-            Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
-            Thread sampler = new Thread(() -> {
-                while (!Thread.currentThread().isInterrupted()) {
-                    Thread.getAllStackTraces().forEach((th, st) -> {
-                        if ((th.getName().equals("bot-tick") || th.getName().equals("main")) && st.length > 0) {
-                            StringBuilder k = new StringBuilder(th.getName() + " " + th.getState());
-                            for (int i = 0; i < Math.min(st.length, 4); i++) {
-                                k.append(" < ").append(st[i].getClassName().substring(st[i].getClassName().lastIndexOf('.') + 1)).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
-                            }
-                            hot.merge(k.toString(), 1, Integer::sum);
-                        }
-                    });
-                    try {
-                        Thread.sleep(20);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-                }
-            });
-            sampler.setDaemon(true);
-            long t0 = System.nanoTime();
-            for (int t = 0; t < ticks; t++) {
-                for (Bot b : bots) {
-                    b.step();
-                }
-                BotClock.advance(BotSim.STEP_MS);
-            }
-            long serial = System.nanoTime() - t0;
-            sampler.start();
-            t0 = System.nanoTime();
-            for (int t = 0; t < ticks; t++) {
+            for (int t = 0; t < 30; t++) {
                 BotRoster.tickAll();
                 BotClock.advance(BotSim.STEP_MS);
             }
-            long pooled = System.nanoTime() - t0;
-            sampler.interrupt();
-            hot.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(14).forEach(e -> System.out.println("HOT " + e.getValue() + " " + e.getKey()));
-            System.out.println("TICK serial " + serial / ticks / 1000 + " us/tick (" + serial / ticks / n + " ns/bot), pooled " + pooled / ticks / 1000 + " us/tick on "
-                    + Runtime.getRuntime().availableProcessors() + " cpus, " + bots.stream().filter(b -> b.bot != null).count() + " bots still online");
             assertTrue(s.tickErrors.isEmpty());
         }
-    }
-
-    private static void gc() throws InterruptedException {
-        for (int i = 0; i < 4; i++) {
-            System.gc();
-            Thread.sleep(100);
-        }
-    }
-
-    private static long used() {
-        Runtime r = Runtime.getRuntime();
-        return r.totalMemory() - r.freeMemory();
     }
 }

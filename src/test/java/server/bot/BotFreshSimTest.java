@@ -195,6 +195,7 @@ class BotFreshSimTest {
             for (int npc : new int[]{1011100, 1021100, 1031100, 1051002}) {
                 Mockito.when(sf.getShopForNPC(npc)).thenReturn(shop);
             }
+            s.stepMs = 50;
             java.util.List<Bot> bots = new java.util.ArrayList<>(java.util.List.of(s.self));
             for (int i = 1; i < 20; i++) {
                 bots.add(s.addBot(100 + i, "R" + i, new Point(0, 0), Job.BEGINNER, 1));

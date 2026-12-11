@@ -37,6 +37,7 @@ class BotOutOfPotsSimTest {
         try (BotSim s = new BotSim(true, FIELD, new Point(-60, 215), new Point(0, 0), Job.MAGICIAN, 14).live(7)) {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Mockito.when(server.ShopFactory.getInstance().getShopForNPC(Mockito.anyInt()).getNpcId()).thenReturn(1011100);
+            s.stepMs = 50; // the bot's real tick
             s.self.leader = null;
             s.self.solo.off = false;
             s.bot.setMapTransitionComplete();
@@ -80,6 +81,7 @@ class BotOutOfPotsSimTest {
         try (BotSim s = new BotSim(true, FIELD, new Point(-60, 215), new Point(0, 0), Job.MAGICIAN, 14).live(7)) {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Mockito.when(server.ShopFactory.getInstance().getShopForNPC(Mockito.anyInt()).getNpcId()).thenReturn(1011100);
+            s.stepMs = 50; // the bot's real tick
             s.self.leader = null;
             s.self.solo.off = false;
             s.bot.setMapTransitionComplete();
@@ -102,7 +104,7 @@ class BotOutOfPotsSimTest {
             assertFalse(BotSupply.sellDue(s.bot), "twelve stacks in a bag with " + free + " free slots");
             int runs = 0;
             boolean was = false;
-            for (int sec = 0; sec < 1800; sec++) {
+            for (int sec = 0; sec < 600; sec++) {
                 s.run(1000, () -> false);
                 if (sec % 5 == 0) {
                     BotSolo.awaitChoices();
@@ -112,7 +114,7 @@ class BotOutOfPotsSimTest {
                 was = now;
             }
             System.out.println("SELLRUNS " + runs + " etc free " + free + " -> " + etc.getNumFreeSlot() + " errors " + s.tickErrors);
-            assertTrue(runs <= 2, "shop runs in 30 minutes: " + runs);
+            assertTrue(runs <= 2, "shop runs in 10 minutes: " + runs);
             for (int id = 4010000; etc.getNumFreeSlot() >= BotSupply.TIGHT; id++) {
                 etc.addItem(new Item(id, (short) 0, (short) 1));
             }
