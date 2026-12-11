@@ -133,7 +133,7 @@ class BotReactSimTest {
             return "{\"action\":\"say\",\"arg\":\"\",\"say\":\"yo\"}";
         };
         try {
-            BotHooks.onChat(me, "hi", BotBrain.Chat.WHISPER, s.bot);
+            BotHooks.onChat(me, "hi, how was the hunt?", BotBrain.Chat.WHISPER, s.bot);
             for (int i = 0; i < 50 && prompt[0] == null; i++) {
                 Thread.sleep(50);
             }

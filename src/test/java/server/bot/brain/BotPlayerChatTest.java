@@ -167,17 +167,25 @@ class BotPlayerChatTest {
     @Test
     void callWithNobodyOnScreenReachesTheNearestBotOnTheMap() throws Exception {
         s.self.bot().setPosition(new Point(2600, 274));
-        say("hi");
+        say("hi anyone around?");
         waitFor(() -> heard("yo wassup"));
         assertEquals(1, llm.get(), "one model call");
         assertTrue(heard("yo wassup"), "the far bot still answered");
     }
 
     @Test
+    void bareGreetingIsScriptedAndCostsNoModelCall() throws Exception {
+        bot(11, "BotAlpha", 60, 27);
+        say("hi");
+        Thread.sleep(300);
+        assertEquals(0, llm.get());
+    }
+
+    @Test
     void greetingOnScreenGetsOneAnswerFromOneBot() throws Exception {
         bot(11, "BotAlpha", 60, 27);
         bot(12, "BotBravo", 90, 22);
-        say("hi");
+        say("hi anyone around?");
         waitFor(() -> heard("yo wassup"));
         Thread.sleep(300);
         assertEquals(1, llm.get());
@@ -372,7 +380,7 @@ class BotPlayerChatTest {
         waitFor(() -> llm.get() >= 1);
         assertTrue(llm.get() >= 1, "whisper question reached the model");
         int base = llm.get();
-        say("hi");
+        say("hi anyone around?");
         waitFor(() -> llm.get() > base);
         assertEquals(base + 1, llm.get(), "hi: one bot answered");
 

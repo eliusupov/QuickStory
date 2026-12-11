@@ -28,12 +28,16 @@ public final class BotRelation {
     private static final String[] REFUSE = {"no", "lol no", "not trading w u", "nope, not u", "no thx"};
 
     public enum Event {
-        FAIR_DEAL(1), GIFT(1), HELPED_HIM(1), HELPED_ME(1), LOWBALL(-1), KS(-1), SCAM(-2);
+        FAIR_DEAL(1, "you made a fair deal with him", 6), GIFT(1, "he gave you a gift", 6), HELPED_HIM(1, "you helped him", 5), HELPED_ME(1, "he helped you", 6),
+        LOWBALL(-1, "he lowballed you", 5), KS(-1, "he stole your kill", 5), SCAM(-2, "he tried to scam you", 9);
 
-        final int score;
+        final int score, importance;
+        final String memory;
 
-        Event(int score) {
+        Event(int score, String memory, int importance) {
             this.score = score;
+            this.memory = memory;
+            this.importance = importance;
         }
     }
 
@@ -140,6 +144,7 @@ public final class BotRelation {
     public static Row note(int botId, Character player, Event e) {
         int was = get(botId, player.getId()).score();
         Row n = change(botId, player, row -> row.with(e, BotClock.now()));
+        BotMemory.add(botId, player.getId(), e == Event.SCAM ? BotMemory.Kind.RUDE : BotMemory.Kind.KIND, e.memory, e.importance);
         server.bot.BotTalk.emit(botId, player.getId(), player.getMapId(), server.bot.BotTalk.Kind.RELATION, server.bot.BotTalk.Chan.WORLD, n.score() - was, n.score(), 0,
                 e.name().toLowerCase() + ": score " + was + " -> " + n.score() + (n.scammer() ? ", scammer" : n.friend() ? ", friend" : ""), null);
         return n;
@@ -151,7 +156,19 @@ public final class BotRelation {
         if (old.deals() == deals && old.mesos() == mesos && old.lastPrice() == lastPrice && old.gifted() == gifted || deals == 0 && gifted == 0 && !old.known()) {
             return;
         }
+        if (deals > old.deals()) {
+            BotMemory.add(botId, player.getId(), BotMemory.Kind.DEAL, "deal " + deals + " with him: " + Math.max(0, mesos - old.mesos()) + " mesos, last price " + lastPrice, 6);
+        }
         change(botId, player, r -> new Row(r.name(), r.firstMet(), BotClock.now(), deals, mesos, lastPrice, gifted, r.fair(), r.scammy(), r.lowballed(), r.helpedHim(), r.helpedMe(), r.ks(), r.score()));
+    }
+
+    /** He talked with this player: a first talk makes him known (name, first met), a later one moves last-seen. */
+    public static void meet(int botId, Character player) {
+        if (get(botId, player.getId()).known()) {
+            seen(botId, player.getId());
+        } else {
+            change(botId, player, r -> r);
+        }
     }
 
     /** He was seen: last-seen moves only for someone already known. */

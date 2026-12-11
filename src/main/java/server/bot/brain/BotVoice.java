@@ -66,6 +66,14 @@ public final class BotVoice {
                 r.nextInt(SLANG.length), new int[]{0, 2, 5}[r.nextInt(3)], r.nextInt(EMOTES.length), new int[]{0, 10, 25}[r.nextInt(3)], r.nextInt(CHAR_SPREAD_MS + 1));
     }
 
+    /** The persona as one sentence for the prompt, so the model writes the way the voice layer will finish the line. Static per bot. */
+    static String describe(int botId) {
+        Persona p = persona(botId);
+        String caps = p.caps() == Caps.LOWER ? "all lowercase" : p.caps() == Caps.SHOUT ? "in loud caps sometimes" : "with a capital first letter";
+        String slang = p.slang() == 2 ? "you spell words out" : "you type u, ur, r";
+        return "You type " + caps + ", " + slang + (p.end() == End.DOTS ? ", you trail off with .." : p.end() == End.EXCL ? ", you like a !" : "") + (p.typoPct() > 0 ? ", you make typos" : "") + ".";
+    }
+
     /** Words, never numbers: any token with a digit is left as it is. */
     static String style(int botId, String line, Random r) {
         return style(botId, line, r, true);

@@ -60,7 +60,14 @@ public final class BotBrain {
     }
 
     /** arg: map id / item name or id / note / spoken text; say: what the bot answers. */
-    public record Action(String action, String arg, int qty, String say) {
+    public record Action(String action, String arg, int qty, String say, Map<String, String> args, String mem) {
+        public Action(String action, String arg, int qty, String say) {
+            this(action, arg, qty, say, Map.of(), "");
+        }
+
+        public String arg(String name) {
+            return args.getOrDefault(name, "");
+        }
     }
 
     public BotBrain(Bot self) {
@@ -104,8 +111,17 @@ public final class BotBrain {
                 return;
             }
             boolean shortPrompt = isStranger(me, m.speaker()) && BotConvo.lines(me.getId(), m.speaker().getId()).size() < FULL_AFTER_LINES;
-            String system = prompt(me);
+            String system = prompt(me, m.text());
             List<Integer> labs = labels;
+            BotRelation.meet(me.getId(), m.speaker());
+            BotMemory.seen(me.getId(), m.speaker().getId(), m.speaker().getName(), m.speaker().getLevel(), m.speaker().getJob().name(), me.getMap().getMapName());
+            BotMemory.heard(me.getId(), m.speaker().getId(), m.text());
+            BotGate.Reading gate = BotGate.read(m.text(), BotRelation.get(me.getId(), m.speaker().getId()).known(), java.util.concurrent.ThreadLocalRandom.current());
+            if (!gate.needsModel()) { // an exact greeting, thanks or brb: scripted, no model
+                remember("him: " + m.text());
+                reply(gate.reply(), m.at(), "rule: " + gate.intent());
+                return;
+            }
             BotLlmGateway.Prio prio = m.speaker().getTrade() != null || me.getTrade() != null ? BotLlmGateway.Prio.TRADE
                     : BotLlmGateway.Prio.DIRECT; // a real player's line reaches one bot only (BotHooks), so it is always worth an answer
             long deadline = m.via() == Chat.WHISPER ? WHISPER_DEADLINE_MS : REPLY_DEADLINE_MS;
@@ -162,7 +178,7 @@ public final class BotBrain {
             return;
         }
         long asked = System.nanoTime();
-        String content = BotBrainLlm.askValid(prompt(bot), text, bot, labels);
+        String content = BotBrainLlm.askValid(prompt(bot, text), text, bot, labels);
         BotEvents.emit(bot, BotEvents.Kind.LLM, (int) ((System.nanoTime() - asked) / 1_000_000), 0, content.isBlank() ? 0 : 1, 0);
         act(text, content, 0);
     }
@@ -182,12 +198,16 @@ public final class BotBrain {
         String say = a.say().strip();
         say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
         say = BotBrainLlm.noCodeNames(say);
+        if (!a.mem().isBlank() && speaker != null) {
+            BotMemory.learned(bot.getId(), speaker.getId(), a.mem());
+        }
+        String how = null;
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
         } else if (BotVoice.rejects(say)) { // assistant register, a dash, a long sentence: an order is still acknowledged, chit-chat gets silence
             say = a.action().equals("say") ? "" : "k";
         }
-        if (!Set.of("say", "give_item", "restock", "remember", "leave", "go_to_map").contains(a.action())) {
+        if (!Set.of("say", "give_item", "restock", "remember", "leave", "go_to_map").contains(a.action()) && !BotTools.TOOLS.contains(a.action())) {
             self.travel.cancel(); // an order that is not a trip ends the trip
         }
         ordered(a.action(), speaker);
@@ -230,6 +250,11 @@ public final class BotBrain {
             case "restock" -> self.shopper.restock(bot);
             case "remember" -> {
                 String old = BotData.notes(bot.getId());
+            case "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify" -> {
+                BotTools.Out out = BotTools.run(new BotToolHands(bot, speaker), a, say);
+                say = out.say();
+                how = out.how();
+            }
                 String all = (old == null ? "" : old) + "- " + a.arg().replace('\n', ' ') + "\n";
                 BotData.notes(bot.getId(), all);
                 if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it is kept; of the notes the newest fit
@@ -245,7 +270,7 @@ public final class BotBrain {
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"
         }
         log.info("[bot {}] chat: \"{}\" -> {} {} -> {}", bot.getName(), text, a.action(), a.arg(), say);
-        reply(say, at, "llm intent=" + a.action() + (a.arg().isBlank() || a.action().equals("say") ? "" : " " + a.arg()));
+        reply(say, at, how != null ? how : "llm intent=" + a.action() + (a.arg().isBlank() || a.action().equals("say") ? "" : " " + a.arg()));
     }
 
     public void spoke(Character from) {
@@ -256,7 +281,7 @@ public final class BotBrain {
 
     /** An action of `who`: a lasting order of a stranger starts the ORDER_MS clock, any other order (or `say`-less change) forgets it. */
     public void ordered(String action, Character who) {
-        if (Set.of("say", "give_item", "restock", "remember").contains(action)) {
+        if (Set.of("say", "give_item", "restock", "remember").contains(action) || BotTools.TOOLS.contains(action)) {
             return;
         }
         boolean lasting = Set.of("follow", "stay", "farm_here", "go", "go_platform", "go_to_map").contains(action);
@@ -400,14 +425,20 @@ public final class BotBrain {
         return from != null && from != self.leader() && !bot.isPartyMember(from);
     }
 
-    private String prompt(Character bot) throws Exception {
+    /** The persona block: name, level, job, gender and how he types. Static for a bot except the level; every voice trait comes from BotVoice so the line and the voice layer agree. */
+    static String who(Character bot) {
+        return bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name() + " (" + (bot.getGender() == 0 ? "guy" : "girl") + "). " + BotVoice.describe(bot.getId());
+    }
+
+    private String prompt(Character bot, String line) throws Exception {
         Character from = speaker;
         boolean stranger = isStranger(bot, from);
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
         String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotClock.now());
         int train = self.solo.map();
-        String who = bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name();
+        String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
+        String who = who(bot);
         if (stranger && history.size() < FULL_AFTER_LINES) {
             labels = List.of();
             StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + bot.getMap().getMapName()
@@ -416,7 +447,7 @@ public final class BotBrain {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
             }
             f.append(' ').append(known);
-            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + "\n", history);
+            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + "\n", history, memory);
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
@@ -443,7 +474,7 @@ public final class BotBrain {
         if (!trade.isEmpty()) {
             world += "Trade window (true, from the server): " + trade + "\n";
         }
-        return BotBrainLlm.system(who, world, inv.toString(), notes == null ? "(none)" : notes, history, stranger);
+        return BotBrainLlm.system(who, world, inv.toString(), notes == null ? "(none)" : notes, history, stranger, memory);
     }
 
     /** Position, leader, mode, potions and the platforms around him, compact; sets `labels`. */

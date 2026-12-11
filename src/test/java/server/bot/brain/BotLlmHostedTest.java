@@ -94,7 +94,7 @@ class BotLlmHostedTest {
             return script.remove(0);
         });
         BotLlmClient.Reply r = c.chat("u", "m", "sys", "usr", 10, 600_000);
-        assertEquals(new BotLlmClient.Reply("hi", 1847, 98, 1792), r);
+        assertEquals(new BotLlmClient.Reply("hi", 1847, 98, 1792, 0), r);
         assertEquals(List.of(2000L, 1000L), sleeps); // Retry-After beats the 500 ms start; then it doubles
         assertEquals(3, posts.get());
     }
@@ -196,7 +196,8 @@ class BotLlmHostedTest {
 
     @Test
     void sharedPrefixIsByteIdenticalForEveryBotAndFeature() {
-        byte[] prefix = BotLlmShared.TEXT.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(BotLlmShared.PLAIN, BotLlmShared.buildPlain());
+        assertTrue(BotLlmShared.PLAIN.chars().allMatch(c -> c >= 32 && c < 127 || c == '\n'));
         assertEquals(BotLlmShared.TEXT, BotLlmShared.build()); // two builds, same bytes
         assertTrue(BotLlmShared.TEXT.chars().allMatch(c -> c >= 32 && c < 127 || c == '\n'), "plain ASCII, no drift");
         assertTrue(BotLlmShared.TEXT.length() > 5000,"long enough to qualify for the provider's prefix cache");
@@ -209,9 +210,11 @@ class BotLlmHostedTest {
                     BotBrainLlm.systemShort(who, "FACTS: " + who + "\n", chat),
                     "You read one chat message from a player in a trade and output one move name. Trade window: " + who);
             for (String f : features) {
+                String prefixOf = f.contains(BotLlmShared.CHAT_MARK) ? BotLlmShared.TEXT : BotLlmShared.PLAIN; // chat turns and reader tasks each keep one cached prefix
+                byte[] want = prefixOf.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 byte[] sent = BotLlmShared.with(f).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                assertTrue(java.util.Arrays.equals(prefix, java.util.Arrays.copyOf(sent, prefix.length)), who);
-                assertTrue(BotLlmShared.with(f).startsWith(BotLlmShared.TEXT + BotLlmShared.TASK_MARK));
+                assertTrue(java.util.Arrays.equals(want, java.util.Arrays.copyOf(sent, want.length)), who);
+                assertTrue(BotLlmShared.with(f).startsWith(prefixOf + BotLlmShared.TASK_MARK));
             }
         }
     }

@@ -296,4 +296,29 @@
         </createTable>
     </changeSet>
 
+    <changeSet id="bot-memory-1" author="bots">
+        <comment>Long-term memory of each bot about each real player: one fact per row, embedded once (vec = 256 int8 of a hashed n-gram vector). Never deleted: merged rows get invalid_at and why.</comment>
+        <sql>
+            CREATE TABLE bot_memory
+            (
+                id             BIGINT       NOT NULL AUTO_INCREMENT,
+                bot_id         INT          NOT NULL,
+                player_id      INT          NOT NULL,
+                kind           VARCHAR(10)  NOT NULL,
+                text           VARCHAR(255) NOT NULL,
+                importance     TINYINT      NOT NULL DEFAULT 5,
+                created        BIGINT       NOT NULL,
+                last_confirmed BIGINT       NOT NULL,
+                invalid_at     BIGINT       NULL,
+                why            VARCHAR(60)  NULL,
+                vec            VARBINARY(256) NULL,
+                PRIMARY KEY (id),
+                KEY idx_bot_memory_pair (bot_id, player_id, invalid_at),
+                KEY idx_bot_memory_player (player_id),
+                CONSTRAINT fk_bot_memory_bot FOREIGN KEY (bot_id) REFERENCES characters (id) ON DELETE CASCADE,
+                CONSTRAINT fk_bot_memory_player FOREIGN KEY (player_id) REFERENCES characters (id) ON DELETE CASCADE
+            )
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

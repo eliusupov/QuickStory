@@ -202,7 +202,7 @@ public final class BotRecruit {
     }
 
     /** He opens a party of his own and invites the player. */
-    static boolean send(Character bot, Character to) {
+    public static boolean send(Character bot, Character to) {
         Party p = bot.getParty();
         if (p == null) {
             if (!Party.createParty(bot, true)) {

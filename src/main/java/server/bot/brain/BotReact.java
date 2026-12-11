@@ -242,6 +242,7 @@ public final class BotReact {
         if (once(bot.getId(), leader.getId(), Kind.HELP, now)) {
             BotRelation.note(bot.getId(), leader, Event.HELPED_HIM);
         }
+        BotMemory.add(bot.getId(), leader.getId(), BotMemory.Kind.PARTY, "you partied with him (he invited you)", 4);
         Random r = Bot.rng();
         if (leader.getParty() != null && decide(bot, leader, Kind.PARTY, pct(PARTY_PCT, bot.getId(), FRIENDLY, BotRelation.get(bot.getId(), leader.getId())), r)) {
             String line = pick(PARTY, r);
@@ -253,14 +254,38 @@ public final class BotReact {
         }
     }
 
+    static final String[] LONG_TIME = {"%s!! long time no see", "oh %s, been a while", "%s where u been", "hey %s, long time"};
+    static final String[] PARTY_AGAIN = {"hey %s, party again?", "yo %s wanna hunt?", "%s! hunt again?"};
+    static final String[] DEAL_AGAIN = {"hey %s, got more stuff?", "%s! another deal?", "oh hey %s, need anything?"};
+    static final String[] WARY = {"oh its %s", "%s.. dont ks me again", "hey %s"};
+
     /** A greeting for a player he knows; null when he does not. */
     public static String greeting(BotRelation.Row rel, Random r) {
+        return greeting(rel, false, BotClock.now(), r);
+    }
+
+    /** He talks to this player: the greeting from what he knows (name, how long, deals, party, ks), and the first talk makes them known. */
+    public static String greet(Character bot, Character player, BotRelation.Row rel, Random r) {
+        String line = greeting(rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotClock.now(), r);
+        BotMemory.writer.execute(() -> { // the tick thread never waits on the database
+            BotRelation.meet(bot.getId(), player);
+            BotMemory.seen(bot.getId(), player.getId(), player.getName(), player.getLevel(), player.getJob().name(), player.getMap().getMapName());
+        });
+        return line;
+    }
+
+    static String greeting(BotRelation.Row rel, boolean partied, long now, Random r) {
         if (!rel.known() || rel.scammer()) {
             return null;
         }
-        if (rel.name().isEmpty() || r.nextBoolean()) {
+        if (rel.name().isEmpty()) {
             return pick(AGAIN, r);
         }
-        return String.format(pick(rel.friend() ? FRIENDLY_NAMED : AGAIN_NAMED, r), rel.name());
+        long days = Math.max(0, (now - rel.lastSeen()) / 86_400_000L);
+        String[] ctx = days >= 4 ? LONG_TIME : rel.ks() > 0 && !rel.friend() ? WARY : partied ? PARTY_AGAIN : rel.deals() > 0 ? DEAL_AGAIN : null;
+        if (ctx != null && r.nextInt(100) < 60) {
+            return String.format(pick(ctx, r), rel.name());
+        }
+        return r.nextBoolean() ? pick(AGAIN, r) : String.format(pick(rel.friend() ? FRIENDLY_NAMED : AGAIN_NAMED, r), rel.name());
     }
 }

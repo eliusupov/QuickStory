@@ -721,7 +721,7 @@ public final class BotWorld {
                 i = SOCIAL.roll(c.getId(), p.getId(), now, ctx, Bot.rng());
             }
             if (i != null) {
-                String known = i == BotSocial.Intent.GREET ? BotReact.greeting(rel, Bot.rng()) : null;
+                String known = i == BotSocial.Intent.GREET ? BotReact.greet(c, p, rel, Bot.rng()) : null;
                 say = known != null ? known : BotSocial.text(i, Bot.rng());
                 BotEvents.emit(c, BotEvents.Kind.SOCIAL, p.getId(), i.ordinal(), 0, 0);
                 if (i == BotSocial.Intent.ASK_PARTY) {

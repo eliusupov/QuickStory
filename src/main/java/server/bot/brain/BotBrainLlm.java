@@ -28,9 +28,11 @@ public final class BotBrainLlm {
     public static final String MODEL = "muse-ember-1.1";
     static final String KEY_ENV = "MODEL_API_KEY";
     static final int WORKERS = 6;
-    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "free", "give_item", "restock", "remember", "say");
+    static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "free", "give_item", "restock", "remember", "say",
+            "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-    static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120;
+    static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120, FAST_TOKENS = 60;
+    public static volatile String forceEffort; // an eval's override of effortFor
     static volatile boolean live;
     static volatile BotLlmClient client;
     static volatile BotLlmBudget budget = new BotLlmBudget(LocalDate::now, 0);
@@ -102,6 +104,11 @@ public final class BotBrainLlm {
 
     /** `stranger`: the speaker is not his leader or party (a resident met in the world): a player persona, not a companion. */
     static String system(String who, String world, String inv, String notes, Deque<String> chat, boolean stranger) {
+        return system(who, world, inv, notes, chat, stranger, "");
+    }
+
+    /** `memory`: what he remembers of this player (BotMemory.recall); it sits in the volatile tail, after the persona and before the recent chat. */
+    static String system(String who, String world, String inv, String notes, Deque<String> chat, boolean stranger, String memory) {
         String head = stranger
                 ? "You are a regular MapleStory player playing on your own. Another player (called the owner below) talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
                 + "usually 2-10 words, with your own mood. Greetings get a greeting back, often with a small question or remark, but never an assistant line (how is your day going, need anything, how can i help). Questions about you get a real answer from FACTS (your class, level, map, what you are doing, where you train). "
@@ -110,20 +117,26 @@ public final class BotBrainLlm {
                 : "You are a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
                 + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. ";
         return head + "Never mention being an AI or bot.\n"
-                + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
+                + "Answer with the ONE JSON object of the reference: {\"tool\": ..., \"args\": {...}, \"say\": \"your chat line\"}.\n"
                 + "You are " + who + ".\nNotes the owner taught you:\n" + notes + "\n"
-                + world + "Inventory: " + inv + "\n"
+                + world + "Inventory: " + inv + "\n" + memory
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat));
     }
 
     /** A stranger's first lines (about 200 tokens): no platforms, inventory or notes, and only the actions a stranger can really ask for. */
     static String systemShort(String who, String facts, Deque<String> chat) {
+        return systemShort(who, facts, chat, "");
+    }
+
+    static String systemShort(String who, String facts, Deque<String> chat, String memory) {
         return "You are a regular MapleStory player playing on your own. Another player talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
                 + "usually 2-8 words, with your own mood. Greetings get a greeting back. Never an assistant line (how is your day going, need anything, how can i help), never a bare k or ok to chit-chat, never mention being an AI or bot, "
                 + "no emoji. State ONLY facts from the FACTS block below: if asked something not there, say you do not know or dodge casually. Insults get a player's reaction, not politeness.\n"
-                + "Answer with ONE JSON object only: {\"action\":\"say\",\"arg\":\"\",\"say\":\"your chat line\"}. "
-                + "Actions: say (just chat), follow (he asks you to come to him), stay (stand still), leave (told to go away), free (released). Write your own fresh words.\n"
-                + "You are " + who + ".\n" + facts
+                + "Answer with the ONE JSON object of the reference: {\"tool\":\"say\",\"args\":{},\"say\":\"your chat line\"}. "
+                + "Tools you may call: say (just chat), follow (he asks you to come to him), stay (stand still), leave (told to go away / get lost), free (released), invite_party (he asks for a party), accept_party, leave_party (he tells you to leave your party), add_buddy, open_trade (he wants to trade), quote (he asks a price), ask_clarify"
+                + (facts.contains("Trade window") ? ", and for the open window: offer, counter, accept_deal (he agrees or you do), decline (he or you refuse), put_item, put_mesos" : "")
+                + ". Write your own fresh words.\n"
+                + "You are " + who + ".\n" + facts + memory
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat));
     }
 
@@ -136,7 +149,7 @@ public final class BotBrainLlm {
         long end = System.currentTimeMillis() + budgetMs;
         String content = ask(system, user, maxTokens, budgetMs);
         if (parse(content) == null && end - System.currentTimeMillis() > 1000) {
-            String again = ask(system, user, maxTokens, end - System.currentTimeMillis());
+            String again = ask(system, user + "\n(answer with the JSON object only)", maxTokens, end - System.currentTimeMillis());
             if (parse(again) != null || content.replaceAll("(?s)<think>.*?</think>", "").isBlank()) {
                 content = again;
             }
@@ -267,8 +280,9 @@ public final class BotBrainLlm {
             throw new IllegalStateException("budget spent: " + f);
         }
         long t = System.currentTimeMillis();
+        boolean json = system.contains("ONE JSON object of the reference"); // the chat turn: strict JSON; move reads and wording lines are plain text
         try {
-            BotLlmClient.Reply r = c.chat(URL, MODEL, BotLlmShared.with(system), user, maxTokens, timeoutMs);
+            BotLlmClient.Reply r = c.chat(URL, MODEL, BotLlmShared.with(system), user, maxTokens, timeoutMs, forceEffort != null ? forceEffort : effortFor(maxTokens), json);
             if (b.record(f, r.in(), r.out(), r.cached(), System.currentTimeMillis() - t, false)) {
                 log.warn("[llm] {} budget spent: rule-based lines until midnight", f);
             }
@@ -277,6 +291,16 @@ public final class BotBrainLlm {
             b.record(f, 0, 0, 0, System.currentTimeMillis() - t, true);
             throw e;
         }
+    }
+
+    /** The hosted model's usage line since the last call of this (eval reports); null when nothing was called. */
+    public static String stats() {
+        return budget.hourly();
+    }
+
+    /** The deadline-bound fast path (a move name, one wording line, an intent word) stays minimal: low and medium run 2.3x and 2.9x the mean and 4x the p95 of minimal, so a 4 s deadline times out and trips the breaker. A chat turn has 8 s and uses medium. */
+    static String effortFor(int maxTokens) {
+        return maxTokens <= FAST_TOKENS ? BotLlmClient.MINIMAL : BotLlmClient.MEDIUM;
     }
 
     private static String q(String s) {
@@ -289,27 +313,40 @@ public final class BotBrainLlm {
         return out.isEmpty() && !say.isBlank() ? "k" : out;
     }
 
-    /** The LLM's reply -> a validated Action, or null when unusable. */
+    /** The name of the one argument each tool's code reads as `arg` (legacy {"action","arg"} answers carry it directly). */
+    static final Map<String, String> ARG_KEY = Map.ofEntries(Map.entry("go", "dir"), Map.entry("go_platform", "p"), Map.entry("go_to_map", "map"), Map.entry("give_item", "item"),
+            Map.entry("remember", "note"), Map.entry("quote", "item"), Map.entry("offer", "item"), Map.entry("counter", "price"), Map.entry("put_item", "item"),
+            Map.entry("put_mesos", "amount"), Map.entry("decline", "reason"), Map.entry("ask_clarify", "question"));
+
+    /** The LLM's reply -> a validated Action, or null when unusable. Takes {"tool","args":{..},"say","mem"} and the older {"action","arg","qty","say"}. */
     static Action parse(String content) {
         try {
             String s = content.replaceAll("(?s)<think>.*?</think>", "");
             Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(s.substring(s.indexOf('{'), s.lastIndexOf('}') + 1))).read();
-            String action = String.valueOf(m.get("action"));
-            String arg = m.get("arg") == null ? "" : String.valueOf(m.get("arg"));
+            boolean tool = m.get("tool") != null;
+            String action = String.valueOf(m.get(tool ? "tool" : "action"));
+            Map<String, String> args = new java.util.LinkedHashMap<>();
+            if (tool && m.get("args") instanceof Map<?, ?> am) {
+                am.forEach((k, v) -> args.put(String.valueOf(k), v == null ? "" : String.valueOf(v).strip()));
+            }
+            String arg = tool ? args.getOrDefault(ARG_KEY.getOrDefault(action, ""), "") : m.get("arg") == null ? "" : String.valueOf(m.get("arg"));
             if (action.matches("go_(up|down|left|right|top|bottom)")) { // the model's usual slip: direction glued to the action
                 arg = action.substring(3);
                 action = "go";
             }
             String say = m.get("say") == null ? "" : String.valueOf(m.get("say"));
-            int qty = m.get("qty") == null ? 1 : Integer.parseInt(String.valueOf(m.get("qty")).trim());
+            String qtyText = tool ? args.getOrDefault("qty", "1") : m.get("qty") == null ? "1" : String.valueOf(m.get("qty"));
+            int qty = qtyText.isBlank() ? 1 : Integer.parseInt(qtyText.trim());
+            String mem = m.get("mem") == null ? "" : String.valueOf(m.get("mem")).strip();
             if (!ACTIONS.contains(action)
                     || (action.equals("go_to_map") && arg.isBlank())
                     || (action.equals("go") && !arg.trim().toLowerCase().matches("up|down|left|right|top|bottom"))
                     || (action.equals("go_platform") && !arg.trim().matches("(?i)p?\\d{1,2}"))
-                    || ((action.equals("give_item") || action.equals("remember")) && arg.isBlank())) {
+                    || (Set.of("give_item", "remember", "quote", "offer", "put_item", "counter", "put_mesos").contains(action) && arg.isBlank())
+                    || (action.equals("offer") && args.getOrDefault("price", "").isBlank() && tool)) {
                 return null;
             }
-            return new Action(action, arg, qty, say);
+            return new Action(action, arg, qty, say, args, mem);
         } catch (Exception e) {
             return null;
         }
