@@ -229,6 +229,28 @@ public final class BotPhysics {
         VecCtrlUser.applyStats(u.ownShoe, speedStat, jumpStat);
     }
 
+    private static final java.util.Map<Double, Double> BRAKE_ON = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** What a walker with no key held loses per second on this map's floor: BRAKE_PX_S2 on a normal floor, the engine's own coast measured on a flat floor of the same friction on ice. */
+    public double brakePxS2() {
+        return f.slip == 1.0 ? BRAKE_PX_S2 : BRAKE_ON.computeIfAbsent(f.slip, BotPhysics::measureBrake);
+    }
+
+    private static double measureBrake(double slip) {
+        BotPhysics p = new BotPhysics(Field.of(new int[][]{{1, -3000, 0, 3000, 0, 0, 0}}, new int[0][], false, slip, null));
+        p.place(0, 0);
+        for (int i = 0; i < 100; i++) {
+            p.step(TICK_MS, RIGHT);
+        }
+        double v = p.hspeedPxPerSec();
+        int x0 = p.xi();
+        for (int i = 0; i < 4000 && Math.abs(p.hspeedPxPerSec()) > 1; i++) {
+            p.step(TICK_MS, 0);
+        }
+        int dist = p.xi() - x0;
+        return dist > 0 ? v * v / (2 * dist) : BRAKE_PX_S2;
+    }
+
     /** Puts the bot at (px, py); he falls if that is above a foothold, and is set on the foothold if it is up to SPAWN_SNAP px under one. */
     public void place(double px, double py) {
         int xi = (int) Math.round(px), yi = (int) Math.round(py);

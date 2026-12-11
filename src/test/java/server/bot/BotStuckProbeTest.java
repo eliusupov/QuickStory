@@ -102,7 +102,7 @@ class BotStuckProbeTest {
                         if (r.kind() == BotEvents.Kind.STUCK.ordinal() && printed++ < 12) {
                             int oid = targetId(b);
                             Monster tm = map.getMonsterByOid(oid);
-                            System.out.println("STUCK " + mapId + " bot@" + b.bot.getPosition() + " plat " + r.d() + " ms " + r.c() + " mode=" + b.mode() + " target=" + (tm == null ? "none" : tm.getId() + "@" + tm.getPosition() + " plat " + nav.platformAt(tm.getPosition()) + " reach=" + nav.reaches(r.d(), tm.getPosition()) + " hp " + tm.getHp()));
+                            System.out.println("STUCK " + mapId + " bot@" + b.bot.getPosition() + " plat " + r.d() + " ms " + r.c() + " mode=" + b.mode() + " target=" + (tm == null ? "none" : tm.getId() + "@" + tm.getPosition() + " plat " + nav.platformAt(tm.getPosition()) + " reach=" + nav.reaches(r.d(), tm.getPosition()) + " hp " + tm.getHp()) + " notes=" + notesOf(b) + " state=" + b.body.phys.state() + " inMotion=" + b.move.inMotion() + " plan=" + b.move.route.plan);
                         }
                     }
                     ((BotSim.CapClient) b.bot.getClient()).got.clear();
@@ -116,6 +116,12 @@ class BotStuckProbeTest {
         } finally {
             BotEvents.capture(null);
         }
+    }
+
+    private static Object notesOf(Bot b) throws Exception {
+        java.lang.reflect.Field f = Bot.class.getDeclaredField("notes");
+        f.setAccessible(true);
+        return f.get(b);
     }
 
     private static int targetId(Bot b) throws Exception {

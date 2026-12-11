@@ -60,7 +60,8 @@ public class BotPerfSimTest {
 
     /** Returns {mean ns per bot-tick, bots, p95 ns per tick (all bots), state checksum}. */
     long[] run(int n, int warm, int ticks) throws Exception {
-        int nf = n * 39 / 100, nt = n * 19 / 100, nm = n * 17 / 100, nr = n - nf - nt - nm;
+        boolean fmOnly = Boolean.getBoolean("perf.fm"); // the Free Market alone: what a crowded FM costs one thread
+        int nf = fmOnly ? 0 : n * 39 / 100, nt = fmOnly ? 0 : n * 19 / 100, nm = fmOnly ? n : n * 17 / 100, nr = n - nf - nt - nm;
         sim = new BotSim(true, 600000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50);
         try {
             Random rnd = new Random(7);

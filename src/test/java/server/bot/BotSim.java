@@ -326,6 +326,11 @@ public final class BotSim implements AutoCloseable {
     }
 
     /** Ticks the real Bot loop until `until` holds or maxMs of sim time passed. */
+    /** One bot tick from another package. */
+    public static void step(Bot b) {
+        b.step();
+    }
+
     public boolean run(long maxMs, BooleanSupplier until) throws Exception {
         long end = BotClock.now() + maxMs;
         long dt = steps == null ? stepMs : steps.getAsLong();

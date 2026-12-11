@@ -20,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BotNav extends BotNavGraph {
     private static final Logger log = LoggerFactory.getLogger(BotNav.class);
     private static final Map<Integer, Optional<BotNav>> CACHE = new ConcurrentHashMap<>();
-    private static final int PLATFORM_CACHE_MAX = 50_000;
 
 
     /** Null when the map cannot be walked (swim / fly / unreadable): the bot then only replays the owner's moves. */
@@ -181,21 +180,28 @@ public final class BotNav extends BotNavGraph {
         return best == null ? at : new Point(Math.max(best.x1(), Math.min(best.x2(), at.x)), best.y());
     }
 
+    private static final int COORD_BITS = 22, ID_BITS = 20, COORD_OFF = 1 << (COORD_BITS - 1);
+
     /** Platform id under p, or -1. */
     public int platformAt(Point p) {
-        long key = ((long) p.x << 32) ^ (p.y & 0xffffffffL);
-        Integer hit = platformAtCache.get(key);
-        if (hit == null) {
-            if (platformAtCache.size() > PLATFORM_CACHE_MAX) {
-                platformAtCache.clear();
-            }
-            hit = lookupPlatform(p);
-            platformAtCache.put(key, hit);
+        long x = (long) p.x + COORD_OFF, y = (long) p.y + COORD_OFF;
+        if (x < 0 || y < 0 || x >> COORD_BITS != 0 || y >> COORD_BITS != 0) {
+            return lookupPlatform(p);
         }
-        return hit;
+        long key = x << (COORD_BITS + ID_BITS) | y << ID_BITS;
+        int slot = (int) (((x * 31 + y) * 0x9E3779B1L) >>> 8) & (platformAtCache.length() - 1);
+        long e = platformAtCache.get(slot);
+        if (e != 0 && (e & ~((1L << ID_BITS) - 1)) == key) {
+            return (int) (e & ((1L << ID_BITS) - 1)) - 1;
+        }
+        int id = lookupPlatform(p);
+        if (id >= -1 && id + 1 < (1 << ID_BITS) - 1) {
+            platformAtCache.set(slot, key | (id + 1));
+        }
+        return id;
     }
 
-    private int lookupPlatform(Point p) {
+    int lookupPlatform(Point p) {
         Foothold f = tree.findBelow(new Point(p.x, p.y - 3));
         if (f == null || footingY(f, p.x) - p.y > BotTravel.REACH_Y) { // a portal sits a few px under its floor: the near floor, not the one far below
             Foothold near = tree.findBelow(new Point(p.x, p.y - 30));

@@ -450,7 +450,7 @@ public final class BotBody {
     /** Walk toward a spot, letting go early enough that friction brings him to rest on it. */
     public int approach(int d) {
         double v = phys.hspeedPxPerSec();
-        return v * d > 0 && v * v / (2 * BotPhysics.BRAKE_PX_S2) >= Math.abs(d) - ARRIVE ? 0 : side(d);
+        return v * d > 0 && v * v / (2 * phys.brakePxS2()) >= Math.abs(d) - ARRIVE ? 0 : side(d);
     }
 
     /** Run up from behind the takeoff so he leaves it at walking speed, which is what the platform graph assumed. */

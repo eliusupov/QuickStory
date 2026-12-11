@@ -33,6 +33,8 @@ Sim hotspots, % of `Bot.step` (600 bots, 211 hunting, C2). Sim cost is 11-20 us 
 3. `Inventory.bySlot()`: one lock pass instead of one per slot. `BotHeal.drink` and `BotAmmo.bag` use it (96 fair-lock acquires per bot-tick down to 1).
 4. `BotTarget.claimed`: the other bots' targets are read once per bot-step into a set (nobody else moves during one bot's step) instead of a scan of the whole group per candidate mob. Cost per bot-step from O(mobs x bots) to O(bots). Same predicate.
 5. `BotTarget` hopeless hanging mobs (STUCK, below).
+6. `BotNav.platformAt`: the boxed `Long`/`Integer` ConcurrentHashMap is a direct-mapped `AtomicLongArray` (x, y and the answer packed in one long): no lock, no allocation, same answer as `lookupPlatform` (`BotPlatformAtCacheTest`, 20k random points x 3 rounds, plus out-of-range coordinates).
+7. Ice slide (STUCK cause 2, below): `BotBody.approach` brakes with the floor's real friction.
 
 Equivalence tests (`BotCacheTest`, `BotClaimSimTest`, `BotRosterTickTest`): `BotCache.get` matches `computeIfAbsent`; `bySlot` equals `getItem` for every slot; the cached claim set equals the old scan over 200 random group states; every bot gets exactly one step per `tickAll` and the ring and per-map cost record. 37 tests green in one maven run with the existing BotAmmo, BotHit, BotTargetDamaging, BotCpu and ranged spacing tests.
 
@@ -57,28 +59,39 @@ Live, last hour of rows: 3,194 STUCK, 779 bots; 2,994 (94%) are the 5 s BotTarge
 
 Cause 1, 32% of rows: hanging mobs. Trixter (2230103, maps 22102xx/22103xx) has `lt/rb` y -183..-154, its body floats 154 px above its feet, past the jump apex, so no swing ever reaches it; the bot stands under it 5 s, drops it for 30 s, the mob respawns with a new oid and he does it again (6 rows per bot per 3 min in sim). 40 of 1,022 mob types hang that high. Fix: after the 5 s drop, a mob whose `BotHit.liftPx` > jump apex, same platform, within CLOSE_PX, is dropped for the rest of the map for that bot (no number invented: apex from `BotPhysics`, reach from Mob.wz). Sim, 4 bots 150 s on 221023700: 3 rows, was about 12 (8 bots 180 s: 48 rows). Expected live drop: about 85% of the 32%, so about 27% of all STUCK. Test: `BotStuckProbeTest.hangingMobCostsOneStuckPerBot`.
 
-Cause 2, the long tail (El Nath Snowy Hill 211000200 146, Ant Tunnel III 84, Orbis 20F 82, Ariant 69, Subway 52...): crowds. Reproduced only with 60 bots on one map (25 rows/180 s on 211000200, 0 with 8 bots): bots on the ground tier (plat 147) holding a target on tier 91/67 (BFS says reachable) and not closing 5 px in 5 s. Not a hitbox problem; it is route/camp behaviour on a crowded platform. Move/ nav territory, handed to the pathing agent (`BotStuckProbeTest -Dprobe.maps=211000200 -Dprobe.bots=60 -Dprobe.level=30` reproduces it).
+Cause 2, the long tail (El Nath Snowy Hill 211000200 146 rows, others): ice. Map.wz `info/fs` = 0.2 makes the floor slippery, the engine's coast deceleration is about 80 px/s2 there against `BRAKE_PX_S2` = 800, and `BotBody.approach` released the walk key as if it stopped within 8 px of a rope or takeoff. Bots overshot by 20+ px, turned back, overshot again for 2-5 s, and the 5 s target drop fired. Traced tick by tick in `BotStuckProbeTest` (60 bots on 211000200: coast -95 to -83 px/s over 3 samples with no key). Fix: `BotPhysics.brakePxS2()` returns the engine's own measured coast on a flat floor of the map's friction (cached per friction), `approach` uses it. `BotBrakeTest` fails before (overshoot 24 px at fs 0.2, limit ARRIVE = 8) and passes after. Sim, 60 bots 180 s on 211000200: STUCK rows 17-25 before, 0 after, kills 746 before, 790 after. Other `fs` maps get the same fix.
 
-## Level-of-detail scope (not implemented, owner decides)
+Combined projection: cause 1 about 27% of rows, cause 2 about 5-10% (ice maps; the rest of the tail was not reproduced in the sim and may be other causes). Re-count `bot_event` kind 5 on live after a day.
 
-Idea: FULL fidelity on maps with a real player (and portal-adjacent maps), COARSE statistical sim elsewhere, switch to FULL the moment a player can see the map.
+## Free Market idle bots
 
-| | FULL (today) | COARSE |
-|---|---|---|
-| CPU per bot | about 50 us per 16 ms tick live (11-20 us sim) | one update per bot per second advancing kills, exp, mesos, loot, rest, shop trips at rates recorded from FULL runs for that bot, map and level: about 2-5 us per bot-second, about 0.1 us per tick-equivalent (estimate, not measured) |
-| 3,000 bots, 10% observed | 150 thread-ms per beat | about 15 + 3 = 18 thread-ms, about 1.3 ms per beat on 14 threads |
-| projected max bots (CPU) | about 3,100 | tens of thousands; memory (a Character each), DB saves and map object count bind first |
+Sim of what a crowded FM costs (`BotFmPerfSimTest`: residents with an open stall in the rooms, residents loitering in the entrance, 200-600 bots, C2, steady state): stalled 2.3 us per bot-tick, loitering 3.5 us. No growth with the crowd (200 and 600 bots the same). Live shows 24 us wall per FM bot-tick, so about 7x of the live figure is not in the per-bot logic: it is the same code run 14 threads wide on a 16-thread CPU (SMT siblings, GC, game threads) plus the dearest map starting late; the first is not fixable in code, the second is what LPT ordering and the new tick log address. Steady-state FM bots are already near-free in code, so nothing more was cut there: an idle-bot cadence cut would save under 1 ms of thread time per beat for 500 stalls (under 0.5% of the pool) and changes reaction timing, so it is not worth its risk. The shared pre-layers (BotShop.tick, BotHeal.drink, BotWorld.tick) are the only visible cost and are in the table above.
 
-Risks:
-- Transition artefacts: on switch-to-FULL bots must appear at plausible foothold and spawn positions, with mobs, drops and HP/MP consistent with what COARSE credited; a player must never see 40 bots pop in on one foothold, so placement needs spread, and pop-in needs a delay or fade.
-- Economy drift: COARSE rates must include potion and ammo use, deaths, repair, shop trips and sell value, or the economy inflates; rates must be re-measured per patch and per level band.
-- Every FULL-only effect (KS events, party deals, player-visible chat) must still happen, so interaction with a real player forces FULL for that map first.
-- Two sims to keep in step: every FULL behaviour change needs a COARSE rate re-measure.
+## Level-of-detail plan (phased; owner decides each step)
 
-Equivalence test of progression: run N bots per (job, level band, map) in FULL for M sim hours with `BotSim`, record kills/hour, exp/hour, mesos/hour, potions/hour, deaths/hour; run the same in COARSE; assert each rate within the FULL run's own seed-to-seed spread (measured over 5 seeds), plus a drift test over 24 sim hours on the economy totals (mesos in, mesos sunk, items in, items sunk).
+Live CPU split (kind 41, bots x ms per 5 min): fields 898 x 1561 = 1.40M (64%), towns 448 x 705 = 0.32M (14%), FM entrance + rooms 901 x 454 = 0.41M (19%). So LOD pays on hunting maps; idle FM and town bots are already cheap per bot.
+
+| phase | what | CPU gain | risk |
+|---|---|---|---|
+| 0 (landed) | lossless: lock-free caches, one-pass scans, per-step claim set, LPT roster, ice brake, real tick log | 10-30% of Bot.step live (contention), none visible in the one-thread sim | none: same results |
+| 1 | `observed(map)` flag, computed once per beat: a real player on the map, or on a map one portal away. No behaviour change; every later phase reads it. Plus the check that proves nothing is skipped: counters of ticks run per observed state | none by itself | none |
+| 2 | Stalled / sitting / AFK bots on unobserved maps tick every 4th beat (their state is static; a trade request or chat wakes them to full cadence the same beat). Measured gain: under 0.5% of the pool for 500 stalls (sim 2.3 us each) | negligible | reaction latency up to 64 ms on the first trade message; not worth it |
+| 3 | Hunters on unobserved maps: coarse sim, one update per bot per second, kills / exp / mesos / drops / potion use / deaths at rates recorded from FULL runs per (job, level band, map). 0.1 us per tick-equivalent against 50 | up to 60% of all bot CPU | transition and economy drift, below |
+
+Phase 1 is not implemented: it has no gain on its own and its only value is as the switch for phase 3, so it lands with phase 3. Phase 2 is measured above and rejected. The equivalence gate from the brief (kills, exp, mesos per hour inside the FULL seed spread) only makes sense for phase 3; it needs a COARSE model that does not exist yet, so nothing was switched on.
+
+Phase 3 projected capacity: 3,000 bots, 10% on observed maps: 300 x 50 us + 2,700 x 0.1 us = 15 ms thread time per beat, about 1.1 ms on 14 threads. Max bots then bound by memory (a Character each), DB saves and map object count, not CPU: tens of thousands.
+
+Phase 3 risks:
+- Transition: on a player's arrival COARSE bots become FULL at plausible foothold and spawn positions, mobs alive and killed in proportion to what was credited, HP/MP and potions consistent, never 40 bots on one foothold; spread them and let them walk in, no pop-in.
+- Economy drift: COARSE rates must include potions, ammo, repairs, deaths, shop trips and drop value, or mesos and items inflate. Re-measure per patch and per level band.
+- Interactions (KS, party, trade, chat to a real player) force FULL for that map before they happen.
+- Two models to keep in step: every FULL behaviour change needs a rate re-measure.
+
+Equivalence test for phase 3: `BotSim` FULL runs per (job, level band, map), 5 seeds, M sim hours: kills, exp, mesos, potions, deaths per hour, mean and seed-to-seed spread. COARSE must land inside the FULL spread on every rate. A 24 sim-hour economy drift test: mesos in and sunk, items in and sunk, FULL versus COARSE within the same spread. A transition test: switch a COARSE map to FULL and assert bot positions are on footholds, spread, and mobs alive.
 
 ## Handed to other agents
 
 - shop/BotShopData.uses, BotShop.tick, BotItems.defScroll / exists (trade lead).
-- move/BotNav.of get-first, `platformAt` primitive key, STUCK cause 2 (pathing agent).
+- BotNav.of get-first landed (1f27ae9bc); USE scan and defScroll cache landed (660de2971).
 - life/BotHangout cold-start `FITTING` build (spike only).
