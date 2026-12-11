@@ -1,0 +1,42 @@
+# Master checklist (orchestrator). Tick only after review plus a passing test.
+
+## A. Live server
+- [x] 1 channel, all 2,300 bots online (500 logins a minute, full in about 5 min)
+- [x] LLM key loaded by the launcher; local llama stopped
+- [x] Deployed: chat/party fixes 9fb09164f, trade stopgap 6163c05ea, whisper hotfix 407fe92aa
+- [ ] The [llm] hourly line shows cache >= 90%; check after each deploy
+
+## B. Trade (lead agent)
+- [ ] B1 BOT-TRADE-SCENARIOS.md: 60+ player-side scenarios seeded from LongBoi's bot_talk
+- [ ] B2 each scenario as a scripted sim test with a stubbed LLM
+- [ ] B3 W2 driver (BotDeal FSM), then the router committed (in the tree plus scratchpad w2g-router.patch)
+- [ ] B4 W3 budgets, stalls, ads
+- [ ] B5 rules hold:
+  - same map: trade invite, not whisper
+  - "offer for X" with an empty window = a bid, ask which %
+  - offered items judged by value; a 10% vs 60% is accepted or countered
+  - prices from the market for every item, no hardcoding
+  - normal chat is never parsed as trade (BotNotTradeTest)
+- [ ] B6 known reds fixed: BotPlayerAdSimTest snipe, BotDealTest.wrongItemNoMesos, BotTradeChatTest.fullDeal/genericPostAsksWhichOnes
+
+## C. LLM and memory (LLM agent)
+- [ ] C1 reasoning_effort medium (low on the fast path only if medium is over 3x latency); latency and tokens measured
+- [ ] C2 memory audit: why it fails today
+- [ ] C3 long-term per-bot memory in MySQL (changeSet), embedded, top-k into the volatile tail only; nothing deleted, old memories consolidated; patterns from ai-influencer
+- [ ] C4 structured output plus one retry, few-shots from real transcripts, persona voice, 2005 slang, short lines
+- [ ] C5 eval of 30 bot_talk lines, before vs after: intent accuracy, cache %
+- [ ] C6 budgets rechecked before 2026-12-15 PT, when the free period ends: ask the owner before spending changes
+
+## D. Player interactions (done 9fb09164f / e0735c73d)
+- [ ] D1 "where do I train" / "how do I get to X" answered from map knowledge (matrix row MISSING)
+- [ ] D2 live check: hi, who wants party, invite, buddy, whisper, all answered (bot_talk)
+
+## E. Verify and ship
+- [ ] E1 full suite once on the final tree; real regressions fixed
+- [ ] E2 build, deploy, 30-min soak: bot_talk quality, TRAIN_PICK spread, STUCK rate, [llm] spend and cache
+- [ ] E3 STUCK rate (600-900 per 10 min) investigated
+- [ ] E4 maps: BotRouteSweepTest/BotNavSweepTest re-run after the ride change
+
+## F. Cleanup (last)
+- [ ] delete target-* folders, temp files and scratchpad patches; git status clean
+- [ ] remove the build-tmp worktree, prune branches, merge fix/2026-12-10 into master, push
