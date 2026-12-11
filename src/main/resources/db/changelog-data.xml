@@ -2369,4 +2369,7 @@
     <changeSet id="194" author="round-shop-prices">
         <sqlFile path="db/data/194-round-shop-prices.sql"/>
     </changeSet>
+    <changeSet id="195" author="armor-att-scrolls">
+        <sqlFile path="db/data/195-armor-att-scrolls.sql"/>
+    </changeSet>
 </databaseChangeLog>
