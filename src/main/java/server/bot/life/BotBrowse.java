@@ -49,12 +49,14 @@ final class BotBrowse {
     static final java.util.Map<Long, Long> LISTED = new java.util.concurrent.ConcurrentHashMap<>(); // owner+item -> first seen
     private static final long ASK_WAIT_MS = 20_000; // the owner answers a SHOP_ASK_LOWER inside this or he leaves
     private static final double REAL_WEIGHT = 2.5; // a real player's shop gets this many times the attention of a bot's
+    static final double REAL_ROOM_WEIGHT = 8; // owner: a room with a real player's shop draws the browsers (about half the trips pass it)
     static final int BOUGHT = 0, NOTHING = 1, DEAR = 2, NO_MESOS = 3, BAG_FULL = 4, CLOSED = 5; // SHOP_LOOK reasons
     private static final InventoryType[] BAG = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
 
     private final BotWorld.Res r;
     private final Random rng;
     private int roomsLeft, room, lastMap = -1;
+    private final Set<Integer> rooms = new HashSet<>(); // rooms seen this trip: he wanders, any order, no room twice
     private boolean sent;
     private Deque<MapObject> stalls;
     private MapObject at;
@@ -82,7 +84,7 @@ final class BotBrowse {
         }
         if (room == 0 || map.getId() != room) {
             if (room == 0) {
-                room = next(c, BotStall.FIRST_ROOM - 1);
+                room = next(c);
             } else if (sent) { // the way there failed
                 return false;
             }
@@ -104,7 +106,7 @@ final class BotBrowse {
             at = stalls.poll();
             if (at == null) {
                 stalls = null;
-                room = --roomsLeft > 0 ? next(c, room) : 0;
+                room = --roomsLeft > 0 ? next(c) : 0;
                 return room != 0;
             }
             walkStart = now;
@@ -299,29 +301,38 @@ final class BotBrowse {
         return xs.get(xs.size() - 1);
     }
 
-    /** A room id from `from` up with stalls in it, a room with a player's shop REAL_WEIGHT times as likely, or 0. */
-    static int pickRoom(int from, IntFunction<List<MapObject>> stalls, Random rng) {
+    /** A room with stalls in it that is not in `skip`, any order; a room with a player's shop REAL_ROOM_WEIGHT times as likely; or 0. */
+    static int pickRoom(Set<Integer> skip, IntFunction<List<MapObject>> stalls, Random rng) {
         List<Integer> ids = new ArrayList<>();
-        for (int id = from; id <= BotStall.LAST_ROOM; id++) {
-            if (!stalls.apply(id).isEmpty()) {
+        List<Double> w = new ArrayList<>();
+        for (int id = BotStall.FIRST_ROOM; id <= BotStall.LAST_ROOM; id++) {
+            List<MapObject> in = skip.contains(id) ? List.of() : stalls.apply(id);
+            if (!in.isEmpty()) {
                 ids.add(id);
+                w.add(in.stream().anyMatch(o -> weight(o) > 1) ? REAL_ROOM_WEIGHT : 1.0);
             }
         }
-        return ids.isEmpty() ? 0 : draw(ids, id -> stalls.apply(id).stream().mapToDouble(BotBrowse::weight).max().orElse(1), rng);
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        int i = draw(java.util.stream.IntStream.range(0, ids.size()).boxed().toList(), w::get, rng);
+        return ids.get(i);
     }
 
     /** A Free Market room with a shop in it to look at, or 0. */
     static int busyRoom(Random rng, int channel) {
-        return pickRoom(BotStall.FIRST_ROOM, id -> room(channel, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS), rng);
+        return pickRoom(Set.of(), id -> room(channel, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS), rng);
     }
 
     private static MapleMap room(int channel, int id) {
         return Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
     }
 
-    /** The next room after `after` on his channel with a stall in it, or 0. */
-    private int next(Character c, int after) {
-        return pickRoom(after + 1, id -> rawStalls(c, room(c.getClient().getChannel(), id)), rng);
+    /** Another room on his channel with a stall in it, one he has not seen this trip, or 0. */
+    private int next(Character c) {
+        int id = pickRoom(rooms, x -> rawStalls(c, room(c.getClient().getChannel(), x)), rng);
+        rooms.add(id);
+        return id;
     }
 
     /** Board orders another bot posted on this map: a deal between the two of them when he is interested. */
