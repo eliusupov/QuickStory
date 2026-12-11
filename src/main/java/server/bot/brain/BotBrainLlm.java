@@ -44,6 +44,7 @@ public final class BotBrainLlm {
 
     /** The server is really running: the LLM goes on when MODEL_API_KEY is set, else it stays off with one warning. */
     public static void start() {
+        BotEmbed.warm();
         start(System.getenv(KEY_ENV));
     }
 

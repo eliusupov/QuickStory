@@ -50,6 +50,46 @@ class BotMemoryTest {
     }
 
     @Test
+    void oldHashedRowsAreEmbeddedAgainByTheModelAsTheyAreRecalled() {
+        List<Mem> saved = new ArrayList<>();
+        BotMemory.add(1, 2, Kind.FACT, "he paid 58k for the iron axe", 5); // hashed: no model yet
+        assertEquals(256, rows.get(0).vec.length);
+        BotMemory.clear();
+        BotMemory.Embed.model = t -> {
+            byte[] v = new byte[BotEmbed.DIM];
+            v[Math.floorMod(t.hashCode(), BotEmbed.DIM)] = 100;
+            return v;
+        };
+        BotMemory.store = new BotMemory.Store() {
+            public List<Mem> load(int b, int p) {
+                return rows;
+            }
+
+            public long insert(Mem m) {
+                return 0;
+            }
+
+            public void touch(Mem m) {
+            }
+
+            public void invalidate(List<Mem> ms, String why, long at) {
+            }
+
+            public void revec(Mem m) {
+                saved.add(m);
+            }
+        };
+        try {
+            String r = BotMemory.recall(1, 2, "he paid 58k for the iron axe", System.currentTimeMillis());
+            assertTrue(r.contains("iron axe"), r);
+            assertEquals(BotEmbed.DIM, rows.get(0).vec.length, "the row now carries the model's vector");
+            assertEquals(1, saved.size(), "and it is saved once");
+        } finally {
+            BotMemory.Embed.model = BotEmbed::of;
+        }
+    }
+
+    @Test
     void embeddingIsDeterministicAndCloserForRelatedText() {
         byte[] a = BotMemory.Embed.of("he paid 58k for the iron axe");
         assertEquals(1.0, BotMemory.Embed.cos(a, BotMemory.Embed.of("he paid 58k for the iron axe")), 1e-9);

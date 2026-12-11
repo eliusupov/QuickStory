@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Long-term episodic memory of each bot about each real player (table bot_memory): facts, deals, promises, rudeness, kindness, party history. Nothing is ever deleted: old low-value rows are
- * merged into one summary row and marked invalid (why = "merged into #id"). A row is embedded once, when written (hashed n-gram vector, no model, no network), and the top-k for the current
+ * merged into one summary row and marked invalid (why = "merged into #id"). A row is embedded once, when written (the local MiniLM model, BotEmbed; the hashed n-gram vector when it is not loaded), and the top-k for the current
  * line go into the volatile tail of the prompt, never into the cached prefix. Shape follows the owner's ai-influencer memory (facts with importance / invalid_at, vectors stored once,
  * recall = cosine + importance + recency, a janitor that marks instead of deleting).
  */
@@ -29,7 +29,7 @@ public final class BotMemory {
     public enum Kind { MET, LEVEL, DEAL, PROMISE, RUDE, KIND, PARTY, FACT, SUMMARY }
 
     // behaviour, not game data
-    static final int K = 4, DIM = 256, TEXT_MAX = 200, CONSOLIDATE_AT = 40, KEEP_RECENT_DAYS = 14, KEEP_IMPORTANCE = 7;
+    static final int K = 4, DIM = 256, TEXT_MAX = 200, CONSOLIDATE_AT = 40, KEEP_RECENT_DAYS = 14, KEEP_IMPORTANCE = 7, REEMBED_PER_RECALL = 8;
     static final double COS_MIN = 0.12, HALF_LIFE_DAYS = 30;
     private static final int PAIRS_IN_RAM = 3000;
     private static final long DAY_MS = 86_400_000L;
@@ -43,7 +43,7 @@ public final class BotMemory {
         final long created;
         long confirmed;
         long invalidAt;
-        final byte[] vec;
+        byte[] vec;
 
         Mem(long id, int botId, int playerId, Kind kind, String text, int importance, long created, long confirmed, long invalidAt, byte[] vec) {
             this.id = id;
@@ -84,6 +84,10 @@ public final class BotMemory {
         void touch(Mem m);
 
         void invalidate(List<Mem> ms, String why, long at);
+
+        /** A row's vector was re-embedded. */
+        default void revec(Mem m) {
+        }
     }
 
     static Store store = new Jdbc();
@@ -144,9 +148,12 @@ public final class BotMemory {
                 return;
             }
         }
-        Mem m = new Mem(0, botId, playerId, kind, t, Math.max(1, Math.min(10, importance)), now, now, 0, Embed.of(t));
+        Mem m = new Mem(0, botId, playerId, kind, t, Math.max(1, Math.min(10, importance)), now, now, 0, Embed.hashed(t));
         ms.add(m);
-        writer.execute(() -> m.id = store.insert(m));
+        writer.execute(() -> {
+            m.vec = Embed.of(m.text);
+            m.id = store.insert(m);
+        });
         if (ms.stream().filter(Mem::active).count() > CONSOLIDATE_AT) {
             consolidate(botId, playerId, now);
         }
@@ -169,6 +176,7 @@ public final class BotMemory {
 
     static synchronized String recall(int botId, int playerId, String line, long now) {
         byte[] q = Embed.of(line);
+        reembed(botId, playerId, q.length);
         record Scored(Mem m, double score) {
         }
         List<Scored> out = new ArrayList<>();
@@ -190,6 +198,20 @@ public final class BotMemory {
             b.append("- ").append(days == 0 ? "today" : days + "d ago").append(": ").append(s.m().text).append('\n');
         }
         return b.length() == 0 ? "" : "What you remember about him (true, from your own past):\n" + b;
+    }
+
+    /** Rows saved with the other embedder (the hashed vectors, before the model) are embedded again a few at a time, as they are recalled. */
+    private static void reembed(int botId, int playerId, int dim) {
+        int left = REEMBED_PER_RECALL;
+        for (Mem m : pair(botId, playerId)) {
+            if (left > 0 && m.active() && m.vec != null && m.vec.length != dim) {
+                left--;
+                m.vec = Embed.of(m.text);
+                if (m.vec.length == BotEmbed.DIM) {
+                    writer.execute(() -> store.revec(m));
+                }
+            }
+        }
     }
 
     /** Merges the old, low-importance rows of one kind into one summary row each and marks the originals invalid. Nothing is deleted. */
@@ -217,13 +239,14 @@ public final class BotMemory {
             int imp = g.stream().mapToInt(m -> m.importance).max().orElse(3);
             long first = g.stream().mapToLong(m -> m.created).min().orElse(now);
             String text = t.toString().strip();
-            Mem sum = new Mem(0, botId, playerId, Kind.SUMMARY, text, imp, first, now, 0, Embed.of(text));
+            Mem sum = new Mem(0, botId, playerId, Kind.SUMMARY, text, imp, first, now, 0, Embed.hashed(text));
             ms.add(sum);
             for (Mem m : g) {
                 m.invalidAt = now;
             }
             List<Mem> gone = List.copyOf(g);
             writer.execute(() -> {
+                sum.vec = Embed.of(sum.text);
                 sum.id = store.insert(sum);
                 store.invalidate(gone, "merged into #" + sum.id, now);
             });
@@ -287,7 +310,15 @@ public final class BotMemory {
             v[(h & 0x7fffffff) % DIM] += (h & 0x40000000) == 0 ? w : -w;
         }
 
+        static volatile java.util.function.Function<String, byte[]> model = BotEmbed::of; // tests swap it
+
+        /** The model's vector when it is loaded, else the hashed one. */
         static byte[] of(String text) {
+            byte[] m = model.apply(text);
+            return m != null ? m : hashed(text);
+        }
+
+        static byte[] hashed(String text) {
             float[] v = new float[DIM];
             String[] w = plain(text).split(" ");
             for (int i = 0; i < w.length; i++) {
@@ -317,8 +348,11 @@ public final class BotMemory {
         }
 
         static double cos(byte[] a, byte[] b) {
+            if (b == null || a.length != b.length) {
+                return 0;
+            }
             long d = 0, na = 0, nb = 0;
-            for (int i = 0; i < DIM; i++) {
+            for (int i = 0; i < a.length; i++) {
                 d += a[i] * b[i];
                 na += a[i] * a[i];
                 nb += b[i] * b[i];
@@ -378,6 +412,20 @@ public final class BotMemory {
                 ps.executeUpdate();
             } catch (SQLException | RuntimeException e) {
                 log.warn("bot_memory not updated for #{}: {}", m.id, e.toString());
+            }
+        }
+
+        public void revec(Mem m) {
+            if (m.id == 0) {
+                return;
+            }
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("UPDATE bot_memory SET vec = ? WHERE id = ?")) {
+                ps.setBytes(1, m.vec);
+                ps.setLong(2, m.id);
+                ps.executeUpdate();
+            } catch (SQLException | RuntimeException e) {
+                log.warn("bot_memory vector not updated for #{}: {}", m.id, e.toString());
             }
         }
 

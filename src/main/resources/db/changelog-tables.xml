@@ -321,6 +321,11 @@
         </sql>
     </changeSet>
 
+    <changeSet id="bot-memory-2" author="bots">
+        <comment>The local sentence model gives 384 int8 values per row (the first hashed vectors were 256): vec is widened, its length says which embedder wrote it, and old rows are re-embedded as they are recalled.</comment>
+        <sql>ALTER TABLE bot_memory MODIFY vec VARBINARY(400) NULL</sql>
+    </changeSet>
+
     <changeSet id="bot-clock-1" author="bots">
         <comment>Total milliseconds the server has been up (one row): bot prices and memories age by this, not by the wall clock.</comment>
         <createTable tableName="bot_clock">

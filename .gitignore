@@ -24,3 +24,5 @@ database/docker-pg-db-data
 
 # macOS files
 .DS_Store
+
+/models/
