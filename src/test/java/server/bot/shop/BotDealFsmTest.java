@@ -861,8 +861,25 @@ class BotDealFsmTest {
         tick(gift, 2_000);
         assertEquals(Phase.LOCKED, gift.phase, "a small extra is a gift");
         Session items = settleBuy();
-        run(items, Event.item(now, SCROLL, 3, "clean", "white scroll"));
-        assertTrue(said(tick(items, 100), SayKey.OVERPUT) || items.over, "items above the terms quantity");
+        assertTrue(said(run(items, Event.item(now, SCROLL, 3, "clean", "white scroll")), SayKey.NAME_AND_BID), "items above the terms: one new total for all");
+        assertEquals(Phase.HAGGLE, items.phase);
+        assertEquals(3, items.lines.get(0).qty);
+    }
+
+    /** TheTaco: he lays a second stack of the deal's item; the bot prices both, and on ok puts the mesos in. */
+    @Test
+    void aSecondStackOfTheDealItemIsPricedInAndPaidOnAccept() {
+        Session s = buy(Place.WINDOW);
+        text(s, Intent.NAME_ITEM, item("scroll"), Chan.TRADE);
+        run(s, Event.item(now, SCROLL, 1, null, "white scroll"));
+        assertEquals(Phase.HAGGLE, s.phase);
+        assertTrue(said(run(s, Event.item(now, SCROLL, 1, null, "white scroll")), SayKey.NAME_AND_BID), "the second stack gets one new total");
+        assertEquals(2, s.lines.get(0).qty);
+        text(s, Intent.ACCEPT, Slots.NONE);
+        assertEquals(Phase.SETTLE, s.phase);
+        tick(s, 2_000);
+        assertTrue(all.stream().anyMatch(x -> x.type() == ActType.PUT_MESOS), "pays for both");
+        assertFalse(said(all, SayKey.OVERPUT), "never a typo line for his items");
     }
 
     @Test

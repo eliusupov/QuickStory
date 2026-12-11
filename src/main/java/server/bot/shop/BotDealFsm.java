@@ -1203,7 +1203,9 @@ public final class BotDealFsm {
                 }
                 if (known) {
                     s.pending = null; // the deal's own item, not one more
-                    reread(s, l, ch, out);
+                    if (!grow(s, l.itemId, ch, out)) {
+                        reread(s, l, ch, out);
+                    }
                 } else if (s.phase == Phase.CONTACT) {
                     if (s.serve != Serve.OK || s.windowLine == null) {
                         s.serve = s.serve == Serve.OK ? Serve.NOT_WANTED : s.serve;
@@ -1260,6 +1262,32 @@ public final class BotDealFsm {
         mine.claim = null;
         reprice(s);
         quote(s, ch, out);
+    }
+
+    /** He put more of a deal item than its line holds (a second stack): the line takes all of it and the bot names one new total for everything, back to the haggle if terms were set. */
+    private static boolean grow(Session s, int itemId, BotTalk.Chan ch, List<Act> out) {
+        Line mine = null;
+        for (Line x : s.lines) {
+            mine = x.itemId == itemId ? x : mine;
+        }
+        if (mine == null || s.role != Role.BUYER) {
+            return false;
+        }
+        int put = 0;
+        for (Line h : s.hisItems) {
+            put += h.itemId == itemId && sameSig(mine, h) ? h.qty : 0;
+        }
+        if (put <= mine.qty) {
+            return false;
+        }
+        mine.qty = put;
+        if (s.phase != Phase.HAGGLE) {
+            s.terms = null;
+            go(s, Phase.HAGGLE);
+        }
+        reprice(s);
+        quote(s, ch, out);
+        return true;
     }
 
     private static void hePutMesos(Session s, Event e, List<Act> out) {
@@ -1627,6 +1655,9 @@ public final class BotDealFsm {
         }
         if (!botPays && s.hisMesos > 0 && s.hisMesos < total) {
             say(s, out, SayKey.SHORT_MESOS, ch, "put", s.hisMesos, "need", BotTrade.roundUp(total - s.hisMesos), "n", total); // rounded up as a player writes it: what he types back covers it
+        }
+        if (c.bad() == Bad.OVER && botPays && c.want() != null && grow(s, c.want().itemId, ch, out)) {
+            return;
         }
         if (over) {
             say(s, out, SayKey.OVERPUT, ch, "put", c.bad() == Bad.OVER ? c.have() : s.hisMesos, "need", c.bad() == Bad.OVER ? c.want().qty : total);
