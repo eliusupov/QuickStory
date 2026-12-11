@@ -155,7 +155,9 @@ class BotAdTradeSilentSimTest {
             liveTicks(s, 3, 300);
             send(me, BotActs.tradeItem(InventoryType.EQUIP, gloves.getPosition(), (short) 1, 1));
             liveTicks(s, 3, 300);
+            liveSent.clear();
             for (String line : typed) {
+                liveSent.add(System.currentTimeMillis());
                 send(me, BotActs.tradeChat(line));
                 liveTicks(s, 8, 300);
             }
@@ -171,11 +173,22 @@ class BotAdTradeSilentSimTest {
     }
 
     private static int liveBot;
+    private static final List<Long> liveSent = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static void liveTicks(BotSim s, int n, long sleepMs) throws Exception {
         for (int i = 0; i < n; i++) {
             ticks(s, 1);
             Thread.sleep(sleepMs);
+        }
+    }
+
+    @Test
+    void liveEachOfferAskGetsTheNumber() throws Exception {
+        List<server.bot.BotTalk.Row> rows = live("offer", "offer for gloves");
+        for (int i = 0; i < liveSent.size(); i++) {
+            long from = liveSent.get(i), to = from + 2_500;
+            assertTrue(rows.stream().anyMatch(r -> r.charId() == liveBot && r.kind().equalsIgnoreCase("SAY") && r.chan().equalsIgnoreCase("TRADE") && r.at() >= from && r.at() <= to && r.txt().matches(".*\\d.*")),
+                    "'" + (i == 0 ? "offer" : "offer for gloves") + "' got the number in trade chat: " + rows.stream().map(r -> r.charId() + ":" + r.txt()).toList());
         }
     }
 
@@ -348,6 +361,8 @@ class BotAdTradeSilentSimTest {
             send(me, BotActs.tradeChat("offer"));
             ticks(s, 3);
             assertTrue(await(() -> botLines(me, name) > before), "answers 'offer' in trade chat; session=" + BotDeal.hasSession(bot, me));
+            String bid = lastLine(me, name);
+            assertTrue(bid.matches(".*\\d.*"), "asked for an offer, the buyer bids: " + bid);
             long afterOffer = botLines(me, name);
             send(me, BotActs.tradeChat("hello?"));
             assertTrue(await(() -> botLines(me, name) > afterOffer), "answers 'hello?' in trade chat");
