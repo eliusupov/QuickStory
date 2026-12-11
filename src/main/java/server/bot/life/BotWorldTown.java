@@ -39,6 +39,12 @@ public final class BotWorldTown {
 
     private BotWorldTown() {}
 
+    /** The Free Market entrance on the crowd's channel holds FM_CAP bots already. */
+    static boolean fmFull(Character c) {
+        MapleMap fm = c.getClient().getWorldServer().getChannel(BotWorld.FM_CHANNEL).getMapFactory().getMap(MapId.FM_ENTRANCE);
+        return fm.getCharacters().size() >= BotLife.FM_CAP;
+    }
+
     static int pickTown(Character c) {
         Map<Integer, Integer> here = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
@@ -211,7 +217,7 @@ public final class BotWorldTown {
         }
         if (r.fmRoll != map.getId()) {
             r.fmRoll = map.getId();
-            if (map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT) {
+            if (map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT && !fmFull(c)) {
                 b.solo.toTown(MapId.FM_ENTRANCE);
                 return false;
             }

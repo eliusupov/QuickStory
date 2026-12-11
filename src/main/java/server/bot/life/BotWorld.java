@@ -910,7 +910,7 @@ public final class BotWorld {
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
         }
-        boolean fmLogin = r.act == null && a == BotLife.Activity.TRAIN && (c.getMapId() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(c.getMapId())); // logged in inside the Free Market: his town for a while, as a player's would be
+        boolean fmLogin = r.act == null && a == BotLife.Activity.TRAIN && (c.getMapId() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(c.getMapId())) && !BotWorldTown.fmFull(c); // logged in inside the Free Market: his town for a while, as a player's would be, unless it is packed
         if (fmLogin) {
             a = BotLife.Activity.TOWN;
         }

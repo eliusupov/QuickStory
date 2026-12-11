@@ -51,7 +51,7 @@ public final class BotLife {
     private static final double FAVOURITE_ONLINE = 0.8;
     private static final int FAVOURITE_PARTIES = 3;
     private static final long NEWCOMER_PERIOD_MS = 2L * 24 * 3600 * 1000;
-    private static final int TOWN_CAP = 60, FM_CAP = 400; // for 1000 residents; the Free Market holds the most
+    static final int TOWN_CAP = 60, FM_CAP = 100; // bots hanging out in one town map; the Free Market entrance holds the most (400 packed it with 3000 residents)
     private static final double OWNER_LOW_LEVELS_H = 4.0;
     private static final double OWNER_RAW_EXP_PER_H_31 = 260_000;
 
