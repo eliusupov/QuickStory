@@ -2120,7 +2120,7 @@ public final class BotDeal {
     }
 
     /** A readable stat signature of an equip (stats, slots left, level); null for anything else. */
-    private static String sigOf(Item it) {
+    static String sigOf(Item it) {
         if (!(it instanceof Equip e)) {
             return null;
         }
@@ -2487,17 +2487,21 @@ public final class BotDeal {
     private static boolean seed(Deal d, Slots sl) {
         BotThread th = d.player.getClient() instanceof BotClient ? null : BotThread.live(d.bot.getId(), d.player.getId());
         BotThread.Topic o = th == null ? null : th.topic;
-        if (o == null || o.side != BotThread.Side.BUY || o.status != BotThread.Status.OPEN || o.myOffer <= 0 || sl.item() != null && !names(o.itemId, sl)) {
+        if (o == null || o.status != BotThread.Status.OPEN || o.myOffer <= 0 || sl.item() != null && !names(o.itemId, sl)) {
             return false;
         }
         Session s = d.s;
-        Line l = lineOf(o.itemId, o.qty, o.myOffer, o.limit, o.sig, 0);
-        BotTrade.Haggler w = new BotTrade.Haggler(true, o.myOffer, o.limit, BotTrade.HAGGLE_ROUNDS, BotTrade.trader(d.bot.getId()).concede);
+        boolean buys = o.side == BotThread.Side.BUY;
+        Line l = buys ? lineOf(o.itemId, o.qty, o.myOffer, o.limit, o.sig, 0) : sellLine(d, Set.of(o.itemId), o.qty);
+        if (l == null) { // sold since: the machine starts fresh
+            return false;
+        }
+        BotTrade.Haggler w = new BotTrade.Haggler(buys, o.myOffer, o.limit, BotTrade.HAGGLE_ROUNDS, BotTrade.trader(d.bot.getId()).concede);
         w.mine = o.myOffer;
         w.hisLast = o.hisAsk;
         w.myFinal = o.myFinal;
         d.seeded = true;
-        s.role = Role.BUYER;
+        s.role = buys ? Role.BUYER : Role.SELLER;
         s.lines.add(l);
         s.walker = w;
         s.myLast = o.myOffer;
