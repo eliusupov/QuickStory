@@ -92,6 +92,13 @@ public final class BotAsk {
                 (o, n) -> now - o.at > SEEN_MS || n.unit < o.unit ? n : o);
     }
 
+    /** The cheapest unit price this bot saw at a stall lately; where it was is not kept. */
+    static BotMarket.Seen cheapest(int charId, int itemId) {
+        Seen s = SEEN.get(key(charId, itemId));
+        long age = s == null ? 0 : server.bot.BotClock.now() - s.at;
+        return s == null || age >= SEEN_MS ? null : new BotMarket.Seen(s.unit, 0, 0, (int) (age / 60_000));
+    }
+
     /** A sale clears the reprice entry. */
     public static void sold(int charId, int itemId) {
         Entry e = ASKS.remove(key(charId, itemId));

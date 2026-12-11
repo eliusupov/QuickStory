@@ -47,6 +47,7 @@ final class BotBrowse {
     private static final long BUY_MIN_MS = 1_000, BUY_SPAN_MS = 2_000, REVISIT_MS = 20 * 60_000, WALK_GIVE_UP_MS = 60_000;
     static final long LISTING_GRACE_MS = ROOMS_MAX * STALLS_PER_ROOM * DWELL_MAX_MS; // one human browse round (5 min): a real player's new listing stays his
     static final java.util.Map<Long, Long> LISTED = new java.util.concurrent.ConcurrentHashMap<>(); // owner+item -> first seen
+    private static final long ASK_WAIT_MS = 20_000; // the owner answers a SHOP_ASK_LOWER inside this or he leaves
     private static final double REAL_WEIGHT = 2.5; // a real player's shop gets this many times the attention of a bot's
     static final int BOUGHT = 0, NOTHING = 1, DEAR = 2, NO_MESOS = 3, BAG_FULL = 4, CLOSED = 5; // SHOP_LOOK reasons
     private static final InventoryType[] BAG = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
@@ -140,7 +141,25 @@ final class BotBrowse {
         read(c, items(at));
         dwellEnd = now + Math.min(DWELL_MAX_MS, DWELL_MIN_MS + DWELL_ITEM_MS * items(at).size() + (long) (rng.nextDouble() * DWELL_SPREAD_MS));
         nextBuy = dwellEnd;
+        ask(c, now);
         return true;
+    }
+
+    /** A listing a little over his limit at a player's stall: one ask in the shop's chat, then he waits for the answer before he leaves. */
+    private void ask(Character c, long now) {
+        if (!(at instanceof PlayerShop shop)) {
+            return;
+        }
+        for (PlayerShopItem it : shop.getItems()) {
+            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)) {
+                long n = BotPlan.dear(c, it, owner(at));
+                if (n > 0 && BotDeal.shopLooked(c, shop, it, n)) {
+                    miss = DEAR;
+                    dwellEnd = nextBuy = Math.max(dwellEnd, now + ASK_WAIT_MS);
+                    return;
+                }
+            }
+        }
     }
 
     /** He reads every listing and judges it; the wanted ones go in order of surplus. */

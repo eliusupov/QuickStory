@@ -12,7 +12,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -44,6 +43,8 @@ import server.bot.shop.BotDealFsm.Slots;
 import server.bot.shop.BotDealFsm.Terms;
 import server.bot.shop.BotOrders.Order;
 import server.bot.shop.BotOrders.Side;
+import server.maps.PlayerShop;
+import server.maps.PlayerShopItem;
 
 import java.awt.Point;
 import java.lang.reflect.Method;
@@ -82,6 +83,11 @@ class BotScenariosBTest {
         Function<Item, BotTrade.Band> price = it -> new BotTrade.Band(0, 0);
         List<Offer> sells = List.of();
         List<Want> wants = List.of();
+        Seen seen;
+
+        public Seen cheapestSeen(Character bot, int itemId) {
+            return seen;
+        }
 
         public Interest interest(Character bot, Order o) {
             return interest.apply(bot, o);
@@ -200,6 +206,8 @@ class BotScenariosBTest {
         if (me.getTrade() != null) {
             send(me, BotActs.miniRoomExit());
         }
+        me.setPlayerShop(null);
+        bot.setPlayerShop(null);
         BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
         s.close();
         BotWorth.data = BotWorth.REAL;
@@ -549,6 +557,26 @@ class BotScenariosBTest {
         return q;
     }
 
+    /** An open personal store of this character with one listing. */
+    private PlayerShop stall(Character owner, Item it, int price) {
+        PlayerShop shop = new PlayerShop(owner, "s", 5140000);
+        shop.addItem(new PlayerShopItem(it, (short) 1, price));
+        shop.setOpen(true);
+        owner.setPlayerShop(shop);
+        s.map.addMapObject(shop);
+        return shop;
+    }
+
+    private void visit(PlayerShop shop) {
+        send(me, BotActs.shopVisit(shop.getObjectId()));
+        assertTrue(me.getPlayerShop() == shop, "he is inside the stall");
+    }
+
+    /** The chat of the room he is in. */
+    private void shopSay(String text) {
+        send(me, BotActs.tradeChat(text));
+    }
+
     // ---- the machine alone (no Character): events of a scenario on the manual clock ----
 
     private static BotDealFsm.Line fl(int id, long total, String sig) {
@@ -736,7 +764,6 @@ class BotScenariosBTest {
 
     /** T44. "u first" to a seller bot with a live ad: he placed the item as his first act, the line is harmless. All lines confident. */
     @Test
-    @Disabled("T44: reader maps `u first` to TRUST_FIRST, a seller who already placed answers SCAM_NO and gets PUSHY; needs its own intent")
     void t44_uFirstToASellerBotHePlacesFirst() throws Exception {
         Item arm = sellerHolds(equip(POLE_ARM));
         long ask = BotWorth.quote(arm, bot).high();
@@ -1258,31 +1285,105 @@ class BotScenariosBTest {
         assertFalse(a.equals(b), a + " == " + b);
     }
 
-    // ---- M. stalls and shops: no driver wiring (SayKey SHOP_*, Place.SHOP, HE_ENTERED / HE_BOUGHT / HE_LEFT_SHOP are never fed) ----
+    // ---- M. stalls and shops: chat inside a personal store (no bot hired merchants exist) ----
 
+    /** The lines the bot said in the stall's chat since the mark: nothing else came by whisper or map. */
+    private List<String> shopLines(int mark) {
+        List<Said> t = transcript();
+        List<Said> now = t.subList(Math.min(mark, t.size()), t.size());
+        assertTrue(now.stream().allMatch(x -> x.chan().equals("trade")), "only the shop's chat: " + now);
+        assertNull(bot.getTrade());
+        return now.stream().map(Said::txt).toList();
+    }
+
+    /** T60. P in a bot's stall asks about the item in shop chat: a fact from the item, in the shop chat only. */
     @Test
-    @Disabled("T60: no shop-chat handler, SHOP_* keys / Place.SHOP / HE_ENTERED unused by the driver")
     void t60_playerAsksInTheShopChat() {
+        PlayerShop shop = stall(bot, scrolled(POLE_ARM, 5, 7), 2_500_000);
+        visit(shop);
+        int m = mark();
+        shopSay("how many slots left on the pole arm");
+        List<String> l = shopLines(m);
+        clean(l);
+        assertEquals(1, l.size(), "one answer: " + l);
+        assertTrue(l.get(0).contains("7"), "the slots left: " + l);
+        assertEquals(0, whispers());
     }
 
+    /** T61. P asks for a lower price: an open shop cannot be repriced, so the answer is the listed price, never lower, and the listing stands. */
     @Test
-    @Disabled("T61: no shop-chat handler, SHOP_* keys / Place.SHOP / HE_ENTERED unused by the driver")
     void t61_shopVisitorBargains() {
+        PlayerShop shop = stall(bot, equip(POLE_ARM), 3_000_000);
+        visit(shop);
+        int m = mark();
+        shopSay("2.5m?");
+        List<String> l = shopLines(m);
+        clean(l);
+        assertEquals(1, l.size(), "one answer: " + l);
+        assertTrue(prices(l.get(0)).stream().allMatch(x -> x >= 3_000_000) && !prices(l.get(0)).isEmpty(), "the listed price, firm: " + l);
+        shopSay("2.7m ok?");
+        for (String line : shopLines(m)) {
+            assertTrue(prices(line).stream().allMatch(x -> x >= 3_000_000), "never lower: " + line);
+        }
+        assertEquals(3_000_000, shop.getItems().get(0).getPrice(), "no reprice");
+        long was = bot.getMeso();
+        send(me, BotActs.shopBuyItem(0, (short) 1));
+        assertEquals(1, me.getInventory(InventoryType.EQUIP).countById(POLE_ARM), "he bought at the listed price");
+        assertTrue(bot.getMeso() > was);
     }
 
+    /** T62 (no bot hired merchants: a personal store, owner inside). P buys: the sale goes through at the listed price, no price talk follows, the visit ends cleanly. */
     @Test
-    @Disabled("T62: no shop-chat handler, SHOP_* keys / Place.SHOP / HE_BOUGHT unused by the driver")
     void t62_shopBuyThanks() {
+        PlayerShop shop = stall(bot, equip(POLE_ARM), 3_000_000);
+        shop.addItem(new PlayerShopItem(equip(AXE), (short) 1, 250_000));
+        visit(shop);
+        long was = me.getMeso();
+        send(me, BotActs.shopBuyItem(0, (short) 1));
+        assertEquals(was - 3_000_000, me.getMeso());
+        int m = mark();
+        send(me, BotActs.miniRoomExit());
+        assertNull(me.getPlayerShop());
+        assertTrue(since(m).isEmpty(), "nothing said as he leaves: " + since(m));
+        visit(shop);
+        shopSay("how much is the " + nameOf(AXE));
+        assertTrue(shopLines(m).stream().anyMatch(x -> prices(x).contains(250_000L)), "a new visit is answered again: " + said());
     }
 
+    /** T63. A bot browser at a player's stall: one SHOP_ASK_LOWER in the shop chat, never a second one, nothing by whisper. */
     @Test
-    @Disabled("T63: no shop-chat handler, SHOP_* keys / Place.SHOP / HE_LEFT_SHOP unused by the driver")
     void t63_shopVisitorLeaves() {
+        PlayerShop shop = stall(me, equip(POLE_ARM), 3_200_000);
+        assertTrue(shop.visitShop(bot));
+        PlayerShopItem it = shop.getItems().get(0);
+        assertTrue(BotDeal.shopLooked(bot, shop, it, 2_700_000));
+        List<String> l = lines();
+        assertEquals(1, l.size(), "one ask: " + said());
+        assertTrue(prices(l.get(0)).contains(2_700_000L), "the number he would pay: " + l);
+        BotDeal.shopLooked(bot, shop, it, 2_700_000);
+        assertEquals(1, lines().size(), "never a second ask: " + said());
+        assertEquals(0, whispers());
+        shop.removeVisitor(bot);
+        bot.setPlayerShop(null);
+        assertFalse(BotDeal.shopLooked(bot, shop, it, 2_700_000), "left the stall");
+        assertEquals(1, lines().size(), "no more lines: " + said());
     }
 
+    /** T64 (G14). A trade invite to a stall owner: IN_SHOP once, the invite declined, not SOLD_ALREADY. */
     @Test
-    @Disabled("T64: no shop-chat handler, SHOP_* keys / Place.SHOP unused by the driver")
     void t64_shopAskedForWhatHeDoesNotSell() {
+        PlayerShop shop = stall(bot, equip(POLE_ARM), 2_500_000);
+        send(me, BotActs.tradeCreate());
+        send(me, BotActs.tradeInvite(bot.getId()));
+        assertNull(bot.getTrade(), "no window with a stall owner");
+        List<String> l = lines();
+        assertEquals(1, l.size(), "one line: " + said());
+        assertTrue(l.get(0).contains("shop") || prices(l.get(0)).contains(2_500_000L), "where it is: " + l);
+        assertTrue(l.stream().noneMatch(x -> x.toLowerCase().contains("sold")), "not sold: " + l);
+        whisper("trade me");
+        assertEquals(1, lines().size(), "once: " + said());
+        assertNull(bot.getTrade());
+        assertEquals(shop, bot.getPlayerShop());
     }
 
     // ---- N. ads on the map ----
@@ -1461,8 +1562,18 @@ class BotScenariosBTest {
     }
 
     @Test
-    @Disabled("T74: no shop-chat handler (asks about the shop item inside a stall), SHOP_* keys unused by the driver")
     void t74_shopAsksWhatIsForSale() {
+        PlayerShop shop = stall(bot, equip(AXE), 250_000);
+        visit(shop);
+        int m = mark();
+        shopSay("how much is the " + nameOf(AXE));
+        List<String> l = shopLines(m);
+        clean(l);
+        assertEquals(1, l.size(), "one answer: " + l);
+        assertTrue(prices(l.get(0)).contains(250_000L), "the listed price: " + l);
+        shopSay("is it still available");
+        assertTrue(shopLines(m).size() >= 1);
+        assertEquals(250_000, shop.getItems().get(0).getPrice());
     }
 
     /** T75. A broke buyer bot: his bid never exceeds the mesos he has less the reserve. */
@@ -1531,9 +1642,27 @@ class BotScenariosBTest {
         coherentActs();
     }
 
+    /** T78 driver: a buyer bot haggling with P, after a cheaper listing in his memory, drops out plainly; no relation mark. */
     @Test
-    @Disabled("T78: the driver never feeds BETTER_SEEN, BotMarket.cheapestSeen is unused")
     void t78_driverFeedsBetterSeen() {
+        buyerWants(GLOVES);
+        long fair = BotWorth.quote(equip(GLOVES), bot).fair();
+        long ask = fair * 13 / 10;
+        ad("S> work gloves " + BotTradeChat.fmt(ask));
+        botComes();
+        accept();
+        assertNotNull(bot.getTrade(), "in the window: " + said());
+        tell(BotTradeChat.fmt(ask));
+        ticks(2);
+        market.seen = new BotMarket.Seen(ask / 2, 1, 1, 5);
+        int m = mark();
+        tell(BotTradeChat.fmt(ask * 95 / 100));
+        ticks(2);
+        assertNull(bot.getTrade(), "he left the window: " + said());
+        List<String> l = since(m);
+        assertTrue(l.stream().anyMatch(x -> x.toLowerCase().contains("cheaper")), "found it cheaper, plainly: " + l);
+        assertEquals(0, BotRelation.get(bot.getId(), me.getId()).scammy());
+        clean(l);
     }
 
     /** T79. The item left the bot's bag before the window: SOLD_ALREADY, no window, no mesos. */

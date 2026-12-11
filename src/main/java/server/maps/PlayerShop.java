@@ -154,6 +154,7 @@ public class PlayerShop extends AbstractMapObject {
 
                     this.broadcast(PacketCreator.getPlayerShopRemoveVisitor(i + 1));
                     owner.getMap().broadcastMessage(PacketCreator.updatePlayerShopBox(this));
+                    server.bot.shop.BotDeal.shopLeft(owner, visitor);
                     return;
                 }
             }
@@ -182,6 +183,7 @@ public class PlayerShop extends AbstractMapObject {
             }
 
             owner.getMap().broadcastMessage(PacketCreator.updatePlayerShopBox(this));
+            server.bot.shop.BotDeal.shopLeft(owner, visitor);
         }
     }
 
@@ -405,6 +407,7 @@ public class PlayerShop extends AbstractMapObject {
         }
 
         broadcast(PacketCreator.getPlayerShopChat(c.getPlayer(), chat, s));
+        server.bot.shop.BotDeal.shopHeard(this, c.getPlayer(), chat);
     }
 
     private void clearChatLog() {
@@ -529,6 +532,7 @@ public class PlayerShop extends AbstractMapObject {
             BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 1, 0, 0, "walked into the stall", null);
             chr.setPlayerShop(this);
             this.sendShop(chr.getClient());
+            server.bot.shop.BotDeal.shopEntered(this, chr);
             return true;
         } finally {
             visitorLock.unlock();

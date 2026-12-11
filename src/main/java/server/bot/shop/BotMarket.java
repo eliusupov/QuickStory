@@ -93,6 +93,10 @@ public interface BotMarket {
         private static final InventoryType[] BAGS = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
         private static final int STAR = 2070000;
 
+        public Seen cheapestSeen(Character bot, int itemId) {
+            return BotAsk.cheapest(bot.getId(), itemId);
+        }
+
         private static int job(Character bot) {
             return bot.getJob().getId();
         }

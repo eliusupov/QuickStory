@@ -194,6 +194,20 @@ public final class BotPlan {
         return want;
     }
 
+    /** The most he would pay for a listing he does not take at its price, when that is within 1.3x of the price (a haggle worth one ask); 0 = none. */
+    public static long dear(Character bot, PlayerShopItem it, int sellerId) {
+        Item item = it.getItem();
+        int qty = Math.max(1, item.getQuantity());
+        long price = it.getPrice();
+        for (long p = price * 95 / 100; p * 13 >= price * 10; p -= Math.max(1, price / 20)) {
+            Verdict v = judge(bot, item, qty, p, sellerId);
+            if (v.kind() != Kind.SKIP && p <= v.limit()) {
+                return p;
+            }
+        }
+        return 0;
+    }
+
     /** price is the total for qty. */
     public static Verdict judge(Character bot, Item item, int qty, long price, int sellerId) {
         if (item == null || !BotItems.exists(item.getItemId()) || qty <= 0 || price <= 0 || !tradeable(item) || sameAccount(bot, sellerId)

@@ -45,6 +45,8 @@ import server.bot.shop.BotDealFsm.Serve;
 import server.bot.shop.BotDealFsm.Session;
 import server.bot.shop.BotDealFsm.Slots;
 import server.maps.MapleMap;
+import server.maps.PlayerShop;
+import server.maps.PlayerShopItem;
 
 import java.awt.Point;
 import java.util.ArrayList;
@@ -77,16 +79,18 @@ public final class BotDeal {
     private static final int ARRIVE_PX = 10;
     private static final int NEAR_PX = 70;       // he stops next to the player, not on him, before the invite
 
-    private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
-    private static final Map<Long, Long> FAILED = new ConcurrentHashMap<>();   // bot+partner -> when a deal failed: he invites no more
     /** How long the model already took on the line a tool call is about to make him say; the typing delay counts it. */
     public static final ThreadLocal<Long> MODEL_MS = ThreadLocal.withInitial(() -> 0L);
+    private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
+    private static final Map<Long, Long> FAILED = new ConcurrentHashMap<>();   // bot+partner -> when a deal failed: he invites no more
     private static final Map<Long, Map<SayKey, Integer>> LOOSE = new ConcurrentHashMap<>(); // lines said with no session
+    private static final Map<Long, Deal> STALLS = new ConcurrentHashMap<>();   // bot+partner -> a talk inside a stall (no window, no timers)
 
     static void clear() {
         BotRelation.clear();
         FAILED.clear();
         DEALS.clear();
+        STALLS.clear();
         LOOSE.clear();
         BotBudget.reset();
     }
@@ -150,6 +154,10 @@ public final class BotDeal {
                         feed(pre, Event.of(Kind.INVITE_IN, BotClock.now()));
                     }
                 }
+                return;
+            }
+            if (inShop(bot, player, null, BotTalk.Chan.WHISPER)) {
+                declined(bot, "in his stall");
                 return;
             }
             if (BotRelation.get(bot.getId(), player.getId()).scammer()) {
@@ -258,7 +266,149 @@ public final class BotDeal {
             BotEvents.emit(owner, BotEvents.Kind.SHOP_SALE, buyer, item, qty, price);
             BotReact.sold(owner, buyer);
             BotAsk.sold(owner.getId(), item);
+            Deal d = STALLS.get(((long) owner.getId() << 32) | (buyer & 0xffffffffL));
+            if (d != null) {
+                go(() -> stallFeed(d, Event.of(Kind.HE_BOUGHT, BotClock.now())));
+            }
         }
+    }
+
+    // ---- stalls: a bot owner answers in the shop's own chat, a bot browser asks a player owner once ----
+
+    /** A visitor walked into a stall. */
+    public static void shopEntered(PlayerShop shop, Character visitor) {
+        Character owner = shop.getOwner();
+        if (owner.getClient() instanceof BotClient && !(visitor.getClient() instanceof BotClient)) {
+            go(() -> stall(owner, visitor, Role.SELLER, null));
+        }
+    }
+
+    /** A line in a stall's chat. */
+    public static void shopHeard(PlayerShop shop, Character speaker, String text) {
+        Character owner = shop.getOwner();
+        if (speaker == owner || speaker.getClient() instanceof BotClient || !(owner.getClient() instanceof BotClient)) {
+            return;
+        }
+        BotTalk.emit(speaker, owner, BotTalk.Kind.SAY, BotTalk.Chan.SHOP, 0, 0, 0, text, null);
+        go(() -> {
+            Deal d = STALLS.get(key(owner, speaker));
+            d = d != null ? d : stall(owner, speaker, Role.SELLER, null);
+            BotWorld.answered(owner.getId(), speaker.getId());
+            synchronized (d) {
+                BotDealIntent.Reading r = BotDealIntent.read(text, new BotDealIntent.Ctx(null, null, null, 0, 0, owner.getName()));
+                stallFacts(d, shop, r.slots() == null ? Slots.NONE : r.slots());
+                stallFeed(d, Event.text(BotClock.now(), r.intent(), r.slots(), BotTalk.Chan.SHOP));
+            }
+        });
+    }
+
+    /** The visitor left, or the shop closed on him. */
+    public static void shopLeft(Character owner, Character visitor) {
+        go(() -> {
+            for (long k : new long[]{key(owner, visitor), key(visitor, owner)}) {
+                Deal d = STALLS.remove(k);
+                if (d != null) {
+                    stallFeed(d, Event.of(Kind.HE_LEFT_SHOP, BotClock.now()));
+                }
+            }
+        });
+    }
+
+    /** A bot browsing a player's stall found a listing a little over his limit: one ask for `ask` (the most he would pay). False = no line (the owner is a bot). */
+    public static boolean shopLooked(Character bot, PlayerShop shop, PlayerShopItem listing, long ask) {
+        Character owner = shop.getOwner();
+        if (owner.getClient() instanceof BotClient || bot.getPlayerShop() != shop) {
+            return false;
+        }
+        int id = listing.getItem().getItemId();
+        go(() -> stall(bot, owner, Role.BUYER, lineOf(id, 1, ask, ask, null, 0)));
+        return true;
+    }
+
+    private static Deal stall(Character bot, Character other, Role role, Line ask) {
+        Deal d = STALLS.computeIfAbsent(key(bot, other), k -> {
+            Deal n = new Deal(bot, other);
+            n.s.origin = Origin.SHOP;
+            n.s.role = role;
+            return n;
+        });
+        synchronized (d) {
+            d.s.adLine = ask;
+            stallFeed(d, Event.of(Kind.HE_ENTERED, BotClock.now()));
+        }
+        return d;
+    }
+
+    private static void stallFeed(Deal d, Event e) {
+        synchronized (d) {
+            for (Act a : BotDealFsm.step(d.s, e)) {
+                if (a.type() == ActType.SAY) {
+                    speak(d, a);
+                }
+            }
+        }
+    }
+
+    /** The listing the line means: the item he named, else the only one; a named item the shop does not list is NOT_HAVE. */
+    private static void stallFacts(Deal d, PlayerShop shop, Slots sl) {
+        Session s = d.s;
+        s.serve = Serve.OK;
+        s.windowLine = null;
+        List<PlayerShopItem> live = new ArrayList<>();
+        for (PlayerShopItem it : shop.getItems()) {
+            if (it.isExist() && it.getBundles() > 0) {
+                live.add(it);
+            }
+        }
+        List<String> menu = new ArrayList<>();
+        for (PlayerShopItem it : live) {
+            String n = name(it.getItem().getItemId());
+            if (menu.size() < BotTradeChat.LIST_MAX && !menu.contains(n)) {
+                menu.add(n);
+            }
+        }
+        s.menu = menu;
+        Set<Integer> ids = idsOf(sl.item(), sl.spec());
+        PlayerShopItem hit = null;
+        for (PlayerShopItem it : live) {
+            hit = hit == null && ids.contains(it.getItem().getItemId()) ? it : hit;
+        }
+        if (hit == null && !ids.isEmpty()) {
+            s.serve = Serve.NOT_HAVE;
+        } else if (hit == null && ids.isEmpty() && live.size() == 1) {
+            hit = live.get(0);
+        }
+        if (hit != null) {
+            Item it = hit.getItem();
+            s.windowLine = lineOf(it.getItemId(), 1, hit.getPrice(), hit.getPrice(), sigOf(it), hit.getBundles());
+        }
+    }
+
+    /** He sits in his own open stall: a trade cannot start with him, he says where the item is (once). True = he is in one. */
+    private static boolean inShop(Character bot, Character player, Slots sl, BotTalk.Chan chan) {
+        PlayerShop shop = bot.getPlayerShop();
+        if (shop == null || !shop.isOwner(bot) || !shop.isOpen()) {
+            return false;
+        }
+        Map<SayKey, Integer> said = LOOSE.get(key(bot, player));
+        if (said == null || said.getOrDefault(SayKey.IN_SHOP, 0) == 0) {
+            Set<Integer> ids = sl == null ? Set.of() : idsOf(sl.item(), sl.spec());
+            PlayerShopItem pick = null;
+            for (PlayerShopItem it : shop.getItems()) {
+                if (it.isExist() && it.getBundles() > 0 && (pick == null || !ids.contains(pick.getItem().getItemId()) && ids.contains(it.getItem().getItemId()))) {
+                    pick = it;
+                }
+            }
+            Map<String, Object> v = new HashMap<>();
+            v.put("ch", bot.getClient().getChannel());
+            v.put("n", pick == null ? null : (long) pick.getPrice());
+            int map = bot.getMapId();
+            if (map > 910000000 && map <= 910000022) {
+                v.put("fm", map - 910000000);
+            }
+            say(bot, player, SayKey.IN_SHOP, chan, v);
+        }
+        return true;
     }
 
     // ---- the router's API (BotTradeChat / BotHooks) ----
@@ -286,6 +436,9 @@ public final class BotDeal {
 
     /** Opens a session with this player and feeds the first reading; false = the router says QUEUE (bot busy) or nothing (known scammer). */
     public static boolean open(Character bot, Character player, BotDealIntent.Reading first, BotTalk.Chan chan, Origin origin) {
+        if (inShop(bot, player, first == null ? null : first.slots(), chan == null ? BotTalk.Chan.MAP : chan)) {
+            return true;
+        }
         if (BotRelation.get(bot.getId(), player.getId()).scammer() || DEALS.containsKey(bot.getId()) || !free(bot)) {
             return false;
         }
@@ -1082,6 +1235,10 @@ public final class BotDeal {
     private static void textEvent(Deal d, BotDealIntent.Reading r, BotTalk.Chan chan) {
         d.variants.clear();
         prepare(d, r);
+        if (cheaper(d)) {
+            feed(d, Event.of(Kind.BETTER_SEEN, BotClock.now()));
+            return;
+        }
         feed(d, Event.text(BotClock.now(), r.intent(), r.slots(), chan));
         if (d.s.phase == Phase.HAGGLE && d.s.role == Role.BUYER) { // the other variants he wants, each named with its own price
             for (Line l : d.variants) {
@@ -1092,6 +1249,17 @@ public final class BotDeal {
             }
         }
         d.variants.clear();
+    }
+
+    /** A buyer haggling for an item he has seen at least a tenth cheaper at a stall (his own memory): he changes his mind before the terms are agreed. */
+    private static boolean cheaper(Deal d) {
+        Session s = d.s;
+        if (s.role != Role.BUYER || s.phase != Phase.HAGGLE || s.lines.size() != 1 || s.hisLast <= 0) {
+            return false;
+        }
+        Line l = s.lines.get(0);
+        BotMarket.Seen seen = mk().cheapestSeen(d.bot, l.itemId);
+        return seen != null && seen.unitPrice() * l.qty * 10 < s.hisLast * 9;
     }
 
     /** Window open/close from the server's own trade object. */
@@ -1236,7 +1404,7 @@ public final class BotDeal {
         if (ch == BotTalk.Chan.TRADE && !window) {
             ch = d.s.outChan == BotTalk.Chan.TRADE ? BotTalk.Chan.MAP : d.s.outChan;
         }
-        if (ch == BotTalk.Chan.MAP && !near(d.bot, d.player) || ch != BotTalk.Chan.MAP && ch != BotTalk.Chan.TRADE) {
+        if (ch == BotTalk.Chan.MAP && !near(d.bot, d.player) || ch != BotTalk.Chan.MAP && ch != BotTalk.Chan.TRADE && ch != BotTalk.Chan.SHOP) {
             ch = BotTalk.Chan.WHISPER;
         }
         String line = BotDealSay.say(key, ch == BotTalk.Chan.TRADE ? BotVoice.Register.WINDOW : BotVoice.Register.TALK, d.bot.getId(), v,
@@ -1290,6 +1458,7 @@ public final class BotDeal {
         switch (chan) {
             case TRADE -> typed(bot, line, spentMs);
             case MAP -> BotVoice.map(bot, player, player.getName() + " " + line);
+            case SHOP -> BotVoice.shop(bot, player, line, spentMs);
             default -> BotVoice.whisper(bot, player, line, spentMs);
         }
     }

@@ -377,6 +377,11 @@ K_BYE	TALK	*	np, bye
 K_BYE	TALK	*	ok gl
 K_BYE	TALK	*	alright cya
 K_BYE	TALK	*	ok ttyl
+FOUND_CHEAPER	TALK	*	found it cheaper sry
+FOUND_CHEAPER	TALK	*	sry found it cheaper
+FOUND_CHEAPER	TALK	*	nvm, found one cheaper
+FOUND_CHEAPER	TALK	*	found cheaper, sry bye
+FOUND_CHEAPER	TALK	*	found a cheaper one sry
 PC_ANSWER	TALK	*	prob {lo}-{hi}
 PC_ANSWER	TALK	*	around {lo} to {hi}
 PC_ANSWER	TALK	*	{lo}-{hi} i think

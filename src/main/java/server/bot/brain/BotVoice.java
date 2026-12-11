@@ -244,6 +244,20 @@ public final class BotVoice {
         });
     }
 
+    /** A line in the chat of the stall he is in (his own, or one he visits), for a real player; bots get none. */
+    public static void shop(Character bot, Character to, String line, long spentMs) {
+        server.maps.PlayerShop shop = bot.getPlayerShop();
+        if (shop != null && !(to.getClient() instanceof BotClient)) {
+            String how = BotTalk.takeHow("template");
+            deliver(bot.getId(), line, spentMs, s -> {
+                if (bot.getPlayerShop() == shop) {
+                    shop.chat(bot.getClient(), s);
+                    BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.SHOP, 0, 0, 0, s, how);
+                }
+            });
+        }
+    }
+
     /** A whisper to a real player; bots get none. */
     public static void whisper(Character bot, Character to, String line, long spentMs) {
         if (!(to.getClient() instanceof BotClient)) {

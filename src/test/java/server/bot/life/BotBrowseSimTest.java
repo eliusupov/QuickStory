@@ -184,6 +184,35 @@ class BotBrowseSimTest {
         }
     }
 
+    /** A listing a little over his limit at a player's stall: one ask in the shop chat, nothing bought. */
+    @Test
+    void aListingJustOverTheLimitGetsOneAskInTheShopChat() throws Exception {
+        server.bot.brain.BotVoice.live = false;
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.leader = null;
+            s.bot.setPosition(s.map.getPortal("out00").getPosition());
+            PlayerShop shop = stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 120_000);
+            BotBrowse.LISTED.clear();
+            s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+            int meso = s.bot.getMeso();
+            BotWorld.Res r = errand(s, ROOM);
+            assertTrue(s.run(300_000, () -> r.looked.containsKey(9001) && r.trip == null), "he looked at the stall");
+            long asks = 0;
+            for (int k = 0; k < 60 && asks == 0; k++) {
+                Thread.sleep(50);
+                org.mockito.ArgumentCaptor<net.packet.Packet> got = org.mockito.ArgumentCaptor.forClass(net.packet.Packet.class);
+                Mockito.verify(shop.getOwner().getClient(), Mockito.atLeast(0)).sendPacket(got.capture());
+                asks = got.getAllValues().stream().filter(p -> new String(p.getBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).contains(s.bot.getName() + " : ")).count();
+            }
+            assertEquals(1, asks, "one ask in the shop chat");
+            assertEquals(meso, s.bot.getMeso(), "nothing bought over the limit");
+            BotWorld.RES.remove(r.charId);
+        } finally {
+            server.bot.brain.BotVoice.live = true;
+        }
+    }
+
     @Test
     void aFullBagBuysNothing() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);

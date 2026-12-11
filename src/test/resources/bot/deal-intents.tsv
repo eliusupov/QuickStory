@@ -283,8 +283,8 @@ can i have 100k	BEG_MESOS	100000
 need mesos pls	BEG_MESOS
 # trust and scams
 u go first i trust u	TRUST_FIRST
-u first	TRUST_FIRST
-you go first	TRUST_FIRST
+u first	TRUST_FIRST		spec=mesos_first
+you go first	TRUST_FIRST		spec=mesos_first
 ill pay after	TRUST_FIRST
 drop trade first	TRUST_FIRST
 lend me 100k	TRUST_FIRST

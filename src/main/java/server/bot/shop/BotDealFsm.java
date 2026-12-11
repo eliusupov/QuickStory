@@ -34,7 +34,7 @@ public final class BotDealFsm {
         DESCRIBE, IN_WINDOW, PUT_ITEM_PLS, MESOS_IN, SHORT_MESOS, WRONG_ITEM, CONFIRM_PLS, SOLD_ALREADY, INV_FULL_ME, INV_FULL_YOU, BROKE, CANT_HOLD,
         CAP_LV15, TAX_NOTE, BUSY, QUEUE, SAFE_MOVE, MEET_HERE, OMW, CC, SCAM_NO, BEG_NO, GIFT_GIVE, GIFT_THANKS, THANKS_DONE, STILL_WANT, IDLE_PING,
         BYE_IDLE, K, K_BYE, PC_ANSWER, PC_UNSURE, TYPO_CHECK, UNCLEAR, SHOP_FIRM, SHOP_RELIST, SHOP_ASK_LOWER,
-        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, WORTH_MORE, TYPO_MEAN
+        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, FOUND_CHEAPER, WORTH_MORE, TYPO_MEAN
     }
 
     public enum Fail { PRICE, SOLD, CANCEL, SCAM, FLAKE, WRONG_ITEM, NO_SHOW, GONE, CAP, BROKE, BAG_FULL, NOT_WANTED, FOUND_CHEAPER, BUSY, LEFT }
@@ -254,6 +254,12 @@ public final class BotDealFsm {
             case MESOS_SHORT -> mesosShort(s, out);
             case BAG_FULL -> bagFull(s, out);
             case BETTER_SEEN -> betterSeen(s, out);
+            case HE_ENTERED -> heEntered(s, out);
+            case HE_BOUGHT -> s.said.remove(SayKey.SHOP_FIRM);
+            case HE_LEFT_SHOP -> {
+                s.place = Place.APART;
+                go(s, Phase.DONE);
+            }
             default -> s.note = "ignored: " + e.kind();
         }
         return out;
@@ -368,6 +374,10 @@ public final class BotDealFsm {
         }
         BotTalk.Chan ch = s.chan;
         s.lastHeardAt = s.now;
+        if (s.place == Place.SHOP) {
+            shopText(s, e.intent() == null ? Intent.UNCLEAR : e.intent(), sl, out);
+            return;
+        }
         if (s.phase == Phase.AGREED && s.holdFail == Fail.LEFT) {
             s.holdUntil = s.now + HOLD_MS;
             s.holdFail = Fail.NO_SHOW;
@@ -383,7 +393,7 @@ public final class BotDealFsm {
                 sayOnce(s, out, SayKey.K_BYE, ch);
                 fail(s, Fail.CANCEL, out);
             }
-            case TRUST_FIRST -> trustFirst(s, ch, out);
+            case TRUST_FIRST -> trustFirst(s, sl, ch, out);
             case ASK_GIFT -> askGift(s, ch, out);
             case BEG_MESOS -> {
                 say(s, out, SayKey.BEG_NO, ch);
@@ -420,9 +430,14 @@ public final class BotDealFsm {
         return false;
     }
 
-    private static void trustFirst(Session s, BotTalk.Chan ch, List<Act> out) {
+    private static void trustFirst(Session s, Slots sl, BotTalk.Chan ch, List<Act> out) {
         if (s.phase == Phase.LOCKED) {
             s.note = "ignored: TRUST_FIRST";
+            return;
+        }
+        if (sells(s) && !s.myPlaced.isEmpty() && BotDealIntent.MESOS_FIRST.equals(sl.spec())) { // "u first" to a seller whose item is already in: he means the mesos
+            long total = s.terms != null ? s.terms.total() : s.standing != null ? s.standing.total() : 0;
+            say(s, out, SayKey.MESOS_IN, ch, "n", total > 0 ? total : null);
             return;
         }
         say(s, out, SayKey.SCAM_NO, ch);
@@ -1275,9 +1290,54 @@ public final class BotDealFsm {
         }
     }
 
+    // ---- a stall's chat ----
+
+    private static void heEntered(Session s, List<Act> out) {
+        s.place = Place.SHOP;
+        s.chan = s.outChan = BotTalk.Chan.SHOP;
+        if (s.role == Role.BUYER && s.adLine != null) { // a listing a little over his limit, the owner sits inside: one ask
+            sayOnce(s, out, SayKey.SHOP_ASK_LOWER, s.chan, "n", s.adLine.unitOpen * s.adLine.qty, "item", s.adLine.name);
+        }
+    }
+
+    /** The owner answers from the listing the driver found (windowLine). An open shop cannot be repriced, so a lower price is always firm. */
+    private static void shopText(Session s, Intent in, Slots sl, List<Act> out) {
+        BotTalk.Chan ch = BotTalk.Chan.SHOP;
+        Line l = s.windowLine;
+        long price = l == null ? 0 : l.unitOpen * l.qty;
+        if (l == null && (in == Intent.ASK_PRICE || in == Intent.NAME_ITEM || in == Intent.WANT_OFFERS || in == Intent.ASK_SHOW || in == Intent.REJECT || in == Intent.OFFER)) {
+            if (s.serve == Serve.NOT_HAVE) {
+                say(s, out, SayKey.NOT_HAVE, ch, "item", sl.item());
+            } else {
+                say(s, out, SayKey.ASK_WHICH, ch);
+            }
+            return;
+        }
+        switch (in) {
+            case ASK_PRICE, NAME_ITEM, WANT_OFFERS -> say(s, out, SayKey.QUOTE, ch, "n", price, "item", l.name);
+            case ASK_SHOW -> {
+                if (l.statSig != null) {
+                    say(s, out, SayKey.DESCRIBE, ch, "item", l.name, "stats", l.statSig);
+                } else {
+                    say(s, out, SayKey.QUOTE, ch, "n", price, "item", l.name);
+                }
+            }
+            case ASK_WHAT -> say(s, out, SayKey.LIST, ch, "item", s.menu.isEmpty() ? null : String.join(", ", s.menu));
+            case REJECT -> say(s, out, SayKey.SHOP_FIRM, ch, "n", price);
+            case OFFER -> {
+                if (sl.amount() < price) {
+                    say(s, out, SayKey.SHOP_FIRM, ch, "n", price);
+                } else {
+                    s.note = "ignored: OFFER";
+                }
+            }
+            default -> s.note = "ignored: " + in;
+        }
+    }
+
     private static void betterSeen(Session s, List<Act> out) {
         if (s.role == Role.BUYER && (s.phase == Phase.CONTACT || s.phase == Phase.HAGGLE)) {
-            say(s, out, SayKey.K_BYE, bot(s), "why", "found_cheaper");
+            say(s, out, SayKey.FOUND_CHEAPER, bot(s));
             fail(s, Fail.FOUND_CHEAPER, out);
         } else {
             s.note = "ignored: BETTER_SEEN";
