@@ -232,11 +232,11 @@ public final class BotSpam {
         String say(long now, Random rng) {
             nextAt = now + AD_MIN_MS + (long) (rng.nextDouble() * (AD_MAX_MS - AD_MIN_MS));
             String say = null;
-            for (int k = 0; k < 3 && (say == null || say.equals(last)); k++) {
+            for (int k = 0; k < 3 && (say == null || say.equalsIgnoreCase(last)); k++) {
                 fixed = null;
                 say = line(rng);
             }
-            say = say != null && say.length() <= MAX_CHARS && !say.equals(last) ? say : null;
+            say = say != null && say.length() <= MAX_CHARS && !say.equalsIgnoreCase(last) ? say : null;
             last = say != null ? say : last;
             return say;
         }

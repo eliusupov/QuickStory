@@ -97,7 +97,7 @@ class BotChatLeakSimTest {
     @Test
     void junkFromTheModelNeverPutsAnErrorInChat() throws Exception {
         BotBrainLlm.backend = (sys, user, tokens, ms) -> "I cannot comply {{ not json";
-        whisper("yo");
+        whisper("what are you up to");
         settle();
         assertNoMachineText();
     }
@@ -105,7 +105,7 @@ class BotChatLeakSimTest {
     @Test
     void goodAnswerIsDeliveredInTheSameChat() throws Exception {
         BotBrainLlm.backend = (sys, user, tokens, ms) -> "{\"action\":\"say\",\"arg\":\"\",\"say\":\"yo wassup\"}";
-        whisper("yo");
+        whisper("what are you up to");
         settle();
         assertTrue(heard().stream().anyMatch(w -> w.contains("yo wassup")), heard().toString());
     }
@@ -113,7 +113,7 @@ class BotChatLeakSimTest {
     @Test
     void assistantSpeakFromTheModelIsNotSent() throws Exception {
         BotBrainLlm.backend = (sys, user, tokens, ms) -> "{\"action\":\"say\",\"arg\":\"\",\"say\":\"Hey there! How's your day going?\"}";
-        whisper("yo");
+        whisper("what are you up to");
         settle();
         assertFalse(heard().stream().anyMatch(w -> w.contains("day going")), heard().toString());
     }

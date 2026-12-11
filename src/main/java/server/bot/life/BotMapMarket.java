@@ -154,8 +154,13 @@ public final class BotMapMarket {
         }
     }
 
+    /** A drop table the database cannot give is no drops: the choice falls back to exp, it does not fail. */
     private static List<MonsterDropEntry> drops(int mob) {
-        return MonsterInformationProvider.getInstance().retrieveDrop(mob);
+        try {
+            return MonsterInformationProvider.getInstance().retrieveDrop(mob);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 
     private static double killValue(int mob) {

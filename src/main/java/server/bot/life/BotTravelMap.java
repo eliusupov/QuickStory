@@ -50,12 +50,8 @@ public final class BotTravelMap {
     private static final Map<Integer, Node> NODES = new ConcurrentHashMap<>();
     private static final Map<Integer, Mob> MOBS = new ConcurrentHashMap<>();
     private static final Map<Long, List<Link>> LINKS = new ConcurrentHashMap<>();
-    private static final Map<List<Object>, Optional<List<Link>>> ROUTES = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<List<Object>, Optional<List<Link>>> e) {
-            return size() > 4096;
-        }
-    });
+    private static final int ROUTES_MAX = 4096;
+    private static final Map<Long, Optional<List<Link>>> ROUTES = new ConcurrentHashMap<>(); // key: from, to, boat, variant packed; emptied when full
     private static final Map<Long, Map<Integer, List<Link>>> REACH = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Long, Map<Integer, List<Link>>> e) {
@@ -174,10 +170,16 @@ public final class BotTravelMap {
 
     public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead, int variant) {
         if (blocked.isEmpty() && dead.isEmpty()) {
-            List<Object> key = List.of(from, to, boat, variant);
+            if (from < 0 || to < 0 || from >> 30 != 0 || to >> 30 != 0 || variant < 0 || variant > 7) {
+                return search(from, to, boat, blocked, dead, variant);
+            }
+            long key = (long) from << 34 | (long) to << 4 | (boat ? 8 : 0) | variant;
             Optional<List<Link>> r = ROUTES.get(key);
             if (r == null) {
                 r = Optional.ofNullable(search(from, to, boat, blocked, dead, variant));
+                if (ROUTES.size() >= ROUTES_MAX) {
+                    ROUTES.clear();
+                }
                 ROUTES.put(key, r);
             }
             return r.orElse(null);

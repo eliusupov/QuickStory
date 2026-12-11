@@ -2730,6 +2730,15 @@ public class Character extends AbstractCharacterObject {
         }
     }
 
+    public final boolean hasAnyDisease() {
+        chrLock.lock();
+        try {
+            return !diseases.isEmpty();
+        } finally {
+            chrLock.unlock();
+        }
+    }
+
     public final boolean hasDisease(final Disease dis) {
         chrLock.lock();
         try {

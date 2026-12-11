@@ -243,7 +243,7 @@ class BotPlayerAsksSimTest {
 
     @Test
     void giveMeMesosIsNo() {
-        rolls(0.0);
+        rolls(0.99); // BotCharity gives by persona and relation on the lucky roll; the unlucky one is the refusal
         whisper("pls give me 1m mesos");
         assertTrue(heard("poor") || heard("no") || heard("ask someone") || heard("dont have"), said());
         assertNull(me.getTrade());

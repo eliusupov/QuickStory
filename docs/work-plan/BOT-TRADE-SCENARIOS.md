@@ -955,7 +955,7 @@ tags: short-qty, G10
 ### T97 mobs near
 tags: safe-spot, mob
 - Setup: window open at a hunting spot; mob in reach.
-- Bot: SAFE_MOVE once, leaves, safe spot, one re-invite; terms untouched.
+- Bot: walks to a calm platform with one SAFE_MOVE, one re-invite; if the mobs reach him again the deal is off with a second SAFE_MOVE; terms untouched.
 - Never: re-open in mob reach; renegotiate.
 - End: DONE after move.
 

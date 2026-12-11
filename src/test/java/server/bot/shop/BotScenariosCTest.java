@@ -12,7 +12,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -75,6 +74,7 @@ class BotScenariosCTest {
         Function<Item, BotTrade.Band> price = it -> new BotTrade.Band(0, 0);
         List<Offer> sells = List.of();
         List<Want> wants = List.of();
+        BotMarket real;
 
         public Interest interest(Character bot, Order o) {
             return interest.apply(bot, o);
@@ -97,6 +97,9 @@ class BotScenariosCTest {
         }
 
         public void done(Character bot, int partnerId, List<Item> gave, long gaveMesos, List<Item> got, long gotMesosNet, boolean ok) {
+            if (real != null) {
+                real.done(bot, partnerId, gave, gaveMesos, got, gotMesosNet, ok);
+            }
         }
     }
 
@@ -690,18 +693,23 @@ class BotScenariosCTest {
         coherent(List.of("red potion"), List.of());
     }
 
-    /** T97: a mob in reach of the window spot: he says SAFE_MOVE once and does not renegotiate (all confident lines). */
+    /** T97: a mob in reach of the window spot: he walks to a calm platform, says SAFE_MOVE to move and once more if the mobs reach him again (the deal is then off), and does not renegotiate (all confident lines). */
     @Test
-    @Disabled("T97: the sim has no World/channel to spawn mobs in")
     void t97_mobsNearMoveBeforeTheWindow() throws Exception {
+        s.close();
+        s = new BotSim(true, TOWN, new Point(0, 274), new Point(50, 274)); // a world to spawn the mob in
+        s.self.leader = null;
+        bot = s.bot;
+        bot.gainMeso(10_000_000, false);
+        me = player(2, 50);
+        me.setName("LongBoi");
         seller(equip(WORK_GLOVES), 4_000, 3_000);
         s.mob(100100, 50, 274);
         whisper("got work gloves?");
-        for (int i = 0; i < 60; i++) {
-            ticks(1);
-            BotClock.advance(1000);
-        }
-        assertTrue(keyed(SayKey.SAFE_MOVE) <= 1, "at most one safe-move line: " + said());
+        s.run(5_000, () -> false);
+        assertTrue(bot.getPosition().y != 274, "he left the mob's floor: " + bot.getPosition());
+        s.run(55_000, () -> false);
+        assertTrue(keyed(SayKey.SAFE_MOVE) <= 2, "one line to move, one when the deal is off: " + said());
         assertTrue(said().stream().noneMatch(l -> l.contains("final")), "no renegotiation: " + said());
         coherent(List.of(), List.of("work gloves"));
     }
@@ -1052,15 +1060,35 @@ class BotScenariosCTest {
 
     /** T114: a flipper buys cheap and relists above its buy price at the ledger price. */
     @Test
-    @Disabled("T114: no flipper persona or relist mechanism (goal planner)")
-    void t114_flipperRelistsAtTheLedgerPrice() {
-        buyer(equip(WORK_GLOVES), 10_000, 50_000);
-        open();
-        putNew(equip(WORK_GLOVES));
-        tell("12k");
-        tell("ok");
-        ticks(6);
-        assertTrue(BotMarket.BASIC.sells(bot).stream().anyMatch(o -> o.item().getItemId() == WORK_GLOVES && o.ask() > 12_000), "relisted above what it paid");
+    void t114_flipperRelistsAtTheLedgerPrice() throws Exception {
+        long fair = 40_000;
+        int merchant = 54;
+        while (!BotMerchant.is(merchant) || new java.util.Random(merchant * 0x9E3779B97F4A7C15L + WORK_GLOVES).nextDouble() >= BotMerchant.FLIP.seen()) {
+            merchant++;
+        }
+        java.lang.reflect.Field id = Character.class.getDeclaredField("id");
+        id.setAccessible(true);
+        id.set(bot, merchant);
+        try (var pr = Mockito.mockStatic(BotPrices.class, Mockito.CALLS_REAL_METHODS)) {
+            pr.when(() -> BotPrices.perceived(Mockito.any(), Mockito.any())).thenReturn(fair);
+            pr.when(() -> BotPrices.fair(Mockito.any())).thenReturn(fair);
+            BotPlan.stale(merchant);
+            assertEquals(BotPlan.Kind.FLIP, BotPlan.judge(bot, equip(WORK_GLOVES), 1, 12_000, me.getId()).kind(), "he notices the steal");
+            market.real = new BotEcon();
+            buyer(equip(WORK_GLOVES), 10_000, 50_000);
+            open();
+            putNew(equip(WORK_GLOVES));
+            tell("12k");
+            tell("ok");
+            ticks(6);
+            long paid = bot.getTrade() == null ? 0 : bot.getTrade().getMeso();
+            assertTrue(paid > 0 && paid <= 12_000, "agreed under his limit: " + paid + " " + said());
+            send(me, BotActs.tradeConfirm());
+            ticks(3);
+            assertEquals(1, bot.getInventory(InventoryType.EQUIP).countById(WORK_GLOVES), "he bought them: " + said());
+            long least = paid + server.Trade.getFee(paid);
+            assertTrue(new BotEcon().sells(bot).stream().anyMatch(o -> o.item().getItemId() == WORK_GLOVES && o.ask() > least && o.floor() >= least), "relisted above cost plus fee");
+        }
     }
 
     /** T115: a bot never bids above mesos minus reserve; the mule persona is the goal planner's. */
@@ -1081,16 +1109,24 @@ class BotScenariosCTest {
 
     /** T116: nothing is bid or asked above the White Scroll cap. */
     @Test
-    @Disabled("T116: the 2,499,999 White Scroll cap has no mechanism in BotWorth / BotPrices")
     void t116_whiteScrollCap() {
-        assertTrue(BotWorth.quote(use(WHITE, 1), bot).high() <= 2_499_999, "cap");
+        BotWorth.Quote q = BotWorth.quote(use(WHITE, 1), bot);
+        assertTrue(q.fair() <= 2_499_999 && q.high() <= 2_499_999, "cap: " + q);
+        for (Side side : Side.values()) {
+            BotTrade.Band b = BotMarket.BASIC.price(bot, use(WHITE, 1), side);
+            assertTrue(b.ceil() <= 2_499_999 && b.floor() <= 2_499_999, "band " + side + ": " + b);
+        }
     }
 
     /** T117: Chaos Scroll is capped at 999,999; Scissors of Karma has no scroll cap. */
     @Test
-    @Disabled("T117: the 999,999 Chaos Scroll cap has no mechanism in BotWorth / BotPrices")
     void t117_chaosScrollCap() {
-        assertTrue(BotWorth.quote(use(2049100, 1), bot).high() <= 999_999, "cap");
+        BotWorth.Quote q = BotWorth.quote(use(2049100, 1), bot);
+        assertTrue(q.fair() <= 999_999 && q.high() <= 999_999, "cap: " + q);
+        for (Side side : Side.values()) {
+            BotTrade.Band b = BotMarket.BASIC.price(bot, use(2049100, 1), side);
+            assertTrue(b.ceil() <= 999_999 && b.floor() <= 999_999, "band " + side + ": " + b);
+        }
     }
 
     // ================= XI. coherence (needs the goal planner's ad plan) =================
@@ -1118,14 +1154,41 @@ class BotScenariosCTest {
 
     /** T119: one plan, one intent per item over a plan window of ad ticks. */
     @Test
-    @Disabled("T119: waits for goal planner")
     void t119_oneBotNeverSellsAndBuysTheSameItem() {
+        market.sells = List.of(new BotMarket.Offer(equip(POLE_ARM), 1, 2_900, 2_000));
+        market.wants = List.of(want(SPEAR_ATT_60, 10_000), want(WORK_GLOVES, 40_000));
+        int lines = 0;
+        for (int style = 0; style < server.bot.life.BotAdSim.STYLES; style++) {
+            for (int seed = 0; seed < 20; seed++) {
+                List<BotCoherence.Line> said = server.bot.life.BotAdSim.spell(bot, style, seed);
+                lines += said.size();
+                var bad = BotCoherence.check(List.of(name(SPEAR_ATT_60), name(WORK_GLOVES)), List.of(name(POLE_ARM)), said).stream().filter(v -> v.rule() == BotCoherence.Rule.CONTRADICTION).toList();
+                assertTrue(bad.isEmpty(), "style " + style + " seed " + seed + " " + said + " " + bad);
+            }
+        }
+        assertTrue(lines > 100, "ads were said: " + lines);
     }
 
     /** T122: ad cadence is human: gaps, no repeat, a spell ends. */
     @Test
-    @Disabled("T122: waits for goal planner")
     void t122_adCadenceIsHuman() {
+        market.sells = List.of();
+        market.wants = List.of(want(SPEAR_ATT_60, 160_000));
+        int lines = 0;
+        for (int style = 0; style < server.bot.life.BotAdSim.STYLES; style++) {
+            for (int seed = 0; seed < 20; seed++) {
+                List<BotCoherence.Line> said = server.bot.life.BotAdSim.spell(bot, style, seed);
+                lines += said.size();
+                var bad = BotCoherence.check(List.of(name(SPEAR_ATT_60)), List.of(), said).stream()
+                        .filter(v -> v.rule() == BotCoherence.Rule.AD_GAP || v.rule() == BotCoherence.Rule.AD_REPEAT || v.rule() == BotCoherence.Rule.AD_NO_STOP).toList();
+                assertTrue(bad.isEmpty(), "style " + style + " seed " + seed + " " + said + " " + bad);
+            }
+        }
+        assertTrue(lines > 50, "ads were said: " + lines);
+    }
+
+    private static BotMarket.Want want(int id, long open) {
+        return new BotMarket.Want(new BotOrders.Target(Set.of(id), null, 0, 0, 0, null), 1, open, open * 5 / 4);
     }
 
     // ================= owner fairness: a buyer corrects a player who asks far under worth (T102, T124-T127) =================

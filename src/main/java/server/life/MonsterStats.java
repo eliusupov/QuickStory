@@ -365,19 +365,20 @@ public class MonsterStats {
         return copy;
     }
 
-    // FieldCopyUtil src: http://www.codesenior.com/en/tutorial/Java-Copy-Fields-From-One-Object-to-Another-Object-with-Reflection
-    private static class FieldCopyUtil { // thanks to Codesenior dev team
-        private static void setFields(Object from, Object to) {
-            Field[] fields = from.getClass().getDeclaredFields();
-            for (Field field : fields) {
-                try {
-                    Field fieldFrom = from.getClass().getDeclaredField(field.getName());
-                    Object value = fieldFrom.get(from);
-                    to.getClass().getDeclaredField(field.getName()).set(to, value);
+    private static class FieldCopyUtil {
+        private static final Field[] FIELDS = MonsterStats.class.getDeclaredFields();
 
+        static {
+            for (Field f : FIELDS) {
+                f.setAccessible(true);
+            }
+        }
+
+        private static void setFields(Object from, Object to) {
+            for (Field field : FIELDS) {
+                try {
+                    field.set(to, field.get(from));
                 } catch (IllegalAccessException e) {
-                    e.printStackTrace();
-                } catch (NoSuchFieldException e) {
                     e.printStackTrace();
                 }
             }

@@ -61,18 +61,19 @@ public final class BotMove {
             }
         }
         int pct = 100 + gearSpeed + (speed == null ? 0 : speed);
-        if (b.bot.hasDisease(Disease.SLOW)) { // MobSkill.img slow: x is the speed percent he keeps
+        boolean sick = b.bot.hasAnyDisease(); // none for nearly every bot: the checks below are then all false
+        if (sick && b.bot.hasDisease(Disease.SLOW)) { // MobSkill.img slow: x is the speed percent he keeps
             pct = Math.min(pct, b.bot.getAllDiseases().get(Disease.SLOW).getRight().getX());
         }
         b.body.phys.setStats(pct, 100 + gearJump + (jump == null ? 0 : jump));
-        b.body.phys.setImmobile(!b.can(BotGate.Action.MOVE));
-        keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, b.bot.hasDisease(Disease.CONFUSE));
-        if (!b.can(BotGate.Action.JUMP)) {
+        boolean confused = sick && b.bot.hasDisease(Disease.CONFUSE), jumps = !sick || b.can(BotGate.Action.JUMP);
+        b.body.phys.setImmobile(sick && !b.can(BotGate.Action.MOVE));
+        keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, confused);
+        if (!jumps) {
             keys &= ~BotPhysics.JUMP;
         }
         java.util.function.IntSupplier hop = b.body.steer;
         if (hop != null) { // the same gates on every physics step's keys
-            boolean confused = b.bot.hasDisease(Disease.CONFUSE), jumps = b.can(BotGate.Action.JUMP);
             b.body.steer = () -> {
                 int k = BotGate.keys(hop.getAsInt(), BotPhysics.LEFT, BotPhysics.RIGHT, confused);
                 return jumps ? k : k & ~BotPhysics.JUMP;
