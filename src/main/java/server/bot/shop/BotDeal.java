@@ -296,7 +296,11 @@ public final class BotDeal {
         Map<SayKey, Integer> said = LOOSE.computeIfAbsent(key(bot, player), k -> new ConcurrentHashMap<>());
         Map<String, Object> v = new HashMap<>(vars == null ? Map.of() : vars);
         v.put("said", said.getOrDefault(key, 0));
-        String line = BotDealSay.say(key, BotVoice.Register.TALK, bot.getId(), v, (int) (BotClock.now() / 1000) + key.ordinal());
+        String line = null;
+        for (int i = 0; i < 12 && (line == null || v.get("map") instanceof String m && !line.contains(m)); i++) { // a place named is a place in the line
+            String tried = BotDealSay.say(key, BotVoice.Register.TALK, bot.getId(), v, (int) (BotClock.now() / 1000) + key.ordinal() + i * 31);
+            line = tried == null ? line : tried;
+        }
         if (line == null) {
             return;
         }
@@ -814,7 +818,7 @@ public final class BotDeal {
     }
 
     private static boolean near(Character bot, Character p) {
-        return p.getMap() == bot.getMap() && p.getClient().getChannel() == bot.getClient().getChannel();
+        return p.getMap() == bot.getMap();
     }
 
     private static Deal termsDeal(Character bot, Character partner, Terms t) {
@@ -979,8 +983,8 @@ public final class BotDeal {
     private static void finish(Deal d) {
         boolean ok = d.s.phase == Phase.DONE;
         Trade t = d.bot.getTrade();
-        if (!ok && t != null && !t.isFullTrade() && d.hisInvite) {
-            feed(d.bot, decline());
+        if (!ok && t != null) {
+            feed(d.bot, t.isFullTrade() ? BotActs.miniRoomExit() : d.hisInvite ? decline() : BotActs.miniRoomExit());
         }
         end(d, ok);
     }
@@ -1084,6 +1088,11 @@ public final class BotDeal {
     private static void poll(Deal d) {
         Trade ht = d.player.getTrade();
         if (ht == null) {
+            return;
+        }
+        if (d.bot.getTrade().isLocked() && (d.seen.size() != ht.getItems().size() || d.seenMesos != ht.getMeso())) { // he changed it after I confirmed: never stay locked on other contents
+            feed(d.bot, BotActs.miniRoomExit());
+            feed(d, Event.windowClosed(BotClock.now(), Cause.MANUAL));
             return;
         }
         for (Item it : new ArrayList<>(ht.getItems())) {
@@ -1245,7 +1254,7 @@ public final class BotDeal {
         }
         switch (chan) {
             case TRADE -> typed(bot, line);
-            case MAP -> BotVoice.map(bot, player, line);
+            case MAP -> BotVoice.map(bot, player, player.getName() + " " + line);
             default -> BotVoice.whisper(bot, player, line, 0);
         }
     }
