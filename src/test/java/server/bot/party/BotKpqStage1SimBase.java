@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("sim")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class BotKpqStage1SimBase {
-    private static final int STAGE1 = 103000800, SLICES = 8, CASES = 48;
+    private static final int STAGE1 = 103000800, SLICES = 16, CASES = 48;
     private static final int[] POOL = {1, 3, 7}; // Cloto's questions of 10, 20 and 8 coupons: no one question bigger than half of what the party looks for
     private static final long[] LEAD_KILL_MS = {5_100, 3_000, 7_000, 4_000, 6_000}; // the owner live: 41 coupons looted at 20% a kill, 55 of the kills the bots', 765 s
     private static final Job[][] PARTIES = {
@@ -187,3 +187,11 @@ class BotKpqStage1Slice4SimTest extends BotKpqStage1SimBase { int slice() { retu
 class BotKpqStage1Slice5SimTest extends BotKpqStage1SimBase { int slice() { return 5; } }
 class BotKpqStage1Slice6SimTest extends BotKpqStage1SimBase { int slice() { return 6; } }
 class BotKpqStage1Slice7SimTest extends BotKpqStage1SimBase { int slice() { return 7; } }
+class BotKpqStage1Slice8SimTest extends BotKpqStage1SimBase { int slice() { return 8; } }
+class BotKpqStage1Slice9SimTest extends BotKpqStage1SimBase { int slice() { return 9; } }
+class BotKpqStage1Slice10SimTest extends BotKpqStage1SimBase { int slice() { return 10; } }
+class BotKpqStage1Slice11SimTest extends BotKpqStage1SimBase { int slice() { return 11; } }
+class BotKpqStage1Slice12SimTest extends BotKpqStage1SimBase { int slice() { return 12; } }
+class BotKpqStage1Slice13SimTest extends BotKpqStage1SimBase { int slice() { return 13; } }
+class BotKpqStage1Slice14SimTest extends BotKpqStage1SimBase { int slice() { return 14; } }
+class BotKpqStage1Slice15SimTest extends BotKpqStage1SimBase { int slice() { return 15; } }
