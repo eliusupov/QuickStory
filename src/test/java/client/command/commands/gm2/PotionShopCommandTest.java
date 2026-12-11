@@ -50,6 +50,10 @@ class PotionShopCommandTest {
         while (m.find()) {
             assertEquals(null, rows.put(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))));
         }
+        Matcher u = java.util.regex.Pattern.compile("price = (\\d+) WHERE shopid = 9000070 AND itemid = (\\d+)").matcher(Files.readString(DATA.resolve("194-round-shop-prices.sql")));
+        while (u.find()) {
+            rows.replace(Integer.parseInt(u.group(2)), Integer.parseInt(u.group(1)));
+        }
         return rows;
     }
 
@@ -82,16 +86,19 @@ class PotionShopCommandTest {
     }
 
     @Test
-    void npcSoldItemsKeepTheirLowestNpcPriceAndTheRestAreNotNpcSold() throws Exception {
-        Map<Integer, Integer> lowest = new HashMap<>();
+    void npcSoldItemsCostWhatMostStoresChargeAndTheRestAreNotNpcSold() throws Exception {
+        Map<Integer, Map<Integer, Integer>> seen = new HashMap<>();
         Matcher m = BASE_ROW.matcher(Files.readString(DATA.resolve("102-shopitems-data.sql")));
         while (m.find()) {
             int shop = Integer.parseInt(m.group(1));
             if (CUSTOM.contains(shop) || shop >= 9999990) {
                 continue;
             }
-            lowest.merge(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Math::min);
+            seen.computeIfAbsent(Integer.parseInt(m.group(2)), k -> new HashMap<>()).merge(Integer.parseInt(m.group(3)), 1, Integer::sum);
         }
+        Map<Integer, Integer> lowest = new HashMap<>(); // the usual price: what most stores charge, the higher on a tie (Blue Potion 200)
+        seen.forEach((id, prices) -> lowest.put(id, prices.entrySet().stream()
+                .max(java.util.Comparator.<Map.Entry<Integer, Integer>>comparingInt(Map.Entry::getValue).thenComparingInt(Map.Entry::getKey)).get().getKey()));
 
         int npcSold = 0;
         for (Map.Entry<Integer, Integer> row : potionRows().entrySet()) {

@@ -2366,4 +2366,7 @@
     <changeSet id="193" author="inkwell-prices-restored">
         <sqlFile path="db/data/193-inkwell-prices-restored.sql"/>
     </changeSet>
+    <changeSet id="194" author="round-shop-prices">
+        <sqlFile path="db/data/194-round-shop-prices.sql"/>
+    </changeSet>
 </databaseChangeLog>
