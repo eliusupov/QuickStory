@@ -881,6 +881,15 @@ class BotDealFsmTest {
         assertTrue(!b.isEmpty(), "never silence");
     }
 
+    /** No settle outlives three of his lines with nothing done: the third gets where it stands. */
+    @Test
+    void threeUnansweredLinesInSettleGetAnAnswer() {
+        Session s = settleBuy();
+        assertTrue(text(s, Intent.CHITCHAT, Slots.NONE, Chan.TRADE).isEmpty());
+        assertTrue(text(s, Intent.CHITCHAT, Slots.NONE, Chan.TRADE).isEmpty());
+        assertTrue(said(text(s, Intent.CHITCHAT, Slots.NONE, Chan.TRADE), SayKey.PUT_ITEM_PLS));
+    }
+
     /** TheTaco: he lays a second stack of the deal's item; the bot prices both, and on ok puts the mesos in. */
     @Test
     void aSecondStackOfTheDealItemIsPricedInAndPaidOnAccept() {

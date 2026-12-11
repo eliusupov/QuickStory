@@ -201,7 +201,7 @@ public final class BotDealFsm {
         public BotTalk.Chan stillWantChan = BotTalk.Chan.WHISPER;
         public Fail holdFail = Fail.NO_SHOW;
         public double slow = 1;
-        public int showCount, invites, refusals, reneges, begs;
+        public int showCount, invites, refusals, reneges, begs, unanswered;
         public boolean autoInvite, reEntered, nudge1, nudge2, over, declined, lowball, pushy, scamStrike, reserved, preSoft;
         /** "trade me again" said inside the window: he invites once it closes */
         public boolean inviteAsked;
@@ -450,7 +450,7 @@ public final class BotDealFsm {
             case WHERE -> sayOnce(s, out, SayKey.MEET_HERE, ch, "map", s.myMap, "ch", s.myCh);
             case INVITE_ME -> inviteMe(s, ch, out);
             case UNCLEAR -> sayOnce(s, out, SayKey.UNCLEAR, ch);
-            case CHITCHAT, THANKS -> s.note = "ignored: " + in;
+            case CHITCHAT, THANKS -> unanswered(s, in, ch, out);
             default -> {
                 switch (s.phase) {
                     case CONTACT -> contact(s, e, sl, ch, out);
@@ -1106,7 +1106,15 @@ public final class BotDealFsm {
             case DROP_ITEM -> changeItem(s, ch, out);
             case OFFER -> agreedOffer(s, sl, ch, out);
             case ASK_PAY -> askPay(s, ch, out);
-            default -> s.note = "ignored: " + e.intent();
+            default -> unanswered(s, e.intent(), ch, out);
+        }
+    }
+
+    private static void unanswered(Session s, Intent in, BotTalk.Chan ch, List<Act> out) {
+        s.note = "ignored: " + in;
+        if (s.phase == Phase.SETTLE && ++s.unanswered >= 3) { // three of his lines with nothing done: he hears where it stands
+            s.unanswered = 0;
+            askPay(s, ch, out);
         }
     }
 
