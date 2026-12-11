@@ -292,7 +292,7 @@ public final class BotDeal {
             if (first != null) {
                 textEvent(d, first, d.s.chan);
             }
-            boolean refusal = first != null && (first.intent() == Intent.BEG_MESOS || first.intent() == Intent.ASK_GIFT || first.intent() == Intent.TRUST_FIRST);
+            boolean refusal = first != null && (first.intent() == Intent.BEG_MESOS || first.intent() == Intent.ASK_GIFT || first.intent() == Intent.TRUST_FIRST || first.slots().side() == BotOrders.Side.PRICE_CHECK); // a price check is answered, not invited
             if (DEALS.get(bot.getId()) == d && d.s.place == Place.NEAR && d.s.invites == 0 && !(refusal && d.s.phase != BotDealFsm.Phase.AGREED)) { // same map: the invite follows the line
                 feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, d.s.chan));
             }
@@ -452,6 +452,9 @@ public final class BotDeal {
                     l = lineOf(itemId, Math.max(1, qty), 0, 0, sigOf(it), it.getQuantity());
                     d.own.put(l, it);
                 }
+            if (first != null && first.slots().side() == BotOrders.Side.PRICE_CHECK && d.s.chan != BotTalk.Chan.TRADE) {
+                end(d, true);
+            }
                 if (d.s.role == null) {
                     d.s.role = Role.SELLER;
                 }
