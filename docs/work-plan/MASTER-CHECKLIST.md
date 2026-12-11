@@ -63,6 +63,7 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] C3 long-term per-bot memory in MySQL (changeSet), embedded, top-k into the volatile tail only; nothing deleted, old memories consolidated; patterns from ai-influencer
 - [ ] C4 structured output plus one retry, few-shots from real transcripts, persona voice, 2005 slang, short lines
 - [ ] C5 eval of 30 bot_talk lines, before vs after: intent accuracy, cache %
+- [~] C1/C2/C3/C4/C5 landed 5cda893ce (reviewed); persona unify, trade LOW effort (TRADE_MS 8 s), Relaxer removed, I7 $1/day total cap with WARNs, uptime recency: 99f4c63ea 5c9fb2d0c b1226077d. Embeddings: int8 MiniLM plus ONNX Runtime, model outside git, hashed fallback (in progress)
 - [ ] C7 scripted first: confident parsers/FSMs act with no LLM; the LLM tool call only for low-confidence or free-form lines, or where a template feels fake (owner): static tool defs in the cached prefix; code validates every call; parsers are fallback only; trade tools call the BotDeal driver API
 - [ ] C6 budgets rechecked before 2026-12-15 PT, when the free period ends: ask the owner before spending changes
 
