@@ -137,7 +137,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 
 ## J. Orchestrator review: owner choices (answers recorded here)
 - J1 world between sessions: **FROZEN**. It resumes exactly where it stopped (pairs with I9 uptime clocks)
-- J2 crowd shape: **HOTSPOTS**. Popular maps, towns and the FM busy; every map still visited
+- J2 crowd shape: **HOTSPOTS**. Popular maps, towns and the FM busy; every map still visited. Owner 2026-12-11: caps are back, one bot per 8 standing mobs; a hotspot fills first but never past its room. World 0 on 2 channels
 - J3 roster: **3,000 ONLINE AT ONCE**. Needs tick-performance work so 1 channel holds it without lag (H5 agent measures; perf fixes before the raise)
 - J4 trade replies: **LOW thinking plus human typing time** (about 3-5 s); chat stays medium
 - J5 memory embeddings: **small local model inside the server JVM**, loaded only while the server runs, so RAM is freed when it stops (owner: yes, best quality for least resources)
