@@ -89,6 +89,9 @@ public final class BotPrices {
 
     /** Per unit (per full stack for stars and bullets): the model, drawn toward the ledger as its confidence grows. */
     public static long fair(Item item) {
+        if (src == REAL) {
+            return BotWorth.unit(item)[0];
+        }
         int id = item.getItemId();
         long learned = BotLedger.price(id);
         double c = learned > 0 ? BotLedger.confidence(id) : 0;
@@ -98,8 +101,12 @@ public final class BotPrices {
         return Math.round(cap > 0 ? Math.min(cap - 1, x) : x);
     }
 
-    /** 0.8 .. 1.2 x fair. */
+    /** BotWorth's low..high; with injected test data 0.8 .. 1.2 x fair. */
     public static BotTrade.Band range(Item item) {
+        if (src == REAL) {
+            long[] u = BotWorth.unit(item);
+            return new BotTrade.Band(u[1], u[2]);
+        }
         long f = fair(item);
         return new BotTrade.Band(Math.round(f * (1 - SPREAD)), Math.round(f * (1 + SPREAD)));
     }

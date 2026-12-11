@@ -65,6 +65,26 @@ class BotWorthFailuresTest {
         }
     }
 
+    /** What the live trade code calls: no trader type's ceiling for a clean Brown Work Gloves, White or Chaos goes over what Inkwell or the owner allows. */
+    @Test
+    void theLiveBandNeverGoesAboveTheRulings() throws Exception {
+        try (MockedStatic<DatabaseConnection> db = realDb()) {
+            int job = client.Job.FIGHTER.getId();
+            Item brown = equip(BROWN_WORK_GLOVES);
+            Item white = new Item(WHITE, (short) 0, (short) 1);
+            Item chaos = new Item(CHAOS, (short) 0, (short) 1);
+            for (BotTrade.Trader t : BotTrade.Trader.values()) {
+                assertTrue(BotTrade.band(t, BotTrade.REAL, brown, job).ceil() <= 2_300_000, t + " brown " + BotTrade.band(t, BotTrade.REAL, brown, job));
+                assertTrue(BotTrade.band(t, BotTrade.REAL, white, job).ceil() <= 2_499_999, t + " white");
+                assertTrue(BotTrade.band(t, BotTrade.REAL, chaos, job).ceil() <= 999_999, t + " chaos");
+            }
+            for (Item it : new Item[]{brown, white, chaos}) {
+                BotTrade.Band r = BotPrices.range(it);
+                assertTrue(r.ceil() <= BotWorth.quote(it, null).high() && BotPrices.fair(it) == BotWorth.quote(it, null).fair(), "BotPrices reads BotWorth");
+            }
+        }
+    }
+
     private static MockedStatic<DatabaseConnection> realDb() {
         MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class);
         db.when(DatabaseConnection::getConnection).thenAnswer(i -> DriverManager.getConnection("jdbc:mysql://localhost:3306/cosmic?useSSL=false&allowPublicKeyRetrieval=true", "root", "root"));

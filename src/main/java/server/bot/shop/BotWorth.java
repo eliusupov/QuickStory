@@ -223,6 +223,12 @@ public final class BotWorth {
         return new Priced(fair, low, high, c, t);
     }
 
+    /** {fair, low, high} per piece (per full stack for stars and bullets), the market's own view. */
+    static long[] unit(Item item) {
+        Priced p = price(data, item);
+        return new long[]{p.fair(), p.low(), p.high()};
+    }
+
     /** viewer null = the market's own view. */
     public static Quote quote(Item item, Character viewer) {
         Data d = data;
@@ -247,7 +253,13 @@ public final class BotWorth {
 
     /** Prior value of a clean item before any trade history, per piece. */
     static long prior(int id) {
-        return clean(data, id).prior();
+        return prior(id, false);
+    }
+
+    /** The prior, or with ceiling the most any clean copy can be worth (-1 none). */
+    static long prior(int id, boolean ceiling) {
+        Clean c = clean(data, id);
+        return ceiling ? c.ceiling() : c.prior();
     }
 
     public static Traits traits(Item item) {

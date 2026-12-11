@@ -365,7 +365,9 @@ public final class BotValue {
 
     /** The shop price that caps what players pay: none for stars, whose price is starValue. */
     static int marketShopPrice(int itemId) {
-        return ItemConstants.isThrowingStar(itemId) ? -1 : shopPrice(itemId);
+        int shop = ItemConstants.isThrowingStar(itemId) ? -1 : shopPrice(itemId);
+        long ceiling = shop > 0 ? BotWorth.prior(itemId, true) : -1;
+        return ceiling > 0 && ceiling < shop - 1 ? (int) ceiling + 1 : shop;
     }
 
     private static double dropRate(boolean boss) {
