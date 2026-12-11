@@ -51,6 +51,8 @@ public final class BotPlan {
     static final double DEAL = 0.7;
     /** Most he pays for an equip an NPC sells: this share of the NPC price. */
     static final double SHOP_CAP = 0.95;
+    /** Most he pays over fair for an upgrade no store sells, tired of looking: keen, never a scam's price. */
+    static final double NEED_MAX = 1.5;
     static final double POTION_CAP = 0.85;
     static final double FLIP_BUY = 0.6;
     static final double FLIP_SHARE = 0.25;
@@ -246,7 +248,7 @@ public final class BotPlan {
         long limit = useLimit(bot, item, qty, price, seen, plan, tired);
         boolean deal = price <= DEAL * BotPrices.fair(item) * units;
         boolean target = plan.target != null && plan.target.want().target().fits(id);
-        if (limit > 0 && price <= limit && (price <= plan.allowance || deal || target)) {
+        if (limit > 0 && price <= limit && (price <= plan.allowance || deal || target || item instanceof Equip)) { // gear that makes him stronger is worth all of spendable, not just today's allowance
             return new Verdict(Kind.USE, limit);
         }
         long flip = flipLimit(bot, id, seen, price, plan);
@@ -271,9 +273,12 @@ public final class BotPlan {
             stack.setQuantity((short) qty);
             return BotSupply.fairStar(c, stack, price) ? hi : 0;
         }
-        if (item instanceof Equip) {
-            if (BotGear.upgrade(c, mobs(c), List.of(item), List.of(price), plan.spendable) == 0) {
-                return shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(hi, Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) : hi; // fresh he wants a saving on the store, tired the store's price will do
+        if (item instanceof Equip e) {
+            long gain = BotGear.gain(c, mobs(c), e); // what it does for him now, in mesos
+            if (gain > 0) {
+                long ceiling = shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(storeTotal(c, item, qty), Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) // fresh he wants a saving on the store, tired the store's price will do
+                        : Math.round((HI + (NEED_MAX - HI) * tired) * seen); // no store has it: over fair the more he has looked
+                return Math.min(gain, ceiling);
             }
             return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
         }
@@ -400,10 +405,8 @@ public final class BotPlan {
 
     static List<BotGear.Mob> mobs(Character c) {
         Bot b = BotRoster.BOTS.get(c.getId());
-        if (b != null) {
-            return b.shopper.mobs(c);
-        }
-        return c.getMap() == null ? List.of() : BotGear.mobs(c.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray());
+        List<BotGear.Mob> m = b != null ? b.shopper.mobs(c) : c.getMap() == null ? List.of() : BotGear.mobs(c.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray());
+        return m.isEmpty() ? BotGear.atLevel(c.getLevel()) : m; // in town, fought nothing yet: the mobs of his level
     }
 
     private record Base(Map<Integer, Integer> src, Map<Integer, Long> out) {

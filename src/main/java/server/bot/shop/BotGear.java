@@ -421,6 +421,24 @@ public final class BotGear {
         return -1;
     }
 
+    /** What wearing e instead of what he wears now is worth to him in mesos (worth); 0 when it is no upgrade or he cannot wear it. */
+    static long gain(Character c, List<Mob> mobs, Equip e) {
+        Me me = me(c, mobs);
+        List<Piece> offers = new ArrayList<>();
+        offer(me, offers, e.getItemId(), e, 1, c.getGender());
+        if (offers.isEmpty()) {
+            return 0;
+        }
+        List<Piece> worn = new ArrayList<>();
+        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+            worn.add(piece((Equip) it, it.getPosition(), me.job(), 0, false));
+        }
+        Piece o = offers.get(0);
+        Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
+        Score after = score(me.swap(displaced(worn, o), o));
+        return better(after, now) ? Math.round(Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) : 0;
+    }
+
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */
     private static void offer(Me me, List<Piece> offers, int itemId, Equip e, long price, int gender) {
         int slot = slotOf(itemId);
@@ -430,6 +448,37 @@ public final class BotGear {
         }
     }
 
+
+    private static volatile java.util.NavigableMap<Integer, List<Integer>> byLevel;
+
+    /** Before he has fought anything: the normal mobs (no bosses) of his level to a few above it, from Mob.wz, read once. */
+    static List<Mob> atLevel(int level) {
+        java.util.NavigableMap<Integer, List<Integer>> m = byLevel;
+        if (m == null) {
+            m = new java.util.TreeMap<>();
+            provider.DataProvider wz = provider.DataProviderFactory.getDataProvider(provider.wz.WZFiles.MOB);
+            for (provider.DataFileEntry f : wz.getRoot().getFiles()) {
+                provider.Data d = wz.getData(f.getName());
+                int lv = provider.DataTool.getInt("info/level", d, 0);
+                if (lv > 0 && provider.DataTool.getInt("info/boss", d, 0) == 0 && d.getChildByPath("info/link") == null) {
+                    m.computeIfAbsent(lv, k -> new ArrayList<>()).add(Integer.parseInt(f.getName().substring(0, f.getName().indexOf('.'))));
+                }
+            }
+            byLevel = m;
+        }
+        List<Mob> out = new ArrayList<>();
+        for (List<Integer> ids : m.subMap(level, true, level + MOB_LEVEL_SPREAD, true).values()) {
+            for (int id : ids) {
+                if (out.size() < 4) {
+                    out.add(Mob.of(id));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A mob up to this many levels over him is one he trains on (the training band starts at the map's mob level - 8, BotZones.BAND_BELOW). */
+    private static final int MOB_LEVEL_SPREAD = 8;
 
     static List<Mob> mobs(int... ids) {
         List<Mob> out = new ArrayList<>();

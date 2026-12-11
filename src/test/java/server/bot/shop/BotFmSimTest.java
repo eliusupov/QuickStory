@@ -188,9 +188,8 @@ class BotFmSimTest {
 
     @Test
     void aMixedLevelMarketBuysAtARealisticRateAndNobodySpendsHisSupplies() throws Exception {
-        // 1 in 30: an above-store listing of a store item is no longer flipped (store cap)
         Result r = market();
-        assertTrue(r.bought() * 30 >= r.looks() && r.bought() * 10 <= r.looks() * 2, "buy rate " + r.bought() + "/" + r.looks());
+        assertTrue(r.bought() * 25 >= r.looks() && r.bought() * 10 <= r.looks() * 2, "buy rate " + r.bought() + "/" + r.looks());
         assertTrue(r.noMesos() * 10 < r.looks(), "NO_MESOS " + r.noMesos() + "/" + r.looks());
         assertTrue(r.starved() == 0, "bots below their supplies reserve: " + r.starved());
     }
