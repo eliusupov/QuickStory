@@ -6,7 +6,6 @@ import tools.DatabaseConnection;
 import server.bot.shop.BotMarket;
 import server.bot.shop.BotOrders.Target;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -111,7 +110,6 @@ class BotAdvertTest {
         }
     }
 
-    @Disabled("fixed by the goal planner: BotHangout.ads builds want ads from BotMarket.wants with no look at sells")
     @Test
     void aBotNeverBuysWhatHeSells() {
         int id = 1442000;

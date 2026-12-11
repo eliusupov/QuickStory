@@ -12,6 +12,7 @@ import net.server.channel.handlers.ScrollHandler;
 import provider.wz.WZFiles;
 import server.bot.life.BotBuild;
 import server.ItemInformationProvider;
+import server.life.LifeFactory;
 import server.life.MonsterInformationProvider;
 import server.maps.MapleMap;
 import tools.DatabaseConnection;
@@ -323,6 +324,11 @@ public final class BotValue {
 
     /** Mesos of kills to farm one (kills needed x mesos per kill), whatever an NPC charges; stars by starValue; -1 with no drop source. */
     static long farmCost(int itemId) {
+        return farmCost(itemId, Integer.MAX_VALUE);
+    }
+
+    /** Same, counting only mobs up to maxMobLevel (the ones a bot of his level trains on). */
+    static long farmCost(int itemId, int maxMobLevel) {
         if (ItemConstants.isThrowingStar(itemId)) {
             return base(itemId);
         }
@@ -331,6 +337,9 @@ public final class BotValue {
         long npc = Math.max(0, ItemInformationProvider.getInstance().getPrice(itemId, 1));
         long best = -1;
         for (Drop d : ix.drops().getOrDefault(itemId, List.of())) {
+            if (maxMobLevel < Integer.MAX_VALUE && LifeFactory.getMonster(d.mob()).getLevel() > maxMobLevel) {
+                continue;
+            }
             boolean boss = mip.isBoss(d.mob());
             double p = d.chance() * MapleMap.dropMultiplier(itemId, boss, true) * dropRate(boss) / ROLL_MAX;
             double mesos = ix.mesosPerKill().getOrDefault(d.mob(), 0.0);
@@ -346,6 +355,16 @@ public final class BotValue {
             }
         }
         return best;
+    }
+
+    /** Item ids some mob drops (quest rows excluded). */
+    static Set<Integer> dropped() {
+        return index().drops().keySet();
+    }
+
+    /** Cheapest crafting-NPC cost of an item, -1 none. */
+    static long craftCost(int itemId) {
+        return crafts().getOrDefault(itemId, -1L);
     }
 
     /** Scrolls Tulcus sells. */

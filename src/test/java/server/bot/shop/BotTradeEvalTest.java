@@ -126,7 +126,6 @@ class BotTradeEvalTest {
         BotDeal.run = Runnable::run;
         BotTradeChat.words = true;
         BotTradeText.words = true;
-        BotRequests.pool = Runnable::run;
         BotLlmProbe.install();
         for (int id = 100; id < 500; id++) {
             (switch (BotTrade.trader(id)) {

@@ -1,5 +1,6 @@
 package server.bot.life;
 
+import constants.game.ExpTable;
 import provider.Data;
 import provider.DataTool;
 import server.maps.MiniDungeonInfo;
@@ -54,6 +55,10 @@ public final class BotZones {
     static final double FM_WEIGHT = 6, HOME_WEIGHT = 3, ZONE_TOWN_WEIGHT = 2, SMALL_TOWN_WEIGHT = 1;
 
     static final int CAP_MIN = 3, CAP_MAX = 12;
+    static final double HOT_SHARE = 0.2; // the top share of each level band's maps (by the exp their spawns pay an hour) is a hotspot
+    static final double HOT_WEIGHT = 8; // behaviour: a hotspot draws this many times a map of the same room
+    static final double HOT_SPAN = 10; // levels either side of a map's mean mob level that make up its band
+    static final int HOT_CAP = 6; // behaviour: and holds this many times its cap, as a crowded map does
     static final double MOBS_PER_BOT = 10; // mobs standing on the map for each bot, so every bot always has one in reach
     static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
     static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay
@@ -65,8 +70,10 @@ public final class BotZones {
     private static final int EVENT_AREA = 900;
     private static final Map<Integer, Integer> CAPS = new ConcurrentHashMap<>();
     private static final Map<Integer, Double> MEANS = new ConcurrentHashMap<>();
+    private static final Map<Integer, Double> POPS = new ConcurrentHashMap<>();
+    private static volatile Set<Integer> hot;
 
-    static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
+    public static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
 
     /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
     public static boolean fits(int level, int map) {
@@ -75,7 +82,7 @@ public final class BotZones {
 
     /** As `fits` with the band `slack` levels wider at both ends: a map a bit too easy or too hard, which he takes when the ones that fit are full. */
     public static boolean fits(int level, int map, int slack) {
-        double mean = MEANS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE));
+        double mean = mean(map);
         return level >= mean - BAND_BELOW - slack && (level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM);
     }
 
@@ -103,13 +110,66 @@ public final class BotZones {
         return BotTravelMap.node(map).walkable();
     }
 
+    private static double mean(int map) {
+        return MEANS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE));
+    }
+
+    /** Levels an hour of the map's spawns pay at its own level (exp of one kill each by the spawn data's respawn, over the exp a level takes there): what draws a crowd to it. */
+    static double popularity(int map) {
+        return POPS.computeIfAbsent(map, id -> {
+            Data m = data(id);
+            double sum = 0;
+            for (Data l : m == null || m.getChildByPath("life") == null ? List.<Data>of() : m.getChildByPath("life")) {
+                int mobTime = DataTool.getInt("mobTime", l, 0);
+                if ("m".equals(DataTool.getString(l.getChildByPath("type"))) && mobTime != -1) {
+                    sum += BotTravelMap.mob(Integer.parseInt(DataTool.getString(l.getChildByPath("id")))).exp() * KILL_S / (KILL_S + Math.max(mobTime, MIN_RESPAWN_S));
+                }
+            }
+            return sum / ExpTable.getExpNeededForLevel(Math.max(1, Math.min(200, (int) mean(id))));
+        });
+    }
+
+    /** True for the top HOT_SHARE by popularity of the maps whose mobs' mean level is within HOT_SPAN of its own (the band a bot of that level draws from): the maps that fill up first and hold the crowd. */
+    public static boolean hot(int map) {
+        return hotspots().contains(map);
+    }
+
+    private static synchronized Set<Integer> hotspots() {
+        if (hot == null) {
+            List<Integer> all = new ArrayList<>();
+            for (int m : BotTravelMap.reach(HENESYS, true, true).keySet()) {
+                List<Integer> mobs = BotTravelMap.node(m).mobs();
+                if (!mobs.isEmpty() && trainable(m, mobs)) {
+                    all.add(m);
+                }
+            }
+            Set<Integer> out = new HashSet<>();
+            for (int m : all) {
+                int near = 0, above = 0;
+                for (int o : all) {
+                    if (Math.abs(mean(o) - mean(m)) <= HOT_SPAN) {
+                        near++;
+                        above += popularity(o) > popularity(m) ? 1 : 0;
+                    }
+                }
+                if (above < HOT_SHARE * near) {
+                    out.add(m);
+                }
+            }
+            hot = out;
+        }
+        return hot;
+    }
+
+    private static Data data(int id) {
+        Data img = BotTravelMap.map(id);
+        String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
+        return link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link)); // linked maps share life and footholds, like MapFactory
+    }
+
     /** Bots one training map takes: min(mobs standing / MOBS_PER_BOT, length of the platforms with spawns / PX_PER_BOT), between CAP_MIN and CAP_MAX. */
     public static int capOf(int map) {
-        return CAPS.computeIfAbsent(map, id -> {
-            Data img = BotTravelMap.map(id);
-            String link = img == null ? "" : DataTool.getString(img.getChildByPath("info/link"), "");
-            return cap(link.isEmpty() ? img : BotTravelMap.map(Integer.parseInt(link))); // linked maps share life and footholds, like MapFactory
-        });
+        return CAPS.computeIfAbsent(map, id -> cap(data(id))) * (hot(map) ? HOT_CAP : 1);
     }
 
     /** capOf from the map data already read (the linked map's, if any). */

@@ -10,6 +10,31 @@ That is sections B and H1-H4. Everything else follows.
 
 **Specs:** each feature is specced (/to-spec) before agents build it, and reviewed against its spec. Trade and market specs are BOT-MARKET-DESIGN.md, BOT-TRADE-INTERACTION-DESIGN.md, BOT-TRADE-SCENARIOS.md and GMS-2005-PLAYER-BRIEF.md.
 
+## Finish plan (owner: timely, cost-conscious, full quality)
+- **Owners (no new agents):**
+  - trade lead: B, G5, G7, H3, H4, I1, I2 (no snipe), I9 clock, J6
+  - LLM agent: C, I7, I9 recency, persona unify, embeddings, J4
+  - farming agent: H1, H2, J2 hotspots
+  - perf agent: P1-P3, then E3 STUCK
+  - tests agent: P4
+  - megaphones agent: G2, G2b
+  - minigames agent: I8
+  - social agent: D1, G1, G3, G4, I2 (party/yield), I3, I5, I6
+  - builds agent: H5, perma-beginners, then I4
+- **Agents:** build several features, then run only their own changed tests; commit compiling states early; specs in docs/work-plan/specs/.
+- **Orchestrator:**
+  - reviews each report against its spec, spot-reading key hunks;
+  - sends each red back to its owner;
+  - never re-does agent work.
+- **Endgame, once all agents report:**
+  1. one compile of HEAD;
+  2. one fast full suite (P4) → a single regression agent fixes the list;
+  3. build and deploy;
+  4. raise ONLINE_MAX to the P3 number;
+  5. 30-min soak (cache %, spread, STUCK, bot_talk);
+  6. ping the owner to play;
+  7. F cleanup and merge after his ok.
+
 ## A. Live server
 - [x] 1 channel, all 2,300 bots online (500 logins a minute, full in about 5 min)
 - [x] LLM key loaded by the launcher; local llama stopped

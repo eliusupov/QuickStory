@@ -12,6 +12,7 @@ import server.bot.fight.BotHurt;
 import server.bot.life.BotWorld;
 import server.bot.party.BotAlly;
 import server.bot.party.BotFollow;
+import server.bot.shop.BotOrders.Order;
 import server.life.Monster;
 
 import java.awt.Point;
@@ -115,6 +116,13 @@ public final class BotHooks {
         return server.bot.life.BotHangout.advertised(b.bot, BotClock.now()) != null;
     }
 
+    /** A megaphone S> / B> line: a world ad, answered by whisper by at most two bots. */
+    public static void onMegaphone(Character speaker, String text) {
+        if (!(speaker.getClient() instanceof BotClient)) {
+            server.bot.shop.BotTradeChat.megaphone(speaker, text);
+        }
+    }
+
     /** `text` said by `speaker` in `chat` (target = whisper target, else null): to the bots it is meant for. */
     public static void onChat(Character speaker, String text, BotBrain.Chat chat, Character target) {
         if (speaker.getClient() instanceof BotClient) {
@@ -133,6 +141,18 @@ public final class BotHooks {
             }
         }
         List<Bot> named = new ArrayList<>(to);
+        boolean inSession = false;
+        for (Bot b : all) { // a bot in a session with him hears him: whispered, named, or within a screen / a shared party
+            Character c = b.bot;
+            if (c != null && c != speaker && server.bot.shop.BotDeal.hasSession(c, speaker) && !to.contains(b) && target == null && named.isEmpty() && switch (chat) {
+                case MAP -> c.getMap() == speaker.getMap() && Math.abs(c.getPosition().x - speaker.getPosition().x) <= SCREEN_W && Math.abs(c.getPosition().y - speaker.getPosition().y) <= SCREEN_H;
+                case PARTY -> c.getParty() != null && speaker.getParty() != null && c.getParty().getId() == speaker.getParty().getId();
+                default -> false;
+            }) {
+                to.add(b);
+            }
+            inSession |= to.contains(b) && c != null && server.bot.shop.BotDeal.hasSession(c, speaker);
+        }
         if (to.isEmpty() && target == null) {
             for (Bot b : all) {
                 Character c = b.bot;
@@ -170,15 +190,16 @@ public final class BotHooks {
                 return;
             }
         }
+        List<Order> posted = chat == BotBrain.Chat.MAP && !inSession ? server.bot.shop.BotTradeChat.board(speaker, text) : List.of();
         boolean asked = false;
-        for (Bot b : new ArrayList<>(to)) { // "give me X", "trade me": answered by code, with an action
-            if (server.bot.party.BotParty.heard(b, speaker, text, chat) || server.bot.shop.BotRequests.heard(b, speaker, text, chat)) {
+        for (Bot b : new ArrayList<>(to)) { // party orders, then the trade router (3.1): an open session, a trade intent, QUEUE
+            if (server.bot.party.BotParty.heard(b, speaker, text, chat) || server.bot.shop.BotTradeChat.heard(b, speaker, text, chat, named.contains(b) || target != null, posted)) {
                 BotWorld.answered(b.bot.getId(), speaker.getId());
                 to.remove(b);
                 asked = true;
             }
         }
-        if (asked && to.isEmpty() || server.bot.shop.BotTradeChat.heard(speaker, text, chat, target)) {
+        if (asked && to.isEmpty() || !posted.isEmpty()) {
             return;
         }
         if (chat == BotBrain.Chat.MAP) {
@@ -203,11 +224,14 @@ public final class BotHooks {
                 server.bot.party.BotRecruit.needParty(b, speaker, chat);
                 continue;
             }
+            if (server.bot.shop.BotTradeChat.queued(b, speaker, text, chat)) {
+                continue;
+            }
             if (voiced && named.isEmpty()) { // one real-player line costs one answer, not one per bot that heard it
                 continue;
             }
             voiced = true;
-            if (!server.bot.party.BotParty.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat)) && !server.bot.shop.BotRequests.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat))) {
+            if (!server.bot.party.BotParty.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat))) {
                 b.brain.onChat(speaker, text, chat);
             }
         }

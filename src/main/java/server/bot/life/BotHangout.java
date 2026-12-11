@@ -25,9 +25,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
 
@@ -141,12 +143,14 @@ public final class BotHangout {
         BotMarket m = BotMarket.impl.get();
         Style st = Style.of(bot.getId());
         List<Ad> ads = new ArrayList<>();
+        Set<Integer> sold = new HashSet<>();
         for (BotMarket.Offer o : m.sells(bot)) {
             ads.add(ad(st, true, o.item().getItemId(), o.qty(), o.ask()));
+            sold.add(o.item().getItemId());
         }
         for (BotMarket.Want w : m.wants(bot)) {
-            int id = pick(w.target(), rng);
-            ads.add(id > 0 ? ad(st, false, id, w.qty(), w.open()) : null);
+            int id = w.target().ids().stream().anyMatch(sold::contains) ? 0 : pick(w.target(), rng);
+            ads.add(id > 0 && !sold.contains(id) ? ad(st, false, id, w.qty(), w.open()) : null); // never asks for what he sells
         }
         ads.removeIf(a -> a == null);
         return ads;

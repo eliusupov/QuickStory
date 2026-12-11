@@ -1,7 +1,6 @@
 package server.bot.life;
 
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -102,7 +101,6 @@ class BotSpamTest {
         }
     }
 
-    @Disabled("fixed by the goal planner: BotSpam.Spammer.priceCheck picks any ad, sells included")
     @Test
     void priceCheckNeverAsksAboutWhatHeSells() {
         List<BotHangout.Ad> ads = ads();

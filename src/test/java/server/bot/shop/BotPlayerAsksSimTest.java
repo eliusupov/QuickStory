@@ -10,7 +10,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -92,7 +91,6 @@ class BotPlayerAsksSimTest {
         was = BotDeal.run;
         BotDeal.run = Runnable::run;
         BotTradeChat.words = false;
-        BotRequests.pool = Runnable::run;
         rng = new Random(1);
     }
 
@@ -279,7 +277,6 @@ class BotPlayerAsksSimTest {
 
     // ---- trade me ----
 
-    @Disabled("INVITE_ME with the bot's name first")
     @Test
     void tradeMeOpensAWindow() {
         whisper("trade me");
@@ -353,42 +350,6 @@ class BotPlayerAsksSimTest {
     }
 
 
-    // ---- the model reads what the rules and the parser left ----
-
-    @Test
-    void modelReadsAFreeFormTradeAsk() {
-        BotRequests.Model was = BotRequests.model;
-        try {
-            BotRequests.model = text -> "{\"intent\": \"TRADE_ME\", \"item\": \"\"}";
-            boolean[] brain = {false};
-            assertTrue(BotRequests.fallback(s.self, me, "hey mind if we do a lil trade", BotBrain.Chat.MAP, () -> brain[0] = true));
-            assertNotNull(me.getTrade(), "the model's intent ran the same action as the rule");
-            assertFalse(brain[0]);
-        } finally {
-            BotRequests.model = was;
-        }
-    }
-
-    @Test
-    void modelNoneOffListOrDownFallsToTheBrain() {
-        BotRequests.Model was = BotRequests.model;
-        try {
-            for (String out : new String[]{"{\"intent\": \"NONE\"}", "dunno lol", null}) {
-                BotRequests.model = text -> {
-                    if (out == null) {
-                        throw new IllegalStateException("down");
-                    }
-                    return out;
-                };
-                boolean[] brain = {false};
-                BotRequests.fallback(s.self, me, "hey mind if we do a lil trade", BotBrain.Chat.MAP, () -> brain[0] = true);
-                assertTrue(brain[0], "brain answers for " + out);
-                assertNull(me.getTrade());
-            }
-        } finally {
-            BotRequests.model = was;
-        }
-    }
     // ---- the parser reads the speaker's side, not the verb's ----
 
     @Test

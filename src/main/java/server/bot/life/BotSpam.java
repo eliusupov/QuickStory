@@ -283,12 +283,16 @@ public final class BotSpam {
         }
 
         private String priceCheck(Random rng) {
-            BotHangout.Ad a = ads.get(rng.nextInt(ads.size()));
+            List<BotHangout.Ad> wanted = ads.stream().filter(x -> !x.sell()).toList(); // he asks about what he wants, never what he sells
+            if (wanted.isEmpty()) {
+                return ads.get(rng.nextInt(ads.size())).text();
+            }
+            BotHangout.Ad a = wanted.get(rng.nextInt(wanted.size()));
             String name = BotHangout.itemText(a.itemId(), rng.nextInt(2));
             switch (name == null ? 3 : rng.nextInt(3)) {
                 case 0:
                     String w = "W> " + name + (a.price() > 0 ? ", paying " + price(a) : "");
-                    return !a.sell() && ok(w, List.of(a)) ? w : a.text();
+                    return ok(w, List.of(a)) ? w : a.text();
                 case 1:
                     return "PC " + name + "?";
                 case 2:

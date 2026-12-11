@@ -8,8 +8,10 @@ import server.ItemInformationProvider;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /** Feature B's market. */
 public final class BotEcon implements BotMarket {
@@ -98,6 +100,16 @@ public final class BotEcon implements BotMarket {
         if (BotValue.shortOfMesos(bot)) {
             return List.of();
         }
+        List<Offer> out = new ArrayList<>();
+        for (BotTrade.Priced p : BotAsk.list(bot, forSale(bot), BotTrade.REAL, new Random(bot.getId()))) {
+            out.add(BotMerchant.is(bot.getId()) ? BotMerchant.offer(bot, p.item(), p.price(), total(bot, p.item()))
+                    : new Offer(p.item(), p.item().getQuantity(), p.price(), Math.min(p.price(), floor(bot, p.item()))));
+        }
+        return out;
+    }
+
+    /** The valuables he keeps to sell, most valuable first, at most a shop's worth. */
+    static List<Item> forSale(Character bot) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Item> keep = new ArrayList<>();
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
@@ -108,23 +120,19 @@ public final class BotEcon implements BotMarket {
             }
         }
         keep.sort(Comparator.comparingLong((Item it) -> -total(bot, it)));
-        keep = keep.subList(0, Math.min(SHOP_SLOTS, keep.size()));
-        List<Offer> out = new ArrayList<>();
-        for (BotTrade.Priced p : BotAsk.list(bot, keep, BotTrade.REAL, new Random(bot.getId()))) {
-            out.add(BotMerchant.is(bot.getId()) ? BotMerchant.offer(bot, p.item(), p.price(), total(bot, p.item()))
-                    : new Offer(p.item(), p.item().getQuantity(), p.price(), Math.min(p.price(), floor(bot, p.item()))));
-        }
-        return out;
+        return keep.subList(0, Math.min(SHOP_SLOTS, keep.size()));
     }
 
+    /** One plan per bot: what he asks players for never names what he holds for sale. */
     @Override
     public List<Want> wants(Character bot) {
-        List<Want> own = BotPlan.of(bot).wants();
-        if (!BotMerchant.is(bot.getId())) {
-            return own;
+        List<Want> all = new ArrayList<>(BotPlan.of(bot).wants());
+        if (BotMerchant.is(bot.getId())) {
+            all.addAll(BotMerchant.wants(bot));
         }
-        List<Want> all = new ArrayList<>(own);
-        all.addAll(BotMerchant.wants(bot));
+        Set<Integer> held = new HashSet<>();
+        forSale(bot).forEach(it -> held.add(it.getItemId()));
+        all.removeIf(w -> w.target().ids().stream().anyMatch(held::contains));
         return all;
     }
 

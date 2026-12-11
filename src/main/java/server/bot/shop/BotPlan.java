@@ -8,7 +8,6 @@ import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import server.ItemInformationProvider;
 import server.Shop;
-import server.ShopItem;
 import server.Trade;
 import server.bot.Bot;
 import server.bot.BotClock;
@@ -64,11 +63,19 @@ public final class BotPlan {
 
     static final long NO_BUYBACK_MS = 24 * 3_600_000L;
 
-    /** A want, what he would pay for it, its gain per meso; stars rank first. */
-    record Ranked(BotMarket.Want want, long price, double gainPerMeso, boolean star) {
+    /** A want, what he would pay for it, its gain per meso, how he gets it; stars rank first. */
+    record Ranked(BotMarket.Want want, long price, double gainPerMeso, boolean star, BotGoal.Source source) {
+        Ranked(BotMarket.Want want, long price, double gainPerMeso, boolean star) {
+            this(want, price, gainPerMeso, star, BotGoal.Source.MARKET);
+        }
     }
 
-    private record Cached(long at, List<Ranked> ranked) {
+    private record Cached(long at, int level, long mesos, List<Ranked> ranked) {
+    }
+
+    /** A new level or a windfall (his mesos doubled) ends the plan before its time. */
+    static boolean outdated(long at, int level, long mesos, long now, int levelNow, long mesosNow) {
+        return now - at > REBUILD_MS || levelNow != level || mesosNow >= 2 * Math.max(1, mesos);
     }
 
     private static final Map<Integer, Cached> PLANS = new ConcurrentHashMap<>();
@@ -80,29 +87,37 @@ public final class BotPlan {
     private final long allowance;
     private final Ranked target;
     private final List<BotMarket.Want> wants;
+    private final List<Integer> npc;
 
     BotPlan(long mesos, long reserve, List<Ranked> ranked) {
         spendable = Math.max(0, mesos - reserve);
         List<Ranked> sorted = new ArrayList<>(ranked);
         sorted.sort(Comparator.comparing((Ranked r) -> !r.star()).thenComparing(Ranked::gainPerMeso, Comparator.reverseOrder()));
-        target = sorted.stream().filter(r -> r.price() > spendable && r.price() <= TARGET_X * spendable).findFirst().orElse(null);
+        target = sorted.stream().filter(r -> r.source() != BotGoal.Source.DROP && r.price() > spendable && r.price() <= TARGET_X * spendable).findFirst().orElse(null);
         allowance = target != null ? spendable / 2 : spendable;
         List<BotMarket.Want> out = new ArrayList<>();
+        List<Integer> shop = new ArrayList<>();
         for (Ranked r : sorted) {
-            if (r.price() <= spendable || r == target) {
-                long limit = Math.min(r.want().limit(), spendable);
-                out.add(new BotMarket.Want(r.want().target(), r.want().qty(), Math.round(OPEN * limit), limit));
+            long limit = Math.min(r.want().limit(), spendable);
+            BotMarket.Want w = new BotMarket.Want(r.want().target(), r.want().qty(), Math.round(OPEN * limit), limit);
+            if (r.source() == BotGoal.Source.NPC) { // an NPC sells it: he buys it there, he does not ask players for it
+                if (r.price() <= spendable) {
+                    shop.addAll(r.want().target().ids());
+                }
+            } else if (r.price() <= spendable || r == target || r.source() == BotGoal.Source.DROP) {
+                out.add(w);
             }
         }
         wants = out;
+        npc = shop;
     }
 
     public static BotPlan of(Character bot) {
         Cached c = PLANS.get(bot.getId());
         long now = BotClock.now();
-        boolean rebuilt = c == null || now - c.at() > REBUILD_MS;
+        boolean rebuilt = c == null || outdated(c.at(), c.level(), c.mesos(), now, bot.getLevel(), bot.getMeso());
         if (rebuilt) {
-            c = new Cached(now, build(bot));
+            c = new Cached(now, bot.getLevel(), bot.getMeso(), build(bot));
             PLANS.put(bot.getId(), c);
         }
         BotPlan plan = new BotPlan(bot.getMeso(), reserve(bot), c.ranked());
@@ -127,9 +142,14 @@ public final class BotPlan {
         return allowance;
     }
 
-    /** Affordable, best gain per meso first; a claw user's stars first. */
+    /** What he asks players for: affordable or farmed or saved-for, best gain per meso first; never what an NPC sells at or under the market's price. */
     public List<BotMarket.Want> wants() {
         return wants;
+    }
+
+    /** Item ids an NPC sells that he can pay now: bought there. */
+    public List<Integer> npcBuys() {
+        return npc;
     }
 
     /** What the next restock needs: ten minutes of his own burn of his best HP and MP potion (what BotShop buys first), plus one ammo refill. The rest of his mesos is his to spend. */
@@ -383,6 +403,18 @@ public final class BotPlan {
         return new BotMarket.Want(new BotOrders.Target(Set.of(id), cat(id), 0, 0, 0, ""), 1, Math.round(OPEN * limit), limit);
     }
 
+    /** An item an NPC sells is got there, unless trades on the market are under the NPC's price. */
+    private static BotGoal.Source source(Character c, int id) {
+        long npc = BotValue.shopPrice(id);
+        try {
+            Item it = new Item(id, (short) 0, (short) (ItemConstants.isRechargeable(id) ? slotMax(c, id) : 1));
+            BotWorth.Quote q = BotWorth.quote(it, null);
+            return npc <= 0 || q.basis() == BotWorth.Basis.TRADES && q.low() < npc ? BotGoal.Source.MARKET : BotGoal.Source.NPC;
+        } catch (RuntimeException e) {
+            return npc > 0 ? BotGoal.Source.NPC : BotGoal.Source.MARKET; // no item data (sim)
+        }
+    }
+
     private static long hi(Character c, Item item) {
         return Math.round(HI * BotPrices.perceived(c, item) * units(c, item.getItemId(), Math.max(1, item.getQuantity())));
     }
@@ -402,7 +434,7 @@ public final class BotPlan {
             for (int id : BotValue.shopPrices().keySet()) { // ponytail: stars some NPC sells; drop-only stars are judged at the stall only
                 if (ItemConstants.isThrowingStar(id) && BotAmmo.fits(wid, id, c.getLevel()) && (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(c))) {
                     long limit = hi(c, new Item(id, (short) 0, (short) slotMax(c, id)));
-                    out.add(new Ranked(want(id, limit), limit, 0, true));
+                    out.add(new Ranked(want(id, limit), limit, 0, true, source(c, id)));
                 }
             }
         }
@@ -414,7 +446,7 @@ public final class BotPlan {
                 for (int id : s.white() ? new int[]{s.scroll(), ItemId.WHITE_SCROLL} : new int[]{s.scroll()}) {
                     if (c.getItemQuantity(id, false) == 0 && prices.containsKey(id) && scrolls.add(id)) {
                         long limit = Math.min(prices.get(id) - 1, hi(c, new Item(id, (short) 0, (short) 1)));
-                        out.add(new Ranked(want(id, limit), limit, 0, false)); // ponytail: scroll gain unmeasured, they rank after gear
+                        out.add(new Ranked(want(id, limit), limit, 0, false, source(c, id))); // ponytail: scroll gain unmeasured, they rank after gear
                     }
                 }
             }
@@ -424,40 +456,23 @@ public final class BotPlan {
         return out;
     }
 
-    /** Per slot, the NPC-shop piece that beats what he wears, within TARGET_X x his mesos. */
+    /** Per slot, the goal piece that beats what he wears over every source (BotGoal), its substitute within his mesos and the best drop to farm. */
     private static void gear(Character c, List<Ranked> out) {
-        Map<Integer, Long> shop = new HashMap<>();
+        Map<Integer, Long> shop;
         try {
-            for (Shop s : BotShopData.equipShops(c)) {
-                for (ShopItem i : s.getItems()) {
-                    if (i.getPrice() > 1 && ItemConstants.getInventoryType(i.getItemId()) == InventoryType.EQUIP) {
-                        shop.merge(i.getItemId(), (long) i.getPrice(), Math::min);
-                    }
-                }
-            }
+            shop = BotGoal.shopEquips(c);
         } catch (RuntimeException e) {
             return; // no channel (sim)
         }
-        ItemInformationProvider ii = ItemInformationProvider.getInstance();
         BotGear.Me me = BotGear.me(c, mobs(c));
-        List<BotGear.Piece> worn = new ArrayList<>();
-        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            worn.add(BotGear.piece((Equip) it, it.getPosition(), me.job(), 0, false));
-        }
-        List<BotGear.Piece> offers = new ArrayList<>();
-        shop.forEach((id, price) -> {
-            int slot = BotGear.slotOf(id);
-            BotGear.Req r = slot == 0 ? null : BotGear.Req.of(id);
-            if (r != null && BotGear.genderFits(id, c.getGender()) && BotGear.canWear(me, r, id)) {
-                offers.add(BotGear.piece((Equip) ii.getEquipById(id), slot, me.job(), price, false));
-            }
-        });
-        BotGear.Score now = BotGear.score(me);
-        for (BotGear.Piece p : BotGear.best(me, worn, offers, TARGET_X * Math.max(0, c.getMeso() - reserve(c)), c.getId()).values()) {
-            double gain = BotGear.worth(now, BotGear.score(me.swap(BotGear.displaced(worn, p), p)));
-            long limit = Math.min(Math.min((long) gain, Math.round(SHOP_CAP * p.price())), hi(c, p.ref()));
+        List<BotGear.Piece> worn = BotGoal.worn(c, me);
+        long spendable = Math.max(0, c.getMeso() - reserve(c));
+        BotGoal.Costs k = BotGoal.costs(c, shop);
+        for (BotGoal.Pick p : BotGoal.picks(me, worn, BotGoal.cands(c, me, k, shop, TARGET_X * spendable), spendable, c.getId())) {
+            long cap = p.path().source() == BotGoal.Source.NPC ? Math.round(SHOP_CAP * p.piece().price()) : Long.MAX_VALUE;
+            long limit = Math.min(Math.min((long) p.gain(), cap), hi(c, p.piece().ref()));
             if (limit > 0) {
-                out.add(new Ranked(want(p.id(), limit), limit, gain / limit, false));
+                out.add(new Ranked(want(p.piece().id(), limit), p.path().cost(), p.gain() / limit, false, p.path().source()));
             }
         }
     }
