@@ -62,7 +62,7 @@ Sources: `BOT-MARKET-DESIGN.md` (M) and `BOT-TRADE-INTERACTION-DESIGN.md` (I). T
 
 **P3 - trade and market rebuild (schedule above; one wave at a time)**
 - [ ] Wave 0 contracts + one failing test per owner-reported failure (Pianiajia, bSenpai, "show spear", "pm me", final price, 3.8m gloves, permit)
-- [ ] Wave 1 (7 agents) -> Opus medium review -> fixes
+- [ ] Wave 1 (7 agents) -> orchestrator review (diff vs design + owner failures) -> fixes
 - [ ] Wave 2 (3 agents) -> review -> fixes
 - [ ] Wave 3 (2 agents) -> review -> fixes
 - [ ] Wave 4 (2 agents: shops/ads, eval + week economy sim) -> review -> fixes
