@@ -162,12 +162,11 @@ class BotPlayerAdSimTest {
     }
 
     @Test
-    void thirtyPercentUnderIsSnipedWithAWhisperAndATradeInviteWithin20Seconds() {
+    void thirtyPercentUnderIsSnipedWithATradeInviteWithin20Seconds() {
         for (int[] it : new int[][]{{WIZARD_STAFF, 1}, {ILBI, 1}, {ELIXIR, 20}, {CHAOS, 1}}) {
             reset();
             String text = ad(it[0], it[1], 0.7);
             Seen s = say(text, 20);
-            assertTrue(s.firstWhisperS() > 0, "no whisper for " + text);
             assertTrue(s.inviteS() > 0, "no trade invite for " + text + ": " + s.whispers());
             assertTrue(s.inviteS() >= 5, "faster than a person reads: " + s.inviteS() + " s");
         }
@@ -177,8 +176,8 @@ class BotPlayerAdSimTest {
     void aFairPriceForWhatSomeoneUsesGetsAnAnswer() {
         String text = ad(ILBI, 1, 1.0);
         Seen s = say(text, 30);
-        assertTrue(s.firstWhisperS() > 0 && s.firstWhisperS() <= 30, "no whisper for " + text);
-        assertTrue(s.firstWhisperS() >= 5, "too quick: " + s.firstWhisperS());
+        assertTrue(s.inviteS() > 0 && s.inviteS() <= 30, "no invite for " + text);
+        assertTrue(s.inviteS() >= 5, "too quick: " + s.inviteS());
     }
 
     @Test

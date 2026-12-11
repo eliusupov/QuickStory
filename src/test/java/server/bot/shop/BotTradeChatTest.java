@@ -101,6 +101,7 @@ class BotTradeChatTest {
         BotMarket.impl.set(market);
         BotOrders.clear();
         BotTradeChat.clear();
+        BotDeal.clear();
         // the parser is phase A's: "wts star [N]" whispered is a SELL order of the star
         parse = Mockito.mockStatic(BotTradeParse.class);
         parse.when(() -> BotTradeParse.parse(Mockito.anyString(), Mockito.anyBoolean())).thenAnswer(i -> {
@@ -192,13 +193,11 @@ class BotTradeChatTest {
             BotTradeChat.scan(s.self, bot, BotClock.now());
             assertTrue(whispers(me).isEmpty(), "no answer in the first 5 s");
             scans(s, BotTradeChat.DELAY_MAX);
-            assertEquals(1, whispers(me).size(), "one whisper");
-            assertTrue(heardLine(me, "6,000,000"), "with his opening bid");
-
-            say(me, bot, "7.5m");
-            assertTrue(heardLine(me, "how about"), "he counters");
-            say(me, bot, "ok deal");
-            assertTrue(heardLine(me, "deal"));
+            assertFalse(heardLine(me, "6,000,000") || heardLine(me, "ping me"), "same map: no whisper first " + whispers(me));
+            for (int i = 0; i < 200 && me.getTrade() == null; i++) {
+                BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
+                BotClock.advance(1000);
+            }
             assertNotNull(me.getTrade(), "he invited me");
 
             send(me, BotActs.tradeAccept());
@@ -208,12 +207,13 @@ class BotTradeChatTest {
             }
             Item star = me.getInventory(InventoryType.USE).findById(STAR);
             send(me, BotActs.tradeItem(InventoryType.USE, star.getPosition(), (short) 1, 1));
+            send(me, BotActs.tradeChat("ok"));
             for (int i = 0; i < 3; i++) {
                 BotDeal.owns(s.self, s.map, bot.getPosition(), BotClock.now());
                 BotClock.advance(BotDeal.STEP_MS);
             }
             long price = bot.getTrade().getMeso();
-            assertTrue(price > OPEN && price <= LIMIT, "the agreed price, inside his band: " + price);
+            assertTrue(price >= OPEN && price <= LIMIT, "the agreed price, inside his band: " + price);
             send(me, BotActs.tradeConfirm());
             assertNull(bot.getTrade());
             assertNotNull(bot.getInventory(InventoryType.USE).findById(STAR), "he got the item");
@@ -223,15 +223,15 @@ class BotTradeChatTest {
     }
 
     @Test
-    void genericPostAsksWhichOnes() throws Exception {
+    void genericPostIsAnsweredByAnInvite() throws Exception {
         try (BotSim s = town()) {
             Character me = player(s, 2);
             market.wants = List.of(new BotMarket.Want(new Target(Set.of(), Cat.SCROLL, 0, 0, 0, null), 1, 100_000, 200_000));
             BotOrders.post(new Order(0, me.getId(), me.getName(), false, Side.SELL, new Target(Set.of(), Cat.SCROLL, 0, 0, 0, null),
                     0, 0, false, false, 1, TOWN, 0, "selling scrolls"));
             scans(s, BotTradeChat.DELAY_MAX + 5_000);
-            assertEquals(1, whispers(me).size());
-            assertTrue(heardLine(me, "which ones? need scrolls"));
+            assertFalse(heardLine(me, "which ones") || heardLine(me, "ping me"), "same map: no whisper first");
+            assertFalse(BotDeal.free(s.bot), "he is on his way to invite");
         }
     }
 
@@ -245,7 +245,7 @@ class BotTradeChatTest {
             scans(s, 3 * BotTradeChat.TIMEOUT_MS);
             post(me, 0);
             scans(s, 60_000);
-            assertEquals(1, whispers(me).size(), "the board keeps one order id; each bot answers it once");
+            assertTrue(whispers(me).size() <= 1, "the board keeps one order id; each bot answers it once");
         }
     }
 

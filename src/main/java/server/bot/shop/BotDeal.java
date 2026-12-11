@@ -87,7 +87,7 @@ public final class BotDeal {
         String why = "his own offer";
         String sig = "", last = "";
         int repeats, shows, wantId, wantQty;
-        Item shown;
+        Item shown, offer; // offer: what his order answer sells the player (approach)
         long price, adPrice; // adPrice: what his ad named (0 = none)
         int placed; // items he put in his window
         volatile boolean mine, safe, opening, opened, done, reinvited, instant, told, mesoPut, approach, near, adTold;
@@ -162,6 +162,9 @@ public final class BotDeal {
                 m = new BotTrade.Move(m.kind(), gross(m.mesos()), m.item(), m.upgrade()); // they quote what they receive
             }
             if (window(d, text, m)) {
+                return;
+            }
+            if (named(d, text, m)) {
                 return;
             }
             if (!d.lowballed && !d.talk.buying && (m.kind() == BotTrade.In.OFFER || m.kind() == BotTrade.In.COUNTER) && m.mesos() > 0 && m.mesos() < d.talk.floor) {
@@ -390,11 +393,9 @@ public final class BotDeal {
             qty += x.getItemId() == it.getItemId() ? x.getQuantity() : 0;
         }
         d.reacted = true;
-        BotOrders.Target t = new BotOrders.Target(Set.of(it.getItemId()), BotTradeParse.catOf(it.getItemId()), 0, 0, 0, "");
-        BotMarket.Interest in = BotMarket.impl.get().interest(d.bot, new BotOrders.Order(0, d.player.getId(), d.player.getName(), false,
-                BotOrders.Side.SELL, t, qty, 0, false, false, d.player.getClient().getChannel(), d.player.getMapId(), BotClock.now(), text));
+        BotMarket.Interest in = bidOn(d, it, qty, text, d.wantId);
         if (in == null) {
-            say(d, "not buying that");
+            say(d, refusal(d, it));
             return true;
         }
         long open = in.open(), limit = in.limit();
@@ -427,6 +428,96 @@ public final class BotDeal {
         }
         say(d, BotTradeText.say(BotTrade.Reply.of(BotTrade.Out.COUNTER, d.talk.ask), d.talk.t, text, facts(d)));
         return true;
+    }
+
+    /** His bid on an item: the market's interest, else what it is worth to him (use toward his goal or resale less a margin); null = he does not want it. */
+    private static BotMarket.Interest bidOn(Deal d, Item it, int qty, String text, int like) {
+        int id = it.getItemId();
+        BotOrders.Target t = new BotOrders.Target(Set.of(id), BotTradeParse.catOf(id), 0, 0, 0, "");
+        BotMarket.Interest in = BotMarket.impl.get().interest(d.bot, new BotOrders.Order(0, d.player.getId(), d.player.getName(), false,
+                BotOrders.Side.SELL, t, qty, 0, false, false, d.player.getClient().getChannel(), d.player.getMapId(), BotClock.now(), text));
+        if (in != null || !related(d, id, like)) {
+            return in;
+        }
+        BotWorth.Quote q = BotWorth.quote(it instanceof client.inventory.Equip ? it : BotEcon.item(id, qty), d.bot);
+        double margin = BotMerchant.is(d.bot.getId()) ? BotMerchant.FLIP.buy() : BotPlan.FLIP_BUY;
+        long value = Math.max(q.useValue(), q.basis() == BotWorth.Basis.TRADES ? Math.round(margin * q.fair()) : 0); // resale only at a price the ledger has seen
+        long limit = Math.min(BotTrade.roundDown(Math.max(1, value)), BotPlan.of(d.bot).spendable());
+        if (limit <= Math.max(q.npcSell(), 0) || !BotPlan.tradeable(it)) {
+            return null;
+        }
+        return new BotMarket.Interest(BotOrders.Side.BUY, it, id, qty, Math.min(BotMerchant.bid(value), limit), limit);
+    }
+
+    /** The value fallback is for the kind of item he is after: the one asked for (like), else one of his wants' kind. */
+    private static boolean related(Deal d, int id, int like) {
+        BotOrders.Cat cat = BotTradeParse.catOf(id);
+        return like != 0 ? BotTradeParse.catOf(like) == cat : BotMarket.impl.get().wants(d.bot).stream().anyMatch(w -> w.target().cat() == cat);
+    }
+
+    /** Why he passes on an item, and what he wants instead. */
+    private static String refusal(Deal d, Item it) {
+        if (BotPlan.of(d.bot).spendable() <= 0) {
+            return "cant afford anything rn";
+        }
+        BotWorth.Quote q = BotWorth.quote(it, d.bot);
+        List<String> wants = new ArrayList<>();
+        for (BotMarket.Want w : BotMarket.impl.get().wants(d.bot)) {
+            if (wants.size() < 2 && w.target().ids().size() == 1) {
+                wants.add(name(w.target().ids().iterator().next()));
+            }
+        }
+        String why = q.npcSell() > 0 && q.fair() <= q.npcSell() ? "npc gives " + BotMerchant.num(q.npcSell()) + " for it" : "no use for it";
+        return why + (wants.isEmpty() ? "" : ", need " + String.join(" or ", wants));
+    }
+
+    /** A named item that is not in the window: a bid on it, per variant when the variants are not worth the same; "put it in". True = answered. */
+    private static boolean named(Deal d, String text, BotTrade.Move m) {
+        if (!theirItems(d).isEmpty() || !d.talk.bundle.isEmpty() || d.talk.buying || m.kind() != BotTrade.In.CHAT && m.kind() != BotTrade.In.WANT_OFFERS) {
+            return false;
+        }
+        for (BotOrders.Order o : BotTradeParse.parse(text, false)) {
+            List<Integer> ids = o.target().ids().stream().sorted().limit(BotTradeChat.LIST_MAX).toList();
+            if (ids.isEmpty() || d.talk.keep.stream().anyMatch(k -> ids.contains(k.getItemId()))) {
+                continue;
+            }
+            int qty = Math.max(1, o.qty());
+            Map<Integer, BotMarket.Interest> bids = new java.util.LinkedHashMap<>();
+            for (int id : ids) {
+                BotMarket.Interest in = bidOn(d, BotEcon.item(id, qty), qty, text, id);
+                if (in != null) {
+                    bids.put(id, in);
+                }
+            }
+            d.reacted = true;
+            if (bids.isEmpty()) {
+                say(d, refusal(d, BotEcon.item(ids.get(0), qty)));
+                return true;
+            }
+            boolean apart = bids.values().stream().map(BotMarket.Interest::open).distinct().count() > 1;
+            if (apart) {
+                d.reacted = false;
+                List<String> list = new ArrayList<>();
+                bids.forEach((id, in) -> list.add(label(id) + " " + BotMerchant.num(in.open())));
+                say(d, String.join(", ", list) + ", put it in");
+                return true;
+            }
+            BotMarket.Interest in = bids.values().iterator().next();
+            d.wantId = in.itemId();
+            d.wantQty = qty;
+            d.talk.buy(in.open(), in.limit());
+            d.sig = sig(d);
+            say(d, name(in.itemId()) + "? " + BotTradeText.shortLine(BotTrade.Reply.of(BotTrade.Out.COUNTER, d.talk.ask)) + ", put it in");
+            return true;
+        }
+        return false;
+    }
+
+    /** "60%" for a scroll, else its name. */
+    private static String label(int id) {
+        java.util.Map<String, Integer> st = ItemInformationProvider.getInstance().getEquipStats(id);
+        Integer pct = st == null ? null : st.get("success");
+        return pct != null && pct > 0 && id / 10000 == 204 ? pct + "%" : name(id);
     }
 
     public static void changed(Character bot, Character player) {
@@ -513,7 +604,7 @@ public final class BotDeal {
     }
 
     /** His ad named something he wants: he walks up to the player and invites, the haggle happens in the window. False = he cannot now. */
-    static boolean approach(Character bot, Character player, long adPrice) {
+    static boolean approach(Character bot, Character player, long adPrice, Item offer) {
         Long failed = FAILED.get(key(bot, player));
         if (!free(bot) || tied(player) || failed != null && BotClock.now() - failed < NO_REINVITE_MS) {
             return false;
@@ -521,6 +612,7 @@ public final class BotDeal {
         Deal d = new Deal(bot, player, talk(bot, player), null);
         d.mine = d.approach = true;
         d.adPrice = adPrice;
+        d.offer = offer;
         DEALS.put(bot.getId(), d);
         start(d);
         return true;
@@ -634,6 +726,10 @@ public final class BotDeal {
             if (t.isFullTrade() && !d.adTold && d.talk != null && !d.approach && d.player.getTrade() != null) {
                 d.adTold = true;
                 go(() -> advertised(d));
+            }
+            if (t.isFullTrade() && !d.adTold && d.offer != null && d.player.getTrade() != null) {
+                d.adTold = true;
+                go(() -> offerIt(d));
             }
             if (t.isFullTrade() && d.hurtMark == 0) {
                 d.hurtMark = Math.max(1, b.hurt.invincibleUntil);
@@ -920,6 +1016,17 @@ public final class BotDeal {
         d.at = BotClock.now();
     }
 
+    /** The window is open for the item the player asked for: it goes in with his price. */
+    private static void offerIt(Deal d) {
+        Item it = d.talk.keep.stream().filter(k -> k.getItemId() == d.offer.getItemId()).findFirst().orElse(null);
+        if (it == null) {
+            say(d, "sry sold it");
+            return;
+        }
+        BotTrade.Move m = BotTrade.Move.item(BotTrade.In.ASK_PRICE, it);
+        answer(d, d.talk.move(m), m, "");
+    }
+
     /** A player opened the window with a bot that is advertising: he knows what he advertised and starts that deal. */
     private static void advertised(Deal d) {
         int[] ad = server.bot.life.BotHangout.advertised(d.bot, BotClock.now());
@@ -1006,9 +1113,12 @@ public final class BotDeal {
         }
         if (wrong) {
             long now = BotClock.now();
+            if (d.wrongAt == 0 && n == 0 && judgeOffered(d, got)) {
+                return;
+            }
             if (d.wrongAt == 0) {
                 d.wrongAt = now;
-                say(d, "thats not it");
+                say(d, "need " + name(t.itemId()) + " tho");
             } else if (now - d.wrongAt >= WRONG_MS) {
                 exit(d, "wrong item left in the window");
             }
@@ -1028,6 +1138,28 @@ public final class BotDeal {
         } else {
             confirm(d);
         }
+    }
+
+    /** Another item than the asked one is in the window: he prices it by its value; at the agreed price if it is worth that to him, else at his own; true = the deal goes on with it. */
+    private static boolean judgeOffered(Deal d, List<Item> got) {
+        Item it = got.get(0);
+        int qty = 0;
+        for (Item x : got) {
+            if (x.getItemId() != it.getItemId()) {
+                return false;
+            }
+            qty += x.getQuantity();
+        }
+        BotMarket.Interest in = bidOn(d, it, qty, "", d.terms.itemId());
+        if (in == null || in.open() > d.bot.getMeso()) {
+            return false;
+        }
+        long asked = d.terms.price();
+        long price = asked <= in.limit() ? asked : BotTrade.roundDown(Math.max(1, (in.open() + in.limit()) / 2));
+        d.terms = new Terms(BotOrders.Side.BUY, it.getItemId(), qty, price);
+        say(d, price == asked ? "ok ill take that one" : name(it.getItemId()) + " is worth " + BotMerchant.num(price) + " to me");
+        step(d);
+        return true;
     }
 
     /** His side of a deal with terms still holds; else the line he says. */

@@ -254,9 +254,15 @@ public final class BotTradeChat {
                 p.seen.add(c.getId());
             }
             STARTS.computeIfAbsent(poster.getId(), k -> new ArrayDeque<>()).addLast(now);
-            if (o.side() == Side.SELL && o.target().ids().size() == 1 && BotDeal.approach(c, poster, o.price() * (o.each() ? Math.max(1, o.qty()) : 1))) { // same map: he walks up and invites; the haggle is in the window
-                BotAdLog.reacted(o, c, BotAdLog.WALK, "walk and invite");
-                BotVoice.map(c, o.target().ids().size() == 1 ? "ill take " + name(o.target().ids().iterator().next()) : "lemme see");
+            Item own = o.side() == Side.BUY ? BotMarket.impl.get().sells(c).stream().map(BotMarket.Offer::item).filter(i -> BotPlan.tradeable(i) && o.target().fits(i.getItemId())).findFirst().orElse(null) : null;
+            if (o.side() == Side.SELL || own != null) { // same map: he walks up and invites, the haggle is in the window; no invite possible = one short whisper
+                if (BotDeal.approach(c, poster, own != null ? 0 : o.price() * (o.each() ? Math.max(1, o.qty()) : 1), own)) {
+                    BotAdLog.reacted(o, c, BotAdLog.WALK, "walk and invite");
+                    BotVoice.map(c, own != null ? "got " + name(own.getItemId()) : o.target().ids().size() == 1 ? "ill take " + name(o.target().ids().iterator().next()) : "lemme see");
+                } else {
+                    BotAdLog.reacted(o, c, BotAdLog.WHISPER, "whisper");
+                    whisper(c, poster, poster.getTrade() != null ? "in a trade? invite me after" : "ping me when ur free to trade");
+                }
                 return;
             }
             Convo n = new Convo(c, poster, true);
