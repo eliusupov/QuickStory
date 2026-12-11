@@ -48,5 +48,6 @@
 - [ ] G3 map/KS etiquette: "cc plz", map claims, KS drama, sharing a map
 - [ ] G4 begging both ways: noob bots ask for help, mesos or directions; the player can beg bots (e.g. for Steelies) and some give, by persona
 - [ ] G5 scrolled/godly value from rarity and production cost (scroll prices / success-path probability) → sent to the trade lead
+- [ ] G6 cash-shop outfits: believable, nostalgic NX looks per persona/age/wealth (audit what bots wear now, fix clutter); the outfit is part of how the bot feels real
 - Later (not now): more PQs (LPQ, OPQ, PPQ, LMPQ), boss runs (Zakum, Papulatus)
 - Not wanted: guild recruiting, fame/minigames, weddings

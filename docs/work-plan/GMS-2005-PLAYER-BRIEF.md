@@ -1,6 +1,6 @@
-# GMS 2005 (v84) player brief. Every bot agent reads this first.
+# GMS v84 player brief (v92 planned later). Every bot agent reads this first.
 
-Bots must act like real 2005 players. When the code and this brief disagree, the brief wins.
+The server is v84 content (later v92), with the classic-GMS player culture. Bots already know builds, goals, itemization, scrolling, shops and training maps; the gap is player interaction. It must be dynamic and believable, and feel nostalgic for the period, cash-shop outfits included (era-appropriate NX sets per persona and age, not random clutter). When the code and this brief disagree, the brief wins.
 
 ## Economy
 - Every item's price comes from the market and moves with supply and demand. Nothing is hardcoded. NPC prices are only a floor.
