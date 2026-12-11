@@ -236,7 +236,7 @@ public final class BotValue {
         return own > 0 && dom > 0 ? Math.min(own, dom) : Math.max(own, dom);
     }
 
-    private static long direct(int itemId) {
+    static long direct(int itemId) {
         long shop = index().cheapest().getOrDefault(itemId, -1);
         long craft = crafts().getOrDefault(itemId, -1L);
         return shop > 0 && craft > 0 ? Math.min(shop, craft) : Math.max(shop, craft);
@@ -255,7 +255,7 @@ public final class BotValue {
             for (int y : pool.getOrDefault(id / 10000, List.of())) {
                 Map<String, Integer> w = y == id || x == null ? null : ii.getEquipStats(y);
                 long price = w == null ? -1 : direct(y);
-                if (price > 0 && (best < 0 || price < best) && noWorse(w, x)) {
+                if (price > 0 && (best < 0 || price < best) && noWorse(w, x, true)) {
                     best = price;
                 }
             }
@@ -273,22 +273,79 @@ public final class BotValue {
         return npcEquips;
     }
 
-    /** Every stat at least, every requirement at most, the same job (or open to all) and as many scroll slots. */
-    private static boolean noWorse(Map<String, Integer> y, Map<String, Integer> x) {
+    /** Every useful stat at least, every requirement at most, the same job (or open to all) and, when slots count, as many scroll slots. */
+    private static boolean noWorse(Map<String, Integer> y, Map<String, Integer> x, boolean slots) {
         for (Map.Entry<String, Integer> e : x.entrySet()) {
             String k = e.getKey();
             int a = y.getOrDefault(k, 0), b = e.getValue();
             boolean ok = switch (k) {
                 case "reqJob" -> a == 0 || a == b;
                 case "reqLevel", "reqSTR", "reqDEX", "reqINT", "reqLUK", "reqPOP" -> a <= b;
-                case "tuc" -> a >= b;
-                default -> !java.lang.Character.isUpperCase(k.charAt(0)) || a >= b;
+                case "tuc" -> !slots || a >= b;
+                default -> !java.lang.Character.isUpperCase(k.charAt(0)) || BotItems.useless(k) || a >= b;
             };
             if (!ok) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** The cheapest shop-sold equip no worse in any useful stat or requirement, slots excluded: its price and slots; the caller prices the slots it lacks. Null when none. */
+    static BotWorth.Sub substitute(int id) {
+        BotWorth.Sub cached = SUBSTITUTE.get(id);
+        if (cached != null) {
+            return cached.price() < 0 ? null : cached;
+        }
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        Map<String, Integer> x = ii.getEquipStats(id);
+        int tucX = x == null ? 0 : x.getOrDefault("tuc", 0);
+        BotWorth.Sub best = null;
+        double bestBound = Double.MAX_VALUE;
+        for (int y : npcEquips().getOrDefault(id / 10000, List.of())) {
+            Map<String, Integer> w = y == id || x == null ? null : ii.getEquipStats(y);
+            long price = w == null ? -1 : index().cheapest().getOrDefault(y, -1); // a shop's price, not a craft: crafting needs the materials farmed
+            if (price <= 0 || !noWorse(w, x, false)) {
+                continue;
+            }
+            int tucY = w.getOrDefault("tuc", 0);
+            double bound = BotWorth.withSlots(price, tucY, tucX, price / (double) Math.max(1, tucY));
+            if (bound < bestBound) {
+                bestBound = bound;
+                best = new BotWorth.Sub(price, tucY);
+            }
+        }
+        SUBSTITUTE.put(id, best == null ? new BotWorth.Sub(-1, 0) : best);
+        return best;
+    }
+
+    private static final Map<Integer, BotWorth.Sub> SUBSTITUTE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Mesos of kills to farm one (kills needed x mesos per kill), whatever an NPC charges; stars by starValue; -1 with no drop source. */
+    static long farmCost(int itemId) {
+        if (ItemConstants.isThrowingStar(itemId)) {
+            return base(itemId);
+        }
+        Index ix = index();
+        MonsterInformationProvider mip = MonsterInformationProvider.getInstance();
+        long npc = Math.max(0, ItemInformationProvider.getInstance().getPrice(itemId, 1));
+        long best = -1;
+        for (Drop d : ix.drops().getOrDefault(itemId, List.of())) {
+            boolean boss = mip.isBoss(d.mob());
+            double p = d.chance() * MapleMap.dropMultiplier(itemId, boss, true) * dropRate(boss) / ROLL_MAX;
+            double mesos = ix.mesosPerKill().getOrDefault(d.mob(), 0.0);
+            if (p > 0 && mesos > 0) {
+                long v = rarityValue(p, mesos, npc);
+                best = best < 0 ? v : Math.min(best, v);
+            }
+        }
+        for (Drop g : ix.global()) {
+            if (g.mob() == itemId) { // global rows reuse Drop: mob = item id
+                long v = rarityValue(g.chance() * dropRate(false) / ROLL_MAX, ix.avgMesosPerKill(), npc);
+                best = best < 0 ? v : Math.min(best, v);
+            }
+        }
+        return best;
     }
 
     /** Scrolls Tulcus sells. */
@@ -338,11 +395,9 @@ public final class BotValue {
         return Math.min(CAP, Math.round(STAR_BASE * Math.pow(STAR_STEP, watk + reqLevel / STAR_LEVEL_STEP - 17)));
     }
 
-    /** Unit value in mesos of a fresh item (base stats), never above its cheapest NPC price or crafting cost. */
+    /** Unit value in mesos of a fresh item (base stats) before any trade history: BotWorth's prior inside floor..ceiling. */
     static long value(int itemId) {
-        long v = base(itemId);
-        long cap = cap(itemId);
-        return cap > 0 ? Math.min(v, cap) : v;
+        return BotWorth.prior(itemId);
     }
 
     static long base(int itemId) {
@@ -355,24 +410,7 @@ public final class BotValue {
             return shop;
         }
         long npc = Math.max(0, ItemInformationProvider.getInstance().getPrice(itemId, 1));
-        Index ix = index();
-        MonsterInformationProvider mip = MonsterInformationProvider.getInstance();
-        long best = -1;
-        for (Drop d : ix.drops().getOrDefault(itemId, List.of())) {
-            boolean boss = mip.isBoss(d.mob());
-            double p = d.chance() * MapleMap.dropMultiplier(itemId, boss, true) * dropRate(boss) / ROLL_MAX;
-            double mesos = ix.mesosPerKill().getOrDefault(d.mob(), 0.0);
-            if (p > 0 && mesos > 0) {
-                long v = rarityValue(p, mesos, npc);
-                best = best < 0 ? v : Math.min(best, v);
-            }
-        }
-        for (Drop g : ix.global()) {
-            if (g.mob() == itemId) { // global rows reuse Drop: mob = item id
-                long v = rarityValue(g.chance() * dropRate(false) / ROLL_MAX, ix.avgMesosPerKill(), npc);
-                best = best < 0 ? v : Math.min(best, v);
-            }
-        }
+        long best = farmCost(itemId);
         return best < 0 ? npc : best;
     }
 

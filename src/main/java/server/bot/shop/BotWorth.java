@@ -3,12 +3,19 @@ package server.bot.shop;
 import client.Character;
 import client.inventory.Equip;
 import client.inventory.Item;
+import constants.inventory.ItemConstants;
 import server.ItemInformationProvider;
+import server.Trade;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** What an item instance is worth: one door for value, band and traits. Facade over BotPrices and BotValue for now. */
+/** What an item instance is worth: one door for value, band and traits (BOT-MARKET-DESIGN 2.1-2.7). */
 public final class BotWorth {
     public enum Basis { NPC, CRAFT, SUBSTITUTE, FARM, TRADES }
 
@@ -23,47 +30,354 @@ public final class BotWorth {
     public record Traits(int slotsTotal, int slotsLeft, int scrollsUsed, int successes, Map<String, Integer> overClean, int points, Track track, Tier tier, String priceStat) {
     }
 
+    /** The cheapest NPC equip no worse in any useful stat: its price and scroll slots. */
+    record Sub(long price, int tuc) {
+    }
+
+    /** An NPC-sold stat scroll that fits: price, success percent, useful stat gains by Item.wz name. */
+    record Opt(int id, long price, int success, Map<String, Integer> gain) {
+    }
+
+    /** Item data the value needs; tests inject their own. */
+    interface Data {
+        long npcSell(int id);
+
+        /** Cheapest NPC or craft price per piece (per full stack for stars), -1 none. */
+        long shopPrice(int id);
+
+        /** Cheapest equip an NPC provides that is no worse in any useful stat, slots aside; null none. */
+        Sub substitute(int id);
+
+        /** Mesos of kills to farm one, -1 no drop source. */
+        long farm(int id);
+
+        Map<String, Integer> base(int id);
+
+        List<Opt> scrolls(int id);
+
+        long ledger(int id);
+
+        double confidence(int id);
+    }
+
+    static final Data REAL = new Data() {
+        private final Map<Integer, List<Opt>> scrolls = new ConcurrentHashMap<>();
+
+        public long npcSell(int id) {
+            return Math.max(0, ItemInformationProvider.getInstance().getPrice(id, 1));
+        }
+
+        public long shopPrice(int id) {
+            return ItemConstants.isThrowingStar(id) ? -1 : BotValue.direct(id);
+        }
+
+        public Sub substitute(int id) {
+            return BotValue.substitute(id);
+        }
+
+        public long farm(int id) {
+            return BotValue.farmCost(id);
+        }
+
+        public Map<String, Integer> base(int id) {
+            Map<String, Integer> m = ItemInformationProvider.getInstance().getEquipStats(id);
+            return m == null ? Map.of() : m;
+        }
+
+        public List<Opt> scrolls(int id) {
+            return scrolls.computeIfAbsent(id, k -> {
+                List<Opt> out = new ArrayList<>();
+                for (Map.Entry<Integer, Integer> p : BotValue.shopPrices().entrySet()) {
+                    BotScrolls.Scroll s = p.getKey() / 10000 == 204 ? BotScrolls.scroll(p.getKey()) : null;
+                    if (s == null || s.chaos() || !BotScrolls.scrollFits(s.id(), id)) {
+                        continue;
+                    }
+                    Map<String, Integer> m = ItemInformationProvider.getInstance().getEquipStats(s.id());
+                    Map<String, Integer> gain = new LinkedHashMap<>();
+                    for (String key : KEYS) {
+                        if (m.getOrDefault(key, 0) > 0) {
+                            gain.put(key, m.get(key));
+                        }
+                    }
+                    if (!gain.isEmpty()) {
+                        out.add(new Opt(s.id(), p.getValue(), s.success(), gain));
+                    }
+                }
+                return out;
+            });
+        }
+
+        public long ledger(int id) {
+            return BotLedger.price(id);
+        }
+
+        public double confidence(int id) {
+            return BotLedger.confidence(id);
+        }
+    };
+
+    static volatile Data data = REAL;
+
+    // behaviour, not game data
+    /** Half-width of a fully trusted quote's band. */
+    static final double SPREAD = 0.2;
+    /** Nobody lists under what an NPC pays. */
+    static final double FLOOR_OVER_NPC = 1.1;
+
+    /** Useful stats by Item.wz name, attack first; DEF, HP and MP count zero (BotItems.useless). */
+    static final String[] KEYS = {"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"};
+
     private BotWorth() {
+    }
+
+    /** The three anchors and the ledger blend of one clean item, per piece. */
+    record Clean(long floor, long ceiling, long subLow, long prior, long fair, double confidence, long shop, long ledger) {
+    }
+
+    static double withSlots(long price, int tucHave, int tucNeed, double slotPrice) {
+        return price + Math.max(0, tucNeed - tucHave) * slotPrice;
+    }
+
+    /** Share of a price left after the trade fee: what a trader keeps by not walking to the NPC. */
+    private static double near(long price) {
+        return price <= 0 ? 1 : 1 - Trade.getFee(price) / (double) price;
+    }
+
+    private static long clamp(double v, long lo, long hi) {
+        return Math.round(Math.max(lo, hi > 0 ? Math.min(hi, v) : v));
+    }
+
+    static Clean clean(Data d, int id) {
+        boolean star = ItemConstants.isThrowingStar(id);
+        long sell = d.npcSell(id);
+        long shop = star ? -1 : d.shopPrice(id);
+        long farm = d.farm(id);
+        long floor = Math.round(sell * FLOOR_OVER_NPC);
+        long subLow = -1;
+        long subCeil = -1;
+        Sub sub = id / 1000000 == 1 ? d.substitute(id) : null;
+        if (sub != null) {
+            int tuc = d.base(id).getOrDefault("tuc", 0);
+            double slot = sub.price() / (double) Math.max(1, sub.tuc());
+            long scroll = d.scrolls(id).stream().filter(o -> o.success() < 100 && (o.gain().containsKey("PAD") || o.gain().containsKey("MAD"))).mapToLong(Opt::price).min().orElse(-1);
+            subLow = Math.round(withSlots(sub.price(), sub.tuc(), tuc, slot));
+            subCeil = Math.round(withSlots(sub.price(), sub.tuc(), tuc, scroll > 0 ? Math.max(slot, scroll) : slot));
+        }
+        long ceiling = -1;
+        boolean route = shop > 0 || subCeil > 0;
+        // the farm cost bounds only what no NPC route reaches: a drop is a by-product of training, not a price
+        for (long c : new long[]{shop > 0 ? shop - 1 : -1, subCeil, star || route ? -1 : farm}) {
+            ceiling = c > 0 && (ceiling < 0 || c < ceiling) ? c : ceiling;
+        }
+        if (ceiling > 0) {
+            ceiling = Math.max(ceiling, sell);
+            floor = Math.min(floor, ceiling);
+        }
+        double prior;
+        if (star) {
+            prior = farm > 0 ? farm : floor;
+        } else if (subLow > 0 && ceiling > subLow) {
+            prior = Math.sqrt((double) subLow * ceiling);
+        } else if (shop > 0) {
+            prior = (shop - 1) * near(shop - 1);
+        } else if (farm > 0) {
+            prior = Math.sqrt((double) Math.max(1, floor) * farm);
+        } else {
+            prior = floor;
+        }
+        long p = clamp(prior, floor, ceiling);
+        long led = d.ledger(id);
+        double c = led > 0 ? Math.max(0, Math.min(1, d.confidence(id))) : 0;
+        long fair = clamp((1 - c) * p + c * led, floor, ceiling);
+        return new Clean(floor, ceiling, subLow, p, fair, c, shop, led);
+    }
+
+    /** low and high of a clean item at its confidence: the anchors' full band with no trades, fair +- SPREAD with plenty. */
+    private static long[] band(Clean c) {
+        long l0 = c.subLow() > 0 ? Math.max(c.floor(), c.subLow()) : Math.max(c.floor(), Math.round(c.prior() * (1 - SPREAD)));
+        long h0 = c.ceiling() > 0 ? c.ceiling() : Math.round(c.prior() * (1 + SPREAD));
+        double w = c.confidence();
+        long low = Math.round((1 - w) * l0 + w * c.fair() * (1 - SPREAD));
+        long high = Math.round((1 - w) * h0 + w * c.fair() * (1 + SPREAD));
+        low = Math.min(c.fair(), Math.max(c.floor(), low));
+        high = Math.max(c.fair(), c.ceiling() > 0 ? Math.min(c.ceiling(), high) : high);
+        return new long[]{low, high};
+    }
+
+    /** Per piece: fair, low, high and the traits (equips only). */
+    private record Priced(long fair, long low, long high, Clean clean, Traits traits) {
+    }
+
+    private static Priced price(Data d, Item item) {
+        Clean c = clean(d, item.getItemId());
+        long[] b = band(c);
+        if (!(item instanceof Equip e)) {
+            return new Priced(c.fair(), b[0], b[1], c, traits(d, item));
+        }
+        Traits t = traits(d, e);
+        long fair = instance(d, e, c, t);
+        double lo = c.fair() == 0 ? 1 : b[0] / (double) c.fair();
+        double hi = c.fair() == 0 ? 1 : b[1] / (double) c.fair();
+        long low = Math.min(fair, Math.max(Math.min(c.floor(), fair), Math.round(fair * lo)));
+        long high = Math.max(fair, Math.round(fair * hi));
+        return new Priced(fair, low, high, c, t);
     }
 
     /** viewer null = the market's own view. */
     public static Quote quote(Item item, Character viewer) {
+        Data d = data;
         int id = item.getItemId();
         double u = BotTrade.units(BotTrade.REAL, item);
-        BotTrade.Band r = BotPrices.range(item);
-        long cap = BotPrices.src.cap(id);
+        Priced p = price(d, item);
+        long sell = Math.round(d.npcSell(id) * u);
+        long fair = Math.round(p.fair() * u);
+        long low = Math.min(fair, Math.max(sell, Math.round(p.low() * u)));
+        long high = Math.max(fair, Math.round(p.high() * u));
+        Clean c = p.clean();
+        Basis basis = c.confidence() >= 0.5 ? Basis.TRADES : c.subLow() > 0 && c.ceiling() > c.subLow() ? Basis.SUBSTITUTE : c.shop() > 0 ? Basis.NPC : Basis.FARM;
         long use = viewer == null ? 0 : Math.round(BotValue.value(item, viewer.getJob().getId()) * u);
-        return new Quote(Math.round(BotPrices.fair(item) * u), Math.round(r.floor() * u), Math.round(r.ceil() * u), BotLedger.confidence(id),
-                Math.round(BotPrices.src.npcSell(id) * u), cap > 0 ? Math.round(cap * u) : -1,
-                BotPrices.src.shopPrice(id) > 0 ? Basis.NPC : Basis.FARM, use);
+        return new Quote(fair, low, high, c.confidence(), sell, c.shop() > 0 ? Math.round(c.shop() * u) : -1, basis, use);
+    }
+
+    /** Unit value of one equip: the market's price for its stats, slots and luck (2.4). */
+    static long instance(Equip e) {
+        Data d = data;
+        return instance(d, e, clean(d, e.getItemId()), traits(d, e));
+    }
+
+    /** Prior value of a clean item before any trade history, per piece. */
+    static long prior(int id) {
+        return clean(data, id).prior();
     }
 
     public static Traits traits(Item item) {
+        return traits(data, item);
+    }
+
+    private static int stat(Equip e, String key) {
+        return switch (key) {
+            case "PAD" -> e.getWatk();
+            case "MAD" -> e.getMatk();
+            case "STR" -> e.getStr();
+            case "DEX" -> e.getDex();
+            case "INT" -> e.getInt();
+            case "LUK" -> e.getLuk();
+            case "ACC" -> e.getAcc();
+            case "EVA" -> e.getAvoid();
+            case "Speed" -> e.getSpeed();
+            case "Jump" -> e.getJump();
+            default -> 0;
+        };
+    }
+
+    private static Traits traits(Data d, Item item) {
         if (!(item instanceof Equip e)) {
             return new Traits(0, 0, 0, 0, Map.of(), 0, Track.NONE, Tier.AVG, null);
         }
-        int id = e.getItemId();
-        int total = BotScrolled.tuc(id);
-        Map<String, Integer> base = ItemInformationProvider.getInstance().getEquipStats(id);
+        Map<String, Integer> base = d.base(e.getItemId());
+        int total = base.getOrDefault("tuc", 0);
+        int k = e.getLevel();
+        int used = Math.max(k, total - e.getUpgradeSlots());
         Map<String, Integer> over = new LinkedHashMap<>();
-        if (base != null) {
-            plus(over, "STR", e.getStr(), base);
-            plus(over, "DEX", e.getDex(), base);
-            plus(over, "INT", e.getInt(), base);
-            plus(over, "LUK", e.getLuk(), base);
-            plus(over, "PAD", e.getWatk(), base);
-            plus(over, "MAD", e.getMatk(), base);
+        int points = 0;
+        String best = null;
+        int bestPts = 0;
+        boolean allUp = true;
+        boolean atMax = false;
+        for (String key : KEYS) {
+            int dl = stat(e, key) - base.getOrDefault(key, 0);
+            if (dl == 0) {
+                continue;
+            }
+            over.put(key, dl);
+            points += dl;
+            if (dl > bestPts) {
+                best = key;
+                bestPts = dl;
+            }
+            allUp &= dl > 0;
+            atMax |= dl >= range(base.getOrDefault(key, 0));
         }
-        boolean touched = BotScrolled.touched(e);
-        double q = BotValue.rollQuality(e, BotValue.ownJob(id, 0));
-        Tier tier = touched ? Tier.SCROLLED : q < -0.05 ? Tier.BELOW : q > 0.05 ? Tier.ABOVE : Tier.AVG;
-        return new Traits(total, e.getUpgradeSlots(), Math.max(e.getLevel(), total - e.getUpgradeSlots()), e.getLevel(), Map.copyOf(over), 0, Track.NONE, tier, null);
+        Tier tier = k > 0 || used > 0 ? Tier.SCROLLED : points < 0 ? Tier.BELOW : points == 0 ? Tier.AVG : allUp && atMax ? Tier.GODLY : Tier.ABOVE;
+        Track track = Track.NONE;
+        if (k > 0 && points > 0) {
+            Best b = chosen(d, e, base, best, points, k, clean(d, e.getItemId()).fair());
+            track = b == null ? Track.NONE : b.success() >= 100 ? Track.SURE : b.success() >= 50 ? Track.P60 : Track.P10;
+        }
+        return new Traits(total, e.getUpgradeSlots(), used, k, Map.copyOf(over), points, track, tier, best);
     }
 
-    private static void plus(Map<String, Integer> out, String key, int now, Map<String, Integer> base) {
-        int d = now - base.getOrDefault(key, 0);
-        if (d != 0) {
-            out.put(key, d);
+    /** One scroll track: chance percent, useful points per success, what a point costs a crafter. */
+    private record Best(int success, int gain, double perPoint) {
+    }
+
+    private static int range(int base) {
+        return base <= 0 ? 0 : (int) Math.min(Math.ceil(base * 0.1), 5);
+    }
+
+    /** The cheapest scroll of each success chance that gives the priced stat, most reliable first. */
+    private static List<Best> tracks(Data d, int id, String stat, long clean, int tuc) {
+        TreeMap<Integer, Best> by = new TreeMap<>(Comparator.reverseOrder());
+        for (Opt o : d.scrolls(id)) {
+            if (stat != null && !o.gain().containsKey(stat)) {
+                continue;
+            }
+            int g = o.gain().values().stream().mapToInt(Integer::intValue).sum();
+            Best b = new Best(o.success(), g, BotScrolled.perPoint(clean, tuc, o.price(), o.success(), g));
+            by.merge(o.success(), b, (x, y) -> x.perPoint() <= y.perPoint() ? x : y);
         }
+        return new ArrayList<>(by.values());
+    }
+
+    /** The track the points came from: the most reliable one whose gain per scroll covers points per success, else the least reliable. Null when no scroll fits. */
+    private static Best chosen(Data d, Equip e, Map<String, Integer> base, String stat, int points, int k, long clean) {
+        List<Best> t = tracks(d, e.getItemId(), stat, clean, base.getOrDefault("tuc", 0));
+        double perSuccess = points / (double) k;
+        for (Best b : t) {
+            if (perSuccess <= b.gain()) {
+                return b;
+            }
+        }
+        return t.isEmpty() ? null : t.get(t.size() - 1);
+    }
+
+    /** body + slots left x slot + points x perPoint x rarity. */
+    private static long instance(Data d, Equip e, Clean c, Traits t) {
+        int id = e.getItemId();
+        Map<String, Integer> base = d.base(id);
+        int tuc = t.slotsTotal();
+        long clean = c.fair();
+        long body = Math.min(c.floor(), clean);
+        double slot = tuc > 0 ? (clean - body) / (double) tuc : 0;
+        double v = body + t.slotsLeft() * slot;
+        int points = t.points();
+        List<Best> tracks = tracks(d, id, t.priceStat(), clean, tuc);
+        Best cheapest = tracks.stream().min(Comparator.comparingDouble(Best::perPoint)).orElse(null);
+        int k = t.successes();
+        Best on = k > 0 && points > 0 ? chosen(d, e, base, t.priceStat(), points, k, clean) : null;
+        double scrollPts = on == null ? 0 : Math.min(points, k * on.gain());
+        double rest = points - scrollPts;
+        if (on != null) {
+            v += scrollPts * on.perPoint() * BotScrolled.rarity(k, t.scrollsUsed(), on.success() / 100.0);
+        }
+        Best rb = on != null ? on : cheapest;
+        if (rb != null && rest != 0) {
+            double rar = 1;
+            if (rest > 0 && k == 0) {
+                int[] ranges = base.entrySet().stream().filter(x -> contains(x.getKey()) && range(x.getValue()) > 0).mapToInt(x -> range(x.getValue())).toArray();
+                rar = BotScrolled.rarity(BotScrolled.rollTail(ranges, (int) rest));
+            }
+            v += rest * rb.perPoint() * rar;
+        }
+        return Math.round(Math.max(body, v));
+    }
+
+    private static boolean contains(String key) {
+        for (String k : KEYS) {
+            if (k.equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

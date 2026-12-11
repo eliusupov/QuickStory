@@ -49,6 +49,16 @@ class BotItemsTest {
     }
 
     @Test
+    void defHpAndMpCountZero() {
+        for (String k : new String[]{"PDD", "MDD", "MHP", "MMP"}) {
+            assertTrue(BotItems.useless(k), k);
+        }
+        for (String k : new String[]{"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"}) {
+            assertFalse(BotItems.useless(k), k);
+        }
+    }
+
+    @Test
     void removedItemsAreNeverPlannedWantedOrParsed() {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         Set<Integer> lexScrolls = BotTradeParse.scrolls(null, null, 0, true);

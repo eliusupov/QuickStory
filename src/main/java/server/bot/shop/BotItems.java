@@ -12,9 +12,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Items bots may want, advertise, buy or list: not owner-removed drops (ItemConstants.ITEMS_TO_FILTER_OUT) unless an NPC shop still sells them, and no DEF-only scroll. */
+/** Items bots may want, advertise, buy or list: not owner-removed drops (ItemConstants.ITEMS_TO_FILTER_OUT) unless an NPC shop still sells them, and no scroll that gives only DEF, HP or MP. */
 public final class BotItems {
-    private static final String[] USEFUL = {"STR", "DEX", "INT", "LUK", "PAD", "MAD", "ACC", "EVA", "MHP", "MMP", "Speed", "Jump"};
     private static volatile Set<Integer> sold;
 
     private BotItems() {
@@ -28,15 +27,30 @@ public final class BotItems {
         sold = ids;
     }
 
+    /** DEF, HP and MP count zero in every value (Item.wz stat names). */
+    public static boolean useless(String stat) {
+        return switch (stat) {
+            case "PDD", "MDD", "MHP", "MMP" -> true;
+            default -> false;
+        };
+    }
+
     private static boolean defScroll(int itemId) {
         if (itemId / 10000 != 204) {
             return false;
         }
         Map<String, Integer> m = ItemInformationProvider.getInstance().getEquipStats(itemId);
-        if (m == null || m.getOrDefault("PDD", 0) + m.getOrDefault("MDD", 0) <= 0) {
+        if (m == null) {
             return false;
         }
-        for (String k : USEFUL) {
+        boolean any = false;
+        for (String k : new String[]{"PDD", "MDD", "MHP", "MMP"}) {
+            any |= m.getOrDefault(k, 0) > 0;
+        }
+        if (!any) {
+            return false;
+        }
+        for (String k : new String[]{"STR", "DEX", "INT", "LUK", "PAD", "MAD", "ACC", "EVA", "Speed", "Jump"}) {
             if (m.getOrDefault(k, 0) > 0) {
                 return false;
             }

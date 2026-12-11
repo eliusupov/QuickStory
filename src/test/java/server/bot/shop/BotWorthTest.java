@@ -1,0 +1,250 @@
+package server.bot.shop;
+
+import client.inventory.Equip;
+import client.inventory.Item;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import server.ItemInformationProvider;
+import tools.DatabaseConnection;
+
+import java.sql.SQLException;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The market value of items on injected item data: the numbers of BOT-MARKET-DESIGN 11.3 (value rows). */
+class BotWorthTest {
+    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
+    private static final List<BotWorth.Opt> GLOVE_ATT = List.of(
+            new BotWorth.Opt(2040803, 500_000, 100, Map.of("PAD", 1)),
+            new BotWorth.Opt(2040804, 1_000_000, 60, Map.of("PAD", 2)),
+            new BotWorth.Opt(2040805, 1_500_000, 10, Map.of("PAD", 3)),
+            new BotWorth.Opt(2040801, 500_000, 60, Map.of("ACC", 2, "DEX", 1)));
+    private final Map<Integer, Long> ledger = new HashMap<>();
+    private final Map<Integer, Double> confidence = new HashMap<>();
+
+    @BeforeAll
+    static void wz() {
+        try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class)) {
+            db.when(DatabaseConnection::getConnection).thenThrow(new SQLException("no database in tests"));
+            ItemInformationProvider.getInstance();
+        }
+    }
+
+    @BeforeEach
+    void inject() {
+        BotWorth.data = new BotWorth.Data() {
+            public long npcSell(int id) {
+                return switch (id) {
+                    case WORK -> 2_000;
+                    case BWG -> 3_000;
+                    case CLAW -> 5_000;
+                    case CHAOS -> 100_000;
+                    case WHITE -> 1_000;
+                    default -> 100;
+                };
+            }
+
+            public long shopPrice(int id) {
+                return switch (id) {
+                    case WORK -> 100_000;
+                    case BWG -> 5_000_000;
+                    case CLAW -> 3_000_000;
+                    case CHAOS -> 1_000_000;
+                    case WHITE -> 2_500_000;
+                    default -> -1;
+                };
+            }
+
+            public BotWorth.Sub substitute(int id) {
+                return id == BWG ? new BotWorth.Sub(100_000, 5) : null;
+            }
+
+            public long farm(int id) {
+                return switch (id) {
+                    case BWG -> 3_800_000;
+                    case CHAOS -> 160_000;
+                    case WHITE -> 60_000_000;
+                    case DROP_A, DROP_B -> 800_000;
+                    default -> -1;
+                };
+            }
+
+            public Map<String, Integer> base(int id) {
+                return switch (id) {
+                    case WORK -> Map.of("tuc", 5, "reqLevel", 10, "PDD", 2);
+                    case BWG -> Map.of("tuc", 7, "reqLevel", 10);
+                    case CLAW -> Map.of("tuc", 7, "reqLevel", 50, "PAD", 28);
+                    default -> Map.of();
+                };
+            }
+
+            public List<BotWorth.Opt> scrolls(int id) {
+                return id == WORK || id == BWG || id == CLAW ? GLOVE_ATT : List.of();
+            }
+
+            public long ledger(int id) {
+                return ledger.getOrDefault(id, -1L);
+            }
+
+            public double confidence(int id) {
+                return confidence.getOrDefault(id, 0.0);
+            }
+        };
+    }
+
+    @AfterEach
+    void restore() {
+        BotWorth.data = BotWorth.REAL;
+    }
+
+    private static Equip equip(int id, int watk, int slotsLeft, int successes) {
+        Equip e = new Equip(id, (short) 0);
+        e.setWatk((short) watk);
+        e.setUpgradeSlots(slotsLeft);
+        e.setLevel((byte) successes);
+        return e;
+    }
+
+    private static BotWorth.Quote quote(Item i) {
+        return BotWorth.quote(i, null);
+    }
+
+    private static long fair(Item e) {
+        return quote(e).fair();
+    }
+
+    private static void assertOrdered(BotWorth.Quote q) {
+        assertTrue(q.npcSell() <= q.low() && q.low() <= q.fair() && q.fair() <= q.high(), q.toString());
+    }
+
+    @Test
+    void aCleanBrownWorkGloveIsBetweenItsSubstituteAndTheScrollCeilingNeverTheFarmCost() {
+        BotWorth.Quote q = quote(equip(BWG, 0, 7, 0));
+        assertTrue(q.low() >= 140_000, q.toString());
+        assertTrue(q.high() <= 2_300_000, q.toString());
+        assertEquals(570_000, q.fair(), 570_000 * 0.05, q.toString());
+        assertOrdered(q);
+        assertEquals(BotWorth.Basis.SUBSTITUTE, q.basis());
+    }
+
+    @Test
+    void cleanWorkGlovesAreNeverAboveTheirNpcPrice() {
+        BotWorth.Quote q = quote(equip(WORK, 0, 5, 0));
+        assertTrue(q.high() <= 99_999, q.toString());
+        assertOrdered(q);
+        assertEquals(100_000, q.npcBuy());
+    }
+
+    @Test
+    void attackOnABrownWorkGloveIsWorthItsPointsLuckAndFreeSlots() {
+        long clean = fair(equip(BWG, 0, 7, 0));
+        double perPoint = (clean + 7_000_000) / 8.4;
+        double slot = (clean - 3_300) / 7.0;
+        assertEquals(4 * perPoint * 1.18 + 5 * slot, fair(equip(BWG, 4, 5, 2)), 0.05 * 4_700_000, "2 of 2, 5 left");
+        assertEquals(10 * perPoint * 1.14, fair(equip(BWG, 10, 0, 5)), 0.05 * 10_300_000, "5 of 7");
+        assertEquals(12 * perPoint * 1.53, fair(equip(BWG, 12, 0, 6)), 0.05 * 16_500_000, "6 of 7");
+        assertEquals(14 * perPoint * 4.47, fair(equip(BWG, 14, 0, 7)), 0.05 * 56_000_000, "7 of 7");
+        long v10 = fair(equip(BWG, 10, 0, 5));
+        long v12 = fair(equip(BWG, 12, 0, 6));
+        long v14 = fair(equip(BWG, 14, 0, 7));
+        assertTrue(v10 < v12 && v12 < v14 && v12 - v10 < v14 - v12, "increasing and convex");
+    }
+
+    @Test
+    void aDeadZeroSlotZeroAttackGloveIsWorthWhatTheNpcPaysPlusTenPercent() {
+        BotWorth.Quote q = quote(equip(BWG, 0, 0, 0));
+        assertEquals(3_300, q.fair());
+        assertOrdered(q);
+    }
+
+    @Test
+    void oneMoreFailedSlotNeverRaisesTheValueAndOneMoreSuccessDoes() {
+        for (int k = 0; k <= 6; k++) {
+            for (int used = Math.max(k, 1); used < 7; used++) {
+                long now = fair(equip(BWG, 2 * k, 7 - used, k));
+                long failed = fair(equip(BWG, 2 * k, 7 - used - 1, k));
+                assertTrue(failed <= now, "k " + k + " used " + used + ": " + failed + " > " + now);
+            }
+        }
+        for (int used = 2; used <= 7; used++) {
+            assertTrue(fair(equip(BWG, 2 * (used - 1), 7 - used, used - 1)) > fair(equip(BWG, 2 * (used - 2), 7 - used, used - 2)), "used " + used);
+        }
+    }
+
+    @Test
+    void aGodlyCleanItemIsWorthMoreThanTheSameStatsByScrollsAndABelowAverageRollLess() {
+        Equip godly = equip(CLAW, 31, 7, 0);
+        Equip scrolled = equip(CLAW, 31, 4, 3);
+        assertEquals(BotWorth.Tier.GODLY, BotWorth.traits(godly).tier());
+        assertEquals(BotWorth.Tier.SCROLLED, BotWorth.traits(scrolled).tier());
+        assertTrue(fair(godly) > fair(scrolled));
+        long clean = fair(equip(CLAW, 28, 7, 0));
+        long below = fair(equip(CLAW, 25, 7, 0));
+        assertEquals(BotWorth.Tier.BELOW, BotWorth.traits(equip(CLAW, 25, 7, 0)).tier());
+        assertTrue(below < clean && below >= quote(equip(CLAW, 25, 7, 0)).npcSell());
+        assertTrue(quote(equip(CLAW, 25, 7, 0)).high() <= quote(equip(CLAW, 28, 7, 0)).high());
+    }
+
+    @Test
+    void traitsTellPointsTrackAndPriceStat() {
+        BotWorth.Traits t = BotWorth.traits(equip(BWG, 4, 5, 2));
+        assertEquals(7, t.slotsTotal());
+        assertEquals(5, t.slotsLeft());
+        assertEquals(2, t.scrollsUsed());
+        assertEquals(4, t.points());
+        assertEquals(BotWorth.Track.P60, t.track());
+        assertEquals("PAD", t.priceStat());
+        assertEquals(BotWorth.Track.SURE, BotWorth.traits(equip(BWG, 3, 4, 3)).track());
+        assertEquals(BotWorth.Track.P10, BotWorth.traits(equip(BWG, 9, 4, 3)).track());
+    }
+
+    @Test
+    void defHpAndMpNeverChangeAValue() {
+        Equip plain = equip(BWG, 4, 5, 2);
+        Equip tank = equip(BWG, 4, 5, 2);
+        tank.setWdef((short) 9);
+        tank.setMdef((short) 9);
+        tank.setHp((short) 50);
+        tank.setMp((short) 50);
+        assertEquals(quote(plain), quote(tank));
+        assertEquals(BotWorth.traits(plain).points(), BotWorth.traits(tank).points());
+    }
+
+    @Test
+    void chaosAndWhiteScrollsStayUnderWhatInkwellSells() {
+        BotWorth.Quote chaos = quote(new Item(CHAOS, (short) 0, (short) 1));
+        BotWorth.Quote white = quote(new Item(WHITE, (short) 0, (short) 1));
+        assertTrue(chaos.fair() <= 999_999 && chaos.high() <= 999_999, chaos.toString());
+        assertTrue(white.fair() <= 2_499_999 && white.high() <= 2_499_999, white.toString());
+        assertTrue(chaos.npcSell() < chaos.low() / 2, "never an NPC sale: " + chaos);
+        assertTrue(chaos.fair() >= 900_000 * 0.9, "a low farm cost is no price: " + chaos);
+        assertOrdered(chaos);
+        assertOrdered(white);
+    }
+
+    @Test
+    void aScrollIsPricedAtTheLedgerBlendWhenItHasOneAndAtThePriorWhenNotWhateverItsPercent() {
+        Item a = new Item(DROP_A, (short) 0, (short) 1);
+        Item b = new Item(DROP_B, (short) 0, (short) 1);
+        long prior = fair(a);
+        assertEquals(prior, quote(b).fair(), "no history: one prior for a 10% and a 60%");
+        assertEquals(Math.round(Math.sqrt(110.0 * 800_000)), prior, 1);
+        ledger.put(DROP_A, 600_000L);
+        confidence.put(DROP_A, 0.5);
+        assertEquals((prior + 600_000) / 2.0, fair(a), 1);
+        assertEquals(prior, quote(b).fair(), "another variant is untouched by it");
+        assertOrdered(quote(a));
+        ledger.put(DROP_A, 5_000_000L);
+        confidence.put(DROP_A, 1.0);
+        assertEquals(800_000, quote(a).fair(), "clamped to the farm ceiling");
+    }
+}

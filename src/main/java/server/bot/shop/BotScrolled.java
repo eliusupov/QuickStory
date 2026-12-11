@@ -7,16 +7,8 @@ import server.bot.life.BotBuild;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** What a scrolled equip sells for: the clean value, the scrolls that landed, a luck premium; dead slots cost. */
+/** What a scrolled equip sells for: BotWorth.instance prices it; here the maths (luck premium, point price, roll tail) and the scroll helpers. */
 final class BotScrolled {
-    // behaviour, not game data
-    /** Share of the clean value lost when every slot failed. */
-    static final double DEAD_SLOT = 0.5;
-    /** On the luck part (successes above what the failures say was expected) this much more, growing with the share of slots landed net of failures. */
-    static final double PERFECT_X = 1;
-    /** Each success above the expected count is worth this many extra scrolls. */
-    static final double LUCK = 1;
-
     /** The scroll a seller used for this equip: Item.wz data and its shop price. */
     record Typical(BotScrolls.Scroll scroll, long price) {
     }
@@ -28,20 +20,63 @@ final class BotScrolled {
     private BotScrolled() {
     }
 
+    /** P(at least k successes in n tries at chance p). */
+    static double atLeast(int k, int n, double p) {
+        if (p >= 1) {
+            return k <= n ? 1 : 0;
+        }
+        double sum = 0;
+        double term = Math.pow(1 - p, n);
+        for (int i = 0; i <= n; i++) {
+            if (i >= k) {
+                sum += term;
+            }
+            term = i == n ? 0 : term * (n - i) / (i + 1) * p / (1 - p);
+        }
+        return Math.min(1, sum);
+    }
+
     /**
-     * clean x (1 - DEAD_SLOT x failed / tuc) + done x price / success + lucky x price / success x (LUCK + PERFECT_X x ((done - failed) / tuc)^2) + clean x QUALITY_WEIGHT x statQ.
-     * What sure scrolls cost is all a sure-scrolled item is worth. Luck is the successes above attempts x gamble (the success % of the scroll that fails), only when a slot failed,
-     * and statQ, the roll quality above what the sure scrolls give (below zero: chaos or a bad roll).
+     * 1 + m x (1 / P - 1): to own one k-of-n item a crafter makes 1 / P of them and resells the rest, each at one markdown step (BotAsk.MARKDOWN) under the price.
+     * p = 1 (sure scrolls) has P = 1 and no premium.
      */
-    static long value(long clean, int tuc, int open, int done, long price, int success, int gamble, double statQ) {
-        int attempts = Math.max(done, tuc - open);
-        int failed = attempts - done;
-        double perSuccess = price * 100.0 / Math.max(1, success);
-        double lucky = failed > 0 ? Math.max(0, done - attempts * gamble / 100.0) : 0;
-        double share = Math.max(0, done - failed) / (double) Math.max(1, tuc);
-        double v = clean * (1 - DEAD_SLOT * failed / Math.max(1, tuc)) + done * perSuccess + lucky * perSuccess * (LUCK + PERFECT_X * share * share)
-                + clean * BotValue.QUALITY_WEIGHT * statQ;
-        return Math.max(0, Math.round(v));
+    static double rarity(double tail) {
+        return 1 + (1 - BotAsk.MARKDOWN) * (1 / Math.max(tail, 1e-9) - 1);
+    }
+
+    static double rarity(int k, int n, double p) {
+        return k <= 0 || p >= 1 ? 1 : rarity(atLeast(k, n, p));
+    }
+
+    /** What a crafter must get for one point to break even: clean item and tuc scrolls of this price and chance (percent), each landing gain points. */
+    static double perPoint(long clean, int tuc, long scrollPrice, int success, int gain) {
+        int n = Math.max(1, tuc);
+        return (clean + n * (double) scrollPrice) / (n * success / 100.0 * gain);
+    }
+
+    /** P(the summed base rolls of stats with these ranges reach at least points); each stat rolls uniformly in -r..r (ItemInformationProvider.getRandStat). */
+    static double rollTail(int[] ranges, int points) {
+        double[] dist = {1};
+        int offset = 0;
+        double outcomes = 1;
+        for (int r : ranges) {
+            outcomes *= 2 * r + 1;
+            double[] next = new double[dist.length + 2 * r];
+            for (int i = 0; i < dist.length; i++) {
+                for (int d = 0; d <= 2 * r; d++) {
+                    next[i + d] += dist[i] / (2 * r + 1);
+                }
+            }
+            dist = next;
+            offset -= r;
+        }
+        double tail = 0;
+        for (int i = 0; i < dist.length; i++) {
+            if (i + offset >= points) {
+                tail += dist[i];
+            }
+        }
+        return Math.max(tail, 1 / outcomes);
     }
 
     static int tuc(int itemId) {
@@ -54,19 +89,9 @@ final class BotScrolled {
         return e.getLevel() > 0 || e.getUpgradeSlots() < tuc(e.getItemId());
     }
 
+    /** Market value of one such equip (BotWorth.instance); job no longer matters to it. */
     static long of(Equip e, int job) {
-        long clean = BotValue.value(e.getItemId());
-        double q = BotValue.rollQuality(e, job);
-        int tuc = tuc(e.getItemId());
-        if (!touched(e)) {
-            return Math.max(0, Math.round(clean * (1 + BotValue.QUALITY_WEIGHT * q)));
-        }
-        Typical t = typical(e.getItemId(), job);
-        BotScrolls.Scroll s = t.scroll();
-        int success = s == null ? 100 : s.success();
-        double expected = s == null ? 0 : BotValue.rollQuality(withScrolls(e, s, e.getLevel()), job);
-        BotScrolls.Scroll g = gamble(e.getItemId(), job).scroll();
-        return value(clean, tuc, e.getUpgradeSlots(), e.getLevel(), t.price(), success, g == null ? 100 : g.success(), q - expected);
+        return BotWorth.instance(e);
     }
 
     /** The item as a plain scroll user would have it: base stats plus n scrolls' gain. */

@@ -3,7 +3,6 @@ package server.bot.shop;
 import client.inventory.Equip;
 import client.inventory.Item;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -55,7 +54,6 @@ class BotWorthFailuresTest {
     // ---- f. 3.8m work gloves ----
 
     /** Clean Brown Work Gloves never above 2.3m (fair about 570k); Work Gloves never above 99,999. */
-    @Disabled("3.8m work gloves: a clean Brown Work Gloves quoted at 3.8m")
     @Test
     void aCleanWorkGloveIsNeverQuotedAboveWhatTheNpcRouteCosts() throws Exception {
         try (MockedStatic<DatabaseConnection> db = realDb()) {
