@@ -422,6 +422,7 @@ public final class BotPlan {
     private static final class StepMemo {
         final Object[] fingerprint;
         final Map<Key, Long> steps = new ConcurrentHashMap<>();
+        final long at = BotClock.now();
 
         StepMemo(Object[] fingerprint) {
             this.fingerprint = fingerprint;
@@ -429,7 +430,8 @@ public final class BotPlan {
     }
 
     private static final Map<Integer, StepMemo> STEP_MEMO = new ConcurrentHashMap<>();
-    private static final int STEP_STEP_MEMO_MAX = 256;
+    private static final int STEP_MEMO_MAX = 256;
+    private static final long STEP_MEMO_MS = 60_000; // market values the plan reads (BotWorth) drift: a minute at most
 
     static void reset() {
         STEP_MEMO.clear();
@@ -455,7 +457,7 @@ public final class BotPlan {
         }
         Object[] fp = {BotGear.me(c, mobs), BotLife.type(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
         StepMemo m = STEP_MEMO.get(c.getId());
-        if (m == null || !java.util.Arrays.deepEquals(m.fingerprint, fp)) {
+        if (m == null || BotClock.now() - m.at > STEP_MEMO_MS || !java.util.Arrays.deepEquals(m.fingerprint, fp)) {
             STEP_MEMO.put(c.getId(), m = new StepMemo(fp));
         }
         Key k = new Key(id, unit);
@@ -464,7 +466,7 @@ public final class BotPlan {
             Map<Integer, Long> prices = scrollPrices();
             prices.merge(id, unit, Math::min);
             steps = scrollPlan(c, mobs, prices).stream().filter(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL).count();
-            if (m.steps.size() >= STEP_STEP_MEMO_MAX) {
+            if (m.steps.size() >= STEP_MEMO_MAX) {
                 m.steps.clear();
             }
             m.steps.put(k, steps);
