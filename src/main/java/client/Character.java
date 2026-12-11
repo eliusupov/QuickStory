@@ -8768,7 +8768,7 @@ public class Character extends AbstractCharacterObject {
                 ItemFactory.INVENTORY.saveItems(itemsWithType, id, con);
 
                 // Skills
-                try (PreparedStatement psSkill = con.prepareStatement("REPLACE INTO skills (characterid, skillid, skilllevel, masterlevel, expiration) VALUES (?, ?, ?, ?, ?)")) {
+                try (PreparedStatement psSkill = con.prepareStatement("INSERT INTO skills (characterid, skillid, skilllevel, masterlevel, expiration) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE skilllevel = VALUES(skilllevel), masterlevel = VALUES(masterlevel), expiration = VALUES(expiration)")) {
                     psSkill.setInt(1, id);
                     for (Entry<Skill, SkillEntry> skill : skills.entrySet()) {
                         psSkill.setInt(2, skill.getKey().getId());
@@ -8880,26 +8880,28 @@ public class Character extends AbstractCharacterObject {
                         psStatus.setInt(7, qs.getCompleted());
                         psStatus.executeUpdate();
 
+                        final int statusId;
                         try (ResultSet rs = psStatus.getGeneratedKeys()) {
                             rs.next();
-                            for (int mob : qs.getProgress().keySet()) {
-                                psProgress.setInt(1, id);
-                                psProgress.setInt(2, rs.getInt(1));
-                                psProgress.setInt(3, mob);
-                                psProgress.setString(4, qs.getProgress(mob));
-                                psProgress.addBatch();
-                            }
-                            psProgress.executeBatch();
+                            statusId = rs.getInt(1);
+                        }
+                        for (int mob : qs.getProgress().keySet()) {
+                            psProgress.setInt(1, id);
+                            psProgress.setInt(2, statusId);
+                            psProgress.setInt(3, mob);
+                            psProgress.setString(4, qs.getProgress(mob));
+                            psProgress.addBatch();
+                        }
 
-                            for (int i = 0; i < qs.getMedalMaps().size(); i++) {
-                                psMedal.setInt(1, id);
-                                psMedal.setInt(2, rs.getInt(1));
-                                psMedal.setInt(3, qs.getMedalMaps().get(i));
-                                psMedal.addBatch();
-                            }
-                            psMedal.executeBatch();
+                        for (int i = 0; i < qs.getMedalMaps().size(); i++) {
+                            psMedal.setInt(1, id);
+                            psMedal.setInt(2, statusId);
+                            psMedal.setInt(3, qs.getMedalMaps().get(i));
+                            psMedal.addBatch();
                         }
                     }
+                    psProgress.executeBatch();
+                    psMedal.executeBatch();
                 }
 
                 FamilyEntry familyEntry = getFamilyEntry(); //save family rep
