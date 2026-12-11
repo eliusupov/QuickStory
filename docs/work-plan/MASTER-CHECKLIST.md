@@ -76,13 +76,13 @@
 - [ ] I10 several real players (owner plus friends): "real players first", memory and reputation apply to each one
 
 ## J. Orchestrator review: owner choices (answers recorded here)
-- J1 world between sessions (frozen / light catch-up with "while you were away" news / full sim):
-- J2 crowd shape (hotspots on popular maps, every map still visited / even spread):
-- J3 roster (3,000 characters with ~2,300 online rotating / 3,000 online / keep 2,300):
-- J4 trade reply speed vs thinking (low thinking plus human typing time / medium / minimal):
-- J5 memory embeddings (hashed local / small local model in the JVM / paid API):
-- J6 scammer bots (rare catchable attempts / never):
-- J7 smega volume (low / medium / FM-era high):
-- J8 minigames (sign-only boards / also play Omok with the player):
+- J1 world between sessions: **FROZEN**. It resumes exactly where it stopped (pairs with I9 uptime clocks)
+- J2 crowd shape: **HOTSPOTS**. Popular maps, towns and the FM busy; every map still visited
+- J3 roster: **3,000 ONLINE AT ONCE**. Needs tick-performance work so 1 channel holds it without lag (H5 agent measures; perf fixes before the raise)
+- J4 trade replies: **LOW thinking plus human typing time** (about 3-5 s); chat stays medium
+- J5 memory embeddings: **small local model inside the server JVM**, loaded only while the server runs, so RAM is freed when it stops (owner leaning yes, pending his ok after the explanation)
+- J6 scammer bots: **NEVER** scam real players
+- J7 smegas: **MEDIUM**, about 1 a minute world-wide
+- J8 minigames: **signs plus real Omok/Match Card play** with the player
 - J9 project CLAUDE.md says Opus-only agents and "no new tracker"; this work uses Sonnet and this checklist (update CLAUDE.md / fold into the ledger):
 - J10 inflation guard (monitor first, act later / active now):
