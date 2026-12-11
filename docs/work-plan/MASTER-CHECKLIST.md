@@ -25,6 +25,7 @@
 - [ ] C3 long-term per-bot memory in MySQL (changeSet), embedded, top-k into the volatile tail only; nothing deleted, old memories consolidated; patterns from ai-influencer
 - [ ] C4 structured output plus one retry, few-shots from real transcripts, persona voice, 2005 slang, short lines
 - [ ] C5 eval of 30 bot_talk lines, before vs after: intent accuracy, cache %
+- [ ] C7 LLM tool calls for every real player's line (owner yes): static tool defs in the cached prefix; code validates every call; parsers are fallback only; trade tools call the BotDeal driver API
 - [ ] C6 budgets rechecked before 2026-12-15 PT, when the free period ends: ask the owner before spending changes
 
 ## D. Player interactions (done 9fb09164f / e0735c73d)
