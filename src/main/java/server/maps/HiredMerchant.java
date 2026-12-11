@@ -282,7 +282,7 @@ public class HiredMerchant extends AbstractMapObject {
         }
     }
 
-    public void buy(Client c, int item, short quantity) {
+    public boolean buy(Client c, int item, short quantity) {
         synchronized (items) {
             PlayerShopItem pItem = items.get(item);
             Item newItem = pItem.getItem().copy();
@@ -290,10 +290,10 @@ public class HiredMerchant extends AbstractMapObject {
             newItem.setQuantity((short) ((pItem.getItem().getQuantity() * quantity)));
             if (quantity < 1 || !pItem.isExist() || pItem.getBundles() < quantity) {
                 c.sendPacket(PacketCreator.enableActions());
-                return;
+                return false;
             } else if (newItem.getInventoryType().equals(InventoryType.EQUIP) && newItem.getQuantity() > 1) {
                 c.sendPacket(PacketCreator.enableActions());
-                return;
+                return false;
             }
 
             KarmaManipulator.toggleKarmaFlagToUntradeable(newItem);
@@ -349,18 +349,19 @@ public class HiredMerchant extends AbstractMapObject {
                 } else {
                     c.getPlayer().dropMessage(1, "Your inventory is full. Please clear a slot before buying this item.");
                     c.sendPacket(PacketCreator.enableActions());
-                    return;
+                    return false;
                 }
             } else {
                 c.getPlayer().dropMessage(1, "You don't have enough mesos to purchase this item.");
                 c.sendPacket(PacketCreator.enableActions());
-                return;
+                return false;
             }
             try {
                 this.saveItems(false);
             } catch (Exception e) {
                 e.printStackTrace();
             }
+            return true;
         }
     }
 

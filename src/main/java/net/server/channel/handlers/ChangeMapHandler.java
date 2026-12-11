@@ -32,6 +32,7 @@ import net.packet.InPacket;
 import net.server.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import server.AuctionHouse;
 import server.Trade;
 import server.maps.MapleMap;
 import server.maps.Portal;
@@ -214,6 +215,7 @@ public final class ChangeMapHandler extends AbstractPacketHandler {
             return;
         }
         chr.getCashShop().open(false);
+        AuctionHouse.drop(chr.getId());
 
         chr.setSessionTransitionState();
         try {

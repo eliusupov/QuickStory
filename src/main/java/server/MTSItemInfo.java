@@ -38,13 +38,19 @@ public class MTSItemInfo {
     private final int year;
     private final int month;
     private int day = 1;
+    private final int taxes;
 
     public MTSItemInfo(Item item, int price, int id, int cid, String seller, String date) {
+        this(item, price, id, cid, seller, date, 100 + price / 10);
+    }
+
+    public MTSItemInfo(Item item, int price, int id, int cid, String seller, String date, int taxes) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         LocalDate sellEnd = LocalDate.parse(date, formatter);
 
         this.item = item;
         this.price = price;
+        this.taxes = taxes;
         this.seller = seller;
         this.id = id;
         this.year = sellEnd.getYear();
@@ -61,7 +67,7 @@ public class MTSItemInfo {
     }
 
     public int getTaxes() {
-        return 100 + price / 10;
+        return taxes;
     }
 
     public int getID() {

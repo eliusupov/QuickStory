@@ -251,8 +251,12 @@ public class PlayerShop extends AbstractMapObject {
      * @param quantity
      */
     public boolean buy(Client c, int item, short quantity) {
+        return buy(c, item, quantity, false);
+    }
+
+    public boolean buy(Client c, int item, short quantity, boolean remote) {
         synchronized (items) {
-            if (isVisitor(c.getPlayer())) {
+            if (remote || isVisitor(c.getPlayer())) {
                 PlayerShopItem pItem = items.get(item);
                 Item newItem = pItem.getItem().copy();
 
