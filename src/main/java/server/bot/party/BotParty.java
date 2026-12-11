@@ -57,6 +57,9 @@ public final class BotParty {
     private static final Pattern PARTYISH = Pattern.compile("\\b(?:farm|train|hunt|grind|kill|follow|come|stay|wait|go|head|leave|bye|buff|heal|sell|brb|where|lvl|level|map|town|party)\\b");
     private static final Pattern ORDER = Pattern.compile("\\b(FARM|FOLLOW|STAY|GO|BUFF|ERRAND|LEAVE|WHERE|LEVEL)\\b");
 
+    /** party id -> places already offered by any bot of it: one offer per place for the whole party, whatever the answer. */
+    private static final java.util.Map<Integer, java.util.Set<Integer>> OFFERED = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final Bot b;
     private Order pending; // an order whose answer waits for the action to start
     private long pendingAt;
@@ -345,6 +348,7 @@ public final class BotParty {
         }
         judgedMap = me.getMapId();
         int mapId = judgedMap;
+        int partyId = me.getParty().getId();
         pool.execute(() -> {
             try {
                 BotTravel.Fighter f = BotTravel.Fighter.of(me);
@@ -354,7 +358,7 @@ public final class BotParty {
                 }
                 boolean tough = BotTravelMap.score(n, f, BotTravelMap::mob) <= 0;
                 boolean weak = !tough && n.mobs().stream().allMatch(id -> BotTravelMap.mob(id).level() < me.getLevel() - WEAK_GAP);
-                if (tough || weak) {
+                if ((tough || weak) && OFFERED.computeIfAbsent(partyId, k -> java.util.concurrent.ConcurrentHashMap.newKeySet()).add(mapId)) {
                     offer(lead, BotBrain.Chat.PARTY, tough ? "too strong for me here" : "too easy for me here", null);
                 }
             } catch (RuntimeException e) {

@@ -152,4 +152,26 @@ class BotPartySimTest {
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
+
+    @Test
+    void theOfferForAPlaceIsMadeOnceForTheWholeParty() throws Exception {
+        java.util.List<BotEvents.Row> rows = new java.util.concurrent.CopyOnWriteArrayList<>();
+        BotEvents.capture(rows::addAll);
+        try (BotSim s = new BotSim(true, BURNT, new Point(100, 2025), new Point(0, 0), Job.CROSSBOWMAN, 33)) {
+            Character lead = party(s, new Point(0, 2025));
+            s.bot.setLevel(120);
+            for (int i = 0; i < 6; i++) {
+                int map = i % 2 == 0 ? BURNT : 100010000;
+                s.warp(s.bot, s.mapOf(map), new Point(0, 0));
+                s.warp(lead, s.mapOf(map), new Point(0, 0));
+                s.self.party.tick(BotClock.now());
+                BotClock.advance(120_000);
+            }
+            BotEvents.flush();
+            long offers = rows.stream().filter(r -> r.kind() == BotEvents.Kind.CHAT_OUT.ordinal() && r.txt() != null && r.txt().contains("for me here")).count();
+            assertEquals(2, offers, "one offer per place, not one per visit: " + rows);
+        } finally {
+            BotEvents.capture(null);
+        }
+    }
 }
