@@ -107,7 +107,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [~] H5 (+ perma-beginners about 1%, c8aa8ddf8; accuracy guard for lv20+ beginners sent to the farming agent) build variants (a175941bc: dexless/standard sin and bandit, low-DEX/dexless warrior, lukless mage, pure-DEX archer, pure pirate; roster 3,000 characters, created at next start; online 2,300 until P3). Perma-beginners: about 1%, never advance (owner yes). Islanders: NO. Joke builds: not built. Was: researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
 
 ## G. Owner-approved player-interaction additions (after B/C land)
-- [~] G1/G3/G4/I2/I3/I5/I6/D1 social life f9622576b 3821378ae (+ KS hook); follow-up: real bot-bot parties, item gifts
+- [~] G1/G3/G4/I2/I3/I5/I6/D1 social life f9622576b 3821378ae (+ KS hook); follow-up cf59c00ff: bot-led circle parties (BotCircleParty), item gifts through BotDeal (live window handshake to check in E2)
 - [ ] G1 buddies remember you: bots you met whisper later, say gz on your level, ask to hunt (built on C3 memory)
 - [~] G2 megaphones (dadd3c8de, reviewed; final suite pending): for fun (gz, drama, jokes) and for selling high-end items (godly, 7/7 or 9/9 60%, 10%/30% successes, GM/white scrolled); scripted, LLM only to answer the player
 - [~] G2b (dadd3c8de: Megaphone, Super, Item, Triple; Heart/Skull/Cheap have no v84 commodity or handler) all megaphone types the v84 data has (map megaphone, super megaphone, item megaphone showing the item, and others like triple or heart/skull if present), bought legitimately and used by persona and purpose
