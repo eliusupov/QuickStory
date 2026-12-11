@@ -48,6 +48,11 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] E3 STUCK rate (600-900 per 10 min) investigated
 - [ ] E4 maps: BotRouteSweepTest/BotNavSweepTest re-run after the ride change
 
+## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
+- [ ] P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
+- [ ] P2 top fixes landed with equivalence tests (same seed, same result); no client-derived behaviour changed
+- [ ] P3 3,000 bots online at p95 tick ≤ 16 ms on 1 channel; then raise ONLINE_MAX
+
 ## F. Cleanup (last)
 - [ ] delete target-* folders, temp files and scratchpad patches; git status clean
 - [ ] remove the build-tmp worktree, prune branches, merge fix/2026-12-10 into master, push
