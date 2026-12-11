@@ -99,7 +99,8 @@ public final class BotWorld {
         volatile boolean on;
         long savedAt;
         long onSince, sessionEnd, holdUntil, leashedAt;
-        boolean first = true, summoned, guard;
+        boolean first = true, summoned, guard, back;
+        int breakFor; // minutes: he said brb and leaves at the next rotation
         final Set<Integer> keepers = ConcurrentHashMap.newKeySet();
         final Set<Integer> partied = new HashSet<>();
         int lastLevel, lastExp;
@@ -352,6 +353,10 @@ public final class BotWorld {
         int newcomer();
 
         void save(Res r);
+
+        /** A line in his map; only when a real player is there to read it. */
+        default void say(Res r, String line) {
+        }
     }
 
     private static final Port LIVE = new Port() {
@@ -409,6 +414,16 @@ public final class BotWorld {
         @Override
         public void save(Res r) {
             BotWorld.save(r);
+        }
+
+        @Override
+        public void say(Res r, String line) {
+            Bot b = BotRoster.BOTS.get(r.charId);
+            Character c = b == null ? null : b.bot;
+            if (c != null && c.getMap() != null && c.getMap().getAllPlayers().stream().anyMatch(m -> !(m.getClient() instanceof BotClient))) {
+                BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, line);
+                BotVoice.map(c, line);
+            }
         }
     };
 
@@ -546,7 +561,31 @@ public final class BotWorld {
             }
             out++;
         }
+        breaks(p, on, now, rng);
         fill(p, now, rng, played, budget);
+    }
+
+    /** Those who said brb last minute leave now; a few more say it. Only the free, unkept and unleashed take one. */
+    private static void breaks(Port p, List<Res> on, long now, Random rng) {
+        for (Res r : on) {
+            boolean free = r.on && r.keepers.isEmpty() && now - r.leashedAt >= LEASH_QUIET_MS && !p.leashed(r);
+            if (r.breakFor > 0) {
+                int mins = r.breakFor;
+                r.breakFor = 0;
+                if (free && !p.busy(r)) {
+                    r.pace.offAt = now;
+                    p.logout(r, false);
+                    r.on = false;
+                    r.back = true;
+                    r.holdUntil = now + mins * MINUTE_MS;
+                    p.save(r);
+                }
+            } else if (free && now - r.onSince >= BotBreak.FRESH_MIN * MINUTE_MS && now + 2 * MINUTE_MS < r.sessionEnd
+                    && rng.nextInt(10_000) < BotBreak.chance(BotPersona.of(r.charId))) {
+                r.breakFor = BotBreak.minutes(BotPersona.of(r.charId), rng);
+                p.say(r, BotBreak.leave(rng));
+            }
+        }
     }
 
     private static void fill(Port p, long now, Random rng, Map<Integer, Integer> played, Map<Integer, Integer> budget) {
@@ -571,8 +610,8 @@ public final class BotWorld {
         Collections.shuffle(offline, rng);
         List<Res> picks = new ArrayList<>();
         Set<Integer> accs = new HashSet<>();
-        offline.stream().filter(r -> r.summoned || BotLife.overdue(now - r.pace.offAt))
-                .sorted(Comparator.comparing((Res r) -> !r.summoned).thenComparingLong(r -> r.pace.offAt))
+        offline.stream().filter(r -> r.summoned || r.back || BotLife.overdue(now - r.pace.offAt))
+                .sorted(Comparator.comparing((Res r) -> !r.summoned).thenComparing(r -> !r.back).thenComparingLong(r -> r.pace.offAt))
                 .forEach(r -> {
                     if (picks.size() < need && accs.add(r.accId)) {
                         picks.add(r);
@@ -633,6 +672,10 @@ public final class BotWorld {
         r.first = false;
         r.summoned = false;
         r.on = true;
+        if (r.back) {
+            r.back = false;
+            p.say(r, BotBreak.back(rng));
+        }
         r.onSince = now;
         r.pace.offAt = now;
         r.sessionEnd = now + (long) (BotLife.sessionMin(r.accId, rng) * scale * MINUTE_MS);
@@ -801,7 +844,7 @@ public final class BotWorld {
             }
         }
         boolean atTown = r.act == BotLife.Activity.TOWN || r.act == BotLife.Activity.AFK || r.act == BotLife.Activity.FMSHOP;
-        if (r.act == null || now >= r.actEnd || !atTown && b.solo.full()) {
+        if (r.act == null || now >= r.actEnd && !BotMiniGame.playing(c) || !atTown && b.solo.full()) {
             decide(b, r, c, now);
         }
         if (r.act != BotLife.Activity.TOWN && r.act != BotLife.Activity.AFK && r.act != BotLife.Activity.FMSHOP) {
@@ -844,6 +887,9 @@ public final class BotWorld {
             r.townMap = MapId.FM_ENTRANCE;
             b.travel.to(r.townMap);
             return false;
+        }
+        if (BotMiniGame.tick(b, c, map, now)) {
+            return true;
         }
         r.townMap = BotErrand.run(b, c, map, r.townMap);
         return BotWorldTown.town(b, r, c, map, pos, now);
@@ -945,6 +991,7 @@ public final class BotWorld {
             r.trip = null;
         }
         r.town = null;
+        BotMiniGame.close(c);
         if (r.lobby != null) {
             r.lobby.leave();
             r.lobby = null;
