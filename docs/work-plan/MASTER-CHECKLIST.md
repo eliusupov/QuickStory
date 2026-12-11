@@ -45,7 +45,7 @@ That is sections B and H1-H4. Everything else follows.
 ## B. Trade (lead agent)
 - [ ] B1 BOT-TRADE-SCENARIOS.md: 60+ player-side scenarios seeded from LongBoi's bot_talk
 - [ ] B2 each scenario as a scripted sim test with a stubbed LLM
-- [ ] B3 W2 driver (BotDeal FSM), then the router committed (in the tree plus scratchpad w2g-router.patch)
+- [x] B3 (365bb6ce2.., router ed37ccd00, I2 dc3976061, typing 746285c4a) W2 driver (BotDeal FSM), then the router committed (in the tree plus scratchpad w2g-router.patch)
 - [ ] B4 W3 budgets, stalls, ads
 - [ ] B5 rules hold:
   - same map: trade invite, not whisper
@@ -53,8 +53,8 @@ That is sections B and H1-H4. Everything else follows.
   - offered items judged by value; a 10% vs 60% is accepted or countered
   - prices from the market for every item, no hardcoding
   - normal chat is never parsed as trade (BotNotTradeTest)
-- [ ] B7 goal planner (owner): per-slot goals over ALL sources (NPC/Inkwell/scroll shop, drops→farm the map, craft, FM); cheapest path; substitutes when broke; goals change with level/money/market; one plan feeds ads, wants, farming and trade talk. No WTB for NPC-sold items.
-- [ ] B8 storage NPC for valuables to sell later (real fee path); personal store permits, basic and upgraded, character present; NO hired merchants (overrides decision 5)
+- [~] B7 (BotGoal; BotCoherentAdsSimTest) goal planner (owner): per-slot goals over ALL sources (NPC/Inkwell/scroll shop, drops→farm the map, craft, FM); cheapest path; substitutes when broke; goals change with level/money/market; one plan feeds ads, wants, farming and trade talk. No WTB for NPC-sold items.
+- [~] B8 (2b281deda: storage at its fee, junk to the NPC, best permit 16/24 slots, no hired merchants; craft budget 75dc7ff7b) storage NPC for valuables to sell later (real fee path); personal store permits, basic and upgraded, character present; NO hired merchants (overrides decision 5)
 - [ ] B9 fairness (owner): when a real player lowballs his own item (under Quote.low or ~60% of fair), most personas tell him and pay at least low; merchants sometimes point it out and otherwise pay his ask; an ask under 10% of fair is always questioned as a typo
 - [ ] B6 known reds fixed: BotPlayerAdSimTest snipe, BotDealTest.wrongItemNoMesos, BotTradeChatTest.fullDeal/genericPostAsksWhichOnes
 
