@@ -50,6 +50,7 @@ class BotBuildVariantTest {
         assertEquals(25, run(41, "dexless", thief, 70)[1], "dexless sin keeps the 25 DEX of his advance");
         assertTrue(run(41, "standard", thief, 70)[1] > 60, "normal sin takes DEX 1 in 5 (cap 70)");
         assertEquals(25, run(42, "dexless", thief, 70)[1]);
+        assertEquals(50, run(41, "lowdex", thief, 70)[1], "low-DEX sin stops DEX at 50");
 
     }
 

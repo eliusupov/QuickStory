@@ -12,8 +12,9 @@ A variant is fixed per bot: first use derives it from the id and stores it, so l
 ## Shipped variants (share = of that line's bots; shares are our estimate, see Evidence)
 | line | variant | AP rule | SP | gear and funding | share |
 |---|---|---|---|---|---|
-| Assassin | standard | LUK, DEX 1 in 5 up to 70 (AyumiLove / StrategyWiki thief build) | AyumiLove | normal | 60% |
-| Assassin | dexless | LUK only, DEX stays at the 25 of the job advance (cap 25) | Nimble Body 20 first | DEX gear is scrolled or skipped; accuracy comes from LUK, Nimble Body, level | 40% |
+| Assassin | standard | LUK, DEX 1 in 5 up to 70 (AyumiLove / StrategyWiki thief build) | AyumiLove | normal | 50% |
+| Assassin | lowdex | as standard, DEX stops at 50 (the warrior lowdex cap, between 70 and 25) | AyumiLove | DEX gear and DEX scrolls fill the gap to the next piece's requirement, LUK past it | 20% |
+| Assassin | dexless | LUK only, DEX stays at the 25 of the job advance (cap 25) | Nimble Body 20 first | DEX gear is scrolled or skipped; accuracy comes from LUK, Nimble Body, level | 30% |
 | Bandit / CB | standard | as Assassin, cap 70 | AyumiLove (BOT / Assaulter / Meso Explosion) | normal | 65% |
 | Bandit / CB | dexless | cap 25 | Nimble Body 20 first | as above | 35% |
 | Fighter, Page, Spearman | standard | 3 STR : 2 DEX to 100 | AyumiLove | normal | 60% |

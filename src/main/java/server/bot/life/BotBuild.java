@@ -361,7 +361,7 @@ public final class BotBuild {
     private static final Variant[] WARRIOR_V = mix(new Variant("standard", 60, 100, NO_SP), new Variant("lowdex", 30, 50, NO_SP), new Variant("dexless", 10, 25, NO_SP));
     private static final Variant[] MAGE_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("lukless", 25, 10, NO_SP));
     private static final Variant[] ARCHER_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("pure", 25, 25, NO_SP));
-    private static final Variant[] SIN_V = mix(new Variant("standard", 60, -1, NO_SP), new Variant("dexless", 40, 25, DEXLESS_SP));
+    private static final Variant[] SIN_V = mix(new Variant("standard", 50, -1, NO_SP), new Variant("lowdex", 20, 50, NO_SP), new Variant("dexless", 30, 25, DEXLESS_SP));
     private static final Variant[] BANDIT_V = mix(new Variant("standard", 65, -1, NO_SP), new Variant("dexless", 35, 25, DEXLESS_SP));
     private static final Variant[] PIRATE_V = mix(new Variant("standard", 80, -1, NO_SP), new Variant("pure", 20, 25, NO_SP));
 
@@ -390,7 +390,7 @@ public final class BotBuild {
     }
 
     /** His variant as stored in his notes (`build: dexless`); derived and stored on first use, so later share changes leave him as he is. */
-    static Variant variant(int charId, int line) {
+    public static Variant variant(int charId, int line) {
         Variant[] vs = VARIANTS.get(line);
         if (vs == null) {
             return STANDARD;
