@@ -27,6 +27,7 @@ public final class BotTrip {
     private java.util.concurrent.CompletableFuture<Void> warm;
     private long meetUntil;
     private long settleSince, killsAtSettle, hideSince;
+    public boolean forceWarp; // BotDry: this trip is stuck, so no route is trusted: he hides from real players and warps
 
     public BotTrip(Bot b) {
         this.b = b;
@@ -53,6 +54,7 @@ public final class BotTrip {
     public boolean tick(MapleMap map, Point pos, long now) {
         if (!b.travel.active()) {
             settleSince = hideSince = 0;
+            forceWarp = false;
         }
         if (b.travel.active() && warmed(map)) {
             Point to = b.travel.next(b.bot);
@@ -62,6 +64,18 @@ public final class BotTrip {
                 }
                 if (b.body != null && b.body.phys.onGround() && !fleeing() && b.engage.lootOnTrip(map, pos, now)) {
                     b.note("mode", "travel: loot on the way");
+                    return true;
+                }
+                if (forceWarp) {
+                    Point away = hideSpot(map, pos, now);
+                    if (away != null && b.move.go(map, pos, away, BotTravel.STOP)) {
+                        return true;
+                    }
+                    int dest = b.travel.dest();
+                    b.travel.cancel();
+                    b.via = BotEvents.Via.WARP.ordinal();
+                    b.bot.changeMap(dest);
+                    b.mapChanged();
                     return true;
                 }
                 boolean warp = b.travel.warpLeg();

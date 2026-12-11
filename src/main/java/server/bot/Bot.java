@@ -88,7 +88,7 @@ public final class Bot {
     public final BotStrangers strangers = new BotStrangers(this);
     public final BotFollow follow = new BotFollow(this);
     public final server.bot.party.BotParty party = new server.bot.party.BotParty(this);
-    final BotTrip trip = new BotTrip(this);
+    public final BotTrip trip = new BotTrip(this);
     public final BotMove move = new BotMove(this);
     public final BotTarget target = new BotTarget(this);
     public final BotCamp camp = new BotCamp(this);

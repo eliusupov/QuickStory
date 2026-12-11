@@ -97,11 +97,8 @@ public final class BotRest {
             b.solo.leave(now);
             return;
         }
-        b.via = BotEvents.Via.WARP.ordinal();
-        b.travel.cancel();
-        b.bot.changeMap(map.getReturnMap());
-        b.bot.setMapTransitionComplete();
-        b.mapChanged();
+        b.solo.toTown(map.getReturnMap().getId());
+        b.trip.forceWarp = b.travel.active();
     }
 
     private boolean tired(long now) {
