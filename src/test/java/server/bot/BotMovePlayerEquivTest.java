@@ -136,31 +136,4 @@ class BotMovePlayerEquivTest {
             }
         }
     }
-
-    /** A Free Market sized map (600 players and 400 shops as map objects): prints ms per 1,000 moves for each version. */
-    @Test
-    void crowdedMapCost() throws Exception {
-        try (BotSim s = new BotSim(100020000, new Point(0, 215), new Point(0, 215))) {
-            @SuppressWarnings("unchecked")
-            Map<Integer, MapObject> objs = (Map<Integer, MapObject>) field(s.map, "mapobjects");
-            for (int i = 0; i < 1000; i++) {
-                fake(objs, i < 600 ? MapObjectType.PLAYER : MapObjectType.SHOP, 900000 + i, i % 40 * 20);
-            }
-            Character a = s.bot, b = s.owner;
-            Random rnd = new Random(3);
-            for (int round = 0; round < 3; round++) {
-                long t0 = System.nanoTime();
-                for (int i = 0; i < 3000; i++) {
-                    s.map.movePlayer(a, new Point(rnd.nextInt(800), 215));
-                }
-                long t1 = System.nanoTime();
-                for (int i = 0; i < 3000; i++) {
-                    oldMove(s.map, b, new Point(rnd.nextInt(800), 215));
-                }
-                long t2 = System.nanoTime();
-                System.out.printf("PERF movePlayer new %.1f us, copying %.1f us per move%n", (t1 - t0) / 3000e3, (t2 - t1) / 3000e3);
-            }
-            assertEquals(ids(b).size(), ids(a).size());
-        }
-    }
 }

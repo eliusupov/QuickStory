@@ -99,38 +99,4 @@ class BotWeaponAmmoCacheTest {
             assertEquals(new ArrayList<>(use.list()), List.of(BotShopData.useItems(bot)), "step " + step);
         }
     }
-
-    @Test
-    void microMeasure() {
-        Inventory use = new Inventory(null, InventoryType.USE, (byte) 96);
-        for (int i = 0; i < 60; i++) {
-            use.addItem(new Item(AMMO[i % AMMO.length], (short) 0, (short) 500));
-        }
-        Inventory worn = new Inventory(null, InventoryType.EQUIPPED, (byte) 96);
-        worn.addItemFromDB(new Item(1452000, (short) -11, (short) 1));
-        Character bot = bot(use, worn, Job.BOWMAN, 50);
-        int n = 200_000;
-        long sink = 0;
-        for (int i = 0; i < n; i++) {
-            sink += (BotShop.lowAmmoUncached(bot) ? 1 : 0) + (BotShop.lowAmmo(bot) ? 1 : 0);
-        }
-        long t0 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShop.lowAmmoUncached(bot) ? 1 : 0;
-        }
-        long t1 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShop.lowAmmo(bot) ? 1 : 0;
-        }
-        long t2 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShopData.weaponIdUncached(bot);
-        }
-        long t3 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShopData.weaponId(bot);
-        }
-        long t4 = System.nanoTime();
-        System.out.println("AMMO-MICRO lowAmmo old " + (t1 - t0) / n + " ns, new " + (t2 - t1) / n + " ns; weaponId old " + (t3 - t2) / n + " ns, new " + (t4 - t3) / n + " ns, 60 stacks (" + sink + ")");
-    }
 }

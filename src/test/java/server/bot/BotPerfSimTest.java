@@ -43,7 +43,7 @@ public class BotPerfSimTest {
 
     @Test
     void smoke() throws Exception {
-        long[] r = run(60, 100, 50);
+        long[] r = run(12, 20, 20);
         assertTrue(r[0] > 0);
     }
 

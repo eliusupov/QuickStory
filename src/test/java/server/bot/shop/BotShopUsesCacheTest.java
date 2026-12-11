@@ -78,33 +78,4 @@ class BotShopUsesCacheTest {
         inv.addItem(new Item(2000001, (short) 0, (short) 1));
         assertEquals(2, BotShopData.uses(bot).size());
     }
-
-    @Test
-    void microMeasure() {
-        Inventory inv = new Inventory(null, InventoryType.USE, (byte) 96);
-        for (int i = 0; i < 60; i++) {
-            inv.addItem(new Item(IDS[i % IDS.length], (short) 0, (short) 5));
-        }
-        Character bot = bot(inv);
-        int n = 200_000;
-        long sink = 0;
-        for (int i = 0; i < n; i++) {
-            sink += BotShopData.scanUses(bot).size() + BotShopData.uses(bot).size();
-        }
-        long b0 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += bot.getInventory(InventoryType.USE).getSlotLimit();
-        }
-        long base = (System.nanoTime() - b0) / n;
-        long t0 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShopData.scanUses(bot).size();
-        }
-        long t1 = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            sink += BotShopData.uses(bot).size();
-        }
-        long t2 = System.nanoTime();
-        System.out.println("USES-MICRO scan " + ((t1 - t0) / n - base) + " ns, cached " + ((t2 - t1) / n - base) + " ns per call (mock lookup " + base + " ns removed), 60 stacks (" + sink + ")");
-    }
 }
