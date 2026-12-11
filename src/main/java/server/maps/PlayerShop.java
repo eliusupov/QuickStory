@@ -334,7 +334,9 @@ public class PlayerShop extends AbstractMapObject {
         visitorLock.lock();
         try {
             for (int i = 0; i < 3; i++) {
-                if (visitors[i] != null) {
+                if (visitors[i] != null && visitors[i].getClient() == null) {
+                    visitors[i] = null;
+                } else if (visitors[i] != null) {
                     visitors[i].sendPacket(packet);
                 }
             }
@@ -504,6 +506,9 @@ public class PlayerShop extends AbstractMapObject {
     }
 
     public synchronized boolean visitShop(Character chr) {
+        if (chr.getClient() == null) { // a bot logged out mid-tick: a visitor without a client breaks the stall for everyone
+            return false;
+        }
         if (this.isBanned(chr.getName())) {
             BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 0, 0, 0, "refused at the stall", "banned from it");
             chr.sendPacket(PacketCreator.getMiniRoomError(17));
