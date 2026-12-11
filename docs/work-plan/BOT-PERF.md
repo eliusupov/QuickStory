@@ -134,3 +134,16 @@ Follow-up: BotRelation.get gives a tick thread NONE until the background read is
 - shop/BotSupply.curable: EnumSet plus 5 `hasDisease` locks per drink tick for a sick bot; and `junk` was 54% of `nearestLoot` per candidate (`getNumFreeSlot` + `BotValue.fate`).
 - Character: a skills-version counter would let `BotBuff.nextBuff` and the `BotMelee.swing` skill loops cache.
 - move/BotMove:257 `getAllMonsters` per tick: use `BotMobSnap.of(map)` (package-private in fight/; widen if wanted).
+
+## "CPU spikes to 60-80%" (live, 2,300 bots, 2026-12-12): a Windows accounting artifact, plus one real GC burst
+
+Measured: JFR 10 min (`profile`), 130 thread dumps, and `QueryProcessCycleTime` against `GetProcessTimes` once a second for 75 s.
+
+- The spikes are not real. Windows charges thread time per 15.6 ms clock interrupt, and the 16 ms beat wakes all 14 `bot-tick` threads on that same interrupt for about 3 ms of work. When the burst straddles the interrupt every thread is charged a whole tick (12-13 "cores"), otherwise nothing. So `Get-Counter % Processor Time`, `Get-Process` CPU, JFR `jdk.CPULoad` and the `cpu=` of `Thread.print` read 0-1% and 60-80% in neighbouring seconds. Cycle time (exact) in the same seconds: 2.7-5.5 cores, steady (17-34% of 16). JFR `ThreadPark` agrees: every tick thread parks 11-13 ms of every 16, second after second. Measure this server with cycle time (Task Manager's Processes tab, or `QueryProcessCycleTime`), never with tick-sampled counters.
+- Real, and the only periodic burst: G1 runs a concurrent mark cycle every 3 s (61 in 190 s, 480 ms each on up to 3 threads, about 1.5 cores while it runs: the 3.0 / 4.6 / 3.0 sawtooth in the cycle numbers). Cause: the heap sits at 1,920 MB committed (`-Xmx8g`, no `-Xms`), old gen is 830 MB live, and G1 starts marking at 45% of the committed heap = 864 MB, so it is always over the line. Fix is a launch flag, at the next restart: `-Xms6g` in `launch.bat` (mark threshold 2.7 GB; eden grows too, so young collections drop from one per 1.1 s to about one per 3-4 s). Machine has 32 GB, 13 GB free.
+- Allocation is 0.9 GB/s, 93% from `Bot.tick`, and flat: Integer boxing 25% (map keys by oid / mob id), `Point` copies from `getPosition` 9.5%, no single site over 3.2% (`BotMobSnap.platformOf`), top 70 call chains = 50%. Young pauses cost 1.7 s of 190 s (median 6 ms). Not worth per-site edits for GC's sake once `-Xms` is set.
+- `JFR.start` itself costs a real burst: about 10 s of C2 recompiles at 6 cores and one minute's tick line of p95 32 ms, max 693 ms, 43,819 skipped map beats.
+- "Map beats skipped" (4-8 thousand a minute) is the timer, not load: a wake that lands one interrupt late fires two beats back to back and the second finds the map jobs still running. Under 0.3% of map beats.
+- No stall found: timer workers idle in 493 of 507 samples, nobody waits on the `Bot.class` lock, saves run about 45 a minute, spread.
+
+Capacity: 3,000 bots is 1.3x of a steady 3.5 cores = about 4.6 of 16, beat p95 6-8 ms going to about 10 of 16.
