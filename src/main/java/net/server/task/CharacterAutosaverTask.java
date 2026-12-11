@@ -24,10 +24,17 @@ import config.YamlConfig;
 import net.server.PlayerStorage;
 import net.server.world.World;
 
+import static java.util.concurrent.TimeUnit.MINUTES;
+
 /**
  * @author Ronan
  */
 public class CharacterAutosaverTask extends BaseTask implements Runnable {  // thanks Alex09 (Alex-0000) for noticing these runnable classes are tasks, "workers" runs them
+
+    public static final int SLOTS = 12; // a run every PERIOD_MS saves one slot, so each character is saved once an hour
+    public static final long PERIOD_MS = MINUTES.toMillis(60 / SLOTS);
+
+    private int slot;
 
     @Override
     public void run() {
@@ -36,8 +43,9 @@ public class CharacterAutosaverTask extends BaseTask implements Runnable {  // t
         }
 
         PlayerStorage ps = wserv.getPlayerStorage();
+        int now = slot++ % SLOTS;
         for (Character chr : ps.getAllCharacters()) {
-            if (chr != null && chr.isLoggedin()) {
+            if (chr != null && chr.isLoggedin() && chr.getId() % SLOTS == now) {
                 chr.saveCharToDB(false);
             }
         }
