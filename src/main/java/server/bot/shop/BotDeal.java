@@ -127,6 +127,7 @@ public final class BotDeal {
         final List<String> lastLines = new ArrayList<>();
         final List<Line> variants = new ArrayList<>();
         final List<Object[]> typing = new ArrayList<>(); // {due, text}: window lines still being typed
+        long saidNumber = -1; // the last number he put in the window since the player last spoke
         final Map<Item, Long> readUntil = new IdentityHashMap<>();
         BotOrders.Cat like;
         Terms terms;
@@ -187,6 +188,10 @@ public final class BotDeal {
 
     /** A line typed in the trade window. */
     public static void heard(Character bot, Character player, String text) {
+        Deal d = DEALS.get(bot.getId());
+        if (d != null) {
+            d.saidNumber = -1;
+        }
         go(() -> text(bot, player, text, BotTalk.Chan.TRADE));
     }
 
@@ -196,6 +201,10 @@ public final class BotDeal {
             Deal d = session(bot, player);
             if (d != null && !d.instant) {
                 synchronized (d) {
+                    Trade ht = player.getTrade();
+                    if (ht != null && ht.getMeso() != d.seenMesos) {
+                        d.saidNumber = -1; // his mesos are an answer too
+                    }
                     syncWindow(d);
                 }
             }
@@ -1726,9 +1735,25 @@ public final class BotDeal {
         if (t == null || !t.isFullTrade() || t.getPartner() == null || t.getPartner().getChr() != player) {
             return false;
         }
-        BotTalk.how(how);
-        feed(bot, BotActs.tradeChat(line));
+        if (!repeats(bot, line)) {
+            BotTalk.how(how);
+            feed(bot, BotActs.tradeChat(line));
+        }
         return true;
+    }
+
+    /** The same number he just put in the window, the player silent since: never said twice in a row. */
+    private static boolean repeats(Character bot, String line) {
+        Deal d = DEALS.get(bot.getId());
+        long n = BotDealIntent.mesosIn(line);
+        if (d == null || n <= 0) {
+            return false;
+        }
+        if (n == d.saidNumber) {
+            return true;
+        }
+        d.saidNumber = n;
+        return false;
     }
 
     private static void typed(Character bot, String text, long spentMs) {
@@ -1740,7 +1765,7 @@ public final class BotDeal {
             synchronized (d.typing) {
                 d.typing.add(new Object[]{BotClock.now() + wait, s, how});
             }
-        } else if (s != null) {
+        } else if (s != null && !repeats(bot, s)) {
             BotTalk.how(how);
             feed(bot, BotActs.tradeChat(s));
             BotTalk.takeHow(null);
@@ -1756,7 +1781,7 @@ public final class BotDeal {
                 }
                 e = d.typing.remove(0);
             }
-            if (d.bot.getTrade() != null) {
+            if (d.bot.getTrade() != null && !repeats(d.bot, (String) e[1])) {
                 BotTalk.how((String) e[2]);
                 feed(d.bot, BotActs.tradeChat((String) e[1]));
                 BotTalk.takeHow(null);

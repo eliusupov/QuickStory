@@ -70,7 +70,8 @@ public final class BotDealIntent {
     private static final Pattern SUFFIX = p("k|m|b|mil|mill|million|bil");
     private static final Pattern DECIMAL = p("\\d+(?:\\.\\d+)?");
     private static final Set<String> BARE_FILL = Set.of("ok", "okay", "obo", "final", "mesos", "meso", "pls", "plz", "ill", "do", "give", "offer", "is", "it", "for", "how", "about",
-            "hows", "whats", "what", "at", "deal", "max", "min", "ea", "each", "a", "my", "no", "nah", "sure", "yes", "k", "firm", "lowest", "last", "price");
+            "hows", "whats", "what", "at", "deal", "max", "min", "ea", "each", "a", "my", "no", "nah", "sure", "yes", "k", "firm", "lowest", "last", "price",
+            "more", "please", "least", "atleast", "i", "want", "need", "then");
     private static final Set<String> BARE_AFTER = Set.of("mesos", "meso", "mes", "final", "ea", "each", "obo", "max", "min", "firm");
     private static final Set<String> BARE_BEFORE = Set.of("offer", "give", "pay", "do", "about", "at", "is", "offering", "ill", "final", "max", "min", "for", "to", "of", "nn");
     private static final Pattern PRICE_TALK = p("\\b(?:how much|price|pc|cost|take|buy|got|have|any)\\b");

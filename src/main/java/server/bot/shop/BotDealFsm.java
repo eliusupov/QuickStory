@@ -833,6 +833,10 @@ public final class BotDealFsm {
             long base = w.buying ? w.hisLast : w.mine;
             return base == 0 ? -1 : Math.max(0, base + sl.delta());
         }
+        long r = s.standing == null ? 0 : s.standing.total();
+        if (!sl.each() && a > 0 && a < 1000 && r >= 1000 && a * 1000 >= r / 5 && a * 1000 <= r * 5) {
+            a *= 1000; // "15" at a 7.3k deal is 15k
+        }
         if (sl.each() && s.lines.size() == 1) {
             a *= Math.max(1, s.lines.get(0).qty);
         }

@@ -183,6 +183,12 @@ class BotAdTradeSilentSimTest {
     }
 
     @Test
+    void liveHeDoesNotRepeatHimselfWhenISayNothing() throws Exception {
+        List<String> said = live().stream().filter(r -> r.charId() == liveBot && r.kind().equalsIgnoreCase("SAY") && r.chan().equalsIgnoreCase("TRADE")).map(server.bot.BotTalk.Row::txt).toList();
+        org.junit.jupiter.api.Assertions.assertEquals(1, said.stream().filter(l -> l.matches(".*\\d.*")).count(), "one bid, then quiet until I talk: " + said);
+    }
+
+    @Test
     void liveEachOfferAskGetsTheNumber() throws Exception {
         List<server.bot.BotTalk.Row> rows = live("offer", "offer for gloves");
         for (int i = 0; i < liveSent.size(); i++) {

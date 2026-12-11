@@ -234,6 +234,16 @@ class BotReTradeSimTest {
     }
 
     @Test
+    void aBareNumberIsThousands() {
+        windowWithGloves();
+        int n = lines().size();
+        tell("more please 15 at least");
+        ticks(3);
+        List<String> a = since(n);
+        assertTrue(a.stream().anyMatch(l -> l.startsWith("trade: ") && BotDealIntent.mesosIn(l) >= 1000) && a.stream().noneMatch(l -> l.matches("trade: (what|\\?+|huh)\\??")), "a counter in k: " + a + " " + state());
+    }
+
+    @Test
     void anotherItemHeDoesNotWantNamesTheOneHeDoes() {
         windowWithGloves();
         Item shells = new Item(SNAIL_SHELL, (short) 0, (short) 20);
