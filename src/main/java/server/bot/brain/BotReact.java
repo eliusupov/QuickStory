@@ -9,7 +9,7 @@ import server.bot.BotHooks;
 import server.bot.BotRoster;
 import server.bot.BotTalk;
 import server.bot.brain.BotRelation.Event;
-import server.bot.life.BotLife;
+import server.bot.life.BotPersona;
 import server.life.Monster;
 
 import java.util.ArrayDeque;
@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.ToDoubleFunction;
 
 /**
  * What a bot says when a real player does something: thanks for a buff, a sale or an invite, "gz" on a level-up, a grumble at a kill steal.
@@ -40,8 +41,8 @@ public final class BotReact {
     static final int WINDOW_MAX = 2;      // voices per player and kind in the window
     static final int SALE_PCT = 60, THANKS_PCT = 40, GZ_PCT = 12, KS_PCT = 50, PARTY_PCT = 55;
     static final double KS_SHARE = 0.25;  // of the mob's max HP: what he must have dealt for a steal to count
-    private static final double[] FRIENDLY = {0.5, 1.0, 0.8}; // by BotLife.Type: LAZY, CAREFUL, AGGRESSIVE
-    private static final double[] GRUMPY = {0.1, 0.5, 1.0};
+    // how readily he answers (social) and how fast he gets annoyed (risk): BotPersona's knobs, 0..1
+    private static final ToDoubleFunction<BotPersona.Persona> FRIENDLY = p -> 0.25 + p.social() * 0.009, GRUMPY = p -> p.risk() / 100.0;
     private static final double FRIEND_BONUS = 1.5;
 
     static final String[] TY = {"ty", "thx", "ty!", "thanks", "tyvm", "thank u", "ty ^^"};
@@ -103,21 +104,21 @@ public final class BotReact {
     }
 
     /** The chance after persona and what he thinks of the player: a scammer gets none, a friend more. */
-    static int pct(int base, int botId, double[] byType, BotRelation.Row rel) {
+    static int pct(int base, int botId, ToDoubleFunction<BotPersona.Persona> byPersona, BotRelation.Row rel) {
         if (rel.scammer()) {
             return 0;
         }
-        return (int) Math.min(100, Math.round(base * byType[BotLife.type(botId).ordinal()] * (rel.friend() ? FRIEND_BONUS : 1)));
+        return (int) Math.min(100, Math.round(base * byPersona.applyAsDouble(BotPersona.of(botId)) * (rel.friend() ? FRIEND_BONUS : 1)));
     }
 
     /** 0..1: how readily he answers a stranger, by persona. */
     public static double friendliness(int botId) {
-        return FRIENDLY[BotLife.type(botId).ordinal()];
+        return FRIENDLY.applyAsDouble(BotPersona.of(botId));
     }
 
     /** He is told he kill-stole: an apology, no model. */
     public static void sorry(Character bot, Character to) {
-        say(bot, to, pick(SORRY, Bot.rng()));
+        say(bot, to, pick(bot.getId(), "SORRY", SORRY, Bot.rng()));
     }
 
     private static boolean real(Character c) {
@@ -131,6 +132,28 @@ public final class BotReact {
     private static boolean near(Character bot, Character p) {
         return bot.getMap() == p.getMap() && Math.abs(bot.getPosition().x - p.getPosition().x) <= BotHooks.SCREEN_W
                 && Math.abs(bot.getPosition().y - p.getPosition().y) <= BotHooks.SCREEN_H;
+    }
+
+    // what each player type says besides the common pools (type.pool = line|line); a type uses them 60% of the time
+    private static final Map<String, String[]> OWN = new HashMap<>();
+
+    static {
+        for (String e : ("CHILL.TY=ty man|cheers;CHILL.GZ=gz man|nice one;CHILL.ANNOYED=eh ks|bro, my mob;CHILL.SORRY=my bad man|oops;CHILL.PARTY=hey|sup;CHILL.AGAIN=sup man|yo;"
+                + "GRINDER.TY=ty|k ty;GRINDER.GZ=gz|gj;GRINDER.ANNOYED=ks|my mob;GRINDER.SORRY=sry|mb;GRINDER.PARTY=hi|k;GRINDER.AGAIN=yo|hey;"
+                + "MERCHANT.TY=thanks, appreciated|ty, pleasure;MERCHANT.GZ=gz, nice level|congrats;MERCHANT.ANNOYED=that was my mob|please dont ks;MERCHANT.SORRY=sorry about that|my mistake;MERCHANT.PARTY=hello|ty for the inv;MERCHANT.AGAIN=hello again|good to see u;"
+                + "SOCIAL.TY=ty!! :D|thank u!|tysm;SOCIAL.GZ=gz!!|omg gz :D|grats!!;SOCIAL.ANNOYED=aww ks|hey i was hitting that!;SOCIAL.SORRY=omg sry!|sorry sorry;SOCIAL.PARTY=hi!! :D|yay ty for inv;SOCIAL.AGAIN=hiii again!|omg hi!;"
+                + "SHY.TY=ty..|thanks;SHY.GZ=gz..|congrats;SHY.ANNOYED=um ks..|that was mine..;SHY.SORRY=sorry..|im sorry;SHY.PARTY=hi..|ty;SHY.AGAIN=oh.. hi|hey..;"
+                + "JOKER.TY=ty lol|aww ty|ty ty ty;JOKER.GZ=gz lol|ez gz|grats noob jk;JOKER.ANNOYED=ks lol|my mob thief;JOKER.SORRY=oops lol|sry not sry;JOKER.PARTY=lets goooo|ty lol;JOKER.AGAIN=u again lol|oh no its u;"
+                + "VET.TY=ty, good luck out there|thanks;VET.GZ=gz, keep it up|nice one;VET.ANNOYED=hey, thats mine|easy on the ks;VET.SORRY=sorry about that|my bad;VET.PARTY=ty for the inv|hello;VET.AGAIN=hey, good to see u|hello again;"
+                + "FASHION.TY=ty :D|aww ty ^^;FASHION.GZ=gz ^^|congrats :D;FASHION.ANNOYED=hey thats mine!|ks :(;FASHION.SORRY=sry ^^|oops sry;FASHION.PARTY=hi ^^|ty :D;FASHION.AGAIN=hi again ^^|hey :D").split(";")) {
+            String[] kv = e.split("=");
+            OWN.put(kv[0], kv[1].split("\\|"));
+        }
+    }
+
+    private static String pick(int botId, String name, String[] pool, Random r) {
+        String[] own = OWN.get(BotPersona.of(botId).type() + "." + name);
+        return own != null && r.nextInt(100) < 60 ? pick(own, r) : pick(pool, r);
     }
 
     private static String pick(String[] pool, Random r) {
@@ -160,7 +183,7 @@ public final class BotReact {
     private static void thank(Character bot, Character p, int base, String[] pool, Random r) {
         BotRelation.Row rel = BotRelation.get(bot.getId(), p.getId());
         if (near(bot, p) && decide(bot, p, Kind.THANKS, pct(base, bot.getId(), FRIENDLY, rel), r)) {
-            say(bot, p, pick(pool, r));
+            say(bot, p, pick(bot.getId(), "TY", pool, r));
         }
     }
 
@@ -204,7 +227,7 @@ public final class BotReact {
         long now = BotClock.now();
         for (Character c : here) {
             if (bot(c) && near(c, p) && decide(c, p, Kind.GZ, pct(GZ_PCT, c.getId(), FRIENDLY, BotRelation.get(c.getId(), p.getId())), r)) {
-                say(c, p, pick(GZ, r));
+                say(c, p, pick(c.getId(), "GZ", GZ, r));
             }
         }
     }
@@ -228,7 +251,7 @@ public final class BotReact {
             BotRelation.Row rel = BotRelation.note(c.getId(), killer, Event.KS);
             BotTalk.emit(c, killer, BotTalk.Kind.KS, BotTalk.Chan.WORLD, m.getId(), 0, 0, "he did " + e.getValue() + " of " + m.getMaxHp() + " hp, the killer " + his, "kill stolen");
             if (decide(c, killer, Kind.KS, pct(KS_PCT, c.getId(), GRUMPY, rel), r)) {
-                say(c, killer, pick(ANNOYED, r));
+                say(c, killer, pick(c.getId(), "ANNOYED", ANNOYED, r));
             }
         }
     }
@@ -245,7 +268,7 @@ public final class BotReact {
         BotMemory.add(bot.getId(), leader.getId(), BotMemory.Kind.PARTY, "you partied with him (he invited you)", 4);
         Random r = Bot.rng();
         if (leader.getParty() != null && decide(bot, leader, Kind.PARTY, pct(PARTY_PCT, bot.getId(), FRIENDLY, BotRelation.get(bot.getId(), leader.getId())), r)) {
-            String line = pick(PARTY, r);
+            String line = pick(bot.getId(), "PARTY", PARTY, r);
             BotEvents.emit(bot, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.PARTY.ordinal(), 0, 0, 0, line);
             BotVoice.deliver(bot.getId(), line, 0, s -> {
                 leader.getWorldServer().partyChat(leader.getParty(), s, bot.getName());
@@ -261,12 +284,12 @@ public final class BotReact {
 
     /** A greeting for a player he knows; null when he does not. */
     public static String greeting(BotRelation.Row rel, Random r) {
-        return greeting(rel, false, BotClock.now(), r);
+        return greeting(0, rel, false, BotClock.now(), r);
     }
 
     /** He talks to this player: the greeting from what he knows (name, how long, deals, party, ks), and the first talk makes them known. */
     public static String greet(Character bot, Character player, BotRelation.Row rel, Random r) {
-        String line = greeting(rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotClock.now(), r);
+        String line = greeting(bot.getId(), rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotClock.now(), r);
         BotMemory.writer.execute(() -> { // the tick thread never waits on the database
             BotRelation.meet(bot.getId(), player);
             BotMemory.seen(bot.getId(), player.getId(), player.getName(), player.getLevel(), player.getJob().name(), player.getMap().getMapName());
@@ -274,18 +297,22 @@ public final class BotReact {
         return line;
     }
 
-    static String greeting(BotRelation.Row rel, boolean partied, long now, Random r) {
+    private static String again(int botId, Random r) {
+        return botId == 0 ? pick(AGAIN, r) : pick(botId, "AGAIN", AGAIN, r);
+    }
+
+    static String greeting(int botId, BotRelation.Row rel, boolean partied, long now, Random r) {
         if (!rel.known() || rel.scammer()) {
             return null;
         }
         if (rel.name().isEmpty()) {
-            return pick(AGAIN, r);
+            return again(botId, r);
         }
         long days = Math.max(0, (now - rel.lastSeen()) / 86_400_000L);
         String[] ctx = days >= 4 ? LONG_TIME : rel.ks() > 0 && !rel.friend() ? WARY : partied ? PARTY_AGAIN : rel.deals() > 0 ? DEAL_AGAIN : null;
         if (ctx != null && r.nextInt(100) < 60) {
             return String.format(pick(ctx, r), rel.name());
         }
-        return r.nextBoolean() ? pick(AGAIN, r) : String.format(pick(rel.friend() ? FRIENDLY_NAMED : AGAIN_NAMED, r), rel.name());
+        return r.nextBoolean() ? again(botId, r) : String.format(pick(rel.friend() ? FRIENDLY_NAMED : AGAIN_NAMED, r), rel.name());
     }
 }

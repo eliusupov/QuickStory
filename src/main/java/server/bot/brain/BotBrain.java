@@ -78,6 +78,9 @@ public final class BotBrain {
         if (from.getClient() instanceof BotClient) {
             return; // only real players reach the model; bots talk in templates
         }
+        if (self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from)) {
+            return; // a deal is open with him: the session has every line (I7)
+        }
         spoke(from);
         pending.set(new Message(text, chat, from, System.currentTimeMillis())); // a line still waiting is replaced by the newer one
         POOL.execute(() -> {
@@ -110,9 +113,6 @@ public final class BotBrain {
                 reply(coupons, m.at(), "rules: coupon");
                 return;
             }
-            boolean shortPrompt = isStranger(me, m.speaker()) && BotConvo.lines(me.getId(), m.speaker().getId()).size() < FULL_AFTER_LINES;
-            String system = prompt(me, m.text());
-            List<Integer> labs = labels;
             BotRelation.meet(me.getId(), m.speaker());
             BotMemory.seen(me.getId(), m.speaker().getId(), m.speaker().getName(), m.speaker().getLevel(), m.speaker().getJob().name(), me.getMap().getMapName());
             BotMemory.heard(me.getId(), m.speaker().getId(), m.text());
@@ -122,11 +122,16 @@ public final class BotBrain {
                 reply(gate.reply(), m.at(), "rule: " + gate.intent());
                 return;
             }
+            boolean shortPrompt = isStranger(me, m.speaker()) && BotConvo.lines(me.getId(), m.speaker().getId()).size() < FULL_AFTER_LINES;
+            String system = prompt(me, m.text());
+            List<Integer> labs = labels;
             BotLlmGateway.Prio prio = m.speaker().getTrade() != null || me.getTrade() != null ? BotLlmGateway.Prio.TRADE
                     : BotLlmGateway.Prio.DIRECT; // a real player's line reaches one bot only (BotHooks), so it is always worth an answer
-            long deadline = m.via() == Chat.WHISPER ? WHISPER_DEADLINE_MS : REPLY_DEADLINE_MS;
+            boolean trading = prio == BotLlmGateway.Prio.TRADE;
+            long deadline = trading ? BotBrainLlm.TRADE_MS : m.via() == Chat.WHISPER ? WHISPER_DEADLINE_MS : REPLY_DEADLINE_MS;
             BotBrainLlm.gateway.submit(prio, me.getId() + "/" + m.speaker().getId(), deadline,
-                    budget -> BotBrainLlm.askValid(system, m.text(), me, labs, budget, shortPrompt ? BotBrainLlm.SHORT_TOKENS : BotBrainLlm.FULL_TOKENS))
+                    budget -> BotBrainLlm.withEffort(trading ? BotBrainLlm.TRADE_EFFORT : null,
+                            () -> BotBrainLlm.askValid(system, m.text(), me, labs, budget, shortPrompt ? BotBrainLlm.SHORT_TOKENS : BotBrainLlm.FULL_TOKENS)))
                     .whenCompleteAsync((content, err) -> done(m, labs, prio, content, err), POOL);
         } catch (Exception e) {
             log.info("[bot {}] chat: failed: {}", me == null ? "" : me.getName(), e.toString());
@@ -195,13 +200,13 @@ public final class BotBrain {
             fallback(new Message(text, via, speaker, at));
             return;
         }
-        String say = a.say().strip();
-        say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
-        say = BotBrainLlm.noCodeNames(say);
         if (!a.mem().isBlank() && speaker != null) {
             BotMemory.learned(bot.getId(), speaker.getId(), a.mem());
         }
         String how = null;
+        String say = a.say().strip();
+        say = say.replaceAll("(?i)^(ack|acknowledged|understood|roger|affirmative)\b[,.!:\s]*", ""); // servant words a player never uses
+        say = BotBrainLlm.noCodeNames(say);
         if (say.matches("(?is).*\\b(ai|bot|assistant|language model)\\b.*")) { // a player would not say that
             say = new String[]{"lol no", "nope", "wat? no", "no lol"}[java.util.concurrent.ThreadLocalRandom.current().nextInt(4)];
         } else if (BotVoice.rejects(say)) { // assistant register, a dash, a long sentence: an order is still acknowledged, chit-chat gets silence
@@ -247,14 +252,14 @@ public final class BotBrain {
             case "leave" -> self.strangers.leave(speaker);
             case "free" -> release(speaker);
             case "give_item" -> say = give(bot, a);
-            case "restock" -> self.shopper.restock(bot);
-            case "remember" -> {
-                String old = BotData.notes(bot.getId());
             case "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify" -> {
                 BotTools.Out out = BotTools.run(new BotToolHands(bot, speaker), a, say);
                 say = out.say();
                 how = out.how();
             }
+            case "restock" -> self.shopper.restock(bot);
+            case "remember" -> {
+                String old = BotData.notes(bot.getId());
                 String all = (old == null ? "" : old) + "- " + a.arg().replace('\n', ' ') + "\n";
                 BotData.notes(bot.getId(), all);
                 if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it is kept; of the notes the newest fit
@@ -425,9 +430,9 @@ public final class BotBrain {
         return from != null && from != self.leader() && !bot.isPartyMember(from);
     }
 
-    /** The persona block: name, level, job, gender and how he types. Static for a bot except the level; every voice trait comes from BotVoice so the line and the voice layer agree. */
+    /** The persona block: name, level, job, and who he is and how he types (BotPersona via BotVoice). Static for a bot except the level; every voice trait comes from BotVoice so the line and the voice layer agree. */
     static String who(Character bot) {
-        return bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name() + " (" + (bot.getGender() == 0 ? "guy" : "girl") + "). " + BotVoice.describe(bot.getId());
+        return bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name() + ". " + BotVoice.describe(bot.getId());
     }
 
     private String prompt(Character bot, String line) throws Exception {

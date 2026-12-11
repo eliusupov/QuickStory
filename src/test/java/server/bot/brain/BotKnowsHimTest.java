@@ -20,7 +20,7 @@ class BotKnowsHimTest {
     /** Some seed of the 50 gives a line for this row that matches. */
     private static boolean says(Row r, boolean partied, String regex) {
         for (int seed = 0; seed < 50; seed++) {
-            String g = BotReact.greeting(r, partied, NOW, new Random(seed));
+            String g = BotReact.greeting(0, r, partied, NOW, new Random(seed));
             if (g != null && g.matches("(?i)(?s).*(" + regex + ").*")) {
                 return true;
             }
@@ -30,7 +30,7 @@ class BotKnowsHimTest {
 
     @Test
     void strangerGetsNoNamedGreeting() {
-        assertNull(BotReact.greeting(Row.NONE, false, NOW, new Random(1)));
+        assertNull(BotReact.greeting(0, Row.NONE, false, NOW, new Random(1)));
     }
 
     @Test

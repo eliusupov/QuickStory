@@ -26,7 +26,7 @@ final class BotTradeText {
     private static final Pattern TRUST = Pattern.compile("(?s).*\\b(trust|u go first|you go first|give first|pay (?:u |you )?(?:after|later)|ill pay after|send first)\\b.*");
     /** What an assistant says and a 2005 player never does. */
     private static final Pattern ASSISTANT = Pattern.compile("(?is).*(hey there|how'?s (?:your|it|the) |how are you|need anything|anything else|assist|help you|day going|!).*");
-    static final long LLM_MS = 4_000; // slower than this: the template or the keywords answer
+    static final long LLM_MS = BotBrainLlm.TRADE_MS; // slower than this: the template or the keywords answer
 
     /** Facts mean a window is open with him: he goes first. */
     private static BotLlmGateway.Prio prio(String facts) {
@@ -101,7 +101,7 @@ final class BotTradeText {
                 + "ASK_PRICE (asks the price), OFFER (offers an amount of mesos), COUNTER (answers your price with a different amount), ACCEPT (agrees to your price), REJECT (refuses, no amount), "
                 + "ADD_ITEM (wants another item added), SWAP (offers their item for yours), ASK_GIFT (asks politely for a free item), WANT_OFFERS (asks what you have for them), CANCEL (leaves the deal), CHAT (anything else).";
         for (int i = 0; i < 2; i++) {
-            In in = parseMove(BotBrainLlm.ask(prio(facts), null, LLM_MS, system, text, 20));
+            In in = parseMove(BotBrainLlm.ask(prio(facts), null, LLM_MS, BotBrainLlm.TRADE_EFFORT, system, text, 20));
             if (in != null) {
                 return in;
             }
@@ -167,7 +167,7 @@ final class BotTradeText {
                     + "Never greet him, never ask how he is, how his day is or if he needs anything, never offer help: you are only talking about this trade. "
                     + (facts.isEmpty() ? "" : "Facts (true, from the server): " + facts + " ") + "Output only the line.";
             String user = "Player said: " + playerText + "\nYour move: " + (plain != null ? shortLine(r) : "just answer about the trade, no prices");
-            String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
+            String out = BotBrainLlm.ask(prio(facts), null, LLM_MS, BotBrainLlm.TRADE_EFFORT, system, user, 60).replaceAll("(?s)<think>.*?</think>", "").trim();
             String full = expand(out);
             if (!out.isEmpty() && numbersOk(full, r) && !ASSISTANT.matcher(out).matches() && !BotVoice.rejects(out)) {
                 server.bot.BotTalk.how("llm " + r.kind());

@@ -32,6 +32,10 @@ public final class BotBrainLlm {
             "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120, FAST_TOKENS = 60;
+    /** A trade line: low reasoning (about 2.6 s a call, p95 7 s) plus the typing delay is the 3-5 s a person takes; the deadline is one constant for the whole trade lane. */
+    public static final String TRADE_EFFORT = BotLlmClient.LOW;
+    public static final long TRADE_MS = 8_000;
+    private static final ThreadLocal<String> EFFORT = new ThreadLocal<>();
     public static volatile String forceEffort; // an eval's override of effortFor
     static volatile boolean live;
     static volatile BotLlmClient client;
@@ -250,10 +254,25 @@ public final class BotBrainLlm {
 
     /** Through the gateway: blocks until the answer, and throws when there is none in time (breaker open, queue full, late). Callers fall back to a template. */
     public static String ask(BotLlmGateway.Prio prio, String key, long deadlineMs, String system, String user, int maxTokens) throws Exception {
+        return ask(prio, key, deadlineMs, null, system, user, maxTokens);
+    }
+
+    /** effort null = what effortFor picks. */
+    public static String ask(BotLlmGateway.Prio prio, String key, long deadlineMs, String effort, String system, String user, int maxTokens) throws Exception {
         try {
-            return gateway.submit(prio, key, deadlineMs, budget -> ask(system, user, maxTokens, budget)).get(deadlineMs + 500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return gateway.submit(prio, key, deadlineMs, budget -> withEffort(effort, () -> ask(system, user, maxTokens, budget))).get(deadlineMs + 500, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.ExecutionException e) {
             throw e.getCause() instanceof Exception c ? c : e;
+        }
+    }
+
+    /** Runs the body on this thread with the reasoning effort every model call inside it uses (null = effortFor). */
+    static <T> T withEffort(String effort, java.util.concurrent.Callable<T> body) throws Exception {
+        EFFORT.set(effort);
+        try {
+            return body.call();
+        } finally {
+            EFFORT.remove();
         }
     }
 
@@ -282,7 +301,7 @@ public final class BotBrainLlm {
         long t = System.currentTimeMillis();
         boolean json = system.contains("ONE JSON object of the reference"); // the chat turn: strict JSON; move reads and wording lines are plain text
         try {
-            BotLlmClient.Reply r = c.chat(URL, MODEL, BotLlmShared.with(system), user, maxTokens, timeoutMs, forceEffort != null ? forceEffort : effortFor(maxTokens), json);
+            BotLlmClient.Reply r = c.chat(URL, MODEL, BotLlmShared.with(system), user, maxTokens, timeoutMs, forceEffort != null ? forceEffort : EFFORT.get() != null ? EFFORT.get() : effortFor(maxTokens), json);
             if (b.record(f, r.in(), r.out(), r.cached(), System.currentTimeMillis() - t, false)) {
                 log.warn("[llm] {} budget spent: rule-based lines until midnight", f);
             }

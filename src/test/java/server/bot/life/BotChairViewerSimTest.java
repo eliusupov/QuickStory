@@ -170,7 +170,7 @@ class BotChairViewerSimTest {
     private static Bot town(BotSim s, Bot b) throws Exception {
         Character c = b.bot;
         BotSim.setField(c, "awayFromWorld", new AtomicBoolean(false));
-        BotChair.give(c);
+        relaxer(c);
         b.leader = null;
         BotWorld.Res r = new BotWorld.Res(c.getId(), 1, c.getName(), c.getJob().getId());
         r.on = true;
@@ -231,7 +231,7 @@ class BotChairViewerSimTest {
     void aReplayedLeaderWalkStandsASeatedBotBeforeHeMoves() throws Exception {
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
-            BotChair.give(s.bot);
+            relaxer(s.bot);
             assertTrue(s.run(5000, () -> s.self.body != null && !s.self.body.busy()));
             s.run(300, () -> false);
             BotChair.sit(s.bot);
@@ -253,7 +253,7 @@ class BotChairViewerSimTest {
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             s.self.stay = true;
             BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
-            BotChair.give(s.bot);
+            relaxer(s.bot);
             assertTrue(s.run(5000, () -> s.self.body != null && !s.self.body.busy()));
             s.run(300, () -> false);
             BotChair.sit(s.bot);
@@ -267,5 +267,9 @@ class BotChairViewerSimTest {
             assertTrue(v.bad.isEmpty(), v.bad.toString());
             assertTrue(s.bot.getChair() < 0);
         }
+    }
+
+    private static void relaxer(client.Character c) {
+        client.inventory.manipulator.InventoryManipulator.addById(c.getClient(), ItemId.RELAXER, (short) 1);
     }
 }

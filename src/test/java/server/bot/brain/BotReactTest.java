@@ -74,7 +74,7 @@ class BotReactTest {
         BotRelation.note(2, him, Event.SCAM);
         BotRelation.note(2, him, Event.SCAM);
         BotRelation.Row scammer = BotRelation.get(2, 40);
-        double[] flat = {1, 1, 1};
+        java.util.function.ToDoubleFunction<server.bot.life.BotPersona.Persona> flat = p -> 1;
         assertEquals(40, BotReact.pct(40, 1, flat, stranger));
         assertEquals(60, BotReact.pct(40, 1, flat, friend));
         assertEquals(0, BotReact.pct(40, 2, flat, scammer));
@@ -82,17 +82,13 @@ class BotReactTest {
 
     @Test
     void personaDecidesWhoComplainsAboutAKillSteal() {
-        int[] byType = new int[3];
-        int[] count = new int[3];
-        double[] grumpy = {0.1, 0.5, 1.0};
-        for (int id = 1; id < 400; id++) {
-            BotLife.Type t = BotLife.type(id);
-            byType[t.ordinal()] = BotReact.pct(BotReact.KS_PCT, id, grumpy, BotRelation.Row.NONE);
-            count[t.ordinal()]++;
+        java.util.Map<server.bot.life.BotPersona.Archetype, Integer> by = new java.util.EnumMap<>(server.bot.life.BotPersona.Archetype.class);
+        java.util.function.ToDoubleFunction<server.bot.life.BotPersona.Persona> grumpy = p -> p.risk() / 100.0;
+        for (int id = 1; id < 600; id++) {
+            by.put(server.bot.life.BotPersona.of(id).type(), BotReact.pct(BotReact.KS_PCT, id, grumpy, BotRelation.Row.NONE));
         }
-        assertTrue(count[0] > 0 && count[1] > 0 && count[2] > 0);
-        assertTrue(byType[BotLife.Type.LAZY.ordinal()] < byType[BotLife.Type.AGGRESSIVE.ordinal()], "a lazy bot lets it go, an aggressive one complains");
-        assertTrue(byType[BotLife.Type.LAZY.ordinal()] > 0, "and silence is not the only outcome for anyone");
+        assertTrue(by.get(server.bot.life.BotPersona.Archetype.GRINDER) > by.get(server.bot.life.BotPersona.Archetype.SHY), "a grinder complains, a shy one lets it go: " + by);
+        assertTrue(by.get(server.bot.life.BotPersona.Archetype.SHY) > 0, "and silence is not the only outcome for anyone");
     }
 
     @Test

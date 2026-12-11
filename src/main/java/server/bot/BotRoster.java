@@ -5,7 +5,6 @@ import net.server.Server;
 import net.server.channel.Channel;
 import net.server.world.World;
 import server.bot.life.BotBuild;
-import server.bot.life.BotChair;
 import server.bot.life.BotSeed;
 import server.TimerManager;
 import tools.DatabaseConnection;
@@ -104,7 +103,6 @@ public final class BotRoster {
                 b.keyMap = chr.getMapId();
                 chr.setMapTransitionComplete();
                 BotSeed.clean(chr);
-                BotChair.give(chr);
                 for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
                     chr.equippedItem((client.inventory.Equip) it); // PlayerLoggedinHandler: the Meso Magnet and Item Pouch flags
                 }

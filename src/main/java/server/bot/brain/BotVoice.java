@@ -3,6 +3,7 @@ package server.bot.brain;
 import client.Character;
 import server.bot.BotClient;
 import server.bot.BotTalk;
+import server.bot.life.BotPersona;
 import tools.PacketCreator;
 
 import java.util.Random;
@@ -57,21 +58,42 @@ public final class BotVoice {
     private BotVoice() {
     }
 
-    /** Same bot, same persona, always. */
-    static Persona persona(int botId) {
-        Random r = new Random(botId * 0x9E3779B97F4A7C15L + 0x51ED270B);
-        int c = r.nextInt(100);
-        int e = r.nextInt(100);
-        return new Persona(c < 60 ? Caps.LOWER : c < 90 ? Caps.SENTENCE : Caps.SHOUT, e < 50 ? End.PLAIN : e < 75 ? End.DOTS : End.EXCL,
-                r.nextInt(SLANG.length), new int[]{0, 2, 5}[r.nextInt(3)], r.nextInt(EMOTES.length), new int[]{0, 10, 25}[r.nextInt(3)], r.nextInt(CHAR_SPREAD_MS + 1));
+    // per player type: caps, line endings, slang sets (SLANG) and the emote set (EMOTES) he picks from; the bot's id seeds the pick, BotPersona's knobs set the amounts
+    private record Voice(Caps caps, End[] ends, int[] slangs, int emo, int femaleEmo, String says) {
     }
 
-    /** The persona as one sentence for the prompt, so the model writes the way the voice layer will finish the line. Static per bot. */
+    private static final java.util.Map<BotPersona.Archetype, Voice> VOICES = new java.util.EnumMap<>(java.util.Map.of(
+            BotPersona.Archetype.CHILL, new Voice(Caps.LOWER, new End[]{End.PLAIN, End.DOTS}, new int[]{0, 1}, 3, 1, "relaxed and easygoing, not in a hurry"),
+            BotPersona.Archetype.GRINDER, new Voice(Caps.LOWER, new End[]{End.PLAIN}, new int[]{0, 1}, 3, 2, "all business, here for exp, you keep answers very short"),
+            BotPersona.Archetype.MERCHANT, new Voice(Caps.SENTENCE, new End[]{End.PLAIN}, new int[]{2, 1}, 2, 2, "a trader who thinks in mesos and deals"),
+            BotPersona.Archetype.SOCIAL, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{1, 3}, 1, 1, "chatty and friendly, you love parties and meeting people"),
+            BotPersona.Archetype.SHY, new Voice(Caps.LOWER, new End[]{End.DOTS, End.PLAIN}, new int[]{0, 3}, 2, 1, "quiet and a bit shy, short answers, a little unsure"),
+            BotPersona.Archetype.JOKER, new Voice(Caps.LOWER, new End[]{End.EXCL, End.PLAIN}, new int[]{0, 3}, 0, 1, "a joker who teases and never takes things seriously"),
+            BotPersona.Archetype.VET, new Voice(Caps.SENTENCE, new End[]{End.PLAIN, End.DOTS}, new int[]{2, 1}, 2, 2, "an old hand who is patient and likes to help newbies"),
+            BotPersona.Archetype.FASHION, new Voice(Caps.LOWER, new End[]{End.EXCL}, new int[]{1, 3}, 1, 1, "into looks and cute gear, friendly")));
+
+    /** Same bot, same persona, always: BotPersona's type picks the voice, its knobs (talk, social, risk) set typing speed, emotes and typos, the player's gender picks the emotes. */
+    static Persona persona(int botId) {
+        BotPersona.Persona bp = BotPersona.of(botId);
+        Voice v = VOICES.get(bp.type());
+        Random r = new Random(botId * 0x9E3779B97F4A7C15L + 0x51ED270B);
+        Caps caps = bp.type() == BotPersona.Archetype.JOKER && r.nextInt(100) < 25 ? Caps.SHOUT : v.caps();
+        End end = v.ends()[r.nextInt(v.ends().length)];
+        int slang = v.slangs()[r.nextInt(v.slangs().length)];
+        int emoPct = Math.min(100, bp.social() / 4 + (bp.playerFemale() ? 5 : 0));
+        int typo = bp.risk() >= 65 ? 5 : bp.risk() >= 35 ? 2 : 0;
+        return new Persona(caps, end, slang, typo, bp.playerFemale() ? v.femaleEmo() : v.emo(), emoPct, (100 - bp.talk()) * CHAR_SPREAD_MS / 100);
+    }
+
+    /** The persona as a few sentences for the prompt, so the model writes the way the voice layer will finish the line. Static per bot. */
     static String describe(int botId) {
+        BotPersona.Persona bp = BotPersona.of(botId);
         Persona p = persona(botId);
+        Voice v = VOICES.get(bp.type());
         String caps = p.caps() == Caps.LOWER ? "all lowercase" : p.caps() == Caps.SHOUT ? "in loud caps sometimes" : "with a capital first letter";
-        String slang = p.slang() == 2 ? "you spell words out" : "you type u, ur, r";
-        return "You type " + caps + ", " + slang + (p.end() == End.DOTS ? ", you trail off with .." : p.end() == End.EXCL ? ", you like a !" : "") + (p.typoPct() > 0 ? ", you make typos" : "") + ".";
+        return "You are " + v.says() + ". You are played by a " + (bp.playerFemale() ? "girl" : "guy") + ". You type " + caps + ", " + (p.slang() == 2 ? "you spell words out" : "you type u, ur, r")
+                + (p.end() == End.DOTS ? ", you trail off with .." : p.end() == End.EXCL ? ", you like a !" : "") + (p.typoPct() > 0 ? ", you make typos" : "")
+                + (bp.talk() >= 70 ? ", you talk a lot" : bp.talk() < 35 ? ", you say little" : "") + ".";
     }
 
     /** Words, never numbers: any token with a digit is left as it is. */

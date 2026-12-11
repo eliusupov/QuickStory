@@ -21,11 +21,10 @@ class BotChairTest {
     }
 
     @Test
-    void aBotGetsTheRelaxerOnceSitsOnItAndStandsUp() throws Exception {
+    void aBotWithARelaxerSitsOnItAndStandsUp() throws Exception {
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             BotSim.setField(s.bot, "awayFromWorld", new java.util.concurrent.atomic.AtomicBoolean(false));
-            BotChair.give(s.bot);
-            BotChair.give(s.bot);
+            relaxer(s.bot);
             assertEquals(1, s.bot.getInventory(client.inventory.InventoryType.SETUP).countById(ItemId.RELAXER));
             assertEquals(0, BotChair.recovery(s.bot));
             BotChair.sit(s.bot);
@@ -34,5 +33,9 @@ class BotChairTest {
             BotChair.stand(s.bot);
             assertEquals(-1, s.bot.getChair());
         }
+    }
+
+    private static void relaxer(client.Character c) {
+        client.inventory.manipulator.InventoryManipulator.addById(c.getClient(), ItemId.RELAXER, (short) 1);
     }
 }

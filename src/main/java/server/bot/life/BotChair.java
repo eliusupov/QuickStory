@@ -15,7 +15,7 @@ import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
 
-/** The Relaxer every player starts with: bots sit on it through the real chair handlers and stand up the real way. */
+/** A bot that owns a Relaxer sits on it: bots sit on it through the real chair handlers and stand up the real way. */
 public final class BotChair {
     private static final int REST_SIT_PCT = 60; // share of bots that sit down to heal; the rest stand
     private static final UseChairHandler USE = new UseChairHandler();
@@ -23,12 +23,6 @@ public final class BotChair {
     private static int recoveryHp = -1;
 
     private BotChair() {
-    }
-
-    public static void give(Character c) {
-        if (c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) == null) {
-            InventoryManipulator.addById(c.getClient(), ItemId.RELAXER, (short) 1);
-        }
     }
 
     static void sit(Character c) {
