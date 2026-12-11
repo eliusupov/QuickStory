@@ -57,7 +57,8 @@ That is sections B and H1-H4. Everything else follows.
   - normal chat is never parsed as trade (BotNotTradeTest)
 - [~] B7 (BotGoal; BotCoherentAdsSimTest) goal planner (owner): per-slot goals over ALL sources (NPC/Inkwell/scroll shop, drops→farm the map, craft, FM); cheapest path; substitutes when broke; goals change with level/money/market; one plan feeds ads, wants, farming and trade talk. No WTB for NPC-sold items.
 - [~] B8 (2b281deda: storage at its fee, junk to the NPC, best permit 16/24 slots, no hired merchants; craft budget 75dc7ff7b) storage NPC for valuables to sell later (real fee path); personal store permits, basic and upgraded, character present; NO hired merchants (overrides decision 5)
-- [ ] B9 fairness (owner): when a real player lowballs his own item (under Quote.low or ~60% of fair), most personas tell him and pay at least low; merchants sometimes point it out and otherwise pay his ask; an ask under 10% of fair is always questioned as a typo
+- [x] B9 (T124-T127) fairness (owner): when a real player lowballs his own item (under Quote.low or ~60% of fair), most personas tell him and pay at least low; merchants sometimes point it out and otherwise pay his ask; an ask under 10% of fair is always questioned as a typo
+- [~] B6 scenarios: 127 cataloged; A 33 green/9 disabled, B 51/8 disabled, C 49 green/6 disabled; workers SH/F1/F2 on the mechanisms; BotOutOfPots red
 - [ ] B6 known reds fixed: BotPlayerAdSimTest snipe, BotDealTest.wrongItemNoMesos, BotTradeChatTest.fullDeal/genericPostAsksWhichOnes
 
 ## C. LLM and memory (LLM agent)
@@ -83,7 +84,7 @@ That is sections B and H1-H4. Everything else follows.
 ## L. Bot learning (owner: yes, except "move to another trade spot")
 Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / bandit per choice, persisted, uptime clock) and prefers what worked. Physics and client timings never change; learning only shapes CHOICES.
 - [ ] L1 training: real exp, mesos and loot per hour by map → better map picks over time (farming agent's map choice)
-- [ ] L2 deals: which asks sold, how fast, and which bids got accepted → each bot learns its own pricing on top of the ledger (trade lead)
+- [x] L2 (1444ae8b8, 00abcd078) L2 deals: which asks sold, how fast, and which bids got accepted → each bot learns its own pricing on top of the ledger (trade lead)
 - [ ] L3 (pathing agent) movement: per-route success and time by nav edge → avoid edges that got it STUCK and prefer fast routes (perf agent, with E3)
 - [ ] L4 fighting: kills per minute by target choice, position and skill use → better target and skill choice (client timings fixed)
 - [ ] L5 skill grows with experience: new and noob bots make more mistakes; the mistake rate falls with playtime (ties to I3)
@@ -105,7 +106,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [~] H1/H2/J2/L1 (a4ada33fc, 8fad19e14: exp+drop worth by persona, boss camps, hotspots with the top 20% holding 51-62% and 95-99% coverage, learned rates, blind-map guard; E1 must re-run BotSolo/Spread/Zones/churn) market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
 - [ ] H2 boss farming: field bosses (Mushmom, Zombie Mushmom...) camped near respawn by bots strong enough, for lucrative drops (Ilbis); one camper per boss; loot sold or used to upgrade
 - [ ] H3 reinvest: profits flow into upgrades (gear, scrolls) via the goal planner (B7)
-- [ ] H4 scrolling business live (crafters buy, scroll and sell; keep upgrades), plus Vicious' Hammer 5570000 (+1 slot, max 2), Clean Slate 2049000-3 (restore a slot) and Scissors of Karma 5520000/5520001 (make tradeable), all with earned NX/mesos and valued by production cost
+- [~] H4 (0c5b0b3f2, c64534fbd: hammer/clean slate/karma on real handlers) H4 scrolling business live (crafters buy, scroll and sell; keep upgrades), plus Vicious' Hammer 5570000 (+1 slot, max 2), Clean Slate 2049000-3 (restore a slot) and Scissors of Karma 5520000/5520001 (make tradeable), all with earned NX/mesos and valued by production cost
 - [~] H5 (+ perma-beginners about 1%, c8aa8ddf8; accuracy guard for lv20+ beginners sent to the farming agent) build variants (a175941bc: dexless/standard sin and bandit, low-DEX/dexless warrior, lukless mage, pure-DEX archer, pure pirate; roster 3,000 characters, created at next start; online 2,300 until P3). Perma-beginners: about 1%, never advance (owner yes). Islanders: NO. Joke builds: not built. Was: researched and live (dexless/normal sin, LUKless/normal mage, perma-beginners, pure-DEX archers, ...) in BOT-BUILD-VARIANTS.md; roster raised toward 3,000 within tick headroom
 
 ## G. Owner-approved player-interaction additions (after B/C land)
