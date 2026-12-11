@@ -258,13 +258,17 @@ public final class BotTravelMap {
         Node n = node(map);
         List<Link> out = new ArrayList<>(n.links());
         out.removeIf(l -> !dead.isEmpty() && l.kind() == Kind.PORTAL && dead.contains(map + ">" + l.portal()));
+        RIDES.stream().filter(r -> r.map() == map && n.npcs().contains(r.npc())).forEach(r -> {
+            if (!dead.contains(map + ">" + r.npc())) {
+                out.add(new Link(r.dest(), Kind.NPC, Integer.toString(r.npc())));
+            }
+        });
         if (warp && n.gotoOk()) {
             GOTO_TOWNS.stream().filter(t -> t != map && (t >= MAINLAND || map < MAINLAND)).forEach(t -> out.add(new Link(t, Kind.GOTO, null)));
         }
         if (boat && n.npcs().contains(SHANKS.npc())) {
             out.add(new Link(SHANKS.dest(), Kind.BOAT, null));
         }
-        RIDES.stream().filter(r -> r.map() == map && n.npcs().contains(r.npc())).forEach(r -> out.add(new Link(r.dest(), Kind.NPC, Integer.toString(r.npc()))));
         return out;
     }
 
@@ -366,7 +370,7 @@ public final class BotTravelMap {
         Data portals = img.getChildByPath("portal");
         for (Data p : portals == null ? List.<Data>of() : portals) {
             String script = DataTool.getString("script", p, "");
-            int to = script.isEmpty() ? DataTool.getInt(p.getChildByPath("tm")) : warpOf(script);
+            int to = script.isEmpty() ? DataTool.getInt(p.getChildByPath("tm")) : warpOf(script, mapId);
             if (to > 0 && to != mapId && (to < EVENT_MAPS || to / 1_000_000 == FREE_MARKET_AREA)) { // 999999999 = no target
                 links.add(new Link(to, Kind.PORTAL, DataTool.getString(p.getChildByPath("pn"))));
             }
@@ -390,7 +394,13 @@ public final class BotTravelMap {
     }
 
     /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */
-    private static int warpOf(String script) {
+    private static int warpOf(String script, int mapId) {
+        if (script.equals("Depart_ToKerning")) { // the Kerning Square station's train home: the KerningTrain event rides him to the subway station
+            return 103000100;
+        }
+        if (script.equals("elevator")) { // scripts/portal/elevator.js: Helios Tower's bottom (222020100) to its top (222020200) and back, through the Elevator event
+            return mapId == 222020100 ? 222020200 : 222020100;
+        }
         if (script.matches("market\\d+")) { // scripts/portal/marketNN.js: saveLocation then warp(910000000), the Free Market entrance
             return 910000000;
         }

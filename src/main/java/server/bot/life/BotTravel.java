@@ -16,6 +16,7 @@ import provider.Data;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
+import scripting.event.EventManager;
 import scripting.npc.NPCScriptManager;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotFight;
@@ -130,12 +131,43 @@ public final class BotTravel {
 
     static final Boat SHANKS = new Boat(22000, 104000000, 150, 7);
 
-    /** An NPC on `map` whose conversation (Next, Yes) warps a player of `minLevel` up to `dest`. */
-    record Ride(int npc, int map, int dest, int minLevel) {
+    /** An NPC on `map` whose conversation (Next, Yes) takes a player of `minLevel` who pays `fee` mesos to `dest`; `pick` is the menu line it opens with (-1: none). */
+    record Ride(int npc, int map, int dest, int minLevel, int fee, int pick) {
     }
 
-    /** scripts/npc/2030000.js: Jeff in Ice Valley II lets level 50+ through to Sharp Cliff, the way to El Nath's Wolf Territory, Dead Trees and Dead Mine. */
-    static final List<Ride> RIDES = List.of(new Ride(2030000, 211040200, 211040300, 50));
+    /**
+     * scripts/npc/2030000.js: Jeff in Ice Valley II lets level 50+ through to Sharp Cliff, the way to El Nath's Wolf Territory, Dead Trees and Dead Mine.
+     * scripts/npc/1002002.js: Pison in Lith Harbor, line 0: 1500 mesos to Florina Beach. scripts/npc/1081001.js: Pison at Florina Beach back to where he saved (Lith Harbor).
+     * scripts/npc/1052007.js: the ticket reader in Kerning Subway Station, line 0: free, the KerningTrain event rides him to Kerning Square Station.
+     */
+    static final List<Ride> RIDES = List.of(new Ride(2030000, 211040200, 211040300, 50, 0, -1),
+            new Ride(1002002, 104000000, 110000000, 0, 1500, 0),
+            new Ride(1081001, 110000000, 104000000, 0, 0, -1),
+            new Ride(1052007, 103000100, 103000310, 0, 0, 0));
+
+    /** Portal scripts that start a timed ride (KerningTrain, Elevator events) instead of warping to the portal's map. */
+    private static final String ELEVATOR = "elevator";
+    private static final Set<String> RIDE_PORTALS = Set.of(ELEVATOR, "Depart_ToKerning");
+    private static final int HELIOS_BOTTOM = 222020100;
+
+    /** scripts/portal/elevator.js lets him in only while the Elevator event's goingUp (from the bottom) or goingDown property is "false". */
+    private static boolean elevatorOpen(Character bot) {
+        EventManager em = bot.getClient().getChannelServer().getEventSM().getEventManager("Elevator");
+        return em != null && "false".equals(em.getProperty(bot.getMapId() == HELIOS_BOTTOM ? "goingUp" : "goingDown"));
+    }
+
+    private static boolean canRide(Character bot, int npc) {
+        for (Ride r : RIDES) {
+            if (r.npc() == npc) {
+                return bot.getLevel() >= r.minLevel() && bot.getMeso() >= r.fee();
+            }
+        }
+        return true;
+    }
+
+    private static int pick(int npc) {
+        return RIDES.stream().filter(r -> r.npc() == npc).mapToInt(Ride::pick).findFirst().orElse(-1);
+    }
 
     /** The level the NPC rides on `route` ask for. */
     public static int rideLevel(List<Link> route) {
@@ -170,6 +202,7 @@ public final class BotTravel {
     private List<Link> route;
     private int tries;
     private Set<Integer> blocked = Set.of();
+    private boolean riding; // the Kerning train or the Helios elevator carries him: he waits for it to set him down
     private final Set<String> dead = new HashSet<>(); // portals of this trip he found he cannot walk to: every later map of the trip routes round them too
 
     /** Start (or redirect) a trip to map `mapId`. */
@@ -184,6 +217,7 @@ public final class BotTravel {
         routeMap = -1;
         tries = 0;
         dead.clear();
+        riding = false;
     }
 
     public boolean active() {
@@ -230,6 +264,12 @@ public final class BotTravel {
             dest = -1;
             return null;
         }
+        if (riding) {
+            if (bot.getMapId() != route.get(0).to() && bot.getMapId() != routeMap) {
+                return null;
+            }
+            riding = false;
+        }
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
@@ -255,16 +295,23 @@ public final class BotTravel {
         }
     }
 
-    /** The route round every first-leg portal he cannot walk to from where he stands (on an island or a ledge the graph does not link): another way when there is one, else as it was (he warps, logged as NAV_FAIL). */
+    /** The route round every first leg he cannot take from where he stands (a portal on an island or a ledge the graph does not link, an NPC ride whose level or fee he lacks): another way when there is one, else as it was (he warps, logged as NAV_FAIL). */
     private List<Link> onFoot(Character bot, List<Link> first) {
         BotNav nav = BotNav.of(bot.getMap());
         List<Link> r = first;
-        while (nav != null && r != null && !r.isEmpty() && r.get(0).kind() == Kind.PORTAL) {
-            Portal p = bot.getMap().getPortal(r.get(0).portal());
-            if (p == null || nav.reaches(nav.platformAt(bot.getPosition()), p.getPosition())) {
+        while (r != null && !r.isEmpty()) {
+            Link l = r.get(0);
+            boolean no = false;
+            if (l.kind() == Kind.PORTAL) {
+                Portal p = bot.getMap().getPortal(l.portal());
+                no = nav != null && p != null && !nav.reaches(nav.platformAt(bot.getPosition()), p.getPosition());
+            } else if (l.kind() == Kind.NPC) {
+                no = !canRide(bot, Integer.parseInt(l.portal()));
+            }
+            if (!no) {
                 return r;
             }
-            dead.add(routeMap + ">" + r.get(0).portal());
+            dead.add(routeMap + ">" + l.portal());
             r = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead, BotTravelMap.variantOf(bot.getId()));
         }
         return r == null ? first : r;
@@ -283,13 +330,20 @@ public final class BotTravel {
         }
         int from = bot.getMapId();
         Link l = route.get(0);
+        Portal pt = l.kind() == Kind.PORTAL ? bot.getMap().getPortal(l.portal()) : null;
+        String script = pt == null || pt.getScriptName() == null ? "" : pt.getScriptName();
+        boolean carried = l.kind() == Kind.NPC || RIDE_PORTALS.contains(script);
+        if (ELEVATOR.equals(script) && !elevatorOpen(bot)) {
+            return false;
+        }
         switch (l.kind()) {
             case PORTAL -> changeMap(bot, l.portal());
             case BOAT -> boat(bot);
-            case NPC -> talk(bot, Integer.parseInt(l.portal()));
+            case NPC -> talk(bot, Integer.parseInt(l.portal()), pick(Integer.parseInt(l.portal())));
             default -> gotoTown(bot, l.to());
         }
         if (bot.getMapId() != from) {
+            riding = carried && bot.getMapId() != l.to();
             return true;
         }
         if (++tries >= MAX_TRIES) {
@@ -329,10 +383,11 @@ public final class BotTravel {
 
     /** Talk to Shanks as the handlers do: click (start), then Yes and each Next (action). */
     static void boat(Character bot) {
-        talk(bot, SHANKS.npc());
+        talk(bot, SHANKS.npc(), -1);
     }
 
-    static void talk(Character bot, int npc) {
+    /** `pick`: the menu line the first answer chooses, -1 when the NPC offers none. */
+    static void talk(Character bot, int npc, int pick) {
         NPC n = npc(bot, npc);
         Client c = bot.getClient();
         NPCScriptManager nsm = NPCScriptManager.getInstance();
@@ -340,7 +395,7 @@ public final class BotTravel {
             return;
         }
         for (int i = 0; i < 4 && c.getCM() != null; i++) {
-            nsm.action(c, (byte) 1, (byte) (i == 0 ? 1 : 0), -1);
+            nsm.action(c, (byte) 1, (byte) (i == 0 ? 1 : 0), i == 0 ? pick : -1);
         }
         nsm.dispose(c);
         bot.setMapTransitionComplete();

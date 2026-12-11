@@ -36,6 +36,31 @@ class BotTravelTest {
         assertTrue(BotTravel.boat(7, 150));
     }
 
+    @Test
+    void pisonRidesBotsToFlorinaBeachAndBack() {
+        List<BotTravel.Link> there = BotTravelMap.route(104000000, 110000000, true);
+        assertEquals(List.of(new BotTravel.Link(110000000, BotTravel.Kind.NPC, "1002002")), there);
+        assertEquals(List.of(new BotTravel.Link(104000000, BotTravel.Kind.NPC, "1081001")), BotTravelMap.route(110000000, 104000000, true));
+        assertEquals(1500, BotTravel.RIDES.stream().filter(r -> r.npc() == 1002002).findFirst().orElseThrow().fee());
+    }
+
+    @Test
+    void theKerningTrainTakesBotsToKerningSquareAndBack() {
+        List<BotTravel.Link> there = BotTravelMap.route(103000000, 103040000, true);
+        assertEquals(List.of(103000100, 103000310, 103040000), there.stream().map(BotTravel.Link::to).toList());
+        assertEquals(List.of(BotTravel.Kind.PORTAL, BotTravel.Kind.NPC, BotTravel.Kind.PORTAL), kinds(there));
+        assertEquals("1052007", there.get(1).portal());
+        assertEquals(List.of(103000310, 103000100, 103000000), BotTravelMap.route(103040000, 103000000, true).stream().map(BotTravel.Link::to).toList());
+    }
+
+    @Test
+    void theHeliosElevatorConnectsKoreanFolkTownToTheTowerTopAndBack() {
+        List<BotTravel.Link> up = BotTravelMap.route(222000000, 222020200, true);
+        assertEquals(List.of(222020000, 222020100, 222020200), up.stream().map(BotTravel.Link::to).toList());
+        assertEquals("in00", up.get(2).portal());
+        assertEquals(List.of(222020100, 222020000, 222000000), BotTravelMap.route(222020200, 222000000, true).stream().map(BotTravel.Link::to).toList());
+    }
+
     /** NLC's Free Market portal is on a ledge the street cannot walk to: he goes by @goto and the portal of a town that can, and only stands at the portal where he can walk to it. */
     @Tag("sim") // the @goto search parses ~1000 maps
     @Test
