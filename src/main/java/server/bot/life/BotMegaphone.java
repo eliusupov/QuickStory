@@ -18,6 +18,7 @@ import server.bot.shop.BotOrders;
 import server.bot.shop.BotWorth;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -26,12 +27,13 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 
 /**
- * Bots shout with the megaphones the cash shop sells (Commodity.img, OnSale: megaphone, super, item, triple), bought with their own NX
+ * Bots shout with the megaphones the cash shop sells (Commodity.img, OnSale: megaphone, super, item, triple, avatar messengers), bought with their own NX
  * (BotLook.buy) and used through UseCashItemHandler, so everyone sees them. Wording is scripted; MEGAPHONES.md has the rules.
  */
 public final class BotMegaphone {
     enum Kind {
-        REGULAR(5071000), SUPER(5072000), ITEM(5076000), TRIPLE(5077000);
+        REGULAR(5071000), SUPER(5072000), ITEM(5076000), TRIPLE(5077000),
+        AVATAR_FIRE(5390000), AVATAR_CLOUD(5390001), AVATAR_HEART(5390002), AVATAR_TIGER(5390005), AVATAR_ROAR(5390006);
 
         final int id;
 
@@ -41,6 +43,10 @@ public final class BotMegaphone {
 
         boolean world() {
             return this != REGULAR;
+        }
+
+        boolean avatar() {
+            return id / 10000 == 539;
         }
     }
 
@@ -71,12 +77,16 @@ public final class BotMegaphone {
         void release(long now) {
             next.set(now);
         }
+
+        void hold(long until) {
+            next.accumulateAndGet(until, Math::max);
+        }
     }
 
     // owner decision J7: about one world-wide megaphone a minute; behaviour, not game data: the regular one is rarer, a bot talks again after a while
     static final long WORLD_MEAN_MS = 60_000, REGULAR_MEAN_MS = 300_000;
-    static final long BOT_COOL_MS = 20 * 60_000L, BOT_COOL_SPAN_MS = 20 * 60_000L, CHECK_MS = 15_000, CHECK_SPAN_MS = 30_000, RETRY_MS = 5 * 60_000L, MOMENT_MS = 10 * 60_000L;
-    static final int MAX_CHARS = 70, MIN_LEVEL = 10, REGULAR_PCT = 50, TRIPLE_PCT = 35, MILESTONE = 10, MILESTONE_FROM = 30;
+    static final long BOT_COOL_MS = 20 * 60_000L, BOT_COOL_SPAN_MS = 20 * 60_000L, CHECK_MS = 15_000, CHECK_SPAN_MS = 30_000, RETRY_MS = 5 * 60_000L, MOMENT_MS = 10 * 60_000L, SPACING_MS = 30_000;
+    static final int MAX_CHARS = 70, MIN_LEVEL = 10, REGULAR_PCT = 50, AVATAR_PCT = 8, MILESTONE = 10, MILESTONE_FROM = 30;
 
     static final Limiter WORLD = new Limiter(WORLD_MEAN_MS), REGULAR = new Limiter(REGULAR_MEAN_MS);
     /** Worth a megaphone: tests swap it. */
@@ -97,7 +107,9 @@ public final class BotMegaphone {
     private static final String[] GZ = {"gz me lv{lv} lol", "lv{lv} at last, gz me", "finally lv{lv}, ty for the gz", "lv{lv} woot", "gz to me, lv{lv} :D"};
     private static final String[] JOKE = {"anyone got a spare 1m? asking 4 a friend lol", "S> my sanity, 1m obo", "wtb brain, cheap", "gm plz give me lv200", "lf gf, trade me lol",
             "its not lag, its my gaming chair", "i quit this game. brb", "how many mages to kill a snail? all of them"};
-    private static final String[][] DRAMA = {{"some noob ks'd me for 2 hours", "report him pls", "u know who u are"}, {"whoever stole my drop in {map}", "lol u know who u are", "karma is real"},
+    // the first two do not fit one line: they go out as a triple
+    private static final String[][] DRAMA = {{"some noob ks'd me for 2 hours at {map}", "reported him 3 times and the gm did nothing", "this game is dead"},
+            {"to the guy who sold me a fake scroll in the fm", "i know where u hang out", "give my mesos back"}, {"some noob ks'd me for 2 hours", "report him pls", "u know who u are"}, {"whoever stole my drop in {map}", "lol u know who u are", "karma is real"},
             {"ppl who dont pay after a trade", "r scammers", "dont trade them"}, {"who keeps ksing at {map}", "get ur own mobs", "so rude"}};
     private static final String[] PARTY = {"LF pt lv {lo}-{hi} @ {map}", "lf party at {map} lv{lo}+ pm me", "need 1 more for pt, lv {lo}-{hi}", "lf pt, lv {lo}-{hi}, pm me"};
     private static final String[] KPQ = {"lf kpq lv 21-30", "LF KPQ lv 21-30 pm me", "need 1 more for kpq lv 21-30"};
@@ -155,10 +167,12 @@ public final class BotMegaphone {
             s.checkAt = now + RETRY_MS;
             return;
         }
+        lim = sh.kind().world() ? WORLD : REGULAR;
         if (!lim.claim(now, r)) {
             return;
         }
         if (use(c, sh)) {
+            (lim == WORLD ? REGULAR : WORLD).hold(now + SPACING_MS);
             s.coolUntil = now + BOT_COOL_MS + r.nextInt((int) BOT_COOL_SPAN_MS);
         } else {
             lim.release(now);
@@ -183,12 +197,17 @@ public final class BotMegaphone {
     }
 
     static Kind kind(Purpose p, Random r) {
-        return switch (p) {
-            case SELL -> Kind.ITEM;
-            case BUY -> Kind.SUPER;
-            case DRAMA -> r.nextInt(100) < TRIPLE_PCT ? Kind.TRIPLE : Kind.SUPER;
-            default -> r.nextInt(100) < REGULAR_PCT ? Kind.REGULAR : Kind.SUPER;
-        };
+        if (p == Purpose.SELL) {
+            return Kind.ITEM;
+        }
+        if (p == Purpose.BUY) {
+            return Kind.SUPER;
+        }
+        if (r.nextInt(100) < AVATAR_PCT) {
+            Kind[] avatars = Arrays.stream(Kind.values()).filter(Kind::avatar).toArray(Kind[]::new);
+            return avatars[r.nextInt(avatars.length)];
+        }
+        return p != Purpose.DRAMA && r.nextInt(100) < REGULAR_PCT ? Kind.REGULAR : Kind.SUPER;
     }
 
     /** What he would shout, or null when the purpose has nothing real behind it (an item worth it, a want, a moment). */
@@ -216,7 +235,9 @@ public final class BotMegaphone {
                 return wants.isEmpty() ? null : new Shout(k, p, List.of(wants.get(r.nextInt(wants.size())).text()), null);
             }
             default -> {
-                return new Shout(k, p, say(c, p, k, momentLevel, r), null);
+                List<String> lines = say(c, p, k, momentLevel, r);
+                Kind kind = k.avatar() ? k : lines.size() > 1 ? Kind.TRIPLE : k == Kind.TRIPLE ? Kind.SUPER : k;
+                return new Shout(kind, p, lines, null);
             }
         }
     }
@@ -230,9 +251,9 @@ public final class BotMegaphone {
             case DRAMA -> List.of(DRAMA[r.nextInt(DRAMA.length)]).stream().map(l -> l.replace("{map}", map)).toList();
             default -> List.of(party(lv, map, r));
         };
-        if (k != Kind.TRIPLE && lines.size() > 1) {
-            String one = String.join(", ", lines);
-            lines = List.of(one.length() <= MAX_CHARS ? one : lines.get(0));
+        String one = String.join(", ", lines);
+        if (lines.size() > 1 && one.length() <= MAX_CHARS && !k.avatar()) {
+            lines = List.of(one);
         }
         String[] tail = VOICE.get(BotPersona.of(c).type());
         List<String> out = new ArrayList<>();
@@ -290,6 +311,12 @@ public final class BotMegaphone {
             case TRIPLE -> {
                 o.writeByte(sh.lines().size());
                 sh.lines().forEach(o::writeString);
+                o.writeByte(ear(sh));
+            }
+            default -> {
+                for (int i = 0; i < 4; i++) {
+                    o.writeString(i < sh.lines().size() ? sh.lines().get(i) : "");
+                }
                 o.writeByte(ear(sh));
             }
         }

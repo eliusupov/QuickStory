@@ -93,6 +93,36 @@ class BotMegaphoneTest {
     }
 
     @Test
+    void theSpecialMegaphonesAreRareButPicked() {
+        Random r = new Random(7);
+        Map<Kind, Integer> n = new EnumMap<>(Kind.class);
+        int avatars = 0, total = 0;
+        for (Purpose p : new Purpose[]{Purpose.GZ, Purpose.JOKE, Purpose.PARTY, Purpose.DRAMA}) {
+            for (int i = 0; i < N; i++) {
+                Kind k = BotMegaphone.kind(p, r);
+                n.merge(k, 1, Integer::sum);
+                total++;
+                avatars += k.avatar() ? 1 : 0;
+            }
+        }
+        for (Kind k : Kind.values()) {
+            if (k.avatar()) {
+                assertTrue(n.getOrDefault(k, 0) > 0, k + " is picked sometimes: " + n);
+            }
+        }
+        assertTrue(avatars > total * 0.04 && avatars < total * 0.12, "avatar share " + avatars + "/" + total);
+        assertTrue(n.getOrDefault(Kind.REGULAR, 0) > 0 && n.get(Kind.SUPER) > avatars, n.toString());
+    }
+
+    @Test
+    void aShoutHoldsTheOtherLimiterBackSoTwoDoNotFireTogether() {
+        Limiter other = new Limiter(BotMegaphone.REGULAR_MEAN_MS);
+        other.hold(1_000 + BotMegaphone.SPACING_MS);
+        assertFalse(other.open(1_000 + BotMegaphone.SPACING_MS - 1));
+        assertTrue(other.open(1_000 + BotMegaphone.SPACING_MS));
+    }
+
+    @Test
     void theMegaphonesAreTheOnesTheCashShopSells() {
         for (Kind k : Kind.values()) {
             assertTrue(BotMegaphone.sells(k.id));

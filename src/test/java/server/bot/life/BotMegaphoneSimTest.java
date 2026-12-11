@@ -106,7 +106,36 @@ class BotMegaphoneSimTest {
                     assertTrue(!has(heard.get(n), GLOVES));
                 }
             }
-            assertEquals(3, heard.size());
+            assertEquals(Kind.values().length - 1, heard.size(), "all but the regular one reach the world");
+        }
+    }
+
+    @Test
+    void aMessageThatFitsOneLineIsOneMegaphoneAndATripleIsOnlyForWhatNeedsIt() throws Exception {
+        try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            List<byte[]> heard = world(s);
+            s.bot.getCashShop().gainCash(CashShop.NX_CREDIT, 50_000);
+            int singles = 0, triples = 0;
+            for (int seed = 0; seed < 400; seed++) {
+                Shout sh = BotMegaphone.plan(s.bot, Purpose.DRAMA, Kind.TRIPLE, 0, new Random(seed));
+                boolean one = sh.lines().size() == 1;
+                assertEquals(one, sh.kind() != Kind.TRIPLE, sh.toString());
+                if (one) {
+                    singles++;
+                    assertTrue(sh.lines().get(0).length() <= BotMegaphone.MAX_CHARS, sh.toString());
+                } else {
+                    triples++;
+                    assertTrue(sh.lines().size() <= 3 && String.join(", ", sh.lines()).length() > BotMegaphone.MAX_CHARS - 4, "needs the lines: " + sh);
+                }
+                if (seed == 0) {
+                    int n = heard.size();
+                    BotClock.advance(5000);
+                    assertTrue(BotMegaphone.use(s.bot, sh));
+                    assertEquals(n + 1, heard.size(), "one use, one megaphone");
+                    assertEquals(0, s.bot.getItemQuantity(sh.kind().id, false));
+                }
+            }
+            assertTrue(singles > 0 && triples > 0, singles + " one-liners, " + triples + " triples");
         }
     }
 
