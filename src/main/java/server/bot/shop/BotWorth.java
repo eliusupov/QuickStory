@@ -58,6 +58,11 @@ public final class BotWorth {
         long ledger(int id);
 
         double confidence(int id);
+
+        /** Mesos one Vicious' Hammer costs to make (its NX price at what the NX costs to farm), -1 unknown. */
+        default long hammer() {
+            return -1;
+        }
     }
 
     static final Data REAL = new Data() {
@@ -113,6 +118,10 @@ public final class BotWorth {
 
         public double confidence(int id) {
             return BotLedger.confidence(id);
+        }
+
+        public long hammer() {
+            return BotSlots.hammerMesos();
         }
     };
 
@@ -266,7 +275,7 @@ public final class BotWorth {
         return traits(data, item);
     }
 
-    private static int stat(Equip e, String key) {
+    static int stat(Equip e, String key) {
         return switch (key) {
             case "PAD" -> e.getWatk();
             case "MAD" -> e.getMatk();
@@ -287,7 +296,7 @@ public final class BotWorth {
             return new Traits(0, 0, 0, 0, Map.of(), 0, Track.NONE, Tier.AVG, null);
         }
         Map<String, Integer> base = d.base(e.getItemId());
-        int total = base.getOrDefault("tuc", 0);
+        int total = base.getOrDefault("tuc", 0) + e.getVicious();
         int k = e.getLevel();
         int used = Math.max(k, total - e.getUpgradeSlots());
         Map<String, Integer> over = new LinkedHashMap<>();
@@ -343,7 +352,11 @@ public final class BotWorth {
 
     /** The track the points came from: the most reliable one whose gain per scroll covers points per success, else the least reliable. Null when no scroll fits. */
     private static Best chosen(Data d, Equip e, Map<String, Integer> base, String stat, int points, int k, long clean) {
-        List<Best> t = tracks(d, e.getItemId(), stat, clean, base.getOrDefault("tuc", 0));
+        return chosen(d, e, stat, points, k, clean, base.getOrDefault("tuc", 0));
+    }
+
+    private static Best chosen(Data d, Equip e, String stat, int points, int k, long clean, int tuc) {
+        List<Best> t = tracks(d, e.getItemId(), stat, clean, tuc);
         double perSuccess = points / (double) k;
         for (Best b : t) {
             if (perSuccess <= b.gain()) {
@@ -363,20 +376,29 @@ public final class BotWorth {
         return rare || price(d, item).fair() >= 20 * clean;
     }
 
-    /** body + slots left x slot + points x perPoint x rarity. */
+    /**
+     * body + slots left x slot + points x perPoint x rarity. A hammered slot (Vicious' Hammer, at most 2) is worth what the hammer cost to make while unused, and once
+     * scrolled its hammer joins the clean item's cost basis and its scroll the count, so the points it gave are priced once, by perPoint.
+     */
     private static long instance(Data d, Equip e, Clean c, Traits t) {
         int id = e.getItemId();
         Map<String, Integer> base = d.base(id);
-        int tuc = t.slotsTotal();
+        int vic = Math.max(0, Math.min(e.getVicious(), t.slotsTotal()));
+        int tuc = t.slotsTotal() - vic;
         long clean = c.fair();
         long body = Math.min(c.floor(), clean);
         double slot = tuc > 0 ? (clean - body) / (double) tuc : 0;
-        double v = body + t.slotsLeft() * slot;
+        long hammer = vic > 0 ? Math.max(0, d.hammer()) : 0;
+        int usedHammered = Math.max(0, t.scrollsUsed() - tuc);
+        int hammeredLeft = Math.min(vic, Math.max(0, t.slotsLeft() - Math.max(0, tuc - t.scrollsUsed())));
+        double v = body + (t.slotsLeft() - hammeredLeft) * slot + hammeredLeft * (hammer > 0 ? hammer : slot);
         int points = t.points();
-        List<Best> tracks = tracks(d, id, t.priceStat(), clean, tuc);
+        long basis = clean + usedHammered * hammer;
+        int n = tuc + usedHammered;
+        List<Best> tracks = tracks(d, id, t.priceStat(), basis, n);
         Best cheapest = tracks.stream().min(Comparator.comparingDouble(Best::perPoint)).orElse(null);
         int k = t.successes();
-        Best on = k > 0 && points > 0 ? chosen(d, e, base, t.priceStat(), points, k, clean) : null;
+        Best on = k > 0 && points > 0 ? chosen(d, e, t.priceStat(), points, k, basis, n) : null;
         double scrollPts = on == null ? 0 : Math.min(points, k * on.gain());
         double rest = points - scrollPts;
         if (on != null) {

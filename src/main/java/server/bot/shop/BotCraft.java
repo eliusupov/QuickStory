@@ -6,10 +6,15 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import server.ItemInformationProvider;
 import server.Trade;
+import config.YamlConfig;
+import constants.id.ItemId;
 import server.bot.BotClock;
+import server.bot.life.BotCashUse;
 
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Scrolling for profit: a greedy trader buys a clean equip an NPC sells and gambles with the shop's scrolls on it, on his body, lists it at the scrolled value. */
@@ -26,6 +31,8 @@ public final class BotCraft {
     static final long HOLD_MS = 30 * 60_000L;
     /** Unsold finished pieces one crafter holds: one, and one more for every STOCK_PER_CLOSES closes the ledger shows for the kind (demand, not hope). */
     static final int STOCK_PER_CLOSES = 4, STOCK_MAX = 4;
+    /** Cash-item uses he tries per project (the handler spaces them 3 s apart), and clean slates he spends on one piece. */
+    static final int HAMMER_TRIES = 12, SLATES_MAX = 5;
 
     /** Per crafter: spent on equips and scrolls, earned by his sales and NPC sales of failures, pieces finished and sold. */
     record Books(long spent, long earned, int made, int sold) {
@@ -39,8 +46,10 @@ public final class BotCraft {
     private static final Map<Integer, Map<Integer, Integer>> STOCK = new ConcurrentHashMap<>();
     private static final Object KEY = new Object();
 
-    /** One project per bot: char id -> {equip id, the id of his own piece it displaced}. */
+    /** One project per bot: char id -> {equip id, the id of his own piece it displaced, hammers planned, cash-item tries, slates used}. */
     private static final Map<Integer, int[]> PROJECTS = new ConcurrentHashMap<>();
+    /** Clean equips he bought at the Free Market for a project: char id -> item ids, adopted at his next gear visit. */
+    private static final Map<Integer, Set<Integer>> EXPECT = new ConcurrentHashMap<>();
 
     private BotCraft() {
     }
@@ -73,41 +82,180 @@ public final class BotCraft {
         return buy + slots * scrollPrice <= BUDGET * spendable && profit(buy, slots, scrollPrice, success, values) > 0;
     }
 
-    /** The clean equip of the shop list (id -> price) he can wear and gamble on with the shop's scroll for the best expected profit; 0 when none pays. */
-    static int pick(Character c, Map<Integer, Long> equips, long spendable) {
+    /** A project: the equip, the hammers to put in first (each +1 slot, paid in NX, counted at their mesos cost) and the expected profit. */
+    record Plan(int id, int hammers, long profit) {
+    }
+
+    /** Hammers he can put in: what he holds and his spare NX buy, when the market knows what one costs. */
+    static int hammers(Character c) {
+        return BotSlots.hammerMesos() > 0 ? Math.min(BotSlots.HAMMER_MAX, BotCashUse.can(c, BotCashUse.HAMMER)) : 0;
+    }
+
+    /** The best number of hammers (0 to `hammers`) for this clean equip bought at `buy` and gambled on with the shop's scroll; null when none pays within the budget. */
+    static Plan plan(Character c, int id, long buy, long spendable, int hammers) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
-        int best = 0;
-        long most = 0;
-        for (Map.Entry<Integer, Long> e : equips.entrySet()) {
-            int id = e.getKey();
-            if (!room(c, id)) {
-                continue;
+        int tuc = BotScrolled.tuc(id);
+        BotScrolled.Typical t = tuc > 0 && BotGear.slotOf(id) != 0 && BotGear.genderFits(id, c.getGender()) && BotGear.canWear(c, id)
+                ? BotScrolled.gamble(id, BotValue.ownJob(id, c.getJob().getId())) : null;
+        if (t == null || t.scroll() == null) {
+            return null;
+        }
+        return evaluate((Equip) ii.getEquipById(id), t.scroll(), t.price(), buy, spendable, hammers, Math.max(0, BotSlots.hammerMesos()));
+    }
+
+    /** The plan for this clean equip: each hammer count from 0 to `hammers` priced through BotWorth, the hammer at `hammer` mesos. */
+    static Plan evaluate(Equip clean, BotScrolls.Scroll scroll, long scrollPrice, long buy, long spendable, int hammers, long hammer) {
+        int id = clean.getItemId();
+        int tuc = BotScrolled.tuc(id);
+        Plan best = null;
+        for (int h = 0; h <= (BotSlots.hammerable(clean) ? hammers : 0); h++) {
+            int n = tuc + h;
+            long[] values = new long[n + 1];
+            for (int k = 0; k <= n; k++) {
+                values[k] = BotPrices.fair(outcome(clean, scroll, k, h));
             }
-            int tuc = BotScrolled.tuc(id);
-            BotScrolled.Typical t = tuc > 0 && BotGear.slotOf(id) != 0 && BotGear.genderFits(id, c.getGender()) && BotGear.canWear(c, id)
-                    ? BotScrolled.gamble(id, BotValue.ownJob(id, c.getJob().getId())) : null;
-            if (t == null || t.scroll() == null) {
-                continue;
-            }
-            long[] values = new long[tuc + 1];
-            for (int k = 0; k <= tuc; k++) {
-                values[k] = BotPrices.fair(outcome((Equip) ii.getEquipById(id), t.scroll(), k));
-            }
-            long profit = profit(e.getValue(), tuc, t.price(), t.scroll().success(), values);
-            if (profit > most && worth(e.getValue(), tuc, t.price(), t.scroll().success(), values, spendable)) {
-                best = id;
-                most = profit;
+            long profit = profit(buy + h * hammer, n, scrollPrice, scroll.success(), values);
+            if (buy + n * scrollPrice <= BUDGET * spendable && profit > 0 && (best == null || profit > best.profit())) {
+                best = new Plan(id, h, profit);
             }
         }
         return best;
     }
 
+    /** The clean equip of the shop list (id -> price) he can wear and gamble on with the shop's scroll for the best expected profit; null when none pays. */
+    static Plan choose(Character c, Map<Integer, Long> equips, long spendable) {
+        int hammers = hammers(c);
+        Plan best = null;
+        for (Map.Entry<Integer, Long> e : equips.entrySet()) {
+            Plan p = room(c, e.getKey()) ? plan(c, e.getKey(), e.getValue(), spendable, hammers) : null;
+            if (p != null && (best == null || p.profit() > best.profit())) {
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    static int pick(Character c, Map<Integer, Long> equips, long spendable) {
+        Plan p = choose(c, equips, spendable);
+        return p == null ? 0 : p.id();
+    }
+
+    /**
+     * Most he pays at the Free Market for this clean equip to craft it (the project's expected profit at that price is still positive), 0 when he is no crafter, holds a
+     * project or the piece is not a clean one he can use. A price within the limit marks the id so his next visit adopts the piece.
+     */
+    static long fmLimit(Character c, Item item, long price, long spendable) {
+        if (!(item instanceof Equip e) || !craftsman(c.getId()) || BotScrolled.touched(e) || e.getVicious() > 0 || PROJECTS.containsKey(c.getId()) || !room(c, e.getItemId())) {
+            return 0;
+        }
+        Plan p = plan(c, e.getItemId(), price, spendable, hammers(c));
+        long shop = BotValue.shopPrice(e.getItemId());
+        if (p == null || shop > 0 && price >= shop) { // an NPC sells it for no more: he buys it there
+            return 0;
+        }
+        EXPECT.computeIfAbsent(c.getId(), k -> ConcurrentHashMap.newKeySet()).add(e.getItemId());
+        return price + p.profit();
+    }
+
+    /** The clean equip he bought for a project becomes it: marked, its scrolls set aside; false when none is in the bag or it no longer pays. */
+    static boolean adopt(Character c, long spendable) {
+        Set<Integer> ids = EXPECT.get(c.getId());
+        for (Item it : ids == null ? java.util.List.<Item>of() : c.getInventory(InventoryType.EQUIP).list()) {
+            if (!(it instanceof Equip e) || !ids.contains(e.getItemId()) || BotScrolled.touched(e) || e.getVicious() > 0) {
+                continue;
+            }
+            Plan p = plan(c, e.getItemId(), 0, spendable, hammers(c));
+            ids.remove(e.getItemId());
+            if (p != null) {
+                BotScrolled.Typical t = BotScrolled.gamble(p.id(), BotValue.ownJob(p.id(), c.getJob().getId()));
+                mark(c, p.id(), (long) (BotScrolled.tuc(p.id()) + p.hammers()) * t.price(), p.hammers());
+                spent(c, BotPrices.fair(e));
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The item after its slots are used, k of them landed (the others failed, their slots gone). */
     static Equip outcome(Equip clean, BotScrolls.Scroll s, int k) {
+        return outcome(clean, s, k, 0);
+    }
+
+    static Equip outcome(Equip clean, BotScrolls.Scroll s, int k, int hammers) {
         Equip x = BotScrolled.withScrolls(clean, s, k);
         x.setLevel((byte) k);
         x.setUpgradeSlots((byte) 0);
+        x.setVicious((short) hammers);
         return x;
+    }
+
+    /** The scroll for the project's next free slot, and whether a white scroll goes with it. */
+    record Use(int scroll, boolean white) {
+    }
+
+    /**
+     * His shop scroll, or a chaos scroll of the shop's stock when its expected gain is higher and pays after the fee (BOT-MARKET-DESIGN 2.6), with a white scroll when the
+     * slot it saves is worth more than it costs. prices = what the scroll shops ask.
+     */
+    static Use next(Equip p, BotScrolled.Typical t, Map<Integer, Long> prices) {
+        double best = t.scroll() == null ? Double.NEGATIVE_INFINITY : BotSlots.scrollEv(p, t.scroll(), t.price());
+        Use use = t.scroll() == null ? null : new Use(t.scroll().id(), false);
+        long white = prices.getOrDefault(ItemId.WHITE_SCROLL, -1L);
+        for (int id : new TreeSet<>(prices.keySet())) {
+            BotScrolls.Scroll s = id / 10000 == 204 ? BotScrolls.scroll(id) : null;
+            if (s == null || !s.chaos() || !BotScrolls.scrollFits(id, p.getItemId())) {
+                continue;
+            }
+            int range = YamlConfig.config.server.CHSCROLL_STAT_RANGE;
+            for (boolean w : new boolean[]{false, true}) {
+                if (w && (white <= 0 || !BotSlots.whiteWorth(p, s.success(), white))) {
+                    continue;
+                }
+                double ev = BotSlots.chaosEv(p, s.success(), range, prices.get(id), white, w);
+                if (ev > best && BotSlots.pays(ev)) {
+                    best = ev;
+                    use = new Use(id, w);
+                }
+            }
+        }
+        return use;
+    }
+
+    /** The clean slate that most gains on his finished project's failed slot (owned ones at their market value, the shops' at their price), or null when none pays. */
+    static BotSlots.Slate slate(Character c, Equip p, Map<Integer, Long> prices) {
+        int[] m = PROJECTS.get(c.getId());
+        if (m == null || m[4] >= SLATES_MAX) {
+            return null;
+        }
+        Set<Integer> ids = new TreeSet<>(prices.keySet());
+        for (Item it : c.getInventory(InventoryType.USE)) {
+            ids.add(it.getItemId());
+        }
+        BotSlots.Slate best = null;
+        double most = 0;
+        for (int id : ids) {
+            BotSlots.Slate s = BotSlots.slate(id);
+            if (s == null) {
+                continue;
+            }
+            long price = c.getInventory(InventoryType.USE).findById(id) != null ? BotWorth.unit(new Item(id, (short) 0, (short) 1))[0] : prices.getOrDefault(id, -1L);
+            double ev = price < 0 ? 0 : BotSlots.slateEv(p, s, price);
+            if (ev > most && BotSlots.pays(ev)) {
+                best = s;
+                most = ev;
+            }
+        }
+        return best;
+    }
+
+    static void slated(Character c) {
+        PROJECTS.get(c.getId())[4]++;
+    }
+
+    /** Hammers the project still wants in; one cash-item try is counted, and none are left after HAMMER_TRIES. */
+    static int hammersLeft(Character c, Equip p) {
+        int[] m = PROJECTS.get(c.getId());
+        return m == null || ++m[3] > HAMMER_TRIES ? 0 : Math.max(0, m[2] - p.getVicious());
     }
 
     /** Pieces of his own making he still holds unsold. */
@@ -127,7 +275,11 @@ public final class BotCraft {
 
     /** `cost`: the equip and every scroll of the project, set aside from his spendable mesos until it is over. */
     static void mark(Character c, int itemId, long cost) {
-        PROJECTS.put(c.getId(), new int[]{itemId, 0});
+        mark(c, itemId, cost, 0);
+    }
+
+    static void mark(Character c, int itemId, long cost, int hammers) {
+        PROJECTS.put(c.getId(), new int[]{itemId, 0, hammers, 0, 0});
         BotBudget.hold(c.getId(), KEY, cost, BotClock.now() + HOLD_MS);
         spent(c, cost);
     }
@@ -192,13 +344,17 @@ public final class BotCraft {
     /** A project in the bag with slots left is kept for the visit that scrolls it. */
     static boolean holds(Character c, Item item) {
         int[] m = PROJECTS.get(c.getId());
-        return m != null && m[0] == item.getItemId() && item instanceof Equip e && e.getUpgradeSlots() > 0;
+        if (m != null && m[0] == item.getItemId() && item instanceof Equip e && e.getUpgradeSlots() > 0) {
+            return true;
+        }
+        return m == null && item instanceof Equip e && EXPECT.getOrDefault(c.getId(), Set.of()).contains(e.getItemId()) && !BotScrolled.touched(e);
     }
 
     static void reset() {
         PROJECTS.clear();
         BOOKS.clear();
         STOCK.clear();
+        EXPECT.clear();
         BotBudget.reset();
     }
 }
