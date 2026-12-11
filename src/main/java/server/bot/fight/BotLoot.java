@@ -47,6 +47,7 @@ public final class BotLoot {
                         b.stats.mesos += loot.getMeso();
                     } else {
                         b.stats.items++;
+                        b.stats.loot += server.bot.life.BotMapMarket.price(loot.getItemId()) * Math.max(1, loot.getItem() == null ? 1 : loot.getItem().getQuantity());
                         if (loot.getItemId() / 1_000_000 == 1) {
                             BotEvents.emit(b.bot, BotEvents.Kind.LOOT_RARE, loot.getItemId(), 1, 0, 0);
                         }

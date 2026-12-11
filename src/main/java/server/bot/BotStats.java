@@ -16,10 +16,11 @@ public final class BotStats {
 
     public long killsEver, dealtAt; // dealtAt: when his last swing took HP off a mob
     public long kills, mesos, items, dealt, taken, tickNs, worstNs;
+    public long expEver, mesosEver, loot; // totals since login: exp (level-ups counted), mesos looted, ledger value of the items looted
     public int hpPots, mpPots, jumps, climbs, flips;
     private final Map<Integer, int[]> skills = new HashMap<>(); // skill -> casts, mp spent, hits
     private long minuteAt, snapshotAt, perfAt;
-    private int lastExp;
+    private int lastExp, lastLevel;
 
     /** HP potions left in the high half, MP potions in the low half. */
     public static int pots(Character c) {
@@ -44,12 +45,20 @@ public final class BotStats {
         if (minuteAt == 0) {
             minuteAt = snapshotAt = perfAt = now;
             lastExp = c.getExp();
+            lastLevel = c.getLevel();
             return;
         }
         if (now - minuteAt >= MINUTE_MS) {
             minuteAt = now;
             int gained = Math.max(0, c.getExp() - lastExp);
+            long total = c.getExp() - lastExp;
+            for (int l = lastLevel; l < c.getLevel(); l++) {
+                total += constants.game.ExpTable.getExpNeededForLevel(l); // each level he passed paid what it needs
+            }
+            expEver += Math.max(0, total);
+            mesosEver += mesos;
             lastExp = c.getExp();
+            lastLevel = c.getLevel();
             if (kills + items + mesos > 0) {
                 BotEvents.emit(c, Kind.FARM, (int) kills, gained, (int) mesos, (int) items);
             }

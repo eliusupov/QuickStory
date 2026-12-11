@@ -56,9 +56,9 @@ public final class BotZones {
 
     static final int CAP_MIN = 3, CAP_MAX = 12;
     static final double HOT_SHARE = 0.2; // the top share of each level band's maps (by the exp their spawns pay an hour) is a hotspot
-    static final double HOT_WEIGHT = 8; // behaviour: a hotspot draws this many times a map of the same room
-    static final double HOT_SPAN = 10; // levels either side of a map's mean mob level that make up its band
-    static final int HOT_CAP = 6; // behaviour: and holds this many times its cap, as a crowded map does
+    static final double HOT_WEIGHT = 4; // behaviour: a hotspot draws this many times a map of the same room
+    static final double HOT_SPAN = 4; // levels either side of a map's mean mob level that make up its band
+    static final int HOT_CAP = 8; // behaviour: and holds this many times its cap, as a crowded map does
     static final double MOBS_PER_BOT = 10; // mobs standing on the map for each bot, so every bot always has one in reach
     static final double PX_PER_BOT = 1000; // platform length with spawns on it, per bot: about one screen
     static final double KILL_S = 10; // seconds a bot spends on one mob; a spawn point is up KILL_S of every KILL_S + its respawn delay

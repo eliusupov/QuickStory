@@ -244,7 +244,10 @@ public final class BotTravelMap {
                 return 0;
             }
             int swings = swings(f, m);
-            if (swings < Integer.MAX_VALUE && m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
+            if (m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
+                if (swings == Integer.MAX_VALUE) {
+                    return 0; // all his swings miss it (his real accuracy): a map of mobs he survives but cannot hit
+                }
                 sum += value.applyAsDouble(id, m) / swings;
             }
         }

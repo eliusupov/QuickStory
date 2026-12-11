@@ -44,8 +44,11 @@ public final class BotMapMarket {
     static final long CAMP_MS = BotSolo.BORED_MAX_MS; // a camp claim lapses after one stay on a map (a bot that logged out)
     private static final int ROLL_MAX = 999999;
 
-    /** `kill` is the mesos one kill of a mob pays on a map (0 for a boss he may not camp), `need` the item of his plan a mob drops (0 none). */
-    public record Market(double weight, ToDoubleBiFunction<Integer, Integer> kill, IntUnaryOperator need) {
+    /** `kill` is the mesos one kill of a mob pays on a map (0 for a boss he may not camp), `need` the item of his plan a mob drops (0 none), `learned` the scale his own stays there put on a map's worth (BotMapLearn). */
+    public record Market(double weight, ToDoubleBiFunction<Integer, Integer> kill, IntUnaryOperator need, IntToDoubleFunction learned) {
+        public Market(double weight, ToDoubleBiFunction<Integer, Integer> kill, IntUnaryOperator need) {
+            this(weight, kill, need, map -> 1);
+        }
     }
 
     private record Camp(int charId, long until) {
@@ -83,10 +86,22 @@ public final class BotMapMarket {
         return sum;
     }
 
-    /** The ledger's price of one piece, never under what the NPC pays. */
-    static long price(int itemId) {
-        BotWorth.Quote q = BotWorth.quote(new Item(itemId, (short) 0, (short) 1), null);
-        return Math.max(q.fair(), q.npcSell());
+    private static final Map<Integer, long[]> PRICES = new ConcurrentHashMap<>();
+
+    /** The ledger's price of one piece, never under what the NPC pays (kept KILL_TTL_MS); 0 without the server's data. */
+    public static long price(int itemId) {
+        long now = BotClock.now();
+        long[] p = PRICES.get(itemId);
+        if (p == null || now - p[1] > KILL_TTL_MS) {
+            try {
+                BotWorth.Quote q = BotWorth.quote(new Item(itemId, (short) 0, (short) 1), null);
+                p = new long[]{Math.max(q.fair(), q.npcSell()), now};
+            } catch (RuntimeException | LinkageError e) {
+                p = new long[]{0, now};
+            }
+            PRICES.put(itemId, p);
+        }
+        return p[0];
     }
 
     /** The field boss of a map and the seconds its spawn point waits: {mob id, mobTime}; {0, 0} for none. A boss with a timer the server treats as a real respawn (SpawnPoint). */
@@ -132,7 +147,8 @@ public final class BotMapMarket {
                     .mapToInt(d -> d.itemId).findFirst().orElse(0);
             int me = c.getId(), ch = c.getClient().getChannel();
             long now = BotClock.now();
-            return market(w, BotMapMarket::killValue, need, map -> due(map, ch), map -> !free(map, me, now));
+            Market m = market(w, BotMapMarket::killValue, need, map -> due(map, ch), map -> !free(map, me, now));
+            return new Market(m.weight(), m.kill(), m.need(), map -> BotMapLearn.factor(me, map, w));
         } catch (RuntimeException | LinkageError e) {
             return null;
         }
@@ -193,5 +209,6 @@ public final class BotMapMarket {
     static void reset() {
         CAMPS.clear();
         KILLS.clear();
+        PRICES.clear();
     }
 }

@@ -195,4 +195,24 @@ class BotBuildVariantTest {
             assertTrue(BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0 || level == 1 || level > 10, "level " + level + " picked " + m + " he cannot hit"); // from 20 on he may only find maps whose mobs he survives
         }
     }
+
+    @Test
+    void aFighterWhoCannotHitScoresNoMapAndAPermaBeginnerStaysOnVictoria() {
+        BotTravel.Fighter base = BotTrainingSpreadTest.fighter(30);
+        BotFight.Attacker blind = new BotFight.Attacker(100, 4, 4.0, 17, 3, 0, 30, 1302000, 6, 0, 0);
+        BotTravel.Fighter f = new BotTravel.Fighter(blind, 5000, 0, 0, base.standardPdd(), base.body());
+        int cut = 0;
+        for (int map : BotTravelMap.reach(100000000, false, true).keySet()) {
+            double seeing = BotTravelMap.score(BotTravelMap.node(map), base, BotTravelMap::mob), missing = BotTravelMap.score(BotTravelMap.node(map), f, BotTravelMap::mob);
+            cut += seeing > 0 && missing == 0 ? 1 : 0;
+        }
+        assertTrue(cut > 0, "maps whose mobs he cannot hit score 0");
+        Set<Integer> skip = BotSolo.offVictoria(100000000, true, Set.of(104000000));
+        assertTrue(skip.contains(104000000) && skip.stream().anyMatch(m -> m / 100_000_000 != 1));
+        for (int level : new int[]{20, 30}) {
+            BotTravel.Fighter g = BotTrainingSpreadTest.fighter(level);
+            int m = BotSolo.choose(100000000, level, g, true, skip, Set.of(), Set.of(), new HashMap<>(), 1L);
+            assertTrue(m < 0 || m / 100_000_000 == 1, "level " + level + " left Victoria for " + m);
+        }
+    }
 }
