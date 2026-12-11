@@ -111,7 +111,8 @@ class BotSpamTest {
             BotSpam.Spammer s = new BotSpam.Spammer(true, BotSpam.Style.PRICE_CHECK, 0, rng);
             s.setAds(ads, Long.MAX_VALUE);
             String say = s.say(0, rng);
-            if (say != null && say.matches("(?i)(PC |anyone selling ).*\\?")) {
+            assertFalse(say != null && say.startsWith("PC "), "no price-check lines (owner): " + say);
+            if (say != null && say.matches("(?i)anyone selling .*\\?")) {
                 for (int id : selling) {
                     String name = BotHangout.itemText(id, 0);
                     assertFalse(say.contains(name + "?"), say);

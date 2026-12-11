@@ -293,10 +293,8 @@ public final class BotSpam {
                 case 0:
                     String w = "W> " + name + (a.price() > 0 ? ", paying " + price(a) : "");
                     return ok(w, List.of(a)) ? w : a.text();
-                case 1:
-                    return "PC " + name + "?";
-                case 2:
-                    return "anyone selling " + name + "?";
+                case 1, 2:
+                    return "anyone selling " + name + "?"; // owner: no "PC x?" price-check lines
                 default:
                     return a.text();
             }
