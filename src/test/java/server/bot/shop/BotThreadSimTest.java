@@ -251,6 +251,27 @@ class BotThreadSimTest {
         return acts.stream().anyMatch(a -> a.type() == ActType.SAY && a.key() == k);
     }
 
+    /** A seller's last number carries over too: he comes back by whisper and hears the same ask or lower, never higher. */
+    @Test
+    void aSellersLastAskCarriesOverNeverHigher() {
+        Item pole = ItemInformationProvider.getInstance().getEquipById(POLE_ARM);
+        bot.getInventory(client.inventory.InventoryType.EQUIP).addItemFromDB(pole);
+        BotMarket real = BotMarket.impl.get(), spy = Mockito.spy(real);
+        Mockito.doReturn(List.of(new BotMarket.Offer(pole, 1, 3_000_000, 2_000_000))).when(spy).sells(bot);
+        BotMarket.impl.set(spy);
+        try {
+            BotThread.Topic t = BotThread.topic(bot.getId(), me.getId(), POLE_ARM, 1, BotDeal.sigOf(pole), BotThread.Side.SELL);
+            BotThread.offered(t, 2_600_000, server.bot.BotTalk.Chan.WHISPER, false);
+            t.limit = 2_000_000;
+            BotHooks.onChat(me, "is the " + ItemInformationProvider.getInstance().getName(POLE_ARM).toLowerCase() + " still for sale?", BotBrain.Chat.WHISPER, bot);
+            List<Long> said = told().stream().flatMap(l -> prices(l).stream()).toList();
+            assertFalse(said.isEmpty(), "he answers with a number: " + told());
+            assertTrue(said.stream().allMatch(x -> x >= 2_000_000 && x <= 2_600_000), "never above his last ask: " + told());
+        } finally {
+            BotMarket.impl.set(real);
+        }
+    }
+
     @Test
     void comeShopAndAskPayAreRead() {
         assertEquals(Intent.COME_SHOP, BotDealIntent.read("come buy it at my shop", BotDealIntent.Ctx.NONE).intent());
