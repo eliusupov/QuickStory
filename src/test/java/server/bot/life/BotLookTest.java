@@ -146,4 +146,60 @@ class BotLookTest {
         assertEquals(null, BotPet.nextLoot(chr, pet, List.of(meso(1, false, 1000, new Point(0, 40))), m -> false), "box is 40 below, exclusive");
         assertEquals(null, BotPet.nextLoot(chr, pet, List.of(ok), m -> true), "sent less than 1000 ms ago");
     }
+
+    // v84 Commodity.img OnSale=1: plain 5140000 1,800 NX and Holiday 5140006 3,600 NX; hired merchants (503xxxx) are on sale too
+    private static final List<Offer> PERMITS = List.of(new Offer(50100000, 5140000, 1800, 2), new Offer(50100012, 5140006, 3600, 2),
+            new Offer(50100009, 5030000, 5900, 2));
+
+    private static int permitSn(int nx, int level, Taste taste, long seed) {
+        Offer o = BotLook.choosePermit(PERMITS, nx, level, taste, seed);
+        return o == null ? -1 : o.price() <= nx ? o.sn() : -1;
+    }
+
+    @Test
+    void permitIsAPersonalStoreOneOfTheCatalogNeverAHiredMerchantNeverAboveHisNx() {
+        Taste frugal = new Taste(Spender.PET, null, 0), showy = new Taste(Spender.FASHION, BotStyle.Theme.CUTE, 2);
+        for (long seed = 0; seed < 200; seed++) {
+            for (int nx : new int[]{0, 1799, 1800, 3599, 3600, 6000, 100_000}) {
+                for (Taste taste : List.of(frugal, showy)) {
+                    Offer o = BotLook.choosePermit(PERMITS, nx, 30, taste, seed);
+                    assertTrue(o != null && o.itemId() / 10000 == 514, "personal store only");
+                    int sn = permitSn(nx, 30, taste, seed);
+                    assertTrue(sn == -1 || (nx >= o.price() && o.sn() == sn), "never above his NX");
+                }
+            }
+        }
+        assertEquals(-1, permitSn(1799, 30, showy, 1), "saves up for the plain one");
+        assertEquals(-1, permitSn(100_000, 15, showy, 1), "cash store needs level 16");
+    }
+
+    @Test
+    void frugalKeepsThePlainPermitAndShowyOrRichSometimesTakeTheDecoratedOne() {
+        Taste frugal = new Taste(Spender.PET, null, 0), showy = new Taste(Spender.FASHION, BotStyle.Theme.CUTE, 2);
+        int plain = 50100000, holiday = 50100012;
+        for (long seed = 0; seed < 100; seed++) {
+            assertEquals(plain, permitSn(3600, 30, frugal, seed), "frugal with 3,600 NX is not rich enough to splash");
+            assertEquals(holiday, permitSn(3600, 30, showy, seed), "showy takes the decorated he can pay");
+            assertEquals(plain, permitSn(3599, 30, showy, seed), "decorated beyond his NX stays plain");
+        }
+        java.util.Set<Integer> rich = new java.util.HashSet<>();
+        for (long seed = 0; seed < 100; seed++) {
+            rich.add(permitSn(50_000, 30, frugal, seed));
+        }
+        assertEquals(Set.of(plain, holiday), rich, "a rich frugal bot splashes out about half of the time");
+    }
+
+    @Test
+    void realCatalogSellsOnlyTheTwoPersonalStorePermits() {
+        try (var db = Mockito.mockStatic(tools.DatabaseConnection.class)) {
+            db.when(tools.DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.RETURNS_DEEP_STUBS));
+            server.CashShop.CashItemFactory.loadAllCashItems();
+        }
+        java.util.Set<Integer> items = new java.util.HashSet<>();
+        for (long seed = 0; seed < 100; seed++) {
+            int sn = BotLook.permit(100_000, 30, seed);
+            items.add(server.CashShop.CashItemFactory.getItem(sn).getItemId());
+        }
+        assertEquals(Set.of(5140000, 5140006), items);
+    }
 }

@@ -100,10 +100,11 @@ final class BotLook {
 
     /** His pet chain, the store permit and his themed look in the order of his spender type (the look's core pieces first for FASHION). The permit's price is kept back from the pet purchases of a PET bot. */
     static int nextBuy(Collection<Offer> offers, IntUnaryOperator reqLevel, BiPredicate<Integer, Integer> wears, int nx, Set<Integer> owned, int level, int gender, long seed, Taste taste) {
-        Offer permit = !owned.contains(PERMIT) && levelOk(PERMIT, level) ? cheapest(offers, x -> x.itemId() == PERMIT) : null;
-        int spare = nx - (taste.spender() == Spender.PET && permit != null ? permit.price() : 0);
+        boolean lacks = owned.stream().noneMatch(ItemConstants::isPlayerShop);
+        Offer plain = lacks ? cheapest(offers, x -> ItemConstants.isPlayerShop(x.itemId()) && levelOk(x.itemId(), level)) : null;
+        int spare = nx - (taste.spender() == Spender.PET && plain != null ? plain.price() : 0);
         IntSupplier pet = () -> petChain(offers, wears, spare, owned, gender, seed);
-        IntSupplier store = () -> permit == null ? DONE : pay(permit, nx);
+        IntSupplier store = () -> plain == null ? DONE : pay(choosePermit(offers, nx, level, taste, seed), nx);
         Set<Integer> held = new HashSet<>(owned);
         held.retainAll(offers.stream().map(Offer::itemId).collect(Collectors.toSet()));
         IntSupplier core = () -> piece(offers, held, reqLevel, level, gender, seed, taste, true, nx);
@@ -232,10 +233,24 @@ final class BotLook {
         }).contains(petId);
     }
 
-    /** The cheapest player-shop permit on sale he can pay with his NX, or -1. */
-    static int permit(int nx, int level) {
-        Offer o = cheapest(catalog(), x -> ItemConstants.isPlayerShop(x.itemId()) && levelOk(x.itemId(), level));
+    /** The personal-store permit he buys with his NX (the plain one, or a decorated one by his taste and purse), or -1. */
+    static int permit(int nx, int level, long seed) {
+        Offer o = choosePermit(catalog(), nx, level, Taste.of(seed), seed);
         return o == null ? -1 : pay(o, nx);
+    }
+
+    /** Every on-sale personal-store permit he may use is a candidate (never a hired merchant's). He takes the plain, cheapest one; a showy one (a look that matters to him: FASHION with zeal, or zeal 2) takes the dearest he can pay, and one with NX to spare (twice its price) takes it on a seeded half of the draws. Nothing affordable: the cheapest, which he saves for. */
+    static Offer choosePermit(Collection<Offer> offers, int nx, int level, Taste taste, long seed) {
+        List<Offer> all = offers.stream().filter(x -> ItemConstants.isPlayerShop(x.itemId()) && x.price() > 0 && levelOk(x.itemId(), level))
+                .sorted(Comparator.comparingInt(Offer::price).thenComparingInt(Offer::sn)).toList();
+        List<Offer> can = all.stream().filter(x -> x.price() <= nx).toList();
+        if (can.isEmpty()) {
+            return all.isEmpty() ? null : all.get(0);
+        }
+        Offer dear = can.get(can.size() - 1);
+        boolean showy = taste.zeal() == 2 || taste.zeal() == 1 && taste.spender() == Spender.FASHION;
+        boolean rich = nx >= 2L * dear.price() && new Random(seed * 0x9E3779B97F4A7C15L + 5).nextBoolean();
+        return showy || rich ? dear : can.get(0);
     }
 
     /** The handler's own buy sequence without packets; the new item goes straight into the bot's inventory (as taking it out of the cash inventory does). Null when refused. */
@@ -291,7 +306,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || BotCashUse.sells(id) || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515 || BotMegaphone.sells(id)) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || ItemConstants.isPlayerShop(id) || id == TICKET || BotCashUse.sells(id) || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515 || BotMegaphone.sells(id)) {
             return true;
         }
         return CORE.contains(id / 10000) || REST_ALL.contains(id / 10000) || id / 10000 == TOP || id / 10000 == BOTTOM;

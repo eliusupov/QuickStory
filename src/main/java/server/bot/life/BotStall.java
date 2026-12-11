@@ -105,7 +105,7 @@ final class BotStall {
     /** Goods worth a shop, and a permit in hand or one he can buy with his NX. */
     static boolean worthy(Character c, BotTrade.Values v) {
         return goods(c, v)
-                && (permit(c) != null || BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel()) >= 0);
+                && (permit(c) != null || BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel(), c.getId()) >= 0);
     }
 
     private static MapleMap map(int id, int channel) {
@@ -224,19 +224,20 @@ final class BotStall {
     private boolean create(Character c) {
         Item permit = permit(c);
         if (permit == null) {
-            int sn = BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel());
+            int sn = BotLook.permit(c.getCashShop().getCash(CashShop.NX_CREDIT), c.getLevel(), c.getId());
             permit = sn < 0 ? null : BotLook.buy(c, sn);
             if (permit == null) {
                 return fail(c, "no permit");
             }
         }
         Random rng = Bot.rng();
-        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng), permit.getItemId())), c.getClient());
+        List<BotTrade.Priced> stock = BotAsk.list(c, spare(c, values), values, rng);
+        SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng, stock), permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
             return fail(c, "room refused (spot, permit or room)");
         }
-        for (BotTrade.Priced p : BotAsk.list(c, spare(c, values), values, rng)) {
+        for (BotTrade.Priced p : stock) {
             Item it = p.item();
             SHOP.handlePacket(BotPackets.in(BotActs.shopAddItem(it.getInventoryType(), it.getPosition(), (short) 1, it.getQuantity(),
                     (int) Math.min(p.price(), Integer.MAX_VALUE))), c.getClient());

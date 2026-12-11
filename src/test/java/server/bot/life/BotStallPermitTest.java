@@ -35,6 +35,13 @@ class BotStallPermitTest {
     }
 
     @Test
+    void slotsFollowTheV84PermitText() {
+        // v84 String.wz Cash.img: 5140000 "Can sell up to 16 items at once", 5140006 Holiday "up to 24 items at once"
+        assertEquals(16, PlayerShop.slots(REGULAR));
+        assertEquals(24, PlayerShop.slots(5140006));
+    }
+
+    @Test
     void aHiredMerchantPermitIsNeverUsed() {
         assertNull(BotStall.permit(holding(HIRED)));
         assertEquals(REGULAR, BotStall.permit(holding(HIRED, REGULAR)).getItemId());

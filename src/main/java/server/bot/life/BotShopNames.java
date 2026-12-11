@@ -1,8 +1,17 @@
 package server.bot.life;
 
 import client.Character;
+import server.ItemInformationProvider;
+import server.bot.shop.BotTrade;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class BotShopNames {
     /** Shop title cap; the v83 client's title box holds about 30 characters, the server enforces none. */
@@ -129,6 +138,104 @@ public final class BotShopNames {
     public static String pick(Character c, Random rng) {
         String s = rng.nextInt(100) < 15 ? personal(c, rng) : TITLES[rng.nextInt(TITLES.length)];
         return s.length() > MAX_LEN ? s.substring(0, MAX_LEN) : s;
+    }
+
+    /** The shop's title from what he is about to list, the dearest kinds first, short as players wrote it ("Wolbi stars, Glove ATT 60%"); the old list when nothing can be named. */
+    public static String pick(Character c, Random rng, List<BotTrade.Priced> stock) {
+        String s = fromStock(BotTrade.trader(c.getId()), rng, stock, ItemInformationProvider.getInstance());
+        return s != null ? s : pick(c, rng);
+    }
+
+    static String fromStock(BotTrade.Trader trader, Random rng, List<BotTrade.Priced> stock, ItemInformationProvider ii) {
+        Map<String, Long> worth = new LinkedHashMap<>();
+        for (BotTrade.Priced p : stock) {
+            String tag = tag(p.item().getItemId(), ii);
+            if (tag != null) {
+                worth.merge(tag, p.price(), Long::sum);
+            }
+        }
+        List<String> tags = new ArrayList<>(worth.keySet());
+        tags.sort(Comparator.comparingLong((String t) -> worth.get(t)).reversed().thenComparing(Comparator.naturalOrder()));
+        String sep = rng.nextBoolean() ? ", " : " + ";
+        StringBuilder sb = new StringBuilder();
+        for (String t : tags) {
+            if (sb.length() + (sb.length() == 0 ? 0 : sep.length()) + t.length() <= MAX_LEN) {
+                sb.append(sb.length() == 0 ? "" : sep).append(t);
+            }
+        }
+        if (sb.length() == 0) {
+            return null;
+        }
+        String[] flavour = switch (trader) {
+            case GENEROUS -> new String[]{"cheap", "pm offers"};
+            case GREEDY -> new String[]{"price firm", "no lowball"};
+            case FAIR -> new String[]{};
+        };
+        if (flavour.length > 0 && rng.nextInt(100) < FLAVOUR_PCT) {
+            String f = flavour[rng.nextInt(flavour.length)];
+            if (sb.length() + 1 + f.length() <= MAX_LEN) {
+                sb.append(' ').append(f);
+            }
+        }
+        return sb.toString();
+    }
+
+    // behaviour, not game data: how often a title carries his trading manner after the stock
+    private static final int FLAVOUR_PCT = 40;
+    private static final int SHORT_NAME = 14;
+    // "Scroll for Gloves for ATT 60%", "Dark scroll for Gloves for DEX" (the percent is in some names only)
+    private static final Pattern SCROLL = Pattern.compile("(?i)(dark )?scroll for (.+?) for ([^%]+?)(?: (\\d+)%)?");
+    // equip type (itemId / 10000) -> the plural players wrote
+    private static final Map<Integer, String> GEAR = Map.ofEntries(
+            Map.entry(100, "hats"), Map.entry(101, "face acc"), Map.entry(102, "eye acc"), Map.entry(103, "earrings"),
+            Map.entry(104, "tops"), Map.entry(105, "overalls"), Map.entry(106, "bottoms"), Map.entry(107, "shoes"),
+            Map.entry(108, "gloves"), Map.entry(109, "shields"), Map.entry(110, "capes"), Map.entry(111, "rings"),
+            Map.entry(112, "pendants"), Map.entry(113, "belts"), Map.entry(114, "medals"),
+            Map.entry(130, "1H swords"), Map.entry(131, "1H axes"), Map.entry(132, "1H BWs"), Map.entry(133, "daggers"),
+            Map.entry(137, "wands"), Map.entry(138, "staves"), Map.entry(140, "2H swords"), Map.entry(141, "2H axes"),
+            Map.entry(142, "2H BWs"), Map.entry(143, "spears"), Map.entry(144, "polearms"), Map.entry(145, "bows"),
+            Map.entry(146, "xbows"), Map.entry(147, "claws"), Map.entry(148, "knuckles"), Map.entry(149, "guns"));
+
+    /** One item's short name from the WZ strings, or null when it has none: stars by their first word, scrolls as "Glove ATT 60%", pots, ammo, ores, equips as a short name or "Lv30 claws". */
+    static String tag(int id, ItemInformationProvider ii) {
+        String name = ii.getName(id);
+        if (name == null) {
+            return null;
+        }
+        int type = id / 10000;
+        if (type == 207) {
+            return name.substring(0, name.indexOf(' ') < 0 ? name.length() : name.indexOf(' ')) + (name.contains("Knives") ? " knives" : " stars");
+        }
+        if (type == 206) {
+            return id / 1000 == 2060 ? "arrows" : "bolts";
+        }
+        if (type == 233) {
+            return "bullets";
+        }
+        Matcher scroll = type == 204 ? SCROLL.matcher(name) : null;
+        if (scroll != null && scroll.matches()) {
+            String slot = scroll.group(2).replace("One-Handed", "1H").replace("Two-Handed", "2H").replace(" Armor", "");
+            Integer pct = scroll.group(4) != null ? Integer.valueOf(scroll.group(4)) : ii.getEquipStats(id).get("success");
+            return (scroll.group(1) == null ? "" : "Dark ") + slot + " " + scroll.group(3) + (pct == null || pct == 0 ? "" : " " + pct + "%");
+        }
+        if (type == 200 && (name.contains("Potion") || name.contains("Pill"))) {
+            return "pots";
+        }
+        if (id / 1000 == 4010) {
+            return "ores";
+        }
+        if (id / 1000 == 4020) {
+            return "jewels";
+        }
+        if (type == 301) {
+            return "chairs";
+        }
+        String gear = GEAR.get(type);
+        if (gear != null && name.length() > SHORT_NAME) {
+            Integer req = ii.getEquipLevelReq(id);
+            return req == null || req <= 0 ? gear : "Lv" + req + " " + gear;
+        }
+        return name.length() <= SHORT_NAME ? name : null;
     }
 
     private static String personal(Character c, Random rng) {
