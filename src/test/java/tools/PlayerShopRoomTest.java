@@ -174,6 +174,39 @@ class PlayerShopRoomTest {
         }
     }
 
+    /** v84 CPersonalShopDlg::OnLeave (0x6fafcd) compares the leaving slot with the dialog's my-position (+0xc8) that the ROOM packet sets, and 0x674fff pushes his avatar into that slot every frame: a hard-coded 1 crashed the client once the visitor in slot 1 left. */
+    @Test
+    void theRoomPacketCarriesTheViewersOwnSeat() {
+        try (MockedStatic<PacketCreator> pc = avatarAsMarker()) {
+            Character owner = chr("own", 1), first = chr("first", 2), longBoi = chr("LongBoi", 3);
+            PlayerShop s = shop(owner);
+            s.visitShop(first);
+            s.visitShop(longBoi);
+            int myPos = PLAYER_INTERACTION_HEADER + 3;
+            assertEquals(2, PacketCreator.getPlayerShop(s, s.seat(longBoi)).getBytes()[myPos]);
+            assertEquals(1, PacketCreator.getPlayerShop(s, s.seat(first)).getBytes()[myPos]);
+            assertEquals(0, PacketCreator.getPlayerShop(s, s.seat(owner)).getBytes()[myPos]);
+
+            s.removeVisitor(first);
+            assertEquals(2, s.seat(longBoi));
+            assertEquals(2, PacketCreator.getPlayerShop(s, s.seat(longBoi)).getBytes()[myPos]);
+            assertNoEmptyBox("LongBoi", 2, received(longBoi));
+        }
+    }
+
+    @Test
+    void theOwnersChatIsSlotZeroEvenInAFullShop() {
+        try (MockedStatic<PacketCreator> pc = avatarAsMarker()) {
+            Character owner = chr("own", 1), a = chr("a", 2), b = chr("b", 3), c = chr("c", 4);
+            PlayerShop s = shop(owner);
+            s.visitShop(a);
+            s.visitShop(b);
+            s.visitShop(c);
+            assertEquals(0, s.seat(owner));
+            assertEquals(3, s.seat(c));
+        }
+    }
+
     @Test
     void exitPacketsMatchTheV84Layout() {
         assertArrayEquals(new byte[]{EXIT, 2, CLOSED}, Arrays.copyOfRange(PacketCreator.shopErrorMessage(CLOSED, 2).getBytes(), 2, 5));

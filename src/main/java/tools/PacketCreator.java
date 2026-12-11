@@ -3388,18 +3388,14 @@ public class PacketCreator {
         return p;
     }
 
-    /**
-     * @param c
-     * @param shop
-     * @param owner
-     * @return
-     */
-    public static Packet getPlayerShop(PlayerShop shop, boolean owner) {
+    /** @param seat the viewer's own seat (0 owner, 1-3 visitor): the v84 miniroom keeps it as its my-position and pushes his avatar into that slot every frame. */
+    public static Packet getPlayerShop(PlayerShop shop, int seat) {
+        final boolean owner = seat == 0;
         final OutPacket p = OutPacket.create(SendOpcode.PLAYER_INTERACTION);
         p.writeByte(PlayerInteractionHandler.Action.ROOM.getCode());
         p.writeByte(4);
         p.writeByte(4);
-        p.writeByte(owner ? 0 : 1);
+        p.writeByte(seat);
 
         if (owner) {
             List<PlayerShop.SoldItem> sold = shop.getSold();

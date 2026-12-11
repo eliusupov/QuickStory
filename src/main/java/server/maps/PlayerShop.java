@@ -381,24 +381,22 @@ public class PlayerShop extends AbstractMapObject {
         broadcastToVisitors(packet);
     }
 
-    private byte getVisitorSlot(Character chr) {
-        byte s = 0;
-        for (Character mc : getVisitors()) {
-            s++;
-            if (mc != null) {
-                if (mc.getName().equalsIgnoreCase(chr.getName())) {
-                    break;
-                }
-            } else if (s == 3) {
-                s = 0;
+    /** The seat the v84 client numbers him by: 0 the owner, 1-3 a visitor. */
+    public byte seat(Character chr) {
+        if (isOwner(chr)) {
+            return 0;
+        }
+        Character[] seated = getVisitors();
+        for (int i = 0; i < seated.length; i++) {
+            if (seated[i] != null && seated[i].getId() == chr.getId()) {
+                return (byte) (i + 1);
             }
         }
-
-        return s;
+        return 0;
     }
 
     public void chat(Client c, String chat) {
-        byte s = getVisitorSlot(c.getPlayer());
+        byte s = seat(c.getPlayer());
 
         synchronized (chatLog) {
             chatLog.add(new Pair<>(c.getPlayer(), chat));
@@ -424,10 +422,10 @@ public class PlayerShop extends AbstractMapObject {
         owner.getMap().broadcastMessage(PacketCreator.removePlayerShopBox(this));
     }
 
-    public void sendShop(Client c) {
+    public void sendShop(Character chr) {
         visitorLock.lock();
         try {
-            c.sendPacket(PacketCreator.getPlayerShop(this, isOwner(c.getPlayer())));
+            chr.getClient().sendPacket(PacketCreator.getPlayerShop(this, seat(chr)));
         } finally {
             visitorLock.unlock();
         }
@@ -524,7 +522,7 @@ public class PlayerShop extends AbstractMapObject {
             }
 
             if (this.isVisitor(chr)) {
-                this.sendShop(chr.getClient());
+                this.sendShop(chr);
                 return true;
             }
 
@@ -536,7 +534,7 @@ public class PlayerShop extends AbstractMapObject {
 
             BotTalk.emit(chr, owner, BotTalk.Kind.SHOP_VISIT, BotTalk.Chan.SHOP, 1, 0, 0, "walked into the stall", null);
             chr.setPlayerShop(this);
-            this.sendShop(chr.getClient());
+            this.sendShop(chr);
             server.bot.shop.BotDeal.shopEntered(this, chr);
             return true;
         } finally {

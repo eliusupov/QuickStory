@@ -260,7 +260,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                         PlayerShop shop = new PlayerShop(chr, desc, itemId);
                         chr.setPlayerShop(shop);
                         chr.getMap().addMapObject(shop);
-                        shop.sendShop(c);
+                        shop.sendShop(chr);
                         c.getWorldServer().registerPlayerShop(shop);
                         //c.sendPacket(PacketCreator.getPlayerShopRemoveVisitor(1));
                     } else if (ItemConstants.isHiredMerchant(itemId)) {

@@ -95,7 +95,7 @@ class BotStallSimTest {
             }
             assertEquals(0, s.bot.getInventory(InventoryType.USE).countById(2070000), "stars moved into the shop");
             assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(1812004), "a cash item stays out of the shop");
-            byte[] room = tools.PacketCreator.getPlayerShop(shop, false).getBytes();
+            byte[] room = tools.PacketCreator.getPlayerShop(shop, 1).getBytes();
             byte[] name = s.bot.getName().getBytes();
             int at = indexOf(room, name) + name.length;
             assertEquals(s.bot.getJob().getId(), (room[at] & 0xFF) | (room[at + 1] & 0xFF) << 8, "v84 reads the job code after each occupant's name");
