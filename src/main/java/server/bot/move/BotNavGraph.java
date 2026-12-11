@@ -48,6 +48,11 @@ public abstract class BotNavGraph {
     public record Edge(int from, int to, Kind kind, int x, int landX, int toY, int grabY, int hop, int[] via, int grabX) {
         public static final int NO_GRAB = Integer.MIN_VALUE;
 
+        @Override
+        public int hashCode() {
+            return ((from * 31 + to) * 31 + kind.ordinal()) * 31 + x;
+        }
+
         public Edge(int from, int to, Kind kind, int x, int landX, int toY) {
             this(from, to, kind, x, landX, toY, Integer.MAX_VALUE, 0);
         }

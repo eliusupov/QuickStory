@@ -273,9 +273,7 @@ public final class BotPlan {
             return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
         }
         if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
-            Map<Integer, Long> prices = scrollPrices();
-            prices.merge(id, price / qty, Math::min);
-            long steps = scrollPlan(c, prices).stream().filter(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL).count();
+            long steps = scrollSteps(c, id, price / qty);
             boolean planned = steps > c.getItemQuantity(id, false); // the plan uses what he holds first: chaos is planned only from his own stock, so it is never bought for use
             return planned ? (shop > 0 ? Math.min((shop - 1) * qty, hi) : hi) : 0;
         }
@@ -394,18 +392,84 @@ public final class BotPlan {
         return c.getMap() == null ? List.of() : BotGear.mobs(c.getMap().getAllMonsters().stream().mapToInt(Monster::getId).distinct().toArray());
     }
 
-    private static Map<Integer, Long> scrollPrices() {
-        Map<Integer, Long> out = new HashMap<>();
-        BotValue.shopPrices().forEach((id, p) -> {
-            if ((id / 10000 == 204 || id == ItemId.WHITE_SCROLL) && BotItems.exists(id)) {
-                out.put(id, (long) p);
-            }
-        });
-        return out;
+    private record Base(Map<Integer, Integer> src, Map<Integer, Long> out) {
     }
 
-    private static List<BotScrolls.Step> scrollPlan(Character c, Map<Integer, Long> prices) {
-        return BotScrolls.plan(c, mobs(c), BotGear.Play.valueOf(BotLife.type(c.getId()).name()), prices, Set.of());
+    private static volatile Base base;
+
+    private static Map<Integer, Long> scrollPrices() {
+        Map<Integer, Integer> src = BotValue.shopPrices();
+        Base b = base;
+        if (b == null || b.src != src) {
+            Map<Integer, Long> out = new HashMap<>();
+            src.forEach((id, p) -> {
+                if ((id / 10000 == 204 || id == ItemId.WHITE_SCROLL) && BotItems.exists(id)) {
+                    out.put(id, (long) p);
+                }
+            });
+            base = b = new Base(src, Map.copyOf(out));
+        }
+        return new HashMap<>(b.out);
+    }
+
+    private static List<BotScrolls.Step> scrollPlan(Character c, List<BotGear.Mob> mobs, Map<Integer, Long> prices) {
+        return BotScrolls.plan(c, mobs, BotGear.Play.valueOf(BotLife.type(c.getId()).name()), prices, Set.of());
+    }
+
+    private record Key(int id, long unit) {
+    }
+
+    private static final class StepMemo {
+        final Object[] fingerprint;
+        final Map<Key, Long> steps = new ConcurrentHashMap<>();
+
+        StepMemo(Object[] fingerprint) {
+            this.fingerprint = fingerprint;
+        }
+    }
+
+    private static final Map<Integer, StepMemo> STEP_MEMO = new ConcurrentHashMap<>();
+    private static final int STEP_STEP_MEMO_MAX = 256;
+
+    static void reset() {
+        STEP_MEMO.clear();
+    }
+
+    /** Steps the scroll plan spends on scroll id when it costs unit: the same plan for the same him, so kept until anything BotScrolls.plan reads about him changes. */
+    private static long scrollSteps(Character c, int id, long unit) {
+        List<BotGear.Mob> mobs = mobs(c);
+        int[] worn = new int[0];
+        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+            Equip e = (Equip) it;
+            int n = worn.length;
+            worn = java.util.Arrays.copyOf(worn, n + 17);
+            int[] v = {e.getPosition(), e.getItemId(), e.getUpgradeSlots(), e.getLevel(), e.getStr(), e.getDex(), e.getInt(), e.getLuk(), e.getWatk(), e.getMatk(),
+                    e.getWdef(), e.getMdef(), e.getAcc(), e.getAvoid(), e.getSpeed(), e.getJump(), e.getVicious()};
+            System.arraycopy(v, 0, worn, n, 17);
+        }
+        Map<Integer, Integer> owned = new HashMap<>();
+        for (Item it : c.getInventory(InventoryType.USE)) {
+            if (it.getItemId() / 10000 == 204 || it.getItemId() == ItemId.WHITE_SCROLL) {
+                owned.merge(it.getItemId(), (int) it.getQuantity(), Integer::sum);
+            }
+        }
+        Object[] fp = {BotGear.me(c, mobs), BotLife.type(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
+        StepMemo m = STEP_MEMO.get(c.getId());
+        if (m == null || !java.util.Arrays.deepEquals(m.fingerprint, fp)) {
+            STEP_MEMO.put(c.getId(), m = new StepMemo(fp));
+        }
+        Key k = new Key(id, unit);
+        Long steps = m.steps.get(k);
+        if (steps == null) {
+            Map<Integer, Long> prices = scrollPrices();
+            prices.merge(id, unit, Math::min);
+            steps = scrollPlan(c, mobs, prices).stream().filter(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL).count();
+            if (m.steps.size() >= STEP_STEP_MEMO_MAX) {
+                m.steps.clear();
+            }
+            m.steps.put(k, steps);
+        }
+        return steps;
     }
 
     /** Order category of an item id. */
@@ -476,7 +540,7 @@ public final class BotPlan {
         Set<Integer> scrolls = new HashSet<>();
         try {
             Map<Integer, Long> prices = scrollPrices();
-            for (BotScrolls.Step s : scrollPlan(c, prices)) {
+            for (BotScrolls.Step s : scrollPlan(c, mobs(c), prices)) {
                 for (int id : s.white() ? new int[]{s.scroll(), ItemId.WHITE_SCROLL} : new int[]{s.scroll()}) {
                     if (c.getItemQuantity(id, false) == 0 && prices.containsKey(id) && scrolls.add(id)) {
                         long limit = Math.min(prices.get(id) - 1, hi(c, new Item(id, (short) 0, (short) 1)));
