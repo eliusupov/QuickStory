@@ -69,8 +69,11 @@ public final class BotBrainLlm {
         }, 1, 1, java.util.concurrent.TimeUnit.HOURS);
     }
 
-    /** For a test tagged eval: the LLM goes on with its own spend cap for the whole run. False (stay off) when MODEL_API_KEY is not set. */
+    /** For a test tagged eval: the LLM goes on with its own spend cap for the whole run. False (stay off) unless the run says -Dbot.eval=true and MODEL_API_KEY is set: no test spends by accident. */
     public static boolean enableForEval(double capUsd) {
+        if (!Boolean.getBoolean("bot.eval")) {
+            return false;
+        }
         if (live && client != null) {
             return true;
         }
