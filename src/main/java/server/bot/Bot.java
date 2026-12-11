@@ -163,6 +163,10 @@ public final class Bot {
 
     /** A player's channel change (Client.changeChannel, then PlayerLoggedinHandler on the other side) with no socket between; he stays where he stands. */
     public void changeChannel(int channel) {
+        Character now = bot;
+        if (now == null || channel == now.getClient().getChannel()) { // nothing to do: no wait for the roster lock
+            return;
+        }
         synchronized (Bot.class) {
             Character c = bot;
             if (c == null || channel == c.getClient().getChannel() || Server.getInstance().getChannel(c.getWorld(), channel) == null || !c.isAlive()

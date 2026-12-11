@@ -66,8 +66,38 @@ public final class BotData {
         return had != null ? had : r;
     }
 
-    private static synchronized void set(int charId, int col, String text) {
-        row(charId)[col] = text;
+    /** Reads his row into the cache. */
+    public static void warm(int charId) {
+        row(charId);
+    }
+
+    private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "bot-data");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Waits for the writes a tick thread queued (shutdown, tests). */
+    public static void drain() {
+        try {
+            WRITER.submit(() -> { }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            log.warn("bot_data writes not drained: {}", e.toString());
+        }
+    }
+
+    private static void set(int charId, int col, String text) {
+        row(charId)[col] = text; // reads see it at once; a tick thread's row goes to the database in order on one writer
+        if (Thread.currentThread().getName().startsWith("bot-tick")) {
+            WRITER.execute(() -> write(charId, col, text));
+        } else {
+            write(charId, col, text);
+        }
+    }
+
+    private static synchronized void write(int charId, int col, String text) {
         String c = COLUMN[col];
         try (Connection con = DatabaseConnection.getConnection();
              PreparedStatement ps = con.prepareStatement("INSERT INTO bot_data (char_id, " + c + ") VALUES (?, ?) ON DUPLICATE KEY UPDATE " + c + " = VALUES(" + c + ")")) {

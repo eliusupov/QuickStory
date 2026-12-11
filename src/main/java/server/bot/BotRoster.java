@@ -82,6 +82,7 @@ public final class BotRoster {
             bc.setAccID(accountId);
             Server.getInstance().loadAccountCharacters(bc);
             loaded = Character.loadCharFromDB(charId, bc, true); // the DB reads stay outside the tick lock
+            server.bot.brain.BotData.warm(charId); // his first notes / life read happens here, not in a tick under the lock
         } catch (Exception e) {
             return "Bot spawn failed: " + e;
         }
@@ -186,6 +187,7 @@ public final class BotRoster {
                 Bot.log.warn("[bot] tick still running at shutdown: {}", e.toString());
             }
         }
+        server.bot.brain.BotData.drain();
     }
 
     /** Puts a bot built by hand (tests) in the registry, with no tick task. */
@@ -361,9 +363,10 @@ public final class BotRoster {
                 return;
             }
             Map.Entry<Integer, List<Bot>> big = byMap.entrySet().stream().max(Comparator.comparingInt(e -> e.getValue().size())).orElse(null);
-            Bot.log.warn("[bot] tick over budget: p95 {} ms, mean {} ms, max {} ms over {} beats, {} map beats skipped, {} bots on {} threads, biggest map {} with {} bots, worst bot {} {} ms",
+            Bot.log.warn("[bot] tick over budget: p95 {} ms, mean {} ms, max {} ms over {} beats, {} map beats skipped, {} bots on {} threads, biggest map {} with {} bots (job {} ms), worst bot {} {} ms",
                     p95 / 1_000_000, java.util.Arrays.stream(s).sum() / s.length / 1_000_000, s[s.length - 1] / 1_000_000, s.length, late, bots, threads,
-                    big == null ? "?" : big.getKey(), big == null ? 0 : big.getValue().size(), worstBot == null ? "?" : worstBot.getName(), worstNs / 1_000_000);
+                    big == null ? "?" : big.getKey(), big == null ? 0 : big.getValue().size(), big == null ? 0 : MAP_NS.getOrDefault(big.getKey(), 0L) / 1_000_000,
+                    worstBot == null ? "?" : worstBot.getName(), worstNs / 1_000_000);
         }
     }
 }

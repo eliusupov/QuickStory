@@ -118,6 +118,12 @@ Equivalence tests: `BotFightPerfEquivSimTest` (snapshot/inBox/threat scan, actio
 
 Not done in fight/: `BotAmmo.bag` Inventory lock (needs an inventory change signal), `farmable` `damagedByOtherThan` lock (Monster internals), `getSkills()` copies in `BotMelee.swing` / `BotBuff.nextBuff` (need a skill-version counter on Character).
 
+## Spikes (live JFR 2, 240 s, 2,300 bots, new jar)
+
+Bot-tick threads used about 2.2 cores (7.5 before the perf work); the long beats are not CPU in the bot code. Causes by time lost on tick threads: (1) BotRouteLearn save on the tick thread, 24.8 s of socket reads, up to 770 ms each, with all 14 threads able to block at once, so queued map jobs never start and their beats are counted as skipped (the 154 s stall under disk saturation); fixed by moving it to a background thread. (2) The roster lock `Bot.class`: `changeChannel` took it even when the bot is already on the channel (always, with one channel), 5.3 s of waits in total, because tickAll and any bot spawn hold it; now a same-channel call returns before the lock. (3) `BotData.set` was a static synchronized DB write on the tick thread, and the first `row()` read ran inside `spawn`'s lock; the write now goes to one ordered writer when called from a tick thread (reads see the cache at once, `drain()` at halt), and the row is read at spawn before the lock. (4) First visit of a map builds its nav graph on the tick (one 1.8 s wait), WZ item data is parsed on first use (80 ms), BotRelation.ensure and BotLearn.flush hit the DB from ticks (shop/ and brain/ owners). (5) The machine was at 100% in 17% of the seconds with the server holding 18% of it: test forks of other agents starve the server.
+
+The tick line now prints the biggest map's job time, to answer whether the FM job is longer than a beat.
+
 ## Handed to other agents
 
 - shop/BotShopData.uses, BotShop.tick, BotItems.defScroll / exists (trade lead).
