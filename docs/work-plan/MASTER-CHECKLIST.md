@@ -43,6 +43,9 @@
 - [ ] delete target-* folders, temp files and scratchpad patches; git status clean
 - [ ] remove the build-tmp worktree, prune branches, merge fix/2026-12-10 into master, push
 
+## H. Living economy
+- [ ] H1 market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
+
 ## G. Owner-approved player-interaction additions (after B/C land)
 - [ ] G1 buddies remember you: bots you met whisper later, say gz on your level, ask to hunt (built on C3 memory)
 - [ ] G2 megaphones: for fun (gz, drama, jokes) and for selling high-end items (godly, 7/7 or 9/9 60%, 10%/30% successes, GM/white scrolled); scripted, LLM only to answer the player
