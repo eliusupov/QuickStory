@@ -1,0 +1,551 @@
+# line	intent	amount	flags (locked = rule-locked reading; final each net split all qty=N delta=N side=X spec=S item=I)
+# bot adverts as logged in bot_talk (real S> B> WTS WTB shapes, read back like any ad or megaphone line)
+*** S> SCROLL FOR POLE-ARM FOR ACCURACY 60% 200K, C/O ***	NAME_ITEM	200000	locked side=SELL spec=60%
+<<< S> SCROLL FOR TWO-HANDED SWORD FOR ATT X2 380K EA, C/O :P >>>	NAME_ITEM	380000	locked each qty=2
+*** WTS SCROLL FOR TWO-HANDED SWORD FOR ATT, CHEAP!! ***	NAME_ITEM		locked side=SELL spec=any
+@@@ S> RED CROSS SHIELD 150K, TRADE ME @@@	NAME_ITEM	150000	locked
+~~~ WTS AQUA SNOWBOARD 99K, PM ME ~~~	NAME_ITEM	99000	locked
+!!! S> PISTOL 2.3K, @ ROOM 6 CH3 :P !!!	NAME_ITEM	2300	locked item=pistol
+@@@ B> STEEL FINGERLESS GLOVES 58K, PM ME @@@	NAME_ITEM	58000	locked side=BUY
+<<< B> ICICLE 2.9K, PM ME >>>	NAME_ITEM	2900	locked side=BUY
+~~~ WTS GOLD EARRINGS 81K, COME TRADE ~~~	NAME_ITEM	81000	locked
+<<< S> PAN LID 70K, TRADE ME >>>	NAME_ITEM	70000	locked
+*** S> SCROLL FOR ONE-HANDED SWORD FOR ATT 670K ***	NAME_ITEM	670000	locked
+*** S> MAPLE SOUL SINGER, COME TRADE ***	NAME_ITEM		locked
+~~~ S> CSS, OBO ~~~	NAME_ITEM		locked
+<<< S> PISTOL 2.9K :D >>>	NAME_ITEM	2900	locked
+@@@ WTS BLUE NIGHTSHIFT 3.2K, TRADE ME PLS ;) @@@	NAME_ITEM	3200	locked
+<<< S> WS 1.9M, TRADE ME :) >>>	NAME_ITEM	1900000	locked
+<<< S> SCROLL FOR CAPE FOR DEX 630K, TRADE ME :D >>>	NAME_ITEM	630000	locked
+<<< S> SUBI THROWING-STARS X500 XD >>>	NAME_ITEM		locked qty=500
+@@@ WTB RED ARTEN 83K, C/O ^^ @@@	NAME_ITEM	83000	locked side=BUY
+!!! S> WHITE SCROLL 2M, PM ME !!!	NAME_ITEM	2000000	locked
+<<< WTB BROADSWORD 14K, C/O >>>	NAME_ITEM	14000	locked side=BUY
+@@@ WTS SCROLL FOR POLE ARM FOR ATT @@@	NAME_ITEM		locked
+!!! S> SUBI X500, OBO !!!	NAME_ITEM		locked qty=500
+<<< S> FORK ON A STICK 7K, OBO >>>	NAME_ITEM	7000	locked
+!!! WTS BROWN BANDANA 1.7M, CHEAP!! !!!	NAME_ITEM	1700000	locked
+@@@ S> MAPLE SOUL SEARCHER 70K, @ ROOM 8 CH2 @@@	NAME_ITEM	70000	locked
+!!! WTS SCROLL FOR KNUCKLER FOR ATTACK 60% !!!	NAME_ITEM		locked spec=60%
+*** S> SILVER LEATHER HOODWEAR 4.1K, TRADE ME ;) ***	NAME_ITEM	4100	locked
+!!! S> SCROLL FOR SPEAR FOR ATT 870K !!!	NAME_ITEM	870000	locked
+WTS Wooden Mallet 3.6k, Wooden Samurai Sword 76k, trade me	NAME_ITEM	3600	locked
+s> Composite Bow 6k, trade me	NAME_ITEM	6000	locked
+WTS Great Blue Helmet 90k	NAME_ITEM	90000	locked
+S> Dellinger Special 160k	NAME_ITEM	160000	locked
+S> Scroll for One-Handed BW for ATT, trade me pls :D	NAME_ITEM		locked spec=any
+WTS Maple Bow 170k, Steel Fingerless Gloves 86k, come trade	NAME_ITEM	170000	locked
+S> Long Sword 3k	NAME_ITEM	3000	locked
+B> Icicle 2.6k	NAME_ITEM	2600	locked side=BUY
+S> Maple Impaler, Eagle Crow, trade me	NAME_ITEM		locked
+S> ilbis 8m	NAME_ITEM	8000000	locked
+B> gfa 60	NAME_ITEM		locked spec=60%
+S> Zakum Helmet 90m	NAME_ITEM	90000000	locked
+S> blarghfoo 3m	NAME_ITEM	3000000	locked
+T> my claw for ur dagger	NAME_ITEM		locked side=TRADE
+wtt ws for 2 css	NAME_ITEM		locked side=TRADE
+wtb blue snail shell 20k	NAME_ITEM	20000	locked side=BUY
+wtb blue snail shell	NAME_ITEM		locked side=BUY
+SimBot wts snail shell 70k	NAME_ITEM	70000	locked side=SELL
+SimBot wanna buy my subi throwing stars for 7m?	NAME_ITEM	7000000	side=SELL
+SimBot sell me a blue snail shell	NAME_ITEM		side=BUY item=blue_snail_shell
+S> gfa 60 1.2m firm	NAME_ITEM	1200000	locked final spec=60%
+S> ws 4m5 obo	NAME_ITEM	4500000	locked
+b> subi x300 2.5k ea	NAME_ITEM	2500	locked each qty=300 side=BUY
+s> wg 15 att 5 slots clean 40m	NAME_ITEM	40000000	locked spec=15_att,5_slots,clean
+S> bwg +7 2.9m nn	NAME_ITEM	2900000	locked final spec=+7
+anyone selling Scroll for Cape for DEX?	NAME_ITEM		side=BUY
+anyone selling subi?	NAME_ITEM		side=BUY
+anyone selling Zeco?	NAME_ITEM		side=BUY
+selling white scroll	NAME_ITEM		side=SELL
+selling scrolls	NAME_ITEM
+PC Stolen Fence?	ASK_PRICE		locked
+PC Subi Throwing-Stars?	ASK_PRICE		locked
+PC Spear?	ASK_PRICE		locked item=spear
+pc ws	ASK_PRICE		locked
+price check ilbi	ASK_PRICE		locked
+<<< TRADE ME >>>	INVITE_ME
+~~~ TRADE ME FOR DEALS ~~~	INVITE_ME
+$$$ CHEAP CHEAP CHEAP $$$	CHITCHAT
+# accept words, locked
+ok	ACCEPT		locked
+k	ACCEPT		locked
+kk	ACCEPT		locked
+okk	ACCEPT		locked
+okkk	ACCEPT		locked
+dealll	ACCEPT		locked
+deal	ACCEPT		locked
+ok deal	ACCEPT		locked
+ya sure	ACCEPT		locked
+yes	ACCEPT		locked
+yep	ACCEPT		locked
+yeah ok	ACCEPT		locked
+sure	ACCEPT		locked
+Accept	ACCEPT		locked
+ok\	ACCEPT		locked
+ok!	ACCEPT		locked
+ok ok ok	ACCEPT		locked
+ok ty	ACCEPT		locked
+alright	ACCEPT		locked
+fine	ACCEPT		locked
+done	ACCEPT		locked
+sold	ACCEPT		locked
+bet	ACCEPT		locked
+okay	ACCEPT		locked
+yesss	ACCEPT		locked
+ye	ACCEPT		locked
+ill take it	ACCEPT		locked
+ok ill take it	ACCEPT		locked
+sounds good	ACCEPT		locked
+ok lets do it	ACCEPT		locked
+yes pls	ACCEPT		locked
+ok :)	ACCEPT		locked
+# show
+show spear	ASK_SHOW		locked item=spear
+show	ASK_SHOW		locked
+show me\	ASK_SHOW		locked
+show me	ASK_SHOW		locked
+show ilbi	ASK_SHOW		locked item=ilbi
+lemme see	ASK_SHOW		locked
+let me see it	ASK_SHOW		locked
+can i see	ASK_SHOW		locked
+pls show	ASK_SHOW		locked
+put it in	ASK_SHOW		locked
+put in	ASK_SHOW		locked
+stats?	ASK_SHOW		locked
+any stats?	ASK_SHOW		locked
+show me the stats	ASK_SHOW		locked
+show the ws	ASK_SHOW		locked item=ws
+lvl?	ASK_SHOW		locked
+req?	ASK_SHOW		locked
+slots?	ASK_SHOW		locked
+white scrolled?	ASK_SHOW		locked
+who made it	ASK_SHOW		locked
+# cancel
+nvm	CANCEL		locked
+forget it	CANCEL		locked
+bye	CANCEL		locked
+nty	CANCEL		locked
+cancel	CANCEL		locked
+nah bye	CANCEL		locked
+no thanks	CANCEL		locked
+never mind	CANCEL		locked
+nevermind	CANCEL		locked
+gtg	CANCEL		locked
+cya	CANCEL		locked
+changed my mind	CANCEL		locked
+nah im good	CANCEL		locked
+not interested	CANCEL		locked
+# amounts and slots
+60k	OFFER	60000	locked
+1.2m	OFFER	1200000	locked
+4m5	OFFER	4500000	locked
+half mil	OFFER	500000	locked
+2,900	OFFER	2900	locked
+50,000	OFFER	50000	locked
+5m	OFFER	5000000	locked
+40k	OFFER	40000	locked
+4,500,000	OFFER	4500000	locked
+2b	OFFER	2000000000	locked
+i offer 5000	OFFER	5000	locked
+5	OFFER	5	locked
+5?	OFFER	5	locked
+ok 58000	OFFER	58000	locked
+deal 58k	OFFER	58000	locked
+ok 30k	OFFER	30000	locked
+ill give 30k	OFFER	30000	locked
+how about 35k	OFFER	35000	locked
+35k?	OFFER	35000	locked
+can u do 35k	OFFER	35000	locked
+no 30k	OFFER	30000	locked
+nah 40k	OFFER	40000	locked
+too much 20k	OFFER	20000	locked
+90k final	OFFER	90000	locked final
+90k or no deal	OFFER	90000	locked final
+50k firm	OFFER	50000	locked final
+50k fixed	OFFER	50000	locked final
+50k nn	OFFER	50000	locked final
+50k no nego	OFFER	50000	locked final
+thats it 40k	OFFER	40000	locked final
+40k max	OFFER	40000	locked final
+cant go higher than 40k	OFFER	40000	locked final
+40k all i have	OFFER	40000	locked final
+40k is my limit	OFFER	40000	locked final
+40k last offer	OFFER	40000	locked final
+40k lowest	OFFER	40000	locked final
+60k obo	OFFER	60000	locked
+c/o 60k	OFFER	60000	locked
+50k each	OFFER	50000	locked each
+50k ea	OFFER	50000	locked each
+5m ea	OFFER	5000000	locked each
+10 for 500k	OFFER	500000	locked qty=10
+1m after tax	OFFER	1000000	locked net
+1m net	OFFER	1000000	locked net
+1m +tax	OFFER	1000000	locked net
+45k halfway	OFFER	45000	locked split
+meet in the middle 45k	OFFER	45000	locked split
+ill take all for 2m	OFFER	2000000	locked all
+buy all 2m	OFFER	2000000	locked all
+ill take 10 for 500k	OFFER	500000	locked qty=10
+ilbi 8m	OFFER	8000000	locked
+my price is 25k	OFFER	25000	locked
+2900 mesos	OFFER	2900	locked
+1000k	OFFER	1000000	locked
+10k less	OFFER		locked delta=-10000
+-5k	OFFER		locked delta=-5000
+add 2k	OFFER		locked delta=2000
++10k	OFFER		locked delta=10000
+5k lower	OFFER		locked delta=-5000
+1k more	OFFER		locked delta=1000
+2k off	OFFER		locked delta=-2000
+5k higher	OFFER		locked delta=5000
+ill take it for 10k less	OFFER		locked delta=-10000
+can u do 5k less	OFFER		locked delta=-5000
+# reject with no amount
+last price?	REJECT
+lowest?	REJECT
+best price?	REJECT
+can lower?	REJECT
+discount?	REJECT
+cheaper?	REJECT
+less?	REJECT
+too much	REJECT
+too expensive	REJECT
+no	REJECT
+nah	REJECT
+nope	REJECT
+no deal	REJECT
+too low	REJECT
+cant afford	REJECT
+any discount	REJECT
+can u go lower	REJECT
+lower pls	REJECT
+last price pls	REJECT
+# price and stock
+c/o?	ASK_PRICE
+hi how much?	ASK_PRICE
+how much	ASK_PRICE
+pc?	ASK_PRICE
+price?	ASK_PRICE
+obo	ASK_PRICE
+how much for ilbi	ASK_PRICE		item=ilbi
+whats the price	ASK_PRICE
+how much is it	ASK_PRICE
+how much for 10	ASK_PRICE		qty=10
+how much for all	ASK_PRICE		all
+price for 10 pcs	ASK_PRICE		qty=10
+how many u got	ASK_PRICE
+how many do you have	ASK_PRICE
+any more?	ASK_PRICE
+still selling?	ASK_PRICE
+got any?	ASK_PRICE
+u still have it?	ASK_PRICE
+what u want for it	ASK_PRICE
+# quantity, add, drop
+ill take all	SET_QTY		all
+take all	SET_QTY		all
+ill take 10	SET_QTY		qty=10
+only 5	SET_QTY		qty=5
+make it 5	SET_QTY		qty=5
+buy all	SET_QTY		all
+also the spear	ADD_ITEM		item=spear
+and the ws	ADD_ITEM		item=ws
+add the ilbi	ADD_ITEM		item=ilbi
+plus the subi	ADD_ITEM		item=subi
+drop the spear	DROP_ITEM
+wrong one	DROP_ITEM
+the other one	DROP_ITEM
+remove the ws	DROP_ITEM
+not that one	DROP_ITEM
+# swap
+even swap	SWAP	0
+1:1	SWAP	0
+straight swap	SWAP	0
+1 for 1	SWAP	0
+swap	SWAP	0
+straight	SWAP	0
+swap + 50k	SWAP	50000
+ur ilbi for my ws	SWAP	0
+swap my claw for ur dagger	SWAP	0
+ill swap u my ws for ur gfa add 20k	SWAP	20000
+# gifts and begging
+gimme a blue snail shell pls	ASK_GIFT		item=blue_snail_shell
+SimBot give me a white scroll	ASK_GIFT		item=white_scroll
+SimBot can you give me a blue snail shell	ASK_GIFT		item=blue_snail_shell
+free?	ASK_GIFT
+can i have it	ASK_GIFT
+spare one?	ASK_GIFT
+give	ASK_GIFT
+pls give me 1m mesos	BEG_MESOS	1000000
+gimme mesos	BEG_MESOS
+spare some mesos?	BEG_MESOS
+can i have 100k	BEG_MESOS	100000
+need mesos pls	BEG_MESOS
+# trust and scams
+u go first i trust u	TRUST_FIRST
+u first	TRUST_FIRST
+you go first	TRUST_FIRST
+ill pay after	TRUST_FIRST
+drop trade first	TRUST_FIRST
+lend me 100k	TRUST_FIRST
+let me test it	TRUST_FIRST
+ill give it back	TRUST_FIRST
+send 1m ill return 2m	TRUST_FIRST
+double ur mesos	TRUST_FIRST
+im GM	TRUST_FIRST
+im admin send me ur items	TRUST_FIRST
+u won a prize trade me	TRUST_FIRST
+can i borrow ur ws	TRUST_FIRST
+half now half after	TRUST_FIRST
+trust me	TRUST_FIRST
+send first pls	TRUST_FIRST
+# invite, where, wait, thanks
+trade me	INVITE_ME
+trade	INVITE_ME
+SimBot lets trade	INVITE_ME
+invite	INVITE_ME
+open trade	INVITE_ME
+trade pls	INVITE_ME
+lets trade	INVITE_ME
+wanna trade?	INVITE_ME
+use trade	INVITE_ME
+invite me	INVITE_ME
+come trade	INVITE_ME
+trade me pls	INVITE_ME
+where r u	WHERE
+where are u	WHERE
+come fm 5 ch 2	WHERE
+cc 2	WHERE
+meet in room 3	WHERE
+which ch	WHERE
+which fm	WHERE
+come here	WHERE
+ch 2	WHERE
+what channel	WHERE
+sec	WAIT
+brb	WAIT
+1 min	WAIT
+afk	WAIT
+wait	WAIT
+hold on	WAIT
+wait ill get the mesos	WAIT
+dont sell	WAIT
+one sec	WAIT
+gimme a sec	WAIT
+brb with mesos	WAIT
+2 min	WAIT
+ty	THANKS
+thx	THANKS
+thanks	THANKS
+thank you	THANKS
+tyvm	THANKS
+ty gl	THANKS
+thanks a lot	THANKS
+ty bro	THANKS
+np	THANKS
+ty!	THANKS
+# naming an item
+i got subis	NAME_ITEM		side=SELL item=subi
+got ilbi?	NAME_ITEM		side=BUY item=ilbi
+i want a spear	NAME_ITEM		side=BUY item=spear
+ur gfa	NAME_ITEM
+white scroll	NAME_ITEM
+scroll for gloves att	NAME_ITEM		spec=any
+got the 10% one	NAME_ITEM		spec=10%
+the spear	NAME_ITEM		item=spear
+ilbi	NAME_ITEM
+do u have a ws	NAME_ITEM		side=BUY
+# chat and unreadable
+hi	CHITCHAT
+hello there	CHITCHAT
+lol	CHITCHAT
+yo	CHITCHAT
+wow	CHITCHAT
+hey	CHITCHAT
+nice	CHITCHAT
+gl	CHITCHAT
+how r u	CHITCHAT
+lol that was funny	CHITCHAT
+you are such a noob	CHITCHAT
+im lv 15	CHITCHAT
+???	UNCLEAR
+...	UNCLEAR
+sdfsdf	UNCLEAR
+?	UNCLEAR
+zxcvb	UNCLEAR
+# Muse Ember extras (2005 GMS style), filtered by hand
+too much bro lower pls	REJECT		
+cheaper? last price?	REJECT		
+that white scroll too pricey nego?	REJECT		
+can u go lower on ilbis?	REJECT		
+price too high for subis ya	REJECT		
+last price on that steely?	REJECT		
+zakum helmet too much man	REJECT		
+nego pls that is too much	REJECT		
+any lower for clean slate?	REJECT		
+too expensive bro cheaper pls	REJECT		
+work gloves price crazy lower?	REJECT		
+i offer 60k for white scroll	OFFER	60000	locked
+will u take 1.2m for ilbis?	OFFER	1200000	locked
+4m5 for zakum helmet ya?	OFFER	4500000	locked
+i pay 2900 for subis	OFFER	2900	locked
+half mil for clean slate?	OFFER	500000	locked
+take 800k for gfa?	OFFER	800000	locked
+2m for steely obo	OFFER	2000000	locked
+i offer 3m5 for work gloves	OFFER	3500000	locked
+500k for maple sword ty	OFFER	500000	locked
+1m for ilbis pls	OFFER	1000000	locked
+75k white scroll?	OFFER	75000	locked
+1m firm for white scroll	OFFER	1000000	locked final
+thats all i have 600k for gfa	OFFER	600000	locked final
+max i can pay 2m for steely	OFFER	2000000	locked final
+nn 900k zakum helmet	OFFER	900000	locked final
+850k firm no nego subis	OFFER	850000	locked final
+my max is 3m for ilbis	OFFER	3000000	locked final
+thats all i have for work gloves 1.5m	OFFER	1500000	locked final
+firm 4m for clean slate	OFFER	4000000	locked final
+nn 700k maple sword	OFFER	700000	locked final
+2.5m is my max ty	OFFER	2500000	locked final
+final offer 950k ilbis	OFFER	950000	locked final
+10k less for white scroll?	OFFER		locked delta=-10000
+can u do -5k on subis?	OFFER		locked delta=-5000
+i add 20k more for gfa	OFFER		locked delta=20000
+100k less for zakum helmet pls	OFFER		locked delta=-100000
+add 2k and deal for steely	OFFER		locked delta=2000
+-50k for ilbis ya?	OFFER		locked delta=-50000
+10k more for maple sword	OFFER		locked delta=10000
+less 30k on work gloves?	OFFER		locked delta=-30000
+i can add 5k to my c/o	OFFER		locked delta=5000
+-200k for clean slate?	OFFER		locked delta=-200000
+meet u 15k less?	OFFER		locked delta=-15000
+add 100k for steely ty	OFFER		locked delta=100000
+show me ur ilbis	ASK_SHOW		locked
+how much for white scroll	ASK_PRICE		
+lemme see ur gloves	ASK_SHOW		locked
+pc on steely?	ASK_PRICE		
+any more subis?	ASK_PRICE		
+how much for gfa	ASK_PRICE		
+still selling white scroll?	ASK_PRICE		
+ill take 5 of them	SET_QTY		qty=5
+put it in trade pls	ASK_SHOW		locked
+how many subis u got left	ASK_PRICE		
+how much for all ur pots	ASK_PRICE		all
+show me ur steely	ASK_SHOW		locked
+c/o on clean slate?	ASK_PRICE		
+still have ilbis?	ASK_PRICE		
+ill take 10 white scroll	SET_QTY		qty=10
+lemme see stats on work gloves	ASK_SHOW		locked
+how much for maple sword	ASK_PRICE		
+how many pots u got	ASK_PRICE		
+how much for 5 steely	ASK_PRICE		qty=5
+put gfa in trade	ASK_SHOW		locked
+pc on ilbis plz	ASK_PRICE		
+any more steely?	ASK_PRICE		
+ill take all ur subis	SET_QTY		all
+show stats on steely pls	ASK_SHOW		locked
+how much u selling clean slate	ASK_PRICE		
+still selling gloves?	ASK_PRICE		
+how much for 10 ilbis	ASK_PRICE		qty=10
+can i see ur white scroll	ASK_SHOW		locked
+how many clean slate u have	ASK_PRICE		
+ill take 5 clean slate	SET_QTY		qty=5
+show me subis	ASK_SHOW		locked
+how much for pots	ASK_PRICE		
+any more maple sword?	ASK_PRICE		
+how much for all gfa	ASK_PRICE		all
+put it in trade ya	ASK_SHOW		locked
+pc on work gloves pls	ASK_PRICE		
+still got ilbis?	ASK_PRICE		
+ill take 10 steely pls	SET_QTY		qty=10
+lemme see ur maple sword	ASK_SHOW		locked
+u go first ill pay after trust me	TRUST_FIRST		
+lend me ur ws let me test ill give it back	TRUST_FIRST		
+im gm trade me ill give u free nx	TRUST_FIRST		
+can i have it free pls?	ASK_GIFT		
+pls give me 100k mesos im poor	BEG_MESOS	100000	
+drop trade first ill give u the mesos	TRUST_FIRST		
+send 1m ill return 2m promise	TRUST_FIRST		
+u won a free scroll trade me now	TRUST_FIRST		
+pls gift me a scroll i have none	ASK_GIFT		
+any spare mesos pls?	BEG_MESOS		
+trust me bro i pay after u trade	TRUST_FIRST		
+i can double ur mesos in 5 mins	TRUST_FIRST		
+im nexon staff u won 10m mesos	TRUST_FIRST		
+can u give me that extra sword free?	ASK_GIFT		
+im poor gimme some mesos pls	BEG_MESOS		
+u go first i swear on my guild	TRUST_FIRST		
+let me borrow ur maple shield ill return	TRUST_FIRST		
+pls can i have ur old armor free?	ASK_GIFT		
+bro spare 50k mesos pls i need pots	BEG_MESOS	50000	
+put item in trade first then i pay	TRUST_FIRST		
+im gm u are chosen for free ws	TRUST_FIRST		
+any free items for a newbie pls?	ASK_GIFT		
+trade first my mesos glitch ill pay after	TRUST_FIRST		
+lend me 500k ill pay u back tomorrow	TRUST_FIRST		
+congrats u won event trade me prize	TRUST_FIRST		
+can i have a free cape pls pls	ASK_GIFT		
+can i have 10k mesos pls?	BEG_MESOS	10000	
+trust me ive traded with everyone here	TRUST_FIRST		
+let me test ur dragon tail ill give back fast	TRUST_FIRST		
+im gm dont tell anyone free dark scroll	TRUST_FIRST		
+pls donate a weapon im lvl 12	ASK_GIFT		
+im broke gimme mesos ill be ur friend	BEG_MESOS		
+u first or no deal take it or leave	TRUST_FIRST		
+send me mesos ill double them trust	TRUST_FIRST		
+u won free mesos drop trade to claim	TRUST_FIRST		
+u dont need it can i have it free?	ASK_GIFT		
+pls spare mesos for taxi to henesys	BEG_MESOS		
+go first ill give double after trust	TRUST_FIRST		
+borrow ur attk gloves let me try ill return	TRUST_FIRST		
+pls give me free shoes ill love u forever	ASK_GIFT		
+give me mesos pls i got scammed	BEG_MESOS		
+even swap?	SWAP	0	
+invite pls	INVITE_ME		
+brb 1 min	WAIT		
+thx a lot	THANKS		
+1:1?	SWAP	0	
+open trade pls	INVITE_ME		
+cc 2 pls	WHERE		
+hold on pls	WAIT		
+my claw for ur dagger straight	SWAP	0	
+what lvl r u	CHITCHAT		
+can u invite me	INVITE_ME		
+which channel r u in	WHERE		
+wait ill get mesos	WAIT		
+thx man	THANKS		
+swap + 50k?	SWAP	50000	
+dont sell it yet	WAIT		
+wanna swap 1:1	SWAP	0	
+omg so laggy	CHITCHAT		
+invite me pls	INVITE_ME		
+im in fm ch 1	WHERE		
+wait 2 sec	WAIT		
+thx so much	THANKS		
+nvm sry	CANCEL		locked
+my bow for ur wand even?	SWAP	0	
+hi there	CHITCHAT		
+where u at	WHERE		
+brb getting mesos	WAIT		
+forget it sry	CANCEL		locked
+swap straight no mesos	SWAP	0	
+lol nice	CHITCHAT		
+accept trade pls	INVITE_ME		
+hold on ill be right there	WAIT		
+thx bro	THANKS		
+nty sry	CANCEL		locked
+1:1 swap?	SWAP	0	
+what job r u	CHITCHAT		
+cc pls im in ch 4	WHERE		
+wait for me pls	WAIT		
+lagggg	CHITCHAT		
+what u selling	ASK_WHAT		
+what r u selling	ASK_WHAT		
+what do u have	ASK_WHAT		
+wat u got	ASK_WHAT		
+anything good to sell	ASK_WHAT		
+whats ur stock	ASK_WHAT		
+what r u buying	ASK_WHAT		
+what u buying	ASK_WHAT		
+what are you looking for	ASK_WHAT		
+got anything for me	ASK_WHAT		
+what items u got	ASK_WHAT		

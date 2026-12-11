@@ -190,6 +190,12 @@ public final class BotTradeParse {
         return lex().named(name);
     }
 
+    /** A word the lexicon knows as typed: an item-name word or a slang word. */
+    static boolean known(String w) {
+        Lex l = lex();
+        return l.vocab.contains(w) || l.slang.containsKey(w) || l.alias.containsKey(w);
+    }
+
     /** Slang rows that resolve to nothing; must stay empty. */
     static List<String> unresolved() {
         return lex().unresolved;
@@ -206,9 +212,34 @@ public final class BotTradeParse {
         return new Clause(c.side, c.strong);
     }
 
+    private static final Pattern EMOTE = Pattern.compile("(^|\\s)(?:[:;=][-^o']?[()dpo3/|*$]+|<3|xd+|o\\.o|-_-)(?=\\s|$)");
+
+    /** Lower case, no apostrophes, no emotes, letters repeated more than twice cut to two ("dealll"), junk at both ends dropped ("show me\", "*** S> x ***"). */
+    static String normalize(String text) {
+        String s = text.toLowerCase(Locale.ROOT).replace("'", "").replace("\u2019", "").replace('\\', ' ');
+        s = EMOTE.matcher(s).replaceAll("$1").replaceAll("([a-z])\\1{2,}", "$1$1");
+        return s.replaceAll("^[^a-z0-9+>@-]+|[^a-z0-9%?>]+$", "").trim();
+    }
+
+    /** One spec word: "60%", "+7", "10 att", "5 slots", "3/7", "clean" (not clean slate), "dark". */
+    static final Pattern SPEC = Pattern.compile("(?<![\\w.])(\\d{1,3}) ?(?:%|percent|pct)|(?<!\\w)\\+\\d{1,2}(?![\\dkmb])|(?<![\\w.])\\d{1,3} ?(?:att|atk|attack|watt|wa|matt|ma)\\b|(?<![\\w.])\\d ?slots?\\b|(?<![\\w/.])\\d/\\d(?![\\w/])|\\bclean\\b(?! slate)|\\bdark\\b");
+
+    /** Equip and scroll spec words of a line as structured tokens: "60%", "clean", "+7", "10 att", "5 slots", "3/7", "dark". */
+    static List<String> spec(String text) {
+        List<String> out = new ArrayList<>();
+        for (Matcher m = SPEC.matcher(normalize(text)); m.find(); ) {
+            String t = m.group();
+            String d = t.replaceAll("[^0-9]", "");
+            String w = t.replaceAll("[^a-z]", "");
+            out.add(t.contains("%") || w.equals("percent") || w.equals("pct") ? d + "%" : t.startsWith("+") || t.contains("/") || w.equals("clean") || w.equals("dark") ? t
+                    : w.startsWith("slot") ? d + " slots" : d + " att");
+        }
+        return out;
+    }
+
     /** Said to the other player, the verb points at him: "sell me X" / "will u sell X" is the speaker buying, "buy my X" / "wanna buy X" the speaker selling. */
-    private static String toBot(String text) {
-        return text.toLowerCase(Locale.ROOT).replace("'", "")
+    static String toBot(String text) {
+        return normalize(text)
                 .replaceAll("\\b(?:(?:will|would|can|could|do|did)\\s+)?(?:u|you|ya)\\s+(?:(?:wanna|wana|want to)\\s+)?sell\\b|\\bsell\\s+(?:me|us)\\b|\\b(?:i|ill|i will)\\s+give\\s+(?:u|you|ya)\\b", " wtb ")
                 .replaceAll("\\bbuy\\s+(?:my|mine|from me)\\b|(?<!\\bi )(?<!\\bim )(?<!\\bid )\\b(?:wanna|wana|want to)\\s+buy\\b", " wts ");
     }
@@ -216,7 +247,7 @@ public final class BotTradeParse {
     static List<String> tokens(String text) {
         String s = text.toLowerCase(Locale.ROOT)
                 .replaceAll("([a-z])\\1{2,}", "$1$1")
-                .replace("c/o", "c_o").replace("s/b", "s_b").replace("a/w", "a_w")
+                .replace("c/o", "c_o").replace("s/b", "s_b").replace("a/w", "a_w").replace("b/o", "b_o")
                 .replaceAll("\\b(\\d)/(\\d)\\b", "$1_$2")
                 .replaceAll("(^|[^a-z0-9])([sbt])\\s*[>)]", "$1 $2> ")
                 .replaceAll("(?<=\\d),(?=\\d{3})", "")
@@ -406,7 +437,7 @@ public final class BotTradeParse {
             String key = String.join(" ", tokens(phrase));
             boolean ok = switch (kind) {
                 case "intent", "ask" -> Set.of("BUY", "SELL", "TRADE", "PRICE_CHECK").contains(value);
-                case "mod" -> Set.of("offer", "each", "clean", "dark").contains(value);
+                case "mod" -> Set.of("offer", "each", "clean", "dark", "firm").contains(value);
                 case "stop", "skip" -> true;
                 case "stat" -> stats.contains(value);
                 case "slot" -> slots.contains(value) || BotOrders.SLOTS.containsKey(value);

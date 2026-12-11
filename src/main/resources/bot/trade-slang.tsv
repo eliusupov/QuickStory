@@ -37,6 +37,14 @@ b/o	mod	offer
 best offer	mod	offer
 nego	mod	offer
 negotiable	mod	offer
+firm	mod	firm
+fixed	mod	firm
+nn	mod	firm
+nonego	mod	firm
+no nego	mod	firm
+no haggle	mod	firm
+non negotiable	mod	firm
+fixed price	mod	firm
 ea	mod	each
 each	mod	each
 per	mod	each
