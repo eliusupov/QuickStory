@@ -1,5 +1,13 @@
 # Master checklist (orchestrator). Tick only after review plus a passing test.
 
+**Owner priority (now):** trading in every form comes FIRST:
+- bots buying and selling, with each other and with the owner;
+- farming and scrolling for trade, merching;
+- market prices and item availability.
+That is sections B and H1-H4. Everything else follows.
+
+**Specs:** each feature is specced (/to-spec) before agents build it, and reviewed against its spec. Trade and market specs are BOT-MARKET-DESIGN.md, BOT-TRADE-INTERACTION-DESIGN.md, BOT-TRADE-SCENARIOS.md and GMS-2005-PLAYER-BRIEF.md.
+
 ## A. Live server
 - [x] 1 channel, all 2,300 bots online (500 logins a minute, full in about 5 min)
 - [x] LLM key loaded by the launcher; local llama stopped
@@ -80,7 +88,7 @@
 - J2 crowd shape: **HOTSPOTS**. Popular maps, towns and the FM busy; every map still visited
 - J3 roster: **3,000 ONLINE AT ONCE**. Needs tick-performance work so 1 channel holds it without lag (H5 agent measures; perf fixes before the raise)
 - J4 trade replies: **LOW thinking plus human typing time** (about 3-5 s); chat stays medium
-- J5 memory embeddings: **small local model inside the server JVM**, loaded only while the server runs, so RAM is freed when it stops (owner leaning yes, pending his ok after the explanation)
+- J5 memory embeddings: **small local model inside the server JVM**, loaded only while the server runs, so RAM is freed when it stops (owner: yes, best quality for least resources)
 - J6 scammer bots: **NEVER** scam real players
 - J7 smegas: **MEDIUM**, about 1 a minute world-wide
 - J8 minigames: **signs plus real Omok/Match Card play** with the player
