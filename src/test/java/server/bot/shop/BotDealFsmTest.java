@@ -270,11 +270,12 @@ class BotDealFsmTest {
     // ---- HAGGLE ----
 
     @Test
-    void askPriceQuotesOnceThenHoldsOnceThenSilence() {
+    void askPriceQuotesThenRestatesTheNumberEveryTime() {
         Session s = sell(Place.NEAR);
         assertTrue(said(text(s, Intent.ASK_PRICE, item("spear")), SayKey.QUOTE));
-        assertTrue(said(text(s, Intent.ASK_PRICE, Slots.NONE), SayKey.HOLD));
-        assertTrue(text(s, Intent.ASK_PRICE, Slots.NONE).isEmpty(), "a third ask gets no line");
+        for (int i = 0; i < 4; i++) {
+            assertTrue(said(text(s, Intent.ASK_PRICE, Slots.NONE), SayKey.MY_NUMBER), "ask " + (i + 2) + " gets the number again");
+        }
     }
 
     @Test
@@ -654,7 +655,7 @@ class BotDealFsmTest {
         agreeOnSale(s, 100_000);
         assertTrue(said(text(s, Intent.OFFER, offer(120_000)), SayKey.ACCEPT_AGAIN));
         assertEquals(100_000, s.terms.total(), "I2");
-        assertTrue(said(text(s, Intent.OFFER, offer(70_000)), SayKey.HOLD));
+        assertTrue(said(text(s, Intent.OFFER, offer(70_000)), SayKey.MY_NUMBER));
         assertEquals(Phase.AGREED, s.phase);
         text(s, Intent.OFFER, offer(60_000));
         assertEquals(Fail.FLAKE, s.failed);

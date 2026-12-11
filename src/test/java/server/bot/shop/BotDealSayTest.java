@@ -97,6 +97,20 @@ class BotDealSayTest {
     }
 
     @Test
+    void myNumberIsSaidEveryTimeWithTheNumber() {
+        Map<String, Object> v = vars();
+        Set<String> said = new HashSet<>();
+        for (int i = 0; i < 6; i++) {
+            v.put("said", i);
+            v.put("saidLines", Set.copyOf(said));
+            String s = BotDealSay.say(SayKey.MY_NUMBER, Register.WINDOW, 5, v, i);
+            assertNotNull(s, "ask " + i);
+            assertTrue(s.matches(".*\\d.*"), s);
+            said.add(s);
+        }
+    }
+
+    @Test
     void numbersAreShortAndRoundOnlyWhenExact() {
         assertEquals("2.9k", BotDealSay.money(2_900, 1, Register.TALK));
         assertEquals("2950", BotDealSay.money(2_950, 1, Register.TALK));

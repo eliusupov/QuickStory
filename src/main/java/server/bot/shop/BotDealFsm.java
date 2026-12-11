@@ -36,7 +36,9 @@ public final class BotDealFsm {
         DESCRIBE, IN_WINDOW, PUT_ITEM_PLS, MESOS_IN, SHORT_MESOS, WRONG_ITEM, CONFIRM_PLS, SOLD_ALREADY, INV_FULL_ME, INV_FULL_YOU, BROKE, CANT_HOLD,
         CAP_LV15, TAX_NOTE, BUSY, QUEUE, SAFE_MOVE, MEET_HERE, OMW, CC, SCAM_NO, BEG_NO, GIFT_GIVE, GIFT_THANKS, THANKS_DONE, STILL_WANT, IDLE_PING,
         BYE_IDLE, K, K_BYE, PC_ANSWER, PC_UNSURE, TYPO_CHECK, UNCLEAR, SHOP_FIRM, SHOP_RELIST, SHOP_ASK_LOWER,
-        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, FOUND_CHEAPER, WORTH_MORE, TYPO_MEAN, ALL_GONE, WRONG_CLAIM
+        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, FOUND_CHEAPER, WORTH_MORE, TYPO_MEAN, ALL_GONE, WRONG_CLAIM,
+        /** his number on the table again, every time he asks: never a hold, never silence */
+        MY_NUMBER
     }
 
     public enum Fail { PRICE, SOLD, CANCEL, SCAM, FLAKE, WRONG_ITEM, NO_SHOW, GONE, CAP, BROKE, BAG_FULL, NOT_WANTED, FOUND_CHEAPER, BUSY, LEFT }
@@ -294,7 +296,7 @@ public final class BotDealFsm {
     private static boolean say(Session s, List<Act> out, SayKey k, BotTalk.Chan ch, Object... kv) {
         Map<String, Object> v = vars(kv);
         int n = s.said.getOrDefault(k, 0);
-        if (BY_NUMBER.contains(k) ? !s.saidLines.add(k + v.toString()) : n >= 2) {
+        if (k != SayKey.MY_NUMBER && (BY_NUMBER.contains(k) ? !s.saidLines.add(k + v.toString()) : n >= 2)) {
             return false;
         }
         s.said.merge(k, 1, Integer::sum);
@@ -776,7 +778,7 @@ public final class BotDealFsm {
         } else if (s.standing == null) {
             quote(s, ch, out);
         } else {
-            sayOnce(s, out, SayKey.HOLD, ch, "n", s.standing.total());
+            say(s, out, SayKey.MY_NUMBER, ch, "n", s.standing.total());
         }
     }
 
@@ -918,7 +920,7 @@ public final class BotDealFsm {
                 }
                 sayOnce(s, out, SayKey.DECLINE_PRICE, ch);
             }
-            default -> sayOnce(s, out, SayKey.HOLD, ch, "n", w.hisLast);
+            default -> say(s, out, SayKey.MY_NUMBER, ch, "n", shown);
         }
     }
 
@@ -1096,7 +1098,7 @@ public final class BotDealFsm {
             s.rel.add("FLAKE");
             fail(s, Fail.FLAKE, out);
         } else {
-            say(s, out, SayKey.HOLD, ch, "n", s.terms.total());
+            say(s, out, SayKey.MY_NUMBER, ch, "n", s.terms.total());
         }
     }
 

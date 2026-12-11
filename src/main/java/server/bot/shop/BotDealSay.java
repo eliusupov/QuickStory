@@ -54,7 +54,8 @@ public final class BotDealSay {
     /** null = no line (third time, or the pool is used up); the caller falls back to the action alone. vars: raw numbers and names, "said" (times this key was said), "saidLines" (everything said this session). trader is the bot's id. */
     public static String say(SayKey key, Register reg, int trader, Map<String, Object> vars, int seed) {
         int said = vars.get("said") instanceof Number n ? n.intValue() : 0;
-        if (said >= 2) {
+        boolean again = key == SayKey.MY_NUMBER; // asked again, he answers again
+        if (said >= 2 && !again) {
             return null;
         }
         String k = poolKey(key, said, vars);
@@ -64,7 +65,7 @@ public final class BotDealSay {
             if (r.key().equals(k) && (r.reg() == reg || reg == Register.WINDOW && r.reg() == Register.TALK) && (r.traders().equals("*") || r.traders().indexOf(t) >= 0)) {
                 String s = fill(r.text(), vars, trader, reg);
                 int words = s == null ? 0 : s.split(" ").length;
-                if (s != null && words <= (reg == Register.WINDOW ? WINDOW_WORDS : MAX_WORDS) && (said == 0 || words <= SHORT_WORDS) && !heard(s, vars)) {
+                if (s != null && words <= (reg == Register.WINDOW ? WINDOW_WORDS : MAX_WORDS) && (said == 0 || words <= SHORT_WORDS) && (again || !heard(s, vars))) {
                     pick.add(s);
                 }
             }

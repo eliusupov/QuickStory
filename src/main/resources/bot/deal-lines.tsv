@@ -113,6 +113,14 @@ HOLD	TALK	*	hold on
 HOLD	TALK	*	one sec pls
 HOLD	TALK	*	hang on
 HOLD	TALK	*	let me check
+MY_NUMBER	TALK	*	{n}
+MY_NUMBER	TALK	*	said {n}
+MY_NUMBER	TALK	*	i said {n}
+MY_NUMBER	TALK	*	still {n}
+MY_NUMBER	TALK	*	{n} still
+MY_NUMBER	TALK	*	its {n}
+MY_NUMBER	TALK	*	{n} like i said
+MY_NUMBER	TALK	*	{n} like i told u
 ACCEPT	TALK	*	deal {n}
 ACCEPT	TALK	*	ok {n}
 ACCEPT	TALK	*	ok deal
