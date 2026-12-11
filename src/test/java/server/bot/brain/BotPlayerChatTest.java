@@ -332,8 +332,7 @@ class BotPlayerChatTest {
         s.bot.setEventInstance(null);
     }
 
-    @Test
-    void aBuddyRequestIsAcceptedByTheBot() throws Exception {
+    private void buddyRequest(Bot b) throws Exception {
         var c = me.getClient();
         var ch = Server.getInstance().getWorld(0).getChannel(1);
         Mockito.when(Server.getInstance().getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
@@ -342,14 +341,55 @@ class BotPlayerChatTest {
         Mockito.when(c.getChannelServer()).thenReturn(ch);
         Mockito.when(c.getWorldServer()).thenReturn(world);
         Mockito.when(ch.getPlayerStorage()).thenReturn(ps);
-        Mockito.when(ps.getCharacterByName("SimBot")).thenReturn(s.bot);
+        Mockito.when(ps.getCharacterByName(b.bot().getName())).thenReturn(b.bot());
         Mockito.when(ps.getCharacterById(me.getId())).thenReturn(me);
         Mockito.when(world.requestBuddyAdd(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt())).thenReturn(client.BuddyList.BuddyAddResult.OK);
         var out = new net.packet.ByteBufOutPacket();
         out.writeByte(1);
-        out.writeString("SimBot");
+        out.writeString(b.bot().getName());
         out.writeString("Default Group");
         new net.server.channel.handlers.BuddylistModifyHandler().handlePacket(server.bot.BotPackets.in(out), c);
-        assertTrue(s.bot.getBuddylist().containsVisible(me.getId()), "he accepted");
+        assertTrue(b.bot().getBuddylist().containsVisible(me.getId()), "he accepted");
+    }
+
+    @Test
+    void aBuddyRequestIsAcceptedByTheBot() throws Exception {
+        buddyRequest(s.self);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Tag("sim")
+    void aPlayerScriptAgainstAMapOfBotsGetsAnAnswerOrAnActionEachTime() throws Exception {
+        java.lang.reflect.Field pool = server.bot.party.BotParty.class.getDeclaredField("pool");
+        pool.setAccessible(true);
+        pool.set(null, (java.util.concurrent.Executor) Runnable::run);
+        me.setLevel(22);
+        Bot a = bot(11, "BotAlpha", 60, 24);
+        Bot b = bot(12, "BotBravo", 90, 20);
+        Bot c3 = bot(13, "BotCharlie", 120, 26);
+
+        BotHooks.onChat(me, "how are you", BotBrain.Chat.WHISPER, c3.bot());
+        waitFor(() -> llm.get() >= 1);
+        assertTrue(llm.get() >= 1, "whisper question reached the model");
+        int base = llm.get();
+        say("hi");
+        waitFor(() -> llm.get() > base);
+        assertEquals(base + 1, llm.get(), "hi: one bot answered");
+
+        say("who wants party?");
+        assertTrue(invited() && !speakers().isEmpty(), "party call: a request and a line");
+        InviteCoordinator.removeInvite(InviteType.PARTY, me.getId());
+
+        Bot free = bots.stream().filter(x -> x.bot().getParty() == null).findFirst().orElseThrow();
+        Party p = invite(free);
+        BotHooks.acceptPartyInvite(free.bot(), 9);
+        assertTrue(p.getMembers().stream().anyMatch(m -> m.getId() == free.bot().getId()), "invite a bot: he joined");
+        free.bot().setParty(p);
+
+        BotHooks.onChat(me, "stay", BotBrain.Chat.PARTY, null);
+        assertTrue(free.stay, "leader command: he stays");
+
+        buddyRequest(b);
+
     }
 }

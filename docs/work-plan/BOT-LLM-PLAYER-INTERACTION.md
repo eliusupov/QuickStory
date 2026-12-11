@@ -212,3 +212,35 @@ Rules:
 - Raising a cap, adding a feature with LLM calls, or any agent / test making a live paid call: ask the owner first, with the amount.
 - Prompts are a byte-identical static prefix (rules, shared item knowledge, persona) with only the conversation at the end, so the cache hits.
 - One `[llm]` line an hour: calls, tokens in/out, cache hit %, $ per feature, latency, errors.
+
+## 10. Player situation coverage
+
+Status: WORKS (already), FIXED (this pass, test in `BotPlayerChatTest`), MISSING. Deterministic action by code, the model only words the reply; at most 1 model call per player line, 0 for a recruit call.
+
+| situation | route | status |
+|---|---|---|
+| map "hi", question, joke, insult, no bot named | `BotHooks.onChat`: led bots, else nearest on screen, else nearest on the map; one DIRECT answer | FIXED (was AMBIENT, $0: dropped) |
+| nobody on screen | nearest bot on the map | FIXED |
+| bot's name in map chat | named bots only; one answer unless several are named | WORKS |
+| recruit call: "who wants party", "lf pq", "party?" | `BotRecruit`: 1-2 suitable bots (level band, no party, free) send a request or ask "inv me"; no model | FIXED |
+| recruit call, bot in a party / out of level range / busy | stays quiet; says why only when named | FIXED |
+| "invite me", "ok" after a bot's "party?" | `BotRecruit`; the player leads the party a bot opened; unanswered bot party dissolves after 90 s | FIXED |
+| whisper (non-trade words) | `BotBrain` DIRECT | WORKS, but see trade parser below |
+| player invites a bot to a party | `BotHooks.acceptPartyInvite`: accepts at any level | WORKS |
+| same, bot in a PQ or trade | declines, whispers why | FIXED |
+| party chat, leader commands (stay, follow, ...) | `BotParty.heard` | WORKS |
+| buff ask from a non-party player | "party me first" | FIXED |
+| buddy request | `BuddylistModifyHandler` auto-accepts for bots | WORKS |
+| guild / family invite | declined with a whisper | FIXED (was left pending) |
+| follow / carry | `BotParty` | WORKS |
+| KS complaint | `BotReact.sorry`, no model | FIXED |
+| ask for mesos / items | `BotRequests` | WORKS |
+| silent player next to bots | `BotMood` ambient greeting | WORKS |
+| player's level and job known to the model | stranger prompt facts | FIXED |
+| very low / very high level | level band in `BotRecruit.why`; others stay quiet | FIXED |
+| multi-channel | per-channel maps; whisper crosses channels | WORKS |
+| "where do I train", "how do I get to X" | needs map knowledge (P6) | MISSING |
+| trade ads, offers, haggling, trade window | trade rebuild (`BOT-TRADE-EVAL.md`) | not here |
+| ordinary words in a whisper ("thanks", "hello there", "what level are you") read as a buy order by `BotTradeParse`, so `BotTradeChat.heard` swallows the whisper | trade rebuild | BROKEN, not mine |
+
+Count: 11 FIXED, 9 WORKS, 1 MISSING, 1 BROKEN (trade parser, trade rebuild); trade rows point to the rebuild.
