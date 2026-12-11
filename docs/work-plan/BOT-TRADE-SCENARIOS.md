@@ -2,9 +2,11 @@
 
 Player-side scenarios for the bot trade rebuild. Each one is a scripted sim test: setup, the player's exact lines and window actions, the bot's expected behaviour, the end state. Rules come from `BOT-TRADE-INTERACTION-DESIGN.md` (D), gaps from `BOT-TRADE-GAPS.md` (G). Existing tests (`BotTradeFailuresTest`, `BotPlayerAsksSimTest`) are referenced as `ext:` where a scenario widens them, never copied.
 
+Every scenario test also runs `BotCoherence` (`src/test/java/server/bot/shop/BotCoherence.java`: `check(wants, stock, brought, lines)` / `assertCoherent`) over the bot's lines.
+
 Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in the live session (`bot_talk`, 2026-12-11) and answered wrongly; the wrong answer is quoted.
 
-## Index (118 scenarios, 15 from the live transcript marked REGRESSION)
+## Index (123 scenarios, 20 from the live transcript marked REGRESSION)
 
 | id | title | tags |
 |---|---|---|
@@ -126,6 +128,11 @@ Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in
 | T116 | White Scroll with the inkwell cap | white-scroll, highend, cap |
 | T117 | Scissors of Karma / GM scroll with caps | karma, gm-scroll, highend |
 | T118 | post-trade "ty / np / gz" goes to the reaction layer | post-trade, slang, reaction-gate |
+| T119 | REGRESSION: one bot sells, price-checks and asks to buy the same Pole Arm | coherence, contradiction, ad, regression, REGRESSION |
+| T120 | REGRESSION: P opens a window, the bot pushes its Pole Arm instead of its advertised want | coherence, want-vs-trade, window, regression, REGRESSION |
+| T121 | REGRESSION: quote "100% 205785, 100% 205785, 100% 17k" | coherence, quote, rounding, regression, REGRESSION |
+| T122 | REGRESSION: the same ad eight times in a minute | coherence, spam, cadence, regression, REGRESSION |
+| T123 | REGRESSION: "nothing for ya right now" right after the bot named two wants | coherence, offer-list, wants, regression, REGRESSION |
 
 
 ## Ground rules the scenarios assume
@@ -1121,3 +1128,42 @@ tags: post-trade, slang, reaction-gate, brain
 - Bot: none of these re-open a session or touch the deal ledger; the reaction layer (gated, rolled) may answer one short line ("np", "kk") or stay silent; `gz` to a level-up gets "ty"; each line is lowercase slang.
 - Never: ASK_WHAT or QUOTE; a trade-shaped line ("deal"); re-invite; a second reaction line to a run of `ty np gz`.
 - End: no state change; at most one `bot_talk` SAY of kind CHAT per exchange (extends T80/T83).
+
+## XI. Coherence regressions (live `bot_talk`, char 5982, P = char 8023)
+
+Checker: `BotCoherence`. Bot stated wants = Scroll for Knuckler for Attack 100%, Red Christmas Sock; stock = Pole Arm.
+
+### T119 one bot never sells, price-checks and buys the same item
+tags: coherence, contradiction, ad, regression, REGRESSION
+- Setup: the bot holds a Pole Arm for sale and wants a Knuckler ATT scroll and a Red Christmas Sock. Live lines: `wts Pole Arm 3k pm me`, `anyone selling Pole Arm?`, `PC Pole Arm?`.
+- Bot: over one plan window (`BotPlan.REBUILD_MS`) each item has one intent from one plan: the Pole Arm is only ever sold; the scroll and the sock are only ever bought or price-checked.
+- Never: a buy, `PC` or `anyone selling` line about an item he holds for sale; a want ad for an id in his own sell list.
+- End: `BotCoherence` CONTRADICTION count 0 over 10 minutes of ad ticks (needs the goal planner; sources: `BotSpam.Spammer.priceCheck`, `BotHangout.ads`).
+
+### T120 a window the player opens starts with the bot's want or what P brought
+tags: coherence, want-vs-trade, window, regression, REGRESSION
+- Setup: the bot advertises `lf Scroll for Knuckler for Attack 100%` and `B> Red Christmas Sock`; P invites it to trade (TRADE_ANSWER accepted).
+- Bot: first line or window action is about the want (`red christmas sock?`, `need the sock or knuckler att scroll`) or the item P puts in; a stock item only when P asked for it.
+- Never: `put 1x Pole Arm` / `2900 kk?` as the first action.
+- End: `BotCoherence` WINDOW_FIRST count 0 (deal side: `BotDeal` / `BotTradeChat`).
+
+### T121 quotes are rounded, unique and named
+tags: coherence, quote, rounding, regression, REGRESSION
+- Setup: P puts a Knuckler scroll class with three % variants in the window; the bot lists its prices.
+- Bot: `100% 205k, 60% 17k, 10% 2.1m`: each variant once with its % label, prices as players write them.
+- Never: `100% 205785, 100% 205785, 100% 17k, put it in..`: a raw number over 2 significant digits, a repeated variant, a priced variant without its name.
+- End: `BotCoherence` RAW_NUMBER, DUP_VARIANT, UNNAMED_VARIANT counts 0 (deal side: `BotDeal` quote list).
+
+### T122 ad cadence is human
+tags: coherence, spam, cadence, regression, REGRESSION
+- Setup: a bot with one want stands in a Free Market room for 5 minutes. Live: `B> Red Christmas Sock 160k, obo` eight times at 5 s.
+- Bot: at most one ad per 60-180 s (`BotSpam.AD_MIN_MS`, `AD_MAX_MS`), never the same text as its last ad, the spell ends after `BotSpam.MAX_ADS` ads.
+- Never: two ads under 60 s apart, identical consecutive ad text, a sixth ad in one spell.
+- End: `BotCoherence` AD_GAP, AD_REPEAT, AD_NO_STOP counts 0 (`BotSpamTest.adsKeepAHumanCadenceAndNeverRepeatTheLastLine`).
+
+### T123 never "nothing for ya" while he holds stock or wants what P brought
+tags: coherence, offer-list, wants, regression, REGRESSION
+- Setup: P in the window just heard the bot name two wants; P asks `what u got` / puts the sock.
+- Bot: lists its stock (`pole arm 3k`) or takes what P brought; if it truly has nothing it says so only with no stock and no want fit.
+- Never: `nothing for ya right now` or `no use for it` about an item on its want list or in its stock.
+- End: `BotCoherence` DENIES_OWN count 0 (deal side: `BotTradeChat` OFFER_LIST).
