@@ -33,6 +33,11 @@ public final class BotAsk {
         long floor(int id);
 
         int slotMax(int id);
+
+        /** The ledger's high for the item, per piece. */
+        default long high(Item it) {
+            return Math.round(fair(it) * 1.2);
+        }
     }
 
     static Env real(Character c) {
@@ -48,6 +53,10 @@ public final class BotAsk {
             public int slotMax(int id) {
                 return ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
             }
+
+            public long high(Item it) {
+                return BotPrices.range(it).ceil();
+            }
         };
     }
 
@@ -58,7 +67,7 @@ public final class BotAsk {
         long last;
         int sessions;
         boolean npc;
-        long at;
+        long at, up;
     }
 
     private record Seen(long unit, long at) {
@@ -85,7 +94,10 @@ public final class BotAsk {
 
     /** A sale clears the reprice entry. */
     public static void sold(int charId, int itemId) {
-        ASKS.remove(key(charId, itemId));
+        Entry e = ASKS.remove(key(charId, itemId));
+        if (e != null) {
+            BotLearn.sold(charId, BotPlan.cat(itemId), e.up, e.sessions);
+        }
         BotMerchant.sold(charId, itemId);
     }
 
@@ -140,6 +152,9 @@ public final class BotAsk {
                 e = null;
             }
             if (e != null) {
+                if (!e.npc) {
+                    BotLearn.unsold(charId, BotPlan.cat(id));
+                }
                 ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * MARKDOWN)));
                 if (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) {
                     e.npc = true;
@@ -148,7 +163,7 @@ public final class BotAsk {
                 e.sessions++;
                 e.last = ask;
             } else {
-                ask = Math.round(fair * factor(t, rng));
+                ask = BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor);
                 Seen s = SEEN.get(key(charId, id));
                 if (s != null && now - s.at < SEEN_MS) {
                     long theirs = Math.round(s.unit * scale);
@@ -161,6 +176,7 @@ public final class BotAsk {
                 n.last = ask;
                 n.sessions = 1;
                 n.at = now;
+                n.up = server.bot.BotUptime.now();
                 ASKS.put(key(charId, id), n);
             }
             boolean mistake = false;
@@ -191,5 +207,6 @@ public final class BotAsk {
         ASKS.clear();
         SEEN.clear();
         BotMerchant.reset();
+        BotLearn.reset();
     }
 }

@@ -1948,6 +1948,7 @@ public class Server {
         server.bot.shop.BotLedger.flush();
         server.bot.BotUptime.save();
         server.bot.move.BotRouteLearn.flush();
+        server.bot.shop.BotLearn.flush();
         for (World w : getWorlds()) {
             w.shutdown();
         }

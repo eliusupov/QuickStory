@@ -345,4 +345,14 @@
         </createTable>
     </changeSet>
 
+    <changeSet id="bot-learn-1" author="bots">
+        <comment>How each bot's own asks and bids fared, per item class (BotOrders.Cat): the EWMA multiplier it puts on the ledger price when it asks (ask) and when it bids (bid).</comment>
+        <createTable tableName="bot_learn">
+            <column name="bot_id" type="INT"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="cls" type="VARCHAR(12)"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="ask" type="DOUBLE" defaultValueNumeric="1"><constraints nullable="false"/></column>
+            <column name="bid" type="DOUBLE" defaultValueNumeric="1"><constraints nullable="false"/></column>
+        </createTable>
+    </changeSet>
+
 </databaseChangeLog>

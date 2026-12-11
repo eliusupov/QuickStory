@@ -300,11 +300,11 @@ public final class BotDealFsm {
         s.phaseAt = s.now;
     }
 
-    /** The driver calls this after every step: an agreed buy sets its mesos aside until it ends or falls back (settling and locking keep the hold). */
+    /** The driver calls this after every step: an agreed buy sets its mesos aside (less what is already in the window) from AGREED until it ends or falls back. */
     static void budget(Session s) {
-        if (s.phase == Phase.AGREED && s.role == Role.BUYER && s.terms != null && s.terms.botPays()) {
-            BotBudget.hold(s.bot, s, s.terms.total(), BotClock.now() + HOLD_CAP_MS);
-        } else if (s.phase != Phase.SETTLE && s.phase != Phase.LOCKED) {
+        if (s.phase.compareTo(Phase.AGREED) >= 0 && s.phase.compareTo(Phase.LOCKED) <= 0 && s.role == Role.BUYER && s.terms != null && s.terms.botPays()) {
+            BotBudget.hold(s.bot, s, s.terms.total() - s.myMesos, BotClock.now() + HOLD_CAP_MS);
+        } else {
             BotBudget.release(s.bot, s);
         }
     }

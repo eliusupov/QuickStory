@@ -47,6 +47,7 @@ public final class BotEcon implements BotMarket {
         long named = o.price() * (o.each() ? qty : 1);
         if (o.side() == BotOrders.Side.SELL) {
             for (Want w : plan.wants()) {
+                w = learned(bot, w);
                 int id = w.target().ids().stream().filter(i -> fits(o.target(), i)).findFirst().orElse(0);
                 if (id == 0) {
                     continue;
@@ -126,7 +127,8 @@ public final class BotEcon implements BotMarket {
     /** One plan per bot: what he asks players for never names what he holds for sale. */
     @Override
     public List<Want> wants(Character bot) {
-        List<Want> all = new ArrayList<>(BotPlan.of(bot).wants());
+        List<Want> all = new ArrayList<>();
+        BotPlan.of(bot).wants().forEach(w -> all.add(learned(bot, w)));
         if (BotMerchant.is(bot.getId())) {
             all.addAll(BotMerchant.wants(bot));
         }
@@ -139,7 +141,19 @@ public final class BotEcon implements BotMarket {
     @Override
     public BotTrade.Band price(Character bot, Item item, BotOrders.Side side) {
         long t = total(bot, item);
-        return new BotTrade.Band(Math.round(BotPlan.LO * t), Math.round(BotPlan.HI * t));
+        long lo = Math.round(BotPlan.LO * t), hi = Math.round(BotPlan.HI * t);
+        BotOrders.Cat c = BotPlan.cat(item.getItemId());
+        if (side == BotOrders.Side.SELL) {
+            long npc = Math.round(BotPrices.floor(item.getItemId()) * BotPlan.units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
+            return new BotTrade.Band(lo, Math.max(lo, BotLearn.ask(bot.getId(), c, hi, hi, npc)));
+        }
+        return new BotTrade.Band(BotLearn.bid(bot.getId(), c, lo, hi), hi);
+    }
+
+    /** His own bid learned: the opening number moves with how his bids fared, never past his limit. */
+    private static Want learned(Character bot, Want w) {
+        BotOrders.Cat c = w.target().ids().isEmpty() ? w.target().cat() : BotPlan.cat(w.target().ids().iterator().next());
+        return new Want(w.target(), w.qty(), BotLearn.bid(bot.getId(), c, w.open(), w.limit()), w.limit());
     }
 
     @Override

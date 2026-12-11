@@ -86,6 +86,7 @@ public final class BotDeal {
         FAILED.clear();
         DEALS.clear();
         LOOSE.clear();
+        BotBudget.reset();
     }
 
     /** The reads and wording can be slow: all deal work runs on one thread, never on a handler's. Tests swap in a direct executor. */
@@ -232,6 +233,9 @@ public final class BotDeal {
             }
             for (Item gave : s[0].getItems()) {
                 BotAsk.sold(bot.getId(), gave.getItemId());
+            }
+            if (d != null) {
+                BotLearn.deal(bot.getId(), d.s, true);
             }
             if (d != null && d.terms != null) {
                 long in = s[1].getMeso();
@@ -987,6 +991,7 @@ public final class BotDeal {
             BotTalk.emit(d.bot, d.player, BotTalk.Kind.TRADE_CANCEL, BotTalk.Chan.TRADE, 0, 0, 0, "no window opened", BotTalk.takeWhy("not opened in time"));
         }
         FAILED.put(key(d.bot, d.player), BotClock.now());
+        BotLearn.deal(d.bot.getId(), d.s, false);
         if (d.terms != null) {
             BotMarket.impl.get().done(d.bot, d.player.getId(), List.of(), 0, List.of(), 0, false);
         }
@@ -1637,8 +1642,18 @@ public final class BotDeal {
         return ids;
     }
 
-    /** His window item as the subject: priced as that instance, never as the item the words name. */
+    /** His window item as the subject; the deal's own hold does not count against it. */
     private static void windowFacts(Deal d, Item it) {
+        BotBudget.release(d.bot.getId(), d.s);
+        try {
+            windowLook(d, it);
+        } finally {
+            BotDealFsm.budget(d.s);
+        }
+    }
+
+    /** His window item as the subject: priced as that instance, never as the item the words name. */
+    private static void windowLook(Deal d, Item it) {
         Session s = d.s;
         s.serve = Serve.OK;
         s.windowLine = null;

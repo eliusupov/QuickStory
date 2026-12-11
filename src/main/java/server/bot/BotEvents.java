@@ -95,6 +95,7 @@ public final class BotEvents {
         server.bot.life.BotSocialLife.start();
         BotUptime.start();
         server.bot.shop.BotLedger.start();
+        server.bot.shop.BotLearn.start();
     }
 
     /** Sim seam: events go to `out` and are written on flush(). */
