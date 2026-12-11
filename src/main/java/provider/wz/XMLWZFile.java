@@ -70,6 +70,22 @@ public class XMLWZFile implements DataProvider {
         if (!Files.exists(dataFile)) {
             return null;
         }
+        Path cache = BinMapleData.cacheFile(dataFile);
+        long size = 0;
+        long mtime = 0;
+        if (cache != null) {
+            try {
+                size = Files.size(dataFile);
+                mtime = Files.getLastModifiedTime(dataFile).toMillis();
+                Data cached = BinMapleData.read(cache, size, mtime);
+                if (cached != null) {
+                    return cached;
+                }
+            } catch (IOException e) {
+                cache = null;
+            }
+        }
+
         final XMLDomMapleData domMapleData;
         try (FileInputStream fis = new FileInputStream(dataFile.toString())) {
             domMapleData = new XMLDomMapleData(fis, imageDataDir.getParent());
@@ -79,6 +95,9 @@ public class XMLWZFile implements DataProvider {
             throw new RuntimeException(e);
         }
 
+        if (cache != null) {
+            BinMapleData.write(cache, domMapleData, size, mtime);
+        }
         return domMapleData;
     }
 

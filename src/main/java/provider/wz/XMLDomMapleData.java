@@ -50,8 +50,6 @@ public class XMLDomMapleData implements Data {
         }
     });
     private final Node node;
-    private Path imageDataDir;
-
     public XMLDomMapleData(FileInputStream fis, Path imageDataDir) {
         try {
             DocumentBuilder documentBuilder = BUILDER.get();
@@ -63,7 +61,6 @@ public class XMLDomMapleData implements Data {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        this.imageDataDir = imageDataDir;
     }
 
     private XMLDomMapleData(Node node) {
@@ -96,9 +93,7 @@ public class XMLDomMapleData implements Data {
             }
         }
 
-        XMLDomMapleData ret = new XMLDomMapleData(myNode);
-        ret.imageDataDir = imageDataDir.resolve(getName().trim()).resolve(path).getParent();
-        return ret;
+        return new XMLDomMapleData(myNode);
     }
 
     @Override
@@ -109,9 +104,7 @@ public class XMLDomMapleData implements Data {
         for (int i = 0; i < childNodes.getLength(); i++) {
             Node childNode = childNodes.item(i);
             if (childNode.getNodeType() == Node.ELEMENT_NODE) {
-                XMLDomMapleData child = new XMLDomMapleData(childNode);
-                child.imageDataDir = imageDataDir.resolve(getName().trim());
-                ret.add(child);
+                ret.add(new XMLDomMapleData(childNode));
             }
         }
 
@@ -198,9 +191,7 @@ public class XMLDomMapleData implements Data {
         if (parentNode.getNodeType() == Node.DOCUMENT_NODE) {
             return null;
         }
-        XMLDomMapleData parentData = new XMLDomMapleData(parentNode);
-        parentData.imageDataDir = imageDataDir.getParent();
-        return parentData;
+        return new XMLDomMapleData(parentNode);
     }
 
     @Override
