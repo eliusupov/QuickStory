@@ -20,6 +20,7 @@ final class BotGate {
     private static final Pattern BRB = Pattern.compile("(?i)^\\W*(?:brb|afk|one sec|sec|gtg|g2g)\\W*$");
     private static final Pattern BYE = Pattern.compile("(?i)^\\W*(?:bye+|cya|c ya|see ya|ltr|later|gn|night|nn)\\W*$");
     private static final Pattern GG = Pattern.compile("(?i)^\\W*(?:gg|gz|grats|congrats|nice|nice one)\\W*$");
+    private static final Pattern NP = Pattern.compile("(?i)^\\W*(?:np|no prob|no problem|yw|welcome)\\W*$");
     private static final String[] HI_POOL = {"hey", "yo", "sup", "hi", "hey hey"}, HI_AGAIN = {"yo again", "hey u again", "sup again", "oh hey"},
             NP_POOL = {"np", "np :)", "no prob", "anytime"}, BRB_POOL = {"k", "ok", "kk", "ok np"}, BYE_POOL = {"cya", "bye", "ltr", "gn"}, GG_POOL = {"ty", "ty lol", "thx", "gg"};
 
@@ -42,6 +43,12 @@ final class BotGate {
             return rule("gg", pick(GG_POOL, r));
         }
         return Reading.MODEL;
+    }
+
+    /** A thanks, a "np" or a gg: the end of an exchange, answered once, never line by line. */
+    static boolean closer(String text) {
+        String t = text.strip();
+        return THANKS.matcher(t).matches() || GG.matcher(t).matches() || NP.matcher(t).matches();
     }
 
     private static Reading rule(String intent, String reply) {

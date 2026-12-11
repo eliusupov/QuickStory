@@ -34,7 +34,7 @@ public final class BotDealFsm {
         DESCRIBE, IN_WINDOW, PUT_ITEM_PLS, MESOS_IN, SHORT_MESOS, WRONG_ITEM, CONFIRM_PLS, SOLD_ALREADY, INV_FULL_ME, INV_FULL_YOU, BROKE, CANT_HOLD,
         CAP_LV15, TAX_NOTE, BUSY, QUEUE, SAFE_MOVE, MEET_HERE, OMW, CC, SCAM_NO, BEG_NO, GIFT_GIVE, GIFT_THANKS, THANKS_DONE, STILL_WANT, IDLE_PING,
         BYE_IDLE, K, K_BYE, PC_ANSWER, PC_UNSURE, TYPO_CHECK, UNCLEAR, SHOP_FIRM, SHOP_RELIST, SHOP_ASK_LOWER,
-        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS
+        HAVE, SHORT_QTY, IN_SHOP, HELD, UNIQUE_HELD, DUNNO, OVERPUT, ASK_STATS, WORTH_MORE, TYPO_MEAN
     }
 
     public enum Fail { PRICE, SOLD, CANCEL, SCAM, FLAKE, WRONG_ITEM, NO_SHOW, GONE, CAP, BROKE, BAG_FULL, NOT_WANTED, FOUND_CHEAPER, BUSY, LEFT }
@@ -170,6 +170,10 @@ public final class BotDealFsm {
         public long botMesos = Long.MAX_VALUE, reserve, lvRoom = Long.MAX_VALUE;
         public int fitQty = -1, myMap, myCh;
         public double concede = BotTrade.Trader.FAIR.concede;
+        /** What the item he sells is worth (BotWorth fair and low, for the lines' quantity; 0 = unknown) and whether this bot tells a player who asks under it. */
+        public long fair, fairLow;
+        public boolean tellsWorth, worthTold;
+        public int typoAsked;
 
         // the walk and what the machine keeps between events
         public BotTrade.Haggler walker;
@@ -489,7 +493,7 @@ public final class BotDealFsm {
     private static void contact(Session s, Event e, Slots sl, BotTalk.Chan ch, List<Act> out) {
         Intent in = e.intent();
         if (in == Intent.ASK_WHAT && sl.side() != null) {
-            say(s, out, SayKey.LIST, ch, "list", s.menu);
+            say(s, out, SayKey.LIST, ch, "item", s.menu.isEmpty() ? null : String.join(", ", s.menu));
             return;
         }
         switch (in) {
@@ -589,7 +593,7 @@ public final class BotDealFsm {
             case ASK_PRICE, WANT_OFFERS -> price(s, sl, ch, out); // his "offer?": the bot's number on the table is its bid when it buys
             case ASK_WHAT -> {
                 if (sl.side() != null) {
-                    say(s, out, SayKey.LIST, ch, "list", s.menu);
+                    say(s, out, SayKey.LIST, ch, "item", s.menu.isEmpty() ? null : String.join(", ", s.menu));
                 } else {
                     price(s, sl, ch, out);
                 }
@@ -699,7 +703,34 @@ public final class BotDealFsm {
         walk(s, a, sl.fin(), sl.split(), ch, out);
     }
 
+    /** He asks far under what the bot would pay: a typo is asked about first; a bot that tells says what it is worth and bids at least the low end. */
+    private static boolean corrects(Session s, long a, BotTalk.Chan ch, List<Act> out) {
+        if (s.role != Role.BUYER || s.fair <= 0 || a <= 0 || a >= s.fairLow && a * 100 >= s.fair * BotTrade.FAIR_PCT) {
+            return false;
+        }
+        if (a * 100 < s.fair * BotTrade.TYPO_PCT && s.typoAsked == 0) {
+            s.typoAsked = 1;
+            say(s, out, SayKey.TYPO_MEAN, ch, "n", s.fair);
+            return true;
+        }
+        BotTrade.Haggler w = walker(s);
+        long bid = Math.min(Math.max(s.fairLow, w.mine), Math.min(s.botMesos - s.reserve, s.lvRoom));
+        if (!s.tellsWorth || s.worthTold || bid <= a) {
+            return false;
+        }
+        s.worthTold = true;
+        w.limit = Math.max(w.limit, bid);
+        w.mine = Math.max(w.mine, bid);
+        s.standing = new Standing(true, bid, false);
+        s.myLast = bid;
+        say(s, out, SayKey.WORTH_MORE, ch, "lo", bid, "hi", s.fair);
+        return true;
+    }
+
     private static void walk(Session s, long a, boolean fin, boolean split, BotTalk.Chan ch, List<Act> out) {
+        if (corrects(s, a, ch, out)) {
+            return;
+        }
         if (fin && a > 0) {
             s.hisFinal = true;
         }

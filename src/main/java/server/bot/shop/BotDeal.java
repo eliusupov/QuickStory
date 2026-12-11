@@ -25,6 +25,7 @@ import server.bot.BotStats;
 import server.bot.BotTalk;
 import server.bot.brain.BotReact;
 import server.bot.brain.BotRelation;
+import server.bot.life.BotPersona;
 import server.bot.brain.BotVoice;
 import server.bot.life.BotWorld;
 import server.bot.move.BotNav;
@@ -1358,6 +1359,7 @@ public final class BotDeal {
         if (s.role == Role.SELLER && !s.lines.isEmpty()) {
             long open = 0;
             for (Line l : s.lines) {
+        fairFacts(d);
                 open += l.unitOpen * l.qty;
             }
             s.cantHold = !bot.canHoldMeso((int) Math.min(Integer.MAX_VALUE, open - Trade.getFee(open)));
@@ -1388,6 +1390,37 @@ public final class BotDeal {
             Item it = d.own.get(l);
             if (it != null && current(d.bot, it, l.qty) == null && !placedInWindow(d, l)) {
                 return d.s.role == Role.SELLER || d.s.role == Role.SWAP || d.s.role == Role.GIVER;
+    /** What the item he sells is worth to this bot (the instance in his window when it is the line's), once per set of lines. */
+    private static void fairFacts(Deal d) {
+        Session s = d.s;
+        List<Item> hers = d.player.getTrade() == null ? List.of() : d.player.getTrade().getItems();
+        String key = s.role == Role.BUYER ? s.lines.stream().map(l -> l.itemId + "x" + l.qty).collect(java.util.stream.Collectors.joining(",")) + "/" + hers.size() : "";
+        if (key.equals(d.fairKey)) {
+            return;
+        }
+        d.fairKey = key;
+        s.fair = s.fairLow = 0;
+        if (s.role != Role.BUYER || s.lines.isEmpty()) {
+            return;
+        }
+        for (Line l : s.lines) {
+            Item his = hers.stream().filter(i -> i.getItemId() == l.itemId).findFirst().orElse(null);
+            BotWorth.Quote q = BotWorth.quote(his != null ? his : newItem(l.itemId, l.qty), d.bot);
+            s.fair += q.fair();
+            s.fairLow += q.low();
+        }
+        s.tellsWorth = tells(BotPersona.of(d.bot), BotRelation.get(d.bot.getId(), d.player.getId()).known(), d.bot.getId(), d.player.getId());
+    }
+
+    /** Most personas correct a player who prices his item far under its worth; a merchant or grinder does about half the time, by his generous knob and whether he knows the player. */
+    static boolean tells(BotPersona.Persona p, boolean known, int botId, int playerId) {
+        if (p.type() != BotPersona.Archetype.MERCHANT && p.type() != BotPersona.Archetype.GRINDER) {
+            return true;
+        }
+        int chance = Math.min(100, p.generous() + 25 + (known ? 25 : 0));
+        return new java.util.Random(botId * 31L + playerId).nextInt(100) < chance;
+    }
+
             }
         }
         return false;

@@ -456,9 +456,14 @@ public final class BotDealIntent {
         return r(NAME_ITEM, v.slots(v.item != null ? v.item : v.itemOr(c), side, amount));
     }
 
+    private static final Pattern ABOUT_YOU = p("\\b(?:are|r)\\s+(?:you|u|ya)(?:\\s+(?:btw|now|rn|anyway))?\\s*\\??$");
+
     /** A line that names an item and nothing else: "i got ilbis", "got ilbi?", "ur gfa", "i want a spear". */
     private static Reading named(V v, Ctx c) {
         String item = v.itemOr(c);
+        if (item != null && ABOUT_YOU.matcher(v.p).find()) { // "what level are you": a question about him, not a hat called Level
+            return null;
+        }
         if (item == null) {
             return !v.spec.isEmpty() && p("\\bones?\\b").matcher(v.p).find() ? r(NAME_ITEM, v.slots(null, null, 0)) : null;
         }
@@ -478,7 +483,7 @@ public final class BotDealIntent {
             }
         }
         for (Order o : BotTradeParse.parse("wtb " + item, true)) {
-            if (o.target().cat() == BotOrders.Cat.SCROLL || o.target().ids().size() > 0 && o.target().ids().size() <= 8 || !item.contains(" ") && o.target().cat() != BotOrders.Cat.UNKNOWN) {
+            if (o.target().cat() == BotOrders.Cat.SCROLL || o.target().ids().size() > 0 && o.target().ids().size() <= 8 || o.target().cat() != BotOrders.Cat.UNKNOWN && (o.target().cat() != BotOrders.Cat.NONE || !item.contains(" ") && !o.target().ids().isEmpty())) {
                 return true;
             }
         }

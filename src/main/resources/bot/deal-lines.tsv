@@ -398,6 +398,17 @@ TYPO_CHECK	TALK	*	u sure, {n}?
 TYPO_CHECK	TALK	*	{n}? typo?
 TYPO_CHECK	TALK	*	so {n} total?
 TYPO_CHECK	TALK	*	just checking, {n}
+TYPO_MEAN	TALK	*	did u mean {n}?
+TYPO_MEAN	TALK	*	u mean {n}?
+TYPO_MEAN	TALK	*	{n} maybe? typo?
+TYPO_MEAN	TALK	*	did u mean {n} lol
+TYPO_MEAN	TALK	*	wait {n}, right?
+WORTH_MORE	TALK	*	bro thats worth like {hi}, ill pay {lo}
+WORTH_MORE	TALK	*	thats worth {hi} tho, take {lo}
+WORTH_MORE	TALK	*	u sure? its {hi}, ill do {lo}
+WORTH_MORE	TALK	*	its worth {hi}, {lo} from me
+WORTH_MORE	TALK	*	nah thats {hi} ish, {lo} ok?
+WORTH_MORE	TALK	*	worth way more, {lo} at least
 UNCLEAR	TALK	*	huh
 UNCLEAR	TALK	*	what
 UNCLEAR	TALK	*	didnt get that

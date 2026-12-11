@@ -51,6 +51,7 @@ public final class BotTrade {
     static final double LOWBALL_STEP = 0.5;     // an offer below floor moves his ask this share of a normal concession
     static final double UPGRADE_BONUS = 1.25;   // their item counts more in a swap when it upgrades his gear
     static final int HAGGLE_ROUNDS = 3;         // a haggle is at most this many rounds, then his final or he walks
+    static final int FAIR_PCT = 60, TYPO_PCT = 10; // a seller's ask under this percent of fair is corrected; under the second one it is asked about first
     static final double INSULT = 0.7;           // an offer under this share of a seller's limit is a lowball
     static final double SMALL_GAP = 0.15;       // a gap this small (share of the price) is split
     static final int MAX_OFFERS = 5;            // items listed for "got anything for me?"

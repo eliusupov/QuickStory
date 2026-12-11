@@ -100,6 +100,10 @@ public final class BotBrain {
         org.slf4j.MDC.put("bot", self.bot() == null ? "" : self.bot().getName());
     }
 
+    private static final long CLOSER_MS = 60_000;
+    private int closerWho;
+    private long closerAt;
+
     private void begin(Message m) {
         Character me = self.bot();
         aim(m, labels);
@@ -117,6 +121,17 @@ public final class BotBrain {
             BotRelation.meet(me.getId(), m.speaker());
             BotMemory.seen(me.getId(), m.speaker().getId(), m.speaker().getName(), m.speaker().getLevel(), m.speaker().getJob().name(), me.getMap().getMapName());
             BotMemory.heard(me.getId(), m.speaker().getId(), m.text());
+            if (BotGate.closer(m.text())) {
+                boolean again = closerWho == m.speaker().getId() && m.at() - closerAt < CLOSER_MS;
+                closerWho = m.speaker().getId();
+                closerAt = m.at();
+                if (again) {
+                    remember("him: " + m.text());
+                    return;
+                }
+            } else {
+                closerWho = 0;
+            }
             BotGate.Reading gate = BotGate.read(m.text(), BotRelation.get(me.getId(), m.speaker().getId()).known(), java.util.concurrent.ThreadLocalRandom.current());
             if (!gate.needsModel()) { // an exact greeting, thanks or brb: scripted, no model
                 remember("him: " + m.text());
