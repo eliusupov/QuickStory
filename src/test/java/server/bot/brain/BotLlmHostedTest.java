@@ -100,6 +100,17 @@ class BotLlmHostedTest {
     }
 
     @Test
+    void requestAsksForMinimalThinkingWithHeadroomAndTheCacheKey() throws Exception {
+        String[] sent = new String[1];
+        BotLlmClient c = client((url, key, body, ms) -> {
+            sent[0] = body;
+            return new BotLlmClient.Resp(200, "{\"choices\":[{\"message\":{\"content\":null}}]}", 0);
+        });
+        assertEquals("", c.chat("u", "m", "s", "u", 20, 600_000).content()); // thinking ate the budget: empty, not the word null
+        assertTrue(sent[0].contains("\"reasoning_effort\":\"minimal\"") && sent[0].contains("\"prompt_cache_key\":\"cosmic-bots\"") && sent[0].contains("\"max_tokens\":320"), sent[0]);
+    }
+
+    @Test
     void backoffStartsAt500msWithJitterAndGivesUp() {
         BotLlmClient c = new BotLlmClient((u, k, b, ms) -> new BotLlmClient.Resp(429, "{}", 0), "k", now::get, sleeps::add, () -> 1.0);
         assertThrows(java.io.IOException.class, () -> c.chat("u", "m", "s", "u", 10, 600_000));
@@ -184,16 +195,34 @@ class BotLlmHostedTest {
     }
 
     @Test
-    void promptPrefixIsTheSameForEveryBotAndTheVolatileTextIsLast() {
+    void sharedPrefixIsByteIdenticalForEveryBotAndFeature() {
+        byte[] prefix = BotLlmShared.TEXT.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(BotLlmShared.TEXT, BotLlmShared.build()); // two builds, same bytes
+        assertTrue(BotLlmShared.TEXT.chars().allMatch(c -> c >= 32 && c < 127 || c == '\n'), "plain ASCII, no drift");
+        assertTrue(BotLlmShared.TEXT.length() > 5000,"long enough to qualify for the provider's prefix cache");
+        var chat = new java.util.ArrayDeque<String>(List.of("him: yo"));
+        String[] bots = {"Alpha, a level 10 FIGHTER", "Beta, a level 99 MAGE", "Gamma, a level 55 BOWMAN"};
+        for (String who : bots) {
+            List<String> features = List.of(
+                    BotBrainLlm.system(who, "FACTS: map " + who + ".\n", "Red Potion x1, ", "- likes slimes", chat),
+                    BotBrainLlm.system(who, "FACTS: map " + who + ".\n", "", "(none)", chat, true),
+                    BotBrainLlm.systemShort(who, "FACTS: " + who + "\n", chat),
+                    "You read one chat message from a player in a trade and output one move name. Trade window: " + who);
+            for (String f : features) {
+                byte[] sent = BotLlmShared.with(f).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                assertTrue(java.util.Arrays.equals(prefix, java.util.Arrays.copyOf(sent, prefix.length)), who);
+                assertTrue(BotLlmShared.with(f).startsWith(BotLlmShared.TEXT + BotLlmShared.TASK_MARK));
+            }
+        }
+    }
+
+    @Test
+    void perBotBlockComesBeforeTheVolatileTail() {
         var chat = new java.util.ArrayDeque<String>(List.of("him: yo"));
         String a = BotBrainLlm.system("Alpha, a level 10 FIGHTER", "FACTS: map A. HP 5.\n", "Red Potion x1, ", "(none)", chat);
-        String b = BotBrainLlm.system("Beta, a level 99 MAGE", "FACTS: map B. HP 900.\n", "Blue Potion x9, ", "- likes slimes", new java.util.ArrayDeque<>());
-        int cut = a.indexOf("You are Alpha");
-        assertTrue(cut > 1000, "the rules come first");
-        assertEquals(a.substring(0, cut), b.substring(0, b.indexOf("You are Beta")));
-        assertTrue(a.indexOf("Recent chat:") > a.indexOf("FACTS: map A"));
-        String s1 = BotBrainLlm.systemShort("Alpha, a level 10 FIGHTER", "FACTS: x\n", chat);
-        String s2 = BotBrainLlm.systemShort("Beta, a level 99 MAGE", "FACTS: y\n", chat);
-        assertEquals(s1.substring(0, s1.indexOf("You are Alpha")), s2.substring(0, s2.indexOf("You are Beta")));
+        assertTrue(a.indexOf("You are Alpha") < a.indexOf("FACTS: map A"));
+        assertTrue(a.indexOf("FACTS: map A") < a.indexOf("Recent chat:"));
+        String s = BotBrainLlm.systemShort("Alpha, a level 10 FIGHTER", "FACTS: x\n", chat);
+        assertTrue(s.indexOf("You are Alpha") < s.indexOf("FACTS: x") && s.indexOf("FACTS: x") < s.indexOf("Recent chat:"));
     }
 }

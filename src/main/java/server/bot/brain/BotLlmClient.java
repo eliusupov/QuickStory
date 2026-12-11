@@ -29,6 +29,9 @@ public final class BotLlmClient {
     // behaviour, not game data
     static final int RPM = 120;
     static final long WINDOW_MS = 60_000, BACKOFF_MS = 500;
+    // measured on muse-ember-1.1: the model thinks first and the thinking counts in max_tokens (minimal effort used 30-140), and without a cache key identical prefixes never hit
+    static final int REASONING_TOKENS = 300;
+    static final String CACHE_KEY = "cosmic-bots";
     static final int RETRIES = 3;
 
     private final Http http;
@@ -48,7 +51,7 @@ public final class BotLlmClient {
 
     public Reply chat(String url, String model, String system, String user, int maxTokens, long timeoutMs) throws Exception {
         long deadline = clock.getAsLong() + timeoutMs;
-        String body = "{\"model\":" + q(model) + ",\"temperature\":0.6,\"max_tokens\":" + maxTokens + ",\"messages\":["
+        String body = "{\"model\":" + q(model) + ",\"temperature\":0.6,\"reasoning_effort\":\"minimal\",\"prompt_cache_key\":\"" + CACHE_KEY + "\",\"max_tokens\":" + (maxTokens + REASONING_TOKENS) + ",\"messages\":["
                 + "{\"role\":\"system\",\"content\":" + q(system) + "},{\"role\":\"user\",\"content\":" + q(user) + "}]}";
         for (int attempt = 0; ; attempt++) {
             slot(deadline);
@@ -94,7 +97,8 @@ public final class BotLlmClient {
         Map<?, ?> msg = (Map<?, ?>) ((Map<?, ?>) ((List<?>) m.get("choices")).get(0)).get("message");
         Map<?, ?> u = m.get("usage") instanceof Map<?, ?> x ? x : Map.of();
         Map<?, ?> d = u.get("prompt_tokens_details") instanceof Map<?, ?> x ? x : Map.of();
-        return new Reply(String.valueOf(msg.get("content")), num(u.get("prompt_tokens")), num(u.get("completion_tokens")), num(d.get("cached_tokens")));
+        String content = msg.get("content") == null ? "" : String.valueOf(msg.get("content"));
+        return new Reply(content.equals("null") ? "" : content, num(u.get("prompt_tokens")), num(u.get("completion_tokens")), num(d.get("cached_tokens")));
     }
 
     private static int num(Object o) {

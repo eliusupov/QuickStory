@@ -139,7 +139,7 @@ public final class BotHooks {
         }
         boolean asked = false;
         for (Bot b : new ArrayList<>(to)) { // "give me X", "trade me": answered by code, with an action
-            if (server.bot.shop.BotRequests.heard(b, speaker, text, chat)) {
+            if (server.bot.party.BotParty.heard(b, speaker, text, chat) || server.bot.shop.BotRequests.heard(b, speaker, text, chat)) {
                 BotWorld.answered(b.bot.getId(), speaker.getId());
                 to.remove(b);
                 asked = true;
@@ -165,7 +165,7 @@ public final class BotHooks {
             }
             b.strangers.told.add(speaker.getId());
             BotAlly.ask(b, speaker, text);
-            if (!server.bot.shop.BotRequests.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat))) {
+            if (!server.bot.party.BotParty.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat)) && !server.bot.shop.BotRequests.fallback(b, speaker, text, chat, () -> b.brain.onChat(speaker, text, chat))) {
                 b.brain.onChat(speaker, text, chat);
             }
         }
