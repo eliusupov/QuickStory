@@ -396,7 +396,11 @@ public final class BotParty {
                         to.getWorldServer().partyChat(to.getParty(), s, me.getName());
                     }
                 }
-                case WHISPER -> to.sendPacket(PacketCreator.getWhisperReceive(me.getName(), me.getClient().getChannel() - 1, false, s));
+                case WHISPER -> {
+                    if (BotVoice.mayWhisper(me, to)) {
+                        to.sendPacket(PacketCreator.getWhisperReceive(me.getName(), me.getClient().getChannel() - 1, false, s));
+                    }
+                }
                 default -> me.getMap().broadcastMessage(PacketCreator.getChatText(me.getId(), s, false, 0));
             }
         });

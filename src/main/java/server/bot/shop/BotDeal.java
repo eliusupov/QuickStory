@@ -329,6 +329,18 @@ public final class BotDeal {
         });
     }
 
+    /** A real owner's shop-chat line to the bot visitor it is for: the buyer session answers from his thread. */
+    static void ownerLine(Character bot, Character owner, PlayerShop shop, String text) {
+        go(() -> {
+            if (hasSession(bot, owner)) {
+                text(bot, owner, text, BotTalk.Chan.SHOP);
+            } else {
+                open(bot, owner, BotDealIntent.read(text, new BotDealIntent.Ctx(null, null, null, 0, 0, bot.getName())), BotTalk.Chan.SHOP, Origin.WHISPER);
+            }
+            BotShopTalk.agreedInShop(bot, owner, shop);
+        });
+    }
+
     /** The visitor left, or the shop closed on him. */
     public static void shopLeft(Character owner, Character visitor) {
         go(() -> {
@@ -1075,7 +1087,7 @@ public final class BotDeal {
 
     // ---- the session ----
 
-    private static void go(Runnable r) {
+    static void go(Runnable r) {
         run.execute(() -> {
             try {
                 r.run();
@@ -2101,7 +2113,7 @@ public final class BotDeal {
         return BotMarket.impl.get();
     }
 
-    private static String name(int id) {
+    static String name(int id) {
         String n = ItemInformationProvider.getInstance().getName(id);
         Map<String, Integer> st = ItemInformationProvider.getInstance().getEquipStats(id);
         Integer rate = st == null ? null : st.get("success");
@@ -2477,7 +2489,7 @@ public final class BotDeal {
     }
 
     /** The line names this item: by id, or by its words ("the pole arm" for a Pole Arm). */
-    private static boolean names(int itemId, Slots sl) {
+    static boolean names(int itemId, Slots sl) {
         String text = sl.item().toLowerCase().replaceAll("[^a-z0-9 ]", "").trim();
         String n = name(itemId);
         return idsOf(sl.item(), sl.spec()).contains(itemId) || !text.isEmpty() && (n.contains(text) || text.contains(n));

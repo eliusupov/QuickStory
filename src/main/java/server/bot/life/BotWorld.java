@@ -128,6 +128,7 @@ public final class BotWorld {
         int hangRoll = -1; // the map he last rolled a hangout for
         BotKpq.Lobby lobby; // his Kerning Party Quest lobby visit, while he has one
         BotBrowse trip; // his Free Market shopping trip, while on one
+        volatile BotVisit visit; // an agreed price at a player's shop: he goes there and buys, ahead of any activity
         long tripAt; // when his last one started
         final Map<Integer, Long> looked = new HashMap<>(); // stall owner -> when he last looked at that stall
 
@@ -726,7 +727,7 @@ public final class BotWorld {
     }
 
     /** Leader, order or a party with a real player: his life is not the director's. */
-    private static boolean leashed(Bot b) {
+    static boolean leashed(Bot b) {
         Character c = b.bot;
         if (c == null || b.leader() != null || b.stay || b.farmSpot != null) {
             return true;
@@ -833,6 +834,9 @@ public final class BotWorld {
                 r.act = null;
             }
             return false;
+        }
+        if (r.visit != null) {
+            return r.visit.tick(b, r, c, map, pos, now);
         }
         if (r.act == BotLife.Activity.SHOP || r.act == BotLife.Activity.SELL) { // the visit is the activity: over when it is done
             if (b.shopper.running()) {
@@ -973,7 +977,7 @@ public final class BotWorld {
     }
 
     /** Leaves the town activity (stands up when sitting) and gives him back to BotSolo. */
-    private static void end(Bot b, Res r, Character c) {
+    static void end(Bot b, Res r, Character c) {
         b.shopper.gearVisit(false);
         if (c.getChair() >= 0) {
             CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());

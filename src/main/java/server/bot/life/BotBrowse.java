@@ -10,6 +10,7 @@ import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
+import server.bot.brain.BotVoice;
 import server.bot.shop.BotAsk;
 import server.bot.shop.BotDeal;
 import server.bot.shop.BotMarket;
@@ -67,21 +68,34 @@ final class BotBrowse {
     private final java.util.Map<PlayerShopItem, BotPlan.Cap> caps = new java.util.HashMap<>();
     private final List<PlayerShopItem> held = new ArrayList<>(); // would pay the ask but leaves a fresh listing alone (I2): no lowball on it
     private final Set<Long> orders = new HashSet<>();
+    private final int wantOwner, wantItem; // a visit: this player's shop, this item (0 = a plain trip)
+    private final long wantMax;
+    int result = -1; // a visit: a SHOP_LOOK reason once it is over
 
     /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
     BotBrowse(BotWorld.Res r, Character c, Random rng) {
+        this(r, c, rng, 0, 0, 0, 0);
+    }
+
+    /** A visit: one room, one owner's shop, buys `item` there at up to `max` (or what his plan stretches to). */
+    BotBrowse(BotWorld.Res r, Character c, Random rng, int room, int owner, int item, long max) {
         this.r = r;
         this.rng = rng;
-        roomsLeft = ROOMS_MIN + rng.nextInt(ROOMS_MAX - ROOMS_MIN + 1);
-        room = c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : 0;
-        left = BotPlan.of(c).allowance();
+        this.wantOwner = owner;
+        this.wantItem = item;
+        this.wantMax = max;
+        roomsLeft = owner != 0 ? 1 : ROOMS_MIN + rng.nextInt(ROOMS_MAX - ROOMS_MIN + 1);
+        this.room = owner != 0 ? room : c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : 0;
+        left = Math.max(BotPlan.of(c).allowance(), max);
     }
 
     /** True while the trip owns him; false once it is over (he is left wherever he is). */
     boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (map.getId() != lastMap) {
             lastMap = map.getId();
-            orders(c, map, now);
+            if (wantOwner == 0) {
+                orders(c, map, now);
+            }
         }
         if (room == 0 || map.getId() != room) {
             if (room == 0) {
@@ -107,6 +121,7 @@ final class BotBrowse {
             at = stalls.poll();
             if (at == null) {
                 stalls = null;
+                result = result < 0 && wantOwner != 0 ? CLOSED : result;
                 room = --roomsLeft > 0 ? next(c) : 0;
                 return room != 0;
             }
@@ -155,6 +170,16 @@ final class BotBrowse {
         if (!(at instanceof PlayerShop shop)) {
             return;
         }
+        if (wantOwner != 0) { // the agreed price is under the listing: one line, then he leaves
+            for (PlayerShopItem it : shop.getItems()) {
+                if (miss == DEAR && it.isExist() && it.getItem().getItemId() == wantItem) {
+                    BotVoice.shop(c, shop.getOwner(), "its up for " + it.getPrice() + ", we said " + wantMax, 0);
+                    dwellEnd = nextBuy = now + ASK_WAIT_MS;
+                    return;
+                }
+            }
+            return;
+        }
         for (PlayerShopItem it : shop.getItems()) {
             if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)) {
                 BotPlan.Cap cap = caps.get(it);
@@ -171,6 +196,10 @@ final class BotBrowse {
     /** He reads every listing and judges it; the wanted ones go in order of surplus. */
     private void read(Character c, List<PlayerShopItem> stock) {
         int seller = owner(at);
+        if (wantOwner != 0) {
+            readWanted(c, stock, seller);
+            return;
+        }
         for (PlayerShopItem it : stock) {
             if (it.isExist() && it.getBundles() > 0) {
                 BotPrices.seen(seller, it.getItem().getItemId());
@@ -193,6 +222,23 @@ final class BotBrowse {
             }
         }
         buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()) && held.add(b.it()));
+    }
+
+    private void readWanted(Character c, List<PlayerShopItem> stock, int seller) {
+        miss = NOTHING;
+        buys.clear();
+        held.clear();
+        caps.clear();
+        for (PlayerShopItem it : stock) {
+            if (it.isExist() && it.getBundles() > 0 && it.getItem().getItemId() == wantItem) {
+                BotPlan.Cap cap = BotPlan.limit(c, it.getItem(), Math.max(1, it.getItem().getQuantity()), it.getPrice(), seller, 0);
+                if (it.getPrice() <= wantMax || BotPlan.stretches(cap, it.getPrice(), BotPlan.of(c).spendable())) {
+                    buys.add(new BotPlan.Buy(it, it.getPrice(), 0));
+                } else {
+                    miss = DEAR;
+                }
+            }
+        }
     }
 
     /** Decision fatigue: a whole browse round of stalls and he stops holding out for a saving. */
@@ -254,6 +300,7 @@ final class BotBrowse {
         if (exit || inside) {
             leave(c);
         }
+        result = bought > 0 ? BOUGHT : reason;
         if (bought == 0) {
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, reason, c.getClient().getChannel());
             server.bot.BotTalk.emit(c, at instanceof PlayerShop s ? s.getOwner() : null, server.bot.BotTalk.Kind.SHOP_FAIL, server.bot.BotTalk.Chan.SHOP, 0, 0, 0, "left the stall without buying",
@@ -287,6 +334,10 @@ final class BotBrowse {
         Portal door = map.getPortal("out00");
         Point from = door != null ? door.getPosition() : c.getPosition();
         List<MapObject> all = rawStalls(c, map);
+        if (wantOwner != 0) {
+            all.removeIf(o -> owner(o) != wantOwner);
+            return new ArrayDeque<>(all);
+        }
         all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o));
         List<MapObject> pick = new ArrayList<>();
         while (pick.size() < STALLS_PER_ROOM && !all.isEmpty()) {
@@ -378,6 +429,26 @@ final class BotBrowse {
 
     private static List<PlayerShopItem> items(MapObject o) {
         return o instanceof PlayerShop s ? s.getItems() : o instanceof HiredMerchant m ? m.getItems() : List.of();
+    }
+
+    /** He is inside this shop and buys `item` at its listing price when that is within `max`: 0 = nothing bought, else what he paid. */
+    static long buyIn(Character c, PlayerShop shop, int item, long max) {
+        List<PlayerShopItem> stock = shop.getItems();
+        for (int i = 0; i < stock.size(); i++) {
+            PlayerShopItem it = stock.get(i);
+            if (it.isExist() && it.getBundles() > 0 && it.getItem().getItemId() == item && it.getPrice() <= max && it.getPrice() <= c.getMeso()
+                    && !c.getInventory(it.getItem().getInventoryType()).isFull()) {
+                long before = c.getMeso();
+                SHOP.handlePacket(BotPackets.in(BotActs.shopBuyItem(i, (short) 1)), c.getClient());
+                long paid = before - c.getMeso();
+                if (paid > 0) {
+                    BotMerchant.bought(c, it.getItem(), paid);
+                    BotEvents.emit(c, BotEvents.Kind.BUY, item, Math.max(1, it.getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
+                    return paid;
+                }
+            }
+        }
+        return 0;
     }
 
     /** He looks over the room's open shops (bots' and players') and buys the first equip that is a real upgrade within his gear budget, through the shop handler. */

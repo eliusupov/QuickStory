@@ -107,6 +107,9 @@ public final class BotTradeChat {
             return false;
         }
         BotTalk.Chan chan = chan(chat);
+        if ((named || chat == BotBrain.Chat.WHISPER) && BotShopTalk.whispered(b, speaker, text, chan)) {
+            return true;
+        }
         if (talk(bot, speaker, text, chat)) {
             BotDeal.noted(bot, speaker, text, chan);
             return false;
