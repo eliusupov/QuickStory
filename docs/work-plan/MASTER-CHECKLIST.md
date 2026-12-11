@@ -10,6 +10,8 @@ That is sections B and H1-H4. Everything else follows.
 
 **Specs:** each feature is specced (/to-spec) before agents build it, and reviewed against its spec. Trade and market specs are BOT-MARKET-DESIGN.md, BOT-TRADE-INTERACTION-DESIGN.md, BOT-TRADE-SCENARIOS.md and GMS-2005-PLAYER-BRIEF.md.
 
+**Owner, 2026-12-11: no more approvals; work without him.** The paid-LLM money rule still stands, and nothing is paid before 2026-12-15 PT.
+
 ## Finish plan (owner: timely, cost-conscious, full quality)
 - **Owners (no new agents):**
   - trade lead: B, G5, G7, H3, H4, I1, I2 (no snipe), I9 clock, J6
@@ -140,5 +142,5 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - J6 scammer bots: **NEVER** scam real players
 - J7 smegas: **MEDIUM**, about 1 a minute world-wide
 - J8 minigames: **signs plus real Omok/Match Card play** with the player
-- J9 project CLAUDE.md says Opus-only agents and "no new tracker"; this work uses Sonnet and this checklist (update CLAUDE.md / fold into the ledger):
-- J10 inflation guard (monitor first, act later / active now):
+- J9: decided (owner: "work without me"): CLAUDE.md now says Sonnet agents and lists this checklist
+- J10: decided, monitor first (the [econ] hourly line); act only if inflation shows
