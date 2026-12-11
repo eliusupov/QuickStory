@@ -86,7 +86,7 @@ class BotKpqRunSimTest {
                 Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
                 Character lead = BotKpqTest.lead(s, new Point(spawn));
                 List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(55, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
-                        s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.PIRATE, 23));
+                        s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.BRAWLER, 30)); // a 1st-job pirate has accuracy 18 and cannot hit a Ligator: BotKpq keeps him out of the PQ
                 Map<Integer, Integer> grid = new HashMap<>(); // passes made: they hunt the whole run and leave the coupons (a coupon run is no knock-off)
                 bots.forEach(b -> grid.put(b.bot.getId(), 0));
                 EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());
@@ -142,7 +142,7 @@ class BotKpqRunSimTest {
                     String line = tick + " " + b.bot.getName() + ": knocked off " + v[3] + ", longest back " + away / 1000 + " s, on his platform " + (v[6] == 0 ? 0 : v[5] * 100 / v[6]) + "%, hp " + b.bot.getHp() + "/" + b.bot.getCurrentMaxHp() + " taken " + b.stats.taken + ", pots " + b.stats.hpPots + ", dead " + (b.hurt.deadAt > 0);
                     knockOffs[0] += (int) v[3];
                     System.out.println("KPQ hold: " + line);
-                    if (away > 60_000 || b.hurt.deadAt > 0) { // the knock-off loops seen live ran 150-220 s
+                    if (away > 60_000 || b.hurt.deadAt > 0 || v[5] == 0) { // the knock-off loops seen live ran 150-220 s
                         fails.add(line);
                     }
                 }
