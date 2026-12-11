@@ -2097,6 +2097,34 @@ public final class BotDeal {
         return null;
     }
 
+    /** Anything in his bags the player names, by id or by what his words describe ("the helmet for warrior"): asked, he sells a spare he would have taken to the NPC. */
+    private static Line heldLine(Deal d, Set<Integer> ids, String said, int qty) {
+        List<BotOrders.Target> ts = said == null || said.matches("\\d+") ? List.of() : BotTradeParse.parse("wtb " + said, true).stream().map(BotOrders.Order::target).toList();
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
+            for (Item it : d.bot.getInventory(t)) {
+                int id = it.getItemId();
+                if (it.isUntradeable() || ii.isCash(id) || ii.isDropRestricted(id) || BotValue.fate(d.bot, it) == BotValue.Fate.USE
+                        || !ids.contains(id) && ts.stream().noneMatch(x -> x.fits(id))) {
+                    continue;
+                }
+                Line market = sellLine(d, Set.of(id), qty);
+                if (market != null) {
+                    return market;
+                }
+                BotTrade.Band b = mk().price(d.bot, it, BotOrders.Side.SELL);
+                int have = Math.max(1, it.getQuantity()), n = qty > 0 ? Math.min(qty, have) : have;
+                Line l = lineOf(id, n, b.ceil() * n / have, b.floor() * n / have, sigOf(it), have);
+                l.unitOpen = b.ceil() / have;
+                l.unitLimit = b.floor() / have;
+                l.look = lookOf(it);
+                d.own.put(l, it);
+                return l;
+            }
+        }
+        return null;
+    }
+
     private static BotMarket.Interest interest(Deal d, int id, int qty) {
         Character p = d.player;
         BotOrders.Target t = new BotOrders.Target(Set.of(id), BotTradeParse.catOf(id), 0, 0, 0, "");
@@ -2362,6 +2390,7 @@ public final class BotDeal {
             }
         }
         Line mine = heSells ? null : sellLine(d, ids, sl.qty());
+        mine = mine != null || heSells ? mine : heldLine(d, ids, sl.item(), sl.qty());
         List<Line> all = mine == null ? variants(d, ids, Math.max(1, sl.qty())) : List.of();
         Line buy = all.isEmpty() ? null : all.get(0);
         d.variants.clear();

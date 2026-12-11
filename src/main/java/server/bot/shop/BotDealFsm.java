@@ -483,6 +483,14 @@ public final class BotDealFsm {
             say(s, out, SayKey.MESOS_IN, ch, "n", total > 0 ? total : null);
             return;
         }
+        if (sells(s) && s.place == Place.WINDOW && !s.lines.isEmpty() && BotDealIntent.SHOW_FIRST.equals(sl.spec())) { // in a window nothing moves until both accept: showing first is safe
+            if (s.myPlaced.size() < s.lines.size()) {
+                placeItems(s, out);
+            } else {
+                sayOnce(s, out, SayKey.IN_WINDOW, ch);
+            }
+            return;
+        }
         say(s, out, SayKey.SCAM_NO, ch);
         if (s.pushy) {
             fail(s, Fail.SCAM, out);
@@ -738,6 +746,7 @@ public final class BotDealFsm {
                     return false;
                 }
                 describe(s, sl.spec(), ch, out);
+                placeItems(s, out);
             }
             case ASK_FACT -> {
                 if (!sells(s)) {

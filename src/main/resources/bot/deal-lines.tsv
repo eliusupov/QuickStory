@@ -217,7 +217,6 @@ MESOS_IN	TALK	*	{n} in the window
 MESOS_IN	TALK	*	now the {n}
 SHORT_MESOS	TALK	*	need {need} more
 SHORT_MESOS	TALK	*	short, need {need}
-SHORT_MESOS	TALK	*	thats not {n}
 SHORT_MESOS	TALK	*	u put less, {need} more
 SHORT_MESOS	TALK	*	{need} more pls
 SHORT_MESOS	TALK	*	a bit short

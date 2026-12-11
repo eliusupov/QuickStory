@@ -94,6 +94,9 @@ public final class BotDealIntent {
     private static final Pattern BARE_OFFERS = p("^(?:(?:any|got any|no|so|hm+|pls|plz|ok|hey|hi) )*(?:offers?|c/o|co|bids?)(?: (?:pls|plz|anyone|anybody|any|ppl|people|now|here|me|u))?$");
     /** A bare "u first": at a seller whose item is already in, it asks for the mesos. */
     static final String MESOS_FIRST = "mesos_first";
+    /** "show me the item first", "put it in first": who puts in first, which a window makes safe; no trust, loan, test or GM talk. */
+    static final String SHOW_FIRST = "show_first";
+    private static final Pattern SCAMMY = p("\\b(?:trust|pay|drop|give|lend|loan|borrow|test|try|hold|check|return|back|double|half|gm|admin|staff|moderator|won|win|winner)\\b");
     private static final Pattern U_FIRST = p("(?:(?:ok|so|then) )?(?:u|you|ur) (?:go )?(?:first|1st)(?: (?:pls|plz|please|then|ok|bro))?");
     private static final Pattern TRUST_RE = p("\\b(?:trust|(?:u|you|ur) (?:go )?(?:first|1st)|go first|give first|send first|pay (?:u |you )?(?:after|later)|ill pay (?:u |you )?(?:after|later)|drop (?:the )?(?:trade|first)|(?:put|drop|send|trade|item|items|mesos?) .*\\bfirst\\b|half now|half first|lend|loan|borrow|let me (?:test|try|check|hold|borrow)|lemme (?:test|try|check)|test it|give (?:it |u |you )?back|return|double|im (?:a )?(?:gm|admin|staff|moderator)|admin|u won|you won|u win|you win|winner)\\b");
     private static final Set<String> ACCEPT_CORE = Set.of("ok", "okay", "k", "kay", "okie", "yes", "yep", "yup", "ya", "yea", "yeah", "ye", "sure", "fine", "alright", "aight", "deal", "done", "sold", "accept", "accepted", "agreed", "bet");
@@ -376,7 +379,8 @@ public final class BotDealIntent {
         String plain = BotTradeParse.normalize(text);
         boolean prefixed = plain.matches("^(?:[sbtw]|lf) ?>.*|^(?:wts|wtb|wtt)\\b.*");
         if (!prefixed && TRUST_RE.matcher(plain).find()) {
-            return U_FIRST.matcher(plain).matches() ? r(TRUST_FIRST, new Slots(null, 0, false, 0, false, false, false, false, 0, null, MESOS_FIRST)) : r(TRUST_FIRST);
+            String spec = U_FIRST.matcher(plain).matches() ? MESOS_FIRST : SCAMMY.matcher(plain).find() ? null : SHOW_FIRST;
+            return spec == null ? r(TRUST_FIRST) : r(TRUST_FIRST, new Slots(null, 0, false, 0, false, false, false, false, 0, null, spec));
         }
         if (AD.matcher(p).find()) {
             return ad(text, v, c);
