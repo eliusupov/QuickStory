@@ -752,6 +752,10 @@ public final class BotDeal {
         }
     }
 
+    /** A window of this pair closed: cause, who closed it, and whether the server cancelled on a unique item. The session driver consumes it. */
+    public static void closed(Character bot, Character partner, BotDealFsm.Cause cause, Character closer, boolean unique) {
+    }
+
     /** side = what the bot does. */
     public record Terms(BotOrders.Side side, int itemId, int qty, long price) {
     }

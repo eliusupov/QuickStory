@@ -45,6 +45,8 @@ import net.server.guild.Guild;
 import net.server.guild.GuildCharacter;
 import net.server.guild.GuildPackets;
 import net.server.world.MessengerCharacter;
+import server.Trade;
+import server.bot.shop.BotDealFsm;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import net.server.world.PartyOperation;
@@ -1515,7 +1517,12 @@ public class Client extends ChannelInboundHandlerAdapter {
             return;
         }
 
-        player.closePlayerInteractions();
+        Trade.CLOSING.set(BotDealFsm.Cause.CC);
+        try {
+            player.closePlayerInteractions();
+        } finally {
+            Trade.CLOSING.remove();
+        }
         player.closePartySearchInteractions();
 
         player.unregisterChairBuff();

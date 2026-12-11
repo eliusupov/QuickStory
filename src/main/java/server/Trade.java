@@ -448,12 +448,40 @@ public class Trade {
         cancelTrade(chr, result);
     }
 
+    /** Set by the caller that closes windows for a reason the result does not carry (a channel change). */
+    public static final ThreadLocal<server.bot.shop.BotDealFsm.Cause> CLOSING = new ThreadLocal<>();
+
+    private static server.bot.shop.BotDealFsm.Cause causeOf(Character chr, TradeResult result) {
+        if (result == TradeResult.UNSUCCESSFUL_ANOTHER_MAP) {
+            return server.bot.shop.BotDealFsm.Cause.MAP;
+        }
+        if (result != TradeResult.PARTNER_CANCEL) {
+            return server.bot.shop.BotDealFsm.Cause.SERVER;
+        }
+        server.bot.shop.BotDealFsm.Cause why = CLOSING.get();
+        return why != null ? why : chr.isAwayFromWorld() ? server.bot.shop.BotDealFsm.Cause.DC : server.bot.shop.BotDealFsm.Cause.MANUAL;
+    }
+
+    /** A bot on either side learns why the window closed and who closed it. */
+    private static void closed(Character closer, Character other, server.bot.shop.BotDealFsm.Cause cause, boolean unique) {
+        if (other == null) {
+            return;
+        }
+        if (closer.getClient() instanceof server.bot.BotClient) {
+            server.bot.shop.BotDeal.closed(closer, other, cause, closer, unique);
+        }
+        if (other.getClient() instanceof server.bot.BotClient) {
+            server.bot.shop.BotDeal.closed(other, closer, cause, closer, unique);
+        }
+    }
+
     public static void cancelTrade(Character chr, TradeResult result) {
         Trade trade = chr.getTrade();
         if (trade == null) {
             BotTalk.takeWhy(null);
             return;
         }
+        Character other = trade.getPartner() == null ? null : trade.getPartner().getChr();
 
         BotTalk.emit(chr, trade.getPartner() == null ? null : trade.getPartner().getChr(), BotTalk.Kind.TRADE_CANCEL, BotTalk.Chan.TRADE, result.res, 0, 0, "trade cancelled",
                 BotTalk.takeWhy(switch (result) {
@@ -463,6 +491,7 @@ public class Trade {
                     default -> "failed";
                 }));
         trade.cancelHandshake(result.getValue());
+        closed(chr, other, causeOf(chr, result), result == TradeResult.UNSUCCESSFUL_UNIQUE_ITEM_LIMIT);
     }
 
     public static void startTrade(Character chr) {
@@ -569,7 +598,10 @@ public class Trade {
 
                 other.getTrade().cancel(TradeResult.PARTNER_CANCEL.getValue());
                 other.setTrade(null);
-
+                trade.cancel(TradeResult.NO_RESPONSE.getValue());
+                chr.setTrade(null);
+                closed(chr, other, server.bot.shop.BotDealFsm.Cause.MANUAL, false);
+                return;
             }
             trade.cancel(TradeResult.NO_RESPONSE.getValue());
             chr.setTrade(null);
