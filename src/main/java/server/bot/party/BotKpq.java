@@ -561,7 +561,7 @@ public final class BotKpq {
         Map<Integer, BotNav.Edge> reach = here < 0 ? Map.of() : nav.bfs(here);
         IntPredicate reachable = p -> p == here || reach.containsKey(p);
         if (here >= 0 && b.body.phys.onGround()) {
-            if (here != run.stood && run.stood == run.home && b.hurt.knockedAt > run.stoodAt) { // knocked off his platform: he fights where he landed and leaves that one alone a while
+            if (here != run.stood && b.hurt.knockedAt > run.stoodAt) { // knocked off his platform (also one he had just reached, before a tick saw him on it): he fights where he landed and leaves that one alone a while
                 run.shunned = run.home;
                 run.shunnedUntil = now + SHUN_MS;
                 run.home = nav.mobPlatforms(map).contains(here) ? here : -1;

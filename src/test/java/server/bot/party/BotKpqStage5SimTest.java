@@ -83,6 +83,9 @@ class BotKpqStage5SimTest {
             }
             boolean done = waiting && s.run(60_000, () -> BotKpqRunSimTest.passesAtLeader(s, lead) >= need);
             System.out.println("KPQ stage 5 run: " + (BotClock.now() - start) / 1000 + " s sim, done " + done + ", kills " + s.live.kills + ", at leader " + BotKpqRunSimTest.passesAtLeader(s, lead));
+            for (int i = 0; i < 100 && s.map.getAllMonsters().stream().noneMatch(m -> m.getId() == 210100); i++) { // King Slime's Slimes spawn from a real-time timer: let it fire inside this test, not into the next one's seeded Randomizer
+                Thread.sleep(50);
+            }
             StringBuilder why = new StringBuilder();
             for (Bot b : bots) {
                 why.append("\n ").append(b.bot.getName()).append(" pass ").append(b.bot.getItemQuantity(BotKpq.PASS, false)).append(" at ").append(b.bot.getPosition())
@@ -154,8 +157,8 @@ class BotKpqStage5SimTest {
                 Server srv = Server.getInstance();
                 Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
                 Character lead = BotKpqTest.lead(s, new Point(spawn));
-                List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(55, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
-                        s.addBot(56, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(57, "SimPirate", new Point(spawn), Job.BRAWLER, 30)); // a 1st-job pirate has accuracy 18 and cannot hit a Ligator: BotKpq keeps him out of the PQ
+                List<Bot> bots = List.of(s.self, s.addBot(64, "SimMage", new Point(spawn), Job.MAGICIAN, 23), s.addBot(65, "SimBowman", new Point(spawn), Job.BOWMAN, 23),
+                        s.addBot(66, "SimThief", new Point(spawn), Job.THIEF, 23), s.addBot(67, "SimPirate", new Point(spawn), Job.BRAWLER, 30)); // a 1st-job pirate has accuracy 18 and cannot hit a Ligator: BotKpq keeps him out of the PQ
                 Map<Integer, Integer> grid = new HashMap<>(); // passes made: they hunt the whole run and leave the coupons (a coupon run is no knock-off)
                 bots.forEach(b -> grid.put(b.bot.getId(), 0));
                 EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());

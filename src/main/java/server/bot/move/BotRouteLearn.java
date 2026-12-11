@@ -87,6 +87,16 @@ public final class BotRouteLearn {
         }
     };
 
+    /** What tests reset to: no rows, nothing saved, inline, so a bot's hops never wait on a thread or the real database. */
+    private static final Store NONE = new Store() {
+        public Map<String, Row> load(int mapId) {
+            return Map.of();
+        }
+
+        public void save(int mapId, Map<String, Row> rows) {
+        }
+    };
+
     static volatile Store store = REAL;
     private static final Map<Integer, Map<String, Row>> ROWS = new ConcurrentHashMap<>();
     private static final Map<Integer, Map<String, Row>> DIRTY = new ConcurrentHashMap<>();
@@ -190,6 +200,6 @@ public final class BotRouteLearn {
         ROWS.clear();
         DIRTY.clear();
         savedAt = Long.MIN_VALUE;
-        store = REAL;
+        store = NONE;
     }
 }

@@ -302,10 +302,17 @@ public final class BotSim implements AutoCloseable {
         }
     }
 
-    /** Seeds the bot's RNG too, so a run replays. Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
+    /** Seeds the bot's RNG and Randomizer too, so a run replays. Mobs placed from now on live like in the game (BotSimMobs): real HP, they walk, get knocked back, die, drop, respawn. Without it they stand still with 5M HP. */
     public BotSim live(long seed) {
         live = new BotSimMobs(this, seed);
         Bot.rng = new java.util.Random(seed);
+        try { // the game's drops and mob rolls draw from Randomizer: a replay seeds it too
+            java.lang.reflect.Field f = tools.Randomizer.class.getDeclaredField("rand");
+            f.setAccessible(true);
+            ((java.util.Random) f.get(null)).setSeed(seed);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
         return this;
     }
 
