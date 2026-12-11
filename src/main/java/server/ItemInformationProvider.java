@@ -312,11 +312,14 @@ public class ItemInformationProvider {
                         } else {
                             Data file = p.getData(dir.getName() + "/" + f.getName());
                             for (Data c : file == null ? List.<Data>of() : file.getChildren()) {
-                                ids.add(Integer.parseInt(c.getName().trim()));
+                                int id = Integer.parseInt(c.getName().trim());
+                                if (id >= 1_000_000) { // item ids have 7 digits; other children are sub-entries
+                                    ids.add(id);
+                                }
                             }
                         }
                     } catch (RuntimeException e) {
-                        log.debug("item file {} not listed: {}", f.getName(), e.toString());
+                        log.trace("item file {} not listed: {}", f.getName(), e.toString());
                     }
                 }
             }
@@ -328,7 +331,7 @@ public class ItemInformationProvider {
                 isUntradeableRestricted(id);
                 getWholePrice(id);
             } catch (RuntimeException e) {
-                log.debug("item {} not warmed: {}", id, e.toString());
+                log.trace("item {} not warmed: {}", id, e.toString());
             }
         }
         log.info("Item data warmed for {} items", ids.size());
