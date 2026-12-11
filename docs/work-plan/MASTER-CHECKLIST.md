@@ -99,7 +99,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [ ] remove the build-tmp worktree, prune branches, merge fix/2026-12-10 into master, push
 
 ## H. Living economy
-- [ ] H1 market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
+- [~] H1/H2/J2/L1 (a4ada33fc, 8fad19e14: exp+drop worth by persona, boss camps, hotspots with the top 20% holding 51-62% and 95-99% coverage, learned rates, blind-map guard; E1 must re-run BotSolo/Spread/Zones/churn) market-driven farming: map worth = exp + the ledger value of drops/hour (by persona); farm goals for valuable or needed drops; caps keep the spread; prices fall as supply rises
 - [ ] H2 boss farming: field bosses (Mushmom, Zombie Mushmom...) camped near respawn by bots strong enough, for lucrative drops (Ilbis); one camper per boss; loot sold or used to upgrade
 - [ ] H3 reinvest: profits flow into upgrades (gear, scrolls) via the goal planner (B7)
 - [ ] H4 scrolling business live (crafters buy, scroll and sell; keep upgrades), plus Vicious' Hammer 5570000 (+1 slot, max 2), Clean Slate 2049000-3 (restore a slot) and Scissors of Karma 5520000/5520001 (make tradeable), all with earned NX/mesos and valued by production cost
