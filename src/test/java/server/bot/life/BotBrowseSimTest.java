@@ -72,6 +72,7 @@ class BotBrowseSimTest {
         PlayerShop shop = new PlayerShop(seller, "s", 5140000);
         for (int i = 0; i < itemsAndPrices.length; i += 2) {
             shop.addItem(new PlayerShopItem((Item) itemsAndPrices[i], (short) 1, (Integer) itemsAndPrices[i + 1]));
+            BotBrowse.LISTED.put(((long) id << 32) | ((Item) itemsAndPrices[i]).getItemId(), Long.MIN_VALUE / 2); // listed long ago
         }
         seller.setPlayerShop(shop);
         shop.setOpen(true);
@@ -147,6 +148,7 @@ class BotBrowseSimTest {
             Character seller = s.player(9010, at);
             HiredMerchant hm = new HiredMerchant(seller, "m", 5030000);
             hm.addItem(new PlayerShopItem(scroll(SCROLL), (short) 1, 30_000));
+            BotBrowse.LISTED.put((9010L << 32) | SCROLL, Long.MIN_VALUE / 2);
             hm.setOpen(true);
             s.map.addMapObject(hm);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
@@ -157,6 +159,28 @@ class BotBrowseSimTest {
             assertEquals(70_000, s.bot.getMeso());
             assertEquals(1, s.bot.getInventory(InventoryType.USE).countById(SCROLL));
             BotWorld.RES.remove(r.charId);
+        }
+    }
+
+    /** I2: a real player's new listing is not bought for one human browse round. */
+    @Test
+    void aNewListingOfARealPlayerIsLeftAloneForABrowseRound() throws Exception {
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.leader = null;
+            s.bot.setPosition(s.map.getPortal("out00").getPosition());
+            stall(s, s.map, 9001, scroll(SCROLL), 30_000);
+            BotBrowse.LISTED.clear();
+            s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+            int meso = s.bot.getMeso();
+            BotWorld.Res r = errand(s, ROOM);
+            assertTrue(s.run(120_000, () -> r.looked.containsKey(9001) && r.trip == null), "he looked at the stall");
+            assertEquals(meso, s.bot.getMeso(), "bought a listing seen a minute ago");
+            BotWorld.RES.remove(r.charId);
+            BotClock.advance(BotBrowse.LISTING_GRACE_MS + 1);
+            BotWorld.Res later = errand(s, ROOM);
+            assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && later.trip == null), "bought after the round");
+            BotWorld.RES.remove(later.charId);
         }
     }
 
