@@ -41,7 +41,13 @@ public final class BotShopData {
     }
 
     public static int count(List<Use> uses, Kind kind) {
-        return uses.stream().filter(u -> u.kind() == kind).mapToInt(Use::qty).sum();
+        int n = 0;
+        for (Use u : uses) {
+            if (u.kind() == kind) {
+                n += u.qty();
+            }
+        }
+        return n;
     }
     private static final int[] AMMO_TOWNS = {100000000, 103000000, 120000000, 101000000, 102000000, 104000000, 200000000, 211000000, 220000000};
 
@@ -163,22 +169,56 @@ public final class BotShopData {
         return Kind.OTHER;
     }
 
+    /** The USE bag as it was scanned: valid while the slot map is unchanged and every item still has its slot and quantity. */
+    private record Snap(int rev, Item[] items, short[] pos, short[] qty, List<Use> uses) {
+        boolean fresh(Inventory inv) {
+            if (inv.rev() != rev) {
+                return false;
+            }
+            for (int i = 0; i < items.length; i++) {
+                if (items[i].getPosition() != pos[i] || items[i].getQuantity() != qty[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
     public static List<Use> uses(Character bot) {
-        List<Use> out = new ArrayList<>();
         Inventory inv = bot.getInventory(InventoryType.USE);
+        if (inv.snap instanceof Snap c && c.fresh(inv)) {
+            return c.uses;
+        }
+        Snap s = scan(inv);
+        inv.snap = s;
+        return s.uses;
+    }
+
+    static List<Use> scanUses(Character bot) {
+        return scan(bot.getInventory(InventoryType.USE)).uses;
+    }
+
+    private static Snap scan(Inventory inv) {
         inv.lockInventory();
         try {
             short limit = inv.getSlotLimit();
-            for (Item it : inv.list()) {
-                if (it.getPosition() >= 1 && it.getPosition() <= limit) {
-                    out.add(new Use(it.getPosition(), it.getQuantity(), kind(it.getItemId())));
+            Item[] items = inv.list().toArray(new Item[0]);
+            short[] pos = new short[items.length];
+            short[] qty = new short[items.length];
+            List<Use> out = new ArrayList<>();
+            for (int i = 0; i < items.length; i++) {
+                Item it = items[i];
+                pos[i] = it.getPosition();
+                qty[i] = it.getQuantity();
+                if (pos[i] >= 1 && pos[i] <= limit) {
+                    out.add(new Use(pos[i], qty[i], kind(it.getItemId())));
                 }
             }
+            out.sort(Comparator.comparingInt(Use::slot));
+            return new Snap(inv.rev(), items, pos, qty, java.util.Collections.unmodifiableList(out));
         } finally {
             inv.unlockInventory();
         }
-        out.sort(Comparator.comparingInt(Use::slot));
-        return out;
     }
     private static long restore(StatEffect e, Kind kind, int max) {
         long r = kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max / 100)) : Math.max(e.getMp(), (long) (e.getMpRate() * max / 100));

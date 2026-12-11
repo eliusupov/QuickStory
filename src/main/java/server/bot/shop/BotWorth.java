@@ -63,6 +63,11 @@ public final class BotWorth {
         default long hammer() {
             return -1;
         }
+
+        /** scrolls(id) never changes for an id: what is derived from it may be cached. */
+        default boolean stable() {
+            return false;
+        }
     }
 
     static final Data REAL = new Data() {
@@ -122,6 +127,10 @@ public final class BotWorth {
 
         public long hammer() {
             return BotSlots.hammerMesos();
+        }
+
+        public boolean stable() {
+            return true;
         }
     };
 
@@ -329,7 +338,7 @@ public final class BotWorth {
     }
 
     /** One scroll track: chance percent, useful points per success, what a point costs a crafter. */
-    private record Best(int success, int gain, double perPoint) {
+    record Best(int success, int gain, double perPoint) {
     }
 
     private static int range(int base) {
@@ -337,7 +346,28 @@ public final class BotWorth {
     }
 
     /** The cheapest scroll of each success chance that gives the priced stat, most reliable first. */
-    private static List<Best> tracks(Data d, int id, String stat, long clean, int tuc) {
+    static List<Best> tracks(Data d, int id, String stat, long clean, int tuc) {
+        if (!d.stable()) {
+            return tracksUncached(d, id, stat, clean, tuc);
+        }
+        TrackKey k = new TrackKey(d, id, stat, clean, tuc);
+        List<Best> hit = TRACKS.get(k);
+        if (hit == null) {
+            if (TRACKS.size() > 20_000) {
+                TRACKS.clear();
+            }
+            hit = List.copyOf(tracksUncached(d, id, stat, clean, tuc));
+            TRACKS.put(k, hit);
+        }
+        return hit;
+    }
+
+    private record TrackKey(Data d, int id, String stat, long clean, int tuc) {
+    }
+
+    private static final Map<TrackKey, List<Best>> TRACKS = new ConcurrentHashMap<>();
+
+    static List<Best> tracksUncached(Data d, int id, String stat, long clean, int tuc) {
         TreeMap<Integer, Best> by = new TreeMap<>(Comparator.reverseOrder());
         for (Opt o : d.scrolls(id)) {
             if (stat != null && !o.gain().containsKey(stat)) {

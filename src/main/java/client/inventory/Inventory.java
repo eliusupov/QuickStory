@@ -55,6 +55,9 @@ public class Inventory implements Iterable<Item> {
     protected Character owner;
     protected byte slotLimit;
     protected boolean checked = false;
+    private volatile int rev;
+    /** Bot layer scratch: a snapshot valid while rev() is unchanged. */
+    public volatile Object snap;
 
     public Inventory(Character mc, InventoryType type, byte slotLimit) {
         this.owner = mc;
@@ -69,6 +72,11 @@ public class Inventory implements Iterable<Item> {
 
     public boolean isEquipInventory() {
         return type.equals(InventoryType.EQUIP) || type.equals(InventoryType.EQUIPPED);
+    }
+
+    /** Counts slot-map changes (add, remove, move, limit); an item's own quantity or position change is not counted. */
+    public int rev() {
+        return rev;
     }
 
     public byte getSlotLimit() {
@@ -97,6 +105,7 @@ public class Inventory implements Iterable<Item> {
             }
 
             slotLimit = (byte) newLimit;
+            rev++;
         } finally {
             lock.unlock();
         }
@@ -249,6 +258,7 @@ public class Inventory implements Iterable<Item> {
             if (source == null) {
                 return;
             }
+            rev++;
             if (target == null) {
                 source.setPosition(dSlot);
                 inventory.put(dSlot, source);
@@ -340,6 +350,7 @@ public class Inventory implements Iterable<Item> {
             }
 
             inventory.put(slotId, item);
+            rev++;
         } finally {
             lock.unlock();
         }
@@ -356,6 +367,7 @@ public class Inventory implements Iterable<Item> {
         lock.lock();
         try {
             inventory.put(slot, item);
+            rev++;
         } finally {
             lock.unlock();
         }
@@ -370,6 +382,7 @@ public class Inventory implements Iterable<Item> {
         lock.lock();
         try {
             item = inventory.remove(slot);
+            rev++;
         } finally {
             lock.unlock();
         }
