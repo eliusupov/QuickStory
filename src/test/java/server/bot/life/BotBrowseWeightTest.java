@@ -14,7 +14,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A player's shop, and a room holding one, is chosen about 2.5 times as often as a bot's. */
+/** A player's shop is chosen about 2.5 times as often as a bot's, a room holding one REAL_ROOM_WEIGHT times; a trip never repeats a room. */
 class BotBrowseWeightTest {
     private static final int BOT = 91001, REAL = 91002;
 
@@ -28,7 +28,7 @@ class BotBrowseWeightTest {
     }
 
     @Test
-    void realShopAndItsRoomAreChosenAboutTwoAndAHalfTimesAsOften() throws Exception {
+    void realShopAndItsRoomDrawTheBrowsers() throws Exception {
         BotWorld.RES.put(BOT, Mockito.mock(BotWorld.Res.class));
         try {
             PlayerShop bot = shop(BOT), real = shop(REAL);
@@ -39,12 +39,15 @@ class BotBrowseWeightTest {
             int realPicked = 0, realRoom = 0, n = 20_000;
             for (int i = 0; i < n; i++) {
                 realPicked += BotBrowse.draw(List.<MapObject>of(bot, real), BotBrowse::weight, rng) == real ? 1 : 0;
-                realRoom += BotBrowse.pickRoom(first, id -> List.of(id == first ? real : bot), rng) == first ? 1 : 0;
+                realRoom += BotBrowse.pickRoom(java.util.Set.of(), id -> List.of(id == first ? real : bot), rng) == first ? 1 : 0;
             }
             double shopRatio = (double) realPicked / (n - realPicked);
             double roomRatio = (double) realRoom / (n - realRoom) * (rooms - 1);
             assertTrue(Math.abs(shopRatio - 2.5) < 0.2, "shop ratio " + shopRatio);
-            assertTrue(Math.abs(roomRatio - 2.5) < 0.3, "room ratio " + roomRatio);
+            assertTrue(Math.abs(roomRatio - BotBrowse.REAL_ROOM_WEIGHT) < 0.8, "room ratio " + roomRatio);
+            int last = BotStall.LAST_ROOM;
+            assertEquals(last, BotBrowse.pickRoom(new java.util.HashSet<>(java.util.stream.IntStream.range(first, last).boxed().toList()), id -> List.of(bot), rng), "only the unseen room is left");
+            assertEquals(0, BotBrowse.pickRoom(new java.util.HashSet<>(java.util.stream.IntStream.rangeClosed(first, last).boxed().toList()), id -> List.of(bot), rng));
         } finally {
             BotWorld.RES.remove(BOT);
         }
