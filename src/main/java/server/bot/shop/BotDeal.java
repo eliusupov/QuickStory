@@ -23,9 +23,11 @@ import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.BotStats;
 import server.bot.BotTalk;
+import server.bot.brain.BotBrain;
 import server.bot.brain.BotReact;
 import server.bot.brain.BotRelation;
 import server.bot.life.BotPersona;
+import server.bot.brain.BotTradeTurn;
 import server.bot.brain.BotVoice;
 import server.bot.life.BotWorld;
 import server.bot.move.BotNav;
@@ -60,6 +62,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Drives BotDealFsm for one bot: Trade callbacks and chat become events, the server's facts are set before each step, acts become packets through the real
@@ -80,6 +84,7 @@ public final class BotDeal {
     private static final int NEAR_PX = 70;       // he stops next to the player, not on him, before the invite
 
     /** How long the model already took on the line a tool call is about to make him say; the typing delay counts it. */
+    private static final ThreadLocal<String> NOTE = new ThreadLocal<>(); // the note a tool-driven line carries into bot_talk
     public static final ThreadLocal<Long> MODEL_MS = ThreadLocal.withInitial(() -> 0L);
     private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
     private static final Map<Long, Long> FAILED = new ConcurrentHashMap<>();   // bot+partner -> when a deal failed: he invites no more
@@ -1250,12 +1255,13 @@ public final class BotDeal {
         Deal d = session(bot, player);
         if (d == null) {
             if (chan == BotTalk.Chan.TRADE) {
-                unplaced(bot, player, text, "the window is open.");
+                unplaced(bot, player, text, "the window is open.", Set.of(BotTradeText.mesosIn(text)));
             }
             return;
         }
         BotWorld.answered(bot.getId(), player.getId());
         String facts = null;
+        Set<Long> allowed = Set.of();
         BotDealIntent.Reading ask = null;
         synchronized (d) {
             syncWindow(d);
@@ -1271,7 +1277,8 @@ public final class BotDeal {
                 int spoke = d.spoke;
                 textEvent(d, r, chan);
                 if (chan == BotTalk.Chan.TRADE && d.spoke == spoke && DEALS.get(bot.getId()) == d && (r.intent() == Intent.CHITCHAT || r.intent() == Intent.UNCLEAR)) { // a placed intent's silence is the machine's own (a repeat, a hold)
-                    facts = windowFacts(d);
+                    facts = dealFacts(d);
+                    allowed = allowedNumbers(d, text);
                 }
             }
         }
@@ -1289,7 +1296,7 @@ public final class BotDeal {
                 go(() -> text(bot, player, text, chan, use));
             });
         } else if (facts != null) {
-            unplaced(bot, player, text, facts);
+            unplaced(bot, player, text, facts, allowed);
         }
     }
 
@@ -1326,24 +1333,105 @@ public final class BotDeal {
         return t;
     });
 
-    /** A line in an open window the machine did not answer: the model words one reply (off the deal thread), the pool answers when it is down. Never silence. */
-    private static void unplaced(Character bot, Character player, String text, String facts) {
+    /** The deal as the model may know it: both sides of the window, the item, what the bot wants, the number on the table. Never the bot's limit. */
+    private static String dealFacts(Deal d) {
+        Session s = d.s;
+        Trade t = d.bot.getTrade();
+        StringBuilder b = new StringBuilder(windowFacts(d)).append(" Your side: ").append(t == null ? "nothing" : BotTalk.describe(t.getItems(), t.getMeso())).append('.');
+        if (s.role != null) {
+            b.append(" You are the ").append(s.role == Role.BUYER ? "buyer" : "seller").append(s.lines.isEmpty() ? "." : s.role == Role.BUYER ? ": you want " + itemName(s) + " from him." : ": you want to sell " + itemName(s) + ".");
+        }
+        if (s.standing != null) {
+            b.append(" The number on the table is ").append(BotMerchant.num(s.standing.total())).append(s.standing.byMe() ? " (yours)" : " (his)").append(s.standing.fin() ? ", final" : "").append('.');
+        }
+        return b.toString();
+    }
+
+    /** The only prices a model move may carry: his own number, the one on the table, the bot's last, the agreed terms. */
+    private static Set<Long> allowedNumbers(Deal d, String text) {
+        Session s = d.s;
+        Set<Long> n = new HashSet<>();
+        n.add(BotTradeText.mesosIn(text));
+        n.add(s.myLast);
+        n.add(s.hisLast);
+        if (s.standing != null) {
+            n.add(s.standing.total());
+        }
+        if (s.terms != null) {
+            n.add(s.terms.total());
+        }
+        n.remove(0L);
+        return n;
+    }
+
+    private static final Pattern BIG = Pattern.compile("\\d{3,}");
+
+    /** True when every price in the line (5k, 12,000) is one of the allowed numbers. */
+    private static boolean pricesIn(String line, Set<Long> allowed) {
+        Matcher m = BIG.matcher(BotTradeText.expand(line));
+        while (m.find()) {
+            if (!allowed.contains(Long.parseLong(m.group()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * A line in an open window the machine did not place: the model picks one validated move (a trade tool, or just chat); the pool answers when it is
+     * down, late, over budget or asks for a number the code did not give. Never silence. Every such line is noted "unplaced: <tool>" in bot_talk.
+     */
+    private static void unplaced(Character bot, Character player, String text, String facts, Set<Long> allowed) {
         Trade t = bot.getTrade();
         if (t == null || !t.isFullTrade() || player.getClient() instanceof BotClient) {
             return;
         }
         if (!BotTradeText.model()) {
-            say(bot, player, SayKey.UNCLEAR, BotTalk.Chan.TRADE, null);
+            pool(bot, player);
             return;
         }
         TALK.execute(() -> {
-            String line = BotTradeText.say(BotTrade.Reply.of(BotTrade.Out.SMALLTALK, 0), BotTrade.trader(bot.getId()), text, facts);
-            if (line == null || line.isBlank() || line.equals("?")) {
-                say(bot, player, SayKey.UNCLEAR, BotTalk.Chan.TRADE, null);
-            } else if (bot.getTrade() != null) {
-                deliver(bot, player, BotTalk.Chan.TRADE, line, 0);
+            long t0 = System.currentTimeMillis();
+            BotBrain.Action a = null;
+            try {
+                a = BotTradeTurn.ask(bot, player, text, facts);
+            } catch (Exception e) {
+                // down, late or over budget: the pool
+            }
+            if (bot.getTrade() == null) {
+                return;
+            }
+            String price = a == null ? "" : a.action().equals("offer") ? a.arg("price") : a.arg();
+            if (a == null || BotTradeTurn.TOOLS.contains(a.action()) && Set.of("offer", "counter", "put_mesos").contains(a.action()) && !allowed.contains(BotTradeText.mesosIn(price))) {
+                pool(bot, player);
+                return;
+            }
+            String note = "unplaced: " + (BotTradeTurn.TOOLS.contains(a.action()) ? a.action() : "say");
+            MODEL_MS.set(System.currentTimeMillis() - t0);
+            NOTE.set(note);
+            try {
+                BotTradeTurn.Out o = BotTradeTurn.run(bot, player, a);
+                if (!o.spoken()) {
+                    boolean quiet = o.say().isBlank() && o.ok() && !o.tool().equals("say");
+                    if (!quiet && (o.say().isBlank() || !pricesIn(o.say(), allowed))) {
+                        pool(bot, player);
+                    } else if (!quiet && bot.getTrade() != null) {
+                        BotTalk.how(note);
+                        deliver(bot, player, BotTalk.Chan.TRADE, o.say(), MODEL_MS.get());
+                    }
+                }
+            } finally {
+                NOTE.remove();
+                MODEL_MS.remove();
             }
         });
+    }
+
+    /** The pool's "huh", noted as an unplaced line. */
+    private static void pool(Character bot, Character player) {
+        BotTalk.how("unplaced: pool");
+        say(bot, player, SayKey.UNCLEAR, BotTalk.Chan.TRADE, null);
+        BotTalk.takeHow(null);
     }
 
     private static BotDealIntent.Ctx ctx(Deal d) {
@@ -1548,8 +1636,11 @@ public final class BotDeal {
         BotTrade.Out out = WORDED.get(key);
         boolean price = out == BotTrade.Out.ACCEPT || out == BotTrade.Out.DECLINE || v.get("n") instanceof Number;
         if (out != null && price && !(d.player.getClient() instanceof BotClient) && BotTradeText.model() && !(v.get("qty") instanceof Number q && q.intValue() > 1) && v.get("alt") == null) {
-            word(d, out, v.get("n") instanceof Number n ? n.longValue() : 0, ch, line);
+            word(d, out, v.get("n") instanceof Number n ? n.longValue() : 0, ch, line, NOTE.get());
             return;
+        }
+        if (NOTE.get() != null) {
+            BotTalk.how(NOTE.get());
         }
         deliver(d.bot, d.player, ch, line, MODEL_MS.get());
     }
@@ -1558,7 +1649,7 @@ public final class BotDeal {
             SayKey.FINAL, BotTrade.Out.FINAL, SayKey.ACCEPT, BotTrade.Out.ACCEPT, SayKey.DECLINE_PRICE, BotTrade.Out.DECLINE);
 
     /** The model words the reply off the deal thread, under the trade deadline; the pool line goes when it is down, late or changed a number. The model's time counts as typing time. */
-    private static void word(Deal d, BotTrade.Out out, long price, BotTalk.Chan ch, String pool) {
+    private static void word(Deal d, BotTrade.Out out, long price, BotTalk.Chan ch, String pool, String note) {
         String heard = d.heard == null ? "" : d.heard;
         String facts = windowFacts(d) + (d.s.lines.isEmpty() ? "" : " You are talking about: " + itemName(d.s) + ".");
         Character bot = d.bot, player = d.player;
@@ -1572,6 +1663,9 @@ public final class BotDeal {
                 // the pool line
             }
             if (ch != BotTalk.Chan.TRADE || bot.getTrade() != null) {
+                if (note != null) {
+                    BotTalk.how(note);
+                }
                 deliver(bot, player, ch, w != null ? w : pool, System.currentTimeMillis() - t0);
             }
         }, TALK);
@@ -1638,30 +1732,34 @@ public final class BotDeal {
     }
 
     private static void typed(Character bot, String text, long spentMs) {
+        String how = BotTalk.takeHow(null);
         String s = BotVoice.styled(bot.getId(), text);
         Deal d = DEALS.get(bot.getId());
         long wait = s == null || d == null || !BotVoice.live ? 0 : BotVoice.windowMs(bot.getId(), s, spentMs);
         if (s != null && wait > 0) {
             synchronized (d.typing) {
-                d.typing.add(new Object[]{BotClock.now() + wait, s});
+                d.typing.add(new Object[]{BotClock.now() + wait, s, how});
             }
         } else if (s != null) {
+            BotTalk.how(how);
             feed(bot, BotActs.tradeChat(s));
+            BotTalk.takeHow(null);
         }
-        BotTalk.takeHow(null);
     }
 
     private static void flushTyped(Deal d, long now) {
         while (true) {
-            String s;
+            Object[] e;
             synchronized (d.typing) {
                 if (d.typing.isEmpty() || (long) d.typing.get(0)[0] > now) {
                     return;
                 }
-                s = (String) d.typing.remove(0)[1];
+                e = d.typing.remove(0);
             }
             if (d.bot.getTrade() != null) {
-                feed(d.bot, BotActs.tradeChat(s));
+                BotTalk.how((String) e[2]);
+                feed(d.bot, BotActs.tradeChat((String) e[1]));
+                BotTalk.takeHow(null);
             }
         }
     }

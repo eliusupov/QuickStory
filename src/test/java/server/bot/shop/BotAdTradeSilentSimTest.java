@@ -230,6 +230,92 @@ class BotAdTradeSilentSimTest {
         }));
     }
 
+    /** A fake model: answers the trade turn (the chat JSON) with `turn`, every other call with "CHAT". null turn = the model throws. */
+    private static void turnBackend(String turn) throws Exception {
+        Class<?> type = Class.forName("server.bot.brain.BotBrainLlm$Backend");
+        java.lang.reflect.Field f = server.bot.brain.BotBrainLlm.class.getDeclaredField("backend");
+        f.setAccessible(true);
+        if (brainReal == null) {
+            brainReal = f.get(null);
+        }
+        f.set(null, java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (p, m, a) -> {
+            if (a[0].toString().contains("ONE JSON object")) {
+                if (turn == null) {
+                    throw new java.io.IOException("model down");
+                }
+                return turn;
+            }
+            return "CHAT";
+        }));
+    }
+
+    /** A window with his gloves in and the bot's bid standing, then the bot's rows for `line` typed there under a fake model. */
+    private List<server.bot.BotTalk.Row> unplacedLine(String turn, String line) throws Exception {
+        List<server.bot.BotTalk.Row> rows = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server.bot.BotTalk.capture(rows::addAll);
+        BotTradeText.words = true;
+        turnBackend(turn);
+        try (BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274))) {
+            s.self.leader = null;
+            s.bot.gainMeso(10_000_000, false);
+            Character bot = s.bot, me = s.player(2, new Point(20, 274));
+            Client c = me.getClient();
+            Mockito.when(c.tryacquireClient()).thenReturn(true);
+            Mockito.when(c.getPlayer()).thenReturn(me);
+            Mockito.when(c.getChannel()).thenReturn(1);
+            me.setLevel(50);
+            Equip gloves = new Equip(GLOVES, (short) 1);
+            me.getInventory(InventoryType.EQUIP).addItem(gloves);
+            BotOrders.post(new Order(0, me.getId(), me.getName(), false, Side.SELL, TARGET, 1, 0, false, false, 1, TOWN, 0, "S > work gloves"));
+            for (long t = 0; t <= BotTradeChat.DELAY_MAX && me.getTrade() == null; t += 1_000) {
+                BotTradeChat.scan(s.self, bot, BotClock.now());
+                BotClock.advance(1_000);
+            }
+            send(me, BotActs.tradeAccept());
+            ticks(s, 2);
+            send(me, BotActs.tradeItem(InventoryType.EQUIP, gloves.getPosition(), (short) 1, 1));
+            ticks(s, 3);
+            Thread.sleep(300);
+            server.bot.BotTalk.flush();
+            int before = (int) rows.stream().filter(r -> r.charId() == bot.getId() && r.kind().equalsIgnoreCase("SAY")).count();
+            send(me, BotActs.tradeChat(line));
+            ticks(s, 2);
+            for (int i = 0; i < 100 && rows.stream().filter(r -> r.charId() == bot.getId() && r.kind().equalsIgnoreCase("SAY")).count() <= before; i++) {
+                Thread.sleep(30);
+                server.bot.BotTalk.flush();
+            }
+            server.bot.BotTalk.flush();
+            return rows.stream().filter(r -> r.charId() == bot.getId() && r.kind().equalsIgnoreCase("SAY")).skip(before).toList();
+        } finally {
+            server.bot.BotTalk.capture(null);
+            BotTradeText.words = false;
+            brainReal = null;
+        }
+    }
+
+    @Test
+    void anUnplacedLineIsChattedByTheModelAndLogged() throws Exception {
+        List<server.bot.BotTalk.Row> rows = unplacedLine("{\"tool\":\"say\",\"args\":{},\"say\":\"yeah still here\"}", "hello?");
+        assertTrue(rows.stream().anyMatch(r -> r.txt().contains("yeah still here") && "unplaced: say".equals(r.note())), "model chat, noted: " + rows.stream().map(r -> r.txt() + "|" + r.note()).toList());
+    }
+
+    @Test
+    void anUnplacedLineRunsTheModelsToolThroughTheDriver() throws Exception {
+        List<server.bot.BotTalk.Row> rows = unplacedLine("{\"tool\":\"counter\",\"args\":{\"price\":\"5k\"},\"say\":\"\"}", "hello?");
+        assertTrue(rows.stream().anyMatch(r -> r.txt().matches(".*5k.*") && "unplaced: counter".equals(r.note())), "the standing number restated by the driver: " + rows.stream().map(r -> r.txt() + "|" + r.note()).toList());
+    }
+
+    @Test
+    void aNumberTheCodeDidNotGiveFallsBackToThePool() throws Exception {
+        for (String turn : new String[]{"{\"tool\":\"counter\",\"args\":{\"price\":\"999k\"},\"say\":\"\"}", "{\"tool\":\"say\",\"args\":{},\"say\":\"ill take 9999\"}", null}) {
+            List<server.bot.BotTalk.Row> rows = unplacedLine(turn, "hello?");
+            assertTrue(rows.stream().anyMatch(r -> "unplaced: pool".equals(r.note()) && !r.txt().matches(".*\\d{3,}.*")), "pool line for " + turn + ": " + rows.stream().map(r -> r.txt() + "|" + r.note()).toList());
+            BotDeal.clear();
+            BotOrders.clear();
+            BotTradeChat.clear();
+        }
+    }
+
     private void window(java.util.List<String> asked) throws Exception {
         if (asked != null) {
             backend(asked);
