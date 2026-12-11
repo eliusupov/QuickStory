@@ -79,6 +79,8 @@ public final class BotDeal {
 
     private static final Map<Integer, Deal> DEALS = new ConcurrentHashMap<>(); // by bot char id
     private static final Map<Long, Long> FAILED = new ConcurrentHashMap<>();   // bot+partner -> when a deal failed: he invites no more
+    /** How long the model already took on the line a tool call is about to make him say; the typing delay counts it. */
+    public static final ThreadLocal<Long> MODEL_MS = ThreadLocal.withInitial(() -> 0L);
     private static final Map<Long, Map<SayKey, Integer>> LOOSE = new ConcurrentHashMap<>(); // lines said with no session
 
     static void clear() {
@@ -1243,7 +1245,7 @@ public final class BotDeal {
         }
         d.said.add(line);
         d.lastLines.add(line);
-        deliver(d.bot, d.player, ch, line, 0);
+        deliver(d.bot, d.player, ch, line, MODEL_MS.get());
     }
 
     /** The pool's slot names for what the machine passes. */

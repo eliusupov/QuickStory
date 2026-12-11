@@ -269,7 +269,13 @@ public final class BotBrain {
             case "free" -> release(speaker);
             case "give_item" -> say = give(bot, a);
             case "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify" -> {
-                BotTools.Out out = BotTools.run(new BotToolHands(bot, speaker), a, say);
+                server.bot.shop.BotDeal.MODEL_MS.set(at == 0 ? 0 : System.currentTimeMillis() - at); // the model's wait is part of his typing time
+                BotTools.Out out;
+                try {
+                    out = BotTools.run(new BotToolHands(bot, speaker), a, say);
+                } finally {
+                    server.bot.shop.BotDeal.MODEL_MS.remove();
+                }
                 say = out.say();
                 how = out.how();
             }
