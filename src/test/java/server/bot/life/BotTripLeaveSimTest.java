@@ -42,7 +42,7 @@ class BotTripLeaveSimTest {
             BotTravel.Link link = BotTravelMap.node(MAP).links().stream()
                     .filter(l -> nav.platformAt(s.map.getPortal(l.portal()).getPosition()) == s.platform()).findFirst().orElseThrow();
             Point portal = s.map.getPortal(link.portal()).getPosition();
-            BotTravelMap.route(MAP, link.to(), false);
+            BotTravelMap.route(MAP, link.to(), BotTravel.boat(s.bot.getLevel(), s.bot.getMeso()));
             s.mob(SNAIL, START.x - 30, 215);
             assertTrue(s.run(10_000, () -> s.self.engage.fighting), "he is in a fight");
             long kills = s.self.stats.killsEver;
@@ -64,7 +64,7 @@ class BotTripLeaveSimTest {
 
     /** Runs the trip to the field; the position he last stood on in the town. */
     private static Point[] warpFrom(BotSim s, long maxMs) throws Exception {
-        BotTravelMap.route(TOWN, FIELD, false);
+        BotTravelMap.route(TOWN, FIELD, BotTravel.boat(s.bot.getLevel(), s.bot.getMeso()));
         s.self.travel.to(FIELD);
         Point[] last = {null, null};
         s.run(maxMs, () -> {

@@ -244,7 +244,9 @@ public final class BotTrip {
             warmKey = key;
             int from = map.getId(), to = b.travel.dest(), level = b.bot.getLevel();
             long mesos = b.bot.getMeso();
-            warm = java.util.concurrent.CompletableFuture.runAsync(() -> BotTravelMap.route(from, to, BotTravel.boat(level, mesos)));
+            boolean boat = BotTravel.boat(level, mesos);
+            warm = BotTravelMap.cached(from, to, boat) ? java.util.concurrent.CompletableFuture.completedFuture(null)
+                    : java.util.concurrent.CompletableFuture.runAsync(() -> BotTravelMap.route(from, to, boat));
         }
         return warm.isDone();
     }

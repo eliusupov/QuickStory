@@ -155,6 +155,11 @@ public final class BotTravelMap {
         return route(from, to, boat, Set.of());
     }
 
+    /** The plain route is already searched: asking for it costs no parse. */
+    public static boolean cached(int from, int to, boolean boat) {
+        return from >= 0 && to >= 0 && from >> 30 == 0 && to >> 30 == 0 && ROUTES.containsKey((long) from << 34 | (long) to << 4 | (boat ? 8 : 0));
+    }
+
     public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked) {
         return route(from, to, boat, blocked, Set.of());
     }
