@@ -5,6 +5,7 @@ import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
 import server.bot.Bot;
 import server.bot.life.BotChair;
+import server.bot.life.BotTravelMap;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.maps.MapleMap;
@@ -22,6 +23,9 @@ public final class BotFollow {
     private final Bot b;
     public final Queue<Move> queue = new ConcurrentLinkedQueue<>();
     public long replayAt;
+    private int chase = -1; // the leader's map he is on his way to
+    private boolean walking; // by the portals; once that trip ends short of it he is warped
+    private Point warpAt;
 
     /** One leader action; data is the raw movement packet body, null for a map change. */
     public record Move(long at, int mapId, Point pos, int stance, byte[] data) {
@@ -70,17 +74,40 @@ public final class BotFollow {
         return last;
     }
 
-    /** Like a party member the bot goes where the owner went, whatever else he is doing (farm spot, return trip); only `stay` keeps him. */
+    /** Like a party member the bot goes where the owner went, whatever else he is doing; only `stay` keeps him. He walks the portals (BotTrip hides before a warp leg); an event map, no route or a trip that gave up warps him. */
     public boolean followMap(Character lead, long now) {
-        Move m = dueMapChange(queue, now);
-        if (m == null) {
+        if (b.stay || b.party.errand()) {
+            queue.removeIf(m -> m.data() == null);
+            chase = -1;
             return false;
         }
-        replayAt = now;
-        MapleMap dest = lead != null && lead.getMap().getId() == m.mapId() ? lead.getMap()
-                : b.bot.getClient().getChannelServer().getMapFactory().getMap(m.mapId());
+        Move m = dueMapChange(queue, now);
+        if (m != null) {
+            replayAt = now;
+            chase = m.mapId();
+            walking = false;
+            warpAt = m.pos();
+        }
+        if (chase < 0) {
+            return false;
+        }
+        if (b.bot.getMapId() == chase) {
+            chase = -1;
+            return false;
+        }
+        if (!walking && b.bot.getEventInstance() == null && BotTravelMap.route(b.bot.getMapId(), chase, true) != null) {
+            walking = true;
+            b.travel.to(chase);
+        }
+        if (walking && b.travel.active() && b.travel.dest() == chase) {
+            return false;
+        }
+        int to = chase;
+        chase = -1;
+        MapleMap dest = lead != null && lead.getMap().getId() == to ? lead.getMap()
+                : b.bot.getClient().getChannelServer().getMapFactory().getMap(to);
         b.via = BotEvents.Via.FOLLOW.ordinal();
-        b.bot.changeMap(dest, m.pos());
+        b.bot.changeMap(dest, warpAt);
         b.bot.setMapTransitionComplete();
         b.travel.cancel();
         b.mapChanged();

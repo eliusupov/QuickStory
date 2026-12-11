@@ -27,6 +27,8 @@ public final class BotEngage {
     private static final int BRACE_AHEAD_MS = 300; // behavior: on his way he braces this long before his invincibility ends
 
     private final Bot b;
+    static final long GLUE_QUIET_MS = 3000; // behaviour: the leader's moves are not replayed this long
+    static final int TOWN_LEASH_PX = 700;    // behaviour: in town he strays this far from his leader
     public boolean fighting;
     public boolean returning;
     private long engageAt;
@@ -137,6 +139,9 @@ public final class BotEngage {
             return;
         }
         returning = false;
+        if (lead != null && sameMap && b.farmSpot == null && !b.circuit.follow && map.isTown() && townWith(map, pos, now, lead)) {
+            return;
+        }
         if (lead == null && b.farmSpot == null && !b.travel.active() && b.solo.map() < 0 && BotWorldTown.idleTown(b, map, pos, now)) {
             return;
         }
@@ -157,6 +162,21 @@ public final class BotEngage {
             return;
         }
         b.follow.replay(map, now);
+        if (lead != null && sameMap && b.farmSpot == null && now - b.follow.replayAt > GLUE_QUIET_MS && !b.move.inMotion()) {
+            b.move.go(map, pos, lead.getPosition(), b.style.followDist()); // the leader stopped walking: he comes to him on his own feet, never waits on a rope or ledge
+        }
+    }
+
+    /** In a town with his leader: he lives the town near him and walks back when he is far, instead of trailing his moves. */
+    private boolean townWith(MapleMap map, Point pos, long now, Character lead) {
+        b.follow.queue.clear();
+        if (Math.abs(pos.x - lead.getPosition().x) > TOWN_LEASH_PX || Math.abs(pos.y - lead.getPosition().y) > TOWN_LEASH_PX / 2) {
+            b.note("mode", "town: back to leader");
+            return b.move.go(map, pos, lead.getPosition(), b.style.followDist());
+        }
+        b.note("mode", "town: near leader");
+        BotWorldTown.idleTown(b, map, pos, now);
+        return true;
     }
 
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot) {

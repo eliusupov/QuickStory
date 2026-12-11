@@ -89,7 +89,9 @@ public final class BotCamp {
         }
         List<Integer> free = new ArrayList<>(byPlatform.keySet());
         free.removeAll(held);
-        Comparator<Integer> near = Comparator.comparingInt(p -> Math.abs(nav.plats.get(p).cx() - pos.x) + Math.abs(nav.plats.get(p).y() - pos.y));
+        Character lead = b.leader();
+        Point at = lead != null && lead.getMap() == map ? lead.getPosition() : pos; // near him
+        Comparator<Integer> near = Comparator.comparingInt(p -> Math.abs(nav.plats.get(p).cx() - at.x) + Math.abs(nav.plats.get(p).y() - at.y));
         free.sort(near);
         if (byPlatform.containsKey(partyPlat)) {
             if (now >= rotateAt && byPlatform.size() > others + 1 && !free.isEmpty()) {

@@ -162,7 +162,7 @@ public final class BotBrainLlm {
     }
 
     /** The map the owner named: String.wz Map.img mapName (else streetName) as whole words in his text; a town (id a multiple of 1,000,000) wins, then the longest name, then the id nearest `from`. -1 when none. */
-    static int mapNamed(String text, int from) {
+    public static int mapNamed(String text, int from) {
         String t = " " + plain(text) + " ";
         Data names = DataProviderFactory.getDataProvider(WZFiles.STRING).getData("Map.img");
         for (String key : new String[]{"mapName", "streetName"}) {

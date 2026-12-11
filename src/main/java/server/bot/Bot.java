@@ -87,6 +87,7 @@ public final class Bot {
     public final BotRest rest = new BotRest(this);
     public final BotStrangers strangers = new BotStrangers(this);
     public final BotFollow follow = new BotFollow(this);
+    public final server.bot.party.BotParty party = new server.bot.party.BotParty(this);
     final BotTrip trip = new BotTrip(this);
     public final BotMove move = new BotMove(this);
     public final BotTarget target = new BotTarget(this);
@@ -311,6 +312,7 @@ public final class Bot {
 
     private void think(MapleMap map, Point pos, long now) {
         brain.expire(now);
+        party.tick(now);
         heal.drink(map, pos, now);
         rest.judge(now);
         hurt.touch(map, pos, now);
