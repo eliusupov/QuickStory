@@ -321,7 +321,6 @@ class BotTradeFailuresTest {
     // ---- g, h. variants and substitutes ----
 
     /** A want with no % reads as spec "any". */
-    @Disabled("scroll variant: a want with no percent refused the 10% scroll")
     @Test
     void aWantWithNoPercentMeansAnyVariant() {
         BotDealIntent.Reading r = BotDealIntent.read("B> scroll for gloves for att", BotDealIntent.Ctx.NONE);
@@ -388,7 +387,6 @@ class BotTradeFailuresTest {
     // ---- j. channel change in a deal ----
 
     /** His window closes by a channel change: the session lives 2 minutes, one whisper "u cc'd? still want it?", then FAILED(LEFT). */
-    @Disabled("channel change mid-deal: session dropped at once")
     @Test
     void aChannelChangeKeepsTheSessionTwoMinutesThenFailsAsLeft() {
         BotDealFsm.Line line = new BotDealFsm.Line();
