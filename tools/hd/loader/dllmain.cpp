@@ -281,6 +281,7 @@ static void ApplyNoWhack() {
 }
 
 #include "projectile_terrain.h"
+#include "itc_fix.h"
 
 // ---- PetLootRange ----------------------------------------------------------
 // config.ini [optional] PetLootRange, a multiplier on the box a pet loots from.
@@ -1468,8 +1469,11 @@ static void Report() {
     const char* terrain = g_projectileTerrainDone ? "TargetedProjectiles through terrain: ON\n"
                                                  : "TargetedProjectiles through terrain: guard mismatch, no writes\n";
     OutputDebugStringA(terrain);
+    const char* itc = g_itcDone ? "MTS layout centred: ON\n" : "MTS layout centred: guard mismatch, no writes\n";
+    OutputDebugStringA(itc);
 #ifdef HD_SELFTEST
     fputs(terrain, stderr);
+    fputs(itc, stderr);
 #endif
 }
 
@@ -1597,6 +1601,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
     ApplyTubi();
     ApplyNoWhack();
     ApplyProjectileTerrain();
+    ApplyItcFix(myWidth, myHeight);
     ApplyLadderSpeed();
     ApplyPetLootRange();
     ApplyPetLootWhileMoving();
