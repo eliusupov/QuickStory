@@ -291,7 +291,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515) {
+        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || id == PERMIT || id == TICKET || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515 || BotMegaphone.sells(id)) {
             return true;
         }
         return CORE.contains(id / 10000) || REST_ALL.contains(id / 10000) || id / 10000 == TOP || id / 10000 == BOTTOM;

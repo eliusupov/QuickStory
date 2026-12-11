@@ -24,6 +24,7 @@ import server.bot.fight.BotTarget;
 import server.bot.fight.BotTiming;
 import server.bot.life.BotBuild;
 import server.bot.life.BotChair;
+import server.bot.life.BotMegaphone;
 import server.bot.life.BotPet;
 import server.bot.life.BotSolo;
 import server.bot.life.BotTravel;
@@ -258,6 +259,7 @@ public final class Bot {
                     BotBuild.spend(bot);
                     int mins = (int) ((now - levelAt) / 60_000);
                     BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, 0, 0);
+                    BotMegaphone.leveled(bot, now);
                 }
             }
             lastLevel = bot.getLevel();
@@ -279,6 +281,7 @@ public final class Bot {
         }
         BotMobs.tick(bot, now);
         pet.tick(now);
+        BotMegaphone.tick(bot, now);
         Point pos = bot.getPosition();
         BotPhysics.Field field = BotPhysics.forMap(map);
         if (field == null) {
