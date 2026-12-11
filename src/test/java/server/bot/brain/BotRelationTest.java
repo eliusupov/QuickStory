@@ -4,6 +4,8 @@ import client.Character;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import server.bot.BotClock;
+import server.bot.BotUptime;
 import server.bot.brain.BotRelation.Event;
 import server.bot.brain.BotRelation.Row;
 import tools.DatabaseConnection;
@@ -127,11 +129,14 @@ class BotRelationTest {
     void thePromptLineIsShortTrueAndEmptyForAStranger() {
         BotRelation.writer = r -> { };
         BotRelation.clear();
+        BotClock.useManual(1_000_000_000_000L);
         assertEquals("", BotRelation.get(9, 73).line(1_000));
         Character him = player(73, "Dee");
         BotRelation.note(9, him, Event.FAIR_DEAL);
         BotRelation.note(9, him, Event.KS);
-        String line = BotRelation.get(9, 73).line(BotRelation.get(9, 73).lastSeen() + 3 * 86_400_000L);
+        BotClock.advance(3 * 86_400_000L);
+        String line = BotRelation.get(9, 73).line(BotUptime.now());
+        BotClock.useSystem();
         assertTrue(line.startsWith("You know him: Dee"), line);
         assertTrue(line.contains("last seen 3 days ago") && line.contains("1 fair trade") && line.contains("steals your kills"), line);
         assertTrue(line.length() < 200, line);

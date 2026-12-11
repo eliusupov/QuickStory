@@ -4,6 +4,8 @@ import client.inventory.Item;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.TimerManager;
+import server.bot.BotRoster;
+import server.bot.BotUptime;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -34,6 +36,9 @@ public final class BotLedger {
     private static final int SOURCES_FOR_SHARE = 4;
     private static final double OUTLIER_LO = 0.5;
     private static final double OUTLIER_HI = 2;
+    /** Same bar as BotWorth's trade-based quote. */
+    static final double LIQUID = 0.5;
+    private static final long HOUR_MS = 3_600_000L;
 
     record Row(int item, long price, double weight, int closes, long updated) {
     }
@@ -52,7 +57,7 @@ public final class BotLedger {
 
     static final Source REAL = new Source() {
         public long now() {
-            return BotPrices.src.now();
+            return BotUptime.now();
         }
 
         public long[] band(int itemId) {
@@ -112,10 +117,43 @@ public final class BotLedger {
     private BotLedger() {
     }
 
-    /** Reads the table and starts the 10-minute write. */
+    /** Reads the table, starts the 10-minute write and the hourly [econ] line. */
     public static void start() {
         load();
         TimerManager.getInstance().register(BotLedger::flush, FLUSH_MS, FLUSH_MS);
+        TimerManager.getInstance().register(() -> log.info(econLine(botMesos(), BotRoster.bots().size())), HOUR_MS, HOUR_MS);
+    }
+
+    private static long botMesos() {
+        long sum = 0;
+        for (server.bot.Bot b : BotRoster.bots()) {
+            sum += b.bot().getMeso();
+        }
+        return sum;
+    }
+
+    /** Median unit price over the liquid items; {median, count}, {0, 0} when none. */
+    static long[] index() {
+        List<Long> p = new ArrayList<>();
+        for (Integer id : new ArrayList<>(rows.keySet())) {
+            if (confidence(id) > LIQUID) {
+                long v = price(id);
+                if (v > 0) {
+                    p.add(v);
+                }
+            }
+        }
+        if (p.isEmpty()) {
+            return new long[]{0, 0};
+        }
+        p.sort(null);
+        int n = p.size();
+        return new long[]{n % 2 == 1 ? p.get(n / 2) : (p.get(n / 2 - 1) + p.get(n / 2)) / 2, n};
+    }
+
+    static String econLine(long botMesos, int bots) {
+        long[] ix = index();
+        return String.format("[econ] last hour: bots=%d mesos=%d price index=%d over %d liquid items", bots, botMesos, ix[0], ix[1]);
     }
 
     static void load() {
@@ -124,12 +162,15 @@ public final class BotLedger {
             e.price = r.price();
             e.weight = r.weight();
             e.closes = r.closes();
-            e.updated = r.updated();
+            e.updated = Math.min(r.updated(), src.now()); // a wall-clock stamp from before the up-time clock counts as fresh
             rows.put(r.item(), e);
+            if (e.updated != r.updated()) {
+                dirty.add(r.item());
+            }
         }
     }
 
-    static void flush() {
+    public static void flush() {
         List<Row> out = new ArrayList<>();
         for (Integer id : new ArrayList<>(dirty)) {
             dirty.remove(id);

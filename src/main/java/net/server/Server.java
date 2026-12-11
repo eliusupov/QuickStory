@@ -1945,6 +1945,8 @@ public class Server {
             return;//already shutdown
         }
         BotRoster.halt();
+        server.bot.shop.BotLedger.flush();
+        server.bot.BotUptime.save();
         for (World w : getWorlds()) {
             w.shutdown();
         }

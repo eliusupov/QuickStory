@@ -3,7 +3,7 @@ package server.bot.brain;
 import client.Character;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import server.bot.BotClock;
+import server.bot.BotUptime;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -77,7 +77,7 @@ public final class BotRelation {
             }
             List<String> p = new ArrayList<>();
             p.add(name.isEmpty() ? "you have met" : name);
-            long days = Math.max(0, (now - lastSeen) / 86_400_000L);
+            long days = Math.max(0, (Math.min(now, BotUptime.now()) - lastSeen) / 86_400_000L); // lastSeen is in up-time
             p.add(days == 0 ? "seen today" : "last seen " + days + (days == 1 ? " day ago" : " days ago"));
             p.add(scammer() ? "he tried to scam you" : friend() ? "a friend" : score < 0 ? "you do not like him" : "ok");
             if (fair > 0) {
@@ -143,7 +143,7 @@ public final class BotRelation {
 
     public static Row note(int botId, Character player, Event e) {
         int was = get(botId, player.getId()).score();
-        Row n = change(botId, player, row -> row.with(e, BotClock.now()));
+        Row n = change(botId, player, row -> row.with(e, BotUptime.now()));
         BotMemory.add(botId, player.getId(), e == Event.SCAM ? BotMemory.Kind.RUDE : BotMemory.Kind.KIND, e.memory, e.importance);
         server.bot.BotTalk.emit(botId, player.getId(), player.getMapId(), server.bot.BotTalk.Kind.RELATION, server.bot.BotTalk.Chan.WORLD, n.score() - was, n.score(), 0,
                 e.name().toLowerCase() + ": score " + was + " -> " + n.score() + (n.scammer() ? ", scammer" : n.friend() ? ", friend" : ""), null);
@@ -159,7 +159,7 @@ public final class BotRelation {
         if (deals > old.deals()) {
             BotMemory.add(botId, player.getId(), BotMemory.Kind.DEAL, "deal " + deals + " with him: " + Math.max(0, mesos - old.mesos()) + " mesos, last price " + lastPrice, 6);
         }
-        change(botId, player, r -> new Row(r.name(), r.firstMet(), BotClock.now(), deals, mesos, lastPrice, gifted, r.fair(), r.scammy(), r.lowballed(), r.helpedHim(), r.helpedMe(), r.ks(), r.score()));
+        change(botId, player, r -> new Row(r.name(), r.firstMet(), BotUptime.now(), deals, mesos, lastPrice, gifted, r.fair(), r.scammy(), r.lowballed(), r.helpedHim(), r.helpedMe(), r.ks(), r.score()));
     }
 
     /** He talked with this player: a first talk makes him known (name, first met), a later one moves last-seen. */
@@ -174,7 +174,7 @@ public final class BotRelation {
     /** He was seen: last-seen moves only for someone already known. */
     public static void seen(int botId, int playerId) {
         Row r = get(botId, playerId);
-        long now = BotClock.now();
+        long now = BotUptime.now();
         if (r.known() && now - r.lastSeen() > 3_600_000L) {
             Row n = new Row(r.name(), r.firstMet(), now, r.deals(), r.mesos(), r.lastPrice(), r.gifted(), r.fair(), r.scammy(), r.lowballed(), r.helpedHim(), r.helpedMe(), r.ks(), r.score());
             CACHE.put(key(botId, playerId), n);
@@ -184,7 +184,7 @@ public final class BotRelation {
 
     private static Row change(int botId, Character player, java.util.function.UnaryOperator<Row> f) {
         Row old = get(botId, player.getId());
-        long now = BotClock.now();
+        long now = BotUptime.now();
         Row base = old.known() ? old : new Row(player.getName(), now, now, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         Row n = f.apply(base);
         n = new Row(player.getName(), n.firstMet(), n.lastSeen(), n.deals(), n.mesos(), n.lastPrice(), n.gifted(), n.fair(), n.scammy(), n.lowballed(), n.helpedHim(), n.helpedMe(), n.ks(), n.score());
@@ -201,9 +201,14 @@ public final class BotRelation {
              PreparedStatement ps = con.prepareStatement("SELECT bot_id, name, first_met, last_seen, deals, mesos, last_price, gifted, fair, scammy, lowballed, helped_him, helped_me, ks, score FROM bot_player WHERE player_id = ?")) {
             ps.setInt(1, playerId);
             try (ResultSet rs = ps.executeQuery()) {
+                long now = BotUptime.now();
                 while (rs.next()) {
-                    CACHE.putIfAbsent(key(rs.getInt(1), playerId), new Row(rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getInt(5), rs.getLong(6), rs.getLong(7), rs.getLong(8),
-                            rs.getInt(9), rs.getInt(10), rs.getInt(11), rs.getInt(12), rs.getInt(13), rs.getInt(14), rs.getInt(15)));
+                    long met = Math.min(rs.getLong(3), now), last = Math.min(rs.getLong(4), now); // a wall-clock stamp from before the up-time clock counts as fresh
+                    Row r = new Row(rs.getString(2), met, last, rs.getInt(5), rs.getLong(6), rs.getLong(7), rs.getLong(8),
+                            rs.getInt(9), rs.getInt(10), rs.getInt(11), rs.getInt(12), rs.getInt(13), rs.getInt(14), rs.getInt(15));
+                    if (CACHE.putIfAbsent(key(rs.getInt(1), playerId), r) == null && last != rs.getLong(4)) {
+                        save(rs.getInt(1), playerId, r);
+                    }
                 }
             }
             LOADED.add(playerId);

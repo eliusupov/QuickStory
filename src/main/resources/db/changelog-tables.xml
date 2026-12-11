@@ -321,4 +321,12 @@
         </sql>
     </changeSet>
 
+    <changeSet id="bot-clock-1" author="bots">
+        <comment>Total milliseconds the server has been up (one row): bot prices and memories age by this, not by the wall clock.</comment>
+        <createTable tableName="bot_clock">
+            <column name="id" type="INT"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="uptime" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+    </changeSet>
+
 </databaseChangeLog>
