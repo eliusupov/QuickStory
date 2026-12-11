@@ -59,13 +59,16 @@ public final class BotHeal {
         }
         int hp = 0;
         int mp = 0;
-        if (hpRegenMs >= BotRegen.hpInterval(lvl)) {
+        if (BotRegen.hpDue(hpRegenMs, lvl)) {
             hpRegenMs = 0;
             hp = Math.max(BotRegen.hp(BotRegen.hpBonus(lvl), map.getRecovery()), BotChair.recovery(b.bot));
         }
         if (mpRegenMs >= BotRegen.INTERVAL_MS) {
             mpRegenMs = 0;
             mp = BotRegen.mp(BotRegen.mpBonus(lvl, b.bot.getLevel()), map.getRecovery());
+        }
+        if (hp <= 0 && mp <= 0) {
+            return;
         }
         for (int[] amounts : new int[][]{{hp, 0}, {0, mp}}) { // the client sends its HP and MP timers as separate packets
             if (amounts[0] > 0 || amounts[1] > 0) {
@@ -74,17 +77,25 @@ public final class BotHeal {
         }
     }
 
-    /** The mobs he fights: the ones on his platform. */
-    private static List<Monster> fought(MapleMap map, Point pos) {
+    /** The mobs that can hurt him on his platform (alive, not friendly); the others add nothing to strongestHit. */
+    List<Monster> fought(MapleMap map, Point pos) {
         BotNav nav = BotNav.of(map);
         int here = nav == null ? -1 : nav.platformAt(pos);
-        List<Monster> out = new ArrayList<>();
-        for (Monster m : map.getAllMonsters()) {
-            if (here >= 0 && nav.platformAt(m.getPosition()) == here) {
+        if (here < 0) {
+            return List.of();
+        }
+        List<Monster> out = null;
+        List<Monster> all = b.target.monsters(map);
+        for (int i = 0; i < all.size(); i++) {
+            Monster m = all.get(i);
+            if (m.isAlive() && !m.getStats().isFriendly() && b.target.platAt(i, nav) == here) {
+                if (out == null) {
+                    out = new ArrayList<>();
+                }
                 out.add(m);
             }
         }
-        return out;
+        return out == null ? List.of() : out;
     }
 
     /** Drinks by BotPotion's lines (hardest nearby hit, next casts), the potion that fits the gap, through the real item-use handler. */
@@ -92,7 +103,7 @@ public final class BotHeal {
         if (now < drinkAt) {
             return;
         }
-        java.util.Set<Disease> ill = BotSupply.curable(b.bot);
+        java.util.Set<Disease> ill = b.bot.getDiseasesSize() == 0 ? java.util.Set.of() : BotSupply.curable(b.bot);
         BotSupply.Cure cure = ill.isEmpty() ? null : BotSupply.cure(ill, BotSupply.cures(b.bot));
         if (cure != null) {
             useItem(cure.slot(), cure.itemId());
@@ -103,11 +114,15 @@ public final class BotHeal {
         int maxMp = b.bot.getCurrentMaxMp();
         Integer guard = b.bot.getBuffedValue(BuffStat.MAGIC_GUARD);
         // without Magic Guard the hit only moves the HP line between the class floor and his max HP
-        boolean hitMatters = guard != null || b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), maxHp, 0) && b.bot.getHp() < maxHp;
-        int hit = !hitMatters ? 0 : BotPotion.strongestHit(fought(map, pos), b.hurt.defense(false), b.hurt.defense(true), BotHit.standardPdd(b.bot.getJob().getId(), b.bot.getLevel()), b.hurt.body());
-        BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, b.bot.getMp());
-        boolean needHp = b.bot.getHp() < BotPotion.hpLine(b.bot.getJob().getId(), maxHp, g.hp());
-        boolean needMp = b.bot.getMp() < Math.min(maxMp, BotPotion.mpLine(b.castMp, maxMp) + g.mp());
+        int hp = b.bot.getHp();
+        int mp = b.bot.getMp();
+        int job = b.bot.getJob().getId();
+        boolean hitMatters = guard != null || hp >= BotPotion.hpLine(job, maxHp, 0) && hp < maxHp;
+        List<Monster> threats = hitMatters ? fought(map, pos) : List.of();
+        int hit = threats.isEmpty() ? 0 : BotPotion.strongestHit(threats, b.hurt.defense(false), b.hurt.defense(true), BotHit.standardPdd(job, b.bot.getLevel()), b.hurt.body());
+        BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, mp);
+        boolean needHp = hp < BotPotion.hpLine(job, maxHp, g.hp());
+        boolean needMp = mp < Math.min(maxMp, BotPotion.mpLine(b.castMp, maxMp) + g.mp());
         if (!needHp && !needMp) {
             return;
         }
@@ -121,7 +136,7 @@ public final class BotHeal {
                 have.add(BotPotion.cand(s, e, maxHp, maxMp));
             }
         }
-        BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - b.bot.getHp(), maxMp - b.bot.getMp());
+        BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - hp, maxMp - mp);
         if (c == null && now - b.outAt > 60_000) {
             b.outAt = now;
             BotEvents.emit(b.bot, BotEvents.Kind.OUT, needHp ? 0 : 1, 0, 0, 0);

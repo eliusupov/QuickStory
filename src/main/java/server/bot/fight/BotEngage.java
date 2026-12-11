@@ -299,7 +299,7 @@ public final class BotEngage {
             return false;
         }
         int v = b.hurt.knockPxS();
-        for (Monster m : map.getAllMonsters()) {
+        for (Monster m : b.target.monsters(map)) {
             Point mp = m.getPosition();
             if (m.isAlive() && !m.getStats().isFriendly() && Math.abs(mp.x - pos.x) <= THREAT_PX && Math.abs(mp.y - pos.y) <= THREAT_PX && nav.platformAt(mp) == here) {
                 boolean left = mp.x > pos.x; // the knockback goes away from the mob; no key held: a swing in progress locks his body
@@ -349,9 +349,9 @@ public final class BotEngage {
     }
 
     /** A mob other than his target stands between him and it: a melee bot jump-attacks forward through it, taking the hit instead of stopping. */
-    private static boolean blocked(MapleMap map, Point pos, Point goal, int targetId) {
+    private boolean blocked(MapleMap map, Point pos, Point goal, int targetId) {
         int lo = Math.min(pos.x, goal.x), hi = Math.max(pos.x, goal.x);
-        for (Monster m : map.getAllMonsters()) {
+        for (Monster m : b.target.monsters(map)) {
             Point mp = m.getPosition();
             if (m.getObjectId() != targetId && m.isAlive() && !m.getStats().isFriendly() && mp.x > lo && mp.x < hi && Math.abs(mp.y - pos.y) <= THREAT_PX) {
                 return true;

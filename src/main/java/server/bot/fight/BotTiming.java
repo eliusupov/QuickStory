@@ -35,7 +35,14 @@ public final class BotTiming {
             {"shot"},
     };
 
-    private static final Map<String, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
+    private record BodyKey(String action, int skillId, String after, int level10) {
+    }
+
+    private record MoveKey(int skillId, int weaponId, int level10, int speed) {
+    }
+
+    private static final Map<MoveKey, Move> AT_ZERO = new ConcurrentHashMap<>();
+    private static final Map<BodyKey, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
     private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
     private static final List<String> CODES = List.of((
@@ -53,6 +60,14 @@ public final class BotTiming {
             + "dragonIceBreathe icebreathe_prepare blaze fireCircle illusion magicFlare elementalReset magicRegistance recoveryAura "
             + "magicBooster magicShield flameWheel killingWing OnixBlessing Earthquake soulStone dragonThrust ghostLettering darkFog slow "
             + "mapleHero Awakening shockwave demolition snatch windspear windshot fly2 fly2Move fly2Skill").split(" "));
+
+    private static final Map<String, Integer> CODE_OF = new java.util.HashMap<>();
+
+    static {
+        for (int i = 0; i < CODES.size(); i++) {
+            CODE_OF.putIfAbsent(CODES.get(i), i);
+        }
+    }
 
     private BotTiming() {
     }
@@ -77,7 +92,7 @@ public final class BotTiming {
 
     /** Wire action code: index in the client's own hard-coded action table (v84 binary, 0x4a8b24), the first slot holding the name; -1 if unknown. */
     static int code(String action) {
-        return CODES.indexOf(action);
+        return CODE_OF.getOrDefault(action, -1);
     }
 
     /**
@@ -85,6 +100,13 @@ public final class BotTiming {
      * stances (proneStab while lying down). `rnd` in [0,1) picks among alternatives.
      */
     public static Move move(int skillId, int weaponId, int charLevel, int speed, boolean prone, double rnd) {
+        if (rnd == 0 && !prone) { // the pick prices every option at rnd 0 each tick; the level only enters as level / 10
+            return BotCache.get(AT_ZERO, new MoveKey(skillId, weaponId, charLevel / 10, speed), k -> compute(skillId, weaponId, charLevel, speed, false, 0));
+        }
+        return compute(skillId, weaponId, charLevel, speed, prone, rnd);
+    }
+
+    static Move compute(int skillId, int weaponId, int charLevel, int speed, boolean prone, double rnd) {
         String action = skillId > 0 ? skillAction(skillId, rnd) : null;
         String after = (String) weapon(weaponId)[2];
         if (action == null) {
@@ -152,7 +174,7 @@ public final class BotTiming {
 
     /** {hitMs, totalMs} at playback rate 1 for a body action; skills with their own afterimage override the weapon's. */
     private static int[] body(String action, int skillId, String after, int charLevel) {
-        return BotCache.get(BODY, action + "/" + skillId + "/" + after + "/" + charLevel / 10, k -> {
+        return BotCache.get(BODY, new BodyKey(action, skillId, after, charLevel / 10), k -> {
             Data a = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img").getChildByPath(action);
             if (a == null) {
                 return new int[]{0, 0};

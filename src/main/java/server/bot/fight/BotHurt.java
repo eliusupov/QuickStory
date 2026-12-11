@@ -129,7 +129,7 @@ public final class BotHurt {
             }
         }
         if (hit == null && vulnerable(now, invincibleUntil)) {
-            for (Monster m : map.getAllMonsters()) {
+            for (Monster m : b.target.monsters(map)) {
                 if ((hit = BotHit.touching(m, pos.x, pos.y)) != null) {
                     by = m;
                     break;

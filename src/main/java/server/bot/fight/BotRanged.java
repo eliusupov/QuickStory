@@ -129,10 +129,13 @@ public final class BotRanged implements BotAttack {
     }
 
     private static final java.util.Map<Integer, Integer> NEED = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<String, Integer> LEVEL_INT = new java.util.concurrent.ConcurrentHashMap<>();
+    private record LevelKey(int skillId, int lv, String key) {
+    }
+
+    private static final java.util.Map<LevelKey, Integer> LEVEL_INT = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static int levelInt(int skillId, int lv, String key) {
-        return BotCache.get(LEVEL_INT, skillId + "/" + lv + "/" + key, k -> {
+        return BotCache.get(LEVEL_INT, new LevelKey(skillId, lv, key), k -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
             Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + lv);
             return node == null ? 0 : DataTool.getIntConvert(key, node, 0);

@@ -50,7 +50,7 @@ public final class BotMagic implements BotAttack {
     private static final MagicDamageHandler ATTACK = new MagicDamageHandler();
     private static final int EVAN_MAGIC_MASTERY = 22170001;
     private static final Map<Integer, Boolean> SHAPE = new ConcurrentHashMap<>();
-    private static final Map<String, Integer> MASTERY = new ConcurrentHashMap<>();
+    private static final Map<Long, Integer> MASTERY = new ConcurrentHashMap<>();
     private static final Map<Integer, int[]> RMA = new ConcurrentHashMap<>();
 
     /** Farthest target the server takes for a magic attack: sqrt(200000 + 200000) (AbstractDealDamageHandler.java:229-233). UNCONFIRMED: the client's own reach of a bolt without lt/rb. */
@@ -193,7 +193,7 @@ public final class BotMagic implements BotAttack {
     }
 
     private static int mastery(int id, int lv) {
-        return lv <= 0 ? 0 : BotCache.get(MASTERY, id + "/" + lv, k -> {
+        return lv <= 0 ? 0 : BotCache.get(MASTERY, id * 1000L + lv, k -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data node = job == null ? null : job.getChildByPath("skill/" + id + "/level/" + lv);
             return node == null ? 0 : DataTool.getIntConvert("mastery", node, 0);

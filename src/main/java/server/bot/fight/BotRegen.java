@@ -29,6 +29,11 @@ final class BotRegen {
         return skillLevel.applyAsInt(IMPROVED_HP_REC) > 0 ? INTERVAL_MS / 2 : INTERVAL_MS;
     }
 
+    /** The HP timer ran out: the skill is read only once it can matter (the interval is never under half of INTERVAL_MS). */
+    static boolean hpDue(long ms, IntUnaryOperator skillLevel) {
+        return ms >= INTERVAL_MS / 2 && ms >= hpInterval(skillLevel);
+    }
+
     /** Skill bonus to HP per tick: "hp" of Improved HP Recovery and the two Endures at the learned level (v84 client, E). */
     static int hpBonus(IntUnaryOperator skillLevel) {
         return perLevel(skillLevel, true);

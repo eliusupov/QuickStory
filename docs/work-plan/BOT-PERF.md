@@ -100,8 +100,29 @@ Landed: `MapleMap.movePlayer` no longer copies the map (one membership pass unde
 
 Not done, owners: fight/ (BotHeal.drink, BotLoot.nearestLoot, BotHurt.touch, BotTarget.farmable, `getCharacterById` scans the player list per drop); shop/ (`BotShopData.uses` rebuilt every tick, `BotShop.equips` Long boxing, `BotWorth.tracks` stream, `BotGear.score`); `BotTravelMap.route` builds a boxed list key per call.
 
+## Fight-path round (fight/ only, sim 600 bots, JFR, us per bot-tick)
+
+Same decisions on the same inputs; `BotFightPerfEquivSimTest` keeps the old algorithm as an oracle and compares on random states.
+
+| hotspot | before | after | fix |
+|---|---|---|---|
+| Bot.step | 12.4 / 9.9 | 9.6 / 7.5-7.9 | all below |
+| BotEngage.tick | 4.9 / 4.0 | 3.4 / 2.9 | |
+| BotTarget.target | 1.8 / 1.3 | 1.2 | `BotMobSnap`: one `getAllMonsters` copy per map per ms per thread (key: map, BotClock ms, spawned counter) with lazy per-mob platform and bounds memo; `inBox` over it instead of `getMapObjectsInRect`; claims as an int array |
+| BotEngage.swing | 1.8 | 1.0-1.1 | `BotTiming` keys as records, action-code HashMap, zero-roll move memo; `BotRanged`/`BotMagic` keys without string concat |
+| BotHeal.drink | 1.5 / 1.3 | 0.9-1.0 | threat scan over the snapshot, defenses only when a threat exists, hp/mp read once, regen skips the skill read until the timer is due (`BotRegen.hpDue`), no `curable` when no disease, no packet array when nothing regenerates |
+| BotHurt.touch | 0.5 / 0.3 | 0.3 | snapshot instead of a copy |
+| BotLoot.nearestLoot | 7.5-8.5 us per call (40 drops, one bot, microbench) | 1.5-2.0 us | `BotItemSnap`: drop list per map per ms (key adds `getDroppedItemCount`), no scan on an empty map, owner-is-human memo per drop, geometry and cost tested before the pure predicates |
+
+Equivalence tests: `BotFightPerfEquivSimTest` (snapshot/inBox/threat scan, action codes, zero-roll move grid, loot pick vs old scan with player, bot and null owners, regen due). Sim wall clock is noisy (other agents); the table is from JFR sample counts, two runs each.
+
+Not done in fight/: `BotAmmo.bag` Inventory lock (needs an inventory change signal), `farmable` `damagedByOtherThan` lock (Monster internals), `getSkills()` copies in `BotMelee.swing` / `BotBuff.nextBuff` (need a skill-version counter on Character).
+
 ## Handed to other agents
 
 - shop/BotShopData.uses, BotShop.tick, BotItems.defScroll / exists (trade lead).
 - BotNav.of get-first landed (1f27ae9bc); USE scan and defScroll cache landed (660de2971).
 - life/BotHangout cold-start `FITTING` build (spike only).
+- shop/BotSupply.curable: EnumSet plus 5 `hasDisease` locks per drink tick for a sick bot; and `junk` was 54% of `nearestLoot` per candidate (`getNumFreeSlot` + `BotValue.fate`).
+- Character: a skills-version counter would let `BotBuff.nextBuff` and the `BotMelee.swing` skill loops cache.
+- move/BotMove:257 `getAllMonsters` per tick: use `BotMobSnap.of(map)` (package-private in fight/; widen if wanted).

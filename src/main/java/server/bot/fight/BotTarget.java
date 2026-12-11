@@ -8,8 +8,6 @@ import server.bot.BotRoster;
 import server.bot.move.BotNav;
 import server.bot.physics.BotPhysics;
 import server.life.Monster;
-import server.maps.MapObject;
-import server.maps.MapObjectType;
 import server.maps.MapleMap;
 
 import java.awt.Point;
@@ -62,7 +60,21 @@ public final class BotTarget {
             return m.isAlive() && !m.getStats().isFriendly();
         }
         return fair(m) && (hitsHim(m) // a mob hitting him he fights back, whoever's it is
-                || !ignores(m.getObjectId()) && !hopeless(m) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(this::ours));
+                || !ignores(m.getObjectId()) && !hopeless(m) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(oursP));
+    }
+
+    private final java.util.function.IntPredicate oursP = this::ours;
+
+    private BotMobSnap snap;
+
+    List<Monster> monsters(MapleMap map) {
+        snap = BotMobSnap.of(map);
+        return snap.mobs;
+    }
+
+    /** The platform of the i-th mob of the last monsters(): read once for every bot of the map in this millisecond. */
+    int platAt(int i, BotNav nav) {
+        return snap.platformOf(i, nav);
     }
 
     private boolean fair(Monster m) {
@@ -106,7 +118,8 @@ public final class BotTarget {
 
     private int claimStep = -1;
     private MapleMap claimMap;
-    private final java.util.Set<Integer> claims = new java.util.HashSet<>();
+    private int[] claims = new int[8];
+    private int claimN;
 
     /** Another bot on this map fights it or drives its aggro. The other bots' targets are read once a step: nobody else moves while this bot's step runs. */
     boolean claimed(Monster m) {
@@ -114,16 +127,22 @@ public final class BotTarget {
         if (claimStep != b.steps || claimMap != map) {
             claimStep = b.steps;
             claimMap = map;
-            claims.clear();
+            claimN = 0;
             List<Bot> group = BotRoster.GROUP.get();
             for (Bot o : group != null ? group : BotRoster.BOTS.values()) {
                 if (o != b && o.bot != null && o.bot.getMap() == map && o.engage.fighting) {
-                    claims.add(o.target.targetId);
+                    if (claimN == claims.length) {
+                        claims = java.util.Arrays.copyOf(claims, claimN * 2);
+                    }
+                    claims[claimN++] = o.target.targetId;
                 }
             }
         }
-        if (claims.contains(m.getObjectId())) {
-            return true;
+        int oid = m.getObjectId();
+        for (int i = 0; i < claimN; i++) {
+            if (claims[i] == oid) {
+                return true;
+            }
         }
         BotMobDrive d = BotMobs.drive(m);
         return d != null && d.by != null && d.by != b.bot;
@@ -132,9 +151,13 @@ public final class BotTarget {
     public List<Monster> inBox(MapleMap map, Rectangle box, Point pos, int cap) {
         List<Monster> out = new ArrayList<>();
         Rectangle feetBelow = new Rectangle(box.x, box.y, box.width, 10_000); // a mob's feet may lie below the box while its body is in it: BotHit.reaches decides
-        for (MapObject o : map.getMapObjectsInRect(feetBelow, List.of(MapObjectType.MONSTER))) {
-            if (o instanceof Monster m && BotHit.reaches(m, box) && farmable(m)) {
-                out.add(m);
+        List<Monster> all = monsters(map);
+        for (int i = 0; i < all.size(); i++) {
+            Monster m = all.get(i);
+            if (feetBelow.contains(m.getPosition())) {
+                if (BotHit.reaches(m, box, snap.boundsOf(i)) && farmable(m)) {
+                    out.add(m);
+                }
             }
         }
         out.sort(Comparator.comparingInt(m -> Math.abs(m.getPosition().x - pos.x)));
@@ -212,8 +235,10 @@ public final class BotTarget {
             return keep(hit);
         }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
-        for (Monster m : map.getAllMonsters()) {
-            int p = farmable(m) && canHit(acc, m) ? nav.platformAt(m.getPosition()) : -1;
+        List<Monster> all = monsters(map);
+        for (int i = 0; i < all.size(); i++) {
+            Monster m = all.get(i);
+            int p = farmable(m) && canHit(acc, m) ? platAt(i, nav) : -1;
             if (p == here || reach.containsKey(p)) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }

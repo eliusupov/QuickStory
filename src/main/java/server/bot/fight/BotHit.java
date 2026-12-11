@@ -190,7 +190,14 @@ public final class BotHit {
 
     /** The client's shot test on a mob: its feet column inside the box and the box over its body (stand / move / fly frame 0 lt / rb above the feet). */
     static boolean reaches(server.life.Monster m, Rectangle box) {
-        Rectangle b = info(m.getId()).bounds();
+        return reaches(m, box, bounds(m.getId()));
+    }
+
+    static Rectangle bounds(int mobId) {
+        return info(mobId).bounds();
+    }
+
+    static boolean reaches(server.life.Monster m, Rectangle box, Rectangle b) {
         Point p = m.getPosition();
         return p.x >= box.x && p.x <= box.x + box.width && p.y + b.y <= box.y + box.height && p.y + b.y + b.height >= box.y;
     }

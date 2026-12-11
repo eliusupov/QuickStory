@@ -12,7 +12,6 @@ import server.bot.party.BotKpq;
 import server.bot.shop.BotSupply;
 import server.life.Monster;
 import server.maps.MapItem;
-import server.maps.MapObject;
 import server.maps.MapObjectType;
 import server.maps.MapleMap;
 
@@ -98,6 +97,10 @@ public final class BotLoot {
 
     /** A real player's drop, whoever it is booked to: his, one he dropped, or a party drop of a party with a real player on the map. A bot's own drops are never his. */
     public static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it) {
+        return belongsToPlayer(map, bot, it, null, -1);
+    }
+
+    private static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it, BotItemSnap snap, int i) {
         if (droppedByBot(it)) {
             return true;
         }
@@ -107,7 +110,7 @@ public final class BotLoot {
         if (map == null || it.getOwnerId() == bot.getId()) {
             return false;
         }
-        if (human(map, it.getOwnerId())) {
+        if (snap != null ? snap.humanOwner(i) : human(map, it.getOwnerId())) {
             return true;
         }
         Character owner = map.getCharacterById(it.getOwnerId());
@@ -116,10 +119,14 @@ public final class BotLoot {
     }
 
     static boolean abandoned(MapleMap map, MapItem it) {
-        Character owner = map.getCharacterById(it.getOwnerId());
-        if (human(map, it.getOwnerId())) {
+        return abandoned(map, it, null, -1);
+    }
+
+    private static boolean abandoned(MapleMap map, MapItem it, BotItemSnap snap, int i) {
+        if (snap != null ? snap.humanOwner(i) : human(map, it.getOwnerId())) {
             return false;
         }
+        Character owner = map.getCharacterById(it.getOwnerId());
         return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
     }
 
@@ -147,19 +154,32 @@ public final class BotLoot {
     }
 
     MapItem nearestLoot(MapleMap map, Point pos, boolean hop) {
+        BotItemSnap snap = BotItemSnap.of(map);
+        if (snap.items.isEmpty()) {
+            return null;
+        }
         MapItem best = null;
         int bestCost = Integer.MAX_VALUE;
-        int here = BotNav.of(map).platformAt(pos);
-        for (MapObject o : map.getMapObjectsInRange(pos, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM))) {
-            if (o instanceof MapItem it && !it.isPickedUp() && it.canBePickedBy(b.bot) && !belongsToPlayer(map, b.bot, it) && it.age() >= PICK_MS / 2 && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
-                    && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it))
-                    && b.target.ignored.getOrDefault(it.getObjectId(), 0L) <= BotClock.now()
-                    && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
-                int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
-                boolean same = BotNav.of(map).platformAt(it.getPosition()) == here;
-                boolean prize = prized(it);
-                int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
-                if ((same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && BotNav.of(map).bfs(here).containsKey(BotNav.of(map).platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) && cost < bestCost) { // the next ledge once nothing is left to fight on this one
+        BotNav nav = BotNav.of(map);
+        int here = nav.platformAt(pos);
+        long now = BotClock.now();
+        for (int i = 0; i < snap.items.size(); i++) { // the geometry and cost first: the checks after it are pure, so a drop that cannot win never pays for them
+            MapItem it = snap.items.get(i);
+            if (it.isPickedUp() || it.age() < PICK_MS / 2 || b.target.ignored.getOrDefault(it.getObjectId(), 0L) > now) {
+                continue;
+            }
+            int dx = Math.abs(it.getPosition().x - pos.x), dy = Math.abs(it.getPosition().y - pos.y);
+            boolean same = nav.platformAt(it.getPosition()) == here;
+            boolean prize = prized(it);
+            int cost = (same ? dx : dx + dy + 150) - (prize ? 100_000 : 0); // a drop on the next ledge is worth a hop, not a trek
+            if (cost >= bestCost) {
+                continue;
+            }
+            if (same || (prize ? dx <= BotHooks.SCREEN_W / 2 && dy <= BotHooks.SCREEN_H / 2 && nav.bfs(here).containsKey(nav.platformAt(it.getPosition())) : (hop || it.age() >= LOOT_LATE_MS) && dx + dy <= LOOT_HOP_PX)) { // the next ledge once nothing is left to fight on this one
+                if (it.canBePickedBy(b.bot) && !belongsToPlayer(map, b.bot, it, snap, i)
+                        && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
+                        && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it, snap, i))
+                        && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
                     best = it;
                     bestCost = cost;
                 }
