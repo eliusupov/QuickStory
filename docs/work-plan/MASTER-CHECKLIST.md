@@ -66,7 +66,7 @@
 ## I. Owner-approved world angles
 - [ ] I1 inflation guard: track total mesos hourly; when the supply grows too fast, bots lean harder on real sinks (scroll gambling, potions, megas, fees, NX-shop costs); money is never deleted
 - [ ] I2 real players first: bots never snipe the owner's deals instantly, yield a boss/map to him, and a full bot party asked "open to party?" kicks a bot and invites him
-- [ ] I3 human imperfection: some deaths, failed scrolls, bad deals, rage lines, typos; by persona and rare
+- [ ] I3 human imperfection: some deaths, failed scrolls, bad deals, rage lines, typos; by persona and rare. Emotional moments (a 30%/70% boom on a valuable item, a 10% success, a rare drop, a level-up, a death): the bot reacts aloud. A real player in earshot gets an LLM line, in persona and with the item's value; with nobody there, a scripted line or nothing; a rare smega for big moments (LLM only if a real player is online, capped per day)
 - [ ] I4 online rhythm: bots take short "gtg/brb/back" breaks while most stay online. The server is up only a few hours a day or week, so all state persists and nothing assumes 24/7 uptime
 - [ ] I5 bot friendships: bot buddy circles that party and chat together, visible to the player
 - [ ] I6 the owner's reputation spreads bot-to-bot (deals, help, KS); strangers may have heard of him
