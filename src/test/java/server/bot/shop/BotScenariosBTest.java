@@ -268,6 +268,16 @@ class BotScenariosBTest {
         return e;
     }
 
+    /** What a player asks for the item: the market's fair, rounded down to a figure he can type (2.4k), never under the bot's low. */
+    private long ask(Item it) {
+        BotWorth.Quote q = BotWorth.quote(it, bot);
+        return Math.max(q.low(), q.fair() >= 1_000 ? q.fair() / 100 * 100 : q.fair());
+    }
+
+    private static String chat(long x) {
+        return x >= 1_000 && x < 1_000_000 && x % 1_000 != 0 ? x / 1_000 + "." + x % 1_000 / 100 + "k" : BotTradeChat.fmt(x);
+    }
+
     private static String nameOf(int id) {
         return ItemInformationProvider.getInstance().getName(id).toLowerCase();
     }
@@ -792,8 +802,8 @@ class BotScenariosBTest {
     @Test
     void t45_buyerBotBreaksTheDeadlock() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         confident("u first");
@@ -823,8 +833,8 @@ class BotScenariosBTest {
     void t45_noBreakerForAWaryPlayer() {
         buyerWants(GLOVES);
         BotRelation.note(bot.getId(), me, BotRelation.Event.SCAM);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         tell("u first");
@@ -836,13 +846,13 @@ class BotScenariosBTest {
     @Test
     void t45_toolPathPutMesosNeedsHisItem() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         String line = "hmm idk man whatever works for u i guess, dunno about all this";
         needsModel(line);
-        Out out = llm("put_mesos", BotTradeChat.fmt(price));
+        Out out = llm("put_mesos", chat(price));
         assertFalse(valid(out), "scam_risk: no mesos before his item: " + out);
         assertFalse(out.say().isBlank());
         assertEquals(0, bot.getTrade().getMeso());
@@ -981,8 +991,8 @@ class BotScenariosBTest {
     @Test
     void t49_toolPathNoMesosForTheWrongItem() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         String line = "yeah sure thats the one we talked about earlier";
@@ -991,7 +1001,7 @@ class BotScenariosBTest {
         plain.setUpgradeSlots((byte) 1);
         putNew(plain);
         ticks(2);
-        Out out = llm("put_mesos", BotTradeChat.fmt(price));
+        Out out = llm("put_mesos", chat(price));
         assertTrue(bot.getTrade().getMeso() <= price, "never above the agreed: " + out);
         assertFalse(out.say().isBlank());
         fallbackIsSane(line);
@@ -1109,13 +1119,13 @@ class BotScenariosBTest {
     @Test
     void t54_repeatedAdIsOneOrder() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
+        long price = ask(equip(GLOVES));
         BotClock.advance(15 * 60_000L);
         BotOrders.clear();
         BotTradeChat.clear();
         me.setPosition(new Point(500, 274));
         for (int i = 0; i < 5; i++) {
-            BotHooks.onChat(me, "S > work gloves " + BotTradeChat.fmt(price), BotBrain.Chat.MAP, null);
+            BotHooks.onChat(me, "S > work gloves " + chat(price), BotBrain.Chat.MAP, null);
             BotClock.advance(4_000);
         }
         assertEquals(1, BotOrders.open(1, TOWN, BotClock.now()).size(), "the repeats are one order: " + BotOrders.open(1, TOWN, BotClock.now()));
@@ -1388,12 +1398,12 @@ class BotScenariosBTest {
 
     // ---- N. ads on the map ----
 
-    /** T65. Same map: a map line naming the gloves, an invite, no whisper; P's named 20k is the first offer and it goes through. Confident lines only. */
+    /** T65. Same map: a map line naming the gloves, an invite, no whisper; P's named fair price is the first offer and it goes through (the bot may bid inside the band). Confident lines only. */
     @Test
     void t65_sameMapAdIsAnsweredWithAnInviteAtHisPrice() {
         buyerWants(GLOVES);
-        long named = Math.max(1_000, BotWorth.quote(equip(GLOVES), bot).low() / 3);
-        ad("S > clean work gloves " + BotTradeChat.fmt(named));
+        long named = ask(equip(GLOVES));
+        ad("S > clean work gloves " + chat(named));
         botComes();
         assertEquals(0, whispers(), "never a whisper on the same map: " + said());
         Said first = transcript().get(0);
@@ -1404,7 +1414,8 @@ class BotScenariosBTest {
         assertTrue(bot.getTrade() == null || bot.getTrade().getMeso() <= named, "never above P's price: " + said());
         send(me, BotActs.tradeConfirm());
         ticks(3);
-        assertEquals(10_000_000 - named, bot.getMeso(), "paid the price P named: " + said());
+        long paid = 10_000_000 - bot.getMeso();
+        assertTrue(paid <= named && paid >= BotWorth.quote(equip(GLOVES), bot).low(), "paid the price P named or a bit under, inside the band: " + paid + " " + said());
         assertEquals(1, bot.getInventory(InventoryType.EQUIP).countById(GLOVES));
         clean(lines());
         coherent(List.of(nameOf(GLOVES)), List.of(), List.of(nameOf(GLOVES)));
@@ -1414,12 +1425,12 @@ class BotScenariosBTest {
     @Test
     void t66_adFromAnotherMapIsAWhisperOnce() throws Exception {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
+        long price = ask(equip(GLOVES));
         s.warp(me, s.mapOf(ELLINIA), new Point(0, 274));
         BotClock.advance(15 * 60_000L);
         BotOrders.clear();
         BotTradeChat.clear();
-        BotHooks.onMegaphone(me, "S> work gloves " + BotTradeChat.fmt(price));
+        BotHooks.onMegaphone(me, "S> work gloves " + chat(price));
         for (int i = 0; i < 200; i++) {
             BotTradeChat.scan(s.self, bot, BotClock.now());
             ticks(1);
@@ -1440,8 +1451,8 @@ class BotScenariosBTest {
     @Test
     void t67_declinedInviteIsAtMostOneWhisper() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         send(me, BotActs.miniRoomExit());
         for (int i = 0; i < 300; i++) {
@@ -1459,8 +1470,8 @@ class BotScenariosBTest {
     @Test
     void t68_inviteHasAReasonLineAndSilentPGetsOneQuestion() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         List<Said> before = transcript();
         assertFalse(before.isEmpty(), "a line before the invite");
@@ -1581,8 +1592,8 @@ class BotScenariosBTest {
     void t75_brokeBuyerBidStaysInBudget() {
         buyerWants(GLOVES);
         bot.gainMeso(-(10_000_000 - 30_000), false);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         putNew(equip(GLOVES));
@@ -1610,8 +1621,8 @@ class BotScenariosBTest {
     @Test
     void t77_budgetHeldWhileAgreed() {
         buyerWants(GLOVES);
-        long price = BotWorth.quote(equip(GLOVES), bot).fair();
-        ad("S> work gloves " + BotTradeChat.fmt(price));
+        long price = ask(equip(GLOVES));
+        ad("S> work gloves " + chat(price));
         botComes();
         accept();
         assertTrue(BotBudget.held(bot.getId()) > 0, "the agreed mesos are held: " + said());
