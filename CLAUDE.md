@@ -54,6 +54,7 @@ knob. Each such number gets a test against recorded client data. The owner: *"Th
 | `docs/work-plan/ORCHESTRATOR-PROMPT.md` | how to run this project as an orchestrator |
 | `docs/work-plan/AUTONOMY.md` | how to run the ticket queue unattended |
 | `docs/work-plan/BOT-COMPANION.md` | **AI companion bots** (branch `bot-companion`): goal, owner rules, architecture, recipe for adding a class |
+| `docs/work-plan/MASTER-CHECKLIST.md` | **the bot-world work list** (trade, market, LLM, social, perf): owner decisions and what's done; read with `GMS-2005-PLAYER-BRIEF.md` |
 
 Everything above is regenerable or hand-maintained on purpose. **Do not create a new tracker.** Four
 disagreeing status files were consolidated once already.
@@ -107,8 +108,7 @@ disagreeing status files were consolidated once already.
   structured reports. This is what keeps its context small.
 - **Decide from the data.** The owner: *"None of them need my judgment."* Exhaust the v84 carve, the
   client binary, our tree, the database, `git log` and dated sources before asking anything.
-- **Agents are Opus only** — `gp-opus-low` / `-medium` / `-high`. Never Sonnet. Pick the tier; do not
-  default to high.
+- **Agents run on Sonnet** (owner, 2026-12-11): `gp-sonnet-medium` for mechanical work, `gp-sonnet-high` for judgment. A stronger model only with the owner's yes (Fable low effort is pre-approved for rare hard planning or review).
 - **Answer the owner very short.** Bullets, no preamble, `**tldr:**` at the end. *"i cant read so
   much."* Decisions go as a short list with your pick in bold. Detail only if he asks.
 - **Write short too.** Ledger cells and docs get the finding, not the transcript. One or two lines.
