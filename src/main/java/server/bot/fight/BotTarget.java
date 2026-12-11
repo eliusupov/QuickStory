@@ -150,6 +150,17 @@ public final class BotTarget {
         }
     }
 
+    /** Dry for minutes (BotDry): the mob and platform he works on are dropped, so the next pick is another. */
+    void replan(long now) {
+        if (targetId != 0) {
+            ignored.put(targetId, now + 30_000);
+        }
+        targetId = 0;
+        farmPlatform = -1;
+        b.camp.spot = null;
+        b.circuit.reset();
+    }
+
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
     Monster target(MapleMap map, Point pos) {
         boolean circuitSteers = b.circuit.active();

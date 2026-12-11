@@ -14,7 +14,7 @@ public final class BotStats {
     static final long PERF_MS = 300_000;
     static final long SNAPSHOT_MS = 600_000;
 
-    public long killsEver;
+    public long killsEver, dealtAt; // dealtAt: when his last swing took HP off a mob
     public long kills, mesos, items, dealt, taken, tickNs, worstNs;
     public int hpPots, mpPots, jumps, climbs, flips;
     private final Map<Integer, int[]> skills = new HashMap<>(); // skill -> casts, mp spent, hits

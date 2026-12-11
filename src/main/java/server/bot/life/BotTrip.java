@@ -39,7 +39,7 @@ public final class BotTrip {
         }
         Point ropeSpot = b.move.route.rope == null ? null : b.travel.next(b.bot); // a portal in mid-rope: up to it, then press up
         if (ropeSpot != null) {
-            if (b.body.phys.climbing() && pos.y <= ropeSpot.y && b.travel.enter(b.bot)) {
+            if ((b.body.phys.climbing() || !b.body.phys.onGround()) && pos.y <= Math.max(ropeSpot.y, b.move.route.rope.toY()) && b.travel.enter(b.bot)) { // a portal above the rope's top is taken from the top
                 b.mapChanged();
                 return true;
             }

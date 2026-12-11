@@ -82,6 +82,9 @@ public final class BotEngage {
             }
         }
         b.stats.dealt += hp;
+        if (hp > 0) {
+            b.stats.dealtAt = server.bot.BotClock.now();
+        }
         b.rest.winDealt += hp;
         b.stats.skill(sw.skill(), sw.fx() == null ? 0 : sw.fx().getMpCon(), sw.mobs().size());
     }

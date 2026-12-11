@@ -3,6 +3,7 @@ package server.bot.fight;
 import client.Character;
 import server.bot.Bot;
 import server.bot.BotClock;
+import server.bot.BotEvents;
 import server.bot.life.BotChair;
 import server.bot.move.BotNav;
 import server.bot.shop.BotPotion;
@@ -30,6 +31,9 @@ public final class BotRest {
     private int hangY;
     private long hangSince;
     private long noRopeUntil;
+    private final BotDry dry = new BotDry();
+    private long seenDealt, seenKills, mobsAt;
+    private boolean mobs;
 
     public BotRest(Bot b) {
         this.b = b;
@@ -70,12 +74,43 @@ public final class BotRest {
         return r;
     }
 
+    /** A solo trainer who deals nothing for BotDry.DRY_MS on a map with mobs is logged as STUCK and re-plans: another platform and map first, then off the map. */
+    private void dry(long now) {
+        MapleMap map = b.bot.getMap();
+        if (now - mobsAt >= 1000) {
+            mobsAt = now;
+            mobs = map != null && map.getAllMonsters().stream().anyMatch(m -> m.isAlive() && !m.getStats().isFriendly());
+        }
+        boolean progress = b.stats.dealtAt != seenDealt || b.stats.killsEver != seenKills;
+        seenDealt = b.stats.dealtAt;
+        seenKills = b.stats.killsEver;
+        boolean counting = map != null && mobs && b.farmSpot == null && b.leader() == null && !b.stay && !b.solo.off && b.bot.isAlive() && !resting() && !b.shopper.running();
+        int strike = dry.tick(now, map == null ? -1 : map.getId(), counting, progress);
+        if (strike == 0) {
+            return;
+        }
+        Point pos = b.bot.getPosition();
+        BotNav nav = BotNav.of(map);
+        BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (strike * BotDry.DRY_MS), nav == null ? -1 : nav.platformAt(pos));
+        b.target.replan(now);
+        if (strike == 1) {
+            b.solo.leave(now);
+            return;
+        }
+        b.via = BotEvents.Via.WARP.ordinal();
+        b.travel.cancel();
+        b.bot.changeMap(map.getReturnMap());
+        b.bot.setMapTransitionComplete();
+        b.mapChanged();
+    }
+
     private boolean tired(long now) {
         return restSince > 0 && now - restSince > REST_MAX_MS;
     }
 
     /** Every LOSE_WINDOW_MS: potions burning on a map that beats him (few kills, or he takes far more than he deals) means he retreats and picks another map, on the way to it too. */
     public void judge(long now) {
+        dry(now);
         if (now - windowAt < LOSE_WINDOW_MS) {
             return;
         }

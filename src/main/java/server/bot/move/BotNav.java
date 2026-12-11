@@ -107,10 +107,10 @@ public final class BotNav extends BotNavGraph {
         return best;
     }
 
-    /** The rope up from platform `here` that a spot hangs on (a portal in the middle of a rope: x within the client's 10 px grab, higher than he can reach from the floor), as an edge to climb, or null. */
+    /** The rope up from platform `here` that a spot hangs on (a portal in the middle of a rope or just above its top, within the portal reach: x within the client's 10 px grab, higher than he can reach from the floor), as an edge to climb, or null. */
     Edge ropeTo(int here, Point spot) {
         for (int[] r : ropes) {
-            Foothold f = Math.abs(r[0] - spot.x) <= 10 && r[1] < spot.y && spot.y <= r[2] ? floorAt(here, r[0], r[2]) : null;
+            Foothold f = Math.abs(r[0] - spot.x) <= 10 && r[1] - BotTravel.REACH_Y < spot.y && spot.y <= r[2] ? floorAt(here, r[0], r[2]) : null;
             if (f != null && footingY(f, r[0]) >= r[1] - 10 && footingY(f, r[0]) <= r[2] + 80 && spot.y < footingY(f, r[0]) - BotTravel.REACH_Y) {
                 return new Edge(here, here, r[3] == 1 ? Kind.LADDER : Kind.ROPE, r[0], r[0], r[1], r[2] + 5);
             }
