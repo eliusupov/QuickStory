@@ -252,7 +252,7 @@ public final class BotReact {
             BotRelation.Row rel = BotRelation.note(c.getId(), killer, Event.KS);
             BotTalk.emit(c, killer, BotTalk.Kind.KS, BotTalk.Chan.WORLD, m.getId(), 0, 0, "he did " + e.getValue() + " of " + m.getMaxHp() + " hp, the killer " + his, "kill stolen");
             if (decide(c, killer, Kind.KS, pct(KS_PCT, c.getId(), GRUMPY, rel), r)) {
-                say(c, killer, pick(c.getId(), "ANNOYED", ANNOYED, r));
+                say(c, killer, server.bot.life.BotSocialLife.ksLine(c.getId(), rel.ks(), r));
             }
         }
     }
