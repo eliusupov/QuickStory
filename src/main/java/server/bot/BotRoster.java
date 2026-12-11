@@ -236,7 +236,11 @@ public final class BotRoster {
                 }
             }
             List<Map.Entry<Integer, List<Bot>>> order = new ArrayList<>(byMap.entrySet());
-            order.sort(Comparator.comparingLong((Map.Entry<Integer, List<Bot>> e) -> MAP_NS.getOrDefault(e.getKey(), e.getValue().size() * FIRST_BOT_NS)).reversed());
+            Map<Integer, Long> cost = new java.util.HashMap<>(); // read once: running map jobs update MAP_NS while we sort
+            for (Map.Entry<Integer, List<Bot>> e : order) {
+                cost.put(e.getKey(), MAP_NS.getOrDefault(e.getKey(), e.getValue().size() * FIRST_BOT_NS));
+            }
+            order.sort(Comparator.comparingLong((Map.Entry<Integer, List<Bot>> e) -> cost.get(e.getKey())).reversed());
             Round round = new Round(start);
             round.left.set(order.size() + 1);
             for (Map.Entry<Integer, List<Bot>> e : order) {
