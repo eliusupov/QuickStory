@@ -336,7 +336,7 @@ public final class BotTradeChat {
             STARTS.computeIfAbsent(poster.getId(), k -> new ArrayDeque<>()).addLast(now);
             OPENED.put(poster.getId(), c.getId());
             boolean atShop = poster.getPlayerShop() != null || poster.getHiredMerchant() != null;
-            if (BotDeal.open(c, poster, reading(o), atShop ? BotTalk.Chan.WHISPER : BotTalk.Chan.MAP, Origin.AD_HIS)) {
+            if (BotDeal.open(c, poster, reading(c, o), atShop ? BotTalk.Chan.WHISPER : BotTalk.Chan.MAP, Origin.AD_HIS)) {
                 BotAdLog.reacted(o, c, BotAdLog.INVITE, t + (p.claim == c.getId() ? " claimed" : "") + " after " + (now - p.first) / 1000 + "s");
             } else {
                 BotAdLog.ignored(o, c, "busy");
@@ -355,8 +355,10 @@ public final class BotTradeChat {
     }
 
     /** The order as the first event of a session: what the ad said, in the reader's terms. */
-    private static BotDealIntent.Reading reading(Order o) {
-        BotDealFsm.Slots s = new BotDealFsm.Slots(label(o.target()), Math.max(0, o.qty()), false, o.price(), o.each(), false, false, false, 0, o.side(), BotDealFsm.Slots.ANY);
+    private static BotDealIntent.Reading reading(Character bot, Order o) {
+        BotMarket.Interest in = BotMarket.impl.get().interest(bot, o);
+        String item = in != null && o.target().fits(in.itemId()) ? name(in.itemId()) : label(o.target()); // the one he trades, not the first of a kind
+        BotDealFsm.Slots s = new BotDealFsm.Slots(item, Math.max(0, o.qty()), false, o.price(), o.each(), false, false, false, 0, o.side(), BotDealFsm.Slots.ANY);
         return new BotDealIntent.Reading(o.side() == Side.PRICE_CHECK ? Intent.ASK_PRICE : Intent.NAME_ITEM, s, true);
     }
 
