@@ -115,7 +115,7 @@ final class BotToolHands implements BotTools.Hands {
     public BotTools.Trade trade() {
         return new BotTools.Trade() {
             private BotTools.Result r(BotDeal.Result d) {
-                return new BotTools.Result(d.ok(), d.reason(), d.line());
+                return new BotTools.Result(d.ok(), d.reason() == null ? "" : d.reason(), d.line() == null ? "" : d.line());
             }
 
             public BotTools.Result openTrade() {
