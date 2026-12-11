@@ -92,6 +92,7 @@ public final class BotSocialLife {
         BotRep.clear();
         BotCharity.clear();
         BotCircles.clear();
+        BotCircleParty.clear();
     }
 
     static long key(int a, int b) {
@@ -165,6 +166,7 @@ public final class BotSocialLife {
                     byId.put(b.bot().getId(), b);
                 }
             }
+            BotCircleParty.expire(BotCircleParty.LIVE_HANDS, LIVE.now());
             for (Character p : players) {
                 Who pw = of(p, true);
                 List<Who> near = new ArrayList<>(), known = new ArrayList<>();
@@ -183,11 +185,18 @@ public final class BotSocialLife {
                     }
                 }
                 run(plan(pw, near, known, LIVE, Bot.rng()), byId, p);
+                formParty(pw, near, byId, p);
                 BotPartyYield.bossFirst(p, here);
             }
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(BotSocialLife.class).debug("social sweep: {}", e.toString());
         }
+    }
+
+    private static void formParty(Who pw, List<Who> near, Map<Integer, Bot> byId, Character p) {
+        List<Act> acts = new ArrayList<>();
+        BotCircleParty.form(pw, near.stream().filter(w -> w.id() != pw.id() && w.near(pw)).toList(), id -> byId.get(id).bot().getParty() != null, BotCircleParty.LIVE_HANDS, LIVE.now(), Bot.rng(), acts);
+        run(acts, byId, p);
     }
 
     private static void run(List<Act> acts, Map<Integer, Bot> byId, Character p) {

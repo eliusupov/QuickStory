@@ -8,6 +8,7 @@ import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** G4: a player begs a bot for mesos; the bot gives only what he owns, by generosity, relation and amount. */
@@ -22,6 +23,7 @@ class BotCharityTest {
         }
     };
 
+    private static final int STEELIES = 2070006;
     private static final Rel STRANGER = Rel.NONE, FRIEND = new Rel(true, true, false, 4), SCAMMER = new Rel(true, false, true, -4);
 
     private static final class Purse implements BotCharity.Hands {
@@ -44,6 +46,21 @@ class BotCharityTest {
         public void drop(int n) {
             mesos -= n;
             dropped.addAndGet(n);
+        }
+
+        int have = 200, gifted;
+
+        public int owned(java.util.Set<Integer> ids) {
+            return ids.contains(STEELIES) && have > 0 ? STEELIES : 0;
+        }
+
+        public int count(int itemId) {
+            return have;
+        }
+
+        public boolean gift(int itemId, int qty) {
+            gifted += qty;
+            return true;
         }
     }
 
@@ -99,6 +116,28 @@ class BotCharityTest {
         String line = BotCharity.act(vet, 3, FRIEND, "1k plz", poor, 0, YES);
         assertEquals(0, poor.dropped.get());
         assertTrue(line.matches("im broke too|i have no mesos lol|sry im poor"), line);
+    }
+
+    @Test
+    void anItemPleaGivesAShareThroughATradeAndNeverWhatHeDoesNotOwn() {
+        BotCharity.lexicon = phrase -> phrase.contains("steel") ? java.util.Set.of(STEELIES) : java.util.Set.of();
+        assertEquals(java.util.Set.of(STEELIES), BotCharity.itemAsked("can i have steelies plz"));
+        assertTrue(BotCharity.itemAsked("1k plz").isEmpty(), "mesos are the other path");
+        assertTrue(BotCharity.itemAsked("hello there").isEmpty());
+        int vet = SocialFixture.find(p -> p.generous() > 85);
+        Purse p = new Purse(1000);
+        String line = BotCharity.actItem(vet, 1, FRIEND, java.util.Set.of(STEELIES), p, 0, YES);
+        assertEquals(20, p.gifted, "a tenth of his 200");
+        assertTrue(line.contains("trade"), line);
+        assertEquals(1000, p.mesos(), "nothing else leaves him");
+        p.have = 0;
+        assertNull(BotCharity.actItem(vet, 2, FRIEND, java.util.Set.of(STEELIES), p, 0, YES), "he has none: the trade driver answers");
+        p.have = 200;
+        int before = p.gifted;
+        BotCharity.actItem(vet, 3, SCAMMER, java.util.Set.of(STEELIES), p, 0, YES);
+        assertEquals(before, p.gifted);
+        BotCharity.actItem(vet, 1, FRIEND, java.util.Set.of(STEELIES), p, 60_000, YES);
+        assertEquals(before, p.gifted, "one gift per pair per half hour");
     }
 
     @Test

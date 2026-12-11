@@ -71,6 +71,18 @@ class BotSocialSimTest {
             public void drop(int n) {
                 purse[0] -= n;
             }
+
+            public int owned(java.util.Set<Integer> ids) {
+                return 0;
+            }
+
+            public int count(int itemId) {
+                return 0;
+            }
+
+            public boolean gift(int itemId, int qty) {
+                return false;
+            }
         }, 0, SocialFixture.YES);
         assertEquals(49_000, purse[0]);
         assertNotNull(line);
