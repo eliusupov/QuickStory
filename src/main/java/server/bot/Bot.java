@@ -271,7 +271,6 @@ public final class Bot {
                     BotBuild.spend(bot);
                     int mins = (int) ((now - levelAt) / 60_000);
                     BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, 0, 0);
-                    BotMegaphone.leveled(bot, now);
                 }
             }
             lastLevel = bot.getLevel();

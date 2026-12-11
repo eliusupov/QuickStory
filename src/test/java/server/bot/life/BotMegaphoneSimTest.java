@@ -94,7 +94,7 @@ class BotMegaphoneSimTest {
             for (Kind k : Kind.values()) {
                 BotClock.advance(5000);
                 int before = nx(s.bot);
-                Shout sh = new Shout(k, Purpose.JOKE, k == Kind.TRIPLE ? List.of("a", "b", "c") : List.of("hello world"), k == Kind.ITEM ? glove : null);
+                Shout sh = new Shout(k, Purpose.KIND, k == Kind.TRIPLE ? List.of("a", "b", "c") : List.of("hello world"), k == Kind.ITEM ? glove : null);
                 int n = heard.size();
                 assertTrue(BotMegaphone.use(s.bot, sh), k.toString());
                 assertEquals(k.world() ? n + 1 : n, heard.size(), k + (k.world() ? " reaches the whole world" : " goes to the channel"));
@@ -111,31 +111,22 @@ class BotMegaphoneSimTest {
     }
 
     @Test
-    void aMessageThatFitsOneLineIsOneMegaphoneAndATripleIsOnlyForWhatNeedsIt() throws Exception {
+    void aKindShoutIsOneShortPlayerLineOnOneMegaphone() throws Exception {
         try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
             List<byte[]> heard = world(s);
             s.bot.getCashShop().gainCash(CashShop.NX_CREDIT, 50_000);
-            int singles = 0, triples = 0;
-            for (int seed = 0; seed < 400; seed++) {
-                Shout sh = BotMegaphone.plan(s.bot, Purpose.DRAMA, Kind.TRIPLE, 0, new Random(seed));
-                boolean one = sh.lines().size() == 1;
-                assertEquals(one, sh.kind() != Kind.TRIPLE, sh.toString());
-                if (one) {
-                    singles++;
-                    assertTrue(sh.lines().get(0).length() <= BotMegaphone.MAX_CHARS, sh.toString());
-                } else {
-                    triples++;
-                    assertTrue(sh.lines().size() <= 3 && String.join(", ", sh.lines()).length() > BotMegaphone.MAX_CHARS - 4, "needs the lines: " + sh);
-                }
+            for (int seed = 0; seed < 200; seed++) {
+                Shout sh = BotMegaphone.plan(s.bot, Purpose.KIND, BotMegaphone.kind(Purpose.KIND, new Random(seed)), new Random(seed));
+                assertEquals(1, sh.lines().size(), sh.toString());
+                assertTrue(sh.lines().get(0).length() <= BotMegaphone.MAX_CHARS && sh.kind() != Kind.TRIPLE && sh.item() == null, sh.toString());
                 if (seed == 0) {
                     int n = heard.size();
                     BotClock.advance(5000);
                     assertTrue(BotMegaphone.use(s.bot, sh));
-                    assertEquals(n + 1, heard.size(), "one use, one megaphone");
+                    assertEquals(sh.kind().world() ? n + 1 : n, heard.size(), "one use, one megaphone");
                     assertEquals(0, s.bot.getItemQuantity(sh.kind().id, false));
                 }
             }
-            assertTrue(singles > 0 && triples > 0, singles + " one-liners, " + triples + " triples");
         }
     }
 
@@ -151,12 +142,12 @@ class BotMegaphoneSimTest {
             s.bot.getInventory(InventoryType.EQUIP).addItemFromDB(godly);
             Mockito.when(market.sells(s.bot)).thenReturn(List.of(new BotMarket.Offer(plain, 1, 90_000, 80_000), new BotMarket.Offer(godly, 1, 50_000_000, 40_000_000)));
             BotMegaphone.highEnd = it -> it == godly;
-            Shout sh = BotMegaphone.plan(s.bot, Purpose.SELL, Kind.ITEM, 0, new Random(1));
+            Shout sh = BotMegaphone.plan(s.bot, Purpose.SELL, Kind.ITEM, new Random(1));
             assertNotNull(sh);
             assertEquals(godly, sh.item(), "the one over the threshold");
             assertEquals(Kind.ITEM, sh.kind());
             BotMegaphone.highEnd = it -> false;
-            assertNull(BotMegaphone.plan(s.bot, Purpose.SELL, Kind.ITEM, 0, new Random(1)), "nothing under the threshold gets a megaphone");
+            assertNull(BotMegaphone.plan(s.bot, Purpose.SELL, Kind.ITEM, new Random(1)), "nothing under the threshold gets a megaphone");
         } finally {
             BotMegaphone.highEnd = real;
             BotMarket.impl.set(was);

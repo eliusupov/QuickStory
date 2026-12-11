@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import server.bot.life.BotMegaphone.Kind;
 import server.bot.life.BotMegaphone.Limiter;
 import server.bot.life.BotMegaphone.Purpose;
-import server.bot.life.BotPersona.Archetype;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -17,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotMegaphoneTest {
     private static final int N = 20_000;
 
-    private static Map<Purpose, Integer> mix(Archetype a, boolean moment) {
+    private static Map<Purpose, Integer> mix() {
         Random r = new Random(5);
         Map<Purpose, Integer> m = new EnumMap<>(Purpose.class);
         for (int i = 0; i < N; i++) {
-            m.merge(BotMegaphone.purpose(a, moment, r), 1, Integer::sum);
+            m.merge(BotMegaphone.purpose(r), 1, Integer::sum);
         }
         return m;
     }
@@ -57,29 +56,11 @@ class BotMegaphoneTest {
     }
 
     @Test
-    void aMerchantSellsAndBuysAndNeverCelebrates() {
-        Map<Purpose, Integer> m = mix(Archetype.MERCHANT, true);
-        assertEquals(0, m.getOrDefault(Purpose.GZ, 0));
-        assertEquals(0, m.getOrDefault(Purpose.DRAMA, 0));
-        assertEquals(0, m.getOrDefault(Purpose.PARTY, 0));
-        assertTrue(m.get(Purpose.SELL) > m.get(Purpose.BUY) && m.get(Purpose.BUY) > m.getOrDefault(Purpose.JOKE, 0), m.toString());
-    }
-
-    @Test
-    void aJokerJokesAndASocialOneCongratulatesAndLooksForAParty() {
-        Map<Purpose, Integer> joker = mix(Archetype.JOKER, true);
-        for (Purpose p : Purpose.values()) {
-            assertTrue(p == Purpose.JOKE || joker.getOrDefault(p, 0) < joker.get(Purpose.JOKE), joker.toString());
-        }
-        Map<Purpose, Integer> social = mix(Archetype.SOCIAL, true);
-        assertTrue(social.get(Purpose.GZ) > social.get(Purpose.SELL) && social.get(Purpose.PARTY) > social.get(Purpose.BUY), social.toString());
-    }
-
-    @Test
-    void noOneCongratulatesWithoutAMoment() {
-        for (Archetype a : Archetype.values()) {
-            assertEquals(0, mix(a, false).getOrDefault(Purpose.GZ, 0), a.toString());
-        }
+    void mostlySellingAndNowAndThenAKindWordNothingElse() {
+        Map<Purpose, Integer> m = mix();
+        assertEquals(Purpose.values().length, m.size(), m.toString());
+        assertTrue(m.get(Purpose.SELL) > N * 0.83 && m.get(Purpose.SELL) < N * 0.87, m.toString());
+        assertTrue(m.get(Purpose.KIND) > N * 0.13 && m.get(Purpose.KIND) < N * 0.17, m.toString());
     }
 
     @Test
@@ -87,8 +68,8 @@ class BotMegaphoneTest {
         Random r = new Random(1);
         for (int i = 0; i < 200; i++) {
             assertEquals(Kind.ITEM, BotMegaphone.kind(Purpose.SELL, r));
-            assertEquals(Kind.SUPER, BotMegaphone.kind(Purpose.BUY, r));
-            assertTrue(BotMegaphone.kind(Purpose.DRAMA, r) != Kind.REGULAR && BotMegaphone.kind(Purpose.DRAMA, r) != Kind.ITEM);
+            Kind k = BotMegaphone.kind(Purpose.KIND, r);
+            assertTrue(k != Kind.ITEM && k != Kind.TRIPLE, k.toString());
         }
     }
 
@@ -97,7 +78,7 @@ class BotMegaphoneTest {
         Random r = new Random(7);
         Map<Kind, Integer> n = new EnumMap<>(Kind.class);
         int avatars = 0, total = 0;
-        for (Purpose p : new Purpose[]{Purpose.GZ, Purpose.JOKE, Purpose.PARTY, Purpose.DRAMA}) {
+        for (Purpose p : new Purpose[]{Purpose.KIND}) {
             for (int i = 0; i < N; i++) {
                 Kind k = BotMegaphone.kind(p, r);
                 n.merge(k, 1, Integer::sum);
