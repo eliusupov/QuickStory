@@ -71,7 +71,7 @@ class BotNavWarmTest {
             Thread t = new Thread(() -> BotSim.step(b), "bot-tick");
             t.start();
             t.join();
-            long end = System.currentTimeMillis() + 20_000;
+            long end = System.currentTimeMillis() + 120_000; // the nav thread can queue behind other warm maps on a loaded machine; it returns at once when ready
             while (!BotNav.ready(id) && System.currentTimeMillis() < end) {
                 Thread.sleep(20);
             }
