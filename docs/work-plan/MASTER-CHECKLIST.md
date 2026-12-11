@@ -76,6 +76,16 @@ That is sections B and H1-H4. Everything else follows.
 - [ ] E3 STUCK rate (600-900 per 10 min) investigated
 - [ ] E4 maps: BotRouteSweepTest/BotNavSweepTest re-run after the ride change
 
+## L. Bot learning (owner: yes, except "move to another trade spot")
+Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / bandit per choice, persisted, uptime clock) and prefers what worked. Physics and client timings never change; learning only shapes CHOICES.
+- [ ] L1 training: real exp, mesos and loot per hour by map → better map picks over time (farming agent's map choice)
+- [ ] L2 deals: which asks sold, how fast, and which bids got accepted → each bot learns its own pricing on top of the ledger (trade lead)
+- [ ] L3 movement: per-route success and time by nav edge → avoid edges that got it STUCK and prefer fast routes (perf agent, with E3)
+- [ ] L4 fighting: kills per minute by target choice, position and skill use → better target and skill choice (client timings fixed)
+- [ ] L5 skill grows with experience: new and noob bots make more mistakes; the mistake rate falls with playtime (ties to I3)
+- [ ] L6 shared tips: good maps and deals spread through buddy circles (I5) as gossip, so the population learns too
+- Out: changing trade locations because the FM is crowded
+
 ## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
 - [ ] P1 profile the bot tick with JFR; hotspot table in BOT-PERF.md
 - [ ] P2 top fixes landed with equivalence tests (same seed, same result); no client-derived behaviour changed
