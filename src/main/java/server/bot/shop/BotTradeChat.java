@@ -107,6 +107,10 @@ public final class BotTradeChat {
             return false;
         }
         BotTalk.Chan chan = chan(chat);
+        if (talk(bot, speaker, text, chat)) {
+            BotDeal.noted(bot, speaker, text, chan);
+            return false;
+        }
         if (BotDeal.hasSession(bot, speaker) && BotDeal.hear(bot, speaker, text, chan)) {
             return true;
         }
@@ -137,6 +141,18 @@ public final class BotTradeChat {
         return true;
     }
 
+    /** A line to his session partner outside the window that is talk, not a trade move (hi, where r u, ok with nothing on the table): the brain answers it, the deal in its prompt. */
+    public static boolean talk(Character bot, Character speaker, String text, BotBrain.Chat chat) {
+        if (!BotDeal.hasSession(bot, speaker) || bot.getTrade() != null || speaker.getClient() instanceof BotClient || !words || !server.bot.brain.BotBrainLlm.usable(server.bot.brain.BotLlmGateway.Prio.DIRECT)) {
+            return false;
+        }
+        return switch (BotDealIntent.read(text, new BotDealIntent.Ctx(null, null, null, 0, 0, bot.getName())).intent()) {
+            case CHITCHAT, UNCLEAR, WHERE, THANKS -> true;
+            case ACCEPT, REJECT, WAIT -> !BotDeal.negotiating(bot, speaker);
+            default -> false;
+        };
+    }
+
     /** The brain's gate: a bot busy with someone else answers QUEUE once and nothing else. True = skip the brain. */
     public static boolean queued(Bot b, Character speaker, String text, BotBrain.Chat chat) {
         Character bot = b.bot;
@@ -144,7 +160,7 @@ public final class BotTradeChat {
             return false;
         }
         if (BotDeal.hasSession(bot, speaker)) {
-            return true;
+            return !talk(bot, speaker, text, chat);
         }
         if (!taken(bot)) {
             return false;
@@ -243,7 +259,7 @@ public final class BotTradeChat {
             if (sent >= 2) {
                 break;
             }
-            if (c == null || c == speaker || leashed(b) || !BotDeal.free(c) || muted(c, speaker) || tier(c, world) == null) {
+            if (c == null || c == speaker || leashed(b) || !BotDeal.free(c) || muted(c, speaker) || tier(c, world) == null || c.getMap() != speaker.getMap() && !BotVoice.mayWhisper(c, speaker)) {
                 continue;
             }
             if (BotDeal.open(c, speaker, r, c.getMap() == speaker.getMap() ? BotTalk.Chan.MAP : BotTalk.Chan.WHISPER, Origin.AD_HIS)) {
@@ -292,6 +308,10 @@ public final class BotTradeChat {
                 p.last = now;
                 p.first = p.first == 0 ? now : p.first;
                 if (poster == null || p.seen.contains(c.getId())) {
+                    continue;
+                }
+                if ((poster.getPlayerShop() != null || poster.getHiredMerchant() != null) && !BotVoice.mayWhisper(c, poster)) { // an ad answered by whisper is an unprompted whisper: only buddies get it
+                    p.seen.add(c.getId());
                     continue;
                 }
                 Long due = p.due.get(c.getId());

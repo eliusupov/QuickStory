@@ -195,6 +195,7 @@ public final class BotRecruit {
     private static void say(Character me, Character to, BotBrain.Chat chat, String line, String how) {
         BotTalk.how(how);
         if (chat == BotBrain.Chat.WHISPER) {
+            BotVoice.prompted(me, to);
             BotVoice.whisper(me, to, line, 0);
         } else {
             BotVoice.map(me, to, line);

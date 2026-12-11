@@ -161,6 +161,7 @@ public final class BotDeal {
 
     public static void invited(Character bot, Character player) {
         go(() -> {
+            BotVoice.prompted(bot, player);
             Deal pre = DEALS.get(bot.getId());
             if (pre != null && pre.player == player) {
                 if (!pre.instant) {
@@ -448,6 +449,23 @@ public final class BotDeal {
         }
         go(() -> text(bot, player, text, chan));
         return true;
+    }
+
+    /** Something is on the table (an item or a price), not just first contact. */
+    static boolean negotiating(Character bot, Character player) {
+        Deal d = DEALS.get(bot.getId());
+        return d != null && d.player == player && d.s.phase != Phase.CONTACT;
+    }
+
+    /** A talk line the brain answers: the session only notes he spoke (no idle ping), says nothing. */
+    static void noted(Character bot, Character player, String text, BotTalk.Chan chan) {
+        go(() -> text(bot, player, text, chan, new BotDealIntent.Reading(Intent.CHITCHAT, Slots.NONE, true)));
+    }
+
+    /** The open deal in words, for the brain's prompt; "" when there is none with him. */
+    public static String chatFacts(Character bot, Character who) {
+        Deal d = DEALS.get(bot.getId());
+        return d == null || d.player != who ? "" : dealFacts(d);
     }
 
     /** Opens a session with this player and feeds the first reading; false = the router says QUEUE (bot busy) or nothing (known scammer). */

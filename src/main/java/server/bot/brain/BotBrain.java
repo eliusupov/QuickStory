@@ -79,8 +79,8 @@ public final class BotBrain {
         if (from.getClient() instanceof BotClient) {
             return; // only real players reach the model; bots talk in templates
         }
-        if (self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from)) {
-            return; // a deal is open with him: the session has every line (I7)
+        if (self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from) && !server.bot.shop.BotTradeChat.talk(self.bot(), from, text, chat)) {
+            return; // a deal is open with him: the session has every trade line (talk goes on to the model)
         }
         spoke(from);
         pending.set(new Message(text, chat, from, System.currentTimeMillis())); // a line still waiting is replaced by the newer one
@@ -468,19 +468,20 @@ public final class BotBrain {
         boolean stranger = isStranger(bot, from);
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
+        String deal = from == null || !trade.isEmpty() ? "" : server.bot.shop.BotDeal.chatFacts(bot, from);
         String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
         int train = self.solo.map();
         String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
         String who = who(bot);
         if (stranger && history.size() < FULL_AFTER_LINES) {
             labels = List.of();
-            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + bot.getMap().getMapName()
+            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + bot.getMap().getMapName() + ", channel " + bot.getClient().getChannel()
                     + ". HP " + bot.getHp() * 100 / Math.max(1, bot.getCurrentMaxHp()) + "%. Doing: " + (self.mode().isEmpty() ? "farming" : self.mode()) + ".");
             if (train >= 0) {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
             }
             f.append(' ').append(known);
-            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + "\n", history, memory);
+            return BotBrainLlm.systemShort(who, f + (trade.isEmpty() ? "" : "\nTrade window (true, from the server): " + trade) + (deal.isEmpty() ? "" : "\nYour deal chat with him (true, from the server): " + deal) + "\n", history, memory);
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         StringBuilder inv = new StringBuilder();
@@ -507,6 +508,9 @@ public final class BotBrain {
         if (!trade.isEmpty()) {
             world += "Trade window (true, from the server): " + trade + "\n";
         }
+        if (!deal.isEmpty()) {
+            world += "Your deal chat with him (true, from the server): " + deal + "\n";
+        }
         return BotBrainLlm.system(who, world, inv.toString(), notes == null ? "(none)" : notes, history, stranger, memory);
     }
 
@@ -532,7 +536,7 @@ public final class BotBrain {
             }
         }
         StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
-                + ". Map " + bot.getMap().getMapName() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
+                + ". Map " + bot.getMap().getMapName() + ", channel " + bot.getClient().getChannel() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", mesos " + bot.getMeso() + ", potions HP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP)
                 + " MP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
                 + (self.stay ? "standing still" : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");

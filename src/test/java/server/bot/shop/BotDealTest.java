@@ -209,6 +209,7 @@ class BotDealTest {
             while (!bot.getInventory(InventoryType.USE).isFull()) {
                 bot.getInventory(InventoryType.USE).addItem(new Item(RED_POTION, (short) 0, (short) 1));
             }
+            me.getBuddylist().put(new client.BuddylistEntry(bot.getName(), "g", bot.getId(), 1, true)); // a bot whispers first only to a buddy
             long before = botLines(me.getClient(), "SimBot");
             BotDeal.meet(bot, me, new BotDeal.Terms(BotOrders.Side.BUY, STAR, 1, 500_000));
             assertNull(me.getTrade(), "no invite with a full bag");

@@ -246,6 +246,9 @@ class BotPlayerAdSimTest {
     @Test
     void aPlayerAtHisShopIsWhisperedNotInvited() {
         me.setPlayerShop(Mockito.mock(PlayerShop.class));
+        for (Bot b : bots) {
+            me.getBuddylist().put(new client.BuddylistEntry(b.bot.getName(), "g", b.bot.getId(), 1, true)); // an ad is answered by whisper only for a buddy
+        }
         Seen s = say(ad(WIZARD_STAFF, 1, 0.5), 40);
         assertTrue(s.firstWhisperS() > 0, "no whisper");
         assertEquals(-1, s.inviteS(), "invited into a trade while at his shop");

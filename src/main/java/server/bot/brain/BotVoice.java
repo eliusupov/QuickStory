@@ -2,6 +2,7 @@ package server.bot.brain;
 
 import client.Character;
 import server.bot.BotClient;
+import server.bot.BotClock;
 import server.bot.BotTalk;
 import server.bot.life.BotPersona;
 import tools.PacketCreator;
@@ -261,6 +262,7 @@ public final class BotVoice {
             }
             bot.getMap().broadcastMessage(PacketCreator.getChatText(bot.getId(), s, false, 0));
             BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.MAP, 0, 0, 0, s, how);
+            told(bot, to, s);
         });
     }
 
@@ -284,7 +286,7 @@ public final class BotVoice {
     }
 
     public static void whisper(Character bot, Character to, String line, long spentMs, BiPredicate<String, String> instead) {
-        if (!(to.getClient() instanceof BotClient)) {
+        if (!(to.getClient() instanceof BotClient) && mayWhisper(bot, to)) {
             String how = BotTalk.takeHow("template");
             deliver(bot.getId(), line, spentMs, s -> {
                 if (instead != null && instead.test(s, how)) {
@@ -292,7 +294,33 @@ public final class BotVoice {
                 }
                 to.sendPacket(PacketCreator.getWhisperReceive(bot.getName(), bot.getClient().getChannel() - 1, false, s));
                 BotTalk.emit(bot, to, BotTalk.Kind.SAY, BotTalk.Chan.WHISPER, 0, 0, 0, s, how);
+                told(bot, to, s);
             });
         }
+    }
+
+    private static final long PROMPT_MS = 15 * 60_000L;
+    private static final java.util.Map<Long, Long> PROMPTED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** He wrote to this bot (a whisper, his name in map chat, an invite he sent): the bot may whisper back for a while. */
+    public static void prompted(Character bot, Character to) {
+        PROMPTED.put((long) bot.getId() << 32 | to.getId() & 0xffffffffL, BotClock.now());
+    }
+
+    /** A bot whispers a real player only when he is on that player's buddy list, or the player spoke to him first just now. */
+    public static boolean mayWhisper(Character bot, Character to) {
+        if (to.getClient() instanceof BotClient || to.getBuddylist() != null && to.getBuddylist().containsVisible(bot.getId())) {
+            return true;
+        }
+        Long at = PROMPTED.get((long) bot.getId() << 32 | to.getId() & 0xffffffffL);
+        return at != null && BotClock.now() - at < PROMPT_MS;
+    }
+
+    /** What he said to a real player goes in their shared history, so the model knows it when the player answers. */
+    private static void told(Character bot, Character to, String line) {
+        if (to == null || to.getClient() instanceof BotClient) {
+            return;
+        }
+        BotConvo.add(bot.getId(), to.getId(), "me: " + line);
     }
 }

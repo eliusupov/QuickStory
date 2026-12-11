@@ -6,6 +6,7 @@ import net.server.coordinator.world.InviteCoordinator.InviteType;
 import net.server.world.Party;
 import net.server.world.PartyCharacter;
 import server.bot.brain.BotBrain;
+import server.bot.brain.BotChatter;
 import server.bot.brain.BotReact;
 import server.bot.fight.BotHit;
 import server.bot.fight.BotHurt;
@@ -74,6 +75,7 @@ public final class BotHooks {
             InviteCoordinator.InviteResult res = InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, false);
             if (res.from != null) {
                 res.from.sendPacket(tools.PacketCreator.partyStatusMessage(23, invited.getName()));
+                server.bot.brain.BotVoice.prompted(invited, res.from);
                 server.bot.brain.BotVoice.whisper(invited, res.from, invited.getEventInstance() != null ? "in a pq rn, sry" : "busy rn, sry", 0);
             }
             return;
@@ -112,6 +114,7 @@ public final class BotHooks {
 
     /** A guild or family invite to a bot: he turns it down in a whisper. */
     public static void declineInvite(Character bot, Character from, String line) {
+        server.bot.brain.BotVoice.prompted(bot, from);
         server.bot.brain.BotVoice.whisper(bot, from, line, 0);
     }
 
@@ -156,6 +159,7 @@ public final class BotHooks {
             }
             inSession |= to.contains(b) && c != null && server.bot.shop.BotDeal.hasSession(c, speaker);
         }
+        to.forEach(b -> server.bot.brain.BotVoice.prompted(b.bot, speaker));
         if (to.isEmpty() && target == null) {
             for (Bot b : all) {
                 Character c = b.bot;
@@ -173,7 +177,8 @@ public final class BotHooks {
                 }
             }
             if (to.isEmpty() && chat == BotBrain.Chat.MAP) { // nobody follows him here: the nearest bot on this screen, else the nearest on the map
-                Bot best = nearest(all, speaker, true);
+                Bot best = BotChatter.recent(speaker, all);
+                best = best != null ? best : nearest(all, speaker, true);
                 best = best != null ? best : nearest(all, speaker, false);
                 if (best != null) {
                     to.add(best);

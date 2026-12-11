@@ -10,6 +10,7 @@ import server.bot.BotUptime;
 import server.bot.BotEvents;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
+import server.bot.brain.BotChatter;
 import server.bot.brain.BotMemory;
 import server.bot.brain.BotRelation;
 import server.bot.brain.BotVoice;
@@ -88,6 +89,7 @@ public final class BotSocialLife {
     public static void clear() {
         PLAYER_GAP.clear();
         PAIR_GAP.clear();
+        OPEN_GAP.clear();
         MAP_GAP.clear();
         BotRep.clear();
         BotCharity.clear();
@@ -173,7 +175,7 @@ public final class BotSocialLife {
                 List<Bot> here = new ArrayList<>();
                 for (int id : BotRelation.knownBots(p.getId())) {
                     Bot b = byId.get(id);
-                    if (b != null && b.bot().getMapId() != p.getMapId() && free(b)) {
+                    if (b != null && b.bot().getMapId() != p.getMapId() && free(b) && BotVoice.mayWhisper(b.bot(), p)) {
                         known.add(of(b.bot(), true));
                     }
                 }
@@ -185,11 +187,43 @@ public final class BotSocialLife {
                     }
                 }
                 run(plan(pw, near, known, LIVE, Bot.rng()), byId, p);
+                opener(p, here);
                 formParty(pw, near, byId, p);
                 BotPartyYield.bossFirst(p, here);
             }
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(BotSocialLife.class).debug("social sweep: {}", e.toString());
+        }
+    }
+
+    static final long OPEN_PLAYER_GAP_MS = 10 * 60_000L, OPEN_PAIR_GAP_MS = 60 * 60_000L;
+    static final int OPEN_SWEEP_PCT = 25;
+    private static final Map<Integer, Long> OPEN_GAP = new ConcurrentHashMap<>();
+
+    /** A bot hunting on the map with a real player sometimes starts a chat with him: at most one every 10 minutes per player, one per bot and player an hour, the model writes it (BotChatter). */
+    static void opener(Character p, List<Bot> here) {
+        long now = LIVE.now();
+        Long last = OPEN_GAP.get(p.getId());
+        if (last != null && now - last < OPEN_PLAYER_GAP_MS || Bot.rng().nextInt(100) >= OPEN_SWEEP_PCT || !BotChatter.usable()) {
+            return;
+        }
+        List<Bot> ok = new ArrayList<>();
+        for (Bot b : here) {
+            Character c = b.bot();
+            if (c != null && c != p && c.isAlive() && !c.getMap().isTown() && b.leader() != p && free(b) && !BotRelation.get(c.getId(), p.getId()).scammer()
+                    && Math.abs(c.getPosition().x - p.getPosition().x) <= server.bot.BotHooks.SCREEN_W && Math.abs(c.getPosition().y - p.getPosition().y) <= server.bot.BotHooks.SCREEN_H
+                    && !gap(PAIR_GAP, key(c.getId(), p.getId()) ^ 2, now, OPEN_PAIR_GAP_MS)) {
+                ok.add(b);
+            }
+        }
+        if (ok.isEmpty()) {
+            return;
+        }
+        Bot b = ok.get(Bot.rng().nextInt(ok.size()));
+        if (Bot.rng().nextInt(100) < Math.max(15, BotPersona.of(b.bot().getId()).talk())) {
+            OPEN_GAP.put(p.getId(), now);
+            PAIR_GAP.put(key(b.bot().getId(), p.getId()) ^ 2, now);
+            BotChatter.open(b, p);
         }
     }
 
@@ -295,7 +329,7 @@ public final class BotSocialLife {
             List<Who> known = new ArrayList<>();
             for (int id : BotRelation.knownBots(p.getId())) {
                 Bot b = byId.get(id);
-                if (b != null && free(b)) {
+                if (b != null && free(b) && BotVoice.mayWhisper(b.bot(), p)) {
                     known.add(of(b.bot(), true));
                 }
             }

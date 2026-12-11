@@ -198,7 +198,7 @@ final class BotTools {
         }
         Result q = r.line().isBlank() ? tr.askClarify(r.reason()) : null;
         String line = !r.line().isBlank() ? r.line() : q != null && q.ok() && !q.line().isBlank() ? q.line() : null;
-        return line != null ? driver(t, r.reason(), line) : rule(t, r.reason(), "hm? what do u mean");
+        return line != null ? driver(t, r.reason(), line) : rule(t, r.reason(), say.isBlank() || say.matches("(?s).*\\d.*") ? "hm? what do u mean" : say);
     }
 
     /** "58k", "1.2m", "1,500,000", "half a mil" -> mesos; -1 when it is not an amount. */

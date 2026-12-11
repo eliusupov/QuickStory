@@ -1424,6 +1424,7 @@ class BotScenariosBTest {
     /** T66. The ad is from another map: one whisper with the price, no map chat, no invite across maps; "omw" is answered once. */
     @Test
     void t66_adFromAnotherMapIsAWhisperOnce() throws Exception {
+        me.getBuddylist().put(new client.BuddylistEntry(bot.getName(), "g", bot.getId(), 1, true)); // an ad is answered by whisper only for a buddy
         buyerWants(GLOVES);
         long price = ask(equip(GLOVES));
         s.warp(me, s.mapOf(ELLINIA), new Point(0, 274));
