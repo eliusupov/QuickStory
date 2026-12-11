@@ -25,11 +25,15 @@ import client.Character;
 import client.Client;
 import net.packet.Packet;
 import net.server.Server;
+import server.bot.BotClient;
 import tools.PacketCreator;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static java.util.concurrent.TimeUnit.MINUTES;
 
@@ -56,6 +60,23 @@ public class MiniGame extends AbstractMapObject {
     private boolean visitorquit, ownerquit;
     private long nextavailabletie = 0;
     private int matchestowin = 0;
+
+    /** What the visitor sent (PlayerInteractionHandler.Action code and its fields), kept only while a bot owns the room. */
+    public record Note(int mode, int a, int b, int c, String text) {
+    }
+
+    private final Queue<Note> notes = new ConcurrentLinkedQueue<>();
+
+    public void note(Character from, int mode, int a, int b, int c, String text) {
+        Character o = owner;
+        if (o != null && from != o && o.getClient() instanceof BotClient) {
+            notes.add(new Note(mode, a, b, c, text));
+        }
+    }
+
+    public Note poll() {
+        return notes.poll();
+    }
 
     public enum MiniGameType {
         UNDEFINED(0), OMOK(1), MATCH_CARD(2);
@@ -204,6 +225,7 @@ public class MiniGame extends AbstractMapObject {
     }
 
     public void minigameMatchStarted() {
+        Arrays.fill(piece, 0);
         inprogress = 1;
         ownerquit = false;
         visitorquit = false;
@@ -409,6 +431,7 @@ public class MiniGame extends AbstractMapObject {
     }
 
     public void chat(Client c, String chat) {
+        note(c.getPlayer(), 6, 0, 0, 0, chat);
         broadcast(PacketCreator.getPlayerShopChat(c.getPlayer(), chat, isOwner(c.getPlayer())));
     }
 
@@ -431,6 +454,7 @@ public class MiniGame extends AbstractMapObject {
     public void setPiece(int move1, int move2, int type, Character chr) {
         int slot = move2 * 15 + move1 + 1;
         if (piece[slot] == 0) {
+            note(chr, 0x40, move1, move2, type, null);
             piece[slot] = type;
             this.broadcast(PacketCreator.getMiniGameMoveOmok(this, move1, move2, type));
             for (int y = 0; y < 15; y++) {

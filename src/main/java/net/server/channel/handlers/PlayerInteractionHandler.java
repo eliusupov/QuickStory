@@ -398,9 +398,11 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 }
             } else if (mode == Action.READY.getCode()) {
                 MiniGame game = chr.getMiniGame();
+                game.note(chr, mode, 0, 0, 0, null);
                 game.broadcast(PacketCreator.getMiniGameReady(game));
             } else if (mode == Action.UN_READY.getCode()) {
                 MiniGame game = chr.getMiniGame();
+                game.note(chr, mode, 0, 0, 0, null);
                 game.broadcast(PacketCreator.getMiniGameUnReady(game));
             } else if (mode == Action.START.getCode()) {
                 MiniGame game = chr.getMiniGame();
@@ -416,6 +418,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 }
             } else if (mode == Action.GIVE_UP.getCode()) {
                 MiniGame game = chr.getMiniGame();
+                game.note(chr, mode, 0, 0, 0, null);
                 if (game.getGameType().equals(MiniGameType.OMOK)) {
                     if (game.isOwner(chr)) {
                         game.minigameMatchVisitorWins(true);
@@ -431,6 +434,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 }
             } else if (mode == Action.REQUEST_TIE.getCode()) {
                 MiniGame game = chr.getMiniGame();
+                game.note(chr, mode, 0, 0, 0, null);
                 if (!game.isTieDenied(chr)) {
                     if (game.isOwner(chr)) {
                         game.broadcastToVisitor(PacketCreator.getMiniGameRequestTie(game));
@@ -440,7 +444,9 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 }
             } else if (mode == Action.ANSWER_TIE.getCode()) {
                 MiniGame game = chr.getMiniGame();
-                if (p.readByte() != 0) {
+                boolean yes = p.readByte() != 0;
+                game.note(chr, mode, yes ? 1 : 0, 0, 0, null);
+                if (yes) {
                     game.minigameMatchDraw();
                 } else {
                     game.denyTie(chr);
@@ -453,6 +459,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 }
             } else if (mode == Action.SKIP.getCode()) {
                 MiniGame game = chr.getMiniGame();
+                game.note(chr, mode, 0, 0, 0, null);
                 if (game.isOwner(chr)) {
                     game.broadcast(PacketCreator.getMiniGameSkipOwner(game));
                 } else {
@@ -468,6 +475,7 @@ public final class PlayerInteractionHandler extends AbstractPacketHandler {
                 int slot = p.readByte(); // slot
                 MiniGame game = chr.getMiniGame();
                 int firstslot = game.getFirstSlot();
+                game.note(chr, mode, turn, slot, 0, null);
                 if (turn == 1) {
                     game.setFirstSlot(slot);
                     if (game.isOwner(chr)) {
