@@ -41,8 +41,8 @@ public final class BotMiniGame {
 
     static final int OMOK_SET = 4080000, CARDS = 4080100, MONSTER_CARD = 4030012, TABLE_NPC = 1012008, TABLE_MAP = 100000203, ROOT = 4030009;
     // Casey's Omok recipes (scripts/npc/1012008.js): 99 of each piece and one ROOT per set
-    private static final int[] OMOK_A = {4030000, 4030000, 4030000, 4030010, 4030011, 4030011}, OMOK_B = {4030001, 4030010, 4030011, 4030001, 4030010, 4030001};
-    private static final int CRAFT_PIECES = 99, CRAFT_CARDS = 15;
+    static final int[] OMOK_A = {4030000, 4030000, 4030000, 4030010, 4030011, 4030011}, OMOK_B = {4030001, 4030010, 4030011, 4030001, 4030010, 4030001};
+    static final int CRAFT_PIECES = 99, CRAFT_CARDS = 15;
 
     enum Kind { FAME, DEFAME, GAME }
 
@@ -491,19 +491,20 @@ public final class BotMiniGame {
 
     /** Casey makes a Match Cards set from 15 Monster Cards, or an Omok set from pieces; the bot talks to him as the salon bots do. True when a set was made. */
     static boolean craft(Character c) {
-        if (c.getMapId() / 1000 != TABLE_MAP / 1000 || c.getMiniGame() != null) {
+        int pick = c.getItemQuantity(MONSTER_CARD, false) >= CRAFT_CARDS ? -1 : -2;
+        for (int i = 0; i < OMOK_A.length && pick == -2; i++) {
+            pick = enough(c, i) ? i : -2;
+        }
+        return pick != -2 && craft(c, pick);
+    }
+
+    /** Recipe -1 = Match Cards, else the Omok set index of the script; false unless he holds every material. */
+    static boolean craft(Character c, int recipe) {
+        if (c.getMapId() / 1000 != TABLE_MAP / 1000 || c.getMiniGame() != null || recipe >= 0 && !enough(c, recipe) || recipe < 0 && c.getItemQuantity(MONSTER_CARD, false) < CRAFT_CARDS) {
             return false;
         }
-        int pick = -1;
-        if (c.getItemQuantity(MONSTER_CARD, false) >= CRAFT_CARDS) {
-            pick = 5;
-        } else {
-            for (int i = 0; i < OMOK_A.length && pick < 0; i++) {
-                pick = c.haveItem(ROOT) && c.getItemQuantity(OMOK_A[i], false) >= CRAFT_PIECES && c.getItemQuantity(OMOK_B[i], false) >= CRAFT_PIECES ? i : -1;
-            }
-        }
         NPC npc = c.getClient().getChannelServer().getMapFactory().getMap(TABLE_MAP).getNPCById(TABLE_NPC);
-        if (pick < 0 || npc == null) {
+        if (npc == null) {
             return false;
         }
         Client cl = c.getClient();
@@ -512,15 +513,19 @@ public final class BotMiniGame {
             return false;
         }
         nsm.action(cl, (byte) 1, (byte) 0, 0);
-        if (pick == 5) {
+        if (recipe < 0) {
             nsm.action(cl, (byte) 1, (byte) 0, 5);
         } else {
             nsm.action(cl, (byte) 1, (byte) 0, 4);
             nsm.action(cl, (byte) 1, (byte) 0, 0);
-            nsm.action(cl, (byte) 1, (byte) 0, pick);
+            nsm.action(cl, (byte) 1, (byte) 0, recipe);
         }
         nsm.dispose(cl);
         return true;
+    }
+
+    private static boolean enough(Character c, int i) {
+        return c.haveItem(ROOT) && c.getItemQuantity(OMOK_A[i], false) >= CRAFT_PIECES && c.getItemQuantity(OMOK_B[i], false) >= CRAFT_PIECES;
     }
 
     // ---- small helpers ----

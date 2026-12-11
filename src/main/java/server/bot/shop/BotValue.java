@@ -550,7 +550,7 @@ public final class BotValue {
         if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it
             return Fate.SELL;
         }
-        if (BotPlan.flipping(c, id) || BotCraft.holds(c, item)) {
+        if (BotPlan.flipping(c, id) || BotCraft.holds(c, item) || server.bot.life.BotSet.holds(c, item)) {
             return Fate.KEEP;
         }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);

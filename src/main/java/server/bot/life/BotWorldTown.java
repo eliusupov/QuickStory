@@ -233,6 +233,7 @@ public final class BotWorldTown {
         }
         if (map.getId() == r.errandMap) {
             if (r.errandEnd == 0) {
+                BotSet.craft(c);
                 boolean fm = r.errandMap == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(map.getId());
                 long stay = fm ? FM_STAY_MS : SHOP_STAY_MS;
                 r.errandEnd = now + stay / 2 + (long) (Bot.rng().nextDouble() * stay);
@@ -262,6 +263,9 @@ public final class BotWorldTown {
     /** The map of a trip out of this town, or 0: a shop building, or the Free Market (BotTravel finds the way); he takes one now and then, some often, some rarely. */
     private static int errandFor(BotWorld.Res r, Character c, Random rnd) {
         MapleMap map = c.getMap();
+        if (r.errandMap < 0 && r.stall == null && BotSet.due(c)) {
+            return BotMiniGame.TABLE_MAP;
+        }
         if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= (BotMerchant.is(r.charId) ? MERCHANT_ERRAND_PCT : ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT))) {
             return 0;
         }
