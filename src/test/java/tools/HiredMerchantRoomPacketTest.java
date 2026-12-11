@@ -1,12 +1,19 @@
 package tools;
 
 import client.Character;
+import client.Client;
 import client.Job;
 import net.packet.OutPacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import net.packet.Packet;
+import org.mockito.ArgumentCaptor;
 import server.maps.HiredMerchant;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.lang.reflect.Method;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -81,6 +89,26 @@ class HiredMerchantRoomPacketTest {
                     .bytes();
             assertArrayEquals(expected, body(PacketCreator.getHiredMerchant(v, hm, false).getBytes()));
         }
+    }
+
+    /** v84 entrusted OnLeave (0x521dd7) words only reasons 6/17-20; the owner's close (0x2A) already closes and words it. */
+    @Test
+    void closingTheMerchantSendsTheOwnerOnlyTheCloseNotice() throws Exception {
+        Character owner = mock(Character.class);
+        Client client = mock(Client.class);
+        when(owner.getClient()).thenReturn(client);
+        when(owner.getMap()).thenReturn(mock(MapleMap.class));
+        when(owner.getPosition()).thenReturn(new Point());
+        HiredMerchant hm = new HiredMerchant(owner, "shop", 5030000);
+        when(owner.getHiredMerchant()).thenReturn(hm);
+
+        Method removeOwner = HiredMerchant.class.getDeclaredMethod("removeOwner", Character.class);
+        removeOwner.setAccessible(true);
+        removeOwner.invoke(hm, owner);
+
+        ArgumentCaptor<Packet> sent = ArgumentCaptor.forClass(Packet.class);
+        verify(owner).sendPacket(sent.capture());
+        assertArrayEquals(new byte[]{0x2A, 0}, body(sent.getValue().getBytes()));
     }
 
     private static final class OutPacketBuilder {

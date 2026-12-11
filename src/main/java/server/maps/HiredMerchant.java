@@ -224,7 +224,6 @@ public class HiredMerchant extends AbstractMapObject {
     private void removeOwner(Character owner) {
         if (owner.getHiredMerchant() == this) {
             owner.sendPacket(PacketCreator.hiredMerchantOwnerLeave());
-            owner.sendPacket(PacketCreator.leaveHiredMerchant(0x00, 0x03));
             owner.setHiredMerchant(null);
         }
     }
