@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BotDealSafetySimTest {
     private static final int MAP = 100020000;
     private static final int PIG = 1210100;
+    private static final int ROAD = 260010000, ROAD_MOB = 2100102; // The Burning Road, Ariant
     private static final int[] FIGHTER_SKILLS = {1001004, 20, 1001005, 20};
     private static Executor was;
 
@@ -121,6 +122,27 @@ class BotDealSafetySimTest {
             assertTrue(s.bot.getTrade().isFullTrade());
             assertTrue(calm(s));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** The owner's Burning Road case: a mob on every platform, but a rope out of their reach: he climbs it, takes no hit for a moment and accepts there, no "come to town". */
+    @Test
+    void noCalmPlatformButARopeHeHangsOnItAndAccepts() throws Exception {
+        try (BotSim s = new BotSim(ROAD, new Point(700, 275), new Point(650, 275), FIGHTER_SKILLS)) {
+            s.kit(4000, 1500, 100, 100);
+            BotNav nav = BotNav.of(s.map);
+            for (BotNav.Plat p : nav.near(s.platform(), s.bot.getPosition(), Integer.MAX_VALUE)) {
+                s.mob(ROAD_MOB, p.centre().x, p.centre().y);
+            }
+            Character me = s.player(2, new Point(650, 275));
+            Client c = me.getClient();
+            Mockito.when(c.tryacquireClient()).thenReturn(true);
+            Mockito.when(c.getPlayer()).thenReturn(me);
+            send(me, BotActs.tradeCreate());
+            send(me, BotActs.tradeInvite(s.bot.getId()));
+            assertTrue(s.run(25_000, () -> s.bot.getTrade() != null && s.bot.getTrade().isFullTrade()), "accepted: " + s.bot.getPosition() + " " + heard(me));
+            assertTrue(s.self.body.phys.climbing(), "on the rope at " + s.bot.getPosition());
+            assertFalse(heard(me).contains("ariant"), "no 'come to town'");
         }
     }
 

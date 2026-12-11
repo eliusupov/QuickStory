@@ -74,6 +74,8 @@ public final class BotDeal {
     private static final PlayerInteractionHandler PI = new PlayerInteractionHandler();
     private static final InventoryType[] BAGS = {InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC};
     static final long SAFE_MS = 20_000;         // to get out of mob reach before he declines
+    static final long CALM_MS = 2_000;          // behaviour: no hit on him this long at the safe spot before he accepts
+    static final int HANG_PX = 20;              // at the rope's hang height within this
     static final long WRONG_MS = BotDealFsm.WRONG_MS;
     static final long STEP_MS = BotDealFsm.STEP_MS;
     static final long WALK_MS = 30_000;         // time a walk to the player may take
@@ -134,6 +136,10 @@ public final class BotDeal {
         long seenMesos, tickAt, goneAt, by, hurtMark;
         String fairKey;
         Point spot;
+        BotNav.Edge rope; // a rope out of the mobs' reach he hangs on for the trade
+        int ropeY;
+        long calmMark, calmUntil;
+        boolean noRope;
         Character closer;
         int placed, lines, spoke;
         String heard;
@@ -879,8 +885,11 @@ public final class BotDeal {
             if (d.hurtMark == 0) {
                 d.hurtMark = Math.max(1, b.hurt.invincibleUntil);
             }
+            if (d.rope != null && b.body != null) {
+                b.move.keys |= Math.max(0, b.move.route.hang(BotNav.of(map), b.body, d.rope, d.ropeY, true));
+            }
             boolean hit = d.hurtMark != 0 && b.hurt.invincibleUntil > d.hurtMark; // every hit or miss on him restarts this window
-            if (hit || !calm(c)) {
+            if (hit || !calm(c) && !hanging(d, b)) {
                 go(() -> resafe(d));
             }
             return true;
@@ -900,31 +909,56 @@ public final class BotDeal {
             go(() -> refuse(d));
             return true;
         }
-        if (!d.safe && d.spot == null && calm(c)) {
+        if (!d.safe && d.spot == null && d.rope == null && calm(c) && calmFor(d, b, now)) {
             d.safe = true;
         }
         if (!d.safe) {
-            if (d.spot == null) {
-                BotNav nav = BotNav.of(map);
-                d.spot = nav == null ? null : nav.calmSpot(map, nav.platformAt(pos), pos);
-                if (d.spot == null) {
+            BotNav nav = BotNav.of(map);
+            if (d.spot == null && d.rope == null) {
+                int on = nav == null ? -1 : nav.platformAt(pos);
+                d.spot = on < 0 ? null : nav.calmSpot(map, on, pos);
+                BotNav.Edge rope = on < 0 || d.noRope || b.body == null ? null : nav.hangRope(on, pos);
+                if (rope != null && (d.spot == null || Math.abs(rope.x() - pos.x) < Math.abs(d.spot.x - pos.x) + Math.abs(d.spot.y - pos.y))) {
+                    d.rope = rope; // a rope nearer than any calm platform: he climbs out of the mobs' reach
+                    d.ropeY = BotNav.hangY(rope, nav.plats.get(on));
+                    d.spot = null;
+                }
+                if (d.spot == null && d.rope == null) {
                     go(() -> refuse(d));
                     return true;
                 }
-                if (!d.spot.equals(pos)) {
-                    go(() -> say(d.bot, d.player, SayKey.SAFE_MOVE, BotTalk.Chan.WHISPER, Map.of("map", town(d.bot.getMap().getReturnMapId()))));
+                d.calmUntil = 0;
+                d.by = Math.max(d.by, now + SAFE_MS); // the time runs from the spot he chose
+                if (d.rope != null || !d.spot.equals(pos)) {
+                    go(() -> say(d.bot, d.player, SayKey.HOLD, BotTalk.Chan.WHISPER, Map.of()));
                 }
             }
-            if (b.move.go(map, pos, d.spot, ARRIVE_PX)) {
-                return true;
-            }
-            if (!calm(c)) {
-                d.spot = null;
-                return true;
+            if (d.rope != null) {
+                int k = b.move.route.hang(nav, b.body, d.rope, d.ropeY, true);
+                if (k < 0) { // the rope would not take him: a calm platform, else the town
+                    d.rope = null;
+                    d.noRope = true;
+                    return true;
+                }
+                b.move.keys |= k;
+                if (!hanging(d, b) || !calmFor(d, b, now)) {
+                    return true;
+                }
+            } else {
+                if (b.move.go(map, pos, d.spot, ARRIVE_PX)) {
+                    return true;
+                }
+                if (!calm(c)) {
+                    d.spot = null;
+                    return true;
+                }
+                if (!calmFor(d, b, now)) {
+                    return true;
+                }
             }
             d.safe = true;
         }
-        if (d.walkUp && !d.near) {
+        if (d.walkUp && !d.near && d.rope == null) {
             if (d.player.getMap() != map) {
                 go(() -> exit(d, "he left the map"));
                 return true;
@@ -1084,6 +1118,9 @@ public final class BotDeal {
         d.opening = false;
         d.safe = false;
         d.spot = null;
+        d.rope = null;
+        d.noRope = false;
+        d.calmUntil = 0;
         d.near = false;
         d.walkUp = d.player.getMap() == d.bot.getMap() && d.player.getPosition().distance(d.bot.getPosition()) > NEAR_PX;
         d.hurtMark = 0;
@@ -1093,7 +1130,7 @@ public final class BotDeal {
     /** Safe where he stands: open now (a town trade); else the tick walks him to a calm spot first. */
     private static void start(Deal d) {
         d.by = BotClock.now() + SAFE_MS + (d.walkUp ? WALK_MS : 0);
-        if (!d.walkUp && calm(d.bot)) {
+        if (!d.walkUp && quiet(d.bot.getMap())) { // a field: the tick checks he takes no hit where he stands first
             d.safe = d.opening = true;
             open(d);
         }
@@ -1141,7 +1178,10 @@ public final class BotDeal {
                 d.s.place = Place.INVITED;
                 d.mine = d.pending = true;
                 d.sent = d.opening = d.safe = d.near = d.walkUp = false;
+                d.noRope |= d.rope != null; // hit on the rope: a calm platform next
                 d.spot = null;
+                d.rope = null;
+                d.calmUntil = 0;
                 d.by = BotClock.now() + SAFE_MS;
             }
             d.hurtMark = 0;
@@ -1591,6 +1631,8 @@ public final class BotDeal {
             case WALK -> {
                 d.safe = false;
                 d.spot = null;
+                d.rope = null;
+                d.calmUntil = 0;
             }
             case LEAVE -> {
                 if (d.bot.getTrade() != null) {
@@ -2405,6 +2447,23 @@ public final class BotDeal {
     /** No monster and no spawn point: a town, the Free Market. */
     private static boolean quiet(MapleMap map) {
         return map.getMonsterSpawnPoints().isEmpty() && map.getAllMonsters().isEmpty();
+    }
+
+    /** On his trade rope, at the height out of the mobs' reach. */
+    private static boolean hanging(Deal d, Bot b) {
+        return d.rope != null && b.body != null && b.body.phys.climbing() && Math.abs(b.body.phys.yi() - d.ropeY) <= HANG_PX;
+    }
+
+    /** No hit on him for CALM_MS where he now stands (a quiet map needs no wait). */
+    private static boolean calmFor(Deal d, Bot b, long now) {
+        if (quiet(b.bot().getMap())) {
+            return true;
+        }
+        if (d.calmUntil == 0 || b.hurt.invincibleUntil > d.calmMark) {
+            d.calmMark = b.hurt.invincibleUntil;
+            d.calmUntil = now + CALM_MS;
+        }
+        return now >= d.calmUntil;
     }
 
     /** Out of mob reach where he stands: a quiet map, or a platform no mob can be on. */
