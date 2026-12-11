@@ -86,7 +86,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [ ] L4 fighting: kills per minute by target choice, position and skill use → better target and skill choice (client timings fixed)
 - [ ] L5 skill grows with experience: new and noob bots make more mistakes; the mistake rate falls with playtime (ties to I3)
 - [ ] L6 shared tips: good maps and deals spread through buddy circles (I5) as gossip, so the population learns too
-- [ ] L7 pathing variety (owner): seeded per-bot route noise plus a persona style, k-shortest alternatives, varied jumps and drop-downs, class movement skills (Teleport etc., from WZ data); within client physics; spec specs/PATHING.md
+- [~] L7 (1f27ae9bc: 20 bots took 20 distinct valid chains; stops from client-truth; Teleport; edge learning in bot_route_edge; Haste untested, turn rate not data-backed) pathing variety (owner): seeded per-bot route noise plus a persona style, k-shortest alternatives, varied jumps and drop-downs, class movement skills (Teleport etc., from WZ data); within client physics; spec specs/PATHING.md
 - Out: changing trade locations because the FM is crowded
 
 ## P. Performance (owner: utmost performance, no quality loss; faster means more bots)
