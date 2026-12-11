@@ -1,5 +1,6 @@
 package server.bot.life;
 
+import server.bot.shop.BotGear;
 import server.bot.BotEvents;
 import server.bot.brain.BotData;
 
@@ -585,6 +586,11 @@ public final class BotBuild {
         return secondary ? b.sec() : b.main();
     }
 
+    /** The gear's need first: below it the secondary stat takes the point, above it the build's own rule. */
+    public static int nextAp(Branch b, int main, int sec, int level, int cap, int need) {
+        return need > sec && (cap == 0 || sec < cap) ? b.sec() : nextAp(b, main, sec, level, cap);
+    }
+
     /** First row below its target that the job can hold and that is not skipped, or 0. */
     static int nextSkill(IntUnaryOperator levelOf, int job, int[][] table, IntPredicate skip) {
         for (int[] s : table) {
@@ -672,8 +678,9 @@ public final class BotBuild {
         refund(chr, lineJob(chr) / 10);
         Variant var = variant(chr.getId(), lineJob(chr) / 10);
         int cap = var.cap() >= 0 ? var.cap() : b.cap();
+        int need = var.name().equals("standard") ? BotGear.secNeed(lineJob(chr), chr.getLevel(), b.main(), b.sec(), stat(chr, b.main()), cap) : -1; // the "less" variants live on gear bonuses
         for (int ap = chr.getRemainingAp(); ap > 0; ap--) {
-            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()), chr.getLevel(), cap);
+            int pick = nextAp(b, stat(chr, b.main()), stat(chr, b.sec()), chr.getLevel(), cap, need);
             AssignAPProcessor.APAssignAction(c, pick);
             BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
         }

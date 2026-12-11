@@ -402,6 +402,72 @@ public final class BotGear {
         return out;
     }
 
+    // ---- AP: the secondary stat his gear asks ----
+
+    /** A shop equip his line may wear: worn slot, level and the four stat requirements. */
+    record Cand(int slot, int level, int str, int dex, int intl, int luk) {
+        int req(int code) {
+            return switch (code) {
+                case 64 -> str;
+                case 128 -> dex;
+                case 256 -> intl;
+                default -> luk;
+            };
+        }
+    }
+
+    private static final Map<Integer, List<Cand>> CANDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The shop equips (BotValue.shopPrices: the shops a player can reach, custom ones included) a character of this line may wear, by Item.wz requirements; empty when the shop data is not there. Read once per line. */
+    private static List<Cand> cands(int line) {
+        List<Cand> have = CANDS.get(line);
+        if (have != null) {
+            return have;
+        }
+        List<Cand> out = new ArrayList<>();
+        try {
+            int g = line / 100 % 10;
+            for (int id : BotValue.shopPrices().keySet()) {
+                int slot = slotOf(id);
+                Req r = slot == 0 ? null : Req.of(id);
+                boolean job = r != null && (r.job() == 0 || (r.job() == -1 ? g == 0 : g >= 1 && g <= 5 && (r.job() & 1 << g - 1) != 0));
+                if (job && weaponFits(line, id / 10000)) {
+                    out.add(new Cand(slot, r.level(), r.str(), r.dex(), r.intl(), r.luk()));
+                }
+            }
+        } catch (RuntimeException e) {
+            return List.of(); // no database (headless): no shop data, the build's own rule stands
+        }
+        CANDS.put(line, out);
+        return out;
+    }
+
+    /** The secondary stat (AP code `sec`) that unlocks, in every slot, the best shop piece of his level band (up to SOON_LEVELS above him, so the points are in before he needs them) he can still wear (main stat `mainNow` meets its requirement, the others are his base, secondary within `cap`, 0 = none): the highest level piece of the slot, the cheapest requirement among those. -1 when no shop piece asks any. */
+    public static int secNeed(int line, int level, int main, int sec, int mainNow, int cap) {
+        return secNeed(cands(line), level, main, sec, mainNow, cap);
+    }
+
+    static int secNeed(List<Cand> cands, int level, int main, int sec, int mainNow, int cap) {
+        Map<Integer, Cand> best = new java.util.HashMap<>();
+        for (Cand c : cands) {
+            boolean others = true;
+            for (int code : new int[]{64, 128, 256, 512}) {
+                others &= code == main || code == sec || c.req(code) <= BASE_STAT;
+            }
+            if (c.level() > level + SOON_LEVELS || !others || c.req(main) > mainNow || cap > 0 && c.req(sec) > cap) {
+                continue;
+            }
+            Cand have = best.get(c.slot());
+            if (have == null || c.level() > have.level() || c.level() == have.level() && c.req(sec) < have.req(sec)) {
+                best.put(c.slot(), c);
+            }
+        }
+        return best.values().stream().mapToInt(c -> c.req(sec)).max().orElse(-1);
+    }
+
+    /** The 4 STR / DEX / INT / LUK a new character starts with. */
+    private static final int BASE_STAT = 4;
+
     // ---- inputs from the game ----
 
     static Me me(Character c, List<Mob> mobs) {
