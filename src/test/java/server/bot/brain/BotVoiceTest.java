@@ -14,6 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotVoiceTest {
     @Test
+    void tradeLaneRunsAtMinimalEffortWithAShortDeadline() {
+        assertEquals(BotLlmClient.MINIMAL, BotBrainLlm.TRADE_EFFORT);
+        assertEquals(3_000, BotBrainLlm.TRADE_MS);
+    }
+
+    @Test
     void personaIsStablePerBotAndDiffersAcrossBots() {
         Set<BotVoice.Persona> seen = new HashSet<>();
         for (int id = 1000; id < 1020; id++) {

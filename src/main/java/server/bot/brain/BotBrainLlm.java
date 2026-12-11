@@ -32,9 +32,9 @@ public final class BotBrainLlm {
             "invite_party", "accept_party", "leave_party", "add_buddy", "open_trade", "quote", "offer", "counter", "accept_deal", "decline", "put_item", "put_mesos", "ask_clarify");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120, FAST_TOKENS = 60;
-    /** A trade line: low reasoning (about 2.6 s a call, p95 7 s) plus the typing delay is the 3-5 s a person takes; the deadline is one constant for the whole trade lane. */
-    public static final String TRADE_EFFORT = BotLlmClient.LOW;
-    public static final long TRADE_MS = 8_000;
+    /** A trade line: minimal reasoning (p50 1.1 s, p95 1.7 s) plus the typing delay is the 3-5 s a person takes; the deadline is one constant for the whole trade lane. */
+    public static final String TRADE_EFFORT = BotLlmClient.MINIMAL;
+    public static final long TRADE_MS = 3_000;
     private static final ThreadLocal<String> EFFORT = new ThreadLocal<>();
     public static volatile String forceEffort; // an eval's override of effortFor
     static volatile boolean live;
