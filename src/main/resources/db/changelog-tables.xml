@@ -334,4 +334,15 @@
         </createTable>
     </changeSet>
 
+    <changeSet id="bot-route-1" author="bots">
+        <comment>What bots' hops did on each map, per nav edge (key from:to:kind:x:landX): hops tried, success rate and hop time (ms, BotUptime) as an EWMA shared by all bots; a failing edge costs more in the route search.</comment>
+        <createTable tableName="bot_route_edge">
+            <column name="map_id" type="INT"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="edge" type="VARCHAR(48)"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="n" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="ok" type="DOUBLE" defaultValueNumeric="1"><constraints nullable="false"/></column>
+            <column name="ms" type="DOUBLE" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+    </changeSet>
+
 </databaseChangeLog>

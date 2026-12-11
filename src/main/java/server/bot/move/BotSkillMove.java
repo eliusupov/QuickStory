@@ -57,6 +57,24 @@ final class BotSkillMove {
         return nav == null || Math.abs(dx) < minLeg ? null : nav.groundNear(from.x + Integer.signum(dx) * range, from.y, GROUND_TOL);
     }
 
+    static final int[] HASTE = {4101004, 4201003}; // Assassin, Bandit: Skill.wz 410 / 420, a speed + jump buff
+
+    /** Haste before a walk of `leg` px or more (the Teleport's minimum leg) when he has it and it is off. True when he cast it. */
+    static boolean tryHaste(Character chr, int castMp, int leg) {
+        Skill sk = leg < TELEPORT_MIN_LEG ? null : learned(chr, HASTE);
+        if (sk == null || chr.hasBuffFromSourceid(sk.getId())) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        return pays(chr, sk.getEffect(lv), castMp) && send(chr, sk, lv);
+    }
+
+    /** On the floor, walking to the takeoff of `plan`: Haste first, then hops of Teleport. True when he cast. */
+    static boolean alongWalk(Character chr, BotBody body, BotNav nav, BotNav.Edge plan, int castMp) {
+        int leg = Math.abs(plan.x() - body.phys.xi());
+        return body.phys.onGround() && (tryHaste(chr, castMp, leg) || tryTeleport(chr, body, nav, new Point(plan.x(), body.phys.yi()), castMp));
+    }
+
     static boolean hasFlashJump(Character chr) {
         return learned(chr, FLASH_JUMP) != null;
     }

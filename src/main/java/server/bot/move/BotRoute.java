@@ -9,6 +9,10 @@ import java.util.function.BiConsumer;
 public final class BotRoute {
     public BotNav.Edge plan;
     public BotNav.Edge rope; // the rope he climbs to a portal in mid air
+    BotPath.Profile who; // null: the plain fewest-hops route
+    private int planDest = -1;
+    private BotNav.Edge tried; // the plan he has been walking to for a while, and since when / last seen
+    private long triedSince, triedAt, flyFrom;
     private final BiConsumer<String, String> note;
     static final long FAILED_MS = 30_000; // behavior: a missed hop is left alone this long
     private final java.util.Map<BotNav.Edge, Long> failed = new java.util.HashMap<>(); // missed hop -> when
@@ -16,6 +20,7 @@ public final class BotRoute {
     private BotNav.Edge flying; // the hop he is in the air or on a rope for
     private BotNav.Edge arrived; // the last hop that put him where it meant to
     private long arrivedAt;
+    static final long TRY_GAP_MS = 1000; // behavior: a plan not walked to for this long starts its stuck clock again
     static final long THROWN_MS = 5000; // behavior: off his landing platform this soon after a hop, the hop counts as missed
 
     public BotRoute(BiConsumer<String, String> note) {
@@ -34,19 +39,45 @@ public final class BotRoute {
         }
         long now = server.bot.BotClock.now();
         failed.values().removeIf(at -> now - at >= FAILED_MS);
-        BotNav.Edge e = nav.step(from, dest, x, failed.keySet());
-        if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
-            failed.clear();
-            e = nav.step(from, dest, x, failed.keySet());
-        }
+        BotNav.Edge e = plan != null && who != null && plan.from() == from && planDest == dest && !failed.containsKey(plan) ? plan : pick(nav, from, dest, x);
         if (e == null) {
             return -1;
+        }
+        planDest = dest;
+        if (who != null && stuck(nav, e, x, now)) {
+            plan = null;
+            return toward(nav, body, from, dest, x);
         }
         if (plan == null || plan.from() != e.from() || plan.to() != e.to()) {
             plan = e;
             note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
         return steer(body, plan, nav.plats.get(plan.from()));
+    }
+
+    private BotNav.Edge pick(BotNav nav, int from, int dest, int x) {
+        BotNav.Edge e = who == null ? nav.step(from, dest, x, failed.keySet()) : nav.step(who, from, dest, x, failed.keySet());
+        if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
+            failed.clear();
+            e = who == null ? nav.step(from, dest, x, failed.keySet()) : nav.step(who, from, dest, x, failed.keySet());
+        }
+        return e;
+    }
+
+    /** Still not off the floor by the time a hop takes (the engine check's carry time, a wait for a mob to clear, the walk to its takeoff): the way is stuck, logged for every bot and left alone a while. */
+    private boolean stuck(BotNav nav, BotNav.Edge e, int x, long now) {
+        if (e != tried || now - triedAt > TRY_GAP_MS) {
+            tried = e;
+            triedSince = now;
+        }
+        triedAt = now;
+        if (now - triedSince <= BotNavGraph.CARRY_MS + BotMove.CLEAR_WAIT_MS + (long) (Math.abs(x - e.x()) * 1000 / BotNavGraph.WALK_SPEED)) {
+            return false;
+        }
+        BotRouteLearn.record(nav.mapId, e, false, 0);
+        failed.put(e, now);
+        tried = null;
+        return true;
     }
 
     private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from) {
@@ -56,6 +87,9 @@ public final class BotRoute {
 
     /** Keys while in the air or on a rope: the hop in progress, else straight up the rope. */
     public int busy(BotNav nav, BotBody body) {
+        if (plan != null && flying == null) {
+            flyFrom = server.bot.BotUptime.now();
+        }
         flying = plan != null ? plan : flying;
         return plan != null ? steer(body, plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
     }
@@ -63,6 +97,9 @@ public final class BotRoute {
     /** On his feet on platform `on`: a hop that put him anywhere but its target is not taken again while another way is left. */
     public void landed(int on) {
         long now = server.bot.BotClock.now();
+        if (flying != null && who != null && failedOn != null) {
+            BotRouteLearn.record(failedOn.mapId, flying, on == flying.to(), server.bot.BotUptime.now() - flyFrom);
+        }
         if (flying != null && on != flying.to()) {
             failed.put(flying, now);
             if (flying == plan) { // back on the platform he left: the plan would take the same hop again
@@ -70,6 +107,9 @@ public final class BotRoute {
             }
         }
         if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to()) && now - arrivedAt < THROWN_MS) { // thrown off right after the hop that brought him: that way is left alone a while too
+            if (who != null && failedOn != null) {
+                BotRouteLearn.record(failedOn.mapId, arrived, false, 0);
+            }
             failed.put(arrived, now);
             arrived = null;
         }

@@ -8,6 +8,7 @@ import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotGate;
+import server.bot.life.BotPersona;
 import server.bot.life.BotTravel;
 import server.bot.party.BotFollow;
 import server.bot.party.BotKpqPuzzle;
@@ -34,6 +35,7 @@ public final class BotMove {
     public int keys; // held this tick
     static final int FLASH_ROLL_MS = 1500; // a thief tries a jump + Flash Jump on a long straight leg about this often, half the time
     private long flashAt;
+    private long pauseUntil, pauseCheckAt;
     private Point flashGoal; // the leg a Flash Jump is meant for, while he is in the air from the jump that starts it
 
     public BotMove(Bot b) {
@@ -178,12 +180,36 @@ public final class BotMove {
         return true;
     }
 
+    /** A walk with nothing urgent stops now and then, as the owner's does (BotPath.STOP_PER_S, STOP_MS); true while he stands. A casual bot sometimes turns on the spot at the start (the key press idle() uses). */
+    public boolean dawdle(long now) {
+        if (b.body == null || !b.body.phys.onGround() || b.body.busy()) {
+            return false;
+        }
+        if (now < pauseUntil) {
+            return true;
+        }
+        long dt = Math.min(now - pauseCheckAt, 1000);
+        pauseCheckAt = now;
+        if (dt <= 0 || Bot.rng().nextDouble() >= BotPath.STOP_PER_S * dt / 1000) {
+            return false;
+        }
+        pauseUntil = now + BotPath.stopMs(Bot.rng());
+        if (route.who != null && route.who.style() == BotPath.Style.CASUAL && Bot.rng().nextBoolean()) {
+            keys |= b.body.phys.facingRight() ? BotPhysics.LEFT : BotPhysics.RIGHT; // a one-sample tap: he faces the other way
+        }
+        return true;
+    }
+
     /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
     public boolean go(MapleMap map, Point pos, Point to, int stop) {
         noWay = false;
         BotNav nav = BotNav.of(map);
         if (nav == null || b.body == null) {
             return false;
+        }
+        if (route.who == null) {
+            BotPersona.Persona p = BotPersona.of(b.bot);
+            route.who = BotPath.Profile.of(b.bot.getId(), p.risk());
         }
         int from = nav.platformOf(b.body.phys, pos);
         int dest = nav.platformAt(to);
@@ -219,6 +245,9 @@ public final class BotMove {
             }
         } else {
             clearWaitFrom = 0;
+        }
+        if (route.plan != null && BotSkillMove.alongWalk(b.bot, b.body, nav, route.plan, b.castMp)) {
+            return true;
         }
         keys |= k;
         return true;

@@ -1947,6 +1947,7 @@ public class Server {
         BotRoster.halt();
         server.bot.shop.BotLedger.flush();
         server.bot.BotUptime.save();
+        server.bot.move.BotRouteLearn.flush();
         for (World w : getWorlds()) {
             w.shutdown();
         }

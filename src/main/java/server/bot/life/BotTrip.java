@@ -81,6 +81,9 @@ public final class BotTrip {
                 boolean warp = b.travel.warpLeg();
                 Point hide = warp ? hideSpot(map, pos, now) : null;
                 b.note("mode", "travel to map " + b.travel.dest());
+                if (hide == null && !fleeing() && b.move.dawdle(now)) {
+                    return true;
+                }
                 if (b.move.go(map, pos, hide != null ? hide : to, BotTravel.STOP)) {
                     if (hide == null) {
                         meet(map, pos, to, now);

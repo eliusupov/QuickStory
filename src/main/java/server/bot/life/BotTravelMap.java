@@ -164,31 +164,83 @@ public final class BotTravelMap {
     }
 
     public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
+        return route(from, to, boat, blocked, dead, 0);
+    }
+
+    /** Bots differ in the way they take: 8 variants (see variantOf) each price every leg up to BotPath.TOL over its one, so a bot's route is at most that much longer than the fewest legs; 0 is the plain fewest legs. */
+    public static int variantOf(int charId) {
+        return (int) (server.bot.move.BotPath.mix(charId * 0x9E3779B97F4A7C15L + 7) & 7);
+    }
+
+    public static List<Link> route(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead, int variant) {
         if (blocked.isEmpty() && dead.isEmpty()) {
-            List<Object> key = List.of(from, to, boat);
+            List<Object> key = List.of(from, to, boat, variant);
             Optional<List<Link>> r = ROUTES.get(key);
             if (r == null) {
-                r = Optional.ofNullable(search(from, to, boat, blocked, dead));
+                r = Optional.ofNullable(search(from, to, boat, blocked, dead, variant));
                 ROUTES.put(key, r);
             }
             return r.orElse(null);
         }
         if (!blocked.isEmpty()) {
-            List<Link> clear = search(from, to, boat, blocked, dead);
+            List<Link> clear = search(from, to, boat, blocked, dead, variant);
             if (clear != null) {
                 return clear;
             }
         }
-        return search(from, to, boat, Set.of(), dead);
+        return search(from, to, boat, Set.of(), dead, variant);
     }
 
-    private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead) {
-        List<Link> walk = walkTo(from, to, boat, false, blocked, dead);
+    private static List<Link> search(int from, int to, boolean boat, Set<Integer> blocked, Set<String> dead, int variant) {
+        List<Link> walk = walkTo(from, to, boat, false, blocked, dead, variant);
         if (walk != null && walk.size() <= WALK_LEGS) {
             return walk;
         }
-        List<Link> any = walkTo(from, to, boat, true, blocked, dead);
+        List<Link> any = walkTo(from, to, boat, true, blocked, dead, variant);
         return any != null ? any : walk;
+    }
+
+    private static List<Link> walkTo(int from, int to, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead, int variant) {
+        return variant == 0 ? walkTo(from, to, boat, warp, blocked, dead) : cheapest(from, to, boat, warp, blocked, dead, variant);
+    }
+
+    /** Cheapest walk where a leg costs 1 + TOL x a number fixed by the variant, the map and the leg. */
+    private static List<Link> cheapest(int from, int to, boolean boat, boolean warp, Set<Integer> blocked, Set<String> dead, int variant) {
+        Map<Integer, Double> dist = new HashMap<>();
+        Map<Integer, Link> in = new HashMap<>();
+        Map<Integer, Integer> prev = new HashMap<>();
+        java.util.PriorityQueue<double[]> q = new java.util.PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        dist.put(from, 0.0);
+        q.add(new double[]{0, from});
+        while (!q.isEmpty() && dist.size() < MAX_MAPS) {
+            double[] cur = q.poll();
+            int m = (int) cur[1];
+            if (cur[0] > dist.get(m)) {
+                continue;
+            }
+            if (m == to) {
+                break;
+            }
+            for (Link l : links(m, boat, warp, dead)) {
+                long h = server.bot.move.BotPath.mix(variant * 0x9E3779B97F4A7C15L ^ (long) m << 32 ^ l.to() * 31L ^ (l.portal() == null ? 0 : l.portal().hashCode()));
+                double c = cur[0] + 1 + server.bot.move.BotPath.TOL * ((h >>> 11) / (double) (1L << 53));
+                if (!blocked.contains(l.to()) && c < dist.getOrDefault(l.to(), Double.MAX_VALUE)) {
+                    dist.put(l.to(), c);
+                    in.put(l.to(), l);
+                    prev.put(l.to(), m);
+                    q.add(new double[]{c, l.to()});
+                }
+            }
+        }
+        if (!in.containsKey(to)) {
+            return from == to ? List.of() : null;
+        }
+        List<Link> path = new ArrayList<>();
+        for (int m = to; m != from; m = prev.get(m)) {
+            path.add(in.get(m));
+        }
+        Collections.reverse(path);
+        return Collections.unmodifiableList(path);
     }
 
     private static List<Link> links(int map, boolean boat, boolean warp, Set<String> dead) {

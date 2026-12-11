@@ -26,7 +26,9 @@ public abstract class BotNavGraph {
     private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
     private static final int CLIFF_OUT = 40;
     private static final int[] RUN_OFFSETS = {-310, -190, -110, -37, 0, 37, 110, 190, 310}; // where the engine check starts, from the takeoff (uneven, so bumpy floors vary the phase)
-    private static final long CARRY_MS = 8000;
+    static final long CARRY_MS = 8000;
+    /** One climb step is CLIMB_BASE x LADDER_SPEED per 30 ms tick (VecCtrlUser.climbStep with a neutral shoe). */
+    static final double CLIMB_PX_S = VecCtrlUser.CLIMB_BASE * VecCtrlUser.LADDER_SPEED * 1000 / BotPhysics.TICK_MS;
     private static final int SETTLE_MS = 800;
     private static final int NARROW = 2 * OVERSHOOT; // a ledge this narrow cannot hold the overshoot margins on both sides: only the engine check decides
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
@@ -71,6 +73,7 @@ public abstract class BotNavGraph {
     }
 
 
+    final int mapId;
     final FootholdTree tree;
     final Map<Long, Integer> platformAtCache = new java.util.concurrent.ConcurrentHashMap<>(); // findBelow sorts a list per call; bots stand on the same few points
     final BotPhysics.Field field;
@@ -87,6 +90,7 @@ public abstract class BotNavGraph {
     private final Map<Integer, int[]> span = new HashMap<>(); // platform id -> {x1, x2}
 
     BotNavGraph(MapleMap map) {
+        mapId = map.getId();
         tree = map.getFootholds();
         field = BotPhysics.forMap(map);
         Data img = DataProviderFactory.getDataProvider(WZFiles.MAP).getData(name(map.getId()));

@@ -25,14 +25,18 @@ public final class BotNav extends BotNavGraph {
 
     /** Null when the map cannot be walked (swim / fly / unreadable): the bot then only replays the owner's moves. */
     public static BotNav of(MapleMap map) {
-        return CACHE.computeIfAbsent(map.getId(), id -> {
-            try {
-                return Optional.of(new BotNav(map));
-            } catch (Exception e) {
-                log.warn("Bot does not walk map {}: {}", id, e.toString());
-                return Optional.empty();
-            }
-        }).orElse(null);
+        Optional<BotNav> o = CACHE.get(map.getId());
+        if (o == null) {
+            o = CACHE.computeIfAbsent(map.getId(), id -> {
+                try {
+                    return Optional.of(new BotNav(map));
+                } catch (Exception e) {
+                    log.warn("Bot does not walk map {}: {}", id, e.toString());
+                    return Optional.empty();
+                }
+            });
+        }
+        return o.orElse(null);
     }
 
     private BotNav(MapleMap map) {
@@ -272,5 +276,11 @@ public final class BotNav extends BotNavGraph {
             }
         }
         return best;
+    }
+
+    /** As step, along this bot's own cheapest route (BotPath) instead of the fewest hops. */
+    Edge step(BotPath.Profile who, int from, int to, int x, java.util.Set<Edge> avoid) {
+        List<Edge> route = BotPath.route(this, who, from, to, x, avoid);
+        return route == null || route.isEmpty() ? null : route.get(0);
     }
 }

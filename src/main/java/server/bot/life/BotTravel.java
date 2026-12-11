@@ -228,7 +228,7 @@ public final class BotTravel {
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
-            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead));
+            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead, BotTravelMap.variantOf(bot.getId())));
         }
         if (route == null || route.isEmpty()) {
             dest = -1;
@@ -260,7 +260,7 @@ public final class BotTravel {
                 return r;
             }
             dead.add(routeMap + ">" + r.get(0).portal());
-            r = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead);
+            r = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead, BotTravelMap.variantOf(bot.getId()));
         }
         return r == null ? first : r;
     }
