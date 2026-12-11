@@ -31,6 +31,7 @@ public final class BotMove {
     private boolean aloft; // was in the air or on a rope last tick
     private static final double APEX_BAND = 0.3; // share of the take-off speed still counted as the top of the jump
     public boolean airSwing; // swing in the air of the current jump as soon as a mob is in reach
+    private boolean hopSwung; // the route hop in progress already had its swing
     public MapleMap bodyMap;
     public Point bodyAt;
     public int keys; // held this tick
@@ -118,6 +119,7 @@ public final class BotMove {
     public boolean inMotion() {
         if (b.body == null || !b.body.busy()) {
             airSwing = false;
+            hopSwung = false;
             passKeys = 0;
             flashGoal = null;
             if (aloft) { // landed: the hop is over, its air steering must not turn him again after a knockback or the next jump
@@ -139,11 +141,12 @@ public final class BotMove {
                 flashGoal = null;
             }
         }
-        if (airSwing && BotEngage.airborneAttacks(b.bot.getJob().getId()) && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
+        if ((airSwing || b.engage.fighting && route.plan != null && !hopSwung) && BotEngage.airborneAttacks(b.bot.getJob().getId()) && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
             BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
                 b.engage.attack(sw);
                 airSwing = false;
+                hopSwung = true;
             }
         }
         keys |= route.busy(BotNav.of(b.bot.getMap()), b.body) | passKeys;

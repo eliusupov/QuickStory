@@ -47,6 +47,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - No jumping in place: town hops only while walking, the lobby idle never jumps (`life/BotTown.java`).
 - Brace ("tank through"): when `BotPhysics.knockLanding` says a hit would throw him off the platform, he walks through the mob toward the middle, then resumes attacking; failed hops avoided 30 s: `fight/BotEngage.brace`, `BotRoute`.
 - Melee jump attacks only to push through a mob standing between him and his target, never in place: `fight/BotEngage.blocked`.
+- Air attacks by class (owner): magicians and archers never (`BotEngage.airborneAttacks`); assassins jump-attack freely (standing jump-shots + route hops); bandits, warriors, pirates only on a route hop of their own movement (`BotMove.inMotion`, one swing per hop, while fighting).
 
 ## Behaviour
 - Emotes only in reaction to chat and events, never at random: `Bot.java`.

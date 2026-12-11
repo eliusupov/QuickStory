@@ -134,24 +134,32 @@ class BotRangedSpacingSimTest {
         }
     }
 
+    /** The mob stands on the ledge above: he climbs to it by jumps, and any swing that falls inside such a jump is an air attack. */
     @ParameterizedTest
-    @EnumSource(value = Job.class, names = {"FP_WIZARD", "CLERIC", "HUNTER"})
-    void magiciansAndArchersNeverAttackInTheAir(Job job) throws Exception {
-        try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), job, 40)) {
+    @EnumSource(value = Job.class, names = {"FP_WIZARD", "CLERIC", "HUNTER", "CROSSBOWMAN", "FIGHTER", "BANDIT", "GUNSLINGER", "ASSASSIN"})
+    void airAttacksFollowTheClassOnARouteHop(Job job) throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(-200, 215), new Point(-220, 215), job, 40)) {
             Bot.rng = new java.util.Random(7);
-            s.mob(PIG, 840, 215).addHp(60000);
+            s.mob(PIG, -40, 65);
             int[] n = {0, 0};
-            s.run(60_000, () -> {
+            s.run(40_000, () -> {
                 int now = shots(s);
                 if (now > n[0]) {
                     n[0] = now;
                     n[1] += s.self.body.phys.onGround() ? 0 : 1;
                 }
-                return n[0] >= 60;
+                return n[0] >= 40;
             });
+            System.out.println("[air " + job + "] attacks " + n[0] + " airborne " + n[1]);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
-            assertTrue(n[0] >= 10, "BUG: " + job + " only attacked " + n[0] + " times");
-            org.junit.jupiter.api.Assertions.assertEquals(0, n[1], "BUG: " + job + " attacked in the air " + n[1] + " of " + n[0]);
+            assertTrue(n[0] >= 30, "BUG: " + job + " only attacked " + n[0] + " times");
+            if (!BotEngage.airborneAttacks(job.getId())) {
+                org.junit.jupiter.api.Assertions.assertEquals(0, n[1], "BUG: " + job + " attacked in the air " + n[1] + " of " + n[0]);
+            } else if (job == Job.ASSASSIN) {
+                assertTrue(n[1] >= 3, "BUG: assassin air attacks " + n[1] + " of " + n[0]);
+            } else {
+                assertTrue(n[1] * 10 <= n[0], "BUG: " + job + " attacks mostly on the ground, got " + n[1] + " of " + n[0] + " in the air");
+            }
         }
     }
 
