@@ -1,7 +1,12 @@
 package server.bot.life;
 
+import client.Character;
+import client.inventory.Item;
 import tools.DatabaseConnection;
+import server.bot.shop.BotMarket;
+import server.bot.shop.BotOrders.Target;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -13,6 +18,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,9 +82,8 @@ class BotAdvertTest {
         assertTrue(BotHangout.speak(1, map, "S> a 1m", BotClock.now(), r));
         assertFalse(BotHangout.due(1, map, BotClock.now(), r));
         long t = BotClock.now() + 2 * max;
-        assertTrue(BotHangout.speak(1, map, "S> a 1m", t, r));
-        assertFalse(BotHangout.speak(1, map, "S> a 1m", t + max, r));
-        assertFalse(BotHangout.due(1, map, t + 2 * max, r));
+        assertFalse(BotHangout.speak(1, map, "S> a 1m", t, r));
+        assertFalse(BotHangout.due(1, map, t + max, r));
         assertTrue(BotHangout.due(1, map, t + BotHangout.SILENCE_MS + max, r));
         int map2 = 910000001;
         long base = t + 10 * BotHangout.SILENCE_MS;
@@ -104,5 +109,36 @@ class BotAdvertTest {
             int id = BotHangout.pick(scrolls, new Random(seed));
             assertTrue(id == 0 || server.bot.shop.BotItems.exists(id), "scroll advert " + id);
         }
+    }
+
+    @Disabled("fixed by the goal planner: BotHangout.ads builds want ads from BotMarket.wants with no look at sells")
+    @Test
+    void aBotNeverBuysWhatHeSells() {
+        int id = 1442000;
+        BotMarket m = Mockito.mock(BotMarket.class);
+        Mockito.when(m.sells(Mockito.any())).thenReturn(List.of(new BotMarket.Offer(new Item(id, (short) 0, (short) 1), 1, 3000, 2000)));
+        Mockito.when(m.wants(Mockito.any())).thenReturn(List.of(new BotMarket.Want(new Target(Set.of(id), null, 0, 0, 0, null), 1, 2000, 3000)));
+        BotMarket was = BotMarket.impl.getAndSet(m);
+        try {
+            Character bot = Mockito.mock(Character.class);
+            Mockito.when(bot.getId()).thenReturn(7);
+            List<BotHangout.Ad> ads = BotHangout.ads(bot, new Random(1));
+            assertEquals(1, ads.size());
+            assertTrue(ads.get(0).sell());
+        } finally {
+            BotMarket.impl.set(was);
+        }
+    }
+
+    @Test
+    void anAdNeverRepeatsTheLastOne() {
+        BotClock.useManual(10_000_000L);
+        Random r = new Random(1);
+        long max = BotHangout.ADVERT_MAX_MS;
+        BotHangout.due(21, 910000009, BotClock.now(), r);
+        assertTrue(BotHangout.speak(21, 910000009, "S> a 1m", BotClock.now() + 2 * max, r));
+        assertFalse(BotHangout.speak(21, 910000009, "S> a 1m", BotClock.now() + 4 * max, r));
+        assertTrue(BotHangout.speak(21, 910000009, "S> b 1m", BotClock.now() + 6 * max, r));
+        BotClock.useSystem();
     }
 }

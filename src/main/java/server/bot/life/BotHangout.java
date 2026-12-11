@@ -100,7 +100,6 @@ public final class BotHangout {
     private static final class Rate {
         long nextAt, silentUntil;
         String last;
-        int n;
     }
 
     private static final Map<Integer, Rate> RATE = new HashMap<>();
@@ -118,7 +117,10 @@ public final class BotHangout {
             return null;
         }
         List<Ad> ads = ads(bot, rng);
-        Ad a = ads.isEmpty() ? null : ads.get(rng.nextInt(ads.size()));
+        Object[] prev = LAST.get(bot.getId());
+        List<Ad> pool = ads.stream().filter(x -> prev == null || !x.text().equals(((Ad) prev[0]).text())).toList();
+        pool = pool.isEmpty() ? ads : pool;
+        Ad a = pool.isEmpty() ? null : pool.get(rng.nextInt(pool.size()));
         if (!speak(bot.getId(), map, a == null ? null : a.text(), now, rng)) {
             return null;
         }
@@ -284,25 +286,19 @@ public final class BotHangout {
         return others < MAP_BOTS || mine != null && now - mine < ACTIVE_MS;
     }
 
-    /** Spends the attempt; true when the line may be said (not a third repeat in a row). */
+    /** Spends the attempt; true when the line may be said (not a repeat of the last). */
     static synchronized boolean speak(int bot, int map, String line, long now, Random rng) {
         Rate r = RATE.get(bot);
         r.nextAt = now + gap(rng, ADVERT_MIN_MS, ADVERT_MAX_MS);
         if (line == null) {
             return false;
         }
-        if (line.equals(r.last)) {
-            if (r.n >= 2) {
-                r.silentUntil = now + SILENCE_MS;
-                r.last = null;
-                r.n = 0;
-                return false;
-            }
-            r.n++;
-        } else {
-            r.last = line;
-            r.n = 1;
+        if (line.equals(r.last)) { // never the same line twice in a row
+            r.silentUntil = now + SILENCE_MS;
+            r.last = null;
+            return false;
         }
+        r.last = line;
         ADS.computeIfAbsent(map, k -> new HashMap<>()).put(bot, now);
         return true;
     }

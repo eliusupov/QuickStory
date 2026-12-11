@@ -29,6 +29,9 @@ public final class BotSpam {
 
     static final int SPAM_PCT = 40, MAX_CHARS = 70;
     static final long MAP_GAP_MS = 600, SPELL_MIN_MS = 120_000, SPELL_SPAN_MS = 180_000, GONE_MS = 60_000, ADS_MS = 60_000;
+    /** A human posts an ad every 1-3 minutes; a spell lasts at most SPELL_MIN_MS + SPELL_SPAN_MS, so it ends after MAX_ADS ads. */
+    public static final long AD_MIN_MS = 60_000, AD_MAX_MS = 180_000;
+    public static final int MAX_ADS = (int) ((SPELL_MIN_MS + SPELL_SPAN_MS) / AD_MIN_MS);
     private static final String[] SELL = {"S>", "S>", "s>", "WTS"}, BUY = {"B>", "B>", "b>", "WTB"};
     private static final String[] TAIL = {"", "", "trade me", "come trade", "trade me pls", "@ROOM", "@ROOM", "obo", "c/o", "pm me", "cheap!!"};
     private static final String[] FACE = {":)", "^^", "xD", ":D", ";)", ":P"};
@@ -205,7 +208,7 @@ public final class BotSpam {
         String where;
         private String fixed;
         private int step;
-        private final BotBurst burst = new BotBurst();
+        private String last;
 
         Spammer(boolean on, Style style, long now, Random rng) {
             this.on = on;
@@ -225,8 +228,20 @@ public final class BotSpam {
             return now >= nextAt;
         }
 
-        /** The next line (null = skip); schedules the one after. Needs ads. */
+        /** The next line (null = skip); schedules the one after. Needs ads. Never the line he said last. */
         String say(long now, Random rng) {
+            nextAt = now + AD_MIN_MS + (long) (rng.nextDouble() * (AD_MAX_MS - AD_MIN_MS));
+            String say = null;
+            for (int k = 0; k < 3 && (say == null || say.equals(last)); k++) {
+                fixed = null;
+                say = line(rng);
+            }
+            say = say != null && say.length() <= MAX_CHARS && !say.equals(last) ? say : null;
+            last = say != null ? say : last;
+            return say;
+        }
+
+        private String line(Random rng) {
             String say;
             switch (style) {
                 case REPEAT -> {
@@ -246,12 +261,10 @@ public final class BotSpam {
                     say = priceCheck(rng);
                 }
                 default -> {
-                    fixed = burst.starts() ? null : fixed;
                     say = fixed(rng);
                 }
             }
-            nextAt = now + burst.said(rng);
-            return say != null && say.length() <= MAX_CHARS ? say : null;
+            return say;
         }
 
         private String fixed(Random rng) {
