@@ -61,7 +61,7 @@
 - [ ] G5 scrolled/godly value from rarity and production cost (scroll prices / success-path probability) → sent to the trade lead
 - [ ] G6 cash-shop outfits: believable, nostalgic NX looks per persona/age/wealth (audit what bots wear now, fix clutter); the outfit is part of how the bot feels real
 - Later (not now): more PQs (LPQ, OPQ, PPQ, LMPQ), boss runs (Zakum, Papulatus)
-- Not wanted: guild recruiting, fame/minigames, weddings
+- Not wanted: guild recruiting, weddings (minigames are now wanted, see I8; fame is given by the I6 reputation)
 
 ## I. Owner-approved world angles
 - [ ] I1 inflation guard: track total mesos hourly; when the supply grows too fast, bots lean harder on real sinks (scroll gambling, potions, megas, fees, NX-shop costs); money is never deleted
@@ -72,3 +72,17 @@
 - [ ] I6 the owner's reputation spreads bot-to-bot (deals, help, KS); strangers may have heard of him
 - [ ] I7 LLM cost guard: hard daily cap plus an [llm] alert; any paid spend after 2026-12-15 PT needs the owner's yes
 - [ ] I8 minigame boards: some bots open Omok/Match Card rooms titled like "fame me"/"defame me", and play casually
+- [ ] I9 clocks run on server uptime, not the wall clock: price decay, scam/reputation decay, memory recency and cooldowns count hours the server was up, because it's off most of the week
+- [ ] I10 several real players (owner plus friends): "real players first", memory and reputation apply to each one
+
+## J. Orchestrator review: owner choices (answers recorded here)
+- J1 world between sessions (frozen / light catch-up with "while you were away" news / full sim):
+- J2 crowd shape (hotspots on popular maps, every map still visited / even spread):
+- J3 roster (3,000 characters with ~2,300 online rotating / 3,000 online / keep 2,300):
+- J4 trade reply speed vs thinking (low thinking plus human typing time / medium / minimal):
+- J5 memory embeddings (hashed local / small local model in the JVM / paid API):
+- J6 scammer bots (rare catchable attempts / never):
+- J7 smega volume (low / medium / FM-era high):
+- J8 minigames (sign-only boards / also play Omok with the player):
+- J9 project CLAUDE.md says Opus-only agents and "no new tracker"; this work uses Sonnet and this checklist (update CLAUDE.md / fold into the ledger):
+- J10 inflation guard (monitor first, act later / active now):
