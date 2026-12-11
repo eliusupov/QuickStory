@@ -1073,6 +1073,9 @@ class BotScenariosCTest {
         try (var pr = Mockito.mockStatic(BotPrices.class, Mockito.CALLS_REAL_METHODS)) {
             pr.when(() -> BotPrices.perceived(Mockito.any(), Mockito.any())).thenReturn(fair);
             pr.when(() -> BotPrices.fair(Mockito.any())).thenReturn(fair);
+            Item worn = equip(WORK_GLOVES); // he wears a pair: a second is no upgrade, only a steal to resell
+            worn.setPosition((short) -8);
+            bot.getInventory(client.inventory.InventoryType.EQUIPPED).addItemFromDB(worn);
             BotPlan.stale(merchant);
             assertEquals(BotPlan.Kind.FLIP, BotPlan.judge(bot, equip(WORK_GLOVES), 1, 12_000, me.getId()).kind(), "he notices the steal");
             market.real = new BotEcon();
