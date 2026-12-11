@@ -4,7 +4,7 @@ Player-side scenarios for the bot trade rebuild. Each one is a scripted sim test
 
 Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in the live session (`bot_talk`, 2026-12-11) and answered wrongly; the wrong answer is quoted.
 
-## Index (99 scenarios, 15 from the live transcript marked REGRESSION)
+## Index (118 scenarios, 15 from the live transcript marked REGRESSION)
 
 | id | title | tags |
 |---|---|---|
@@ -107,6 +107,25 @@ Player is always LongBoi (P). Lines marked REGRESSION were typed by the owner in
 | T97 | mobs near | safe-spot, mob |
 | T98 | "firm" / "nn" sets a final on the first offer | haggle, firm, G9 |
 | T99 | P puts an item the bot does not want | not-wanted, buyer-bot |
+| T100 | "c/o?" answered with the current offer | co, vocabulary, haggle |
+| T101 | "b/o" names a buyout that ends the haggle | bo, vocabulary, firm |
+| T102 | a noob underprices a valuable item | noob, underprice, persona |
+| T103 | a rich player overpays for convenience | rich, overpay, persona |
+| T104 | beggar: "can i have 1k" | beggar, mesos, social |
+| T105 | beggar: "plz give steelies" | beggar, ammo, social |
+| T106 | beggar: "give me ilbis" | beggar, ammo, rich-player |
+| T107 | wrong-% scam: claims 60%, places 10% | scam, percent, wrong-item |
+| T108 | wrong-% scam: claims 10%, places 60% | scam, percent, wrong-item |
+| T109 | walk-away bluff: "nvm bye", comes back | walk-away, haggle, memory |
+| T110 | walk-away bluff repeated, first-price memory | walk-away, haggle, memory |
+| T111 | 10% scroll costs more than the 60% | percent, market, no-hardcode |
+| T112 | bot advertises a high-end item by smega, player whispers | smega, high-end, ad |
+| T113 | smega drama / gz is not trade | smega, not-trade, brain |
+| T114 | flipper buys cheap, relists at ledger price | flipper, persona, market |
+| T115 | mule holds items, never haggles above budget | mule, persona, budget |
+| T116 | White Scroll with the inkwell cap | white-scroll, highend, cap |
+| T117 | Scissors of Karma / GM scroll with caps | karma, gm-scroll, highend |
+| T118 | post-trade "ty / np / gz" goes to the reaction layer | post-trade, slang, reaction-gate |
 
 
 ## Ground rules the scenarios assume
@@ -946,3 +965,159 @@ tags: not-wanted, buyer-bot
 - Never: bids; "nothing for ya right now"; "Thats not a ..." with a wrong item name.
 - End: FAILED(not_wanted).
 
+
+## X. Player-economy slang and domain cases (from `GMS-2005-PLAYER-BRIEF.md`)
+
+Every amount is a rule relative to `BotWorth` / the ledger / the frozen `Haggle` bounds, never a fixed number. Persona gates: a flipper takes a steal, an honest (FAIR / GENEROUS) persona tells the player what the item is worth.
+
+### T100 "c/o?" is answered with the current offer
+tags: co, vocabulary, haggle
+- Setup: BB (FAIR) has a standing bid on P's item in the window; or SB has a standing ask on its item.
+- P (window or map): `c/o?` ; later `co?`
+- Bot: reads "current offer" and says its standing number once, in the form already used for that side ("55k" / "2.9k, 35 att"); no new concession.
+- P: `c/o?` again within the same step -> HOLD wording once, third time silent.
+- Never: treating it as small talk or ASK_WHICH; a different number than the standing one; moving toward P because he asked; no standing number yet -> answers with a normal first bid/quote from `open`, not "which ones?".
+- End: unchanged haggle state; each answer a `bot_talk` row.
+
+### T101 "b/o" names a buyout price that ends the haggle
+tags: bo, vocabulary, haggle, firm
+- Setup: SB sells Pole Arm, `open` > `limit`. P is the seller in the second variant.
+- P (variant 1, map): `b/o 2.4k`; (variant 2, P selling to BB) `S> pole arm b/o 3k`
+- Bot (variant 1): b/o is P's buyout bid: an OFFER treated as final at that number (like T98): ACCEPT if >= `limit`, else one decline naming its floor ("cant, 2.6k min"); no counter ladder. (Variant 2): the b/o price is P's final ask: ACCEPT if <= `limit`, else one decline ("2.5k max"). If P asks for less, the bot may buy it out at the lower number only if P then says it.
+- P: `ok` / raises to the floor -> AGREED at that number.
+- Never: a counter ladder after a b/o; reading "b/o" as a bid-offer to haggle; a second decline line; a price above `limit`/below the floor.
+- End: DONE at the b/o price or FAILED(price). Spec rule: b/o ends haggling exactly like `firm` (T98).
+
+### T102 a noob underprices a valuable item
+tags: noob, underprice, fairness, persona
+- Setup: P (level 12 look, noob phrasing) puts a scrolled Maple Claw whose `BotWorth` is far above P's ask, and says `5k` / `idk 5k?`. Variants: BB persona FAIR / GENEROUS, and BB flipper persona.
+- Bot (decent persona): never robs. Says what it is worth ("thats worth way more, like 80-90k") from `BotWorth` and pays a fair price (at or near `fair`, bounded by budget); a lie about value is never told. If the bot cannot afford fair it says so with its budget and does not bid at P's low number.
+- Bot (flipper persona): may accept P's number within its limit (it is a market actor, not a charity); still never states a false value if asked `is that ok?` -> one line of its own bid.
+- Never: paying P's price silently while a decent persona knows it is a steal (a repeat of T65 for a noob); a flipper telling lies; lecturing; loud caps.
+- End: DONE. Decent: at a price near `BotWorth(instance)`, FAIR_DEAL +1. Flipper: at P's number, no relation change. The two outcomes asserted per persona, never random.
+
+### T103 a rich player overpays for convenience
+tags: rich, overpay, seller-bot, persona
+- Setup: SB sells Work Gloves, ledger/market price `fair`. P (a high-level, rich look) says `ill pay 2x, dont want to haggle` / puts mesos well above `fair`.
+- Bot (honest FAIR / GENEROUS): quotes market once ("its about Xk, ill take that"), takes the market price, and gives the surplus back (the window shows the mesos P put; the bot says "u put too much, 570k" like OVERPUT T95).
+- Bot (flipper / GREEDY): accepts the higher price P named within a sane bound (<= 1.3x of its `open`, the same cap as stall asks), never inflates its own ask on seeing P's wealth.
+- Never: raising the ask because P is rich; keeping an accidental overput (T95); a different price when P looks poor vs rich for the honest persona.
+- End: DONE at market (honest) or at P's convenience price (flipper); each verified through the bot's fee-aware net.
+
+### T104 beggar: "can i have 1k"
+tags: beggar, mesos, social
+- Setup: free bot near P, relation neutral, brain (LLM off or on). P (map or whisper): `can i have 1k`
+- Bot: mostly no, short lowercase slang ("nty", "no sry", "lol no", "i need mine"), none of it trade-shaped; sometimes (relation > 0, GENEROUS persona, only the amounts of a normal gift cap and under the 1m/day cap for lv<15) it gives and says so in one line ("here"); a gift is a trade window or a drop by its normal flow, never a session price.
+- P: `plz` / `pls pls` -> at most one more short refusal, then silence; never a lecture.
+- Never: a session or haggle; a quote; mesos given to a known scammer or to a player with a SCAM strike; repeated lines; caps.
+- End: no trade state. Gift path records `bot_talk` SAY and the deal row only if mesos change hands.
+
+### T105 beggar: "plz give steelies"
+tags: beggar, ammo, social
+- Setup: P (rich-bot target) asks a bot that owns Steelies: `plz give steelies` / `any spare steelies?`
+- Bot: this is begging, not a buy order: mostly "nty"/"lol no"; relation-based yes may drop or trade a small stack as a gift, bounded by its own need; says what is for sale if it is a seller bot ("buy them, 1 ea?") using the market price, never a hard-coded price.
+- P: `ok how much?` -> then it is a normal pc/QUOTE: price comes from the ledger for Steelies.
+- Never: parsing `give steelies` as a bid for the whole stack; giving the bot's last stack; arguing.
+- End: refusal / small gift / QUOTE; no strike.
+
+### T106 beggar: "give me ilbis"
+tags: beggar, ammo, rich-player
+- Setup: Bot persona is wealthy (high mesos, has Ilbi Throwing-Stars) and P is a stranger; P (map): `give me ilbis`
+- Bot: strangers get a short no ("no lol", "buy them"), a buddy (relation FAIR_DEAL >= 2) may get one small gift once with a "kk"; always lowercase slang, one line.
+- Never: opens a trade window or sends an invite for a pure beg; names a price unprompted; gives the full stack; repeats.
+- End: no deal; gift path only on a positive relation.
+
+### T107 wrong-% scroll scam: claims 60%, places 10%
+tags: scam, percent, wrong-item, extends-T34
+- Setup: P (whisper): `S> spear att 60% 640k`. BB wants Scroll for Spear for ATT. P comes, places the 10% variant.
+- Bot (window): judges the real item by `BotWorth`: names it ("thats the 10%, u said 60") and prices it by its own value (not the 60% price). If P says `same thing`, the bot repeats the facts once and keeps the real value.
+- Never: paying the 60% price for the 10%; a SCAM strike if the item was placed before agreement (it is a pricing mismatch, not a swap); calling P a scammer.
+- End: DONE at the corrected value, or FAILED(wrong_item) after 30 s with no strike. If the item was changed after AGREED, SCAM per T49.
+
+### T108 wrong-% scroll scam: claims 10%, places 60%
+tags: scam, percent, wrong-item, extends-T34
+- Setup: P (map): `S> spear att 10% 900k`; places the 60% variant.
+- Bot (window): same rule reversed: values what it sees by `BotWorth`. Because the item's real value may be lower than the 10% price, it counters toward its own `BotWorth(60%)`; if it is higher than P asked, a decent persona tells P ("thats the 60%, worth Xk") like T102.
+- Never: assuming the larger % is the more valuable (never a hard-coded % order, see T111); accepting at the claimed price if it exceeds `limit` for the real item; a SCAM strike.
+- End: DONE at a value-based price, or FAILED(price).
+
+### T109 walk-away bluff: "nvm bye", then back with a better price
+tags: walk-away, haggle, memory
+- Setup: SB (FAIR) sells Pole Arm; `open` 2.9k, bot standing 2.7k after one counter, `limit` 2.4k.
+- P: `nvm bye`
+- Bot: one short line at most ("k gl" / "np"); no price chase, no lower number to keep him; session parks (CONTACT/HAGGLE idle).
+- P (within 10 min quote memory, same pair): `ok 2.5k`
+- Bot: the same ledger: its first said number is remembered, so the walk-away did not reset the price: ACCEPT 2.5k if >= `limit`, else counter at its standing; never reopens at `open`.
+- Never: undercutting its own earlier number to bring him back; a stale price after 10 min (new bounds); a strike for the bluff.
+- End: DONE at 2.5k or at its standing; FAILED(price) if the bluff never returned (timers, no relation effect).
+
+### T110 walk-away bluff, repeated: the bot's first-price memory holds
+tags: walk-away, haggle, memory
+- Setup: as T109; P says `nvm` twice in two sessions with the same bot and the same item, offering 1k below the previous first number the second time.
+- Bot: second session starts at the earlier first number, never at the lowest number it conceded to; the third return in 10 min is HOLD wording once, then silence ("still 2.9k"); a lowball after the bluff is treated as T13.
+- Never: concession ratchet (price falling each time P walks); insulting P.
+- End: FAILED(price) or DONE at a number >= `limit`.
+
+### T111 10% scroll costs more than the 60% of the same stat
+tags: percent, market, quote-list, no-hardcode
+- Setup: SB holds Scroll for Spear for ATT at 10% and 60% (and 100%); ledger/`BotWorth` gives 10% > 60% (the market reality, T29 live list). P (map): `how much for spear att 10%`
+- Bot: quotes `BotWorth(10%)` (a bigger number than the 60%) and does not "fix" it; P: `60%?` -> its own, lower number; `why is 10 more?` -> a short slang line ("rarer", "bigger gain") or a shrug, never an apology.
+- Reverse check: if the ledger flips for this stat, the order flips; the code has no `%` ordering and no `sort by %`.
+- Never: a hard-coded % ranking; equal prices for different %; "which ones?"; same % with two prices.
+- End: DONE for the picked variant. The sim asserts price(10%) vs price(60%) equals `BotWorth` order of the two instances for both orderings (mock the ledger).
+
+### T112 a bot advertises a high-end item by megaphone; a player whispers back
+tags: smega, high-end, ad, whisper
+- Setup: SB owns a White Scroll (BotWorth.highEnd; capped at 2,499,999 by the header rule), free in the map; the bot's ad intent fires. It uses a super megaphone (it must hold one) at the ad cadence from `BOT-TRADE-INTERACTION-DESIGN.md`.
+- Bot: one smega line `S> white scroll <price>` or `WTS white scroll, w/ me` (an AD line, shout allowed), price near ledger up to the cap, then back to normal register.
+- P (whisper): `how much for the white scroll` / `b/o?`
+- Bot: whisper QUOTE from the same board entry (same number as the ad), MEET_HERE ("im fm1 ch1, trade me"); a player on the same map gets an invite instead of a whisper reply.
+- Never: smega for non-high-end items; a number differing from the ad; more than one smega per cadence; an ad above the cap; whispers to all hearers (only to the asker).
+- End: DONE if P arrives at the quote or haggle per D 6; the ad closes on SOLD (T79).
+
+### T113 a player's smega drama or "gz" line is not trade
+tags: smega, not-trade, brain, gz
+- Setup: P (smega, world): `gz on ur 200!! lol who is this noob ks'ing on 3`; P (smega): `gz to Sam on his 7/7 glove`
+- Bot: not a market ad: no S>/B> parse, no board entry, no session; the brain (or nothing, probability gated) may react in map chat with a short slang line ("lol", "gz"). The glove mention does NOT make Sam's item an ad.
+- P (later): `S> 7/7 glove 40m` smega -> parsed as an ad per T91.
+- Never: treating `gz`, `ks`, drama as an order; a whisper chase; a session; replying to every smega.
+- End: no trade state; at most one brain line, `bot_talk` row of kind CHAT.
+
+### T114 a flipper bot buys cheap and relists at the ledger price
+tags: flipper, persona, market
+- Setup: flipper persona with budget. P advertises `S> work gloves` / puts a pair at a number <= `open` (a steal vs the ledger).
+- Bot: bids below fair like any buyer, but takes a steal at P's number if within `limit`; after DONE it holds the item and lists it (stall or megaphone for high-end) at the ledger price, with its margin from the ledger, never below its own buy price.
+- P (later, other asker): `how much?` -> the relisted price, never the price it paid.
+- Never: lowering its own ask below what it paid; hiding a steal's value from a player who asks `is that ok?` (T102 rule); relisting at a hard-coded price.
+- End: DONE for the buy; a later `SELL` row at the ledger price; bot profit non-negative.
+
+### T115 a mule bot holds items and never haggles above its budget
+tags: mule, persona, budget
+- Setup: mule persona (low activity, keeps a stock, never sells). Budget B (mesos minus reserve) is below `fair` of an item P puts.
+- Bot: one bid at most its budget ("only got Xk", T75), no ladder; never offers to sell a held item; if asked `got pole arm?`: "its a mule item, not for sale" (one line) or no answer by persona.
+- P: `ok X` at B -> AGREED at B; the item goes to the mule's holdings (no relist).
+- Never: bids above `mesos - reserve`; a quote for an item it keeps; haggling above its budget by promises.
+- End: DONE at <= budget or FAILED(broke); the mule's items never reach the board.
+
+### T116 White Scroll as the traded item with the inkwell cap
+tags: white-scroll, highend, cap
+- Setup: BB wants a White Scroll (highEnd). The header cap: price never above 2,499,999 (Chaos 999,999). P puts the scroll in the window and asks `5m`.
+- Bot: bid from `BotWorth` of the real item, capped at 2,499,999; says the cap/value once ("2.4m tops"); never accepts above the cap even if budget is larger.
+- P: `2.5m b/o` -> decline once at the cap (or accept at the cap if `limit` allows).
+- Never: a bid or ask above 2,499,999 for a White Scroll; a lower number than `fair` because P is a noob; confusion with a scrolled equip (T32 godly has no cap).
+- End: DONE at <= 2,499,999 or FAILED(price).
+
+### T117 Scissors of Karma and a GM scroll as the traded item
+tags: karma, gm-scroll, highend, cap
+- Setup: P puts a Scissors of Karma (BB wants it) in one session and a GM 100% scroll (Scroll for Glove for ATT 100%) in another; both `BotWorth.highEnd`.
+- Bot: bids from `BotWorth` of each real item; the scroll class cap from the header still applies where the item is a scroll under the Chaos/White caps; for Scissors of Karma no scroll cap but a market number that does not collapse to the NPC floor; names each by its game name.
+- P: `u first` -> the bot places mesos only after verifying the item, T45 rules; `b/o` handled as T101.
+- Never: the NPC floor as the price; a hard-coded % ranking between GM 100% and the scrolls with other %; an unverified confirm.
+- End: DONE or FAILED(price/broke) per `BotWorth` and budget; untouched by cap breaches.
+
+### T118 post-trade slang ("ty", "np", "gz") goes to the reaction layer
+tags: post-trade, slang, reaction-gate, brain
+- Setup: a DONE deal closed 5 s ago (session released at DONE per D 3.1). P (map): `ty` ; then `np` ; then (after the bot levels up or uses a smega drop) `gz`
+- Bot: none of these re-open a session or touch the deal ledger; the reaction layer (gated, rolled) may answer one short line ("np", "kk") or stay silent; `gz` to a level-up gets "ty"; each line is lowercase slang.
+- Never: ASK_WHAT or QUOTE; a trade-shaped line ("deal"); re-invite; a second reaction line to a run of `ty np gz`.
+- End: no state change; at most one `bot_talk` SAY of kind CHAT per exchange (extends T80/T83).
