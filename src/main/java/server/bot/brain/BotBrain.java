@@ -232,11 +232,14 @@ public final class BotBrain {
                 String old = BotData.notes(bot.getId());
                 String all = (old == null ? "" : old) + "- " + a.arg().replace('\n', ' ') + "\n";
                 BotData.notes(bot.getId(), all);
-                if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it skips the summary and is put back
+                if (all.length() > NOTES_MAX_CHARS) { // the plan line (BotSolo) is not a note: it is kept; of the notes the newest fit
                     String plan = all.lines().filter(l -> l.startsWith("plan:")).map(l -> l + "\n").collect(java.util.stream.Collectors.joining());
-                    String rest = all.lines().filter(l -> !l.startsWith("plan:")).collect(java.util.stream.Collectors.joining("\n"));
-                    BotData.notes(bot.getId(), plan + BotBrainLlm.ask(BotLlmGateway.Prio.AMBIENT, null, 30_000, "Summarize these notes into at most 20 short lines, each starting with '- '. Keep every fact. Output only the lines.",
-                            rest, BotBrainLlm.FULL_TOKENS).replaceAll("(?s)<think>.*?</think>", "").strip() + "\n");
+                    java.util.List<String> rest = all.lines().filter(l -> !l.startsWith("plan:")).toList();
+                    int from = rest.size();
+                    for (int len = plan.length(); from > 0 && len + rest.get(from - 1).length() + 1 <= NOTES_MAX_CHARS; from--) {
+                        len += rest.get(from - 1).length() + 1;
+                    }
+                    BotData.notes(bot.getId(), plan + String.join("\n", rest.subList(from, rest.size())) + "\n");
                 }
             }
             default -> say = a.arg().isBlank() ? say : a.arg(); // "say"

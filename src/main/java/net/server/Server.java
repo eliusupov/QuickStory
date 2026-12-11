@@ -967,6 +967,7 @@ public class Server {
             ch.reloadEventScriptManager();
         }
 
+        server.bot.brain.BotBrainLlm.start();
         server.bot.life.BotCreate.startResidents();
     }
 

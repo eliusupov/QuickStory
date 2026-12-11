@@ -142,13 +142,7 @@ final class BotEvalInstructions {
     }
 
     static boolean lmStudioUp() {
-        try {
-            HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:1234/v1/models"))
-                    .timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
-            return r.statusCode() == 200 && r.body().contains(BotBrainLlm.MODEL);
-        } catch (Exception e) {
-            return false;
-        }
+        return BotBrainLlm.enableForEval(0.05);
     }
 
     // ---- one phrase -----------------------------------------------------------------------------------------------
@@ -354,7 +348,7 @@ final class BotEvalInstructions {
 
     /** Runs the corpus, appends the score and the failures to the report. */
     static void run(List<BotEval.Result> results, List<String> extra) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(lmStudioUp(), "LM Studio not reachable");
+        org.junit.jupiter.api.Assumptions.assumeTrue(lmStudioUp(), "MODEL_API_KEY not set");
         LoggerContext ctx = (LoggerContext) LogManager.getContext(false);
         Tap tap = new Tap();
         tap.start();

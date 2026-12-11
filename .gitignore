@@ -2,7 +2,7 @@
 .idea/*
 !.idea/codeStyles/
 *.iml
-/target
+/target*
 
 # build files
 /build/

@@ -15,19 +15,86 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Local-LLM side of BotBrain: system prompt, HTTP call, answer validation and parsing. */
+/** Hosted-LLM side of BotBrain (Meta Muse Ember): system prompt, HTTP call, answer validation and parsing. Off until start() or an eval's enableForEval(). */
 public final class BotBrainLlm {
-    static final String URL = "http://localhost:1234/v1/chat/completions";
-    public static final String MODEL = "qwen3-8b";
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BotBrainLlm.class);
+    static final String URL = "https://api.meta.ai/v1/chat/completions";
+    public static final String MODEL = "muse-ember-1.1";
+    static final String KEY_ENV = "MODEL_API_KEY";
+    static final int WORKERS = 6;
     static final Set<String> ACTIONS = Set.of("follow", "stay", "farm_here", "farm_map", "go", "go_platform", "go_to_map", "leave", "free", "give_item", "restock", "remember", "say");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     static final int FULL_TOKENS = 1000, SHORT_TOKENS = 120;
-    static BotLlmGateway gateway = new BotLlmGateway(System::currentTimeMillis); // tests swap it
+    static volatile boolean live;
+    static volatile BotLlmClient client;
+    static volatile BotLlmBudget budget = new BotLlmBudget(LocalDate::now, 0);
+    static BotLlmGateway gateway = new BotLlmGateway(System::currentTimeMillis, WORKERS, BotBrainLlm::usable); // tests swap it
+
+    /** The server is really running: the LLM goes on when MODEL_API_KEY is set, else it stays off with one warning. */
+    public static void start() {
+        start(System.getenv(KEY_ENV));
+    }
+
+    static void start(String key) {
+        if (key == null || key.isBlank()) {
+            log.warn("[llm] {} is not set: the bot LLM is off, bots use their rule-based lines", KEY_ENV);
+            return;
+        }
+        client = jdkClient(key);
+        budget = new BotLlmBudget(LocalDate::now, 0);
+        live = true;
+        java.util.concurrent.ScheduledExecutorService t = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread th = new Thread(r, "bot-llm-log");
+            th.setDaemon(true);
+            return th;
+        });
+        t.scheduleAtFixedRate(() -> {
+            String line = budget.hourly();
+            if (line != null) {
+                log.info(line);
+            }
+        }, 1, 1, java.util.concurrent.TimeUnit.HOURS);
+    }
+
+    /** For a test tagged eval: the LLM goes on with its own spend cap for the whole run. False (stay off) when MODEL_API_KEY is not set. */
+    public static boolean enableForEval(double capUsd) {
+        if (live && client != null) {
+            return true;
+        }
+        String key = System.getenv(KEY_ENV);
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        client = jdkClient(key);
+        budget = new BotLlmBudget(LocalDate::now, capUsd);
+        live = true;
+        return true;
+    }
+
+    static void off() {
+        live = false;
+        client = null;
+    }
+
+    private static BotLlmClient jdkClient(String key) {
+        return new BotLlmClient((url, k, body, timeoutMs) -> {
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMillis(timeoutMs))
+                    .header("Content-Type", "application/json").header("Authorization", "Bearer " + k).POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            return new BotLlmClient.Resp(r.statusCode(), r.body(), r.headers().firstValue("Retry-After").map(v -> v.matches("\\d+") ? Long.parseLong(v) * 1000 : 0).orElse(0L));
+        }, key, System::currentTimeMillis, Thread::sleep, Math::random);
+    }
+
+    /** The real model is reachable and the feature has budget left; a test's fake backend is always usable. */
+    static boolean usable(BotLlmGateway.Prio p) {
+        return backend != REAL || live && budget.allow(budget.featureFor(p));
+    }
 
     static String system(String who, String world, String inv, String notes, Deque<String> chat) {
         return system(who, world, inv, notes, chat, false);
@@ -36,16 +103,15 @@ public final class BotBrainLlm {
     /** `stranger`: the speaker is not his leader or party (a resident met in the world): a player persona, not a companion. */
     static String system(String who, String world, String inv, String notes, Deque<String> chat, boolean stranger) {
         String head = stranger
-                ? "You are " + who + ", a regular MapleStory player playing on your own. Another player (called the owner below) talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
+                ? "You are a regular MapleStory player playing on your own. Another player (called the owner below) talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
                 + "usually 2-10 words, with your own mood. Greetings get a greeting back, often with a small question or remark, but never an assistant line (how is your day going, need anything, how can i help). Questions about you get a real answer from FACTS (your class, level, map, what you are doing, where you train). "
                 + "Insults or rudeness (fu, noob, stfu, ugly) get a player's reaction in your own words (offended, teasing back, or asking what his problem is), never a greeting and never politeness. Never answer chit-chat with a bare k or ok; k / ok only to accept an order. "
                 + "Orders still use the actions below (come to my map = follow, go away = leave). "
-                : "You are " + who + ", a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
+                : "You are a regular MapleStory player in a party with your friend (the owner). You are equals: he is not your boss. Talk like a real player in party chat: lowercase, terse, "
                 + "usually 1-6 words, often just a word (k, omw, sure, lol, np, nah, gg), may joke or disagree lightly. ";
         return head + "Never say boss, sir, master, chief, ack, understood, on it or roger, never narrate what you are doing, "
                 + "no assistant or servant phrasing, no emoji. Mention a concrete detail (HP, potions, mobs, map) only when asked, never recite stats, answer what he actually asked, and if you stand still do not say you are farming. Vary your wording. Never mention being an AI or bot. "
                 + "State ONLY facts from the FACTS block, the inventory or the notes: never invent a level, HP, MP, exp, time spent, kill count, item, boss, place or mob count; name no boss, spot or number that FACTS does not list (no boss, no action spot, no big mobs unless FACTS says so); if asked something not there, say you do not know or dodge casually.\n"
-                + world + "Inventory: " + inv + "\n"
                 + "Answer with ONE JSON object only: {\"action\": ..., \"arg\": ..., \"qty\": 1, \"say\": \"your chat line\"}.\n"
                 + "Actions: follow (come to the owner), stay (stand still), farm_here (camp: fight on this platform only, until told otherwise), "
                 + "farm_map (farm the whole map: loop over all its platforms; this is also what you do by default), "
@@ -76,18 +142,19 @@ public final class BotBrainLlm {
                 + "owner: brb -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<ok, keep going>\"}\n"
                 + "owner: where r u -> {\"action\":\"say\",\"arg\":\"\",\"say\":\"<the real map from FACTS>\"}\n"
                 + "owner: go to <a map name> -> {\"action\":\"go_to_map\",\"arg\":\"<the name as said>\",\"say\":\"<k / sure / ok style, one or two words>\"}\n"
-                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat)) + "\n"
-                + "Notes the owner taught you:\n" + notes;
+                + "You are " + who + ".\nNotes the owner taught you:\n" + notes + "\n"
+                + world + "Inventory: " + inv + "\n"
+                + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat));
     }
 
     /** A stranger's first lines (about 200 tokens): no platforms, inventory or notes, and only the actions a stranger can really ask for. */
     static String systemShort(String who, String facts, Deque<String> chat) {
-        return "You are " + who + ", a regular MapleStory player playing on your own. Another player talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
+        return "You are a regular MapleStory player playing on your own. Another player talks to you; you may not know him. Talk like a real player in map chat: lowercase, casual, "
                 + "usually 2-8 words, with your own mood. Greetings get a greeting back. Never an assistant line (how is your day going, need anything, how can i help), never a bare k or ok to chit-chat, never mention being an AI or bot, "
-                + "no emoji. State ONLY facts from FACTS: if asked something not there, say you do not know or dodge casually. Insults get a player's reaction, not politeness.\n"
-                + facts
+                + "no emoji. State ONLY facts from the FACTS block below: if asked something not there, say you do not know or dodge casually. Insults get a player's reaction, not politeness.\n"
                 + "Answer with ONE JSON object only: {\"action\":\"say\",\"arg\":\"\",\"say\":\"your chat line\"}. "
                 + "Actions: say (just chat), follow (he asks you to come to him), stay (stand still), leave (told to go away), free (released). Write your own fresh words.\n"
+                + "You are " + who + ".\n" + facts
                 + "Recent chat:\n" + (chat.isEmpty() ? "(none)" : String.join("\n", chat));
     }
 
@@ -208,44 +275,43 @@ public final class BotBrainLlm {
         }
     }
 
-    /** The HTTP call to LM Studio; tests swap it for a fake model. */
+    /** The HTTP call to the hosted model; tests swap it for a fake model. */
     interface Backend {
         String run(String system, String user, int maxTokens, long timeoutMs) throws Exception;
     }
 
-    static Backend backend = BotBrainLlm::http;
+    private static final Backend REAL = BotBrainLlm::http;
+    static Backend backend = REAL;
 
     static String ask(String system, String user, int maxTokens, long timeoutMs) throws Exception {
         return backend.run(system, user, maxTokens, timeoutMs);
     }
 
     private static String http(String system, String user, int maxTokens, long timeoutMs) throws Exception {
-        String body = "{\"model\":" + q(MODEL) + ",\"temperature\":0.6,\"max_tokens\":" + maxTokens + ",\"messages\":["
-                + "{\"role\":\"system\",\"content\":" + q(system) + "},"
-                + "{\"role\":\"user\",\"content\":" + q(user + " /no_think") + "}]}";
-        HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofMillis(Math.max(500, timeoutMs)))
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                HttpResponse.BodyHandlers.ofString());
-        if (r.statusCode() != 200) {
-            throw new IllegalStateException("HTTP " + r.statusCode());
+        BotLlmClient c = client;
+        BotLlmBudget b = budget;
+        if (!live || c == null) {
+            throw new IllegalStateException("llm off");
         }
-        // JSON is valid YAML flow syntax, and yamlbeans is already a dependency
-        Map<?, ?> m = (Map<?, ?>) new YamlReader(new StringReader(r.body())).read();
-        Map<?, ?> msg = (Map<?, ?>) ((Map<?, ?>) ((List<?>) m.get("choices")).get(0)).get("message");
-        return String.valueOf(msg.get("content"));
+        BotLlmBudget.Feature f = b.featureFor(BotLlmGateway.running());
+        if (!b.allow(f)) {
+            throw new IllegalStateException("budget spent: " + f);
+        }
+        long t = System.currentTimeMillis();
+        try {
+            BotLlmClient.Reply r = c.chat(URL, MODEL, system, user, maxTokens, timeoutMs);
+            if (b.record(f, r.in(), r.out(), r.cached(), System.currentTimeMillis() - t, false)) {
+                log.warn("[llm] {} budget spent: rule-based lines until midnight", f);
+            }
+            return r.content();
+        } catch (Exception e) {
+            b.record(f, 0, 0, 0, System.currentTimeMillis() - t, true);
+            throw e;
+        }
     }
 
     private static String q(String s) {
-        StringBuilder b = new StringBuilder("\"");
-        for (char c : s.toCharArray()) {
-            switch (c) {
-                case '"' -> b.append("\\\"");
-                case '\\' -> b.append("\\\\");
-                case '\n' -> b.append("\\n");
-                default -> b.append(c < 0x20 ? " " : String.valueOf(c));
-            }
-        }
-        return b.append('"').toString();
+        return BotLlmClient.q(s);
     }
 
     /** A player's line has no code names in it (farm_map, go_platform ...): they are cut out with the comma after them, and a line that was only that becomes "k". */

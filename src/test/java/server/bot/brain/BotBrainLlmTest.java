@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Live LM Studio check: natural owner phrasings -> the right action, no invented actions or facts. Skipped when LM Studio is down. */
+/** Live hosted-model check: natural owner phrasings -> the right action, no invented actions or facts. Skipped without MODEL_API_KEY. */
 @Tag("eval")
 class BotBrainLlmTest {
     private static final int RUNS = 2;
@@ -88,20 +88,14 @@ class BotBrainLlmTest {
             new Case("remember i like farming slimes", null, "remember"));
 
     private static boolean lmStudioUp() {
-        try {
-            HttpResponse<String> r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:1234/v1/models"))
-                    .timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
-            return r.statusCode() == 200 && r.body().contains(BotBrainLlm.MODEL);
-        } catch (Exception e) {
-            return false;
-        }
+        return BotBrainLlm.enableForEval(0.05);
     }
 
     private static final Pattern BAD_TONE = Pattern.compile("(?i)\\b(boss|sir|master|chief|ack|understood|roger)\\b");
 
     @Test
     void naturalPhrasingsMapToRealActions() throws Exception {
-        assumeTrue(lmStudioUp(), "LM Studio not reachable");
+        assumeTrue(lmStudioUp(), "MODEL_API_KEY not set");
         String system = BotBrainLlm.system("Fighterbot, a level 35 FIGHTER", WORLD, "Red Potion x62, Blue Potion x31, ", "(none)", new java.util.ArrayDeque<>());
         List<String> failed = new ArrayList<>();
         List<String> samples = new ArrayList<>();
@@ -134,7 +128,7 @@ class BotBrainLlmTest {
     }
     @Test
     void residentTalksLikeAPlayerToStrangers() throws Exception {
-        assumeTrue(lmStudioUp(), "LM Studio not reachable");
+        assumeTrue(lmStudioUp(), "MODEL_API_KEY not set");
         String system = BotBrainLlm.system("Fighterbot, a level 35 FIGHTER", WORLD + "You train at Ant Tunnel 2.\n", "Red Potion x62, ", "(none)", new java.util.ArrayDeque<>(), true);
         String[][] cases = {{"hey", "say", null}, {"fu", "say", "^(?!(?i)(yo|hi|hey|hello|sup)\\b)"}, {"what lvl r u", "say", "35"}, {"what class are you", "say", "(?i)fighter|warrior"},
                 {"come to my map", "follow", null}, {"go away", "leave", null}};

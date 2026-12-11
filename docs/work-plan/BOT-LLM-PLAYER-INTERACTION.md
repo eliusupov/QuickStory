@@ -204,7 +204,7 @@ Only real players reach the model (bot-to-bot talk is templates). Expected use: 
 |---|---|---|
 | TRADE | trade window and deal chat (BotTradeText, BotBrain in a trade) | $0.50 |
 | DIRECT | a player talking or whispering to a bot, party and item requests (BotBrain, BotRequests, BotParty) | $0.50 |
-| AMBIENT | a bot chiming in on map chat it was not addressed in, memory note summaries | $0.25 |
+| AMBIENT | map chat not addressed to a bot: no model, scripted reactions only (memory notes are trimmed, not summarised) | $0 |
 | eval | `BotTradeEvalTest`, run on purpose only | $0.05 per run |
 
 Rules:

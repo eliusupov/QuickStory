@@ -22,7 +22,6 @@
                 <role>developer</role>
             </roles>
             <properties>
-        <forkCount>6</forkCount> <!-- -DforkCount overrides it: a written-out count ignored the flag -->
                 <discord>ponkcode</discord>
             </properties>
         </developer>
@@ -43,6 +42,8 @@
     </ciManagement>
 
     <properties>
+        <forkCount>6</forkCount> <!-- -DforkCount overrides it: a written-out count ignored the flag -->
+        <build.dir>${project.basedir}/target</build.dir> <!-- -Dbuild.dir=target-x: a private build folder, so agents test in parallel -->
         <!-- Project -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>21</java.version>
@@ -213,6 +214,7 @@
     </profiles>
 
     <build>
+        <directory>${build.dir}</directory>
         <plugins>
             <!-- Explicitly disable default jar which includes no dependencies -->
             <plugin>

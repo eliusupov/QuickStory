@@ -6,9 +6,10 @@ import java.util.Deque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
- * The one door to the local model, which is a single serial worker. Calls wait in a priority queue (a player in an open trade first, a player talking to the bot
+ * The one door to the hosted model: a small bounded pool of workers (the request rate itself is held under the API limit by BotLlmClient). Calls wait in a priority queue (a player in an open trade first, a player talking to the bot
  * next, ambient map chat last), each with a deadline: a job that cannot start in time, or finishes late, is dropped and its future fails, so the caller says nothing.
  * Three failures in 30 s open a breaker for 60 s: calls then fail at once and the callers use their rule or template path.
  */
@@ -59,7 +60,15 @@ public final class BotLlmGateway {
         }
     }
 
+    private static final ThreadLocal<Prio> RUNNING = new ThreadLocal<>();
+
+    /** On a gateway worker: the priority of the job it is running, else null. */
+    public static Prio running() {
+        return RUNNING.get();
+    }
+
     private final LongSupplier clock;
+    private final Predicate<Prio> usable;
     private final PriorityBlockingQueue<Job> queue = new PriorityBlockingQueue<>();
     private final Deque<Long> fails = new ArrayDeque<>();
     private long seq;
@@ -67,15 +76,26 @@ public final class BotLlmGateway {
     private volatile long lastWaitMs;
 
     public BotLlmGateway(LongSupplier clock) {
-        this.clock = clock;
-        Thread t = new Thread(this::work, "bot-llm");
-        t.setDaemon(true);
-        t.start();
+        this(clock, 1, p -> true);
     }
 
-    /** The answer, or an Unavailable (breaker open, queue full, replaced by a newer line of the same key, or too late). key: one queued job per key (null = none). */
+    /** usable: false when the model is off or the feature's budget is spent; such a call fails at once and does not count against the breaker. */
+    public BotLlmGateway(LongSupplier clock, int workers, Predicate<Prio> usable) {
+        this.clock = clock;
+        this.usable = usable;
+        for (int i = 0; i < workers; i++) {
+            Thread t = new Thread(this::work, "bot-llm-" + i);
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    /** The answer, or an Unavailable (model off or budget spent, breaker open, queue full, replaced by a newer line of the same key, or too late). key: one queued job per key (null = none). */
     public CompletableFuture<String> submit(Prio prio, String key, long deadlineMs, Call call) {
         long now = clock.getAsLong();
+        if (!usable.test(prio)) {
+            return CompletableFuture.failedFuture(new Unavailable("llm off or budget spent", false));
+        }
         synchronized (this) {
             if (now < openUntil) {
                 return CompletableFuture.failedFuture(new Unavailable("breaker open", false));
@@ -130,12 +150,15 @@ public final class BotLlmGateway {
             }
             lastWaitMs = start - j.queuedAt;
             String answer;
+            RUNNING.set(j.prio);
             try {
                 answer = j.call.run(j.deadline - start);
             } catch (Exception e) {
                 failed();
                 j.out.completeExceptionally(new Unavailable(e.toString(), false));
                 continue;
+            } finally {
+                RUNNING.remove();
             }
             if (clock.getAsLong() > j.deadline) {
                 failed();
