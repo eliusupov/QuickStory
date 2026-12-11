@@ -9,6 +9,7 @@ import net.server.Server;
 import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotClock;
+import server.bot.BotUptime;
 import server.bot.BotEvents;
 import server.bot.BotTalk;
 import server.bot.shop.BotItems;
@@ -440,7 +441,7 @@ public final class BotBrain {
         boolean stranger = isStranger(bot, from);
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
-        String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotClock.now());
+        String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
         int train = self.solo.map();
         String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
         String who = who(bot);

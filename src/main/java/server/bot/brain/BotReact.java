@@ -4,6 +4,7 @@ import client.Character;
 import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotClock;
+import server.bot.BotUptime;
 import server.bot.BotEvents;
 import server.bot.BotHooks;
 import server.bot.BotRoster;
@@ -284,12 +285,12 @@ public final class BotReact {
 
     /** A greeting for a player he knows; null when he does not. */
     public static String greeting(BotRelation.Row rel, Random r) {
-        return greeting(0, rel, false, BotClock.now(), r);
+        return greeting(0, rel, false, BotUptime.now(), r);
     }
 
     /** He talks to this player: the greeting from what he knows (name, how long, deals, party, ks), and the first talk makes them known. */
     public static String greet(Character bot, Character player, BotRelation.Row rel, Random r) {
-        String line = greeting(bot.getId(), rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotClock.now(), r);
+        String line = greeting(bot.getId(), rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotUptime.now(), r);
         BotMemory.writer.execute(() -> { // the tick thread never waits on the database
             BotRelation.meet(bot.getId(), player);
             BotMemory.seen(bot.getId(), player.getId(), player.getName(), player.getLevel(), player.getJob().name(), player.getMap().getMapName());

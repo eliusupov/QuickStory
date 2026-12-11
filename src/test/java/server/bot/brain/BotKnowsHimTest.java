@@ -52,6 +52,6 @@ class BotKnowsHimTest {
     @Test
     void sameBotSameVoiceDescription() {
         assertEquals(BotVoice.describe(7), BotVoice.describe(7));
-        assertTrue(BotVoice.describe(7).startsWith("You type "));
+        assertTrue(BotVoice.describe(7).startsWith("You are "));
     }
 }

@@ -77,10 +77,10 @@ public final class BotVoice {
         BotPersona.Persona bp = BotPersona.of(botId);
         Voice v = VOICES.get(bp.type());
         Random r = new Random(botId * 0x9E3779B97F4A7C15L + 0x51ED270B);
-        Caps caps = bp.type() == BotPersona.Archetype.JOKER && r.nextInt(100) < 25 ? Caps.SHOUT : v.caps();
-        End end = v.ends()[r.nextInt(v.ends().length)];
-        int slang = v.slangs()[r.nextInt(v.slangs().length)];
-        int emoPct = Math.min(100, bp.social() / 4 + (bp.playerFemale() ? 5 : 0));
+        Caps caps = bp.type() == BotPersona.Archetype.JOKER && r.nextInt(100) < 25 ? Caps.SHOUT : r.nextInt(100) < 40 ? Caps.values()[r.nextInt(2)] : v.caps();
+        End end = r.nextInt(100) < 40 ? End.values()[r.nextInt(End.values().length)] : v.ends()[r.nextInt(v.ends().length)];
+        int slang = r.nextInt(100) < 40 ? r.nextInt(SLANG.length) : v.slangs()[r.nextInt(v.slangs().length)];
+        int emoPct = Math.min(100, bp.social() / 4 + (bp.playerFemale() ? 5 : 0) + r.nextInt(12));
         int typo = bp.risk() >= 65 ? 5 : bp.risk() >= 35 ? 2 : 0;
         return new Persona(caps, end, slang, typo, bp.playerFemale() ? v.femaleEmo() : v.emo(), emoPct, (100 - bp.talk()) * CHAR_SPREAD_MS / 100);
     }

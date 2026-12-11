@@ -2,7 +2,7 @@ package server.bot.brain;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import server.bot.BotClock;
+import server.bot.BotUptime;
 import tools.DatabaseConnection;
 
 import java.sql.Connection;
@@ -87,6 +87,12 @@ public final class BotMemory {
     }
 
     static Store store = new Jdbc();
+    /** Ages count server-up time: the world is frozen while the server is off. */
+    static volatile java.util.function.LongSupplier clock = BotUptime::now;
+
+    private static long now() {
+        return clock.getAsLong();
+    }
     /** Tests replace it to run the writes at once. */
     static Executor writer = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bot-memory");
@@ -118,7 +124,7 @@ public final class BotMemory {
     }
 
     public static void add(int botId, int playerId, Kind kind, String text, int importance) {
-        add(botId, playerId, kind, text, importance, BotClock.now());
+        add(botId, playerId, kind, text, importance, now());
     }
 
     /** The same text again only confirms the old row (and raises its importance); a new text is embedded once and saved behind. */
@@ -158,7 +164,7 @@ public final class BotMemory {
 
     /** The most relevant memories of this player for this line, as short lines for the prompt tail; "" when none. */
     public static String recall(int botId, int playerId, String line) {
-        return recall(botId, playerId, line, BotClock.now());
+        return recall(botId, playerId, line, now());
     }
 
     static synchronized String recall(int botId, int playerId, String line, long now) {
@@ -226,7 +232,7 @@ public final class BotMemory {
 
     /** Level and job as first met and when they change by 5 levels or a new job; one row each. */
     public static void seen(int botId, int playerId, String name, int level, String job, String map) {
-        seen(botId, playerId, name, level, job, map, BotClock.now());
+        seen(botId, playerId, name, level, job, map, now());
     }
 
     static synchronized void seen(int botId, int playerId, String name, int level, String job, String map, long now) {

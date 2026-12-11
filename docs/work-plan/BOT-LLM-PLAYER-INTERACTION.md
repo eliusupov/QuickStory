@@ -210,6 +210,7 @@ Only real players reach the model (bot-to-bot talk is templates). Expected use: 
 Rules:
 - Caps are hard; spend is counted from the response `usage` (cached tokens at the cached price), also during the free week. A spent cap switches that feature to rules until midnight server time.
 - Raising a cap, adding a feature with LLM calls, or any agent / test making a live paid call: ask the owner first, with the amount.
+- One hard cap across all features: $1.00 a day (`BotLlmBudget.TOTAL_DAILY_USD`, TRADE + DIRECT). An `[llm]` WARN line at 50%, 80% and 100%; at 100% every feature uses rules until midnight. After the free period (2026-12-15 23:59 PT) the caps stay at these numbers; a raise needs the owner's yes.
 - Prompts are a byte-identical static prefix (rules, shared item knowledge, persona) with only the conversation at the end, so the cache hits.
 - One `[llm]` line an hour: calls, tokens in/out, cache hit %, $ per feature, latency, errors.
 

@@ -1,5 +1,8 @@
 package server.bot.brain;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -19,6 +22,11 @@ public final class BotLlmBudget {
         }
     }
 
+    private static final Logger log = LoggerFactory.getLogger(BotLlmBudget.class);
+    /** The hard daily cap across all features: the section 9 budgets added (TRADE + DIRECT). A raise needs the owner's yes. */
+    public static final double TOTAL_DAILY_USD = 1.00;
+    private static final int[] WARN_AT = {50, 80, 100};
+
     // $ per token: muse-ember-1.1 at $0.07 / $0.35 / $0.002 per 1M (input / output / cached input)
     static final double IN = 0.07 / 1e6, OUT = 0.35 / 1e6, CACHED = 0.002 / 1e6;
 
@@ -33,6 +41,8 @@ public final class BotLlmBudget {
     private final Map<Feature, Stat> hour = new EnumMap<>(Feature.class);
     private final List<Long> latencies = new ArrayList<>();
     private LocalDate day;
+    private double total;
+    private int warned;
 
     /** evalCap > 0: every call counts against EVAL with that cap for the whole run (an eval's own tiny budget). */
     public BotLlmBudget(Supplier<LocalDate> today, double evalCap) {
@@ -53,6 +63,8 @@ public final class BotLlmBudget {
         if (!d.equals(day)) {
             day = d;
             spent.clear();
+            total = 0;
+            warned = 0;
         }
     }
 
@@ -61,9 +73,22 @@ public final class BotLlmBudget {
         return (in - c) * IN + c * CACHED + out * OUT;
     }
 
+    private double totalCap() {
+        return evalCap > 0 ? evalCap : TOTAL_DAILY_USD;
+    }
+
     public synchronized boolean allow(Feature f) {
         roll();
-        return spent.getOrDefault(f, 0.0) < cap(f);
+        return spent.getOrDefault(f, 0.0) < cap(f) && total < totalCap();
+    }
+
+    synchronized int warned() {
+        return warned;
+    }
+
+    public synchronized double total() {
+        roll();
+        return total;
     }
 
     public synchronized double spent(Feature f) {
@@ -77,6 +102,13 @@ public final class BotLlmBudget {
         double usd = cost(in, out, cached);
         boolean was = spent.getOrDefault(f, 0.0) < cap(f);
         double now = spent.merge(f, usd, Double::sum);
+        total += usd;
+        for (int w : WARN_AT) {
+            if (w > warned && total >= totalCap() * w / 100) {
+                warned = w;
+                log.warn("[llm] daily spend {}% of the ${} cap (${}): at 100% every feature uses rules until midnight", w, String.format("%.2f", totalCap()), String.format("%.4f", total));
+            }
+        }
         Stat s = hour.computeIfAbsent(f, k -> new Stat());
         s.calls++;
         s.in += in;
