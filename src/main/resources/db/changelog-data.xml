@@ -2436,4 +2436,13 @@
         <sql>DELETE FROM bot_price</sql>
         <sql>DELETE FROM bot_talk</sql>
     </changeSet>
+    <changeSet id="206" author="owner">
+        <comment>Owner: reset the bots once more now that Sam's snails are handed in without the kills.</comment>
+        <sqlFile path="db/wipe-bots.sql"/>
+        <sql>DELETE FROM bot_memory</sql>
+        <sql>DELETE FROM bot_learn</sql>
+        <sql>DELETE FROM bot_player</sql>
+        <sql>DELETE FROM bot_price</sql>
+        <sql>DELETE FROM bot_talk</sql>
+    </changeSet>
 </databaseChangeLog>

@@ -42,6 +42,7 @@ public final class BotQuest {
     private enum Do { TURN, HUNT, START } // in the order a plan prefers them: finish what is done, then what is under way, then something new
 
     // Behaviour constants, not game formulas:
+    private static final Set<Integer> NO_HUNT = Set.of(1037); // owner: Sam's snails held everyone up; he hands it in without the kills (Maria, Lucas and Mai need it done)
     static final long PLAN_MS = 60_000; // an idle bot looks again for a quest this often (and at every level)
     static final long WALK_MS = 300_000, HUNT_MS = 900_000; // a step not done by then is given up for this session
     static final long LOOT_MS = 10_000; // after a box breaks he collects for this long (BotLoot's sweep)
@@ -141,7 +142,7 @@ public final class BotQuest {
             }
             Quest q = Quest.getInstance(e.id());
             Status st = c.getQuest(q).getStatus();
-            Do d = st == Status.STARTED ? q.canComplete(c, e.endNpc()) ? Do.TURN : e.needsQuests() ? null : Do.HUNT
+            Do d = st == Status.STARTED ? NO_HUNT.contains(e.id()) || q.canComplete(c, e.endNpc()) ? Do.TURN : e.needsQuests() ? null : Do.HUNT
                     : st == Status.NOT_STARTED && q.canStart(c, e.startNpc()) ? Do.START : null;
             if (d == null || cur != null && d.ordinal() >= doing.ordinal()) {
                 continue;
@@ -281,6 +282,11 @@ public final class BotQuest {
             if (++tries > TRIES) {
                 giveUp();
                 return false;
+            }
+            if (doing == Do.TURN && NO_HUNT.contains(cur.id())) {
+                Quest.getInstance(cur.id()).forceComplete(c, npc);
+                finished(c);
+                return true;
             }
             boolean script = doing == Do.START ? cur.scriptStart() : cur.scriptEnd();
             int action = doing == Do.START ? script ? 4 : 1 : script ? 5 : 2;
