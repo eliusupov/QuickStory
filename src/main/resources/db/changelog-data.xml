@@ -2384,4 +2384,8 @@
         <sql>DELETE FROM bot_price</sql>
         <sql>DELETE FROM bot_talk</sql>
     </changeSet>
+    <changeSet id="198" author="owner">
+        <comment>Fresh level-1 bots sent to Ossyria towns by the old overflow pick were stranded (no boat fare, nothing to fight): bots under level 10 off Victoria Island, Maple Island and the Free Market go to Amherst under level 7 (Shanks' level) and to Henesys from it.</comment>
+        <sql>UPDATE characters SET map = IF(level &lt; 7, 1000000, 100000000), spawnpoint = 0 WHERE level &lt; 10 AND map &gt;= 110000000 AND NOT (map BETWEEN 910000000 AND 910000022) AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
+    </changeSet>
 </databaseChangeLog>

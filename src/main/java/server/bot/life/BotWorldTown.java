@@ -46,6 +46,9 @@ public final class BotWorldTown {
     }
 
     static int pickTown(Character c) {
+        if (c.getMapId() / 1_000_000 <= 2 && !BotTravel.boat(c.getLevel(), c.getMeso())) { // Maple Island, where every new character starts: he stays until Shanks takes him
+            return BotZones.AMHERST;
+        }
         Map<Integer, Integer> here = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
             Character oc = o.bot;

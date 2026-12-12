@@ -31,7 +31,7 @@ public final class BotZones {
         }
     }
 
-    static final int FREE_MARKET = 910000000, HENESYS = 100000000, ELLINIA = 101000000, PERION = 102000000, KERNING = 103000000, LITH = 104000000, SLEEPYWOOD = 105040300;
+    static final int FREE_MARKET = 910000000, HENESYS = 100000000, ELLINIA = 101000000, PERION = 102000000, KERNING = 103000000, LITH = 104000000, SLEEPYWOOD = 105040300, NAUTILUS = 120000000, AMHERST = 1000000;
 
     static final double STRAY = 0.05; // share of picks that ignore the level band: someone passing through, a high level back in a low town
     static final double OTHER = 0.3; // areas not in the table (Singapore, Zipangu, Ariant ...)
@@ -253,11 +253,11 @@ public final class BotZones {
         out.add(new double[]{HENESYS, HOME_WEIGHT});
         out.add(new double[]{KERNING, HOME_WEIGHT});
         Zone victoria = ZONES.get(0);
-        for (int t : new int[]{ELLINIA, PERION, LITH, SLEEPYWOOD}) {
+        for (int t : new int[]{ELLINIA, PERION, LITH, SLEEPYWOOD, NAUTILUS}) {
             out.add(new double[]{t, SMALL_TOWN_WEIGHT * fit(level, victoria)});
         }
         for (Zone z : ZONES) {
-            if (z.town() != 0 && walkable(z.town())) {
+            if (z.town() != 0 && walkable(z.town()) && level >= z.lo()) { // a town below his zone's level would strand him: no boat fare, nothing to fight
                 out.add(new double[]{z.town(), ZONE_TOWN_WEIGHT * fit(level, z)});
             }
         }

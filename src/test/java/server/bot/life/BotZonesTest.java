@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotZonesTest {
@@ -29,8 +30,13 @@ class BotZonesTest {
         }
         int fm = picks.get(BotZones.FREE_MARKET), henesys = picks.get(BotZones.HENESYS), ludi = picks.get(220000000);
         assertTrue(fm > henesys && henesys > ludi, picks.toString());
-        assertTrue(ludi > picks.getOrDefault(240000000, 0) * 3, "a level 40 is seldom in Leafre: " + picks);
-        assertTrue(picks.getOrDefault(240000000, 0) > 0, "but it happens");
+        assertFalse(picks.containsKey(240000000), "a level 40 is never in Leafre, below its zone: " + picks);
+        Map<Integer, Integer> fresh = new HashMap<>();
+        for (int i = 0; i < 5_000; i++) {
+            fresh.merge(BotLife.pickTown(1, Map.of(), r), 1, Integer::sum);
+        }
+        assertTrue(fresh.keySet().stream().allMatch(t -> t / 1_000_000 <= 120 || t == BotZones.FREE_MARKET), "a level 1 stays on Victoria Island: " + fresh);
+        assertTrue(fresh.containsKey(120000000), "Nautilus is a starting town: " + fresh);
     }
 
     @Test
