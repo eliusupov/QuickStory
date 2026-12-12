@@ -2392,4 +2392,8 @@
         <comment>Owner: every bot goes through Maple Island. The fresh bots under level 7 (Shanks' level) that the old town pick moved off the island go back to Mushroom Town, where a new character starts, to work the island quest chain.</comment>
         <sql>UPDATE characters SET map = 10000, spawnpoint = 0 WHERE level &lt; 7 AND map &gt;= 3000000 AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
     </changeSet>
+    <changeSet id="200" author="owner">
+        <comment>Changeset 199 again: the login seed placement moved the island bots off Maple Island before they could play there (fixed in BotSeed).</comment>
+        <sql>UPDATE characters SET map = 10000, spawnpoint = 0 WHERE level &lt; 7 AND map &gt;= 3000000 AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
+    </changeSet>
 </databaseChangeLog>
