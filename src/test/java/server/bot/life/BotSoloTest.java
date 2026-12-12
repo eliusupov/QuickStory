@@ -311,4 +311,10 @@ class BotSoloTest {
         b.travel.to(120000000);
         assertFalse(b.solo.tick(1000)); // on the trip to the town: the trip walks
     }
+
+    @Test
+    void aFewBotsStayBeginners() {
+        long perma = java.util.stream.IntStream.range(0, 3000).filter(BotSolo::permaBeginner).count();
+        assertTrue(perma > 15 && perma < 50, perma + " perma beginners of 3000");
+    }
 }

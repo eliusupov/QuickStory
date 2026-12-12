@@ -668,8 +668,17 @@ public final class BotSolo {
     }
 
     /** Takes the next job of his plan as soon as JobAdvance allows it, then spends the AP / SP it leaves. */
+    static final int PERMA_BEGINNER_PCT = 1; // owner: some stay Beginners for good
+
+    static boolean permaBeginner(int charId) {
+        return Math.floorMod(charId * 37 + 11, 100) < PERMA_BEGINNER_PCT;
+    }
+
     public void job(Character c, long now) {
         int job = c.getJob().getId();
+        if (job == 0 && permaBeginner(c.getId())) {
+            return;
+        }
         if (now < jobAt) {
             return;
         }
