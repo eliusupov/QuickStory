@@ -174,6 +174,23 @@ public final class BotQuest {
     }
 
     /** The index of the first objective of `e` not met yet (mobs first, then items), -1 when all are. */
+    /** The mobs his hunt step still needs killed; empty when he hunts none. His fight goes after these first. */
+    public Set<Integer> wants() {
+        BotQuestChain.Entry e = cur;
+        Character c = b.bot;
+        if (e == null || doing != Do.HUNT || c == null) {
+            return Set.of();
+        }
+        Set<Integer> out = new HashSet<>();
+        for (BotQuestChain.Obj o : e.mobs()) {
+            String p = c.getQuest(e.id()).getProgress(o.id());
+            if ((p.isEmpty() ? 0 : Integer.parseInt(p)) < o.count()) {
+                out.add(o.id());
+            }
+        }
+        return out;
+    }
+
     private static int unmet(Character c, BotQuestChain.Entry e) {
         int i = 0;
         for (BotQuestChain.Obj o : e.mobs()) {

@@ -247,6 +247,20 @@ public final class BotTarget {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
         }
+        java.util.Set<Integer> wants = b.quest.wants();
+        if (!wants.isEmpty()) { // an island quest hunt: its mobs first, the rest only when none is in reach
+            Map<Integer, List<Monster>> q = new HashMap<>();
+            byPlatform.forEach((p, ms) -> {
+                List<Monster> w = ms.stream().filter(m -> wants.contains(m.getId())).toList();
+                if (!w.isEmpty()) {
+                    q.put(p, w);
+                }
+            });
+            if (!q.isEmpty()) {
+                byPlatform.clear();
+                byPlatform.putAll(q);
+            }
+        }
         for (Character p : b.strangers.around(map, false)) { // keeps off the platform another player stands on
             byPlatform.remove(nav.platformAt(p.getPosition()));
         }

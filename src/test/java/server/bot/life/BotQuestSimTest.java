@@ -143,7 +143,7 @@ class BotQuestSimTest {
     }
 
     @Test
-    void aBeginnerDoesAllTwentySixAndLeavesForTheHarbour() throws Exception {
+    void aBeginnerDoesTheWholeChainAndIsFreeToSail() throws Exception {
         try (BotSim s = new BotSim(true, 10000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 1)) {
             s.self.leader = null;
             Mockito.when(net.server.Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
@@ -181,10 +181,11 @@ class BotQuestSimTest {
             });
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             System.out.println("finished " + finished + " level " + c.getLevel() + " exp " + c.getExp() + " mesos " + c.getMeso() + " map " + c.getMapId() + " done " + done);
-            assertEquals(26, done.size(), "done " + done);
+            assertEquals(BotQuestChain.IDS.length, done.size(), "done " + done);
             assertTrue(finished);
             assertEquals(1, c.getInventory(client.inventory.InventoryType.SETUP).countById(3010000), "one Relaxer from 1020");
-            assertEquals(104000000, c.getMapId(), "Olaf's harbour");
+            s.run(2 * BotQuest.PLAN_MS, () -> false); // his next plan finds nothing left
+            assertFalse(s.self.quest.holds(), "the chain is done: Shanks may take him");
         }
     }
 
@@ -201,7 +202,7 @@ class BotQuestSimTest {
                 c.updateQuestStatus(new client.QuestStatus(server.quest.Quest.getInstance(id), Status.COMPLETED));
             }
             s.run(400_000, () -> false);
-            assertFalse(s.self.quest.holds(), "all 26 are done");
+            assertFalse(s.self.quest.holds(), "the chain is done");
             assertTrue(BotTravel.sails(c), "he may take the boat");
         }
     }
