@@ -18,7 +18,6 @@ import server.bot.shop.BotMerchant;
 import server.bot.shop.BotTrade;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -59,17 +58,24 @@ final class BotLook {
     private BotLook() {
     }
 
-    /** What a bot cares about: what he buys first, his look (null: none) and how much of it he wants (BotStyle.zeal). */
-    record Taste(Spender spender, Theme theme, int zeal) {
+    /** What a bot cares about: what he buys first, his look (null: none), how much of it he wants (BotStyle.zeal) and how he builds it (BotStyle.kind). */
+    record Taste(Spender spender, Theme theme, int zeal, BotStyle.Kind kind) {
+        Taste(Spender spender, Theme theme, int zeal) {
+            this(spender, theme, zeal, BotStyle.Kind.THEME);
+        }
+
         static Taste of(long seed) {
-            return new Taste(BotStyle.spender(seed, BotTrade.trader(seed) == BotTrade.Trader.GREEDY), BotStyle.theme(seed), BotStyle.zeal(seed));
+            return new Taste(BotStyle.spender(seed, BotTrade.trader(seed) == BotTrade.Trader.GREEDY), BotStyle.theme(seed), BotStyle.zeal(seed), BotStyle.kind(seed));
         }
 
         /** The same taste with the permit first: a want that outranks his spender type while he lacks one. */
         Taste saving() {
-            return new Taste(Spender.TRADER, theme, zeal);
+            return new Taste(Spender.TRADER, theme, zeal, kind);
         }
     }
+
+    /** Item names for reading the shop as outfits (BotWardrobe); tests swap it. */
+    static IntFunction<String> names = id -> ItemInformationProvider.getInstance().getName(id);
 
     /** The SN to buy next, or -1 (nothing left to want, or saving up for it). owned = every item id the bot holds, equipped included. */
     static int nextBuy(int nx, Set<Integer> owned, int level, int gender, long seed) {
@@ -160,22 +166,26 @@ final class BotLook {
         if (taste.theme() == null || taste.zeal() == 0) {
             return DONE;
         }
-        Set<Integer> themed = Arrays.stream(taste.theme().items).boxed().collect(Collectors.toSet());
+        BotWardrobe.Look look = taste.kind() == BotStyle.Kind.THEME ? null : BotWardrobe.of(offers, names).look(taste.kind(), seed, gender);
+        List<Set<Integer>> tiers = look == null ? List.of(BotWardrobe.themed(taste.theme())) : look.tiers();
+        Set<Integer> seeThrough = look != null && look.seeThroughHat() ? BotWardrobe.of(offers, names).seeThroughHats : Set.of();
         IntFunction<Offer> pick = slot -> {
-            List<Offer> fit = offers.stream().filter(o -> o.itemId() / 10000 == slot && themed.contains(o.itemId()) && fits(o, gender)
-                    && BotStyle.suits(o.itemId(), gender) && reqLevel.applyAsInt(o.itemId()) <= level).toList();
-            List<Integer> ids = fit.stream().map(Offer::itemId).distinct().sorted().toList();
-            if (ids.isEmpty()) {
-                return null;
+            for (Set<Integer> pool : slot == 100 && !seeThrough.isEmpty() ? List.of(seeThrough) : tiers) {
+                List<Offer> fit = offers.stream().filter(o -> o.itemId() / 10000 == slot && pool.contains(o.itemId()) && fits(o, gender)
+                        && BotStyle.suits(o.itemId(), gender) && reqLevel.applyAsInt(o.itemId()) <= level).toList();
+                List<Integer> ids = fit.stream().map(Offer::itemId).distinct().sorted().toList();
+                if (!ids.isEmpty()) {
+                    int id = ids.get(new Random(seed * 31 + slot).nextInt(ids.size()));
+                    return cheapest(fit, o -> o.itemId() == id);
+                }
             }
-            int id = ids.get(new Random(seed * 31 + slot).nextInt(ids.size()));
-            return cheapest(fit, o -> o.itemId() == id);
+            return null;
         };
         IntPredicate has = slot -> held.stream().anyMatch(id -> id / 10000 == slot);
         List<Integer> slots = core ? CORE : taste.zeal() >= 2 ? REST_ALL : REST;
         for (int slot : slots) {
             Offer one = slot == OVERALL || has.test(slot) ? null : pick.apply(slot);
-            List<Offer> missing = slot == OVERALL ? outfit(pick, has, seed) : one == null ? List.of() : List.of(one);
+            List<Offer> missing = slot == OVERALL ? outfit(pick, has, seed, o -> rank(tiers, o)) : one == null ? List.of() : List.of(one);
             if (!missing.isEmpty()) {
                 return pay(missing.get(0), nx);
             }
@@ -183,8 +193,18 @@ final class BotLook {
         return DONE;
     }
 
-    /** What he still needs for his outfit: the overall, or top and bottom (his own seeded choice, the other when the theme has none for him). */
-    private static List<Offer> outfit(IntFunction<Offer> pick, IntPredicate has, long seed) {
+    /** Which of his look's pools the piece came from: lower is nearer his look. */
+    private static int rank(List<Set<Integer>> tiers, Offer o) {
+        for (int i = 0; i < tiers.size(); i++) {
+            if (tiers.get(i).contains(o.itemId())) {
+                return i;
+            }
+        }
+        return tiers.size();
+    }
+
+    /** What he still needs for his outfit: the overall, or top and bottom (the one nearer his look, else his own seeded choice; the other when his look has none for him). */
+    private static List<Offer> outfit(IntFunction<Offer> pick, IntPredicate has, long seed, java.util.function.ToIntFunction<Offer> rank) {
         if (has.test(OVERALL)) {
             return List.of();
         }
@@ -194,6 +214,9 @@ final class BotLook {
             return pair;
         }
         boolean full = top != null && bottom != null;
+        if (overall != null && full && rank.applyAsInt(overall) != Math.max(rank.applyAsInt(top), rank.applyAsInt(bottom))) {
+            return rank.applyAsInt(overall) < Math.max(rank.applyAsInt(top), rank.applyAsInt(bottom)) ? List.of(overall) : pair;
+        }
         return overall != null && (!full || new Random(seed * 31 + OVERALL + 1000).nextBoolean()) ? List.of(overall) : full ? pair : List.of();
     }
 

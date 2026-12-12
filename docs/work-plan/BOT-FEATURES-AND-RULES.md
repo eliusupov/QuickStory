@@ -26,6 +26,8 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Salons (Henesys, Kerning, Orbis, Ludibrium): coupon from the Cash Shop, then the NPC script (hair colour, lens, skin; zeal 2 also a haircut and a face), one change per visit, town maps only: `life/BotSalon.java`.
 - Pets: pet + Meso Magnet + Item Pouch + a pet equip, summoned, fed, loots via PetLootHandler; Wing Boots with them. Pets walk at the owner's speed.
 - Cash rings go in the ring slots worn rings use; bots wear the cash equips they buy.
+- How a bot with a look builds it (`BotStyle.kind`): 40% his theme's pieces, 35% one named shop set (Guan Yu, Mesoranger, SF Ninja, Nurse, Snowboard...; one colour of it when it comes in several), 25% one colour family; missing slots filled from black, white, grey. A quarter of theme and colour looks wear the Transparent Hat to show their hair: `life/BotWardrobe.java`, `BotLook.piece`.
+- Sets and colours are read from the on-sale items' String.wz names at load (set = one name on a hat, a top or overall and a third slot), so new Commodity items join on their own. Fix or extend in `src/main/resources/bot/cash-looks.tsv` (set, noset, colour, skip, theme lines; format in its header).
 
 ## Rates
 - Mob exp share 0.5 (half of every kill's exp; quests and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.

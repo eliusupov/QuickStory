@@ -1,0 +1,21 @@
+# How bots read the Cash Shop as outfits (life/BotWardrobe.java). Sets and colours come on their own from the on-sale items'
+# String.wz names: a set is one name (first one or two words, colours left out) on a hat, a top or overall, and a third slot.
+# New items in Commodity.img join without an edit here; this file fixes what the names get wrong.
+# kind<TAB>key<TAB>item ids (space separated). Kinds:
+#   set     key = set name: add these items to it (makes the set when names don't)
+#   noset   key = a found set name that is not a real set (a shared word, not a costume)
+#   colour  key = black white grey red pink orange yellow green blue purple brown: these items' colour
+#   skip    key = - : bots never wear these items
+#   theme   key = CUTE DARK SCHOOL STREET ROYAL SPORTY WINTER ORIENTAL: add these items to that theme
+noset	baby
+noset	casual
+noset	heart
+noset	paper
+noset	puffy
+noset	rainbow
+noset	ribbon
+noset	royal
+noset	skull
+noset	star
+noset	starry
+noset	striped

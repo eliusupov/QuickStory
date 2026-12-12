@@ -138,6 +138,20 @@ final class BotStyle {
         return choices[rnd(seed, 3).nextInt(choices.length)];
     }
 
+    /** How he builds his look: his theme's pieces, one named shop set (BotWardrobe), or one colour with black, white and grey. */
+    enum Kind { THEME, SET, COLOUR }
+
+    // behaviour, not game data: 40% theme, 35% a named set, 25% one colour
+    static Kind kind(long seed) {
+        int r = rnd(seed, 6).nextInt(100);
+        return r < 40 ? Kind.THEME : r < 75 ? Kind.SET : Kind.COLOUR;
+    }
+
+    // behaviour, not game data: a quarter of theme and colour looks wear the Transparent Hat, showing their hair
+    static boolean seeThrough(long seed) {
+        return rnd(seed, 7).nextInt(4) == 0;
+    }
+
     /** Greedy traders save for a store first; fashion bots dress first; the rest want a pet first. */
     static Spender spender(long seed, boolean greedyTrader) {
         return greedyTrader ? Spender.TRADER : zeal(seed) == 2 || (zeal(seed) == 1 && rnd(seed, 4).nextBoolean()) ? Spender.FASHION : Spender.PET;
