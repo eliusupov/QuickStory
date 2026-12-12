@@ -22,8 +22,8 @@ import java.util.List;
 public final class BotLoot {
     static final int PICK_MS = 1500;
     static final int LOOT_HOP_PX = 300;
-    static final long LOOT_SWEEP_MS = 10_000; // behaviour: after the last swing he still collects for this long
-    static final long LOOT_LATE_MS = 8000; // behaviour: a drop this old is taken before the next mob, on any ledge in hop
+    static final long LOOT_SWEEP_MS = 12_000; // behaviour: after the last swing he still collects for this long
+    static final long LOOT_LATE_MS = 6400; // behaviour: a drop this old is taken before the next mob, on any ledge in hop
     private static final int LOOT_MODE_MS = 800;
 
     private final Bot b;

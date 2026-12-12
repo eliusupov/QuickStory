@@ -14,8 +14,8 @@ public record BotStyle(double hopChance, int hopMinPx, int reactMinMs, int react
             150,
             60, // another mob must be this much nearer before he switches
             60, // a target this close is kept whoever else is nearer
-            300, // a mob this close is fought before loot off its path
-            150, // ... and a pile he is already walking to is left for a mob this close
+            240, // a mob this close is fought before loot off its path (owner: loot ~20% more between fights)
+            120, // ... and a pile he is already walking to is left for a mob this close
             60,
             BotFight.HUMAN_CHANCE,
             BotFight.NOT_AUTO_BUFF);
