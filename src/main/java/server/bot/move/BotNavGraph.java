@@ -89,6 +89,7 @@ public abstract class BotNavGraph {
     final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     private final Map<Integer, List<Foothold>> floorsOf = new HashMap<>(); // platform id -> its floors, in floorList order
     final Map<Integer, List<Edge>> graph = new HashMap<>();
+    private final java.util.Set<Edge> simulated = new java.util.HashSet<>(); // walk-off falls found by addWalkOffs
     public final Map<Integer, Plat> plats = new HashMap<>();
     final List<int[]> ropes = new ArrayList<>(); // {x, y1, y2, ladder}
     private final List<Map<Integer, Integer>> ropeOn = new ArrayList<>(); // per rope: platform -> grabY of the ways on
@@ -218,7 +219,9 @@ public abstract class BotNavGraph {
                         int to = platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi()));
                         int lx = b.phys.xi();
                         if (to != p.id() && (lx - end) * dir > 0 && graph.getOrDefault(p.id(), List.of()).stream().anyMatch(e -> e.kind() == Kind.JUMP && e.to() == to) && graph.get(p.id()).stream().noneMatch(e -> walkOff(e) && e.to() == to)) { // only where a jump was the way down
-                            add(new Edge(p.id(), to, Kind.DROP, end, lx, b.phys.yi()));
+                            Edge fall = new Edge(p.id(), to, Kind.DROP, end, lx, b.phys.yi());
+                            simulated.add(fall);
+                            add(fall);
                         }
                         break;
                     }
@@ -265,7 +268,7 @@ public abstract class BotNavGraph {
                 }
             }
         }
-        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < (walkOff(e) ? RUN_OFFSETS.length : 2 * RUN_OFFSETS.length)));
+        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < (simulated.contains(e) ? RUN_OFFSETS.length : 2 * RUN_OFFSETS.length)));
         java.util.Set<Integer> walked = new java.util.HashSet<>();
         es.stream().filter(BotNavGraph::walkOff).forEach(d -> walked.add(d.to()));
         es.removeIf(e -> e.kind() == Kind.JUMP && walked.contains(e.to()) && e.toY() > takeoffY(e)); // a fall he walks into needs no jump
@@ -276,7 +279,7 @@ public abstract class BotNavGraph {
         return f == null ? plats.get(e.from()).y() : footingY(f, e.x());
     }
 
-    /** A fall off the end of a floor: from a standing start at the end it lands shorter, so half the check runs suffice. */
+    /** A fall off the end of a floor. */
     private static boolean walkOff(Edge e) {
         return e.kind() == Kind.DROP && e.landX() != e.x();
     }
