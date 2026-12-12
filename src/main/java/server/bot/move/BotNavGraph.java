@@ -25,6 +25,7 @@ public abstract class BotNavGraph {
     private static final int OVERSHOOT = 25; // air steering cannot stop faster: speed^2 / (2 * 0.025 px/tick^2) is 20 px, plus the steering deadband
     private static final int CLIFF_BACK = 20; // takeoff this far before a cliff wall: he must be 50 px up when he reaches it
     private static final int CLIFF_OUT = 40;
+    private static final int WALK_OFF_RUN = 150; // the walk-off check starts this far in from the end: at walking speed when it leaves
     private static final int[] RUN_OFFSETS = {-310, -190, -110, -37, 0, 37, 110, 190, 310}; // where the engine check starts, from the takeoff (uneven, so bumpy floors vary the phase)
     static final long CARRY_MS = 8000;
     /** One climb step is CLIMB_BASE x LADDER_SPEED per 30 ms tick (VecCtrlUser.climbStep with a neutral shoe). */
@@ -195,7 +196,35 @@ public abstract class BotNavGraph {
                 }
             }
         }
+        addWalkOffs();
         graph.values().parallelStream().forEach(this::keepCarried); // each list is judged alone, on read-only data
+    }
+
+    /** Walking off an end at walking speed carries him on while he falls: where a jump was the graph's way to the floor he lands on, the walk-off fall is a DROP (addMoves only probes 12 px out). */
+    private void addWalkOffs() {
+        for (Plat p : new ArrayList<>(plats.values())) {
+            for (int dir : new int[]{-1, 1}) {
+                int end = dir < 0 ? p.x1() : p.x2(), sx = Math.max(p.x1() + BotBody.ARRIVE, Math.min(p.x2() - BotBody.ARRIVE, end - dir * WALK_OFF_RUN));
+                Foothold f = floorAt(p.id(), sx, p.y());
+                if (f == null) {
+                    continue;
+                }
+                BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
+                boolean left = false;
+                for (long t = 50; t <= CARRY_MS; t += 50) {
+                    b.advance(t, dir < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT);
+                    left |= b.busy();
+                    if (left && !b.busy()) {
+                        int to = platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi()));
+                        int lx = b.phys.xi();
+                        if (to != p.id() && (lx - end) * dir > 0 && graph.getOrDefault(p.id(), List.of()).stream().anyMatch(e -> e.kind() == Kind.JUMP && e.to() == to) && graph.get(p.id()).stream().noneMatch(e -> walkOff(e) && e.to() == to)) { // only where a jump was the way down
+                            add(new Edge(p.id(), to, Kind.DROP, end, lx, b.phys.yi()));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     /** The floor of platform `p` at x whose height is nearest `y`, or null. */
@@ -236,7 +265,20 @@ public abstract class BotNavGraph {
                 }
             }
         }
-        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < 2 * RUN_OFFSETS.length));
+        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < (walkOff(e) ? RUN_OFFSETS.length : 2 * RUN_OFFSETS.length)));
+        java.util.Set<Integer> walked = new java.util.HashSet<>();
+        es.stream().filter(BotNavGraph::walkOff).forEach(d -> walked.add(d.to()));
+        es.removeIf(e -> e.kind() == Kind.JUMP && walked.contains(e.to()) && e.toY() > takeoffY(e)); // a fall he walks into needs no jump
+    }
+
+    private int takeoffY(Edge e) {
+        Foothold f = floorAt(e.from(), e.x(), e.toY());
+        return f == null ? plats.get(e.from()).y() : footingY(f, e.x());
+    }
+
+    /** A fall off the end of a floor: from a standing start at the end it lands shorter, so half the check runs suffice. */
+    private static boolean walkOff(Edge e) {
+        return e.kind() == Kind.DROP && e.landX() != e.x();
     }
 
     private boolean hitOrMiss(Edge e) {
