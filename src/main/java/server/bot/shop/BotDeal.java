@@ -2599,12 +2599,25 @@ public final class BotDeal {
             return;
         }
         for (Item it : ht.getItems()) {
-            long v = mk().price(d.bot, it, BotOrders.Side.BUY).floor();
+            long v = swapWorth(d.bot, it);
             s.swapValue += v;
             Line l = lineOf(it.getItemId(), Math.max(1, it.getQuantity()), v, v, sigOf(it), 0);
             s.swapLines.add(l);
         }
         s.swapOk = s.swapValue > 0;
+    }
+
+    static final double RESELLS = 1.25; // a bid this far over the NPC price is worth listing in a stall
+
+    /** Owner: what his item is worth to the bot in a swap: its value when the bot wants it, a resale bid when it sells above the NPC, else what the NPC pays. */
+    static long swapWorth(Character bot, Item it) {
+        BotTrade.Band b = mk().price(bot, it, BotOrders.Side.BUY);
+        int id = it.getItemId();
+        long npc = Math.round(BotPrices.floor(id) * Math.max(1, BotPlan.units(bot, id, Math.max(1, it.getQuantity()))));
+        if (mk().wants(bot).stream().anyMatch(w -> w.target().fits(id))) {
+            return Math.max(b.floor(), (b.floor() + b.ceil()) / 2);
+        }
+        return b.floor() >= npc * RESELLS ? b.floor() : npc;
     }
 
     private static void giftFacts(Deal d, Slots sl) {

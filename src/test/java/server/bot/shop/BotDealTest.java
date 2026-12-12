@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import server.Trade;
 
+import java.util.List;
 import java.awt.Point;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executor;
@@ -348,6 +349,47 @@ class BotDealTest {
             assertFalse(BotDeal.putItem(bot, me, RED_POTION, 1).ok(), "only what he owns");
             assertTrue(BotDeal.decline(bot, me, "price").ok());
             assertFalse(BotDeal.hasSession(bot, me));
+        }
+    }
+
+    /** Owner: his items count in a swap only as far as the bot wants them, can resell them, or else at what the NPC pays. */
+    @Test
+    void aSwapItemIsWorthWhatTheBotWouldDoWithIt() throws Exception {
+        int wanted = 1472000, resale = 1302000, junk = 4000000;
+        BotMarket real = BotMarket.impl.get();
+        BotMarket fake = new BotMarket() {
+            public Interest interest(Character bot, BotOrders.Order o) {
+                return null;
+            }
+
+            public List<Offer> sells(Character bot) {
+                return List.of();
+            }
+
+            public List<Want> wants(Character bot) {
+                return List.of(new Want(new BotOrders.Target(java.util.Set.of(wanted), BotOrders.Cat.WEAPON, 0, 0, 0, ""), 1, 1000, 3000));
+            }
+
+            public BotTrade.Band price(Character bot, Item item, BotOrders.Side side) {
+                return item.getItemId() == junk ? new BotTrade.Band(1, 2) : new BotTrade.Band(100_000, 200_000);
+            }
+
+            public boolean acceptable(Character bot, List<Item> give, long giveMesos, List<Item> get, long getMesosNet) {
+                return false;
+            }
+
+            public void done(Character bot, int partnerId, List<Item> gave, long gaveMesos, List<Item> got, long gotMesosNet, boolean ok) {
+            }
+        };
+        try (BotSim s = town()) {
+            BotMarket.impl.set(fake);
+            server.ItemInformationProvider ii = server.ItemInformationProvider.getInstance();
+            assertEquals(150_000, BotDeal.swapWorth(s.bot, ii.getEquipById(wanted)), "wanted: its value");
+            assertEquals(100_000, BotDeal.swapWorth(s.bot, ii.getEquipById(resale)), "resold: a bid with room to sell");
+            long npc = BotPrices.floor(junk) * 50;
+            assertEquals(npc, BotDeal.swapWorth(s.bot, new Item(junk, (short) 0, (short) 50)), "junk: what the NPC pays");
+        } finally {
+            BotMarket.impl.set(real);
         }
     }
 }
