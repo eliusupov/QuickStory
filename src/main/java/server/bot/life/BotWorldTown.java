@@ -55,7 +55,15 @@ public final class BotWorldTown {
         return BotLife.pickTown(c.getLevel(), here, Bot.rng());
     }
 
+    /** Owner: Free Market trading lives on channel 1; elsewhere only a stall that found channel 1 full, or anyone while it is packed. */
+    static boolean offChannelFm(int mapId, int channel, boolean stall, boolean fmFull) {
+        return (mapId == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(mapId)) && channel != BotWorld.FM_CHANNEL && !stall && !fmFull;
+    }
+
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
+        if (offChannelFm(map.getId(), c.getClient().getChannel(), r.stall != null, fmFull(c))) {
+            b.changeChannel(BotWorld.FM_CHANNEL); // logged in, or walked in after a channel change failed on the way
+        }
         if (r.town == null || r.townNow != map.getId()) {
             r.townNow = map.getId();
             r.favs = BotTown.favourites(c.getId(), BotTown.spots(map.getId()));
