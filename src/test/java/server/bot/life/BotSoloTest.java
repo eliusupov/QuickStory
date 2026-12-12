@@ -349,11 +349,22 @@ class BotSoloTest {
     /** Owner: no HP potion and no mesos for one, he trains on easier maps (his band BROKE_EASIER levels lower) until he can buy some. */
     @Test
     void aBrokeBotWithNoPotionsTrainsOnEasierMaps() {
-        int level = 20, from = 100000000;
+        int level = 30, from = 100000000;
         BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
         BotSolo.Settle usual = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
         BotSolo.Settle broke = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
         assertTrue(usual.map() >= 0 && broke.map() >= 0);
         assertTrue(BotZones.mean(broke.map()) < BotZones.mean(usual.map()), "broke " + broke.map() + " lv " + BotZones.mean(broke.map()) + " vs " + usual.map() + " lv " + BotZones.mean(usual.map()));
+    }
+
+    /** Live: lv 12-15 bots picked Korean Folk Town fresh (no stretch) because they 'kill' its easy mobs, and its lv-40 ones they never fight killed them ~450 an hour. */
+    @Test
+    void mobsHeNeverFightsKeepHimOffTheMap() {
+        BotTravel.Fighter f = BotTrainingSpreadTest.fighter(14);
+        BotTravel.Fighter geared = new BotTravel.Fighter(new server.bot.fight.BotFight.Attacker(100, 40, 4.0, 80, 3, 130, 14, 1302000, 6, 0, 0), 8000, 60, 30, 30, f.body()); // a lv 14 the model has 'surviving' their hits (live bots did)
+        for (int map : new int[]{222010000, 222010100, 222010101, 222010001, 222010102}) {
+            String mobs = BotTravelMap.node(map).mobs().stream().map(id -> id + ":" + BotTravelMap.mob(id).level()).toList().toString();
+            assertFalse(BotSolo.suits(map, 14, f, geared), "lv 14 on " + map + " " + mobs);
+        }
     }
 }

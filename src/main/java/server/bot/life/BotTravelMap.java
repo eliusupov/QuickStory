@@ -319,7 +319,10 @@ public final class BotTravelMap {
                 return 0;
             }
             int swings = swings(f, m);
-            if (m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him
+            if (m.level() > f.att().level() + 10 && hit(f, m) > 1) {
+                return 0; // live: Bot.farmable never fights it, yet it keeps hitting him (lv 12-15 died ~450 an hour among Korean Folk Town's lv 45-53 mobs)
+            }
+            if (m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him; a harmless one may stay
                 if (swings == Integer.MAX_VALUE) {
                     return 0; // all his swings miss it (his real accuracy): a map of mobs he survives but cannot hit
                 }
@@ -330,9 +333,12 @@ public final class BotTravelMap {
     }
 
     static boolean survives(Fighter f, Mob m) {
-        int hit = Math.max(BotPotion.reduced(m.pad(), f.wdef(), f.standardPdd(), m.level(), f.body(), false),
+        return (long) hit(f, m) * SURVIVE_HITS < f.maxHp();
+    }
+
+    private static int hit(Fighter f, Mob m) {
+        return Math.max(BotPotion.reduced(m.pad(), f.wdef(), f.standardPdd(), m.level(), f.body(), false),
                 BotPotion.reduced(m.mad(), f.mdef(), f.standardPdd(), m.level(), f.body(), true));
-        return (long) hit * SURVIVE_HITS < f.maxHp();
     }
 
     /** Swings to kill the mob at his expected damage per swing (hit chance x a mid roll); MAX_VALUE when he cannot hurt it. */
