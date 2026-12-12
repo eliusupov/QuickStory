@@ -317,4 +317,21 @@ class BotSoloTest {
         long perma = java.util.stream.IntStream.range(0, 3000).filter(BotBuild::permaRoll).count();
         assertTrue(perma > 15 && perma < 50, perma + " perma beginners of 3000");
     }
+
+    /** Every map of his band full on every channel: he takes one off it rather than going to town (owner: they use the maps). */
+    @Test
+    void withHisBandFullEverywhereHeMakesDoWithAMapOffIt() {
+        int level = 10, from = 100000000;
+        BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
+        BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS);
+        Map<Integer, Integer> load = new java.util.HashMap<>();
+        for (int m : BotTravelMap.reach(from, false, true).keySet()) {
+            if (BotZones.trainable(m, BotTravelMap.node(m).mobs()) && BotSolo.suits(m, level, f, tough, 0)) {
+                load.put(m, BotZones.capOf(m));
+            }
+        }
+        assertTrue(load.size() > 20, "his band: " + load.size() + " maps");
+        BotSolo.Settle r = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1, 2), ch -> load, ch -> Set.<Integer>of(), true, true);
+        assertTrue(r.map() >= 0 && !load.containsKey(r.map()), "picked " + r.map());
+    }
 }

@@ -48,7 +48,7 @@ public final class BotSolo {
     static final long BORED_MIN_MS = 1_200_000, BORED_MAX_MS = 2_400_000; // he picks his training map afresh every 20 to 40 minutes
     static final long CROWD_HOP_MS = 20_000; // behaviour: tries to change channel for a free spot this often
     static final long HOP_MS = 600_000; // after changing channel he stays on it at least this long
-    static final int STRETCH = BotZones.BAND_BELOW / 2; // when every map of his band is full he takes one this many levels off it
+    static final int STRETCH = 10; // owner: when every map of his band is full he takes one this many levels off it (mobs he can kill and survive), not a town
     private static final Map<Long, Long> FULL = new ConcurrentHashMap<>(); // channel << 32 | map -> until when a bot's finding it crowded keeps it full for the others
     private static final ThreadLocal<Integer> OPEN = new ThreadLocal<>(); // size of the last `open` pool a choice on this thread drew from
     /** The planned job path per bot (Warrior -> Fighter -> Crusader -> Hero): the one place the default is named. */
@@ -246,7 +246,7 @@ public final class BotSolo {
             pending = CHOOSER.submit(() -> {
                 int slack = wide;
                 wide = 0;
-                boolean makesDo = BotLife.makesDo(b.bot.getId(), Bot.rng());
+                boolean makesDo = true; // owner: every bot makes do with a map off his band before town
                 Settle r = settle(from, level, f, boat, home ? offVictoria(from, boat, skip) : skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
                         now >= hopAt, makesDo, market); // counted here, one choice at a time, so each sees the claims of those before it
                 if (home && r.map() < 0) { // nothing left in Victoria: anywhere
