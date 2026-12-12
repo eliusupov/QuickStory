@@ -52,7 +52,7 @@ public final class BotKpq {
     private static final int LOW_BAND_PCT = 30, MID_BAND_PCT = 6, HIGH_BAND_PCT = 2; // per town activity of a bot in the level range
     private static final long IDLE_MIN_MS = 20_000, IDLE_MAX_MS = 90_000;
     private static final long SAY_MIN_MS = 60_000;
-    private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // he clicks an NPC from this near
+    private static final int TALK_STOP_X = 60;
     private static final int HANDOVER = 5; // behavior: a helper brings his coupons over in batches this big
     private static final int WAIT_EDGE_X = 30; // where he waits as near as he gets: a walk stops short of the edge by more than its slide
     private static final int LIGATOR = 9300001; // stage 1's mob (Mob.wz)
@@ -439,7 +439,7 @@ public final class BotKpq {
             return false;
         }
         Point at = n.getPosition();
-        if (Math.abs(pos.x - at.x) > TALK_NEAR_X || Math.abs(pos.y - at.y) > TALK_NEAR_Y) {
+        if (!server.bot.life.BotTravel.clickable(pos, at)) {
             return b.move.inMotion() || b.move.go(map, pos, at, TALK_STOP_X);
         }
         if (now >= run.talkAt) {

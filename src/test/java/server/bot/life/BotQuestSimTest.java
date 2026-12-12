@@ -113,7 +113,7 @@ class BotQuestSimTest {
                 }
             }
         }
-        assertTrue(worst <= BotQuest.TALK_FAR_Y, "the client clicked from " + worst + " px above or below an island NPC");
+        assertTrue(worst <= BotTravel.CLICK_Y, "the client clicked from " + worst + " px above or below an island NPC");
     }
 
     private static int npcY(int map, int npc) {

@@ -361,6 +361,11 @@ public final class Bot {
             if (move.inMotion()) {
                 return;
             }
+            if (server.bot.life.BotTravel.clickable(pos, shopSpot)) { // the shop NPC is on his screen: he clicks it from here
+                shopper.arrived(now);
+                move.idle(map, pos, shopSpot);
+                return;
+            }
             if (!move.go(map, pos, shopSpot, 10)) {
                 if (!move.noWay) {
                     shopper.arrived(now);

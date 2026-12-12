@@ -189,6 +189,12 @@ public final class BotTravel {
     static final int MAX_MAPS = 1000; // a route search or training-map search visits at most this many maps
     public static final int SURVIVE_HITS = 10; // and a map is safe when he takes the hardest hit of every mob on it this many times before dying
     public static final int REACH_X = 40, REACH_Y = 100;
+    public static final int CLICK_X = 650, CLICK_Y = 380; // owner: a bot clicks an NPC once it is on an HD client's screen (1366x768); the server takes 1200 x 800
+
+    /** An NPC at `npc` is on his screen: he clicks it from where he stands. */
+    public static boolean clickable(Point at, Point npc) {
+        return Math.abs(at.x - npc.x) <= CLICK_X && Math.abs(at.y - npc.y) <= CLICK_Y;
+    }
     private static final int MAX_TRIES = 5;
     private static final ChangeMapHandler CHANGE_MAP = new ChangeMapHandler();
 
@@ -297,7 +303,7 @@ public final class BotTravel {
             }
             case BOAT, NPC -> {
                 NPC n = npc(bot, l.kind() == Kind.BOAT ? SHANKS.npc() : Integer.parseInt(l.portal()));
-                return n == null ? drop() : n.getPosition();
+                return n == null ? drop() : clickable(bot.getPosition(), n.getPosition()) ? new Point(bot.getPosition()) : n.getPosition();
             }
             default -> {
                 return new Point(bot.getPosition()); // @goto works anywhere
