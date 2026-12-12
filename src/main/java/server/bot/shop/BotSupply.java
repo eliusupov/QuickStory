@@ -155,7 +155,7 @@ public final class BotSupply {
     }
 
     static int ammoGroup(Character chr) {
-        BotBuild.Branch b = BotBuild.branch(chr.getJob().getId(), BotShopData.weaponId(chr) / 10000);
+        BotBuild.Branch b = BotBuild.branch(BotBuild.lineJob(chr), BotShopData.weaponId(chr) / 10000); // a first-job pirate carries his planned line's bullets until the Pistol is on
         for (Map.Entry<Integer, BotBuild.Branch> e : BotBuild.LINES.entrySet()) {
             if (e.getValue() == b) {
                 return BotBuild.GEAR.get(e.getKey()).ammo();
