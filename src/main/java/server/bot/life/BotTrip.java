@@ -26,7 +26,9 @@ public final class BotTrip {
     private String warmKey = "";
     private java.util.concurrent.CompletableFuture<Void> warm;
     private long meetUntil;
-    private long settleSince, killsAtSettle, hideSince;
+    private long settleSince, killsAtSettle, hideSince, lootSince;
+    private int lootMap = -1;
+    static final long LOOT_TRIP_MS = 20_000; // live: loot on the way swings at every mob in reach, and on a spawn spot they never run out: he walks on after this long a map
     public boolean forceWarp; // BotDry: this trip is stuck, so no route is trusted: he hides from real players and warps
 
     public BotTrip(Bot b) {
@@ -54,6 +56,7 @@ public final class BotTrip {
     public boolean tick(MapleMap map, Point pos, long now) {
         if (!b.travel.active()) {
             settleSince = hideSince = 0;
+            lootMap = -1;
             forceWarp = false;
         }
         if (b.travel.active() && warmed(map)) {
@@ -62,7 +65,11 @@ public final class BotTrip {
                 if (settling(map, pos, now)) {
                     return false; // the fight and the loot first: engage takes this tick
                 }
-                if (b.body != null && b.body.phys.onGround() && !fleeing() && b.engage.lootOnTrip(map, pos, now)) {
+                if (lootMap != map.getId()) {
+                    lootMap = map.getId();
+                    lootSince = now;
+                }
+                if (b.body != null && b.body.phys.onGround() && !fleeing() && now - lootSince < LOOT_TRIP_MS && b.engage.lootOnTrip(map, pos, now)) {
                     b.note("mode", "travel: loot on the way");
                     return true;
                 }

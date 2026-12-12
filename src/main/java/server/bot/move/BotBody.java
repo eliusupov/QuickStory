@@ -69,12 +69,26 @@ public final class BotBody {
     }
 
     public java.util.function.IntSupplier steer; // this tick's keys come from a hop: re-read per physics step
+    static final int WALL_MS = 1500; // walking into a slope too steep to walk (Lith Harbor's box at x 2830) this long and he jumps it, as a player does
+    private long wallMs;
+    private int wallX = Integer.MIN_VALUE;
 
     /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
     public byte[] advance(long now, int keys) {
         stepMs = Math.max(0, Math.min(now - clock, MAX_CATCHUP_MS));
         carry += (int) stepMs;
         clock = now;
+        int side = keys & (BotPhysics.LEFT | BotPhysics.RIGHT);
+        boolean pushing = phys.onGround() && (side == BotPhysics.LEFT || side == BotPhysics.RIGHT) && (keys & BotPhysics.JUMP) == 0;
+        boolean held = pushing && Math.abs(phys.xi() - wallX) <= 4; // the slope rocks him back and forth a few px
+        wallMs = held ? wallMs + stepMs : 0;
+        if (!held) {
+            wallX = phys.xi();
+        }
+        if (wallMs >= WALL_MS) {
+            wallMs = 0;
+            keys |= BotPhysics.JUMP;
+        }
         phys.step(0, keys); // a key press is an event in the client: one shorter than a 30 ms tick still counts
         boolean first = true;
         while (carry >= BotPhysics.TICK_MS) {
