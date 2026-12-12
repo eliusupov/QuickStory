@@ -322,6 +322,9 @@ public final class BotTravelMap {
             if (m.level() > f.att().level() + 10 && hit(f, m) > 1) {
                 return 0; // live: Bot.farmable never fights it, yet it keeps hitting him (lv 12-15 died ~450 an hour among Korean Folk Town's lv 45-53 mobs)
             }
+            if (m.exp() <= 0 || m.pad() <= 0 && m.mad() <= 0) { // BotTarget.fair never fights a no-exp mob; one with no attack at all is a display or event mob (Mob.wz: only 95002xx Aquarium Zoo and 93/94xxxxx event ids)
+                continue;
+            }
             if (m.level() <= f.att().level() + 10) { // Bot.farmable never fights a mob more than 10 levels above him; a harmless one may stay
                 if (swings == Integer.MAX_VALUE) {
                     return 0; // all his swings miss it (his real accuracy): a map of mobs he survives but cannot hit
