@@ -2375,4 +2375,13 @@
     <changeSet id="196" author="inkwell-prices">
         <sqlFile path="db/data/196-inkwell-prices.sql"/>
     </changeSet>
+    <changeSet id="197" author="owner">
+        <comment>Owner: wipe every bot and all their memories for a fresh launch; real player accounts stay. The residents come back as level-1 beginners on the same plans. Walking routes (bot_route_edge) stay: map data, not memory.</comment>
+        <sqlFile path="db/wipe-bots.sql"/>
+        <sql>DELETE FROM bot_memory</sql>
+        <sql>DELETE FROM bot_learn</sql>
+        <sql>DELETE FROM bot_player</sql>
+        <sql>DELETE FROM bot_price</sql>
+        <sql>DELETE FROM bot_talk</sql>
+    </changeSet>
 </databaseChangeLog>
