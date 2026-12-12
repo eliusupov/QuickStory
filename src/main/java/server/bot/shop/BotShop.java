@@ -169,7 +169,7 @@ public final class BotShop {
     /** A low bag keeps him from heading out to train, unless the shop keeps failing him. */
     public boolean holdsTraining() {
         try {
-            return startFails < FAIL_HOLD && lowOnSupplies();
+            return startFails < FAIL_HOLD && BotClock.now() >= cooldownUntil && lowOnSupplies(); // a run he cannot start yet holds nothing: he trains till then
         } catch (RuntimeException e) {
             return false; // no channel or inventory (headless sim): no shop data
         }
@@ -625,10 +625,13 @@ public final class BotShop {
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
-        long hpMesos = hp == null ? 0 : Math.max((long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), // potions come before the rest of the meso: up to twice his reserve (ten minutes of his burn), all the meso if need be
+        long hpMesos = hp == null || count(uses(bot), Kind.HP) >= 2 * reserve() ? 0 : Math.max((long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), // potions come before the rest of the meso: up to twice his reserve (ten minutes of his burn), all the meso if need be
                 Math.min(bot.getMeso(), (long) Math.max(0, 2 * reserve() - count(uses(bot), Kind.HP)) * hp.price()));
         int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, hpMesos, capacity(bot, hp.itemId())));
-        int mpQty = mp == null ? 0 : Math.min(room(bot, mp.itemId()), quantity(mp, mesos - (hp == null ? 0 : (long) hpQty * hp.price()), capacity(bot, mp.itemId())));
+        long left = bot.getMeso() - (hp == null ? 0 : (long) hpQty * hp.price());
+        long mpMesos = mp == null ? 0 : Math.max(mesos - (hp == null ? 0 : (long) hpQty * hp.price()), // HP stocked, the budget is the MP's; as for HP, all the meso if his MP reserve needs it
+                Math.min(left, (long) Math.max(0, 2 * mpReserve() - count(uses(bot), Kind.MP)) * mp.price()));
+        int mpQty = mp == null ? 0 : Math.min(room(bot, mp.itemId()), quantity(mp, mpMesos, capacity(bot, mp.itemId())));
         List<BotSupply.Want> potions = new ArrayList<>();
         if (hp != null) {
             potions.add(new BotSupply.Want(shop.getId(), hp.index(), hp.itemId(), hp.price(), hpQty));

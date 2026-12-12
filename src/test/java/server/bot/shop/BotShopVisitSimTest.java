@@ -131,6 +131,25 @@ class BotShopVisitSimTest {
         }
     }
 
+    /** Low on MP with mesos, right after a run: the next one waits its cooldown, so it holds no training (it did: bots stood in the shop for good). */
+    @Test
+    void aRunHeCannotStartYetHoldsNoTraining() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            use.addItem(new Item(2000002, (short) 0, (short) 300));
+            s.bot.gainMeso(100_000 - s.bot.getMeso(), false);
+            BotShop shopper = s.self.shopper;
+            assertTrue(shopper.holdsTraining(), "no MP potion, mesos: a run is due");
+            java.lang.reflect.Field f = BotShop.class.getDeclaredField("cooldownUntil");
+            f.setAccessible(true);
+            f.setLong(shopper, BotClock.now() + 60_000);
+            assertFalse(shopper.holdsTraining(), "the run waits its cooldown: he trains meanwhile");
+        }
+    }
+
     @Test
     void aBotWithNothingToDoStartsNoRun() throws Exception {
         try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
