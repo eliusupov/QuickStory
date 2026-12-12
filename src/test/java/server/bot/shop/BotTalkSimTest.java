@@ -196,6 +196,17 @@ class BotTalkSimTest {
     }
 
     @Test
+    void aWindowClosedByAMapChangeSaysSo() throws Exception {
+        player();
+        send(me, BotActs.tradeCreate());
+        send(me, BotActs.tradeInvite(bot.getId()));
+        me.closeTrade();
+        List<BotTalk.Row> c = of("TRADE_CANCEL");
+        assertEquals(1, c.size(), c.toString());
+        assertEquals("left the map or logged out", c.get(0).note());
+    }
+
+    @Test
     void aScamSwapIsLogged() throws Exception {
         player();
         send(me, BotActs.tradeCreate());

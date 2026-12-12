@@ -879,7 +879,7 @@ public final class BotDeal {
             }
         }
         if (botA.getTrade() != null) {
-            feed(botA, BotActs.miniRoomExit());
+            feed(botA, BotActs.miniRoomExit(), "no deal in 8 rounds: " + da.s.role + " " + da.s.phase + "/" + da.s.failed + ", " + db.s.role + " " + db.s.phase + "/" + db.s.failed);
         }
         boolean ok = da.done;
         end(da, ok);
@@ -1292,7 +1292,7 @@ public final class BotDeal {
         boolean ok = d.s.phase == Phase.DONE;
         Trade t = d.bot.getTrade();
         if (!ok && t != null) {
-            feed(d.bot, t.isFullTrade() ? BotActs.miniRoomExit() : d.hisInvite ? decline() : BotActs.miniRoomExit());
+            feed(d.bot, t.isFullTrade() ? BotActs.miniRoomExit() : d.hisInvite ? decline() : BotActs.miniRoomExit(), "deal ended at " + d.s.phase + "/" + d.s.failed);
         }
         end(d, ok);
     }

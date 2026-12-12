@@ -5755,6 +5755,7 @@ public class Character extends AbstractCharacterObject {
     }
 
     public void closeTrade() {
+        server.bot.BotTalk.why(server.bot.BotTalk.takeWhy("left the map or logged out"));
         Trade.cancelTrade(this, Trade.TradeResult.PARTNER_CANCEL);
     }
 
