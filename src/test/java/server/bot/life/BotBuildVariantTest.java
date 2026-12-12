@@ -68,11 +68,14 @@ class BotBuildVariantTest {
     }
 
     @Test
-    void dexlessThiefSpendsNimbleBodyFirst() {
+    void dexlessThiefSpendsAyumiLovesBuildAndTakesBackNimbleBodyPutFirst() {
         int[][] table = BotBuild.table(BotBuild.LINES.get(41), 0, 1, named(41, "dexless"));
-        assertEquals(4000000, table[0][0]);
-        assertEquals(20, table[0][1]);
-        assertEquals(BotBuild.table(BotBuild.LINES.get(41), 0, 1).length + 1, table.length);
+        assertEquals(4001344, table[0][0], "Lucky Seven first, as every sin");
+        assertEquals(BotBuild.table(BotBuild.LINES.get(41), 0, 1).length, table.length);
+        var want = BotBuild.planned(id -> id == 4000000 ? 16 : 0, id -> 20, 400, table); // MiniHana: 16 SP all in Nimble Body
+        assertEquals(5, want.get(4001344));
+        assertEquals(3, want.get(4000000));
+        assertEquals(8, want.get(4000001));
     }
 
     @Test

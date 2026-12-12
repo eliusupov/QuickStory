@@ -18,6 +18,7 @@ import constants.skills.*;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -350,7 +351,6 @@ public final class BotBuild {
     }
 
     private static final int[][] NO_SP = {};
-    private static final int[][] DEXLESS_SP = {{NIMBLE_BODY, 20}}; // Nimble Body's accuracy stands in for the DEX he does not have
     private static final Variant STANDARD = new Variant("standard", 100, -1, NO_SP);
 
     private static Variant[] mix(Variant... v) {
@@ -361,8 +361,8 @@ public final class BotBuild {
     private static final Variant[] WARRIOR_V = mix(new Variant("standard", 60, 100, NO_SP), new Variant("lowdex", 30, 50, NO_SP), new Variant("dexless", 10, 25, NO_SP));
     private static final Variant[] MAGE_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("lukless", 25, 10, NO_SP));
     private static final Variant[] ARCHER_V = mix(new Variant("standard", 75, -1, NO_SP), new Variant("pure", 25, 25, NO_SP));
-    private static final Variant[] SIN_V = mix(new Variant("standard", 50, -1, NO_SP), new Variant("lowdex", 20, 50, NO_SP), new Variant("dexless", 30, 25, DEXLESS_SP));
-    private static final Variant[] BANDIT_V = mix(new Variant("standard", 65, -1, NO_SP), new Variant("dexless", 35, 25, DEXLESS_SP));
+    private static final Variant[] SIN_V = mix(new Variant("standard", 50, -1, NO_SP), new Variant("lowdex", 20, 50, NO_SP), new Variant("dexless", 30, 25, NO_SP)); // owner: every class spends SP as AyumiLove's build; a variant changes only the AP
+    private static final Variant[] BANDIT_V = mix(new Variant("standard", 65, -1, NO_SP), new Variant("dexless", 35, 25, NO_SP));
     private static final Variant[] PIRATE_V = mix(new Variant("standard", 80, -1, NO_SP), new Variant("pure", 20, 25, NO_SP));
 
     /** Variants by 2nd-job line (job / 10). */
@@ -640,6 +640,46 @@ public final class BotBuild {
         }
     }
 
+    /** The levels his SP would hold had he followed the table in order: the SP he put in the table's skills, refilled row by row. */
+    static Map<Integer, Integer> planned(IntUnaryOperator levelOf, IntUnaryOperator capOf, int job, int[][] table) {
+        Map<Integer, Integer> want = new HashMap<>();
+        for (int[] s : table) {
+            want.putIfAbsent(s[0], 0);
+        }
+        int budget = 0;
+        for (int id : want.keySet()) {
+            budget += levelOf.applyAsInt(id);
+        }
+        for (int[] s : table) {
+            if (s[0] / 10000 <= job) {
+                int add = Math.min(budget, Math.max(0, Math.min(s[1], capOf.applyAsInt(s[0])) - want.get(s[0])));
+                want.merge(s[0], add, Integer::sum);
+                budget -= add;
+            }
+        }
+        return want;
+    }
+
+    /** Takes back SP put ahead of the plan (an older build order), so spend refills AyumiLove's rows in order. */
+    private static void overspent(Character chr, int[][] table) {
+        int job = chr.getJob().getId();
+        if (job == 2001 || job / 100 == 22) { // Evan's SP books are per stage: moving points between them would strand them
+            return;
+        }
+        IntUnaryOperator cap = id -> {
+            Skill sk = SkillFactory.getSkill(id);
+            return sk == null ? 0 : sk.isFourthJob() ? chr.getMasterLevel(sk) : sk.getMaxLevel();
+        };
+        planned(chr::getSkillLevel, cap, job, table).forEach((id, want) -> {
+            Skill sk = SkillFactory.getSkill(id);
+            int level = chr.getSkillLevel(id);
+            if (sk != null && level > want) {
+                chr.changeSkillLevel(sk, (byte) (int) want, chr.getMasterLevel(sk), chr.getSkillExpiration(sk));
+                chr.gainSp(level - want, GameConstants.getSkillBook(id / 10000), false);
+            }
+        });
+    }
+
     private static int stat(Character c, int code) {
         return switch (code) {
             case STR -> c.getStr();
@@ -685,6 +725,7 @@ public final class BotBuild {
             BotEvents.emit(chr, BotEvents.Kind.AP, pick, stat(chr, pick), 0, 0);
         }
         int[][] table = table(b, type, chr.getId(), var);
+        overspent(chr, table);
         Set<Integer> stuck = new HashSet<>();
         for (int sp = chr.getRemainingSp(); sp > 0; ) {
             int skill = nextSkill(chr::getSkillLevel, job, table, stuck::contains);
