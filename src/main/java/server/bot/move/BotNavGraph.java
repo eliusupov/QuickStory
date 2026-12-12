@@ -176,13 +176,7 @@ public abstract class BotNavGraph {
                 addRope(DataTool.getInt(r.getChildByPath("x")), DataTool.getInt(r.getChildByPath("y1")),
                         DataTool.getInt(r.getChildByPath("y2")), DataTool.getInt(r.getChildByPath("l")) == 1);
             }
-            for (int i = 0; i < this.ropes.size(); i++) {
-                for (int j = 0; j < this.ropes.size(); j++) {
-                    if (i != j) {
-                        addCatch(i, j);
-                    }
-                }
-            }
+            addCatches();
         }
         Data portals = img.getChildByPath("portal");
         if (portals != null) {
@@ -295,7 +289,7 @@ public abstract class BotNavGraph {
         int refY = at == null ? from.y() : footingY(at, e.x());
         int landed = 0;
         long carryMs = CARRY_MS + (e.grabY() == Integer.MAX_VALUE ? 0 : (long) (Math.abs(e.grabY() - e.toY()) * 2000 / WALK_SPEED)) // a long rope climb: at least half walk speed
-                + (e.via() == null ? 0 : (long) (Math.abs(e.toY() - e.via()[1]) * 2000 / WALK_SPEED));
+                + (e.via() == null ? 0 : (long) (viaClimb(e) * 2000 / WALK_SPEED) + e.via().length / 4 * 1000L); // each catch: a hop and a fall
         for (int[] run : starts(e, from)) {
             int sx = run[0];
             Foothold f = floorAt(e.from(), sx, refY);
@@ -586,32 +580,104 @@ public abstract class BotNavGraph {
         }
     }
 
-    /** Rope i to rope j: a hop off i sideways, UP held, catches j as he falls past it (the client grabs within 10 px only while falling), then j's ways off. */
-    private void addCatch(int i, int j) {
+    static final int MAX_CATCHES = 8; // ropes caught in mid-air one after another: the Orbis cloud climbs take seven
+
+    /** Rope i to rope j: the height on i of a hop off sideways, UP held, that catches j as he falls past it (the client grabs within 10 px only while falling); MIN_VALUE when j is out of reach. */
+    private int catchY(int i, int j) {
         int[] a = ropes.get(i), r = ropes.get(j);
-        int dx = Math.abs(r[0] - a[0]) - 10;
+        int dx = Math.max(Math.abs(r[0] - a[0]) - GRAB_X, (int) Math.ceil(HOP_VX * HOP_VY / GRAVITY) + 1); // the first point of the grab window where he is falling
         double t = dx / HOP_VX;
-        if (dx <= 0 || t <= HOP_VY / GRAVITY) { // still rising when he passes it
-            return;
+        if (dx > Math.abs(r[0] - a[0]) + GRAB_X || Math.abs(r[0] - a[0]) <= GRAB_X) { // still rising all through the window
+            return Integer.MIN_VALUE;
         }
         int fall = (int) (GRAVITY * t * t / 2 - HOP_VY * t);
         int hy = Math.max(a[1] + 5, r[1] + 20 - fall); // as high as both ropes allow
-        if (hy > a[2] - 5 || hy + fall > r[2] - 20) {
-            return;
-        }
-        int side = r[0] > a[0] ? 1 : -1;
-        Kind k = a[3] == 1 ? Kind.LADDER : Kind.ROPE;
-        for (Map.Entry<Integer, Integer> on : ropeOn.get(i).entrySet()) {
-            for (int[] off : ropeOff.get(j)) {
-                if (off[0] != on.getKey() && ropeOff.get(i).stream().noneMatch(o -> o[0] == off[0])) { // only what rope i alone does not reach
-                    int[] take = ropeTake.get(i).get(on.getKey());
-                    if (take == null) { // a ledge beside the rope with no takeoff on it: no way on from there
-                        continue;
+        return hy > a[2] - 5 || hy + fall > r[2] - 20 ? Integer.MIN_VALUE : hy;
+    }
+
+    /** From each rope with a way on, the ropes caught in mid-air one after another (fewest catches first), then the last one's ways off that no rope before gives: one edge each, the chain in `via` (4 ints a rope caught: its x, the height he leaves it at, the hop side, where he lands or the next rope's x). */
+    private void addCatches() {
+        for (int i = 0; i < ropes.size(); i++) {
+            if (ropeOn.get(i).isEmpty()) {
+                continue;
+            }
+            Map<Integer, Integer> prev = new HashMap<>();
+            prev.put(i, -1);
+            java.util.Set<Integer> reached = new java.util.HashSet<>();
+            ropeOff.get(i).forEach(o -> reached.add(o[0])); // only what rope i alone does not reach
+            List<Integer> frontier = List.of(i);
+            for (int depth = 0; depth < MAX_CATCHES && !frontier.isEmpty(); depth++) {
+                List<Integer> next = new ArrayList<>();
+                for (int a : frontier) {
+                    for (int j = 0; j < ropes.size(); j++) {
+                        if (!prev.containsKey(j) && catchY(a, j) != Integer.MIN_VALUE) {
+                            prev.put(j, a);
+                            next.add(j);
+                        }
                     }
-                    add(new Edge(on.getKey(), off[0], k, take[0], r[0], hy, on.getValue(), side, new int[]{r[0], off[2], off[3], off[1]}, take[1]));
                 }
+                java.util.Set<Integer> got = new java.util.HashSet<>();
+                for (int f : next) {
+                    List<Integer> chain = new ArrayList<>();
+                    for (int r = f; r >= 0; r = prev.get(r)) {
+                        chain.add(0, r);
+                    }
+                    for (int[] off : ropeOff.get(f)) {
+                        if (!reached.contains(off[0])) {
+                            got.add(off[0]);
+                            addChain(chain, off);
+                        }
+                    }
+                }
+                reached.addAll(got);
+                frontier = next;
             }
         }
+    }
+
+    private void addChain(List<Integer> chain, int[] off) {
+        int i = chain.get(0), n = chain.size() - 1;
+        int[] via = new int[4 * n];
+        for (int m = 1; m <= n; m++) {
+            int[] r = ropes.get(chain.get(m));
+            if (m < n) {
+                int[] nx = ropes.get(chain.get(m + 1));
+                via[4 * m - 4] = r[0];
+                via[4 * m - 3] = catchY(chain.get(m), chain.get(m + 1));
+                via[4 * m - 2] = nx[0] > r[0] ? 1 : -1;
+                via[4 * m - 1] = nx[0];
+            } else {
+                via[4 * m - 4] = r[0];
+                via[4 * m - 3] = off[2];
+                via[4 * m - 2] = off[3];
+                via[4 * m - 1] = off[1];
+            }
+        }
+        int[] a = ropes.get(i), first = ropes.get(chain.get(1));
+        int hy = catchY(i, chain.get(1)), side = first[0] > a[0] ? 1 : -1;
+        Kind k = a[3] == 1 ? Kind.LADDER : Kind.ROPE;
+        for (Map.Entry<Integer, Integer> on : ropeOn.get(i).entrySet()) {
+            int[] take = ropeTake.get(i).get(on.getKey());
+            if (off[0] != on.getKey() && take != null) { // no take: a ledge beside the rope with no takeoff on it
+                add(new Edge(on.getKey(), off[0], k, take[0], first[0], hy, on.getValue(), side, via, take[1]));
+            }
+        }
+    }
+
+    /** Height climbed on the ropes of a catch chain after the first hop, px. */
+    static int viaClimb(Edge e) {
+        int[] v = e.via();
+        int total = 0, y = e.toY();
+        for (int s = 0; v != null && s < v.length; s += 4) {
+            total += Math.abs(v[s + 1] - y);
+            y = v[s + 1];
+        }
+        return total;
+    }
+
+    /** Where the edge leaves him: the last rope's landing for a catch chain. */
+    static int arriveX(Edge e) {
+        return e.via() == null ? e.landX() : e.via()[e.via().length - 1];
     }
 
     abstract int platformOf(BotPhysics phys, Point p);

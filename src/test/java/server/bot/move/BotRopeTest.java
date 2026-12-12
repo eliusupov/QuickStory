@@ -76,6 +76,26 @@ class BotRopeTest {
         assertTrue(seen.toString().matches(".*: [1-9].*"), "no rope-to-rope catch kept on any map: " + seen);
     }
 
+    /** Orbis 200010100: the clouds' three exits are reached only by catching rope after rope in mid-air (bots warped there, NAV_FAIL). */
+    @Test
+    void climbsAChainOfRopesToTheTopOfTheClouds() {
+        MapleMap map = BotMaps.real(200010100);
+        BotNav nav = BotNav.of(map);
+        int bottom = nav.platformAt(new Point(-873, 37));
+        java.util.Set<Integer> seen = new java.util.HashSet<>(List.of(bottom));
+        java.util.ArrayDeque<Integer> todo = new java.util.ArrayDeque<>(seen);
+        while (!todo.isEmpty()) {
+            nav.graph.getOrDefault(todo.pop(), List.of()).forEach(e -> {
+                if (seen.add(e.to())) {
+                    todo.add(e.to());
+                }
+            });
+        }
+        for (Point top : new Point[]{new Point(-321, -813), new Point(45, -933), new Point(399, -1053)}) { // portals top00..02 (Map.wz)
+            assertTrue(seen.contains(nav.platformAt(top)), top + " not reached from the bottom");
+        }
+    }
+
     @Test
     void walksUnderTheRopeJumpsGrabsClimbsAndExitsAtTheTop() {
         for (int id : new int[]{HENESYS, 100010000, 101010100}) {

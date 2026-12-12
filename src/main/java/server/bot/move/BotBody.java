@@ -372,11 +372,22 @@ public final class BotBody {
         return o.getBytes();
     }
 
+    /** The chain rope at x, the next one first: two ropes of one chain may share an x. */
+    private int viaAt(int[] via, int x) {
+        for (int s = viaSeg + 1; s < via.length / 4; s++) {
+            if (via[4 * s] == x) {
+                return s;
+            }
+        }
+        return viaSeg >= 0 && via[4 * viaSeg] == x ? viaSeg : -1;
+    }
+
     private static int side(int d) {
         return d < 0 ? LEFT : d > 0 ? RIGHT : 0;
     }
 
-    private boolean onVia, viaUp, roped; // on, or off, the second rope of a catch edge; roped: has hung on a rope since he left the floor
+    private int viaSeg = -1; // the rope of a catch chain he last caught (index in via / 4), -1: none yet
+    private boolean viaUp, roped; // roped: has hung on a rope since he left the floor
 
     /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on; air steering is only what physics allows. */
     int keys(BotNav.Edge e, BotNav.Plat from) {
@@ -384,23 +395,26 @@ public final class BotBody {
         int[] via = e.via();
         roped = phys.climbing() || roped && !phys.onGround();
         int air = e.grabX() != BotNav.Edge.NO_GRAB && !roped ? e.grabX() : e.landX(); // before the rope that stands off the floor's end he steers to it
-        if (via != null && phys.climbing() && x == via[0]) { // caught the second rope: on to its way off
-            if (!onVia) {
-                onVia = true;
-                viaUp = via[1] < y;
+        int seg = via != null && phys.climbing() ? viaAt(via, x) : -1;
+        if (seg >= 0) { // caught a rope of the chain: on to its way off, a hop to the next rope or off at the end
+            if (seg != viaSeg) {
+                viaSeg = seg;
+                viaUp = via[4 * seg + 1] < y;
             }
-            if (via[2] != 0) {
-                return (viaUp ? y <= via[1] || phys.atTop() : y >= via[1]) ? JUMP | (via[2] < 0 ? LEFT : RIGHT) : viaUp ? UP : DOWN;
+            int s = 4 * seg;
+            if (via[s + 2] != 0) {
+                return (viaUp ? y <= via[s + 1] || phys.atTop() : y >= via[s + 1]) ? JUMP | (via[s + 2] < 0 ? LEFT : RIGHT) : viaUp ? UP : DOWN;
             }
             return viaUp && phys.atTop() ? JUMP | phys.hopSide() : viaUp ? UP : DOWN;
         }
         if (phys.onGround() || phys.climbing()) {
-            onVia = false;
+            viaSeg = -1;
         }
-        if (via != null && !phys.onGround() && !phys.climbing()) { // UP held in the air catches the second rope as he falls past it
-            int to = onVia ? via[3] : air;
+        if (via != null && !phys.onGround() && !phys.climbing()) { // UP held in the air catches the next rope as he falls past it
+            boolean last = viaSeg == via.length / 4 - 1;
+            int to = viaSeg < 0 ? air : via[4 * viaSeg + 3];
             int steer = Math.abs(to - x) > AIR_DEADBAND ? side(to - x) : 0;
-            return (onVia ? 0 : UP) | steer;
+            return (last ? 0 : UP) | steer;
         }
         if (phys.climbing()) {
             // judged from where the hop started: near the top y passes toY before he is off the rope, and UP must stay held to step off

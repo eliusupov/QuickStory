@@ -256,7 +256,7 @@ public final class BotMove {
                     .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
             return true;
         }
-        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, route.plan.via() == null ? route.plan.landX() : route.plan.via()[3], nav.plats.get(route.plan.to()).y())) {
+        if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, BotNavGraph.arriveX(route.plan), nav.plats.get(route.plan.to()).y())) {
             long now = server.bot.BotClock.now();
             clearWaitFrom = clearWaitFrom == 0 ? now : clearWaitFrom;
             if (now - clearWaitFrom < CLEAR_WAIT_MS) {

@@ -91,7 +91,7 @@ public final class BotPath {
         switch (e.kind()) {
             case JUMP -> s = BotNavGraph.airtime((int) (fy - e.toY()));
             case DROP -> s = Math.sqrt(2 * Math.max(0, e.toY() - fy) / BotNavGraph.GRAVITY);
-            case ROPE, LADDER -> s = (Math.abs(fy - e.toY()) + (e.via() == null ? 0 : Math.abs(e.toY() - e.via()[1]))) / BotNavGraph.CLIMB_PX_S;
+            case ROPE, LADDER -> s = (Math.abs(fy - e.toY()) + BotNavGraph.viaClimb(e)) / BotNavGraph.CLIMB_PX_S;
             default -> s = 0;
         }
         return Double.isNaN(s) ? 0 : s * 1000;
@@ -124,7 +124,7 @@ public final class BotPath {
                 double c = cur[0] + (walk + BotRouteLearn.hopMs(row, hopMs(nav, e))) * factor(p, e) * BotRouteLearn.penalty(row);
                 if (c < dist.getOrDefault(e.to(), Double.MAX_VALUE)) {
                     dist.put(e.to(), c);
-                    at.put(e.to(), e.via() == null ? e.landX() : e.via()[3]);
+                    at.put(e.to(), BotNavGraph.arriveX(e));
                     prev.put(e.to(), e);
                     q.add(new double[]{c, e.to()});
                 }
