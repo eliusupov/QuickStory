@@ -13,7 +13,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import scripting.reactor.ReactorScriptManager;
 import server.life.MonsterDropEntry;
+import server.maps.ReactorDropEntry;
 import server.life.MonsterInformationProvider;
 import server.quest.Quest;
 import tools.HexTool;
@@ -22,6 +24,7 @@ import java.awt.Point;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -35,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("sim")
 class BotQuestSimTest {
     private static final Pattern ROW = Pattern.compile("\\((\\d+), (\\d+), (\\d+), (\\d+), (\\d+), (\\d+)\\)");
+    private static final Pattern BOX = Pattern.compile("\\((\\d+), (\\d+), (\\d+), (-?\\d+)\\)");
 
     @BeforeAll
     static void init() throws Exception {
@@ -42,8 +46,10 @@ class BotQuestSimTest {
         try (var db = Mockito.mockStatic(tools.DatabaseConnection.class, Mockito.withSettings().stubOnly())) {
             db.when(tools.DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.withSettings().stubOnly().defaultAnswer(Mockito.RETURNS_DEEP_STUBS)));
             loadDrops();
+            loadBoxDrops();
             BotQuestChain.get();
         }
+        BotTravelMap.route(2000000, 104000000, true);
     }
 
     /** The shipped drop table stands in for the database the sims do not have. */
@@ -59,32 +65,79 @@ class BotQuestSimTest {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static void loadBoxDrops() throws Exception {
+        java.lang.reflect.Field f = ReactorScriptManager.class.getDeclaredField("drops");
+        f.setAccessible(true);
+        Map<Integer, List<ReactorDropEntry>> drops = (Map<Integer, List<ReactorDropEntry>>) f.get(ReactorScriptManager.getInstance());
+        Matcher m = BOX.matcher(Files.readString(Path.of("src/main/resources/db/data/131-reactordrops-data.sql")));
+        while (m.find()) {
+            drops.computeIfAbsent(Integer.parseInt(m.group(1)), k -> new ArrayList<>())
+                    .add(new ReactorDropEntry(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4))));
+        }
+    }
+
     @Test
-    void theClientsQuestPacketIsWhatTheBuilderWrites() {
+    void theClientsPacketsAreWhatTheBuilderWrites() {
         byte[] seen = HexTool.toBytes("013C085D3810007DFF3D01"); // logs/client-truth.log: QUEST_ACTION start of quest 2108 at NPC 1063005, standing at (-131, 317)
         assertEquals(HexTool.toHexString(seen), HexTool.toHexString(BotActs.questAction(1, 2108, 1063005, new Point(-131, 317)).getBytes()));
+        byte[] hit = HexTool.toBytes("09CA9A3B0000000003000000060100000000"); // DAMAGE_REACTOR in Amherst: object 0x3B9ACA09, stance 3, hit delay 262 ms
+        assertEquals(HexTool.toHexString(hit), HexTool.toHexString(BotActs.reactorHit(0x3B9ACA09, 3, 262).getBytes()));
     }
 
     @Test
-    void theChainIsReadFromTheWzAndStartsAtMushroomTown() {
+    void theChainIsTheRealPlayersSetInTheirOrder() {
         BotQuestChain.Chain ch = BotQuestChain.get();
-        System.out.println("exit " + ch.exit() + " entries " + ch.entries().stream().map(e -> e.id()).toList());
-        assertEquals(10, ch.exit());
-        assertTrue(ch.entries().stream().anyMatch(e -> e.id() == 1031 && e.startNpc() == 2101 && e.endNpc() == 2100), "Heena and Sera");
-        assertTrue(ch.entries().stream().anyMatch(e -> e.id() == 1035 && e.mobs().get(0).id() == 9300018), "Todd's Hunting Method asks for the Tutorial Jr. Sentinel");
+        assertEquals(Arrays.stream(BotQuestChain.IDS).boxed().toList(), ch.entries().stream().map(BotQuestChain.Entry::id).toList());
+        assertEquals(List.of(1010100, 1010200, 1010300, 1010400), ch.training().keySet().stream().sorted().toList());
+        assertTrue(ch.boxes().containsKey(4031161), "Pio's boxes");
     }
 
     @Test
-    void aBeginnerWalksThroughTheChain() throws Exception {
+    void everyClickOfTheRecordedClientOnTheIslandIsWithinTheBotsReach() throws Exception {
+        Path log = Path.of("logs/client-truth.log");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(log));
+        int worst = 0;
+        try (var lines = Files.lines(log, java.nio.charset.StandardCharsets.ISO_8859_1)) {
+            for (String l : (Iterable<String>) lines.filter(x -> x.contains("\tQUEST_ACTION\t"))::iterator) {
+                String[] p = l.split("\t");
+                byte[] h = HexTool.toBytes(p[3]);
+                int map = Integer.parseInt(p[4]);
+                if (map > 3_000_000 || h.length < 11 || h[0] < 1 || h[0] > 2) {
+                    continue;
+                }
+                int npc = (h[3] & 0xFF) | (h[4] & 0xFF) << 8 | (h[5] & 0xFF) << 16 | (h[6] & 0xFF) << 24, y = (short) ((h[9] & 0xFF) | (h[10] & 0xFF) << 8);
+                var n = server.bot.life.BotTravelMap.node(map).npcs();
+                if (n.contains(npc)) {
+                    worst = Math.max(worst, Math.abs(y - npcY(map, npc)));
+                }
+            }
+        }
+        assertTrue(worst <= BotQuest.TALK_FAR_Y, "the client clicked from " + worst + " px above or below an island NPC");
+    }
+
+    private static int npcY(int map, int npc) {
+        provider.Data life = server.bot.life.BotTravelMap.map(map).getChildByPath("life");
+        for (provider.Data d : life) {
+            if ("n".equals(provider.DataTool.getString("type", d, "")) && Integer.parseInt(provider.DataTool.getString("id", d, "0")) == npc) {
+                return provider.DataTool.getInt("y", d, 0);
+            }
+        }
+        throw new IllegalStateException();
+    }
+
+    @Test
+    void aBeginnerDoesAllTwentySixAndLeavesForTheHarbour() throws Exception {
         try (BotSim s = new BotSim(true, 10000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 1)) {
             s.self.leader = null;
+            Mockito.when(net.server.Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Character c = s.bot;
             BotQuestChain.Chain ch = BotQuestChain.get();
             List<Integer> done = new ArrayList<>();
             long[] killAt = {0};
-            boolean finished = s.run(6 * 3_600_000L, () -> {
+            boolean finished = s.run(3 * 3_600_000L, () -> {
                 long now = BotClock.now();
-                if (now >= killAt[0] && s.self.quest.owns()) { // a kill or a drop a second, on the maps that have it
+                if (now >= killAt[0]) { // a kill or a drop a second, on the maps that have it
                     killAt[0] = now + 1000;
                     for (BotQuestChain.Entry e : ch.entries()) {
                         if (c.getQuest(e.id()).getStatus() != Status.STARTED) {
@@ -96,7 +149,7 @@ class BotQuestSimTest {
                             }
                         }
                         for (BotQuestChain.Obj o : e.items()) {
-                            if (ch.itemMaps().get(o.id()).contains(c.getMapId()) && c.getItemQuantity(o.id(), false) < o.count()) {
+                            if (ch.itemMaps().containsKey(o.id()) && ch.itemMaps().get(o.id()).contains(c.getMapId()) && c.getItemQuantity(o.id(), false) < o.count()) {
                                 InventoryManipulator.addById(c.getClient(), o.id(), (short) 1);
                             }
                         }
@@ -108,30 +161,32 @@ class BotQuestSimTest {
                         System.out.println("done " + e.id() + " at level " + c.getLevel() + " map " + c.getMapId());
                     }
                 }
-                return !s.self.quest.holds() && !s.self.quest.owns();
+                return done.size() == ch.entries().size() && !s.self.quest.owns();
             });
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
-            System.out.println("finished " + finished + " level " + c.getLevel() + " exp " + c.getExp() + " mesos " + c.getMeso() + " done " + done);
-            assertTrue(done.contains(1031) && done.contains(1032) && done.contains(1036) && done.contains(1009), "the talk quests are done: " + done);
-            assertTrue(done.contains(1037) && done.contains(1035) && done.contains(1039), "the kill quests are done: " + done);
-            assertTrue(c.getLevel() > 1 && c.getMeso() > 0);
-            assertFalse(done.isEmpty());
+            System.out.println("finished " + finished + " level " + c.getLevel() + " exp " + c.getExp() + " mesos " + c.getMeso() + " map " + c.getMapId() + " done " + done);
+            assertEquals(26, done.size(), "done " + done);
+            assertTrue(finished);
+            assertEquals(1, c.getInventory(client.inventory.InventoryType.SETUP).countById(3010000), "one Relaxer from 1020");
+            assertEquals(104000000, c.getMapId(), "Olaf's harbour");
         }
     }
 
     @Test
-    void theIslandHoldsABotWithQuestsLeftAndLetsALevelTenGo() throws Exception {
+    void theIslandHoldsABotWithQuestsLeftAndLetsOneWithNoneGo() throws Exception {
         try (BotSim s = new BotSim(true, 1000000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 9)) {
             s.self.leader = null;
             Character c = s.bot;
             c.gainMeso(1000 - c.getMeso(), false);
             s.run(5_000, () -> false);
-            assertTrue(s.self.quest.holds(), "quests are left for level 9");
+            assertTrue(s.self.quest.holds(), "quests are left at level 9");
             assertFalse(BotTravel.sails(c), "Shanks does not take him yet");
-            c.setLevel(BotQuestChain.get().exit());
-            s.run(5_000, () -> false);
-            assertFalse(s.self.quest.holds(), "level 10 is out of the chain");
-            assertTrue(BotTravel.sails(c), "a level 10 with the fare may leave");
+            for (int id : BotQuestChain.IDS) {
+                c.updateQuestStatus(new client.QuestStatus(server.quest.Quest.getInstance(id), Status.COMPLETED));
+            }
+            s.run(400_000, () -> false);
+            assertFalse(s.self.quest.holds(), "all 26 are done");
+            assertTrue(BotTravel.sails(c), "he may take the boat");
         }
     }
 }

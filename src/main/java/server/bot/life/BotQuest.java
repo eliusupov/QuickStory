@@ -2,25 +2,40 @@ package server.bot.life;
 
 import client.Character;
 import client.QuestStatus.Status;
+import client.inventory.InventoryType;
+import client.inventory.Item;
 import net.server.channel.handlers.QuestActionHandler;
+import net.server.channel.handlers.ReactorHitHandler;
+import net.server.channel.handlers.UseItemHandler;
+import net.packet.ByteBufOutPacket;
+import net.packet.OutPacket;
+import scripting.quest.QuestScriptManager;
 import server.bot.Bot;
 import server.bot.BotActs;
-import server.bot.move.BotNav;
+import server.bot.BotClock;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
+import server.bot.fight.BotAttack;
+import server.bot.fight.BotFight;
+import server.bot.fight.BotTiming;
+import server.bot.move.BotNav;
 import server.life.NPC;
 import server.maps.MapleMap;
+import server.maps.Portal;
+import server.maps.Reactor;
 import server.quest.Quest;
 
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * The Maple Island tutorial quests (BotQuestChain) as a player plays them: walk to the NPC, accept through the real QUEST_ACTION handler, kill what the quest
- * asks for where it spawns, walk back and complete. One current step per bot; he plans the next only when a step ends (or he levels). While quests are
- * left for his level he does not take Shanks' boat (BotTravel.sails); between steps he trains as BotSolo picks.
+ * The Maple Island tutorial quests (BotQuestChain) as a player plays them: walk to the NPC, accept through the real QUEST_ACTION handler (a scripted quest
+ * through its conversation), do what the quest asks (kill, collect, break boxes, or enter the Adventurer Training Center) where it is, walk back and
+ * complete. One current step per bot; he plans the next only when a step ends. While quests are left he does not take Shanks' boat (BotTravel.sails),
+ * except to turn in the last one to Olaf; between steps he trains as BotSolo picks.
  */
 public final class BotQuest {
     private enum Do { TURN, HUNT, START } // in the order a plan prefers them: finish what is done, then what is under way, then something new
@@ -28,19 +43,23 @@ public final class BotQuest {
     // Behaviour constants, not game formulas:
     static final long PLAN_MS = 60_000; // an idle bot looks again for a quest this often (and at every level)
     static final long WALK_MS = 300_000, HUNT_MS = 900_000; // a step not done by then is given up for this session
+    static final long LOOT_MS = 10_000; // after a box breaks he collects for this long (BotLoot's sweep)
     static final long CHECK_MS = 2_000; // how often a hunt asks the quest whether it is done
     static final long TALK_GAP_MS = 2_000; // BotKpq's gap between clicks on an NPC
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // BotKpq's distances for clicking an NPC
-    private static final int TALK_FAR_Y = 360; // the farthest above an NPC the recorded v84 client clicked one on Maple Island (logs/client-truth.log, quest 1031 in 10000)
+    static final int TALK_FAR_Y = 360; // the farthest above an NPC the recorded v84 client clicked one on Maple Island (logs/client-truth.log, quest 1031 in 10000)
     private static final int TRIES = 3;
+    private static final int PORTAL_STOP = 20;
     private static final QuestActionHandler HANDLER = new QuestActionHandler();
+    private static final ReactorHitHandler REACTOR = new ReactorHitHandler();
+    private static final UseItemHandler USE_ITEM = new UseItemHandler();
 
     private final Bot b;
     private BotQuestChain.Entry cur;
     private Do doing;
-    private boolean left = true;
-    private int planLevel = -1, myDest = -1, huntIdx = -1, huntTo = -1, tries;
-    private long planAt, stepAt, talkAt, checkAt;
+    private boolean left = true, talking;
+    private int planLevel = -1, myDest = -1, huntIdx = -1, huntTo = -1, tries, boxOid = -1;
+    private long planAt, stepAt, talkAt, checkAt, lootUntil;
     private final Set<Integer> skip = new HashSet<>();
 
     public BotQuest(Bot b) {
@@ -58,7 +77,12 @@ public final class BotQuest {
     }
 
     boolean holds() {
-        return left && active(b.bot);
+        return left && active(b.bot) && !leaving();
+    }
+
+    /** His step is the trip to Olaf. */
+    private boolean leaving() {
+        return cur != null && doing == Do.TURN && !BotQuestChain.island(cur.endMaps().get(0));
     }
 
     /** A step is his (BotSolo leaves his map and trips alone). */
@@ -67,20 +91,19 @@ public final class BotQuest {
     }
 
     private boolean active(Character c) {
-        return BotQuestChain.island(c.getMapId()) && c.getLevel() < BotQuestChain.get().exit() && b.leader() == null && !b.stay && b.farmSpot == null;
+        return BotQuestChain.island(c.getMapId()) && b.leader() == null && !b.stay && b.farmSpot == null;
     }
 
-    /** True while he walks to or talks with a quest NPC; false when the rest of his tick (fighting, a trip, training) goes on. */
+    /** True while he walks to or talks with a quest NPC (or works a box or the training portal); false when the rest of his tick (fighting, a trip, training) goes on. */
     public boolean tick(MapleMap map, Point pos, long now) {
-        if (!BotQuestChain.island(map.getId())) {
-            return false;
-        }
         Character c = b.bot;
-        if (!active(c)) {
+        boolean home = BotQuestChain.island(map.getId());
+        if (!home && (cur == null || doing != Do.TURN || !cur.endMaps().contains(map.getId())) || home && !active(c) || b.leader() != null || b.stay) {
             cur = null;
+            talking = false;
             return false;
         }
-        if (b.rest.resting()) {
+        if (b.rest.resting() && !talking) {
             drop();
             return false;
         }
@@ -107,10 +130,11 @@ public final class BotQuest {
         planLevel = c.getLevel();
         planAt = now + PLAN_MS;
         cur = null;
+        talking = false;
         boolean later = false;
         BotTravel.Fighter f = null;
-        List<Integer> reach = List.copyOf(BotTravelMap.reach(c.getMapId(), false, false).keySet()); // nearest first; the island's walks are one way
-        int bestAt = Integer.MAX_VALUE;
+        List<Integer> reach = List.copyOf(BotTravelMap.reach(c.getMapId(), false, false).keySet());
+        boolean sails = BotTravel.boat(c.getLevel(), c.getMeso());
         for (BotQuestChain.Entry e : BotQuestChain.get().entries()) {
             if (skip.contains(e.id())) {
                 continue;
@@ -119,26 +143,24 @@ public final class BotQuest {
             Status st = c.getQuest(q).getStatus();
             Do d = st == Status.STARTED ? q.canComplete(c, e.endNpc()) ? Do.TURN : e.needsQuests() ? null : Do.HUNT
                     : st == Status.NOT_STARTED && q.canStart(c, e.startNpc()) ? Do.START : null;
-            if (d == null) {
+            if (d == null || cur != null && d.ordinal() >= doing.ordinal()) {
                 continue;
             }
-            int at = nearest(reach, d == Do.START ? e.startMaps() : e.endMaps());
+            boolean off = !BotQuestChain.island(e.endMaps().get(0)); // ends in the harbour: the boat has to take him
+            if (off && !sails) {
+                later = true; // he trains for the fare and the level first
+                continue;
+            }
             int idx = d == Do.TURN ? -1 : unmet(c, e);
             if (idx >= 0) {
                 f = f == null ? BotTravel.Fighter.of(c) : f;
-                int m = hunt(e, f, reach, idx);
-                if (m < 0) {
-                    later = later || nearest(reach, hunters(e, idx)) < Integer.MAX_VALUE; // too strong for him now: he trains first
+                if (hunt(e, f, reach, idx) < 0) {
+                    later = true; // too strong for him now: he trains first
                     continue;
                 }
-                at = reach.indexOf(m);
-            }
-            if (at == Integer.MAX_VALUE || cur != null && (d.ordinal() > doing.ordinal() || d == doing && at >= bestAt)) {
-                continue;
             }
             cur = e;
             doing = d;
-            bestAt = at;
         }
         left = cur != null || later;
         if (cur != null) {
@@ -146,22 +168,9 @@ public final class BotQuest {
             tries = 0;
             huntIdx = -1;
             huntTo = -1;
+            boxOid = -1;
+            checkAt = 0;
         }
-    }
-
-    /** The place in `reach` of the first of `maps` he can walk to, MAX_VALUE for none. */
-    private static int nearest(List<Integer> reach, List<Integer> maps) {
-        int best = Integer.MAX_VALUE;
-        for (int m : maps) {
-            int i = reach.indexOf(m);
-            best = i >= 0 ? Math.min(best, i) : best;
-        }
-        return best;
-    }
-
-    private static List<Integer> hunters(BotQuestChain.Entry e, int idx) {
-        BotQuestChain.Chain ch = BotQuestChain.get();
-        return idx < e.mobs().size() ? ch.mobMaps().get(e.mobs().get(idx).id()) : ch.itemMaps().get(e.items().get(idx - e.mobs().size()).id());
     }
 
     /** The index of the first objective of `e` not met yet (mobs first, then items), -1 when all are. */
@@ -183,12 +192,28 @@ public final class BotQuest {
         return -1;
     }
 
-    /** The map to work objective `idx` on: the nearest in `reach` whose mobs he survives and hurts; -1 when there is none. */
+    /** The maps where objective `idx` can be done: where its mob lives, or a mob drops its item, or else the boxes that drop it. */
+    private static List<Integer> hunters(BotQuestChain.Entry e, int idx) {
+        BotQuestChain.Chain ch = BotQuestChain.get();
+        if (idx < e.mobs().size()) {
+            return ch.mobMaps().get(e.mobs().get(idx).id());
+        }
+        int item = e.items().get(idx - e.mobs().size()).id();
+        return ch.itemMaps().containsKey(item) ? ch.itemMaps().get(item) : ch.boxes().get(item).stream().map(BotQuestChain.Box::map).distinct().toList();
+    }
+
+    private static boolean boxed(BotQuestChain.Entry e, int idx) {
+        return idx >= e.mobs().size() && !BotQuestChain.get().itemMaps().containsKey(e.items().get(idx - e.mobs().size()).id());
+    }
+
+    /** The map to work objective `idx` on: the nearest in `reach` (a training map counts as its entrance) whose mobs he survives and hurts; -1 when there is none. */
     private static int hunt(BotQuestChain.Entry e, BotTravel.Fighter f, List<Integer> reach, int idx) {
         int best = -1, at = Integer.MAX_VALUE;
+        BotQuestChain.Chain ch = BotQuestChain.get();
         for (int m : hunters(e, idx)) {
-            int i = reach.indexOf(m);
-            if (i >= 0 && i < at && BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0) {
+            BotQuestChain.Training t = ch.training().get(m);
+            int i = reach.indexOf(t == null ? m : t.from());
+            if (i >= 0 && i < at && (boxed(e, idx) || BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0)) {
                 best = m;
                 at = i;
             }
@@ -205,8 +230,14 @@ public final class BotQuest {
             giveUp();
             return false;
         }
-        if (doing == Do.HUNT && !hunting(c, map, now)) {
-            return false;
+        if (talking) {
+            return converse(c, now);
+        }
+        if (doing == Do.HUNT) {
+            int h = hunting(c, map, pos, now);
+            if (h != 0) {
+                return h > 0;
+            }
         }
         int npc = doing == Do.START ? cur.startNpc() : cur.endNpc();
         List<Integer> maps = doing == Do.START ? cur.startMaps() : cur.endMaps();
@@ -230,18 +261,68 @@ public final class BotQuest {
         }
         if (now >= talkAt) {
             talkAt = now + TALK_GAP_MS;
+            if (doing == Do.TURN && !recovered(c)) {
+                return true; // the end script wants his HP back: he eats what the quest gave him and waits
+            }
             if (++tries > TRIES) {
                 giveUp();
                 return false;
             }
-            HANDLER.handlePacket(BotPackets.in(BotActs.questAction(doing == Do.START ? 1 : 2, cur.id(), npc, pos)), c.getClient());
-            Status st = c.getQuest(cur.id()).getStatus();
-            if (doing == Do.START ? st == Status.STARTED : st == Status.COMPLETED) {
-                cur = null;
-                planAt = 0;
+            boolean script = doing == Do.START ? cur.scriptStart() : cur.scriptEnd();
+            int action = doing == Do.START ? script ? 4 : 1 : script ? 5 : 2;
+            HANDLER.handlePacket(BotPackets.in(BotActs.questAction(action, cur.id(), npc, pos)), c.getClient());
+            if (script && c.getClient().getQM() != null) {
+                talking = true;
+            } else {
+                finished(c);
             }
         }
         return true;
+    }
+
+    /** One Next / Yes of the open quest conversation per click gap, until the script ends. */
+    private boolean converse(Character c, long now) {
+        if (c.getClient().getQM() == null) {
+            talking = false;
+            finished(c);
+            return true;
+        }
+        if (now >= talkAt) {
+            talkAt = now + TALK_GAP_MS;
+            if (doing == Do.START) {
+                QuestScriptManager.getInstance().start(c.getClient(), (byte) 1, (byte) 0, 0);
+            } else {
+                QuestScriptManager.getInstance().end(c.getClient(), (byte) 1, (byte) 0, 0);
+            }
+        }
+        return true;
+    }
+
+    private void finished(Character c) {
+        Status st = c.getQuest(cur.id()).getStatus();
+        if (doing == Do.START ? st == Status.STARTED : st == Status.COMPLETED) {
+            cur = null;
+            planAt = 0;
+        }
+    }
+
+    /** True when the end script will take him; else eats one of the quest's items (a USE_ITEM click) and says no. */
+    private boolean recovered(Character c) {
+        if (cur.hpMin() <= 0 || c.getHp() >= cur.hpMin()) {
+            return true;
+        }
+        for (int id : cur.eat()) {
+            Item it = c.getInventory(InventoryType.USE).findById(id);
+            if (it != null) {
+                OutPacket o = new ByteBufOutPacket();
+                o.writeInt(0);
+                o.writeShort(it.getPosition());
+                o.writeInt(id);
+                USE_ITEM.handlePacket(BotPackets.in(o), c.getClient());
+                break;
+            }
+        }
+        return false;
     }
 
     /** `at` when its floor is one he can walk to, else the nearest ground he can: Sera and Nina stand on ledges with no way up, and the v84 client talks to them from below. */
@@ -250,8 +331,8 @@ public final class BotQuest {
         return nav == null || b.body == null ? at : nav.reachable(nav.platformOf(b.body.phys, pos), at);
     }
 
-    /** True once the quest can be turned in (the step becomes the walk to its NPC); false while he works toward it, and the rest of his tick (the fight, the trip) goes on. */
-    private boolean hunting(Character c, MapleMap map, long now) {
+    /** 0: the quest can be turned in (the step becomes the walk to its NPC); 1: he acts this tick; -1: he works toward it and the rest of his tick (the fight, the trip) goes on. */
+    private int hunting(Character c, MapleMap map, Point pos, long now) {
         if (now >= checkAt) {
             checkAt = now + CHECK_MS;
             int idx = unmet(c, cur);
@@ -260,23 +341,111 @@ public final class BotQuest {
                 stepAt = now;
                 tries = 0;
                 drop();
-                return true;
+                return 0;
             }
             if (idx != huntIdx) {
                 huntIdx = idx;
                 huntTo = idx < 0 ? -1 : hunt(cur, BotTravel.Fighter.of(c), List.copyOf(BotTravelMap.reach(map.getId(), false, false).keySet()), idx);
+                boxOid = -1;
             }
         }
         if (huntTo < 0) {
             giveUp();
+            return -1;
+        }
+        BotQuestChain.Training tr = BotQuestChain.get().training().get(huntTo);
+        if (map.getId() == huntTo) {
+            if (b.travel.active()) {
+                drop();
+            }
+            return boxed(cur, huntIdx) && smash(c, map, pos, now) ? 1 : -1;
+        }
+        if (tr == null) {
+            go(huntTo);
+            return -1;
+        }
+        if (map.getId() != tr.from()) {
+            go(tr.from());
+            return -1;
+        }
+        return enter(c, map, pos, now, tr) ? 1 : -1;
+    }
+
+    /** Walks to the training center's portal and presses up there. */
+    private boolean enter(Character c, MapleMap map, Point pos, long now, BotQuestChain.Training tr) {
+        Portal p = map.getPortal(tr.portal());
+        if (p == null) {
+            giveUp();
             return false;
         }
-        if (map.getId() != huntTo) {
-            go(huntTo);
-        } else if (b.travel.active()) {
-            drop();
+        Point at = p.getPosition();
+        if (Math.abs(pos.x - at.x) > BotTravel.REACH_X || Math.abs(pos.y - at.y) > BotTravel.REACH_Y) {
+            if (!b.move.inMotion() && !b.move.go(map, pos, at, PORTAL_STOP) && b.move.noWay) {
+                giveUp();
+                return false;
+            }
+            return true;
         }
-        return false;
+        if (now >= talkAt) {
+            talkAt = now + TALK_GAP_MS;
+            if (++tries > TRIES) {
+                giveUp();
+                return false;
+            }
+            BotTravel.changeMap(c, tr.portal());
+        }
+        return true;
+    }
+
+    /** Swings at the nearest box (reactor) of the quest's item and sends the client's hit packet; false when there is no box to hit. */
+    private boolean smash(Character c, MapleMap map, Point pos, long now) {
+        Reactor r = boxOid < 0 ? null : map.getReactorByOid(boxOid);
+        if (r == null || !r.isActive()) {
+            if (boxOid >= 0) {
+                lootUntil = now + LOOT_MS; // a box broke: its drop is on the floor
+            }
+            r = box(map, pos);
+            boxOid = r == null ? -1 : r.getObjectId();
+        }
+        if ((r == null || now < lootUntil) && b.engage.lootOnTrip(map, pos, now)) {
+            return true; // the drop of a box is no fight, so the engine's own loot sweep never starts
+        }
+        if (r == null) {
+            return false;
+        }
+        Item w = b.weapon();
+        int wid = w == null ? 0 : w.getItemId();
+        int[] wp = BotFight.weapon(wid);
+        boolean leftSide = r.getPosition().x < pos.x;
+        Rectangle swing = BotFight.box(pos, leftSide, new Point(wp[1], wp[2]), new Point(wp[3], wp[4]));
+        if (!swing.intersects(BotQuestChain.frame(r.getId(), r.getPosition()))) {
+            if (!b.move.inMotion()) {
+                b.move.go(map, pos, r.getPosition(), PORTAL_STOP);
+            }
+            return true;
+        }
+        if (now < b.swingUntil) {
+            return true;
+        }
+        BotAttack.family(0, wid).send(b, new BotAttack.Swing(0, null, List.of(), leftSide));
+        if (b.swingUntil > now) {
+            int speed = b.attackSpeed(w);
+            int delay = BotTiming.move(0, wid, c.getLevel(), speed, false, Bot.rng().nextDouble()).hitMs();
+            REACTOR.handlePacket(BotPackets.in(BotActs.reactorHit(r.getObjectId(), leftSide ? 3 : 2, delay)), c.getClient());
+        }
+        return true;
+    }
+
+    private Reactor box(MapleMap map, Point pos) {
+        Reactor best = null;
+        for (BotQuestChain.Box x : BotQuestChain.get().boxes().get(cur.items().get(huntIdx - cur.mobs().size()).id())) {
+            for (Reactor r : map.getAllReactors()) {
+                if (x.reactor() == r.getId() && r.isActive() && (best == null || r.getPosition().distance(pos) < best.getPosition().distance(pos))) {
+                    best = r;
+                }
+            }
+        }
+        return best;
     }
 
     private void go(int to) {
@@ -290,6 +459,7 @@ public final class BotQuest {
         drop();
         skip.add(cur.id());
         cur = null;
+        talking = false;
         planAt = 0;
     }
 }

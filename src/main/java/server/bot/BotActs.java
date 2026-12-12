@@ -47,6 +47,18 @@ public final class BotActs {
         return o;
     }
 
+    /** DAMAGE_REACTOR as the v84 client sends it after a swing at a reactor (logs/client-truth.log): object id, 0, stance, 0, the swing's hit delay in ms, skill 0. */
+    public static OutPacket reactorHit(int oid, int stance, int delayMs) {
+        OutPacket o = out();
+        o.writeInt(oid);
+        o.writeInt(0);
+        o.writeShort(stance);
+        o.writeShort(0);
+        o.writeShort(delayMs);
+        o.writeInt(0);
+        return o;
+    }
+
     // unconfirmed: handler read order only
     public static OutPacket equip(int tick, short src, short eqSlot, boolean cash) {
         return itemMove(tick, InventoryType.EQUIP, src, (short) (cash ? eqSlot - 100 : eqSlot), (short) 1);
