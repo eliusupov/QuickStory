@@ -2445,4 +2445,13 @@
         <sql>DELETE FROM bot_price</sql>
         <sql>DELETE FROM bot_talk</sql>
     </changeSet>
+    <changeSet id="207" author="owner">
+        <comment>Owner: reset the bots to check that every new one is leveled on Maple Island and leaves for Victoria.</comment>
+        <sqlFile path="db/wipe-bots.sql"/>
+        <sql>DELETE FROM bot_memory</sql>
+        <sql>DELETE FROM bot_learn</sql>
+        <sql>DELETE FROM bot_player</sql>
+        <sql>DELETE FROM bot_price</sql>
+        <sql>DELETE FROM bot_talk</sql>
+    </changeSet>
 </databaseChangeLog>
