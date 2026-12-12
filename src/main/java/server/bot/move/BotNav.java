@@ -250,6 +250,12 @@ public final class BotNav extends BotNavGraph {
         return id;
     }
 
+    /** How far the floor under (x, y) lies below it; MAX_VALUE with no floor. */
+    public int floorGap(int x, int y) {
+        Foothold f = tree.findBelow(new Point(x, y - 3));
+        return f == null ? Integer.MAX_VALUE : footingY(f, x) - y;
+    }
+
     int lookupPlatform(Point p) {
         Foothold f = tree.findBelow(new Point(p.x, p.y - 3));
         if (f == null || footingY(f, p.x) - p.y > BotTravel.REACH_Y) { // a portal sits a few px under its floor: the near floor, not the one far below

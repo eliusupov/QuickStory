@@ -19,6 +19,7 @@ final class BotMobSnap {
     private final long at;
     private final int spawned;
     private final int[] plat;
+    private final int[] gap;
     private final Rectangle[] bounds;
     private BotNav nav;
 
@@ -29,6 +30,8 @@ final class BotMobSnap {
         this.mobs = map.getAllMonsters();
         this.plat = new int[mobs.size()];
         Arrays.fill(plat, UNSET);
+        this.gap = new int[mobs.size()];
+        Arrays.fill(gap, UNSET);
         this.bounds = new Rectangle[mobs.size()];
     }
 
@@ -54,6 +57,18 @@ final class BotMobSnap {
             p = plat[i] = nav.platformAt(m.posX(), m.posY());
         }
         return p;
+    }
+
+    /** How far above the floor under the i-th mob its body ends. */
+    int bodyAboveFloor(int i, BotNav nav) {
+        int g = gap[i];
+        if (g == UNSET) {
+            Monster m = mobs.get(i);
+            Rectangle b = boundsOf(i);
+            long up = (long) nav.floorGap(m.posX(), m.posY()) - b.y - b.height;
+            g = gap[i] = (int) Math.min(up, Integer.MAX_VALUE);
+        }
+        return g;
     }
 
     Rectangle boundsOf(int i) {

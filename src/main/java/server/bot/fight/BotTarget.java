@@ -98,10 +98,12 @@ public final class BotTarget {
     }
 
     private static final int APEX_PX = (int) (BotPhysics.JUMP_PX_S * BotPhysics.JUMP_PX_S / (2 * BotPhysics.GRAVITY_PX_S2));
+    /** The highest a swing or bolt can reach above the floor: his jump's rise plus the bolt's band at its far end (BotMagic). */
+    private static final int REACH_UP_PX = APEX_PX + BotMagic.BOLT_Y_PX + BotMagic.BOLT_REACH_PX / 4;
     private int hopelessMap = -1;
     private final java.util.Set<Integer> hopelessIds = new java.util.HashSet<>();
 
-    /** A mob type whose body hangs higher than his jump reaches and that he stood under for the full STUCK_TARGET_MS without a scratch: no target on this map, however often it respawns. */
+    /** A mob type whose body hovers off the floor (a hanging or flying one) and that he stood under for the full STUCK_TARGET_MS without a scratch: no target on this map, however often it respawns. */
     private boolean hopeless(Monster m) {
         return hopelessMap == b.bot.getMapId() && hopelessIds.contains(m.getId());
     }
@@ -109,7 +111,7 @@ public final class BotTarget {
     private void giveUp(int id, Point pos, int plat) {
         Monster m = b.bot.getMap().getMonsterByOid(id);
         BotNav nav = BotNav.of(b.bot.getMap());
-        if (m != null && nav != null && BotHit.liftPx(m) > APEX_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && nav.platformAt(m.getPosition()) == plat) {
+        if (m != null && nav != null && nav.floorGap(m.posX(), m.posY()) + BotHit.liftPx(m) > BotFight.BOX_MARGIN_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && nav.platformAt(m.getPosition()) == plat) {
             if (hopelessMap != b.bot.getMapId()) {
                 hopelessMap = b.bot.getMapId();
                 hopelessIds.clear();
@@ -245,7 +247,7 @@ public final class BotTarget {
         List<Monster> all = monsters(map);
         for (int i = 0; i < all.size(); i++) {
             Monster m = all.get(i);
-            int p = farmable(m) && canHit(acc, m) ? platAt(i, nav) : -1;
+            int p = farmable(m) && canHit(acc, m) && snap.bodyAboveFloor(i, nav) <= REACH_UP_PX ? platAt(i, nav) : -1; // a flyer over a void is on no floor he can reach it from
             if (p == here || reach.containsKey(p)) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }

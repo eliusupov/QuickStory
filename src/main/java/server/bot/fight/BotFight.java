@@ -300,12 +300,14 @@ public final class BotFight {
         return new int[2];
     }
 
+    static final int BOX_MARGIN_PX = 10;
+
     /** Reach box in front of `pos` from a left-facing lt/rb, widened to include the body so adjacent mobs count. */
     public static Rectangle box(Point pos, boolean left, Point lt, Point rb) {
         Rectangle r = left ? new Rectangle(pos.x + lt.x, pos.y + lt.y, rb.x - lt.x, rb.y - lt.y)
                 : new Rectangle(pos.x - rb.x, pos.y + lt.y, rb.x - lt.x, rb.y - lt.y);
         r.add(pos);
-        r.grow(10, 10);
+        r.grow(BOX_MARGIN_PX, BOX_MARGIN_PX);
         return r;
     }
 

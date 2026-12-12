@@ -20,6 +20,8 @@ import java.util.List;
 class BotStuckProbeTest {
     private static final Job[] JOBS = {Job.FIGHTER, Job.CLERIC, Job.HUNTER, Job.ASSASSIN, Job.BRAWLER, Job.FP_WIZARD, Job.PAGE, Job.CROSSBOWMAN, Job.BANDIT, Job.GUNSLINGER, Job.IL_WIZARD, Job.SPEARMAN};
 
+    private static final Job[] FIRST = {Job.WARRIOR, Job.MAGICIAN, Job.BOWMAN, Job.THIEF, Job.PIRATE};
+
     @BeforeAll
     static void init() {
         BotSim.initOnce();
@@ -46,7 +48,7 @@ class BotStuckProbeTest {
     private long run(int mapId, int level, long ms, int botCount) throws Exception {
         List<BotEvents.Row> rows = new ArrayList<>();
         BotEvents.capture(rows::addAll);
-        try (BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), Job.FIGHTER, level)) {
+        try (BotSim s = new BotSim(true, mapId, new Point(0, 0), new Point(0, 0), level < 30 ? Job.WARRIOR : Job.FIGHTER, level)) {
             MapleMap map = s.map;
             MapleMap raw = MapFactory.loadMapFromWz(mapId, 0, 1, null);
             List<int[]> nat = new ArrayList<>();
@@ -61,7 +63,7 @@ class BotStuckProbeTest {
             }
             List<Bot> bots = new ArrayList<>(List.of(s.self));
             for (int i = 1; i < botCount; i++) {
-                bots.add(s.addBot(7000 + i, "S" + i, new Point(0, 0), JOBS[i % JOBS.length], level));
+                bots.add(s.addBot(7000 + i, "S" + i, new Point(0, 0), level < 30 ? FIRST[i % FIRST.length] : JOBS[i % JOBS.length], level));
             }
             int k = 0;
             for (Bot b : bots) {
@@ -99,10 +101,10 @@ class BotStuckProbeTest {
                     BotEvents.flush();
                     for (int i = before; i < rows.size(); i++) {
                         BotEvents.Row r = rows.get(i);
-                        if (r.kind() == BotEvents.Kind.STUCK.ordinal() && printed++ < 12) {
+                        if (r.kind() == BotEvents.Kind.STUCK.ordinal() && printed++ < Integer.getInteger("probe.print", 12)) {
                             int oid = targetId(b);
                             Monster tm = map.getMonsterByOid(oid);
-                            System.out.println("STUCK " + mapId + " bot@" + b.bot.getPosition() + " plat " + r.d() + " ms " + r.c() + " mode=" + b.mode() + " target=" + (tm == null ? "none" : tm.getId() + "@" + tm.getPosition() + " plat " + nav.platformAt(tm.getPosition()) + " reach=" + nav.reaches(r.d(), tm.getPosition()) + " hp " + tm.getHp()) + " notes=" + notesOf(b) + " state=" + b.body.phys.state() + " inMotion=" + b.move.inMotion() + " plan=" + b.move.route.plan);
+                            System.out.println("STUCK " + mapId + " bot@" + b.bot.getPosition() + " plat " + r.d() + " ms " + r.c() + " mode=" + b.mode() + " target=" + (tm == null ? "none" : tm.getId() + "@" + tm.getPosition() + " plat " + nav.platformAt(tm.getPosition()) + " reach=" + nav.reaches(r.d(), tm.getPosition()) + " hp " + tm.getHp() + " gap " + nav.floorGap(tm.getPosition().x, tm.getPosition().y)) + " notes=" + notesOf(b) + " state=" + b.body.phys.state() + " inMotion=" + b.move.inMotion() + " plan=" + b.move.route.plan);
                         }
                     }
                     ((BotSim.CapClient) b.bot.getClient()).got.clear();
