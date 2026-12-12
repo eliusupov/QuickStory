@@ -23,9 +23,8 @@ public final class BotAsk {
     static final double UNDERCUT_MIN = 0.01, UNDERCUT_MAX = 0.05;
     static final double IGNORE_BELOW = 0.6;     // a seen ask under this x fair is ignored
     static final long SEEN_MS = 3 * 3_600_000L, ENTRY_MS = 24 * 3_600_000L;
-    static final double MISTAKE_CHANCE = 0.004;
-    static final long MISTAKE_ASK_MIN = 300_000, MISTAKE_FAIR_MAX = 10_000_000;
-    static final int MISTAKE_CHANNEL = 1, MISTAKE_ROOM_FIRST = 910000001, MISTAKE_ROOM_LAST = 910000006;
+    static final long MISTAKE_EVERY_MS = 20 * 60_000; // owner: a surprise bargain about every 20 minutes (10 to 30), any Free Market room on any channel, any item
+    static final java.util.concurrent.atomic.AtomicLong MISTAKE_AT = new java.util.concurrent.atomic.AtomicLong();
 
     /** Prices and slot size, injected so tests need no game data. */
     interface Env {
@@ -141,13 +140,10 @@ public final class BotAsk {
         return stackPriced(id) ? BotWorth.share(env.fair(it), id, it.getQuantity(), env.slotMax(id), env.unitPrice(id)) : Math.max(1, it.getQuantity());
     }
 
-    static boolean mistakeRoom(int channel, int mapId) {
-        return channel == MISTAKE_CHANNEL && mapId >= MISTAKE_ROOM_FIRST && mapId <= MISTAKE_ROOM_LAST;
-    }
 
     public static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
         List<BotTrade.Priced> out = new ArrayList<>();
-        boolean fm = mistakeRoom(c.getClient().getChannel(), c.getMapId());
+        boolean fm = constants.game.GameConstants.isFreeMarketRoom(c.getMapId());
         for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), fm, rng, real(c), server.bot.BotClock.now())) {
             out.add(new BotTrade.Priced(l.item(), l.ask()));
             BotEvents.emit(c, BotEvents.Kind.SHOP_LIST, l.item().getItemId(), l.item().getQuantity(),
@@ -207,7 +203,8 @@ public final class BotAsk {
                 ASKS.put(key(charId, id), n);
             }
             boolean mistake = false;
-            if (!mistaken && fmRoom && ask >= MISTAKE_ASK_MIN && fair <= MISTAKE_FAIR_MAX && rng.nextDouble() < MISTAKE_CHANCE) {
+            long due = MISTAKE_AT.get();
+            if (!mistaken && fmRoom && ask > 1 && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
                 mistake = mistaken = true;
                 ask = Math.max(1, Math.round(rng.nextDouble() < 0.75 ? ask * (0.20 + rng.nextDouble() * 0.05) : ask / 10.0));
             }
@@ -231,6 +228,7 @@ public final class BotAsk {
     }
 
     static void reset() {
+        MISTAKE_AT.set(Long.MAX_VALUE);
         ASKS.clear();
         SEEN.clear();
         BotMerchant.reset();

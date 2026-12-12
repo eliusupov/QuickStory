@@ -141,33 +141,23 @@ class BotAskTest {
         assertTrue(a >= 990_000, "" + a);
     }
 
+    /** Owner: a surprise bargain about every 20 minutes, in any Free Market room, on any item. */
     @Test
-    void mistakeRate() {
+    void oneBargainAboutEveryTwentyMinutes() {
         Random r = new Random(6);
-        int n = 100_000, hits = 0;
-        for (int i = 0; i < n; i++) {
-            BotAsk.reset();
-            BotAsk.Line l = plan(1, RARE, true, r, NOW).get(0);
+        BotAsk.reset();
+        BotAsk.MISTAKE_AT.set(0);
+        int hits = 0, seller = 0;
+        long hour = 3_600_000, hours = 100;
+        for (long t = NOW; t < NOW + hours * hour; t += 10_000) {
+            BotAsk.Line l = plan(++seller, SHOPPED, true, r, t).get(0);
             if (l.mistake()) {
                 hits++;
-                assertTrue(l.ask() <= 260_000 || l.ask() <= 1_300_000 / 10, "" + l.ask());
+                assertTrue(l.ask() <= Math.max(1, l.fair() * 0.32), l.ask() + " of " + l.fair()); // a quarter or less of an ask up to 1.25x fair
             }
+            assertFalse(plan(++seller, SHOPPED, false, r, t).get(0).mistake(), "outside the Free Market rooms");
         }
-        double rate = hits / (double) n;
-        assertTrue(rate > 0.003 && rate < 0.005, "" + rate);
-    }
-
-    @Test
-    void mistakeGuards() {
-        Random r = new Random(7);
-        for (int i = 0; i < 20_000; i++) {
-            BotAsk.reset();
-            assertFalse(plan(1, RARE, false, r, NOW).get(0).mistake());
-            assertFalse(plan(1, SHOPPED, true, r, NOW).get(0).mistake()); // ask under 300k
-        }
-        assertTrue(BotAsk.mistakeRoom(1, 910000006));
-        assertFalse(BotAsk.mistakeRoom(1, 910000007));
-        assertFalse(BotAsk.mistakeRoom(2, 910000001));
+        assertTrue(hits >= hours * 2.5 && hits <= hours * 3.5, hits + " in " + hours + " h");
     }
 
     @Test
@@ -179,31 +169,9 @@ class BotAskTest {
         }
         for (int i = 0; i < 2_000; i++) {
             BotAsk.reset();
+            BotAsk.MISTAKE_AT.set(0);
             long m = BotAsk.plan(1, many, Trader.FAIR, V, 0, true, r, E, NOW).stream().filter(BotAsk.Line::mistake).count();
-            assertTrue(m <= 1);
+            assertEquals(1, m);
         }
-    }
-
-    @Test
-    void fairOverTenMillionNeverMistaken() {
-        Env big = new Env() {
-            public long fair(Item it) {
-                return 20_000_000;
-            }
-
-            public long floor(int id) {
-                return 1;
-            }
-
-            public int slotMax(int id) {
-                return 1;
-            }
-        };
-        Random r = new Random(9);
-        for (int i = 0; i < 20_000; i++) {
-            BotAsk.reset();
-            assertFalse(BotAsk.plan(1, List.of(item(RARE)), Trader.FAIR, V, 0, true, r, big, NOW).get(0).mistake());
-        }
-        assertEquals(0, BotAsk.plan(2, List.of(), Trader.FAIR, V, 0, true, r, big, NOW).size());
     }
 }
