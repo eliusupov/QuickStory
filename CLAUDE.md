@@ -122,6 +122,7 @@ disagreeing status files were consolidated once already.
 - **Answer the owner very short.** Bullets, no preamble, `**tldr:**` at the end. *"i cant read so
   much."* Decisions go as a short list with your pick in bold. Detail only if he asks.
 - **Write short too.** Ledger cells and docs get the finding, not the transcript. One or two lines.
+- **Every new feature is documented in `docs/`** (owner, 2026-12-13): in the same commit or the next, in the doc that owns its area (`docs/work-plan/BOT-*.md` for bots); a new doc only when none fits.
 - **Flag every slowdown, fix only on approval.** When a save, shutdown, startup, build or test run is
   slow, find the cause (missing index, full scan, lock waits, deadlocks) and tell the owner right away:
   "X is slow because Y; fix: Z." Start the fix only after he approves. Example: cash shop saves
