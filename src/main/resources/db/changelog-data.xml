@@ -2388,4 +2388,8 @@
         <comment>Fresh level-1 bots sent to Ossyria towns by the old overflow pick were stranded (no boat fare, nothing to fight): bots under level 10 off Victoria Island, Maple Island and the Free Market go to Amherst under level 7 (Shanks' level) and to Henesys from it.</comment>
         <sql>UPDATE characters SET map = IF(level &lt; 7, 1000000, 100000000), spawnpoint = 0 WHERE level &lt; 10 AND map &gt;= 110000000 AND NOT (map BETWEEN 910000000 AND 910000022) AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
     </changeSet>
+    <changeSet id="199" author="owner">
+        <comment>Owner: every bot goes through Maple Island. The fresh bots under level 7 (Shanks' level) that the old town pick moved off the island go back to Mushroom Town, where a new character starts, to work the island quest chain.</comment>
+        <sql>UPDATE characters SET map = 10000, spawnpoint = 0 WHERE level &lt; 7 AND map &gt;= 3000000 AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
+    </changeSet>
 </databaseChangeLog>
