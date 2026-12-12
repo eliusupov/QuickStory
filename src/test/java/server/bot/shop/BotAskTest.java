@@ -68,6 +68,13 @@ class BotAskTest {
     }
 
     @Test
+    void twoCopiesInOneStallAskTheSame() {
+        List<BotAsk.Line> l = BotAsk.plan(4, List.of(item(RARE), item(RARE)), Trader.FAIR, V, 0, false, new Random(3), E, NOW);
+        assertEquals(2, l.size());
+        assertEquals(l.get(0).ask(), l.get(1).ask());
+    }
+
+    @Test
     void askInsideFloorAndCeiling() {
         Random r = new Random(1);
         for (int i = 0; i < 200; i++) {

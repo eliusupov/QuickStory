@@ -6,6 +6,7 @@ import server.ItemInformationProvider;
 import server.bot.BotEvents;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -149,6 +150,7 @@ public final class BotAsk {
                            Random rng, Env env, long now) {
         List<Line> out = new ArrayList<>();
         boolean mistaken = false;
+        Map<Integer, long[]> priced = new HashMap<>(); // item id -> {ask, fair} of the first copy listed in this call
         for (Item it : keep) {
             int id = it.getItemId();
             double scale = scale(it, env);
@@ -159,6 +161,12 @@ public final class BotAsk {
             long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
             long cost = Math.min(ceil, Math.round(BotMerchant.floor(charId, id) * scale));
             long ask;
+            long[] twin = priced.get(id);
+            if (twin != null) { // owner: a second copy is not a stale listing; it costs what the first does, more or less by its worth
+                ask = Math.max(Math.max(floor, cost), Math.min(ceil, BotTrade.roundDown(Math.round(twin[0] * (fair / (double) Math.max(1, twin[1]))))));
+                out.add(new Line(it, ask, fair, false));
+                continue;
+            }
             Entry e = ASKS.get(key(charId, id));
             if (e != null && now - e.at > ENTRY_MS) {
                 ASKS.remove(key(charId, id));
@@ -192,6 +200,7 @@ public final class BotAsk {
                 n.up = server.bot.BotUptime.now();
                 ASKS.put(key(charId, id), n);
             }
+            priced.put(id, new long[]{ask, fair});
             boolean mistake = false;
             long due = MISTAKE_AT.get();
             if (!mistaken && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
