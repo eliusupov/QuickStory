@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 import java.util.Random;
 import java.util.Set;
 
@@ -55,14 +56,55 @@ public final class BotWorldTown {
         return BotLife.pickTown(c.getLevel(), here, Bot.rng());
     }
 
-    /** Owner: Free Market trading lives on channel 1; elsewhere only a stall that found channel 1 full, or anyone while it is packed. */
-    static boolean offChannelFm(int mapId, int channel, boolean stall, boolean fmFull) {
-        return (mapId == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(mapId)) && channel != BotWorld.FM_CHANNEL && !stall && !fmFull;
+    private static boolean fm(int mapId) {
+        return mapId == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(mapId);
     }
 
+    private static int cap(int mapId) {
+        return mapId == MapId.FM_ENTRANCE ? BotLife.FM_CAP : BotLife.TOWN_CAP;
+    }
+
+    /**
+     * Owner: Free Market trading lives on channel 1 and spills into other channels only when all its rooms are full. Where on channel 1 a bot without a stall
+     * standing in a Free Market map belongs: his own map while it has room (counting him if he is already there), else the emptiest room with room; 0 = stay.
+     */
+    static int fmTarget(int mapId, int channel, IntUnaryOperator ch1Count) {
+        if (!fm(mapId)) {
+            return 0;
+        }
+        boolean here = channel == BotWorld.FM_CHANNEL;
+        if (ch1Count.applyAsInt(mapId) - (here ? 1 : 0) < cap(mapId)) {
+            return here ? 0 : mapId;
+        }
+        int best = 0, least = Integer.MAX_VALUE;
+        for (int room = BotStall.FIRST_ROOM; room <= BotStall.LAST_ROOM; room++) {
+            int n = ch1Count.applyAsInt(room);
+            if (room != mapId && n < cap(room) && n < least) {
+                best = room;
+                least = n;
+            }
+        }
+        return best;
+    }
+
+    private static final long FM_CHECK_MS = 15_000;
+
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
-        if (offChannelFm(map.getId(), c.getClient().getChannel(), r.stall != null, fmFull(c))) {
-            b.changeChannel(BotWorld.FM_CHANNEL); // logged in, or walked in after a channel change failed on the way
+        if (r.stall == null && fm(map.getId()) && now >= r.fmAt) {
+            r.fmAt = now + FM_CHECK_MS;
+            var ch1 = c.getClient().getWorldServer().getChannel(BotWorld.FM_CHANNEL).getMapFactory();
+            int to = fmTarget(map.getId(), c.getClient().getChannel(), id -> ch1.getMap(id).getCharacters().size());
+            if (to != 0) {
+                b.changeChannel(BotWorld.FM_CHANNEL); // logged in, or walked in after a channel change failed on the way
+                if (c.getClient().getChannel() == BotWorld.FM_CHANNEL && to != map.getId()) {
+                    r.townMap = to;
+                    if (fm(r.errandMap)) {
+                        r.errandMap = to;
+                    }
+                    b.travel.to(to);
+                    return false;
+                }
+            }
         }
         if (r.town == null || r.townNow != map.getId()) {
             r.townNow = map.getId();
