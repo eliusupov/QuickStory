@@ -7,6 +7,7 @@ import client.inventory.Item;
 import constants.inventory.ItemConstants;
 import net.server.Server;
 import net.server.channel.handlers.PlayerInteractionHandler;
+import server.ItemInformationProvider;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotEvents;
@@ -42,6 +43,7 @@ import java.util.function.ToDoubleFunction;
 /** A Free Market trip: room by room, he walks up to each stall, visits it, reads it a while and buys what his plan wants. */
 final class BotBrowse {
     private static final PlayerInteractionHandler SHOP = new PlayerInteractionHandler();
+    private static final org.slf4j.Logger SHOP_LOG = org.slf4j.LoggerFactory.getLogger("shop");
     // behaviour: how a person shops, not game data
     private static final int ROOMS_MIN = 1, ROOMS_MAX = 4, STALLS_PER_ROOM = 5;
     private static final int NEAR_X_PX = 40, NEAR_Y_PX = 60; // one body from the stall
@@ -187,6 +189,7 @@ final class BotBrowse {
                 BotPlan.Cap cap = caps.get(it);
                 long open = cap == null || cap.why() != BotPlan.Why.OK ? 0 : BotPlan.opening(c, it.getItem(), it.getPrice(), cap.limit());
                 if (open > 0 && BotDeal.shopLooked(c, shop, it, open, cap.limit())) {
+                    SHOP_LOG.info("[shop] {} offers {} for {} (ask {})", c.getName(), open, ItemInformationProvider.getInstance().getName(it.getItem().getItemId()), it.getPrice());
                     miss = DEAR;
                     dwellEnd = nextBuy = Math.max(dwellEnd, now + ASK_WAIT_MS);
                     return;
@@ -224,6 +227,15 @@ final class BotBrowse {
             }
         }
         buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()) && held.add(b.it()));
+        if (!BotWorld.RES.containsKey(seller)) { // owner: what each bot at a player's shop thinks of every listing
+            StringBuilder sb = new StringBuilder();
+            for (PlayerShopItem it : stock) {
+                BotPlan.Cap cap = caps.get(it);
+                sb.append(" | ").append(ItemInformationProvider.getInstance().getName(it.getItem().getItemId())).append(" @").append(it.getPrice()).append(": ")
+                        .append(buys.stream().anyMatch(b -> b.it() == it) ? "buys" : held.contains(it) ? "waits (just listed)" : cap == null ? "-" : cap.why() == BotPlan.Why.OK ? "worth " + cap.limit() + " to him" : cap.why().name().toLowerCase());
+            }
+            SHOP_LOG.info("[shop] {} lv{} {} {}k mesos at {}'s shop{}", c.getName(), c.getLevel(), c.getJob().name().toLowerCase(), c.getMeso() / 1000, at instanceof PlayerShop s ? s.getOwner().getName() : seller, sb);
+        }
     }
 
     private void readWanted(Character c, List<PlayerShopItem> stock, int seller) {
