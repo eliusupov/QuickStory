@@ -128,13 +128,19 @@ public final class BotTiming {
     }
 
     private static String regular(int weaponId, double rnd) {
+        String[] list = regularStances(weaponId);
+        return list[(int) (rnd * list.length)];
+    }
+
+    /** The stances a regular swing of this weapon may play, one picked at random per swing. */
+    static String[] regularStances(int weaponId) {
         int family = (int) weapon(weaponId)[1];
         String[] list = family > 0 && family < FAMILY.length ? FAMILY[family] : null;
         if (list == null) {
             List<String> l = afterimageStances((String) weapon(weaponId)[2]);
             list = l.isEmpty() ? new String[]{"swingO1"} : l.toArray(new String[0]);
         }
-        return list[(int) (rnd * list.length)];
+        return list;
     }
 
     private static final java.util.Map<String, List<String>> STANCES = new java.util.concurrent.ConcurrentHashMap<>();

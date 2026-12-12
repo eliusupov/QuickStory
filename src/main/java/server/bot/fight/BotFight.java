@@ -352,7 +352,21 @@ public final class BotFight {
             out[0] = DataTool.getIntConvert("info/attackSpeed", w, 6);
             Data after = wz.getData("Afterimage/" + DataTool.getString("info/afterImage", w, "") + ".img");
             Data swings = after == null ? null : after.getChildByPath("0");
-            if (swings != null) {
+            if (swings != null) { // the v84 client reaches with the box of the stance it rolls (0x414f01): he swings only where every stance it may roll reaches
+                int[] box = null;
+                for (String stance : BotTiming.regularStances(id)) {
+                    Data swing = swings.getChildByPath(stance);
+                    if (swing == null || swing.getChildByPath("lt") == null) {
+                        continue;
+                    }
+                    Point lt = (Point) swing.getChildByPath("lt").getData();
+                    Point rb = (Point) swing.getChildByPath("rb").getData();
+                    box = box == null ? new int[]{out[0], lt.x, lt.y, rb.x, rb.y}
+                            : new int[]{out[0], Math.max(box[1], lt.x), Math.max(box[2], lt.y), Math.min(box[3], rb.x), Math.min(box[4], rb.y)};
+                }
+                if (box != null && box[1] < box[3] && box[2] < box[4]) {
+                    return box;
+                }
                 for (Data swing : swings) {
                     if (swing.getChildByPath("lt") != null) {
                         Point lt = (Point) swing.getChildByPath("lt").getData();

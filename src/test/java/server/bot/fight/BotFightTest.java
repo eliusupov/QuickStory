@@ -137,7 +137,7 @@ class BotFightTest {
         int[] w = BotFight.weapon(0);
         assertEquals(6, w[0]);
         assertEquals(4, BotFight.weapon(1302000)[0]);
-        assertEquals(-88, BotFight.weapon(1302000)[1]);
+        assertEquals(-73, BotFight.weapon(1302000)[1]); // the sword reaches -88 in swingO1 but -73 in swingO2: he swings where any stance the client rolls reaches
         assertEquals(0, BotFight.mob(100100)[0]);
     }
 
