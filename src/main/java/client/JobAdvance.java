@@ -169,6 +169,9 @@ public final class JobAdvance {
             pi.gainItem(item[0], (short) item[1]);
         }
         if (from == 0) {
+            if (chr.getLevel() > 10) { // a beginner earns no SP past 10: the late first job gets the 3 a level he would have had (owner)
+                chr.gainSp(3 * (chr.getLevel() - 10), GameConstants.getSkillBook(to), true);
+            }
             chr.resetStats();
         }
         for (int skill : FOURTH_JOB_SKILLS.getOrDefault(to, new int[0])) {

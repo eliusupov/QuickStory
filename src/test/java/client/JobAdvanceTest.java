@@ -60,6 +60,15 @@ class JobAdvanceTest {
     }
 
     @Test
+    void aLateFirstJobGetsTheSkillPointsOfTheLevelsPastTen() {
+        Character chr = chr(Job.BEGINNER, 14);
+
+        assertNull(JobAdvance.advance(chr, Job.THIEF));
+
+        verify(chr).gainSp(12, 0, true);
+    }
+
+    @Test
     void fighterBecomesCrusaderAtSeventyWithNothingElse() {
         Character chr = chr(Job.FIGHTER, 70);
 
