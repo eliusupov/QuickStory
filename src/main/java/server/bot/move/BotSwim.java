@@ -55,6 +55,12 @@ public final class BotSwim {
         return null;
     }
 
+    /** A reached node within 3 cells of the spot (as Pilot finds a goal): he can swim there. False while the graph builds. */
+    public static boolean reaches(MapleMap map, int x, int y) {
+        BotSwim g = of(map);
+        return g != null && g.near(x, y, true, 3) >= 0;
+    }
+
     /** A swim map whose graph may still be building. */
     public static boolean swimMap(MapleMap map) {
         BotPhysics.Field f = BotPhysics.forMap(map);
@@ -213,7 +219,7 @@ public final class BotSwim {
         private int cellAt = -1, act = -1, goalCell = -1;
         private final Map<Integer, Long> leftAt = new HashMap<>();
         private final Map<Integer, Integer> tookAt = new HashMap<>();
-        private long since, blockedUntil;
+        private long since, blockedUntil, lastAt;
         private final java.util.Set<Long> blocked = new java.util.HashSet<>();
 
         /** Keys toward `dest` (0 = hold still while the graph builds), ARRIVED within `stop` px, NO_WAY when no way there. */
@@ -239,6 +245,11 @@ public final class BotSwim {
             if (now >= blockedUntil) {
                 blocked.clear();
             }
+            if (now - lastAt > 2 * TICK_MS) { // not steered on the last steps (he stopped to swing): no stall and no way back counted across the pause
+                cellAt = -1;
+                leftAt.clear();
+            }
+            lastAt = now;
             if (here / 2 == goal) {
                 cellAt = -1;
                 return pulse(toward(body, dest), body.phys.input());
@@ -261,6 +272,10 @@ public final class BotSwim {
                 blocked.add(link(here, act));
                 blockedUntil = now + BLOCK_MS;
                 since = now;
+                act = g.firstStep(here, goal, blocked);
+            }
+            if (act < 0 && !blocked.isEmpty()) { // every way on from here was left out: try them again, no way is only what the graph has none for
+                blocked.clear();
                 act = g.firstStep(here, goal, blocked);
             }
             if (act < 0) {

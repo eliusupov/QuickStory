@@ -63,6 +63,48 @@ class BotSwimFightSimTest {
         assertEquals(all, ok, bad.toString());
     }
 
+    /** Live: on these maps bots logged ~40 NAV_FAIL "no swim way" each in 20 min. Every spawn point of the map holds its mob; he keeps killing and always finds a way. */
+    @Test
+    void botsKillAcrossWholeSwimMapsWithoutLosingTheWay() throws Exception {
+        int[][] spawns230030100 = {{2230108, -2039, 280}, {2230108, -442, 280}, {2230108, -114, 580}, {2230108, -1507, 460}, {2230108, -478, 888}, {2230105, -1446, 888}, {2230105, -840, 889}, {2230105, -141, 890},
+                {2230105, -303, 280}, {2230105, -952, 460}, {2230105, -1339, 460}, {2230105, -2031, 280}, {2230105, -1732, -20}, {2230107, -1925, 882}, {2230107, -1473, 888}, {2230107, -1037, 887}, {2230107, -514, 887},
+                {2230107, -156, 890}, {2230107, -381, 626}, {2230107, -1222, 460}, {2230107, -1015, 460}, {2230107, -1963, 640}, {2230107, -1896, -20}, {2230107, -1210, 133}, {2230107, -1094, 160}, {2230107, -592, -20},
+                {2230107, -227, -20}, {2230107, -521, 328}, {2230107, -1752, 312}, {2230108, -1919, 882}, {2230108, -1385, 885}, {2230105, -2082, 887}, {2230108, -517, -20}, {2230105, -1558, 891}, {2230105, -1113, 882},
+                {2230105, -1117, 160}, {2230107, -1280, 887}, {2230107, -823, 890}, {2230107, -941, 460}, {2230107, -1685, -20}};
+        int[][] spawns230030000 = {{2230106, -1464, -20}, {2230106, -1131, 40}, {2230106, -1554, 204}, {2230106, -687, 160}, {2230106, -247, 640}, {2230106, -349, 640}, {2230106, 611, 580}, {2230106, 375, 893},
+                {2230106, -32, 893}, {2230106, -411, 894}, {2230106, -820, 894}, {2230106, -1231, 893}, {2230106, -1804, 894}, {2230107, -1428, 892}, {2230107, -596, 889}, {2230107, 241, 888}, {2230107, 300, 520},
+                {2230107, -666, 580}, {2230107, -1660, 520}, {2230107, -1724, 160}, {2230107, 393, 160}, {2230107, -916, 220}, {2230107, -359, 640}, {2230106, -2066, 892}, {2230106, -972, 640}, {2230106, -1218, 460},
+                {2230106, -1875, 570}, {2230106, -11, 460}, {2230106, -523, -140}, {2230106, 202, 206}, {2230107, -152, 22}, {2230107, 34, -20}, {2230107, 462, 152}, {2230107, 460, 526}, {2230107, 606, 894},
+                {2230107, -260, 889}, {2230107, -998, 894}, {2230107, -1830, 892}, {2230107, -1842, 548}, {2230107, -1946, 100}};
+        StringBuilder out = new StringBuilder();
+        boolean bad = false;
+        for (Object[] c : new Object[][]{{230030100, new Point(-1102, 882), spawns230030100}, {230030000, new Point(-698, 893), spawns230030000}}) {
+            int map = (Integer) c[0];
+            Point at = (Point) c[1];
+            for (Job job : new Job[]{Job.FIGHTER, Job.HUNTER, Job.MAGICIAN}) {
+                try (BotSim s = new BotSim(false, map, at, at, job, 30).live(11)) {
+                    waitGraph(s);
+                    for (int[] m : (int[][]) c[2]) {
+                        s.mob(m[0], m[1], m[2]);
+                    }
+                    int[] lost = {0};
+                    boolean[] was = {false};
+                    s.run(180_000, () -> {
+                        if (s.self.move.noWay && !was[0]) {
+                            lost[0]++;
+                        }
+                        was[0] = s.self.move.noWay;
+                        return false;
+                    });
+                    out.append(map).append(" ").append(job).append(" kills ").append(s.self.stats.kills).append(" no-way ").append(lost[0]).append(" errors ").append(s.tickErrors.size()).append("\n");
+                    bad |= s.self.stats.kills < 10 || lost[0] > 0 || !s.tickErrors.isEmpty();
+                }
+            }
+        }
+        System.out.println("swim maps\n" + out);
+        assertTrue(!bad, out.toString());
+    }
+
     @Test
     void anIgnoredFishIsLeftAlone() throws Exception {
         try (BotSim s = new BotSim(false, MAP, STARTS[1], STARTS[1], Job.FIGHTER, 40).live(5)) {

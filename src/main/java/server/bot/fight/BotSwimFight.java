@@ -73,7 +73,10 @@ public final class BotSwimFight {
             goal = mob.getPosition();
             b.note("target", "mob " + mob.getId() + " oid " + id + " at " + goal.x + "," + goal.y);
             int off = standOff(b.bot, weaponId());
-            b.move.go(map, pos, new Point(goal.x + (pos.x < goal.x ? -off : off), goal.y), BotEngage.BODY_PX);
+            int side = pos.x < goal.x ? -off : off;
+            Point spot = BotSwim.reaches(map, goal.x + side, goal.y) ? new Point(goal.x + side, goal.y) // his side, else the other, else at the mob (a wall or the map's edge there)
+                    : BotSwim.reaches(map, goal.x - side, goal.y) ? new Point(goal.x - side, goal.y) : goal;
+            b.move.go(map, pos, spot, BotEngage.BODY_PX);
             if (b.move.noWay) {
                 b.target.ignored.put(id, now + BotTarget.IGNORE_MS);
                 scanAt = 0;
