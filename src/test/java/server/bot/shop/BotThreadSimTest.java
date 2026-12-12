@@ -183,6 +183,19 @@ class BotThreadSimTest {
             PlayerShopItem it = me.getPlayerShop().getItems().get(0);
             assertFalse(BotDeal.shopLooked(bot, me.getPlayerShop(), it, t.myOffer, 100_000), "not twice");
             assertEquals(0, BotPlan.opening(bot, ask, 60_000), "under half: no insulting offer");
+            Item lionheart = ItemInformationProvider.getInstance().getEquipById(1402006);
+            long worth = 400_000;
+            MockedStatic<BotPrices> pr = Mockito.mockStatic(BotPrices.class, Mockito.CALLS_REAL_METHODS);
+            pr.when(() -> BotPrices.fair(lionheart)).thenReturn(worth);
+            for (int i = 0; i < 20; i++) {
+                long o = BotPlan.opening(bot, lionheart, 2 * worth, worth);
+                assertTrue(o >= worth * 0.84 && o <= worth, "near what it is worth (" + worth + "): " + o);
+            }
+            assertEquals(0, BotPlan.opening(bot, lionheart, 2 * worth, worth / 2), "he wants it at half its worth: no lowball, no offer");
+            assertEquals(0, BotPlan.opening(bot, lionheart, 3 * worth, worth), "an ask over twice its worth: he walks on");
+            bot.gainMeso(-bot.getMeso() + 1_000, false);
+            assertEquals(0, BotPlan.opening(bot, lionheart, 2 * worth, worth), "no mesos to pay: no offer");
+            pr.close();
         }
     }
 

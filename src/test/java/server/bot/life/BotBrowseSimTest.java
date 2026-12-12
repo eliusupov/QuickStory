@@ -198,7 +198,9 @@ class BotBrowseSimTest {
         Object was = run.get(null);
         run.set(null, (java.util.concurrent.Executor) Runnable::run);
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
-             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+             MockedStatic<BotPlan> ignored = plan(1_000_000);
+             MockedStatic<server.bot.shop.BotPrices> pr = Mockito.mockStatic(server.bot.shop.BotPrices.class, Mockito.CALLS_REAL_METHODS)) {
+            pr.when(() -> server.bot.shop.BotPrices.fair(Mockito.argThat(it -> it != null && it.getItemId() == SWORD))).thenReturn(100_000L); // worth his limit: the offer is near it
             s.self.leader = null;
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             PlayerShop shop = stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 120_000);

@@ -227,6 +227,17 @@ public final class BotPlan {
         return limit * 2 >= ask ? Math.min(BotTrade.roundDown(Math.round(OPEN * limit)), of(bot).spendable()) : 0;
     }
 
+    static final double OFFER_LO = 0.85, OFFER_HI = 0.97;
+
+    /** owner: his offer on a listing above his limit is near what it is worth (OFFER_LO-OFFER_HI of it), and only when he wants it that much and has the mesos; never under what an NPC pays, nor on an ask over twice its worth. 0 = no offer. */
+    public static long opening(Character bot, Item item, long ask, long limit) {
+        int qty = Math.max(1, item.getQuantity());
+        long worth = Math.round(BotPrices.fair(item) * units(bot, item.getItemId(), qty));
+        long open = BotTrade.roundDown(Math.round(worth * (OFFER_LO + server.bot.Bot.rng().nextDouble() * (OFFER_HI - OFFER_LO))));
+        long npc = server.ItemInformationProvider.getInstance().getPrice(item.getItemId(), qty);
+        return ask <= 2 * worth && open < ask && open <= limit && open <= of(bot).spendable() && open >= npc ? open : 0;
+    }
+
     /** The most he would pay for a listing, or why none. judge has no verdict above his limit, so a listing he does not take at its price is read at 95% down to 77% of it (what the price gates let through). */
     public static Cap limit(Character bot, Item item, int qty, long price, int sellerId, double tired) {
         if (price <= 0) {

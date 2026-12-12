@@ -120,6 +120,8 @@ public final class BotWorld {
         final BotSpam.Place place = new BotSpam.Place();
         long townAt;
         long fmAt; // next check that he stands in the Free Market map he belongs in
+        int wantRoom; // a Free Market room whose player's shop sells something he wants (BotBrowse.wantedRoom)
+        long wantAt;
         int townNow = -1, fmRoll = -1; // the map r.town was made for; the map he last rolled the Free Market for
         int errandMap = -1, errandHome = -1; // a trip out of town (a shop, the Free Market, one of its rooms) and back
         long errandEnd;

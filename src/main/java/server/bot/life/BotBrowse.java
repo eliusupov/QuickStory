@@ -86,7 +86,8 @@ final class BotBrowse {
         this.wantItem = item;
         this.wantMax = max;
         roomsLeft = owner != 0 ? 1 : ROOMS_MIN + rng.nextInt(ROOMS_MAX - ROOMS_MIN + 1);
-        this.room = owner != 0 ? room : c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : 0;
+        this.room = owner != 0 ? room : c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : r.wantRoom;
+        r.wantRoom = 0;
         left = Math.max(BotPlan.of(c).allowance(), max);
     }
 
@@ -184,7 +185,7 @@ final class BotBrowse {
         for (PlayerShopItem it : shop.getItems()) {
             if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)) {
                 BotPlan.Cap cap = caps.get(it);
-                long open = cap == null || cap.why() != BotPlan.Why.OK ? 0 : BotPlan.opening(c, it.getPrice(), cap.limit());
+                long open = cap == null || cap.why() != BotPlan.Why.OK ? 0 : BotPlan.opening(c, it.getItem(), it.getPrice(), cap.limit());
                 if (open > 0 && BotDeal.shopLooked(c, shop, it, open, cap.limit())) {
                     miss = DEAR;
                     dwellEnd = nextBuy = Math.max(dwellEnd, now + ASK_WAIT_MS);
@@ -344,7 +345,8 @@ final class BotBrowse {
             return new ArrayDeque<>(all);
         }
         all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o));
-        List<MapObject> pick = new ArrayList<>();
+        List<MapObject> pick = new ArrayList<>(all.stream().filter(o -> weight(o) > 1).toList()); // a real player's stall is always on his round
+        all.removeAll(pick);
         while (pick.size() < STALLS_PER_ROOM && !all.isEmpty()) {
             MapObject o = draw(all, BotBrowse::weight, rng);
             all.remove(o);
@@ -386,6 +388,32 @@ final class BotBrowse {
         }
         int i = draw(java.util.stream.IntStream.range(0, ids.size()).boxed().toList(), w::get, rng);
         return ids.get(i);
+    }
+
+    /** owner: a real player's shop draws the bots that want what it sells: a room on the Free Market channel whose player's shop lists something he would buy or bid on, or 0. */
+    static int wantedRoom(Character c, IntFunction<List<MapObject>> stallsIn) {
+        long purse = BotPlan.of(c).spendable();
+        for (int id = BotStall.FIRST_ROOM; id <= BotStall.LAST_ROOM; id++) {
+            for (MapObject o : stallsIn.apply(id)) {
+                if (weight(o) > 1 && open(o, c) && items(o).stream().anyMatch(it -> wants(c, it, owner(o), purse))) {
+                    return id;
+                }
+            }
+        }
+        return 0;
+    }
+
+    static int wantedRoom(Character c) {
+        return wantedRoom(c, id -> room(BotWorld.FM_CHANNEL, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS));
+    }
+
+    private static boolean wants(Character c, PlayerShopItem it, int seller, long purse) {
+        if (!it.isExist() || it.getBundles() <= 0 || it.getPrice() > 2 * purse) { // cheap cut first: most bots cannot pay
+            return false;
+        }
+        Item item = it.getItem();
+        BotPlan.Cap cap = BotPlan.limit(c, item, Math.max(1, item.getQuantity()), it.getPrice(), seller, 0);
+        return cap.why() == BotPlan.Why.OK && (it.getPrice() <= BotPlan.STRETCH * cap.limit() && it.getPrice() <= purse || BotPlan.opening(c, item, it.getPrice(), cap.limit()) > 0);
     }
 
     /** A Free Market room with a shop in it to look at, or 0. */

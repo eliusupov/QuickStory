@@ -87,7 +87,7 @@ public final class BotWorldTown {
         return best;
     }
 
-    private static final long FM_CHECK_MS = 15_000;
+    private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 3 * 60_000;
 
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         if (r.stall == null && fm(map.getId()) && now >= r.fmAt) {
@@ -320,6 +320,15 @@ public final class BotWorldTown {
         MapleMap map = c.getMap();
         if (r.errandMap < 0 && r.stall == null && BotSet.due(c)) {
             return BotMiniGame.TABLE_MAP;
+        }
+        long now = server.bot.BotClock.now();
+        if (r.errandMap < 0 && r.stall == null && now >= r.wantAt) {
+            r.wantAt = now + WANT_CHECK_MS;
+            int room = BotBrowse.wantedRoom(c);
+            if (room != 0) {
+                r.wantRoom = room;
+                return fm(map.getId()) ? room : MapId.FM_ENTRANCE;
+            }
         }
         if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= (BotMerchant.is(r.charId) ? MERCHANT_ERRAND_PCT : ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT))) {
             return 0;
