@@ -26,6 +26,7 @@ public final class BotTarget {
     private static final long NO_MOB_MS = 45_000; // behaviour: no free mob this long on his training map means it is crowded, he moves on
     static final int CLOSE_PX = 80;
     private static final int STUCK_TARGET_MS = 5000;
+    static final long IGNORE_MS = 30_000;
     private static final int STUCK_LEAVE = 5; // this many dropped targets within STUCK_LEAVE_MS: he cannot work this map
     private static final long STUCK_LEAVE_MS = 60_000;
     private static final int STUCK_FOLLOW_MS = 20_000;
@@ -82,7 +83,7 @@ public final class BotTarget {
     }
 
     /** A mob every swing of his misses is no target, not even one hitting him: he would stand at it for nothing. */
-    private boolean canHit(int acc, Monster m) {
+    boolean canHit(int acc, Monster m) {
         return b.bot.getEventInstance() != null || !BotFight.neverHits(acc, m.getId(), m.getLevel() - b.bot.getLevel());
     }
 
@@ -107,7 +108,8 @@ public final class BotTarget {
 
     private void giveUp(int id, Point pos, int plat) {
         Monster m = b.bot.getMap().getMonsterByOid(id);
-        if (m != null && BotHit.liftPx(m) > APEX_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && BotNav.of(b.bot.getMap()).platformAt(m.getPosition()) == plat) {
+        BotNav nav = BotNav.of(b.bot.getMap());
+        if (m != null && nav != null && BotHit.liftPx(m) > APEX_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && nav.platformAt(m.getPosition()) == plat) {
             if (hopelessMap != b.bot.getMapId()) {
                 hopelessMap = b.bot.getMapId();
                 hopelessIds.clear();
@@ -177,7 +179,8 @@ public final class BotTarget {
     /** No progress toward the current target for 5 s: drop it for a while; for 20 s: give up fighting and follow. */
     void stuck(int id, Point pos, Point goal, boolean acted, long now) {
         int dist = Math.abs(goal.x - pos.x) + Math.abs(goal.y - pos.y);
-        int plat = BotNav.of(b.bot.getMap()).platformAt(pos);
+        BotNav nav = BotNav.of(b.bot.getMap());
+        int plat = nav == null ? -1 : nav.platformAt(pos);
         if (id != progressId || plat != lastPlatform) {
             progressId = id;
             lastPlatform = plat;
@@ -194,7 +197,7 @@ public final class BotTarget {
             progressAt = stuckSince = now;
         } else if (now - progressAt > STUCK_TARGET_MS) {
             BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - progressAt), plat);
-            ignored.put(id, now + 30_000);
+            ignored.put(id, now + IGNORE_MS);
             giveUp(id, pos, plat);
             progressAt = now;
             if (now - stuckFrom > STUCK_LEAVE_MS) {
@@ -211,7 +214,7 @@ public final class BotTarget {
     /** Dry for minutes (BotDry): the mob and platform he works on are dropped, so the next pick is another. */
     void replan(long now) {
         if (targetId != 0) {
-            ignored.put(targetId, now + 30_000);
+            ignored.put(targetId, now + IGNORE_MS);
         }
         targetId = 0;
         farmPlatform = -1;

@@ -111,7 +111,7 @@ public final class BotZones {
         return odd * 2 <= mobs.size() && walkable(map);
     }
 
-    /** False for swim and fly maps, which BotNav cannot walk (its own check). */
+    /** False for fly maps, which no bot can move on; swim maps are swum (BotSwim). */
     public static boolean walkable(int map) {
         return BotTravelMap.node(map).walkable();
     }
@@ -264,7 +264,7 @@ public final class BotZones {
             out.add(new double[]{t, SMALL_TOWN_WEIGHT * fit(level, victoria)});
         }
         for (Zone z : ZONES) {
-            if (z.town() != 0 && walkable(z.town()) && level >= z.lo()) { // a town below his zone's level would strand him: no boat fare, nothing to fight
+            if (z.town() != 0 && walkable(z.town()) && !BotTravelMap.node(z.town()).swim() && level >= z.lo()) { // a town below his zone's level would strand him: no boat fare, nothing to fight; a swim town has no platforms to hang out on
                 out.add(new double[]{z.town(), ZONE_TOWN_WEIGHT * fit(level, z)});
             }
         }

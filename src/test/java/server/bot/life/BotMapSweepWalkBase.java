@@ -30,7 +30,7 @@ abstract class BotMapSweepWalkBase {
         }
         assertTrue(flagged.isEmpty(), "popular maps no bot can pick, reach or walk: " + flagged);
         for (BotMapSweepTest.Row r : rows) {
-            assertTrue(r.walkable(), "map " + r.map() + " " + r.name() + " is a candidate but BotNav does not build it");
+            assertTrue(r.walkable(), "map " + r.map() + " " + r.name() + " is a candidate but BotNav does not build it (nor is it swum)");
         }
     }
 }

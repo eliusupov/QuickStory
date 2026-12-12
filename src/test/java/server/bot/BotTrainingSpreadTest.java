@@ -248,7 +248,7 @@ public class BotTrainingSpreadTest {
             assertTrue(BotSolo.suits(m, lo, f, f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS)), "suits " + m);
         }
         assertTrue(!BotZones.fits(40, 104040000) && !BotZones.fits(1, 103000103), "band edges");
-        assertTrue(!BotZones.walkable(230000000), "Aquarium is a swim map");
+        assertTrue(BotZones.walkable(230000000) && BotTravelMap.node(230000000).swim(), "Aquarium is a swim map, swum");
         assertTrue(!BotZones.trainable(680010000, java.util.List.of()), "Amoria");
         assertTrue(!BotZones.trainable(910000000, java.util.List.of()), "Free Market");
     }

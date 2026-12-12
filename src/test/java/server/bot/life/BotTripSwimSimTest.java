@@ -10,7 +10,7 @@ import java.awt.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A trip that starts on a map the bot cannot walk (swim / fly: no BotNav) warps him on and does not fail the tick. */
+/** A trip that starts on a swim map (no BotNav) swims him on and does not fail the tick. */
 @Tag("sim")
 class BotTripSwimSimTest {
     private static final int MAP = 230000000, DEST = 230020000;
@@ -25,9 +25,12 @@ class BotTripSwimSimTest {
             s.kit(4000, 1500, 100, 100);
             s.bot.setMapTransitionComplete();
             BotTravelMap.route(MAP, DEST, false);
+            for (int i = 0; i < 600 && server.bot.move.BotSwim.of(s.map) == null; i++) {
+                Thread.sleep(100);
+            }
             s.self.travel.to(DEST);
-            s.run(20_000, () -> s.bot.getMapId() != MAP);
-            assertEquals(DEST, s.bot.getMapId());
+            s.run(60_000, () -> s.bot.getMapId() != MAP);
+            assertEquals(DEST, s.bot.getMapId(), "at " + s.bot.getPosition() + " mode " + s.self.mode() + " travel " + s.self.travel.active());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }

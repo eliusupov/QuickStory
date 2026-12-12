@@ -363,7 +363,7 @@ public final class BotTravelMap {
     private static Node load(int mapId) {
         Data own = map(mapId), img = own;
         if (img == null) {
-            return new Node(List.of(), Set.of(), List.of(), false, false);
+            return new Node(List.of(), Set.of(), List.of(), false, false, false);
         }
         String link = DataTool.getString(img.getChildByPath("info/link"), "");
         if (!link.isEmpty()) {
@@ -396,7 +396,7 @@ public final class BotTravelMap {
             }
         }
         return new Node(links, npcs, mobs, gotoOk(mapId, DataTool.getInt("info/fieldLimit", own, 0)),
-                DataTool.getIntConvert("info/swim", own, 0) != 1 && DataTool.getIntConvert("info/fly", own, 0) != 1);
+                DataTool.getIntConvert("info/fly", own, 0) != 1, DataTool.getIntConvert("info/swim", own, 0) == 1);
     }
 
     /** Target map of a portal script that does nothing but warp, else 0 (quest / event gated scripts are not walkable). */

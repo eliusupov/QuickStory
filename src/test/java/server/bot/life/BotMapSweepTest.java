@@ -74,7 +74,7 @@ class BotMapSweepTest {
             int m = e.getKey();
             int[] b = e.getValue();
             String nm = name(m);
-            boolean walk = BotTravelMap.node(m).walkable() && (Math.floorMod((int) (m * 2654435761L >>> 12), slices) != slice || BotNav.of(BotMaps.real(m)) != null);
+            boolean walk = BotTravelMap.node(m).walkable() && (BotTravelMap.node(m).swim() || Math.floorMod((int) (m * 2654435761L >>> 12), slices) != slice || BotNav.of(BotMaps.real(m)) != null);
             return new Row(m, nm, b[0], b[1], reach.contains(m), walk, b[2], b[4], b[3]);
         }).forEachOrdered(rows::add);
         rows.sort(java.util.Comparator.comparingInt(Row::map));

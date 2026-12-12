@@ -97,6 +97,7 @@ public final class Bot {
     public final BotLoot loot = new BotLoot(this);
     public final BotPet pet = new BotPet(this);
     public final BotEngage engage = new BotEngage(this);
+    final server.bot.fight.BotSwimFight swimFight = new server.bot.fight.BotSwimFight(this);
     public volatile long ownerHitAt;
     public volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     public volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
@@ -400,6 +401,9 @@ public final class Bot {
         }
         if (rest.resting()) {
             rest.tick(map, pos, now, lead);
+            return;
+        }
+        if (BotNav.of(map) == null && server.bot.move.BotSwim.swimMap(map) && swimFight.tick(map, pos, now, lead, sameMap)) {
             return;
         }
         engage.tick(map, pos, now, lead, sameMap);
