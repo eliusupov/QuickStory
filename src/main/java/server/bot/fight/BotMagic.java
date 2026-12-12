@@ -9,11 +9,13 @@ import client.Skill;
 import client.SkillFactory;
 import client.inventory.Item;
 import constants.skills.BlazeWizard;
+import constants.skills.Bishop;
+import constants.skills.FPArchMage;
+import constants.skills.ILArchMage;
 import constants.skills.Cleric;
 import constants.skills.Evan;
 import constants.skills.FPMage;
 import constants.skills.ILMage;
-import constants.skills.Magician;
 import net.server.channel.handlers.MagicDamageHandler;
 import provider.Data;
 import provider.DataProvider;
@@ -54,8 +56,44 @@ public final class BotMagic implements BotAttack {
     private static final Map<Long, Integer> MASTERY = new ConcurrentHashMap<>();
     private static final Map<Integer, int[]> RMA = new ConcurrentHashMap<>();
 
-    /** Owner: a bolt (a spell with no lt/rb in Skill.wz) reaches as far as the client's: 300 px ahead, 100 up, 44 down; Energy Bolt 350 (meowdb.com/msclassic/formulas/targeting). The server takes up to 632. */
-    static final int BOLT_REACH_PX = 300, ENERGY_BOLT_REACH_PX = 350, BOLT_UP_PX = 100, BOLT_DOWN_PX = 44;
+    /** The v84 client's spell with no lt/rb (TryDoingMagicAttack 0x99137f, 0x9922d2 / 0x992bf7, line search 0x68f578): from 50 to 300 px ahead,
+     *  28 px above his feet, in 20 px steps whose band reaches a quarter of the step's distance up and down; the first mob met is the target. The server takes up to 632. */
+    static final int BOLT_REACH_PX = 300, BOLT_FROM_PX = 50, BOLT_Y_PX = 28, BOLT_STEP_PX = 20;
+
+    static boolean bigBang(int id) {
+        return id == FPArchMage.BIG_BANG || id == ILArchMage.BIG_BANG || id == Bishop.BIG_BANG;
+    }
+
+    /** Big Bang: a box round him that grows with the charge (0x992549): 100 + t / 50 each side, 75 + 3t / 200 up and down. */
+    static java.awt.Rectangle bigBangBox(Point pos, int chargeMs) {
+        int w = 100 + chargeMs / 50, h = 75 + 3 * chargeMs / 200;
+        return new java.awt.Rectangle(pos.x - w, pos.y - BOLT_Y_PX - h, 2 * w, 2 * h);
+    }
+
+    /** Chain Lightning (0x68f3e7): from each mob hit, the nearest new one up to 150 px further on and 150 up or down, never past 400 px beyond the first. */
+    static void chain(List<Monster> hit, boolean left, int count, BiFunction<java.awt.Rectangle, Integer, List<Monster>> inBox) {
+        Point first = hit.get(0).getPosition();
+        while (hit.size() < count) {
+            Point last = hit.get(hit.size() - 1).getPosition();
+            int x0 = left ? Math.max(first.x - 400, last.x - 150) : last.x, x1 = left ? last.x : Math.min(last.x + 150, first.x + 400);
+            Monster next = inBox.apply(new java.awt.Rectangle(x0, last.y - 150, Math.max(0, x1 - x0), 300), 10).stream()
+                    .filter(m -> !hit.contains(m)).min(java.util.Comparator.comparingDouble(m -> m.getPosition().distanceSq(last))).orElse(null);
+            if (next == null) {
+                return;
+            }
+            hit.add(next);
+        }
+    }
+
+    /** The bolt's steps nearest first. */
+    static List<java.awt.Rectangle> boltSteps(Point pos, boolean left) {
+        List<java.awt.Rectangle> out = new ArrayList<>();
+        for (int d = BOLT_FROM_PX; d < BOLT_REACH_PX; d += BOLT_STEP_PX) {
+            int w = Math.min(BOLT_STEP_PX, BOLT_REACH_PX - d), h = d / 4;
+            out.add(new java.awt.Rectangle(left ? pos.x - d - w : pos.x + d, pos.y - BOLT_Y_PX - h, w, 2 * h + 1));
+        }
+        return out;
+    }
 
     private BotMagic() {
     }
@@ -88,11 +126,18 @@ public final class BotMagic implements BotAttack {
                 int lines = Math.max(1, e.getAttackCount());
                 boolean boxed = e.getLt() != null;
                 for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
-                    Point lt = boxed ? e.getLt() : new Point(-(id == Magician.ENERGY_BOLT ? ENERGY_BOLT_REACH_PX : BOLT_REACH_PX), -BOLT_UP_PX);
-                    Point rb = boxed ? e.getRb() : new Point(0, BOLT_DOWN_PX);
-                    List<Monster> hit = new ArrayList<>(inBox.apply(BotFight.box(pos, left, lt, rb), 99));
-                    hit.removeIf(m -> id == Cleric.HEAL ? !m.getStats().isUndead() : !boxed && (Math.abs(m.getPosition().x - pos.x) > -lt.x
-                            || m.getPosition().y - pos.y < -BOLT_UP_PX || m.getPosition().y - pos.y > BOLT_DOWN_PX));
+                    List<Monster> hit = new ArrayList<>(boxed ? inBox.apply(BotFight.box(pos, left, e.getLt(), e.getRb()), 99)
+                            : bigBang(id) ? inBox.apply(bigBangBox(pos, BotKeydown.holdMs(id)), 99) : List.of());
+                    for (java.awt.Rectangle step : boxed || bigBang(id) ? List.<java.awt.Rectangle>of() : boltSteps(pos, left)) {
+                        hit.addAll(inBox.apply(step, 1));
+                        if (!hit.isEmpty()) {
+                            break; // the client's bolt takes the first mob it meets
+                        }
+                    }
+                    if (id == ILArchMage.CHAIN_LIGHTNING && !hit.isEmpty()) {
+                        chain(hit, left, Math.max(1, e.getMobCount()), inBox);
+                    }
+                    hit.removeIf(m -> id == Cleric.HEAL && !m.getStats().isUndead());
                     hit = hit.subList(0, Math.min(Math.max(1, e.getMobCount()), hit.size()));
                     swings.add(new Swing(id, e, hit, left));
                     cands.add(cand(caster, data, hit, lines, mpCost(chr, e), mesoPerMp, mv.totalMs() + BotKeydown.holdMs(id)));

@@ -89,7 +89,9 @@ class BotMagicTest {
 
     private static BotAttack.Swing pick(Character chr, Monster... mobs) {
         List<Monster> in = List.of(mobs);
-        return BotMagic.pick(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(WAND), WAND, 4, 0.5, (box, cap) -> in, 0, new Random(1), true, why -> { }, () -> WAND_SWING);
+        return BotMagic.pick(chr, BotStyle.DEFAULT, new Point(0, 0), BotFight.weapon(WAND), WAND, 4, 0.5,
+                (box, cap) -> in.stream().filter(m -> box.intersects(new java.awt.Rectangle(m.getPosition().x - 20, m.getPosition().y - 40, 40, 40))).limit(cap).toList(), // a 40 px body
+                0, new Random(1), null, why -> { }, () -> WAND_SWING);
     }
 
     @Test
@@ -105,8 +107,13 @@ class BotMagicTest {
         assertEquals(ENERGY_BOLT, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 100, false, Map.of())).skill());
         assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 3, new int[]{ENERGY_BOLT, 20}), mob(1, 100, false, Map.of())), "no MP: the wand swing");
         assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 900, false, Map.of())), "out of bolt reach: the wand's");
-        assertEquals(ENERGY_BOLT, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 340, false, Map.of())).skill(), "Energy Bolt reaches 350 px, as the client");
-        assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 400, false, Map.of())), "not the server's 632");
+        assertEquals(ENERGY_BOLT, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 290, false, Map.of())).skill(), "the client's bolt line reaches 300 px");
+        assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 320, false, Map.of())), "not the server's 632");
+        List<java.awt.Rectangle> steps = BotMagic.boltSteps(new Point(0, 0), false);
+        assertEquals(new java.awt.Rectangle(50, -40, 20, 25), steps.get(0), "first step: 50 px ahead, 28 above his feet, +-12");
+        assertEquals(new java.awt.Rectangle(290, -100, 10, 145), steps.get(steps.size() - 1), "last step ends at 300, +-72");
+        assertEquals(new java.awt.Rectangle(-70, -40, 20, 25), BotMagic.boltSteps(new Point(0, 0), true).get(0), "facing left");
+        assertEquals(new java.awt.Rectangle(-120, -118, 240, 180), BotMagic.bigBangBox(new Point(0, 0), 1000), "Big Bang at a full 1 s charge: 120 each side, 90 up and down");
     }
 
     @Test
@@ -229,5 +236,15 @@ class BotMagicTest {
         b.bot = chr;
         BotMagic.INSTANCE.send(b, sw);
         Mockito.verify(map, Mockito.timeout(4000).atLeastOnce()).damageMonster(Mockito.eq(chr), Mockito.eq(mob), Mockito.intThat(d -> d > 0), Mockito.anyShort());
+    }
+
+    /** The v84 client's Chain Lightning (0x68f3e7): each link the nearest new mob up to 150 px on, never 400 past the first. */
+    @Test
+    void chainLightningLinksLikeTheClient() {
+        Monster a = mob(1, 100, false, Map.of()), b = mob(2, 230, false, Map.of()), c = mob(3, 370, false, Map.of()), far = mob(4, 700, false, Map.of());
+        List<Monster> all = List.of(a, b, c, far);
+        List<Monster> hit = new java.util.ArrayList<>(List.of(a));
+        BotMagic.chain(hit, false, 6, (box, cap) -> all.stream().filter(m -> box.contains(m.getPosition())).toList());
+        assertEquals(List.of(a, b, c), hit);
     }
 }
