@@ -112,7 +112,7 @@ class BotQuestSimTest {
             });
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             System.out.println("finished " + finished + " level " + c.getLevel() + " exp " + c.getExp() + " mesos " + c.getMeso() + " done " + done);
-            assertTrue(done.contains(1036) && done.contains(1009), "the talk quests are done: " + done);
+            assertTrue(done.contains(1031) && done.contains(1032) && done.contains(1036) && done.contains(1009), "the talk quests are done: " + done);
             assertTrue(done.contains(1037) && done.contains(1035) && done.contains(1039), "the kill quests are done: " + done);
             assertTrue(c.getLevel() > 1 && c.getMeso() > 0);
             assertFalse(done.isEmpty());

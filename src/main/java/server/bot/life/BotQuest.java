@@ -5,6 +5,7 @@ import client.QuestStatus.Status;
 import net.server.channel.handlers.QuestActionHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
+import server.bot.move.BotNav;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.life.NPC;
@@ -30,6 +31,7 @@ public final class BotQuest {
     static final long CHECK_MS = 2_000; // how often a hunt asks the quest whether it is done
     static final long TALK_GAP_MS = 2_000; // BotKpq's gap between clicks on an NPC
     private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // BotKpq's distances for clicking an NPC
+    private static final int TALK_FAR_Y = 360; // the farthest above an NPC the recorded v84 client clicked one on Maple Island (logs/client-truth.log, quest 1031 in 10000)
     private static final int TRIES = 3;
     private static final QuestActionHandler HANDLER = new QuestActionHandler();
 
@@ -218,9 +220,10 @@ public final class BotQuest {
             return false;
         }
         Point at = n.getPosition();
-        if (Math.abs(pos.x - at.x) > TALK_NEAR_X || Math.abs(pos.y - at.y) > TALK_NEAR_Y) {
-            if (!b.move.inMotion() && !b.move.go(map, pos, at, TALK_STOP_X) && b.move.noWay) {
-                giveUp();
+        Point to = standAt(map, pos, at);
+        if (Math.abs(pos.x - at.x) > TALK_NEAR_X || Math.abs(pos.y - at.y) > (to == at ? TALK_NEAR_Y : TALK_FAR_Y)) {
+            if (!b.move.inMotion() && !b.move.go(map, pos, to, TALK_STOP_X) && (b.move.noWay || Math.abs(pos.x - to.x) <= TALK_STOP_X)) {
+                giveUp(); // no way there, or as near as the floor goes and still too far
                 return false;
             }
             return true;
@@ -239,6 +242,12 @@ public final class BotQuest {
             }
         }
         return true;
+    }
+
+    /** `at` when its floor is one he can walk to, else the nearest ground he can: Sera and Nina stand on ledges with no way up, and the v84 client talks to them from below. */
+    private Point standAt(MapleMap map, Point pos, Point at) {
+        BotNav nav = BotNav.of(map);
+        return nav == null || b.body == null ? at : nav.reachable(nav.platformOf(b.body.phys, pos), at);
     }
 
     /** True once the quest can be turned in (the step becomes the walk to its NPC); false while he works toward it, and the rest of his tick (the fight, the trip) goes on. */
