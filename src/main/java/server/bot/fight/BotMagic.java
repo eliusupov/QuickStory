@@ -13,6 +13,7 @@ import constants.skills.Cleric;
 import constants.skills.Evan;
 import constants.skills.FPMage;
 import constants.skills.ILMage;
+import constants.skills.Magician;
 import net.server.channel.handlers.MagicDamageHandler;
 import provider.Data;
 import provider.DataProvider;
@@ -53,8 +54,8 @@ public final class BotMagic implements BotAttack {
     private static final Map<Long, Integer> MASTERY = new ConcurrentHashMap<>();
     private static final Map<Integer, int[]> RMA = new ConcurrentHashMap<>();
 
-    /** Farthest target the server takes for a magic attack: sqrt(200000 + 200000) (AbstractDealDamageHandler.java:229-233). UNCONFIRMED: the client's own reach of a bolt without lt/rb. */
-    static final int BOLT_REACH_PX = 632;
+    /** Owner: a bolt (a spell with no lt/rb in Skill.wz) reaches as far as the client's: 300 px ahead, 100 up, 44 down; Energy Bolt 350 (meowdb.com/msclassic/formulas/targeting). The server takes up to 632. */
+    static final int BOLT_REACH_PX = 300, ENERGY_BOLT_REACH_PX = 350, BOLT_UP_PX = 100, BOLT_DOWN_PX = 44;
 
     private BotMagic() {
     }
@@ -87,10 +88,11 @@ public final class BotMagic implements BotAttack {
                 int lines = Math.max(1, e.getAttackCount());
                 boolean boxed = e.getLt() != null;
                 for (boolean left : side == null ? new boolean[]{true, false} : new boolean[]{side}) {
-                    Point lt = boxed ? e.getLt() : new Point(-BOLT_REACH_PX, wp[2]); // bolt height: the wand's swing band, UNCONFIRMED
-                    Point rb = boxed ? e.getRb() : new Point(0, wp[4]);
+                    Point lt = boxed ? e.getLt() : new Point(-(id == Magician.ENERGY_BOLT ? ENERGY_BOLT_REACH_PX : BOLT_REACH_PX), -BOLT_UP_PX);
+                    Point rb = boxed ? e.getRb() : new Point(0, BOLT_DOWN_PX);
                     List<Monster> hit = new ArrayList<>(inBox.apply(BotFight.box(pos, left, lt, rb), 99));
-                    hit.removeIf(m -> id == Cleric.HEAL ? !m.getStats().isUndead() : !boxed && pos.distanceSq(m.getPosition()) > BOLT_REACH_PX * BOLT_REACH_PX);
+                    hit.removeIf(m -> id == Cleric.HEAL ? !m.getStats().isUndead() : !boxed && (Math.abs(m.getPosition().x - pos.x) > -lt.x
+                            || m.getPosition().y - pos.y < -BOLT_UP_PX || m.getPosition().y - pos.y > BOLT_DOWN_PX));
                     hit = hit.subList(0, Math.min(Math.max(1, e.getMobCount()), hit.size()));
                     swings.add(new Swing(id, e, hit, left));
                     cands.add(cand(caster, data, hit, lines, mpCost(chr, e), mesoPerMp, mv.totalMs() + BotKeydown.holdMs(id)));

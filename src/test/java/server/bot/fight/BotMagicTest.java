@@ -105,6 +105,8 @@ class BotMagicTest {
         assertEquals(ENERGY_BOLT, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 100, false, Map.of())).skill());
         assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 3, new int[]{ENERGY_BOLT, 20}), mob(1, 100, false, Map.of())), "no MP: the wand swing");
         assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 900, false, Map.of())), "out of bolt reach: the wand's");
+        assertEquals(ENERGY_BOLT, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 340, false, Map.of())).skill(), "Energy Bolt reaches 350 px, as the client");
+        assertEquals(WAND_SWING, pick(mage(Job.MAGICIAN, 500, new int[]{ENERGY_BOLT, 20}), mob(1, 400, false, Map.of())), "not the server's 632");
     }
 
     @Test
