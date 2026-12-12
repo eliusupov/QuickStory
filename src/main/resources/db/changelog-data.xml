@@ -2372,4 +2372,7 @@
     <changeSet id="195" author="flat-scroll-prices">
         <sqlFile path="db/data/195-flat-scroll-prices.sql"/>
     </changeSet>
+    <changeSet id="196" author="inkwell-prices">
+        <sqlFile path="db/data/196-inkwell-prices.sql"/>
+    </changeSet>
 </databaseChangeLog>
