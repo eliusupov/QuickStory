@@ -144,6 +144,9 @@ Measured: JFR 10 min (`profile`), 130 thread dumps, and `QueryProcessCycleTime` 
 - Allocation is 0.9 GB/s, 93% from `Bot.tick`, and flat: Integer boxing 25% (map keys by oid / mob id), `Point` copies from `getPosition` 9.5%, no single site over 3.2% (`BotMobSnap.platformOf`), top 70 call chains = 50%. Young pauses cost 1.7 s of 190 s (median 6 ms). Not worth per-site edits for GC's sake once `-Xms` is set.
 - `JFR.start` itself costs a real burst: about 10 s of C2 recompiles at 6 cores and one minute's tick line of p95 32 ms, max 693 ms, 43,819 skipped map beats.
 - "Map beats skipped" (4-8 thousand a minute) is the timer, not load: a wake that lands one interrupt late fires two beats back to back and the second finds the map jobs still running. Under 0.3% of map beats.
+- Rechecked later (2,300 bots): tick p95 7 ms of the 16 ms budget, G1 young GC about 40 ms every 2.5 s. Spikes of 60-85% for a few seconds are this accounting artifact, not a regression.
 - No stall found: timer workers idle in 493 of 507 samples, nobody waits on the `Bot.class` lock, saves run about 45 a minute, spread.
 
 Capacity: 3,000 bots is 1.3x of a steady 3.5 cores = about 4.6 of 16, beat p95 6-8 ms going to about 10 of 16.
+
+Shop-list cost (`BotBrowse.wantedRoom`): one shared list of real players' shops, rebuilt at most every 10 s (one pass over the 22 FM rooms of one channel, shared by all bots); each bot's check reads only 3 sampled shops, so a check costs the same with 1 or 100 player shops.

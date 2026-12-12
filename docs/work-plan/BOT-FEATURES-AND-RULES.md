@@ -39,6 +39,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - FM standers (40%) spam map chat in bursts, one of five styles per visit (REPEAT, ALTERNATE, CAPS, PRICE_CHECK, BURST), 600 ms map gap, 70 chars max: `life/BotSpam.java`.
 - Chat balloon slots: a talker takes about his text's width (6 px a char, 200 px max) and talkers stand apart, FM spammers and KPQ lobby alike: `BotSpam.slot`.
 - Real players' shops and hired merchants draw 2.5x the bot visits: `REAL_WEIGHT`, `life/BotBrowse.java`.
+- A real player's shop also draws the bots that want what it sells (or would make an offer on it). One shared list of real shops, rescanned every 10 s; each bot's check samples 3 of them. Owner decision: bots keep browsing bot shops at random, also in downtime (shows traffic); smart routing is for real players' shops only: `BotBrowse.wantedRoom`.
 
 ## KPQ
 - Lobby spam: bursts of 3-6 lines, 3-6 s apart, then a 20-60 s pause: `party/BotKpqLobbySpam.java`.
@@ -53,12 +54,21 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Emotes only in reaction to chat and events, never at random: `Bot.java`.
 - Bots pick the best-damage skill; ties only within 3%: `fight/`.
 - Bots in a party quest never shop; they stock up before it and keep PQ items.
+- A seated bot stands up before any move off his seat, whatever moved him: `life/BotChair.java`.
+- A beginner (no job branch) takes any weapon he can use, e.g. a snowboard over his first axe; later jobs keep the type they wield: `shop/BotGear.java`.
+- The trip's 60 s still clock counts only steps the trip owned, so a deal or a stay no longer fires a false STUCK warp: `life/BotTrip.watch`.
 
 ## Market and prices
 - Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.
 - Bots never want, advertise, buy or list items in `ItemConstants.ITEMS_TO_FILTER_OUT` (removed from the game); one already held goes to an NPC: `shop/BotItems.java`.
 - A planned scroll is bought only when the plan needs more than he holds (an owned chaos scroll no longer triggers a buy): `shop/BotPlan.java`.
 - Stars priced per full stack: shop-sold stacks at 1.5x the NPC price; drop-only stacks 15,000 at attack 17, x1.75 per attack point: `shop/BotValue.java`.
+- Asks keep the learned floor: the persona spread never goes under `fair x BotLearn.LO`; changeSet 211 reset all `bot_learn` asks once: `shop/BotAsk.java`.
+- Near store alternatives price alike: a listing is worth what a store item that is no worse costs, plus a premium for its few missing stats (rarity of rolling them): `shop/BotValue.java`.
+- Gear he already owns is compared as it is (unbought scrolls count as no stats): `shop/BotGear.java`.
+- Scroll worth scales with wealth: a gain is worth its share of what he owns (`mesos / MESOS_PER_FULL_DAMAGE`, all of it for double damage): `shop/BotScrolls.java`.
+- Look ahead in time, not levels: a future piece is worth `1 / (1 + hours / 3)` of its worth to him (`BotGear.aheadShare`), hours = play hours to reach its level from the server's minutes per level (`bot_event` LEVEL) and his own pace against them; one future piece per slot, none while another waits in his bag; at share under 0.5 only from spending money: `shop/BotPace.java`, `BotGear`, `BotPlan`.
+- Offers on a listing above his limit: 85-97% of its worth to him, only when he wants it that much (never under 75% of worth), has the mesos, and never under the NPC price: `shop/BotPlan.opening`.
 - Trader types GENEROUS 0.9-1.0, FAIR 1.0-1.1, GREEDY 1.1-1.25 of fair; undercut 1-5%: `shop/BotTrade.java`, `shop/BotAsk.java`.
 - Scrolled equips: value = clean + the sure scrolls' cost + a luck premium; dead slots cost 0.5 each. A 100%-scroll result is worth only what it cost, no premium; only luck (successes above the failing scroll's expected) earns one: `shop/BotScrolled.java`.
 - Craftsmen scroll to sell and gamble only at positive expected value: `shop/BotCraft.java`.
@@ -70,3 +80,4 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Monitoring
 - `docs/work-plan/live-monitor-2026-12-10.md` does not exist in this tree.
+- Never `SET @t = (SELECT MAX(at) FROM bot_event)` on the live DB: see `BOT-LOGS.md`.

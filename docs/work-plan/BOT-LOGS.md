@@ -24,7 +24,7 @@ Who answered a bot line (note on `SAY`): `llm intent=<action>` the LLM chose the
 | TRADE_MESO | a mesos now in the window | |
 | TRADE_CONFIRM | | |
 | TRADE_DONE | a mesos the actor gave, b mesos the partner gave | `A gave ... \| B gave ...` (one row per trade, also bot to bot) |
-| TRADE_CANCEL | a client result code | note = reason (`idle 60s`, `cannot: cant afford`, `scam check: window changed after he confirmed`, `changed map`, `inventory full`, `closed the window (...)`, `no window opened`) |
+| TRADE_CANCEL | a client result code | note = reason, always set (`idle 60s`, `cannot: cant afford`, `scam check: window changed after he confirmed`, `changed map`, `inventory full`, `closed the window (...)`, `no window opened`, bot to bot `no deal in 8 rounds: <role> <phase>/<fails>, <role> <phase>/<fails>`, `deal ended at <PHASE>/<FAIL>`, `left the map or logged out`) |
 | SHOP_VISIT | a 1 in / 0 refused | note = why refused |
 | SHOP_BUY | a item, b qty, c price | `bought 1x Name (id) for N mesos`; partner = stall owner |
 | SHOP_FAIL | a item | note = `sold out`, `not enough mesos`, `his inventory is full`, `closed on him`, `nothing he wanted`, ... |
@@ -38,6 +38,14 @@ Who answered a bot line (note on `SAY`): `llm intent=<action>` the LLM chose the
 Volume rules: player involved = every row. Bot to bot = only `SAY`, `TRADE_DONE`, `TRADE_CANCEL`, `SHOP_BUY`, `GIFT` (one row each, no per-step rows). A player's map line is kept even when nobody answers (a bot may have heard it); his whispers and party/buddy/guild lines only when a bot is the target or hears them. Player to player chat is never logged.
 
 Indexes: `(partner, at)`, `(char_id, at)`. Always filter by character ids and a time window, never scan the table.
+
+## Shop log (`[shop]`, server log, not a table)
+
+For each bot that looks at a real player's shop (not bot stalls), logger `shop` writes one line with his view of every listing: `[shop] Name lv30 bowman 120k mesos at Owner's shop | Item @price: buys / waits (just listed) / worth N to him / <reason>`. A second line `[shop] Name offers N for Item (ask P)` marks each offer he makes. Source: `life/BotBrowse.java`.
+
+## Monitoring the live DB
+
+Never `SET @t = (SELECT MAX(at) FROM bot_event) ...`: a SET with a subquery takes shared locks, deadlocked the `bot_event` inserts and rows were dropped (`BotEvents` now retries a deadlock 3 times, but do not rely on it). Take the cutoff with `SELECT at FROM bot_event ORDER BY id DESC LIMIT 1`, keep it in a shell variable and put it in the next query as a literal.
 
 ## Transcript
 

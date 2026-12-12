@@ -320,7 +320,7 @@ These are outcomes to check (section 7), not settings.
 |---|---|---|
 | need now (potions out, ammo out, weapon after a job change) | supplies logic | NPC price x NEAR, any stall under it |
 | upgrade now | `BotGear.upgrade` on the listing | `min(useValue, Quote.high)`; a noob's error applies |
-| upgrade soon (within 5 levels) | `BotGear.soon` | `Quote.low`..`fair`: only a fair price |
+| upgrade soon (by play hours, not levels) | `BotGear.aheadShare` (`BotPace`) | `Quote.low`..`fair` x share = `1 / (1 + hours / 3)`; one piece per slot; under share 0.5 only from spending money |
 | saving target | the best use value per meso he cannot yet pay, up to 10 x shopping budget | he saves; an Owl or a whisper when he can pay |
 | scrolls | `BotScrolls.plan` on **keeper** gear only: a piece he will still wear after 10 more levels (no better NPC piece within them), ranked by use value per meso; never 100% scrolls on gear he replaces soon | `min(Quote.fair, npcBuy - 1)`, from the shopping budget, at most half of it per session |
 | gamble (Chaos, White) | 2.6 | EV rule |
@@ -328,6 +328,10 @@ These are outcomes to check (section 7), not settings.
 | quest and craft inputs (ETC, ores) | open quests, `BotRecipes` projects | 2.7 value |
 
 **What makes a bot buy at a player's stall**: the same `judge` as anywhere. In practice: the item is a need, an upgrade or a plan scroll; the price is inside his band (a noob's band is wide); he has the budget for that purpose; a bag slot is free. A player who prices at or under fair sells within minutes in a visited room; over `high` nobody buys and the look is logged DEAR. Because players get 2.5x the visits and the presence floor (4.6), a fairly priced player shop in any room sells.
+
+**Offers** (`BotPlan.opening`): on a listing above his limit a bot offers 85-97% of its worth to him, only with interest and mesos, never under 75% of that worth and never under the NPC price; no offer when the ask is over twice its worth. Near store alternatives price alike (`BotValue`): a listing is worth a no-worse store item's price plus a premium for the few stats it lacks.
+
+**Shop traffic**: bots browse bot shops at random, also in downtime (owner: it shows traffic). A real player's shop draws more: always on a browsing bot's round, and a bot who wants what it sells is sent to its room (`BotBrowse.wantedRoom`). One shared list of real shops, rescanned at most every 10 s; a bot's check looks at 3 shops sampled from it, so the cost stays flat with many player shops. Each bot's view of a player's shop is logged (`BOT-LOGS.md`).
 
 ### 5.4 Buy orders (B>)
 
