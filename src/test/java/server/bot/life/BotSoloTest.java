@@ -340,6 +340,8 @@ class BotSoloTest {
     void aFullBandDoesNotSendHimToMobsFarAboveHim() {
         for (int map : new int[]{222010000, 222010100, 103000104, 106010101}) {
             assertFalse(BotZones.fits(14, map, BotSolo.STRETCH), "lv 14 stretched to " + map + " (mobs lv " + BotZones.mean(map) + ")");
+            BotTravel.Fighter f = BotTrainingSpreadTest.fighter(30); // geared well enough to "kill" them, as the live ones were
+            assertFalse(BotSolo.suits(map, 14, f, f, BotSolo.STRETCH), "lv 14 makes do on " + map + " (mobs lv " + BotZones.mean(map) + ")");
         }
         assertTrue(BotZones.fits((int) BotZones.mean(100020000) + BotZones.BAND_ABOVE + BotSolo.STRETCH, 100020000, BotSolo.STRETCH), "an easier map is still his to make do with");
     }

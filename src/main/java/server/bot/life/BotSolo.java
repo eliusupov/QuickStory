@@ -614,7 +614,7 @@ public final class BotSolo {
             return false;
         }
         boolean kills = BotTravelMap.score(n, tough, BotTravelMap::mob) > 0; // owner: any map whose mobs he can kill (and live through CLASSIC_HITS of) is his to farm, above his band too
-        return kills && BotZones.notTooEasy(level, map, slack)
+        return kills && BotZones.notTooEasy(level, map, slack) && (slack == 0 || BotZones.fits(level, map, slack)) // live: making do above his band, lv 12-17 died ~500 an hour on Moon Bunny and Hodori maps they 'kill'
                 || BotZones.fits(level, map, slack) && n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id)));
     }
 
