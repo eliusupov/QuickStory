@@ -64,7 +64,7 @@ class BotSoloProgressTest {
             int fresh = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1);
             assertNotEquals(low, stay);
             for (int m : new int[]{stay, fresh}) {
-                assertTrue(BotZones.fits(LEVEL, m), "map " + m + " does not fit his level");
+                assertTrue(BotZones.notTooEasy(LEVEL, m, 0), "map " + m + " is too easy for his level"); // above his band is his too when he kills its mobs (owner)
                 paying += worth(m) >= BotSolo.STAY_SHARE * best ? 1 : 0;
             }
         }
