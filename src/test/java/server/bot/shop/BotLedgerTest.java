@@ -115,6 +115,12 @@ class BotLedgerTest {
     }
 
     @Test
+    void theMedianNeedsTenBots() {
+        assertEquals(0, BotLedger.median(List.of(1L, 2L, 3L)));
+        assertEquals(60L, BotLedger.median(List.of(10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L)));
+    }
+
+    @Test
     void reloadGivesTheSamePrice() {
         BotLedger.close(ID, PRIOR, 1, 7, "stall");
         BotLedger.tick();

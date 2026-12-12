@@ -251,6 +251,7 @@ public final class BotWorth {
         if (capped) {
             fair = Math.min(fair, c.ceiling());
         }
+        fair = Math.min(fair, Math.max(c.fair(), d.wealth())); // owner: a scrolled or godly copy is still sold to people with the money they have (a 12M pair of pants when the median bot has 100k)
         double lo = c.fair() == 0 ? 1 : b[0] / (double) c.fair();
         double hi = c.fair() == 0 ? 1 : b[1] / (double) c.fair();
         long low = Math.min(fair, Math.max(Math.min(c.floor(), fair), Math.round(fair * lo)));

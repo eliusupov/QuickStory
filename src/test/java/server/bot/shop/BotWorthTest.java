@@ -292,6 +292,25 @@ class BotWorthTest {
     }
 
     @Test
+    void aScrolledCopyIsWorthNoMoreThanTheMedianBotHasUnlessItsCleanPriceIs() {
+        long clean = fair(equip(BWG, 0, 7, 0));
+        BotWorth.Data base = BotWorth.data;
+        BotWorth.data = new BotWorth.Data() {
+            public long npcSell(int id) { return base.npcSell(id); }
+            public long shopPrice(int id) { return base.shopPrice(id); }
+            public BotWorth.Sub substitute(int id) { return base.substitute(id); }
+            public long farm(int id) { return base.farm(id); }
+            public Map<String, Integer> base(int id) { return base.base(id); }
+            public List<BotWorth.Opt> scrolls(int id) { return base.scrolls(id); }
+            public long ledger(int id) { return base.ledger(id); }
+            public double confidence(int id) { return base.confidence(id); }
+            public long wealth() { return clean + 1_000; }
+        };
+        long scrolled = fair(equip(BWG, 14, 0, 7));
+        assertTrue(scrolled <= clean + 1_000 && scrolled > clean, "owner: a 12M pair of pants when the median bot has 100k: " + scrolled + " clean " + clean);
+    }
+
+    @Test
     void onlyARareScrolledItemIsHighEnd() {
         assertTrue(!BotWorth.highEnd(equip(BWG, 0, 7, 0)));
         assertTrue(BotWorth.highEnd(equip(BWG, 14, 0, 7)));

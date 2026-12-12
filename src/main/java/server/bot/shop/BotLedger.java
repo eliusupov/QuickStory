@@ -293,24 +293,34 @@ public final class BotLedger {
         return pairs.add(itemId + ":" + cp);
     }
 
-    private static volatile long medianAt = Long.MIN_VALUE;
+    private static volatile long medianAt;
     private static volatile long median = Long.MAX_VALUE;
 
     /** What the median bot has; refreshed every 10 minutes, no cap while fewer than 10 bots are on. */
     public static long median() {
         long now = System.currentTimeMillis();
-        if (now - medianAt > TICK_MS) {
+        if (medianAt == 0 || now - medianAt > TICK_MS) {
             List<Long> m = new ArrayList<>();
             for (server.bot.Bot b : BotRoster.bots()) {
                 m.add((long) b.bot().getMeso());
             }
-            if (m.size() >= 10) {
-                m.sort(null);
-                median = Math.max(1, m.get(m.size() / 2));
+            long v = median(m);
+            if (v > 0) {
+                median = v;
                 medianAt = now;
             }
         }
         return median;
+    }
+
+    /** The median of the mesos, at least 1; 0 for fewer than 10 bots. */
+    static long median(List<Long> mesos) {
+        if (mesos.size() < 10) {
+            return 0;
+        }
+        List<Long> m = new ArrayList<>(mesos);
+        m.sort(null);
+        return Math.max(1, m.get(m.size() / 2));
     }
 
     /** The S-th highest buyer limit (S units listed), the highest when none is listed, low when S exceeds the buyers; never above ceil. */
