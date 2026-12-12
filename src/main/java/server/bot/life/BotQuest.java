@@ -48,7 +48,7 @@ public final class BotQuest {
     static final long LOOT_MS = 10_000; // after a box breaks he collects for this long (BotLoot's sweep)
     static final long CHECK_MS = 2_000; // how often a hunt asks the quest whether it is done
     static final long TALK_GAP_MS = 2_000; // BotKpq's gap between clicks on an NPC
-    private static final int TALK_NEAR_X = 100, TALK_NEAR_Y = 60, TALK_STOP_X = 60; // BotKpq's distances for clicking an NPC
+    private static final int TALK_NEAR_X = 650, TALK_NEAR_Y = 380, TALK_STOP_X = 60; // owner: he clicks an NPC once it is on an HD client's screen (1366x768); the server takes 1200 x 800
     static final int TALK_FAR_Y = 360; // the farthest above an NPC the recorded v84 client clicked one on Maple Island (logs/client-truth.log, quest 1031 in 10000)
     private static final int TRIES = 3;
     private static final int PORTAL_STOP = 20;
