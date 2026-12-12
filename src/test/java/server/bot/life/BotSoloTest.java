@@ -112,6 +112,36 @@ class BotSoloTest {
     }
 
     @Test
+    void aMagicianAdvancesAtEightTheOthersWaitForTen() {
+        BotData.CACHE.clear();
+        try (var db = org.mockito.Mockito.mockStatic(tools.DatabaseConnection.class)) {
+            db.when(tools.DatabaseConnection::getConnection).thenReturn(mock(java.sql.Connection.class, org.mockito.Answers.RETURNS_DEEP_STUBS));
+            AbstractPlayerInteraction pi = mock(AbstractPlayerInteraction.class);
+            when(pi.canGetFirstJob(anyInt())).thenReturn(true);
+            when(pi.canHoldAll(anyList(), anyList())).thenReturn(true);
+            Client client = mock(Client.class);
+            when(client.getAbstractPlayerInteraction()).thenReturn(pi);
+            for (int[] t : new int[][]{{1, 200, 8, 1}, {2, 100, 9, 0}, {3, 400, 10, 1}}) {
+                Character chr = mock(Character.class);
+                when(chr.getId()).thenReturn(t[0]);
+                when(chr.getJob()).thenReturn(Job.BEGINNER);
+                when(chr.getLevel()).thenReturn(t[2]);
+                when(chr.getClient()).thenReturn(client);
+                when(client.getPlayer()).thenReturn(chr);
+                when(chr.getRemainingSps()).thenReturn(new int[10]);
+                when(chr.getInventory(InventoryType.EQUIPPED)).thenReturn(mock(Inventory.class));
+                BotData.notes(t[0], "plan: " + t[1] + "\n");
+                Bot b = new Bot();
+                b.bot = chr;
+                b.solo.job(chr, 0);
+                verify(chr, org.mockito.Mockito.times(t[3])).changeJob(Job.getById(t[1]));
+            }
+        } finally {
+            BotData.CACHE.clear();
+        }
+    }
+
+    @Test
     void residentsWithNobodyAroundScatterOverTheBestMaps() {
         java.util.Set<Integer> picked = new java.util.HashSet<>();
         for (int i = 0; i < 60; i++) {
