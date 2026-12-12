@@ -280,7 +280,7 @@ public final class BotTravel {
         if (routeMap != bot.getMapId()) {
             routeMap = bot.getMapId();
             tries = 0;
-            route = onFoot(bot, BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead, BotTravelMap.variantOf(bot.getId())));
+            route = onFoot(bot, BotTravelMap.route(routeMap, dest, sails(bot), blocked, dead, BotTravelMap.variantOf(bot.getId())));
         }
         if (route == null || route.isEmpty()) {
             dest = -1;
@@ -319,7 +319,7 @@ public final class BotTravel {
                 return r;
             }
             dead.add(routeMap + ">" + l.portal());
-            r = BotTravelMap.route(routeMap, dest, boat(bot.getLevel(), bot.getMeso()), blocked, dead, BotTravelMap.variantOf(bot.getId()));
+            r = BotTravelMap.route(routeMap, dest, sails(bot), blocked, dead, BotTravelMap.variantOf(bot.getId()));
         }
         return r == null ? first : r;
     }
@@ -416,6 +416,11 @@ public final class BotTravel {
             }
         }
         return null;
+    }
+
+    /** He may take Shanks' boat: he has the level and the fare and no island quest is left for him to do. */
+    static boolean sails(Character c) {
+        return boat(c.getLevel(), c.getMeso()) && !BotQuest.holds(c);
     }
 
     static boolean boat(int level, long mesos) {
