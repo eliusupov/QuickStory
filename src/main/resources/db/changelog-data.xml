@@ -2396,4 +2396,8 @@
         <comment>Changeset 199 again: the login seed placement moved the island bots off Maple Island before they could play there (fixed in BotSeed).</comment>
         <sql>UPDATE characters SET map = 10000, spawnpoint = 0 WHERE level &lt; 7 AND map &gt;= 3000000 AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
     </changeSet>
+    <changeSet id="201" author="owner">
+        <comment>Owner: every bot below level 10 goes through Maple Island and its quest chain; they start where a new character does.</comment>
+        <sql>UPDATE characters SET map = 10000, spawnpoint = 0 WHERE level &lt; 10 AND map &gt;= 3000000 AND accountid IN (SELECT id FROM accounts WHERE name LIKE 'bot%')</sql>
+    </changeSet>
 </databaseChangeLog>
