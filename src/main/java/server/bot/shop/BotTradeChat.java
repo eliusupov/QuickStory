@@ -284,6 +284,9 @@ public final class BotTradeChat {
 
     /** A resident's tick: his queued second player, then the board orders on his map. Orders posted by a bot are BotBrowse's. */
     public static void scan(Bot b, Character c, long now) {
+        if (c == null) { // logged out mid-tick
+            return;
+        }
         if (BotAdLog.live()) {
             BotAdLog.flush(now);
             String why = leashed(b) ? "leashed" : BotDeal.free(c) ? null : BotDeal.why(c) != null ? BotDeal.why(c) : "trade";

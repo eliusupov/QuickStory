@@ -27,6 +27,7 @@ import server.quest.Quest;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -154,7 +155,7 @@ public final class BotQuest {
             int idx = d == Do.TURN ? -1 : unmet(c, e);
             if (idx >= 0) {
                 f = f == null ? BotTravel.Fighter.of(c) : f;
-                if (hunt(e, f, reach, idx) < 0) {
+                if (hunt(e, f, reach, idx, c.getId()) < 0) {
                     later = true; // too strong for him now: he trains first
                     continue;
                 }
@@ -223,19 +224,17 @@ public final class BotQuest {
         return idx >= e.mobs().size() && !BotQuestChain.get().itemMaps().containsKey(e.items().get(idx - e.mobs().size()).id());
     }
 
-    /** The map to work objective `idx` on: the nearest in `reach` (a training map counts as its entrance) whose mobs he survives and hurts; -1 when there is none. */
-    private static int hunt(BotQuestChain.Entry e, BotTravel.Fighter f, List<Integer> reach, int idx) {
-        int best = -1, at = Integer.MAX_VALUE;
+    /** The map to work objective `idx` on: one in `reach` (a training map counts as its entrance) whose mobs he survives and hurts, spread by `seed` so a crowd uses them all; -1 when there is none. */
+    private static int hunt(BotQuestChain.Entry e, BotTravel.Fighter f, List<Integer> reach, int idx, int seed) {
+        List<Integer> ok = new ArrayList<>();
         BotQuestChain.Chain ch = BotQuestChain.get();
         for (int m : hunters(e, idx)) {
             BotQuestChain.Training t = ch.training().get(m);
-            int i = reach.indexOf(t == null ? m : t.from());
-            if (i >= 0 && i < at && (boxed(e, idx) || BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0)) {
-                best = m;
-                at = i;
+            if (reach.contains(t == null ? m : t.from()) && (boxed(e, idx) || BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0)) {
+                ok.add(m);
             }
         }
-        return best;
+        return ok.isEmpty() ? -1 : ok.get(Math.floorMod(seed, ok.size()));
     }
 
     private boolean step(Character c, MapleMap map, Point pos, long now) {
@@ -362,7 +361,7 @@ public final class BotQuest {
             }
             if (idx != huntIdx) {
                 huntIdx = idx;
-                huntTo = idx < 0 ? -1 : hunt(cur, BotTravel.Fighter.of(c), List.copyOf(BotTravelMap.reach(map.getId(), false, false).keySet()), idx);
+                huntTo = idx < 0 ? -1 : hunt(cur, BotTravel.Fighter.of(c), List.copyOf(BotTravelMap.reach(map.getId(), false, false).keySet()), idx, c.getId());
                 boxOid = -1;
             }
         }
