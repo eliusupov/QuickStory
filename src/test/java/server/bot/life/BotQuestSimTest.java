@@ -127,6 +127,22 @@ class BotQuestSimTest {
     }
 
     @Test
+    void noTripOffTheIslandWhileItsQuestsAreLeft() throws Exception {
+        try (BotSim s = new BotSim(true, 10000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 1)) {
+            s.self.leader = null;
+            server.bot.BotRoster.BOTS.put(s.bot.getId(), s.self);
+            try {
+                s.self.travel.to(100000102); // a shop trip to Henesys: @goto would take him
+                s.run(60_000L, () -> false);
+                assertTrue(BotQuestChain.island(s.bot.getMapId()), "left for " + s.bot.getMapId());
+                assertFalse(s.self.travel.active() && s.self.travel.dest() == 100000102);
+            } finally {
+                server.bot.BotRoster.BOTS.remove(s.bot.getId());
+            }
+        }
+    }
+
+    @Test
     void aBeginnerDoesAllTwentySixAndLeavesForTheHarbour() throws Exception {
         try (BotSim s = new BotSim(true, 10000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 1)) {
             s.self.leader = null;

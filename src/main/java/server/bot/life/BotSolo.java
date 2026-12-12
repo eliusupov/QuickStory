@@ -519,7 +519,8 @@ public final class BotSolo {
     public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book, int slack, BotMapMarket.Market market) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
-        List<Integer> open = BotTravelMap.reach(from, boat, true).entrySet().stream().filter(e -> BotTravel.rideLevel(e.getValue()) <= level).map(Map.Entry::getKey)
+        boolean warp = boat || !BotQuestChain.island(from); // owner: off Maple Island only by Shanks' boat, never @goto
+        List<Integer> open = BotTravelMap.reach(from, boat, warp).entrySet().stream().filter(e -> BotTravel.rideLevel(e.getValue()) <= level).map(Map.Entry::getKey)
                 .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && (suits(m, level, f, tough, slack) || camps(m, f, market)))
                 .toList();
         OPEN.set(open.size());

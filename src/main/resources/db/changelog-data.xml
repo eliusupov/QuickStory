@@ -2409,4 +2409,13 @@
         <sql>DELETE FROM bot_price</sql>
         <sql>DELETE FROM bot_talk</sql>
     </changeSet>
+    <changeSet id="203" author="owner">
+        <comment>Owner: the fresh bots of 202 left Maple Island at login (a shop or town trip by @goto); wipe once more now that the island's quests come first.</comment>
+        <sqlFile path="db/wipe-bots.sql"/>
+        <sql>DELETE FROM bot_memory</sql>
+        <sql>DELETE FROM bot_learn</sql>
+        <sql>DELETE FROM bot_player</sql>
+        <sql>DELETE FROM bot_price</sql>
+        <sql>DELETE FROM bot_talk</sql>
+    </changeSet>
 </databaseChangeLog>

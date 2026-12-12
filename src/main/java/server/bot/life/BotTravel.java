@@ -267,6 +267,9 @@ public final class BotTravel {
             dest = -1;
             return null;
         }
+        if (!BotQuestChain.island(dest) && BotQuest.holds(bot)) { // owner: Maple Island's quests come first; no trip (or @goto) off it before them
+            return drop();
+        }
         if (riding) {
             if (bot.getMapId() != route.get(0).to() && bot.getMapId() != routeMap) {
                 if (BotClock.now() - ridingSince > RIDE_MAX_MS) {
