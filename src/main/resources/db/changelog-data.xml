@@ -2462,4 +2462,8 @@
         <comment>Owner: the self-evolving market (one price per item, moved every 10 minutes by sales and by buyers who could not pay) starts from the estimates, not the old ledger's learned prices.</comment>
         <sql>DELETE FROM bot_price</sql>
     </changeSet>
+    <changeSet id="210" author="owner">
+        <comment>Owner: prices still far too high; the market's starting prices were set while the median-bot cap never switched on, so it starts again.</comment>
+        <sql>DELETE FROM bot_price</sql>
+    </changeSet>
 </databaseChangeLog>
