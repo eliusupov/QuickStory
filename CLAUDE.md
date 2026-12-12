@@ -85,6 +85,12 @@ disagreeing status files were consolidated once already.
   Exception authorized by the owner on 2026-09-28: update the v84 client's
   `D:\games\MapleStory\edits\redirect.ini` and install `00-config-ip.dll` so `config.ini`
   controls the Hamachi redirect. This exception is limited to this task.
+- **Owner can't log in / client freezes or drops after picking a character = Hamachi MTU.** Hamachi resets its
+  MTU to 1404 on reconnect and then drops packets over ~1350 bytes (login/map packets never arrive; ping still works,
+  SSH to the laptop times out). Check: `netsh interface ipv4 show subinterfaces` (Hamachi must be 1350). Fix (admin):
+  `netsh interface ipv4 set subinterface "Hamachi" mtu=1350 store=persistent`. Scheduled task `Hamachi MTU 1350`
+  (SYSTEM; startup, logon, every 5 min) runs `D:\games\MapleStory\Server\tools-local\hamachi-mtu.ps1` to keep it;
+  if the task is missing, re-register it elevated with the full powershell.exe path. Not a server bug: don't restart.
 - **The repo is `D:\games\MapleStory\Server\Cosmic`**, branch `master`. The completed v84 migration
   worktree is historical; do not use it for new work.
 - **Work on `master`.** Never merge, rebase, push, or reset it without the owner asking in those words.
