@@ -242,6 +242,15 @@ public final class BotTravel {
         return route != null && !route.isEmpty() && route.get(0).kind() == Kind.GOTO;
     }
 
+    /** Carried, or at the door of his next leg (a boat, elevator or train he waits for): standing still is the trip, not a stall. */
+    boolean waiting(Character bot) {
+        if (riding || boatLeg()) {
+            return true;
+        }
+        Point at = next(bot);
+        return at != null && Math.abs(at.x - bot.getPosition().x) <= REACH_X && Math.abs(at.y - bot.getPosition().y) <= REACH_Y;
+    }
+
     boolean boatLeg() {
         return route != null && !route.isEmpty() && route.get(0).kind() == Kind.BOAT;
     }

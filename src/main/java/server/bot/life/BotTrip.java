@@ -27,7 +27,10 @@ public final class BotTrip {
     private java.util.concurrent.CompletableFuture<Void> warm;
     private long meetUntil;
     private long settleSince, killsAtSettle, hideSince, lootSince;
-    private int lootMap = -1;
+    private int lootMap = -1, stillMap = -1;
+    private Point stillAt;
+    private long stillSince;
+    static final long STILL_MS = 60_000, STILL_PX = 30; // live: a trip that has not moved him STILL_PX in STILL_MS (a rope he hangs on, a ledge the graph misreads) warps on
     static final long LOOT_TRIP_MS = 20_000; // live: loot on the way swings at every mob in reach, and on a spawn spot they never run out: he walks on after this long a map
     public boolean forceWarp; // BotDry: this trip is stuck, so no route is trusted: he hides from real players and warps
 
@@ -50,6 +53,28 @@ public final class BotTrip {
             return true;
         }
         return false;
+    }
+
+    /** Every tick, before anything else can take it: a trip that holds him still for STILL_MS, with no fight or rest to explain it, ends in the warp, unseen by real players. True when it warped. */
+    public boolean watch(MapleMap map, Point pos, long now) {
+        if (!b.travel.active() || b.engage.fighting || b.rest.resting() || b.shopper.running() || b.travel.waiting(b.bot) || stillAt == null || stillMap != map.getId()
+                || Math.abs(pos.x - stillAt.x) + Math.abs(pos.y - stillAt.y) > STILL_PX) {
+            stillAt = new Point(pos);
+            stillMap = map.getId();
+            stillSince = now;
+            return false;
+        }
+        if (now - stillSince < STILL_MS || hideSpot(map, pos, now) != null) {
+            return false;
+        }
+        int dest = b.travel.dest();
+        BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) (now - stillSince), -1);
+        b.travel.cancel();
+        b.via = BotEvents.Via.WARP.ordinal();
+        b.bot.changeMap(dest);
+        b.mapChanged();
+        stillAt = null;
+        return true;
     }
 
     /** Walks the active trip one tick; true when that took it. */

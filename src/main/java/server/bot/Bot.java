@@ -384,7 +384,7 @@ public final class Bot {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
-        if (trip.rope(map, pos)) {
+        if (trip.watch(map, pos, now) || trip.rope(map, pos)) {
             return;
         }
         if (move.inMotion()) {
