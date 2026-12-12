@@ -158,6 +158,15 @@ public final class BotSolo {
     }
 
     /** Takes a finished choice, and starts a new one at level-up, when the map must be left or when he has none. */
+    static final int BROKE_EASIER = 5; // owner: no HP potion and no mesos for one, he trains this many levels under his band until he can buy some
+    private boolean poor;
+    private long brokeAt;
+
+    /** No HP potion left and none he can pay for. */
+    static boolean broke(Character c) {
+        return c.getInventory(client.inventory.InventoryType.USE) != null && server.bot.shop.BotShopData.count(server.bot.shop.BotShopData.uses(c), server.bot.shop.BotShopData.Kind.HP) == 0 && !server.bot.shop.BotShop.affordable(c);
+    }
+
     private void pick(Character c, long now) {
         if (pending != null && pending.isDone()) {
             int m = -1;
@@ -221,7 +230,13 @@ public final class BotSolo {
         boolean bored = boredAt > 0 && now >= boredAt;
         boolean giveUp = collecting && outSince > 0 && now - outSince >= BotBook.GIVE_UP_MS;
         boolean leave = choice >= 0 && (b.avoid.getOrDefault(choice, 0L) > now || giveUp || bored && !collecting);
-        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave || bored || crowd)) {
+        boolean broke = false;
+        if (choice >= 0 && now >= brokeAt) {
+            brokeAt = now + 30_000;
+            broke = broke(c) != poor;
+        }
+        if (pending == null && now >= retryAt && (choice < 0 || c.getLevel() != choiceLevel || leave || bored || crowd || broke)) {
+            poor = broke(c);
             Set<Integer> skip = new HashSet<>();
             b.avoid.forEach((m, until) -> {
                 if (until > now) {
@@ -234,9 +249,9 @@ public final class BotSolo {
             int ch = c.getClient().getChannel();
             Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
-            int level = c.getLevel();
-            int current = leave ? -1 : choice;
-            why = choice < 0 ? "new" : b.avoid.getOrDefault(choice, 0L) > now ? "avoid" : giveUp ? "cards" : choiceLevel < 0 ? "town" : c.getLevel() != choiceLevel ? "level" : bored ? "bored" : "crowd";
+            int level = poor ? Math.max(1, c.getLevel() - BROKE_EASIER) : c.getLevel();
+            int current = leave || broke ? -1 : choice;
+            why = broke ? (poor ? "broke" : "restocked") : choice < 0 ? "new" : b.avoid.getOrDefault(choice, 0L) > now ? "avoid" : giveUp ? "cards" : choiceLevel < 0 ? "town" : c.getLevel() != choiceLevel ? "level" : bored ? "bored" : "crowd";
             hopTo = 0;
             BotBook.Goal goal = BotBook.of(c);
             pendingGoal = goal;

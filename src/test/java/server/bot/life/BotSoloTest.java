@@ -343,4 +343,15 @@ class BotSoloTest {
         }
         assertTrue(BotZones.fits((int) BotZones.mean(100020000) + BotZones.BAND_ABOVE + BotSolo.STRETCH, 100020000, BotSolo.STRETCH), "an easier map is still his to make do with");
     }
+
+    /** Owner: no HP potion and no mesos for one, he trains on easier maps (his band BROKE_EASIER levels lower) until he can buy some. */
+    @Test
+    void aBrokeBotWithNoPotionsTrainsOnEasierMaps() {
+        int level = 20, from = 100000000;
+        BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
+        BotSolo.Settle usual = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+        BotSolo.Settle broke = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+        assertTrue(usual.map() >= 0 && broke.map() >= 0);
+        assertTrue(BotZones.mean(broke.map()) < BotZones.mean(usual.map()), "broke " + broke.map() + " lv " + BotZones.mean(broke.map()) + " vs " + usual.map() + " lv " + BotZones.mean(usual.map()));
+    }
 }
