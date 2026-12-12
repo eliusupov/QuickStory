@@ -353,13 +353,16 @@ public class MapFactory {
         return myLife;
     }
 
+    private static final int PIO_BOX = 2001; // Maple Island's scrap box (quest 1008)
+
     private static Reactor loadReactor(Data reactor, String id, final byte FacingDirection) {
         Reactor myReactor = new Reactor(ReactorFactory.getReactor(Integer.parseInt(id)), Integer.parseInt(id));
         int x = DataTool.getInt(reactor.getChildByPath("x"));
         int y = DataTool.getInt(reactor.getChildByPath("y"));
         myReactor.setFacingDirection(FacingDirection);
         myReactor.setPosition(new Point(x, y));
-        myReactor.setDelay((int) SECONDS.toMillis(DataTool.getInt(reactor.getChildByPath("reactorTime"))));
+        int id0 = Integer.parseInt(id);
+        myReactor.setDelay(id0 == PIO_BOX ? 1000 : (int) SECONDS.toMillis(DataTool.getInt(reactor.getChildByPath("reactorTime")))); // owner: Pio's boxes are back at once (0 would be never)
         myReactor.setName(DataTool.getString(reactor.getChildByPath("name"), ""));
         myReactor.resetReactorActions(0);
         return myReactor;

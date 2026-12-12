@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  */
 final class BotQuestChain {
     /** The quests in the order the real players (queststatus of Snag, Basher, Naruto) completed them; 1040 is started right after 1038 and turned in after 1045. */
-    static final int[] IDS = {1031, 1021, 1032, 1033, 1034, 1036, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1008, 1020, 1037, 1038, 1041, 1042, 1043, 1044, 1040}; // owner: no Todd (1035), Yoona (1039) or Bari (1045), so no Biggs (1046, after Bari); Shanks takes him off
+    static final int[] IDS = {1031, 1021, 1032, 1033, 1034, 1036, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1037, 1038, 1041, 1042, 1043, 1044, 1040, 1008, 1020}; // owner: no Todd (1035), Yoona (1039) or Bari (1045), so no Biggs (1046, after Bari); Pio's boxes and chair last; Shanks takes him off
 
     /** A mob kill count or an item count a quest asks for. */
     record Obj(int id, int count) {
