@@ -43,7 +43,7 @@ public final class BotChair {
         if (b == null || b.body == null) {
             return true;
         }
-        if (b.move.inMotion() || !b.body.phys.onGround() || b.body.phys.climbing()) {
+        if (b.body.busy()) { // in the air or on a rope
             return false;
         }
         b.move.flush();

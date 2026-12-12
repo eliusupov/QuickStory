@@ -367,6 +367,8 @@ public final class BotPhysics {
     public int ladderSn() { return u.ladder == null ? 0 : u.ladder.sn; }
     public boolean onGround() { return u.pfh != null; }
     public boolean facingRight() { return facingRight; }
+    /** The keys of his last physics step. */
+    public int input() { return input; }
     public boolean climbing() { return u.ladder != null; }
     public boolean hurt() { return hurt; }
 

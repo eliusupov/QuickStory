@@ -322,6 +322,26 @@ class BotBodyTest {
         assertTrue(b.phys.xi() >= 100);
     }
 
+    /** Live: bots hung at a rope's top (nothing above it) pressing UP for good. Stalled on a rope, he jumps off it. */
+    @Test
+    void stalledAtARopesTopHeJumpsOff() {
+        int[][] fhs = {{1, -400, 0, 400, 0, 0, 0}};
+        int[][] rope = {{50, -118, -30, 0}};
+        BotBody b = body(fhs, rope, 50, 0);
+        BotRoute r = new BotRoute();
+        BotNav.Edge up = new BotNav.Edge(1, 1, BotNav.Kind.ROPE, 50, 50, -120);
+        for (int i = 0; i < 40 && !b.phys.climbing(); i++) {
+            hold(b, 50, b.keys(up, null));
+        }
+        assertTrue(b.phys.climbing(), "on the rope");
+        boolean off = false;
+        for (int i = 0; i < 200 && !off; i++) {
+            hold(b, 50, r.busy(null, b));
+            off = !b.phys.climbing();
+        }
+        assertTrue(off, "still on the rope at y " + b.phys.yi());
+    }
+
     @Test
     void climbsARopeUpAndBackDown() {
         int[][] fhs = {{1, -400, 0, 400, 0, 0, 0}, {2, -400, -120, 400, -120, 0, 0}};

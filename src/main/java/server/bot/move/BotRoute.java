@@ -18,6 +18,7 @@ public final class BotRoute {
     private final java.util.Map<BotNav.Edge, Long> failed = new java.util.HashMap<>(); // missed hop -> when
     private BotNav failedOn;
     private BotNav.Edge flying; // the hop he is in the air or on a rope for
+    private int stallX, stallY, stallTicks;
     private BotNav.Edge arrived; // the last hop that put him where it meant to
     private long arrivedAt;
     static final long TRY_GAP_MS = 1000; // behavior: a plan not walked to for this long starts its stuck clock again
@@ -85,13 +86,36 @@ public final class BotRoute {
         return body.keys(e, from);
     }
 
+    static final int ROPE_STALL_TICKS = 40; // behavior: this many ticks (2 s) on a rope without moving and he lets go
+
     /** Keys while in the air or on a rope: the hop in progress, else straight up the rope. */
     public int busy(BotNav nav, BotBody body) {
         if (plan != null && flying == null) {
             flyFrom = server.bot.BotUptime.now();
         }
         flying = plan != null ? plan : flying;
-        return plan != null ? steer(body, plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+        int k = plan != null ? steer(body, plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+        return unstall(body, k);
+    }
+
+    /** Climbing keys held on a rope or ladder that moved him nowhere for ROPE_STALL_TICKS (live: a rope's top with nothing above, the wrong rope): he jumps off, and that way is left alone a while. */
+    private int unstall(BotBody body, int k) {
+        int x = body.phys.xi(), y = body.phys.yi();
+        boolean trying = body.phys.climbing() && (body.phys.input() & (BotPhysics.UP | BotPhysics.DOWN)) != 0; // the keys his body last took: one held still on purpose (a puzzle rope, a rest) is not stuck
+        stallTicks = trying && x == stallX && y == stallY ? stallTicks + 1 : 0;
+        stallX = x;
+        stallY = y;
+        if (stallTicks < ROPE_STALL_TICKS) {
+            return k;
+        }
+        stallTicks = 0;
+        if (plan != null) {
+            failed.put(plan, server.bot.BotClock.now());
+        }
+        plan = null;
+        flying = null;
+        body.steer = null;
+        return BotPhysics.JUMP | (body.phys.facingRight() ? BotPhysics.RIGHT : BotPhysics.LEFT);
     }
 
     /** On his feet on platform `on`: a hop that put him anywhere but its target is not taken again while another way is left. */
