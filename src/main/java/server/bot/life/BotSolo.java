@@ -122,6 +122,9 @@ public final class BotSolo {
             return false;
         }
         job(c, now);
+        if (b.quest.owns()) { // an island quest step is his: he works it where it is, no training trip of his own
+            return false;
+        }
         if (ourDest >= 0 && !t.active()) {
             if (map != ourDest) {
                 b.avoid.put(ourDest, now + AVOID_MS); // no route: pick another map
@@ -231,7 +234,7 @@ public final class BotSolo {
             });
             BotTravel.Fighter f = BotTravel.Fighter.of(c);
             int from = c.getMapId();
-            boolean boat = BotTravel.boat(c.getLevel(), c.getMeso());
+            boolean boat = BotTravel.sails(c);
             int ch = c.getClient().getChannel();
             Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
@@ -599,7 +602,7 @@ public final class BotSolo {
         if (n.mobs().isEmpty()) {
             return false;
         }
-        boolean kills = BotTravelMap.score(n, f, BotTravelMap::mob) > 0; // owner: any map whose mobs he can kill is his to farm, above his band too
+        boolean kills = BotTravelMap.score(n, tough, BotTravelMap::mob) > 0; // owner: any map whose mobs he can kill (and live through CLASSIC_HITS of) is his to farm, above his band too
         return kills && BotZones.notTooEasy(level, map, slack)
                 || BotZones.fits(level, map, slack) && n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id)));
     }
