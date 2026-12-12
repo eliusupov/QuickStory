@@ -392,19 +392,57 @@ final class BotBrowse {
 
     /** owner: a real player's shop draws the bots that want what it sells: a room on the Free Market channel whose player's shop lists something he would buy or bid on, or 0. */
     static int wantedRoom(Character c, IntFunction<List<MapObject>> stallsIn) {
-        long purse = BotPlan.of(c).spendable();
+        List<Real> all = new ArrayList<>();
         for (int id = BotStall.FIRST_ROOM; id <= BotStall.LAST_ROOM; id++) {
             for (MapObject o : stallsIn.apply(id)) {
-                if (weight(o) > 1 && open(o, c) && items(o).stream().anyMatch(it -> wants(c, it, owner(o), purse))) {
-                    return id;
+                if (weight(o) > 1) {
+                    all.add(new Real(id, o));
                 }
             }
         }
-        return 0;
+        return wantedRoom(c, all);
     }
 
+    private record Real(int room, MapObject stall) {
+    }
+
+    private static final long REAL_SCAN_MS = 10_000;
+    private static final int REAL_PER_CHECK = 3; // many players: a bot looks over a few of their shops per check, so the cost stays flat
+    private static volatile List<Real> real = List.of();
+    private static volatile long realAt;
+
+    /** Every player's shop on the Free Market channel, shared by all bots and rescanned at most every REAL_SCAN_MS. */
     static int wantedRoom(Character c) {
-        return wantedRoom(c, id -> room(BotWorld.FM_CHANNEL, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS));
+        long now = server.bot.BotClock.now();
+        if (now - realAt >= REAL_SCAN_MS) {
+            realAt = now;
+            List<Real> found = new ArrayList<>();
+            for (int id = BotStall.FIRST_ROOM; id <= BotStall.LAST_ROOM; id++) {
+                for (MapObject o : room(BotWorld.FM_CHANNEL, id).getMapObjectsInRange(new Point(), Double.MAX_VALUE, BotStall.STALLS)) {
+                    if (weight(o) > 1) {
+                        found.add(new Real(id, o));
+                    }
+                }
+            }
+            real = found;
+        }
+        return wantedRoom(c, real);
+    }
+
+    private static int wantedRoom(Character c, List<Real> all) {
+        if (all.isEmpty()) {
+            return 0;
+        }
+        long purse = BotPlan.of(c).spendable();
+        List<Real> look = new ArrayList<>(all);
+        java.util.Collections.shuffle(look, Bot.rng());
+        for (Real s : look.subList(0, Math.min(REAL_PER_CHECK, look.size()))) {
+            MapObject o = s.stall();
+            if (open(o, c) && items(o).stream().anyMatch(it -> wants(c, it, owner(o), purse))) {
+                return s.room();
+            }
+        }
+        return 0;
     }
 
     private static boolean wants(Character c, PlayerShopItem it, int seller, long purse) {
