@@ -18,6 +18,7 @@ public final class BotAsk {
     }
 
     // behaviour constants
+    static final double CEIL_SPREAD = 0.1;
     static final double MARKDOWN = 0.9;         // the market's step: a quick sale's next ask is about 1 / MARKDOWN (+10%) higher (BotLearn)
     static final double CUT = 0.85;             // owner: per unsold session, a stall reopened after BotStall.REPRICE_MS with no sale
     static final int MAX_SESSIONS = 7;          // owner: unsold this many sessions (0.85^6, ~40%) and it goes to the NPC
@@ -192,7 +193,11 @@ public final class BotAsk {
                         ask = Math.round(theirs * (1 - UNDERCUT_MIN - rng.nextDouble() * (UNDERCUT_MAX - UNDERCUT_MIN)));
                     }
                 }
-                ask = Math.max(Math.max(floor, cost), Math.min(ceil, BotTrade.roundDown(ask)));
+                ask = BotTrade.roundDown(ask);
+                if (ask > ceil) { // owner: under the store's price in a range, not all at it
+                    ask = BotTrade.roundDown(Math.round(ceil * (1 - CEIL_SPREAD * rng.nextDouble())));
+                }
+                ask = Math.max(Math.max(floor, cost), Math.min(ceil, ask));
                 Entry n = new Entry();
                 n.last = ask;
                 n.sessions = 1;

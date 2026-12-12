@@ -152,6 +152,8 @@ public final class BotWorth {
     static final double FLOOR_OVER_NPC = 1.1;
     /** A store item's resale price before trades: what a buyer saves by not going to the store. */
     static final double SHOP_SHARE = 0.75;
+    /** owner: the harder a roll is to get, the pricier the copy: x (1 + this x ln(P(average or better) / P(this good or better))); +3 points with a 5% chance is about x1.6. */
+    static final double ROLL_PREMIUM = 0.25;
 
     /** Useful stats by Item.wz name, attack first; DEF, HP and MP count zero (BotItems.useless). */
     static final String[] KEYS = {"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"};
@@ -275,13 +277,13 @@ public final class BotWorth {
         return (long) Math.ceil(unitPrice * Math.max(0, slotMax - Math.max(1, qty)));
     }
 
-    /** Scrolled, hammered or godly: the only copy that may cost more than the store sells it for (owner: a merely above-average roll of a shop item is still a shop item). */
+    /** Above average, scrolled or hammered: a copy the store does not sell (it sells the base stats), so it may cost more than the store's price. */
     static boolean overStore(Item item) {
         return item instanceof Equip e && overStore(e, traits(data, e));
     }
 
     private static boolean overStore(Equip e, Traits t) {
-        return e.getVicious() > 0 || t.tier() == Tier.SCROLLED || t.tier() == Tier.GODLY;
+        return e.getVicious() > 0 || t.points() > 0 || t.tier() == Tier.SCROLLED;
     }
 
     /** Most one piece (one full stack for stars and bullets) of an average-or-worse copy is worth: the store's price less 1 (less still when a cheaper shop item is no worse); Long.MAX_VALUE when no store sells it or the copy is above average. */
@@ -393,6 +395,19 @@ public final class BotWorth {
     record Best(int success, int gain, double perPoint) {
     }
 
+    /** 1 + ROLL_PREMIUM x ln(P(points >= 0) / P(points >= this)) over the stats the item rolls (ItemInformationProvider.getRandStat). */
+    static double rollPremium(Map<String, Integer> base, int points) {
+        List<Integer> r = new ArrayList<>();
+        for (String key : KEYS) {
+            int b = base.getOrDefault(key, 0);
+            if (b > 0) {
+                r.add(range(b));
+            }
+        }
+        int[] ranges = r.stream().mapToInt(Integer::intValue).toArray();
+        return 1 + ROLL_PREMIUM * Math.log(BotScrolled.rollTail(ranges, 0) / BotScrolled.rollTail(ranges, points));
+    }
+
     private static int range(int base) {
         return base <= 0 ? 0 : (int) Math.min(Math.ceil(base * 0.1), 5);
     }
@@ -489,6 +504,9 @@ public final class BotWorth {
         Best rb = on != null ? on : cheapest;
         if (rb != null && rest != 0) {
             v += rest * rb.perPoint();
+        }
+        if (k == 0 && t.scrollsUsed() == 0 && points > 0) {
+            v *= rollPremium(base, points);
         }
         return Math.round(Math.max(body, v));
     }

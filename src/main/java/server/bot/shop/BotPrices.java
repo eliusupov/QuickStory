@@ -151,7 +151,8 @@ public final class BotPrices {
     public static long perceived(Character bot, Item item) {
         double width = BotMerchant.is(bot.getId()) ? PERCEIVED_MERCHANT : bot.getLevel() < NOOB_LEVEL ? PERCEIVED_NOOB : PERCEIVED;
         double u = new Random(bot.getId() * 31L + item.getItemId()).nextDouble() * 2 - 1;
-        return Math.min(Math.round(fair(item) * (1 + width * u)), storeCap(item));
+        long p = Math.round(fair(item) * (1 + width * u)), cap = storeCap(item);
+        return p <= cap ? p : Math.round(cap * (1 - width * (u + 1) / 2)); // owner: a range, not every seller at the cap
     }
 
     /** Nobody lists under what an NPC pays. */

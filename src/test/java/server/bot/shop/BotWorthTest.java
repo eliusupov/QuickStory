@@ -183,11 +183,14 @@ class BotWorthTest {
     }
 
     @Test
-    void aGodlyUnscrolledCopyCostsTheScrollRouteForEachExtraPointWithNoPremiumForTheOddsOfTheRoll() {
+    void aRarerRollCostsMoreThanItsPointsAlone() {
         long clean = fair(equip(CLAW, 28, 7, 0));
-        long three = fair(equip(CLAW, 31, 7, 0)) - clean;
-        assertTrue(three > 0);
-        assertEquals(2 * three, fair(equip(CLAW, 34, 7, 0)) - clean, 6);
+        long one = fair(equip(CLAW, 29, 7, 0)), three = fair(equip(CLAW, 31, 7, 0));
+        assertTrue(clean < one && one < three);
+        assertTrue(three - clean > 3 * (one - clean), "owner: the odds of the roll price it, not only its points");
+        double pBetter = BotWorth.rollPremium(java.util.Map.of("PAD", 28), 3);
+        assertTrue(pBetter > 1.2 && pBetter < 2, "" + pBetter);
+        assertEquals(1.0, BotWorth.rollPremium(java.util.Map.of("PAD", 28), 0), 1e-9);
     }
 
     @Test
@@ -317,11 +320,10 @@ class BotWorthTest {
     }
 
     @Test
-    void anUnscrolledCopyOfAShopItemNeverCostsMoreThanTheShopButAGodlyOrScrolledOneMay() {
+    void anAverageOrWorseCopyOfAShopItemNeverCostsMoreThanTheShopButABetterOneMay() {
         assertEquals(2_999_999, BotWorth.storeCap(equip(CLAW, 28, 7, 0)), "average roll: the shop price less 1");
         assertEquals(2_999_999, BotPrices.storeCap(equip(CLAW, 26, 7, 0)), "worse than average");
-        assertEquals(2_999_999, BotWorth.storeCap(equip(CLAW, 29, 7, 0)), "owner: a little above average is still a shop item");
-        assertEquals(2_999_999, fair(equip(CLAW, 30, 7, 0)), "its price stops at the store's");
+        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 29, 7, 0)), "owner: above average is priced higher; the store sells only the base roll");
         assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 31, 7, 0)), "godly: no cap");
         assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 30, 6, 1)), "scrolled: no cap");
         assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(2000000, 0, 0, 0)), "no shop sells it");
