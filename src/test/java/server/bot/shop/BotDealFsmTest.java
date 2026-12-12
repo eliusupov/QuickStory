@@ -1107,4 +1107,12 @@ class BotDealFsmTest {
             assertTrue(k == SayKey.COUNTER || s.said.getOrDefault(k, 0) <= 2, "I6: " + k);
         }
     }
+    /** live NPE: he put two of the scroll before any haggle began (no walker yet); the bot prices the bigger stack, no crash */
+    @Test
+    void aSecondStackBeforeTheHaggleQuotesInsteadOfCrashing() {
+        Session s = buy(Place.WINDOW);
+        List<Act> a = run(s, Event.item(now, SCROLL, 2, null, "white scroll"));
+        assertEquals(2, s.lines.get(0).qty);
+        assertTrue(count(a, ActType.SAY) > 0, "he names a price for both");
+    }
 }

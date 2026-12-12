@@ -1009,9 +1009,17 @@ public final class BotDealFsm {
         }
     }
 
-    private static void reprice(Session s) {
-        long[] t = totals(s);
-        walker(s).reprice(t[0], t[1]);
+    /** New totals, then a new quote; no walk yet (the haggle never began) starts one from these totals. */
+    private static void requote(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (s.walker == null) {
+            if (!freeze(s, ch, out)) {
+                return;
+            }
+        } else {
+            long[] t = totals(s);
+            s.walker.reprice(t[0], t[1]);
+        }
+        quote(s, ch, out);
     }
 
     private static void addItem(Session s, BotTalk.Chan ch, List<Act> out) {
@@ -1021,8 +1029,7 @@ public final class BotDealFsm {
         }
         s.lines.add(s.pending);
         s.pending = null;
-        reprice(s);
-        quote(s, ch, out);
+        requote(s, ch, out);
     }
 
     private static void dropItem(Session s, BotTalk.Chan ch, List<Act> out) {
@@ -1038,8 +1045,7 @@ public final class BotDealFsm {
             go(s, Phase.CONTACT);
             return;
         }
-        reprice(s);
-        quote(s, ch, out);
+        requote(s, ch, out);
     }
 
     /** A quantity above stock (selling) or above the want (buying) is cut to it and said; the total is rebuilt keeping the concession (H9). */
@@ -1061,8 +1067,7 @@ public final class BotDealFsm {
         }
         l.qty = q;
         s.myPlaced.remove(idx);
-        reprice(s);
-        quote(s, ch, out);
+        requote(s, ch, out);
     }
 
     /** His item for the bot's: the walk runs on his item's value plus the top-up he offers; the terms carry the top-up. */
@@ -1263,8 +1268,7 @@ public final class BotDealFsm {
                         s.lines.add(s.pending);
                     }
                     s.pending = null;
-                    reprice(s);
-                    quote(s, ch, out);
+                    requote(s, ch, out);
                 } else if (s.role == Role.BUYER) {
                     say(s, out, SayKey.NOT_WANTED, ch, "item", l.name, "wanted", s.wantedItem, "only", s.lines.size() == 1 ? itemName(s) : null);
                 }
@@ -1296,8 +1300,7 @@ public final class BotDealFsm {
         mine.look = real.look;
         mine.statSig = real.statSig;
         mine.claim = null;
-        reprice(s);
-        quote(s, ch, out);
+        requote(s, ch, out);
     }
 
     /** He put more of a deal item than its line holds (a second stack): the line takes all of it and the bot names one new total for everything, back to the haggle if terms were set. */
@@ -1321,8 +1324,7 @@ public final class BotDealFsm {
             s.terms = null;
             go(s, Phase.HAGGLE);
         }
-        reprice(s);
-        quote(s, ch, out);
+        requote(s, ch, out);
         return true;
     }
 
