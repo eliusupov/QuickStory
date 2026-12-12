@@ -133,7 +133,6 @@ public final class BotQuest {
         cur = null;
         talking = false;
         boolean later = false;
-        BotTravel.Fighter f = null;
         List<Integer> reach = List.copyOf(BotTravelMap.reach(c.getMapId(), false, false).keySet());
         boolean sails = BotTravel.boat(c.getLevel(), c.getMeso());
         for (BotQuestChain.Entry e : BotQuestChain.get().entries()) {
@@ -154,9 +153,8 @@ public final class BotQuest {
             }
             int idx = d == Do.TURN ? -1 : unmet(c, e);
             if (idx >= 0) {
-                f = f == null ? BotTravel.Fighter.of(c) : f;
-                if (hunt(e, f, reach, idx, c.getId()) < 0) {
-                    later = true; // too strong for him now: he trains first
+                if (hunt(e, reach, idx, c.getId()) < 0) {
+                    later = true; // no way to its map from here
                     continue;
                 }
             }
@@ -224,13 +222,13 @@ public final class BotQuest {
         return idx >= e.mobs().size() && !BotQuestChain.get().itemMaps().containsKey(e.items().get(idx - e.mobs().size()).id());
     }
 
-    /** The map to work objective `idx` on: one in `reach` (a training map counts as its entrance) whose mobs he survives and hurts, spread by `seed` so a crowd uses them all; -1 when there is none. */
-    private static int hunt(BotQuestChain.Entry e, BotTravel.Fighter f, List<Integer> reach, int idx, int seed) {
+    /** The map to work objective `idx` on: one in `reach` (a training map counts as its entrance), spread by `seed` so a crowd uses them all; -1 when there is none. */
+    private static int hunt(BotQuestChain.Entry e, List<Integer> reach, int idx, int seed) {
         List<Integer> ok = new ArrayList<>();
         BotQuestChain.Chain ch = BotQuestChain.get();
         for (int m : hunters(e, idx)) {
             BotQuestChain.Training t = ch.training().get(m);
-            if (reach.contains(t == null ? m : t.from()) && (boxed(e, idx) || BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0)) {
+            if (reach.contains(t == null ? m : t.from())) { // owner: an island quest is done whatever its mobs hit for
                 ok.add(m);
             }
         }
@@ -361,7 +359,7 @@ public final class BotQuest {
             }
             if (idx != huntIdx) {
                 huntIdx = idx;
-                huntTo = idx < 0 ? -1 : hunt(cur, BotTravel.Fighter.of(c), List.copyOf(BotTravelMap.reach(map.getId(), false, false).keySet()), idx, c.getId());
+                huntTo = idx < 0 ? -1 : hunt(cur, List.copyOf(BotTravelMap.reach(map.getId(), false, false).keySet()), idx, c.getId());
                 boxOid = -1;
             }
         }
