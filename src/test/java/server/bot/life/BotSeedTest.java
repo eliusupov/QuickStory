@@ -41,6 +41,16 @@ class BotSeedTest {
         }
     }
 
+    @ParameterizedTest(name = "first job {0}")
+    @CsvSource({"200,8", "100,10"})
+    void aBeginnerOnMapleIslandIsLeveledAndGivenTheChair(int firstJob, int level) throws Exception {
+        try (BotSim s = new BotSim(false, 10000, new Point(0, 0), new Point(100, 0), Job.BEGINNER, 1)) {
+            BotSeed.skipIsland(s.bot, firstJob);
+            assertEquals(level, s.bot.getLevel());
+            assertTrue(s.bot.haveItemWithId(3010000, false), "the Relaxer");
+        }
+    }
+
     @ParameterizedTest(name = "{0} L{1}")
     @CsvSource({"FIGHTER,35,130", "ASSASSIN,40,147", "PRIEST,75,137"}) // weapon item type: sword, claw, wand (the 2H sword and the staff also count)
     void seededCharacterHasJobLevelGearAndStock(Job job, int level, int weaponType) throws Exception {

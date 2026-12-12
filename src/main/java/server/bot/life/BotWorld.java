@@ -914,10 +914,6 @@ public final class BotWorld {
         if (fmLogin) {
             a = BotLife.Activity.TOWN;
         }
-        if (BotQuest.holds(c)) { // owner: Maple Island's quests first; town, shopping and party quests after them
-            a = BotLife.Activity.TRAIN;
-            kpq = null;
-        }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
         r.ran = false;

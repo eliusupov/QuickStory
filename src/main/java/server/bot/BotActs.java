@@ -37,16 +37,6 @@ public final class BotActs {
         return o;
     }
 
-    /** QUEST_ACTION as the v84 client sends it (logs/client-truth.log): action (1 start, 2 complete, 3 forfeit), quest id, NPC id, the player's position. */
-    public static OutPacket questAction(int action, int quest, int npc, java.awt.Point at) {
-        OutPacket o = mode(action);
-        o.writeShort(quest);
-        o.writeInt(npc);
-        o.writeShort(at.x);
-        o.writeShort(at.y);
-        return o;
-    }
-
     /** DAMAGE_REACTOR as the v84 client sends it after a swing at a reactor (logs/client-truth.log): object id, 0, stance, 0, the swing's hit delay in ms, skill 0. */
     public static OutPacket reactorHit(int oid, int stance, int delayMs) {
         OutPacket o = out();

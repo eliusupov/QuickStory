@@ -87,11 +87,26 @@ public final class BotSeed {
     }
 
     /** A resident still on Maple Island goes to a town of Victoria Island (or beyond, by level) as players of his level scatter; below level 30 mostly to the town of the job he plans. BotSolo sends him training from there. */
+    private static final int RELAXER = 3010000; // the chair Maple Island's quest 1020 gives
+
+    /** Owner: Maple Island is skipped: the level-pro command to his first job's level (8 a mage, 10 the rest) and the Relaxer; place() then sends him to Victoria. */
+    static void skipIsland(Character chr, int firstJob) {
+        while (chr.getLevel() < JobAdvance.levelNeeded(0, firstJob)) {
+            chr.levelUp(false);
+        }
+        if (!chr.haveItemWithId(RELAXER, false)) {
+            InventoryManipulator.addById(chr.getClient(), RELAXER, (short) 1);
+        }
+    }
+
     static void place(Character chr, int firstJob) {
-        int level = chr.getLevel();
-        if (chr.getMapId() >= 100000000 || BotQuestChain.island(chr.getMapId())) { // Maple Island is every bot's start (owner): he leaves it through Shanks
+        if (chr.getMapId() >= 100000000) {
             return;
         }
+        if (chr.getMapId() < 3_000_000) {
+            skipIsland(chr, firstJob);
+        }
+        int level = chr.getLevel();
         int home = switch (firstJob / 100) {
             case 1 -> 102000000;
             case 2 -> 101000000;

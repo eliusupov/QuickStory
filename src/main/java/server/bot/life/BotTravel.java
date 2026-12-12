@@ -273,9 +273,6 @@ public final class BotTravel {
             dest = -1;
             return null;
         }
-        if (!BotQuestChain.island(dest) && BotQuest.holds(bot)) { // owner: Maple Island's quests come first; no trip (or @goto) off it before them
-            return drop();
-        }
         if (riding) {
             if (bot.getMapId() != route.get(0).to() && bot.getMapId() != routeMap) {
                 if (BotClock.now() - ridingSince > RIDE_MAX_MS) {
@@ -427,9 +424,9 @@ public final class BotTravel {
         return null;
     }
 
-    /** He may take Shanks' boat: he has the level and the fare and no island quest is left for him to do. */
+    /** He may take Shanks' boat: he has the level and the fare. */
     static boolean sails(Character c) {
-        return boat(c.getLevel(), c.getMeso()) && !BotQuest.holds(c);
+        return boat(c.getLevel(), c.getMeso());
     }
 
     static boolean boat(int level, long mesos) {

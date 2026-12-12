@@ -97,7 +97,6 @@ public final class Bot {
     public final BotLoot loot = new BotLoot(this);
     public final BotPet pet = new BotPet(this);
     public final BotEngage engage = new BotEngage(this);
-    public final server.bot.life.BotQuest quest = new server.bot.life.BotQuest(this);
     public volatile long ownerHitAt;
     public volatile boolean stay; // set by BotBrain: do not copy the leader's moves
     public volatile Point farmSpot; // set by BotBrain farm_here: fight around this spot, not with the leader
@@ -375,9 +374,6 @@ public final class Bot {
             return;
         }
         if (BotWorld.tick(this, map, pos, now)) {
-            return;
-        }
-        if (quest.tick(map, pos, now)) {
             return;
         }
         if (solo.tick(now)) {
