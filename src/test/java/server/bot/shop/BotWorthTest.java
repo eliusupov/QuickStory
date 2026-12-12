@@ -191,6 +191,8 @@ class BotWorthTest {
         assertTrue(clean < 3_000, "" + clean);
         assertTrue(one > clean && one <= clean * 1.3, "owner: a +1 Wooden Sword (store 3k) sold for 80k: " + one);
         assertTrue(three > one && three <= clean * 2, "" + three);
+        long failed = fair(equip(WOOD, 31, 6, 0));
+        assertTrue(failed <= clean * 1.3, "a +1 Wooden Sword with a failed scroll asked 220k: " + failed);
     }
 
     @Test

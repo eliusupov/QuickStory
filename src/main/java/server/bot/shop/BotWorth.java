@@ -493,19 +493,15 @@ public final class BotWorth {
         long basis = clean + usedHammered * hammer;
         int n = tuc + usedHammered;
         List<Best> tracks = tracks(d, id, t.priceStat(), basis, n);
-        Best cheapest = tracks.stream().min(Comparator.comparingDouble(Best::perPoint)).orElse(null);
         int k = t.successes();
         Best on = k > 0 && points > 0 ? chosen(d, e, t.priceStat(), points, k, basis, n) : null;
         double scrollPts = on == null ? 0 : Math.min(points, k * on.gain());
         double rest = points - scrollPts;
+        if (rest != 0) { // owner: a rolled point is priced by its odds, not by what scrolling it would cost (a +1 Wooden Sword with a failed scroll asked 220k)
+            v *= rollPremium(base, (int) Math.round(rest));
+        }
         if (on != null) {
             v += scrollPts * on.perPoint() * BotScrolled.rarity(k, t.scrollsUsed(), on.success() / 100.0);
-        }
-        Best rb = on != null ? on : cheapest;
-        if (k == 0 && t.scrollsUsed() == 0) { // owner: an unscrolled roll is priced by its odds; a rolled point at the scroll route's cost made a +1 Wooden Sword (store 3k) 80k
-            v *= rollPremium(base, points);
-        } else if (rb != null && rest != 0) {
-            v += rest * rb.perPoint();
         }
         return Math.round(Math.max(body, v));
     }
