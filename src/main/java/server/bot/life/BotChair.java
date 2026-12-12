@@ -2,6 +2,7 @@ package server.bot.life;
 
 import server.bot.Bot;
 import server.bot.BotActs;
+import server.bot.BotClient;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
 
@@ -9,6 +10,8 @@ import client.Character;
 import client.inventory.InventoryType;
 import client.inventory.manipulator.InventoryManipulator;
 import constants.id.ItemId;
+import net.opcodes.SendOpcode;
+import net.packet.Packet;
 import net.server.channel.handlers.CancelChairHandler;
 import net.server.channel.handlers.UseChairHandler;
 import provider.DataProviderFactory;
@@ -34,6 +37,18 @@ public final class BotChair {
     public static void stand(Character c) {
         if (c.getChair() >= 0) {
             CANCEL.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
+        }
+    }
+
+    /** A swing, cast or hit a bot sits through is a stance away from sit: the client stands him first, so the viewers' chair goes before it (MapleMap calls this ahead of every broadcast he is the source of). */
+    public static void beforeBroadcast(Character c, Packet p) {
+        if (c.getChair() >= 0 && c.getClient() instanceof BotClient) {
+            byte[] b = p.getBytes();
+            int op = b[0] & 0xFF | (b[1] & 0xFF) << 8;
+            if (op == SendOpcode.CLOSE_RANGE_ATTACK.getValue() || op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.MAGIC_ATTACK.getValue()
+                    || op == SendOpcode.ENERGY_ATTACK.getValue() || op == SendOpcode.SKILL_EFFECT.getValue() || op == SendOpcode.DAMAGE_PLAYER.getValue()) {
+                stand(c);
+            }
         }
     }
 

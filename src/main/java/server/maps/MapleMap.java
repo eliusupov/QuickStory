@@ -52,6 +52,7 @@ import scripting.map.MapScriptManager;
 import server.ItemInformationProvider;
 import server.StatEffect;
 import server.bot.BotHooks;
+import server.bot.life.BotChair;
 import server.TimerManager;
 import server.events.gm.Coconut;
 import server.events.gm.Fitness;
@@ -2877,6 +2878,7 @@ public class MapleMap {
      * @param repeatToSource
      */
     public void broadcastMessage(Character source, Packet packet, boolean repeatToSource) {
+        BotChair.beforeBroadcast(source, packet);
         broadcastMessage(repeatToSource ? null : source, packet, Double.POSITIVE_INFINITY, source.getPosition());
     }
 
@@ -2889,6 +2891,7 @@ public class MapleMap {
      * @param ranged
      */
     public void broadcastMessage(Character source, Packet packet, boolean repeatToSource, boolean ranged) {
+        BotChair.beforeBroadcast(source, packet);
         broadcastMessage(repeatToSource ? null : source, packet, ranged ? getRangedDistance() : Double.POSITIVE_INFINITY, source.getPosition());
     }
 
@@ -2910,6 +2913,7 @@ public class MapleMap {
      * @param rangedFrom
      */
     public void broadcastMessage(Character source, Packet packet, Point rangedFrom) {
+        BotChair.beforeBroadcast(source, packet);
         broadcastMessage(source, packet, getRangedDistance(), rangedFrom);
     }
 

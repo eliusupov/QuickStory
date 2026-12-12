@@ -32,7 +32,7 @@ class BotChairViewerSimTest {
         BotSim.initOnce();
     }
 
-    private static final class Viewer {
+    static final class Viewer {
         final BotSim s;
         final Map<Integer, Integer> chair = new HashMap<>();
         final Map<Integer, Point> at = new HashMap<>();
@@ -98,6 +98,9 @@ class BotChairViewerSimTest {
                     if (item != 0 && moveEnd.getOrDefault(cid, 0L) > BotClock.now()) {
                         bad.add("bot " + cid + " chair shown " + (moveEnd.get(cid) - BotClock.now()) + " ms before the viewer has seen him stop");
                     }
+                } else if ((op == SendOpcode.CLOSE_RANGE_ATTACK.getValue() || op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.MAGIC_ATTACK.getValue()
+                        || op == SendOpcode.SKILL_EFFECT.getValue()) && chair.getOrDefault(cid, 0) != 0) {
+                    bad.add("bot " + cid + " swings or casts (" + java.util.Arrays.stream(SendOpcode.values()).filter(o -> o.getValue() == op).findFirst().orElse(null) + ") under the chair " + chair.get(cid));
                 } else if (op == SendOpcode.SPAWN_PLAYER.getValue()) {
                     at.remove(cid);
                     trace.add(BotClock.now() + " bot " + cid + " viewer gets spawn");
@@ -269,7 +272,7 @@ class BotChairViewerSimTest {
         }
     }
 
-    private static void relaxer(client.Character c) {
+    static void relaxer(client.Character c) {
         client.inventory.manipulator.InventoryManipulator.addById(c.getClient(), ItemId.RELAXER, (short) 1);
     }
 }
