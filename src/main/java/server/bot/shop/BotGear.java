@@ -390,6 +390,9 @@ public final class BotGear {
     /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. A piece is worth what it adds now plus what its open slots can add once scrolled, less those scrolls. */
     static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed) {
         Map<Integer, Piece> out = best(me, worn, offers.stream().filter(p -> p.price() > 0).toList(), mesos, seed, true);
+        // scrolls go only on what he wears and he wears only what is better as it is: a piece better only once scrolled would sit in his bag and be sold back
+        Score as = score(me);
+        out.values().removeIf(buy -> !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as));
         // what he already has is compared as it is: scrolls he has not bought are no stats
         best(me, worn, offers.stream().filter(p -> p.price() == 0).toList(), mesos, seed, false).forEach((slot, own) -> {
             Piece buy = out.get(slot);
@@ -398,6 +401,15 @@ public final class BotGear {
             }
         });
         return out;
+    }
+
+    /** False when the slot holds nothing he can use: no weapon, or one of the wrong type (any right one is better). */
+    private static boolean wornNow(Me me, List<Piece> worn, int slot) {
+        if (slot != -11) {
+            return false;
+        }
+        Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
+        return me.weaponId() == 0 || on != null && !weaponFits(me.line(), on.id() / 10000);
     }
 
     private static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, boolean lifted) {

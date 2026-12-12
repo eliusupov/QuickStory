@@ -145,4 +145,19 @@ class BotGearTest {
         var back = new BotGear.Piece(1472006, -11, s(0, 15, 0), 7, 0, 0, 0, false, null, lift);
         assertTrue(BotGear.best(me.swap(cleanWorn, scrolled), List.of(worn), List.of(back), 0).isEmpty(), "and he does not swap back for scrolls he never bought");
     }
+
+    /** Live 2026-12-13: 546 bots sold a clean shop weapon back and bought it again every visit (37.9M mesos in 30 minutes): better only once scrolled, never worn, never scrolled. */
+    @Test
+    void heBuysOnlyWhatHeWouldWearNotWhatOnlyScrollsWouldMakeBetter() {
+        var mob = new BotGear.Mob(20, 20, 20, 0, 100, 60, 0);
+        var me = new BotGear.Me(400, 20, 0, 1472006, 0, 10, new BotGear.Stats(4, 25, 4, 60, 15, 0, 0, 0, 0, 0), List.of(mob));
+        var lift = new BotGear.Lift(s(0, 8, 0), 1_000);
+        var cleanWorn = new BotGear.Piece(1472006, -11, s(0, 15, 0), 7, 0, 0, 0, false, null, lift);
+        var scrolled = piece(1472001, -11, s(0, 21, 0), 0, 0);
+        var wearing = me.swap(cleanWorn, scrolled);
+        var shopClean = new BotGear.Piece(1472006, -11, s(0, 15, 0), 7, 0, 0, 5_000, false, null, lift);
+        assertTrue(BotGear.best(wearing, List.of(scrolled), List.of(shopClean), 10_000_000).isEmpty(), "15 + 8 x scrolls beats 21, but he would never wear it unscrolled");
+        var shopBetter = new BotGear.Piece(1472006, -11, s(0, 25, 0), 7, 0, 0, 5_000, false, null, lift);
+        assertEquals(shopBetter, BotGear.best(wearing, List.of(scrolled), List.of(shopBetter), 10_000_000).get(-11), "better as it is: bought");
+    }
 }

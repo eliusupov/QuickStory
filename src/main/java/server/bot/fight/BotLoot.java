@@ -39,7 +39,8 @@ public final class BotLoot {
     void pickUp(MapItem loot, int id, long now) {
                 b.bot.pickupItem(loot);
                 if (loot.isPickedUp()) {
-                    if (loot.getOwnerId() > 0 && loot.getOwnerId() != b.bot.getId() && !b.bot.isPartyMember(loot.getOwnerId())) {
+                    if (loot.getOwnerId() > 0 && loot.getOwnerId() != b.bot.getId() && !b.bot.isPartyMember(loot.getOwnerId())
+                            && b.bot.getMap().getCharacterById(loot.getOwnerId()) instanceof Character o && !(o.getClient() instanceof BotClient)) {
                         BotEvents.emit(b.bot, BotEvents.Kind.KS, loot.getItemId(), loot.getOwnerId(), 0, 0);
                     }
                     if (loot.getMeso() > 0) {

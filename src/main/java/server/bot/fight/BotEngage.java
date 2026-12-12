@@ -69,7 +69,8 @@ public final class BotEngage {
             hp += m.getHp();
         }
         for (Monster m : sw.mobs()) {
-            if (m.damagedByOtherThan(id -> id == b.bot.getId() || b.bot.isPartyMember(id) || b.bot.getMap().getCharacterById(id) instanceof Character o && o.getClient() instanceof BotClient)) {
+            // a steal only from a real player still on the map: a bot or someone who left is no one to steal from
+            if (m.damagedByOtherThan(id -> id == b.bot.getId() || b.bot.isPartyMember(id) || !(b.bot.getMap().getCharacterById(id) instanceof Character o) || o.getClient() instanceof BotClient)) {
                 BotEvents.emit(b.bot, BotEvents.Kind.KS, m.getId(), 0, 0, 0);
             }
         }
