@@ -187,9 +187,12 @@ class BotAskTest {
         server.ItemInformationProvider ii = server.ItemInformationProvider.getInstance();
         client.inventory.Equip plain = (client.inventory.Equip) ii.getEquipById(1302000);
         assertFalse(BotAsk.worked(plain));
+        client.inventory.Equip above = (client.inventory.Equip) ii.getEquipById(1302000);
+        above.setWatk((short) (above.getWatk() + 1));
+        assertFalse(BotAsk.worked(above), "merely above average");
         client.inventory.Equip godly = (client.inventory.Equip) ii.getEquipById(1302000);
-        godly.setWatk((short) (godly.getWatk() + 3));
-        assertTrue(BotAsk.worked(godly));
+        godly.setWatk((short) (godly.getWatk() + 20));
+        assertTrue(BotAsk.worked(godly), BotWorth.traits(godly).tier().toString());
         client.inventory.Equip failed = (client.inventory.Equip) ii.getEquipById(1302000);
         failed.setUpgradeSlots((byte) (failed.getUpgradeSlots() - 1));
         assertTrue(BotAsk.worked(failed));

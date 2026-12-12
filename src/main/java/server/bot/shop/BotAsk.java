@@ -227,10 +227,10 @@ public final class BotAsk {
         return lo + rng.nextDouble() * (hi - lo);
     }
 
-    /** Owner: never a bargain on a godly or scrolled equip, the bot worked for it. */
+    /** Owner: never a bargain on a godly or scrolled equip, the bot worked for it; one merely above average can be. */
     static boolean worked(Item it) {
-        return BotWorth.aboveAverage(it) || it instanceof client.inventory.Equip e && (e.getLevel() > 0
-                || e.getUpgradeSlots() < server.ItemInformationProvider.getInstance().getEquipStats(e.getItemId()).getOrDefault("tuc", 0));
+        BotWorth.Tier t = BotWorth.traits(it).tier();
+        return t == BotWorth.Tier.GODLY || t == BotWorth.Tier.SCROLLED;
     }
 
     static void reset() {
