@@ -72,6 +72,7 @@ public final class BotZones {
     private static final Map<Integer, Double> POPS = new ConcurrentHashMap<>();
     private static volatile Set<Integer> hot;
 
+    static final int HARDER_SLACK = 4; // live: a slack of 10 on the hard side sent lv 13-14 to Moon Bunny and Hodori (lv 25-30), ~600 deaths an hour with potions left; the easy side keeps the full slack
     public static final int BAND_BELOW = 8, BAND_ABOVE = 12, OPEN_FROM = 90; // from OPEN_FROM up the classic list has no upper end; a training map is for his level from its mobs' level - 8 up to + 12, as the classic v84 training list is
 
     /** True when `level` is in the band of `map`: from its mobs' average level (one entry per spawn) minus BAND_BELOW up to it plus BAND_ABOVE. */
@@ -82,7 +83,7 @@ public final class BotZones {
     /** As `fits` with the band `slack` levels wider at both ends: a map a bit too easy or too hard, which he takes when the ones that fit are full. */
     public static boolean fits(int level, int map, int slack) {
         double mean = mean(map);
-        return level >= mean - BAND_BELOW - slack && (level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM);
+        return level >= mean - BAND_BELOW - Math.min(slack, HARDER_SLACK) && (level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM);
     }
 
     /** The upper end of `fits` only: the map is not too easy for him. */
@@ -115,7 +116,7 @@ public final class BotZones {
         return BotTravelMap.node(map).walkable();
     }
 
-    private static double mean(int map) {
+    static double mean(int map) {
         return MEANS.computeIfAbsent(map, m -> BotTravelMap.node(m).mobs().stream().mapToInt(id -> BotTravelMap.mob(id).level()).average().orElse(Integer.MAX_VALUE));
     }
 

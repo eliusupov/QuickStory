@@ -334,4 +334,13 @@ class BotSoloTest {
         BotSolo.Settle r = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1, 2), ch -> load, ch -> Set.<Integer>of(), true, true);
         assertTrue(r.map() >= 0 && !load.containsKey(r.map()), "picked " + r.map());
     }
+
+    /** Live: with his band full a lv 14 took Korean Folk Town's Moon Bunny and Hodori maps (mobs lv 25+) and died there with potions left, ~600 an hour. */
+    @Test
+    void aFullBandDoesNotSendHimToMobsFarAboveHim() {
+        for (int map : new int[]{222010000, 222010100, 103000104, 106010101}) {
+            assertFalse(BotZones.fits(14, map, BotSolo.STRETCH), "lv 14 stretched to " + map + " (mobs lv " + BotZones.mean(map) + ")");
+        }
+        assertTrue(BotZones.fits((int) BotZones.mean(100020000) + BotZones.BAND_ABOVE + BotSolo.STRETCH, 100020000, BotSolo.STRETCH), "an easier map is still his to make do with");
+    }
 }
