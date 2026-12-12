@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The market value of items on injected item data: the numbers of BOT-MARKET-DESIGN 11.3 (value rows). */
 class BotWorthTest {
-    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, SUBI = 2070000, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
+    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, WOOD = 1402001, SUBI = 2070000, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
     private static final List<BotWorth.Opt> GLOVE_ATT = List.of(
             new BotWorth.Opt(2040803, 500_000, 100, Map.of("PAD", 1)),
             new BotWorth.Opt(2040804, 1_000_000, 60, Map.of("PAD", 2)),
@@ -47,6 +47,7 @@ class BotWorthTest {
                     case WORK -> 2_000;
                     case BWG -> 3_000;
                     case CLAW -> 5_000;
+                    case WOOD -> 1_500;
                     case CHAOS -> 100_000;
                     case WHITE -> 1_000;
                     default -> 100;
@@ -58,6 +59,7 @@ class BotWorthTest {
                     case WORK -> 100_000;
                     case BWG -> 5_000_000;
                     case CLAW -> 3_000_000;
+                    case WOOD -> 3_000;
                     case CHAOS -> 1_000_000;
                     case WHITE -> 2_500_000;
                     case SUBI -> 500;
@@ -85,12 +87,13 @@ class BotWorthTest {
                     case WORK -> Map.of("tuc", 5, "reqLevel", 10, "PDD", 2);
                     case BWG -> Map.of("tuc", 7, "reqLevel", 10);
                     case CLAW -> Map.of("tuc", 7, "reqLevel", 50, "PAD", 28);
+                    case WOOD -> Map.of("tuc", 7, "reqLevel", 10, "PAD", 30);
                     default -> Map.of();
                 };
             }
 
             public List<BotWorth.Opt> scrolls(int id) {
-                return id == WORK || id == BWG || id == CLAW ? GLOVE_ATT : List.of();
+                return id == WORK || id == BWG || id == CLAW || id == WOOD ? GLOVE_ATT : List.of();
             }
 
             public long ledger(int id) {
@@ -183,6 +186,14 @@ class BotWorthTest {
     }
 
     @Test
+    void aBetterRollOfACheapStoreWeaponCostsALittleMoreNotTheScrollRoute() {
+        long clean = fair(equip(WOOD, 30, 7, 0)), one = fair(equip(WOOD, 31, 7, 0)), three = fair(equip(WOOD, 33, 7, 0));
+        assertTrue(clean < 3_000, "" + clean);
+        assertTrue(one > clean && one <= clean * 1.3, "owner: a +1 Wooden Sword (store 3k) sold for 80k: " + one);
+        assertTrue(three > one && three <= clean * 2, "" + three);
+    }
+
+    @Test
     void aRarerRollCostsMoreThanItsPointsAlone() {
         long clean = fair(equip(CLAW, 28, 7, 0));
         long one = fair(equip(CLAW, 29, 7, 0)), three = fair(equip(CLAW, 31, 7, 0));
@@ -194,12 +205,12 @@ class BotWorthTest {
     }
 
     @Test
-    void aGodlyCleanItemIsWorthMoreThanTheSameStatsByScrollsAndABelowAverageRollLess() {
+    void aGodlyCleanItemIsWorthMoreThanAnAverageOneAndABelowAverageRollLess() {
         Equip godly = equip(CLAW, 31, 7, 0);
         Equip scrolled = equip(CLAW, 31, 4, 3);
         assertEquals(BotWorth.Tier.GODLY, BotWorth.traits(godly).tier());
         assertEquals(BotWorth.Tier.SCROLLED, BotWorth.traits(scrolled).tier());
-        assertTrue(fair(godly) > fair(scrolled));
+        assertTrue(fair(godly) > fair(equip(CLAW, 28, 7, 0)));
         long clean = fair(equip(CLAW, 28, 7, 0));
         long below = fair(equip(CLAW, 25, 7, 0));
         assertEquals(BotWorth.Tier.BELOW, BotWorth.traits(equip(CLAW, 25, 7, 0)).tier());

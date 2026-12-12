@@ -152,7 +152,7 @@ public final class BotWorth {
     static final double FLOOR_OVER_NPC = 1.1;
     /** A store item's resale price before trades: what a buyer saves by not going to the store. */
     static final double SHOP_SHARE = 0.75;
-    /** owner: the harder a roll is to get, the pricier the copy: x (1 + this x ln(P(average or better) / P(this good or better))); +3 points with a 5% chance is about x1.6. */
+    /** owner: the harder a roll is to get, the pricier the copy: x (1 + this x ln(P(average or better) / P(this good or better))); +3 points with a 5% chance is about x1.6, a below-average roll under x1. */
     static final double ROLL_PREMIUM = 0.25;
 
     /** Useful stats by Item.wz name, attack first; DEF, HP and MP count zero (BotItems.useless). */
@@ -502,11 +502,10 @@ public final class BotWorth {
             v += scrollPts * on.perPoint() * BotScrolled.rarity(k, t.scrollsUsed(), on.success() / 100.0);
         }
         Best rb = on != null ? on : cheapest;
-        if (rb != null && rest != 0) {
-            v += rest * rb.perPoint();
-        }
-        if (k == 0 && t.scrollsUsed() == 0 && points > 0) {
+        if (k == 0 && t.scrollsUsed() == 0) { // owner: an unscrolled roll is priced by its odds; a rolled point at the scroll route's cost made a +1 Wooden Sword (store 3k) 80k
             v *= rollPremium(base, points);
+        } else if (rb != null && rest != 0) {
+            v += rest * rb.perPoint();
         }
         return Math.round(Math.max(body, v));
     }

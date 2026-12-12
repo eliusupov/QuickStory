@@ -145,7 +145,7 @@ class BotAskTest {
         BotAsk.sold(9, RARE);
         BotLearn.reset(); // the markdown taught him; this checks the entry only
         long a = plan(9, RARE, false, r, NOW).get(0).ask();
-        assertTrue(a >= 990_000, "" + a);
+        assertTrue(a >= 940_000, "" + a);
     }
 
     /** Owner: a surprise bargain about every 20 minutes, in any Free Market room, on any item. */

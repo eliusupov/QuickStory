@@ -197,7 +197,11 @@ public final class BotAsk {
                 if (ask > ceil) { // owner: under the store's price in a range, not all at it
                     ask = BotTrade.roundDown(Math.round(ceil * (1 - CEIL_SPREAD * rng.nextDouble())));
                 }
-                ask = Math.max(Math.max(floor, cost), Math.min(ceil, ask));
+                long least = Math.max(floor, cost);
+                if (ask <= least) { // owner: not every stall on the same price at the bottom either
+                    ask = BotTrade.roundDown(Math.round(least * (1 + CEIL_SPREAD * rng.nextDouble())));
+                }
+                ask = Math.max(least, Math.min(ceil, ask));
                 Entry n = new Entry();
                 n.last = ask;
                 n.sessions = 1;
@@ -219,14 +223,14 @@ public final class BotAsk {
 
     private static double factor(BotTrade.Trader t, Random rng) {
         double lo = switch (t) {
-            case GENEROUS -> 0.9;
-            case FAIR -> 1.0;
+            case GENEROUS -> 0.75; // owner: one who wants a quick sale prices it low, like a player
+            case FAIR -> 0.95;
             case GREEDY -> 1.1;
         };
         double hi = switch (t) {
-            case GENEROUS -> 1.0;
+            case GENEROUS -> 0.95;
             case FAIR -> 1.1;
-            case GREEDY -> 1.25;
+            case GREEDY -> 1.3;
         };
         return lo + rng.nextDouble() * (hi - lo);
     }
