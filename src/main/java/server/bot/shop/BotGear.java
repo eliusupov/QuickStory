@@ -187,7 +187,7 @@ public final class BotGear {
     public static boolean canWear(Me me, Req r, int itemId) {
         int worn = me.weaponId() / 10000, type = itemId / 10000;
         boolean armed = worn >= 130 && worn <= 149 && weaponFits(me.line(), worn);
-        boolean ownType = type < 130 || type > 149 || worn == type || !armed; // a weapon upgrade keeps the type he wields
+        boolean ownType = type < 130 || type > 149 || worn == type || !armed || me.job() / 100 % 10 == 0; // a weapon upgrade keeps the type he wields; a beginner has no branch: any weapon he can use (owner: a snowboard)
         return ownType && weaponFits(me.line(), type) && (armed || type < 130 || BotBuild.handFits(me.id(), me.line(), type)) && meets(me, r, itemId);
     }
 
