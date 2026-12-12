@@ -54,7 +54,9 @@ final class BotStall {
     final Point spot;
     private long walkStart = -1;
     boolean open;
-    private long shoutAt;
+    private long shoutAt, pricedAt;
+    private int pricedLeft;
+    static final long REPRICE_MS = 10 * 60_000; // owner: bots never leave a stall overnight; nothing sold in this long and he closes and reopens it a markdown lower
 
     BotStall(BotTrade.Values values, int channel, MapleMap room, Point spot) {
         this.values = values;
@@ -177,8 +179,23 @@ final class BotStall {
     /** True while the shop session owns him; false when it cannot be (or can no longer be) held, and he plays on. */
     boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (open) {
+            PlayerShop shop = c.getPlayerShop();
+            if (shop == null) {
+                return false;
+            }
+            int left = (int) shop.getItems().stream().filter(i -> i.isExist() && i.getBundles() > 0).count();
+            if (left != pricedLeft) { // a sale: the prices hold
+                pricedLeft = left;
+                pricedAt = now;
+            } else if (now - pricedAt >= REPRICE_MS && java.util.Arrays.stream(shop.getVisitors()).allMatch(java.util.Objects::isNull)) { // not with a buyer inside
+                close(c);
+                open = create(c);
+                pricedAt = now;
+                pricedLeft = -1;
+                return open;
+            }
             shout(c, map, now);
-            return c.getPlayerShop() != null;
+            return true;
         }
         if (walkStart < 0) {
             walkStart = now;

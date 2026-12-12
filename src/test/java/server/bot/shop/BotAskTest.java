@@ -99,10 +99,13 @@ class BotAskTest {
         Random r = new Random(3);
         long first = plan(9, RARE, false, r, NOW).get(0).ask();
         long second = plan(9, RARE, false, r, NOW).get(0).ask();
-        assertTrue(second <= first * 0.91, first + " " + second);
+        assertTrue(second <= first * 0.86, first + " " + second);
         assertFalse(BotAsk.npc(9, RARE));
-        assertFalse(plan(9, RARE, false, r, NOW).isEmpty());
-        assertTrue(plan(9, RARE, false, r, NOW).isEmpty());
+        int sessions = 2;
+        while (!plan(9, RARE, false, r, NOW).isEmpty()) {
+            sessions++;
+        }
+        assertTrue(sessions <= BotAsk.MAX_SESSIONS, "listed " + sessions + " sessions");
         assertTrue(BotAsk.npc(9, RARE));
     }
 

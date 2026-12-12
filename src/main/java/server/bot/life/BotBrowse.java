@@ -4,6 +4,7 @@ import client.Character;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import constants.inventory.ItemConstants;
 import net.server.Server;
 import net.server.channel.handlers.PlayerInteractionHandler;
 import server.bot.Bot;
@@ -274,6 +275,10 @@ final class BotBrowse {
         }
         if (buy.price() > left || buy.price() > c.getMeso()) {
             miss = NO_MESOS;
+            Item want = buy.it().getItem();
+            if (!ItemConstants.isRechargeable(want.getItemId())) { // demand: what buyers can pay pulls the market's price toward it
+                server.bot.shop.BotLedger.seen(want.getItemId(), Math.min(left, c.getMeso()) / Math.max(1, want.getQuantity()));
+            }
             server.bot.BotMood.react(c, server.bot.BotMood.Mood.SAD, 60);
             return true;
         }

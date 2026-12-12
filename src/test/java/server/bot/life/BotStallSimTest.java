@@ -106,6 +106,30 @@ class BotStallSimTest {
         }
     }
 
+    /** Owner: bots never leave a stall overnight; ten minutes with no sale and he closes and reopens it a markdown lower. */
+    @Test
+    void anUnsoldStallReopensCheaperAfterTenMinutes() throws Exception {
+        try (BotSim s = new BotSim(true, 910000001, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1));
+            s.bot.getInventory(InventoryType.USE).addItem(new Item(2070001, (short) 0, (short) 300));
+            Point spot = BotStall.spot(s.map);
+            s.bot.setPosition(spot);
+            BotStall stall = new BotStall(V, 1, s.map, spot);
+            s.self.body = new BotBody(BotPhysics.forMap(s.map), spot.x, spot.y, BotClock.now());
+            long t = BotClock.now();
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, t));
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, t + 1000));
+            int first = s.bot.getPlayerShop().getItems().get(0).getPrice();
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, t + BotStall.REPRICE_MS / 2));
+            assertEquals(first, s.bot.getPlayerShop().getItems().get(0).getPrice(), "not yet");
+            assertTrue(stall.tick(s.self, s.bot, s.map, spot, t + 1000 + BotStall.REPRICE_MS));
+            int second = s.bot.getPlayerShop().getItems().get(0).getPrice();
+            assertTrue(s.bot.getPlayerShop().isOpen());
+            assertTrue(second < first, first + " -> " + second);
+            BotStall.close(s.bot);
+        }
+    }
+
     /** Stalls fill room 1 outward from its door, then room 2; channel 2 only once every room of channel 1 is full. */
     @Test
     void stallsFillNearestTheDoorThenTheNextRoomThenTheNextChannel() throws Exception {

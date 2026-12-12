@@ -17,8 +17,9 @@ public final class BotAsk {
     }
 
     // behaviour constants
-    static final double MARKDOWN = 0.9;         // per unsold session
-    static final int MAX_SESSIONS = 3;          // unsold sessions before the NPC
+    static final double MARKDOWN = 0.9;         // the market's step: a quick sale's next ask is about 1 / MARKDOWN (+10%) higher (BotLearn)
+    static final double CUT = 0.85;             // owner: per unsold session, a stall reopened after BotStall.REPRICE_MS with no sale
+    static final int MAX_SESSIONS = 7;          // owner: unsold this many sessions (0.85^6, ~40%) and it goes to the NPC
     static final double UNDERCUT_MIN = 0.01, UNDERCUT_MAX = 0.05;
     static final double IGNORE_BELOW = 0.6;     // a seen ask under this x fair is ignored
     static final long SEEN_MS = 3 * 3_600_000L, ENTRY_MS = 24 * 3_600_000L;
@@ -36,6 +37,10 @@ public final class BotAsk {
 
         default double unitPrice(int id) {
             return 0;
+        }
+
+        /** Unsold at this unit ask: the market hears of it. */
+        default void unsold(int id, long unit) {
         }
 
         /** The ledger's high for the item, per piece. */
@@ -64,6 +69,10 @@ public final class BotAsk {
 
             public long high(Item it) {
                 return BotPrices.range(it).ceil();
+            }
+
+            public void unsold(int id, long unit) {
+                BotLedger.toward(id, unit);
             }
         };
     }
@@ -170,13 +179,16 @@ public final class BotAsk {
                 if (!e.npc) {
                     BotLearn.unsold(charId, BotPlan.cat(id));
                 }
-                ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * MARKDOWN)));
+                ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
                 if (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) {
                     e.npc = true;
                     continue;
                 }
                 e.sessions++;
                 e.last = ask;
+                if (!stackPriced(id)) {
+                    env.unsold(id, Math.round(ask / scale)); // supply: what did not sell pulls the market's price down for every seller
+                }
             } else {
                 ask = BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor);
                 Seen s = SEEN.get(key(charId, id));
