@@ -89,7 +89,7 @@ public final class BotSeed {
     /** A resident still on Maple Island goes to a town of Victoria Island (or beyond, by level) as players of his level scatter; below level 30 mostly to the town of the job he plans. BotSolo sends him training from there. */
     static void place(Character chr, int firstJob) {
         int level = chr.getLevel();
-        if (chr.getMapId() >= 100000000) {
+        if (chr.getMapId() >= 100000000 || BotQuestChain.island(chr.getMapId())) { // Maple Island is every bot's start (owner): he leaves it through Shanks
             return;
         }
         int home = switch (firstJob / 100) {
