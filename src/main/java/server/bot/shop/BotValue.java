@@ -583,7 +583,7 @@ public final class BotValue {
         if (ItemConstants.getInventoryType(id) == InventoryType.ETC) {
             return ItemInformationProvider.getInstance().isQuestItem(id) ? Fate.KEEP : Fate.SELL;
         }
-        if (item instanceof Equip && BotGear.soon(c, id)) {
+        if (item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5) { // he wears it within BotGear.HALF_HOURS of play
             return Fate.USE;
         }
         if (ItemConstants.isThrowingStar(id)) { // rare: a star he cannot use goes to the stall, never the NPC

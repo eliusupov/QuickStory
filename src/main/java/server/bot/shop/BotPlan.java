@@ -227,15 +227,15 @@ public final class BotPlan {
         return limit * 2 >= ask ? Math.min(BotTrade.roundDown(Math.round(OPEN * limit)), of(bot).spendable()) : 0;
     }
 
-    static final double OFFER_LO = 0.85, OFFER_HI = 0.97;
+    static final double OFFER_LO = 0.85, OFFER_HI = 0.97, OFFER_FLOOR = 0.75;
 
-    /** owner: his offer on a listing above his limit is near what it is worth (OFFER_LO-OFFER_HI of it), and only when he wants it that much and has the mesos; never under what an NPC pays, nor on an ask over twice its worth. 0 = no offer. */
+    /** owner: his offer on a listing above his limit is near what it is worth to him (OFFER_LO-OFFER_HI of it), and only when he wants it that much (no lowball under OFFER_FLOOR of its worth) and has the mesos; never under what an NPC pays, nor on an ask over twice its worth. 0 = no offer. */
     public static long opening(Character bot, Item item, long ask, long limit) {
         int qty = Math.max(1, item.getQuantity());
         long worth = Math.round(BotPrices.fair(item) * units(bot, item.getItemId(), qty));
-        long open = BotTrade.roundDown(Math.round(worth * (OFFER_LO + server.bot.Bot.rng().nextDouble() * (OFFER_HI - OFFER_LO))));
+        long open = BotTrade.roundDown(Math.round(Math.min(worth, limit) * (OFFER_LO + server.bot.Bot.rng().nextDouble() * (OFFER_HI - OFFER_LO)))); // near what it is worth to him: a future piece is worth less
         long npc = server.ItemInformationProvider.getInstance().getPrice(item.getItemId(), qty);
-        return ask <= 2 * worth && open < ask && open <= limit && open <= of(bot).spendable() && open >= npc ? open : 0;
+        return ask <= 2 * worth && open < ask && open >= OFFER_FLOOR * worth && open <= of(bot).spendable() && open >= npc ? open : 0;
     }
 
     /** The most he would pay for a listing, or why none. judge has no verdict above his limit, so a listing he does not take at its price is read at 95% down to 77% of it (what the price gates let through). */
@@ -328,7 +328,9 @@ public final class BotPlan {
                         : Math.round((HI + (NEED_MAX - HI) * tired) * seen); // no store has it: over fair the more he has looked
                 return Math.min(gain, ceiling);
             }
-            return BotGear.soon(c, id) ? Math.round(LO * seen) : 0;
+            double share = BotGear.aheadShare(c, id);
+            long ahead = Math.round(share * seen);
+            return share >= 0.5 ? ahead : Math.min(ahead, plan.allowance()); // far off: only from today's spending money
         }
         if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
             long steps = scrollSteps(c, id, price / qty);

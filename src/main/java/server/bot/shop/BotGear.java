@@ -202,21 +202,33 @@ public final class BotGear {
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }
 
-    // behaviour: gear this many levels above him is kept to wear
+    // behaviour: the stat points go in for the shop gear this many levels above him (BotGear.secondary)
     static final int SOON_LEVELS = 5;
+    // owner: a future piece is worth all of its value to him within the hour, half at this many hours of play, little a day off
+    static final double HALF_HOURS = 3;
 
-    /** Gear he will wear within SOON_LEVELS: his job, gender and weapon branch fit, and it asks more level than what he wears in that slot. */
-    static boolean soon(Character c, int itemId) {
+    /** owner: gear above his level, by how soon he wears it (BotPace): the share of its worth it has to him now, 0 = none. His job, gender and weapon branch fit, it asks more level
+     * than what he wears in that slot, and no other future piece for the slot waits in his bag (one per slot, no hoarding). */
+    static double aheadShare(Character c, int itemId) {
         Req r = Req.of(itemId);
         int slot = slotOf(itemId);
-        if (r == null || slot == 0 || r.level() <= c.getLevel() || r.level() > c.getLevel() + SOON_LEVELS || !genderFits(itemId, c.getGender())) {
-            return false;
+        if (r == null || slot == 0 || r.level() <= c.getLevel() || !genderFits(itemId, c.getGender())) {
+            return 0;
         }
         Item worn = c.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
         Req wr = worn == null ? null : Req.of(worn.getItemId());
         Me me = me(c, List.of());
         Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec());
-        return (wr == null || wr.level() < r.level()) && canWear(then, r, itemId);
+        if (wr != null && wr.level() >= r.level() || !canWear(then, r, itemId)) {
+            return 0;
+        }
+        for (Item it : c.getInventory(InventoryType.EQUIP)) {
+            Req br = it.getItemId() == itemId ? null : Req.of(it.getItemId());
+            if (br != null && br.level() > c.getLevel() && slotOf(it.getItemId()) == slot) {
+                return 0;
+            }
+        }
+        return 1 / (1 + BotPace.hoursTo(c, r.level()) / HALF_HOURS);
     }
 
     /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
