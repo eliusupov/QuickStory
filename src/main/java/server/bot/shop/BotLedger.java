@@ -1,6 +1,5 @@
 package server.bot.shop;
 
-import client.inventory.Item;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.TimerManager;
@@ -13,42 +12,37 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** What closed deals say an item is worth, per item id: decayed weighted mean, persisted in `bot_price`. */
+/**
+ * The market's own price per item id (owner): one price, persisted in `bot_price`, moved at most once per 10 minutes. A sale at the price raises it 10%;
+ * a buyer who wanted the item and could not pay lowers it 10%, never under what he had; nobody looking leaves it. It never leaves the NPC floor and the store
+ * ceiling, and starts at BotWorth's estimate (capped at what the median bot has for items no store sells).
+ */
 public final class BotLedger {
     private static final Logger log = LoggerFactory.getLogger(BotLedger.class);
-    private static final long HALF_LIFE_MS = 24L * 3_600_000;
     private static final long DAY_MS = 24L * 3_600_000;
-    private static final long FLUSH_MS = 10L * 60_000;
-    /** Weights of one close, of a listing or ad price seen, of a clearing price. */
-    private static final double CLOSE_WEIGHT = 1;
-    private static final double SEEN_WEIGHT = 0.1;
-    private static final double CLEAR_WEIGHT = 1;
-    /** Eight independent closes weigh as much as the model. */
-    private static final double PRIOR_WEIGHT = 8;
-    private static final double SOURCE_SHARE = 0.25;
-    private static final int SOURCES_FOR_SHARE = 4;
-    private static final double OUTLIER_LO = 0.5;
-    private static final double OUTLIER_HI = 2;
-    /** Same bar as BotWorth's trade-based quote. */
-    static final double LIQUID = 0.5;
+    static final long TICK_MS = 10L * 60_000;
+    static final double STEP = 0.1;
+    /** A sale this far under the price is a bargain (BotAsk's mistakes sell at 10-25%), not demand. */
+    static final double SALE_SHARE = 0.85;
+    /** Sales an item needs to count in the [econ] price index. */
+    static final int LIQUID_CLOSES = 8;
     private static final long HOUR_MS = 3_600_000L;
 
     record Row(int item, long price, double weight, int closes, long updated) {
     }
 
-    /** Clock, band and storage; tests inject their own. */
+    /** Clock, limits and storage; tests inject their own. */
     interface Source {
         long now();
 
-        /** {low, high} of what a clean copy trades at now; high <= 0 = no basis. */
-        long[] band(int itemId);
+        /** {floor, ceiling (<= 0 none), starting estimate} of a clean copy. */
+        long[] limits(int itemId);
 
         List<Row> load();
 
@@ -60,9 +54,8 @@ public final class BotLedger {
             return BotUptime.now();
         }
 
-        public long[] band(int itemId) {
-            BotTrade.Band b = BotPrices.range(new Item(itemId, (short) 0, (short) 1));
-            return new long[]{b.floor(), b.ceil()};
+        public long[] limits(int itemId) {
+            return BotPrices.limits(itemId);
         }
 
         public List<Row> load() {
@@ -100,13 +93,13 @@ public final class BotLedger {
 
     static volatile Source src = REAL;
 
-    /** Live state of one item: weight per counterparty decays with the total. */
+    /** One item: its price and what the current 10 minutes saw (a sale; the most a buyer who could not pay had, -1 none). */
     private static final class Entry {
-        double price;
-        double weight;
+        long price;
         int closes;
         long updated;
-        final Map<Integer, Double> from = new HashMap<>();
+        boolean sold;
+        long had = -1;
     }
 
     private static final Map<Integer, Entry> rows = new ConcurrentHashMap<>();
@@ -117,10 +110,13 @@ public final class BotLedger {
     private BotLedger() {
     }
 
-    /** Reads the table, starts the 10-minute write and the hourly [econ] line. */
+    /** Reads the table, starts the 10-minute move and write, and the hourly [econ] line. */
     public static void start() {
         load();
-        TimerManager.getInstance().register(BotLedger::flush, FLUSH_MS, FLUSH_MS);
+        TimerManager.getInstance().register(() -> {
+            tick();
+            flush();
+        }, TICK_MS, TICK_MS);
         TimerManager.getInstance().register(() -> log.info(econLine(botMesos(), BotRoster.bots().size())), HOUR_MS, HOUR_MS);
     }
 
@@ -132,14 +128,13 @@ public final class BotLedger {
         return sum;
     }
 
-    /** Median unit price over the liquid items; {median, count}, {0, 0} when none. */
+    /** Median price over the items sold LIQUID_CLOSES times or more; {median, count}, {0, 0} when none. */
     static long[] index() {
         List<Long> p = new ArrayList<>();
-        for (Integer id : new ArrayList<>(rows.keySet())) {
-            if (confidence(id) > LIQUID) {
-                long v = price(id);
-                if (v > 0) {
-                    p.add(v);
+        for (Entry e : rows.values()) {
+            synchronized (e) {
+                if (e.closes >= LIQUID_CLOSES && e.price > 0) {
+                    p.add(e.price);
                 }
             }
         }
@@ -158,15 +153,14 @@ public final class BotLedger {
 
     static void load() {
         for (Row r : src.load()) {
+            if (r.price() <= 0) {
+                continue;
+            }
             Entry e = new Entry();
             e.price = r.price();
-            e.weight = r.weight();
             e.closes = r.closes();
-            e.updated = Math.min(r.updated(), src.now()); // a wall-clock stamp from before the up-time clock counts as fresh
+            e.updated = r.updated();
             rows.put(r.item(), e);
-            if (e.updated != r.updated()) {
-                dirty.add(r.item());
-            }
         }
     }
 
@@ -177,7 +171,7 @@ public final class BotLedger {
             Entry e = rows.get(id);
             if (e != null) {
                 synchronized (e) {
-                    out.add(new Row(id, Math.round(e.price), e.weight, e.closes, e.updated));
+                    out.add(new Row(id, e.price, 1, e.closes, e.updated));
                 }
             }
         }
@@ -197,124 +191,99 @@ public final class BotLedger {
         return out;
     }
 
-    /** Closes seen of the item (decay-free count). */
+    /** Sales seen of the item. */
     static int closes(int itemId) {
         Entry e = rows.get(itemId);
         if (e == null) {
             return 0;
         }
         synchronized (e) {
-            return (int) Math.min(Integer.MAX_VALUE, e.closes);
+            return e.closes;
         }
     }
 
-    /** Unit price learned from closes, -1 = none. */
+    /** The market's price per piece (per full stack for stars and bullets), -1 = the market has not met the item yet. */
     public static long price(int itemId) {
         Entry e = rows.get(itemId);
         if (e == null) {
             return -1;
         }
         synchronized (e) {
-            return e.weight > 0 ? Math.round(e.price) : -1;
+            return e.price;
         }
     }
 
-    /** 0..1, how much real trade stands behind price(). */
+    /** 1 once the market has its own price for the item, else 0. */
     public static double confidence(int itemId) {
-        Entry e = rows.get(itemId);
-        if (e == null) {
-            return 0;
-        }
-        synchronized (e) {
-            double w = e.weight * decay(src.now() - e.updated);
-            return w / (w + PRIOR_WEIGHT);
-        }
+        return price(itemId) > 0 ? 1 : 0;
     }
 
-    /** Every close: stall or merchant sale, completed trade, filled order. unitPrice is per piece; venue is a short tag (trade, stall, merchant, order). */
+    private static Entry entry(int itemId) {
+        Entry e = rows.get(itemId);
+        if (e != null) {
+            return e;
+        }
+        long[] l = src.limits(itemId);
+        Entry n = new Entry();
+        n.price = Math.max(1, clamp(l[2], l));
+        n.updated = src.now();
+        Entry old = rows.putIfAbsent(itemId, n);
+        dirty.add(itemId);
+        return old != null ? old : n;
+    }
+
+    private static long clamp(long v, long[] l) {
+        return Math.max(l[0], l[1] > 0 ? Math.min(l[1], v) : v);
+    }
+
+    /** Every sale: stall or merchant sale, completed trade, filled order. unitPrice is per piece; a buyer raises an item at most once a day. */
     public static void close(int itemId, long unitPrice, int qty, int counterpartyId, String venue) {
         if (unitPrice <= 0 || qty <= 0) {
             return;
         }
-        long[] band = src.band(itemId);
-        if (band[1] > 0 && (unitPrice < band[0] * OUTLIER_LO || unitPrice > band[1] * OUTLIER_HI)) {
-            return;
-        }
-        observe(itemId, unitPrice, CLOSE_WEIGHT, counterpartyId, true);
-    }
-
-    /** A listing or an ad price a bot saw, or what a buyer who could not pay had. */
-    public static void seen(int itemId, long unitPrice) {
-        if (unitPrice > 0 && below(itemId, unitPrice)) {
-            observe(itemId, unitPrice, SEEN_WEIGHT, 0, false);
-        }
-    }
-
-    /** The prior moves toward a clearing price. */
-    public static void toward(int itemId, long clearingPrice) {
-        if (clearingPrice > 0 && below(itemId, clearingPrice)) {
-            observe(itemId, clearingPrice, CLEAR_WEIGHT, 0, false);
-        }
-    }
-
-    /** An ask nobody took proves nothing about what the item is worth: it may only pull the price down (supply); closes alone raise it. */
-    private static boolean below(int itemId, long price) {
-        long now = price(itemId);
-        long cap = now > 0 ? now : src.band(itemId)[1];
-        return cap <= 0 || price < cap;
-    }
-
-    private static volatile long richAt = Long.MIN_VALUE;
-    private static volatile long rich = Long.MAX_VALUE;
-
-    /** What one bot in ten can pay (owner: the market follows the money people have); refreshed every 10 minutes. */
-    public static long rich() {
-        long now = System.currentTimeMillis();
-        if (now - richAt > FLUSH_MS) {
-            richAt = now;
-            List<Long> m = new ArrayList<>();
-            for (server.bot.Bot b : BotRoster.bots()) {
-                m.add((long) b.bot().getMeso());
-            }
-            if (m.size() >= 10) {
-                m.sort(java.util.Comparator.reverseOrder());
-                rich = m.get(m.size() / 10);
-            }
-        }
-        return rich;
-    }
-
-    private static void observe(int itemId, long price, double w, int cp, boolean close) {
-        long now = src.now();
-        if (close && cp > 0 && !firstToday(itemId, cp, now)) {
-            return;
-        }
-        Entry e = rows.computeIfAbsent(itemId, k -> new Entry());
+        boolean first = counterpartyId <= 0 || firstToday(itemId, counterpartyId, src.now());
+        Entry e = entry(itemId);
         synchronized (e) {
-            double f = decay(now - e.updated);
-            e.weight *= f;
-            e.from.replaceAll((k, v) -> v * f);
-            e.from.values().removeIf(v -> v < 1e-6);
-            if (cp > 0 && e.from.size() >= SOURCES_FOR_SHARE) {
-                double room = (SOURCE_SHARE * e.weight - e.from.getOrDefault(cp, 0.0)) / (1 - SOURCE_SHARE);
-                w = Math.min(w, Math.max(0, room));
-            }
-            if (w > 0) {
-                e.price = (e.price * e.weight + price * w) / (e.weight + w);
-                e.weight += w;
-                if (cp > 0) {
-                    e.from.merge(cp, w, Double::sum);
-                }
-                if (close) {
-                    e.closes++;
-                }
-            }
-            e.updated = now;
+            e.closes++;
+            e.sold |= first && unitPrice >= SALE_SHARE * e.price;
         }
         dirty.add(itemId);
     }
 
-    /** One close per counterparty and item a day. */
+    /** A buyer wanted the item at a stall and could not pay: had is the most he could pay per piece. */
+    public static void wanted(int itemId, long had) {
+        Entry e = entry(itemId);
+        synchronized (e) {
+            e.had = Math.max(e.had, Math.max(0, had));
+        }
+    }
+
+    /** The 10-minute move of every item that saw a sale or a buyer who could not pay. */
+    static void tick() {
+        for (Map.Entry<Integer, Entry> m : rows.entrySet()) {
+            Entry e = m.getValue();
+            boolean sold;
+            long had;
+            synchronized (e) {
+                sold = e.sold;
+                had = e.had;
+                e.sold = false;
+                e.had = -1;
+            }
+            if (!sold && had < 0) {
+                continue;
+            }
+            long[] l = src.limits(m.getKey());
+            synchronized (e) {
+                long next = sold ? Math.round(Math.ceil(e.price * (1 + STEP))) : Math.max(Math.round(e.price * (1 - STEP)), had);
+                e.price = Math.max(1, clamp(next, l));
+                e.updated = src.now();
+            }
+            dirty.add(m.getKey());
+        }
+    }
+
+    /** One raise per buyer and item a day. */
     private static synchronized boolean firstToday(int itemId, int cp, long now) {
         long day = now / DAY_MS;
         if (day != pairDay) {
@@ -324,8 +293,24 @@ public final class BotLedger {
         return pairs.add(itemId + ":" + cp);
     }
 
-    private static double decay(long ms) {
-        return Math.pow(0.5, Math.max(0, ms) / (double) HALF_LIFE_MS);
+    private static volatile long medianAt = Long.MIN_VALUE;
+    private static volatile long median = Long.MAX_VALUE;
+
+    /** What the median bot has; refreshed every 10 minutes, no cap while fewer than 10 bots are on. */
+    public static long median() {
+        long now = System.currentTimeMillis();
+        if (now - medianAt > TICK_MS) {
+            List<Long> m = new ArrayList<>();
+            for (server.bot.Bot b : BotRoster.bots()) {
+                m.add((long) b.bot().getMeso());
+            }
+            if (m.size() >= 10) {
+                m.sort(null);
+                median = Math.max(1, m.get(m.size() / 2));
+                medianAt = now;
+            }
+        }
+        return median;
     }
 
     /** The S-th highest buyer limit (S units listed), the highest when none is listed, low when S exceeds the buyers; never above ceil. */

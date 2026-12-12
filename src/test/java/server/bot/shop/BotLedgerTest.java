@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotLedgerTest {
     private static final int ID = 2040001;
-    private static final long PRIOR = 10_000;
+    private static final long PRIOR = 10_000, FLOOR = 2_000, CEIL = 15_000;
     private static final long HOUR = 3_600_000L;
     private static long clock;
     private static final List<BotLedger.Row> disk = new ArrayList<>();
@@ -27,8 +27,8 @@ class BotLedgerTest {
                 return clock;
             }
 
-            public long[] band(int itemId) {
-                return new long[]{Math.round(PRIOR * 0.8), Math.round(PRIOR * 1.2)};
+            public long[] limits(int itemId) {
+                return new long[]{FLOOR, CEIL, PRIOR};
             }
 
             public List<BotLedger.Row> load() {
@@ -48,68 +48,77 @@ class BotLedgerTest {
     }
 
     @Test
-    void twentyClosesFromOnePairMoveItAsOne() {
-        BotLedger.close(ID, 12_000, 1, 7, "trade");
-        long one = BotLedger.price(ID);
-        double conf = BotLedger.confidence(ID);
-        for (int i = 0; i < 20; i++) {
-            BotLedger.close(ID, 12_000, 1, 7, "trade");
-        }
-        assertEquals(one, BotLedger.price(ID));
-        assertEquals(conf, BotLedger.confidence(ID), 1e-9);
-        clock += 24 * HOUR;
-        BotLedger.close(ID, 12_000, 1, 7, "trade");
-        assertTrue(BotLedger.confidence(ID) > conf, "the next day counts again");
-    }
-
-    @Test
-    void outlierIsIgnored() {
-        BotLedger.close(ID, 100_000, 1, 1, "trade");
-        BotLedger.close(ID, 1_000, 1, 2, "trade");
+    void theMarketMeetsAnItemAtItsEstimate() {
         assertEquals(-1, BotLedger.price(ID));
-        assertEquals(0, BotLedger.confidence(ID));
+        BotLedger.wanted(ID, 9_000);
+        assertEquals(PRIOR, BotLedger.price(ID));
+        assertEquals(1, BotLedger.confidence(ID));
     }
 
     @Test
-    void eightIndependentClosesAboveThePriorGiveHalfConfidence() {
-        for (int i = 0; i < 8; i++) {
-            BotLedger.close(ID, 12_000, 1, 100 + i, "trade");
+    void aSaleRaisesItTenPercentOncePerTenMinutesHoweverManySell() {
+        for (int i = 0; i < 20; i++) {
+            BotLedger.close(ID, PRIOR, 1, 100 + i, "stall");
         }
-        assertEquals(0.5, BotLedger.confidence(ID), 1e-9);
-        assertEquals(12_000, BotLedger.price(ID));
+        BotLedger.tick();
+        assertEquals(11_000, BotLedger.price(ID));
+        BotLedger.tick();
+        assertEquals(11_000, BotLedger.price(ID), "nobody looked: no change");
+        assertEquals(20, BotLedger.closes(ID));
     }
 
     @Test
-    void oneCounterpartyIsAtMostAQuarterOfTheWeight() {
-        for (int i = 0; i < 12; i++) {
-            BotLedger.close(ID, 10_000, 1, 100 + i, "trade");
-        }
-        double before = BotLedger.confidence(ID);
-        for (int d = 0; d < 30; d++) {
-            clock += HOUR;
-            BotLedger.close(ID, 11_900, 1, 7, "trade");
-        }
-        assertTrue(BotLedger.price(ID) < 10_500, "one account cannot pull the price: " + BotLedger.price(ID));
-        assertTrue(BotLedger.confidence(ID) < before + 0.1);
+    void aBuyerWhoCouldNotPayLowersItTenPercentButNotUnderWhatHeHad() {
+        BotLedger.wanted(ID, 1_000);
+        BotLedger.tick();
+        assertEquals(9_000, BotLedger.price(ID));
+        BotLedger.wanted(ID, 8_800);
+        BotLedger.wanted(ID, 500);
+        BotLedger.tick();
+        assertEquals(8_800, BotLedger.price(ID), "the richest buyer who could not pay");
     }
 
     @Test
-    void weightHalvesEveryDayOfPlay() {
-        for (int i = 0; i < 8; i++) {
-            BotLedger.close(ID, 10_000, 1, 100 + i, "trade");
+    void aSaleOutweighsABuyerWhoCouldNotPay() {
+        BotLedger.wanted(ID, 1_000);
+        BotLedger.close(ID, PRIOR, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(11_000, BotLedger.price(ID));
+    }
+
+    @Test
+    void itNeverLeavesTheNpcFloorOrTheStoreCeiling() {
+        for (int i = 0; i < 40; i++) {
+            BotLedger.wanted(ID, 0);
+            BotLedger.tick();
         }
+        assertEquals(FLOOR, BotLedger.price(ID));
+        for (int i = 0; i < 40; i++) {
+            BotLedger.close(ID, BotLedger.price(ID), 1, 100 + i, "stall");
+            BotLedger.tick();
+        }
+        assertEquals(CEIL, BotLedger.price(ID));
+    }
+
+    @Test
+    void aBargainOrTheSameBuyerAgainIsNoDemand() {
+        BotLedger.close(ID, PRIOR / 4, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(PRIOR, BotLedger.price(ID), "a mistake sold at a quarter");
+        BotLedger.close(ID, PRIOR, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(PRIOR, BotLedger.price(ID), "owner: one buyer raises an item once a day");
         clock += 24 * HOUR;
-        assertEquals(4.0 / 12, BotLedger.confidence(ID), 1e-9);
+        BotLedger.close(ID, PRIOR, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(11_000, BotLedger.price(ID));
     }
 
     @Test
-    void reloadGivesTheSamePriceAndConfidence() {
-        for (int i = 0; i < 5; i++) {
-            BotLedger.close(ID, 9_000 + 300 * i, 1, 100 + i, "trade");
-        }
-        BotLedger.seen(ID, 10_000);
+    void reloadGivesTheSamePrice() {
+        BotLedger.close(ID, PRIOR, 1, 7, "stall");
+        BotLedger.tick();
         long price = BotLedger.price(ID);
-        double conf = BotLedger.confidence(ID);
         BotLedger.flush();
         assertEquals(1, disk.size());
         var store = BotLedger.src;
@@ -118,20 +127,7 @@ class BotLedgerTest {
         assertEquals(-1, BotLedger.price(ID));
         BotLedger.load();
         assertEquals(price, BotLedger.price(ID));
-        assertEquals(conf, BotLedger.confidence(ID), 1e-9);
-    }
-
-    @Test
-    void seenIsWeakAndTowardMovesThePrior() {
-        BotLedger.seen(ID, 10_000);
-        assertTrue(BotLedger.confidence(ID) < 0.02);
-        assertTrue(BotLedger.traded().isEmpty(), "a listing is not a close");
-        BotLedger.toward(ID, 8_000);
-        assertTrue(BotLedger.price(ID) < 9_000, "an unsold ask pulls the price down");
-        long p = BotLedger.price(ID);
-        BotLedger.toward(ID, 50_000);
-        BotLedger.seen(ID, 50_000);
-        assertEquals(p, BotLedger.price(ID), "owner: an ask nobody paid never raises it (a white scroll learned at 444k with no sale)");
+        assertEquals(1, BotLedger.closes(ID));
     }
 
     @Test

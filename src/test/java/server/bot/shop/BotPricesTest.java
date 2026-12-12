@@ -79,18 +79,20 @@ class BotPricesTest {
     }
 
     @Test
-    void eightIndependentClosesPullFairHalfwayToTheLedger() {
+    void eightSalesInTenMinutesRaiseFairTenPercentOnce() {
+        long before = BotPrices.fair(item(DROP));
         for (int i = 0; i < 8; i++) {
-            BotPrices.close(item(DROP), 1, 70_000, 100 + i, "trade");
+            BotPrices.close(item(DROP), 1, before, 100 + i, "trade");
         }
-        assertEquals(60_000, BotPrices.fair(item(DROP)), 1);
+        BotLedger.tick();
+        assertEquals(Math.ceil(before * 1.1), BotPrices.fair(item(DROP)), 1);
     }
 
     @Test
-    void outlierSaleChangesNothing() {
+    void aBargainSaleChangesNothing() {
         long before = BotPrices.fair(item(DROP));
-        BotPrices.sold(item(DROP), 1, 10_000);
-        BotPrices.sold(item(DROP), 1, 500_000);
+        BotPrices.sold(item(DROP), 1, before / 5);
+        BotLedger.tick();
         assertEquals(before, BotPrices.fair(item(DROP)));
     }
 
@@ -125,9 +127,10 @@ class BotPricesTest {
 
     @Test
     void aOneStarSaleIsTheFullSetsPriceLessTheRechargeNotAFiveHundredthOfIt() {
-        for (int i = 0; i < 8; i++) {
-            BotPrices.close(new Item(WOLBI, (short) 0, (short) 1), 1, 14_797, 100 + i, "trade");
-        }
-        assertEquals(15_000, BotLedger.price(WOLBI), 100, "the ledger keeps the price per full stack");
+        BotPrices.close(new Item(WOLBI, (short) 0, (short) 1), 1, 14_797, 100, "trade");
+        long before = BotLedger.price(WOLBI);
+        assertTrue(before > 1_000, "the market keeps the price per full stack: " + before);
+        BotLedger.tick();
+        assertTrue(BotLedger.price(WOLBI) > before, "a one-star sale at the full set's price less its recharge is a sale at the price");
     }
 }

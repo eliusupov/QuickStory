@@ -276,8 +276,8 @@ final class BotBrowse {
         if (buy.price() > left || buy.price() > c.getMeso()) {
             miss = NO_MESOS;
             Item want = buy.it().getItem();
-            if (!ItemConstants.isRechargeable(want.getItemId())) { // demand: what buyers can pay pulls the market's price toward it
-                server.bot.shop.BotLedger.seen(want.getItemId(), Math.min(left, c.getMeso()) / Math.max(1, want.getQuantity()));
+            if (!ItemConstants.isRechargeable(want.getItemId())) { // demand: a buyer who wanted it and could not pay pulls the market's price toward what he had
+                server.bot.shop.BotLedger.wanted(want.getItemId(), Math.min(left, c.getMeso()) / Math.max(1, want.getQuantity()));
             }
             server.bot.BotMood.react(c, server.bot.BotMood.Mood.SAD, 60);
             return true;

@@ -132,21 +132,27 @@ class BotMarketSimTest {
         }
     }
 
+    /** Play time: the market moves every 10 minutes. */
     static void hours(double h) {
-        BotClock.advance(Math.round(h * HOUR));
+        long left = Math.round(h * HOUR);
+        for (; left >= BotLedger.TICK_MS; left -= BotLedger.TICK_MS) {
+            BotClock.advance(BotLedger.TICK_MS);
+            BotLedger.tick();
+        }
+        BotClock.advance(left);
     }
 
     static long fair(Kind k) {
         return BotPrices.fair(k.item(1));
     }
 
+    /** Owner: the market's only limits are the NPC's floor and the store's price. */
     static long lowest(Kind k) {
-        return Math.max(Math.round(0.5 * k.model()) - 1, BotPrices.floor(k.id()));
+        return BotPrices.floor(k.id());
     }
 
     static long highest(Kind k) {
-        long cap = Math.round(3 * k.model()) + 1;
-        return k.shop() > 0 ? Math.min(cap, k.shop() - 1) : cap;
+        return k.shop() > 0 ? k.shop() - 1 : Long.MAX_VALUE;
     }
 
     static void inBounds(Kind k, long f, String when) {
@@ -189,14 +195,18 @@ class BotMarketSimTest {
         assertEquals(BotValue.CAP, BotValue.starValue(-1, Integer.MAX_VALUE / 2, Integer.MAX_VALUE));
     }
 
-    /** 48 hours of four closes an hour at `factor` x the starting fair, each from a new counterparty; returns the last fair, checking the way there. */
+    /** 48 hours of four closes an hour at the price from new buyers (factor > 1), or of four buyers an hour who wanted it and had factor x the price; returns the last fair, checking the way there. */
     long closesAt(Kind k, double factor, long base) {
         long prev = base;
         for (int h = 1; h <= 48; h++) {
             for (int i = 0; i < 4; i++) {
-                BotPrices.close(k.item(1), 1, Math.round(base * factor), h * 10 + i, "trade");
+                if (factor > 1) {
+                    BotPrices.close(k.item(1), 1, fair(k), h * 10 + i, "trade");
+                } else {
+                    BotLedger.wanted(k.id(), Math.round(fair(k) * factor));
+                }
+                hours(0.25);
             }
-            hours(1);
             long f = fair(k);
             inBounds(k, f, "hour " + h);
             assertTrue(factor > 1 ? f >= prev : f <= prev, k.id() + " hour " + h + ": " + prev + " -> " + f);
@@ -206,24 +216,26 @@ class BotMarketSimTest {
     }
 
     @Test
-    void closesAboveFairRaiseItGraduallyAndItEasesBackWhenTradingStops() {
+    void salesRaiseItUpToTheStoreAndItHoldsWhenTradingStops() {
         for (Kind k : KINDS) {
             fresh();
             long base = fair(k);
             long top = closesAt(k, 1.5, base);
-            assertTrue(top > 1.2 * base || top >= highest(k) - 1 || k.shop() > 0 && top >= k.shop() - 2, k.id() + " closes did not lift the price: " + base + " -> " + top);
+            assertTrue(top > 1.2 * base || k.shop() > 0 && top >= k.shop() - 2, k.id() + " sales did not lift the price: " + base + " -> " + top);
+            assertTrue(k.shop() <= 0 || top < k.shop(), k.id() + " over the store: " + top);
             hours(24 * 10);
-            assertEquals(base, fair(k), 0.02 * base + 1, k.id() + " did not ease back after trading stopped");
+            assertEquals(top, fair(k), k.id() + " owner: nobody looking leaves the price");
         }
     }
 
     @Test
-    void closesBelowFairSinkItButNotUnderTheNpcFloor() {
+    void buyersWhoCouldNotPaySinkItButNotUnderTheNpcFloor() {
         for (Kind k : KINDS) {
             fresh();
             long base = fair(k);
             long low = closesAt(k, 0.6, base);
-            assertTrue(low <= Math.max(0.8 * base, BotPrices.floor(k.id())) + 1, k.id() + " closes did not sink the price: " + base + " -> " + low);
+            assertTrue(low <= Math.max(0.8 * base, BotPrices.floor(k.id())) + 1, k.id() + " broke buyers did not sink the price: " + base + " -> " + low);
+            assertTrue(low >= BotPrices.floor(k.id()), k.id() + " under the NPC floor: " + low);
         }
     }
 
@@ -263,7 +275,7 @@ class BotMarketSimTest {
                     BotPrices.sold(k.item(1), 1, f);
                 }
             }
-            BotClock.advance(HOUR / 4);
+            hours(0.25);
         }
         for (int i = 0; i < n; i++) {
             Kind k = KINDS.get(i);
@@ -441,8 +453,8 @@ class BotMarketSimTest {
                 return BotClock.now();
             }
 
-            public long[] band(int id) {
-                return BotLedger.REAL.band(id);
+            public long[] limits(int id) {
+                return BotLedger.REAL.limits(id);
             }
 
             public List<BotLedger.Row> load() {
@@ -457,7 +469,8 @@ class BotMarketSimTest {
         BotLedger.src = mem;
         long base = fair(k);
         for (int i = 0; i < 8; i++) {
-            BotPrices.close(k.item(1), 1, Math.round(1.5 * base), 100 + i, "trade");
+            BotPrices.close(k.item(1), 1, fair(k), 100 + i, "trade");
+            BotLedger.tick();
         }
         long hot = fair(k);
         assertTrue(hot > 1.1 * base, "closes did not lift the price: " + base + " -> " + hot);

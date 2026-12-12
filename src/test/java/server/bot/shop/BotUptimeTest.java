@@ -39,8 +39,8 @@ class BotUptimeTest {
                 return BotUptime.now();
             }
 
-            public long[] band(int itemId) {
-                return new long[]{8_000, 12_000};
+            public long[] limits(int itemId) {
+                return new long[]{8_000, 12_000, 10_000};
             }
 
             public List<BotLedger.Row> load() {
@@ -77,44 +77,29 @@ class BotUptimeTest {
     }
 
     @Test
-    void aLedgerPriceLosesNothingOverAWeekOfflineAndHalvesAfterADayUp() {
+    void aMarketPriceLosesNothingOverAWeekOffline() {
         BotUptime.boot();
-        for (int i = 0; i < 8; i++) {
-            BotLedger.close(ID, 10_000, 1, 100 + i, "trade");
-        }
-        double conf = BotLedger.confidence(ID);
+        BotLedger.close(ID, 10_000, 1, 100, "trade");
+        BotLedger.tick();
         long price = BotLedger.price(ID);
         BotLedger.flush();
         BotUptime.save();
-
         BotClock.advance(7 * 24 * HOUR);
         BotUptime.boot();
         BotLedger.reset();
         BotLedger.src = mem;
         BotLedger.load();
+        assertEquals(11_000, price);
         assertEquals(price, BotLedger.price(ID));
-        assertEquals(conf, BotLedger.confidence(ID), 1e-9);
-
-        BotClock.advance(24 * HOUR);
-        double w = 8 * 0.5;
-        assertEquals(w / (w + 8), BotLedger.confidence(ID), 1e-9);
-    }
-
-    @Test
-    void aWallClockStampFromBeforeTheUptimeClockCountsAsFresh() {
-        BotUptime.boot();
-        disk.add(new BotLedger.Row(ID, 10_000, 8, 8, 1_700_000_000_000L));
-        BotLedger.load();
-        assertEquals(0.5, BotLedger.confidence(ID), 1e-9);
     }
 
     @Test
     void theEconLineGivesTheMedianOfLiquidItemsOnly() {
         BotUptime.boot();
         long now = BotUptime.now();
-        disk.add(new BotLedger.Row(1, 100, 8, 8, now)); // thin: left out
-        disk.add(new BotLedger.Row(2, 300, 80, 8, now));
-        disk.add(new BotLedger.Row(3, 900, 80, 8, now));
+        disk.add(new BotLedger.Row(1, 100, 1, 7, now)); // thin: left out
+        disk.add(new BotLedger.Row(2, 300, 1, 8, now));
+        disk.add(new BotLedger.Row(3, 900, 1, 9, now));
         disk.add(new BotLedger.Row(4, 999_999, 1, 1, now));
         BotLedger.load();
         assertEquals(2, BotLedger.index()[1]);

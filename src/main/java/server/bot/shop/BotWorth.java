@@ -64,6 +64,11 @@ public final class BotWorth {
             return -1;
         }
 
+        /** What the median bot has: the most any item's price starts at. */
+        default long wealth() {
+            return Long.MAX_VALUE;
+        }
+
         /** scrolls(id) never changes for an id: what is derived from it may be cached. */
         default boolean stable() {
             return false;
@@ -127,6 +132,10 @@ public final class BotWorth {
 
         public long hammer() {
             return BotSlots.hammerMesos();
+        }
+
+        public long wealth() {
+            return BotLedger.median();
         }
 
         public boolean stable() {
@@ -200,11 +209,18 @@ public final class BotWorth {
         } else {
             prior = floor;
         }
+        prior = Math.min(prior, d.wealth()); // owner: nobody opens a white scroll at a million when the median bot has 100k; sales raise it from there
         long p = clamp(prior, floor, ceiling);
         long led = d.ledger(id);
         double c = led > 0 ? Math.max(0, Math.min(1, d.confidence(id))) : 0;
         long fair = clamp((1 - c) * p + c * led, floor, ceiling);
         return new Clean(floor, ceiling, subLow, p, fair, c, shop, led);
+    }
+
+    /** {floor, ceiling (-1 none), starting estimate} of a clean item: the market's limits and where its price starts (BotLedger). */
+    static long[] limits(int id) {
+        Clean c = clean(data, id);
+        return new long[]{c.floor(), c.ceiling(), c.prior()};
     }
 
     /** low and high of a clean item at its confidence: the anchors' full band with no trades, fair +- SPREAD with plenty. */

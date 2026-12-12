@@ -119,6 +119,15 @@ public final class BotPrices {
         return Math.round(Math.min(cap, x));
     }
 
+    /** {floor, ceiling (-1 none), starting estimate} of a clean copy: the market's limits (BotLedger). */
+    static long[] limits(int id) {
+        if (src == REAL) {
+            return BotWorth.limits(id);
+        }
+        long cap = src.cap(id);
+        return new long[]{floor(id), cap > 0 ? cap - 1 : -1, Math.round(model(id))};
+    }
+
     /** BotWorth's low..high; with injected test data 0.8 .. 1.2 x fair. */
     public static BotTrade.Band range(Item item) {
         if (src == REAL) {

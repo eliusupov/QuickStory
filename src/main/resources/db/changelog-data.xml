@@ -2458,4 +2458,8 @@
         <comment>Owner: prices learned from asks nobody paid (a white scroll at 444k with no sale) are dropped; the ledger relearns from sales.</comment>
         <sql>DELETE FROM bot_price</sql>
     </changeSet>
+    <changeSet id="209" author="owner">
+        <comment>Owner: the self-evolving market (one price per item, moved every 10 minutes by sales and by buyers who could not pay) starts from the estimates, not the old ledger's learned prices.</comment>
+        <sql>DELETE FROM bot_price</sql>
+    </changeSet>
 </databaseChangeLog>

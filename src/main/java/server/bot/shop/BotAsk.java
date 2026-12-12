@@ -38,15 +38,6 @@ public final class BotAsk {
             return 0;
         }
 
-        /** Unsold at this unit ask: the market hears of it. */
-        default void unsold(int id, long unit) {
-        }
-
-        /** The most a buyer is likely to have: no ask goes above it. */
-        default long wealth() {
-            return Long.MAX_VALUE;
-        }
-
         /** The ledger's high for the item, per piece. */
         default long high(Item it) {
             return Math.round(fair(it) * 1.2);
@@ -55,8 +46,8 @@ public final class BotAsk {
 
     static Env real(Character c) {
         return new Env() {
-            public long fair(Item it) {
-                return BotPrices.fair(it);
+            public long fair(Item it) { // owner: nobody knows a price 1:1; each seller has his own guess of the market's (BotPrices.perceived)
+                return BotPrices.perceived(c, it);
             }
 
             public long floor(int id) {
@@ -75,13 +66,6 @@ public final class BotAsk {
                 return BotPrices.range(it).ceil();
             }
 
-            public void unsold(int id, long unit) {
-                BotLedger.toward(id, unit);
-            }
-
-            public long wealth() {
-                return BotLedger.rich();
-            }
         };
     }
 
@@ -191,9 +175,6 @@ public final class BotAsk {
                 }
                 e.sessions++;
                 e.last = ask;
-                if (!stackPriced(id)) {
-                    env.unsold(id, Math.round(ask / scale)); // supply: what did not sell pulls the market's price down for every seller
-                }
             } else {
                 ask = BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor);
                 Seen s = SEEN.get(key(charId, id));
@@ -203,7 +184,7 @@ public final class BotAsk {
                         ask = Math.round(theirs * (1 - UNDERCUT_MIN - rng.nextDouble() * (UNDERCUT_MAX - UNDERCUT_MIN)));
                     }
                 }
-                ask = Math.max(Math.max(floor, cost), Math.min(Math.min(ceil, env.wealth()), BotTrade.roundDown(ask)));
+                ask = Math.max(Math.max(floor, cost), Math.min(ceil, BotTrade.roundDown(ask)));
                 Entry n = new Entry();
                 n.last = ask;
                 n.sessions = 1;
