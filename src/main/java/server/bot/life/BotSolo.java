@@ -121,7 +121,6 @@ public final class BotSolo {
             orderDest = -1;
             return false;
         }
-        job(c, now);
         if (ourDest >= 0 && !t.active()) {
             if (map != ourDest) {
                 b.avoid.put(ourDest, now + AVOID_MS); // no route: pick another map
@@ -669,7 +668,7 @@ public final class BotSolo {
     }
 
     /** Takes the next job of his plan as soon as JobAdvance allows it, then spends the AP / SP it leaves. */
-    void job(Character c, long now) {
+    public void job(Character c, long now) {
         int job = c.getJob().getId();
         if (now < jobAt) {
             return;

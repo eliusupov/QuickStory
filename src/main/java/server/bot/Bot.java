@@ -313,7 +313,7 @@ public final class Bot {
         if (bot.getMap() != map) { // think warped him: the old body would overwrite his new position with the old map's
             return;
         }
-        if (move.keys != 0 || !bot.getPosition().equals(pos) || body != null && (body.busy() || body.phys.hurt() || body.phys.hspeedPxPerSec() != 0 || body.phys.xi() != pos.x || body.phys.yi() != pos.y)) {
+        if (move.keys != 0 || move.inMotion() || !bot.getPosition().equals(pos) || body != null && (body.busy() || body.phys.hurt() || body.phys.hspeedPxPerSec() != 0 || body.phys.xi() != pos.x || body.phys.yi() != pos.y)) {
             BotChair.stand(bot); // any movement, keyed or not (replayed, knocked back, falling), stands him first: others draw the chair until showChair 0
         }
         if (body != null) {
@@ -373,6 +373,7 @@ public final class Bot {
             }
             return;
         }
+        solo.job(bot, now); // in town, on a trip or in a party too: not only when he picks his own map
         if (BotWorld.tick(this, map, pos, now)) {
             return;
         }

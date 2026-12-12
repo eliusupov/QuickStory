@@ -37,11 +37,14 @@ public final class BotChair {
         }
     }
 
-    /** The chair shows on viewers at once but they play his walking about half a second late: he sits only once they have seen him stop. */
+    /** The chair shows on viewers at once but they play his walking about half a second late: he sits only once they have seen him stop, standing on a floor with no walk left to do. */
     static boolean caughtUp(Character c) {
         Bot b = BotRoster.BOTS.get(c.getId());
         if (b == null || b.body == null) {
             return true;
+        }
+        if (b.move.inMotion() || !b.body.phys.onGround() || b.body.phys.climbing()) {
+            return false;
         }
         b.move.flush();
         return b.body.viewersCaughtUp();

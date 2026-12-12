@@ -260,6 +260,12 @@ public final class BotPet {
     private void walk(Character c, Pet pet, long now) {
         Point owner = c.getPosition();
         Point from = at(c, pet);
+        if (b.body != null && b.body.phys.climbing()) { // client-truth.log: on a rope or ladder the pet hangs on his back, at his spot, stance 30/31, fh the ladder's -sn
+            List<int[]> hang = new ArrayList<>();
+            hang.add(new int[]{0, owner.x, owner.y, 0, 0, -b.body.phys.ladderSn(), left ? 31 : 30, MOVE_MS});
+            MOVE_PET.handlePacket(BotPackets.in(BotActs.movePet(pet.getUniqueId(), from.x, from.y, hang)), c.getClient());
+            return;
+        }
         MapItem drop = null;
         if (worn(c, WING_BOOTS)) {
             drop = sweep(c, from, owner, c.getMap().getMapObjectsInRange(owner, Double.POSITIVE_INFINITY, List.of(MapObjectType.ITEM)), it -> tried.containsKey(it.getObjectId()));

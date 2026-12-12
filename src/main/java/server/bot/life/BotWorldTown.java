@@ -3,12 +3,9 @@ package server.bot.life;
 import client.Character;
 import constants.game.GameConstants;
 import constants.id.MapId;
-import net.server.channel.handlers.CancelChairHandler;
 import server.bot.Bot;
-import server.bot.BotActs;
 import server.bot.BotClock;
 import server.bot.BotEvents;
-import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.shop.BotMerchant;
 import server.bot.brain.BotBrain;
@@ -35,7 +32,6 @@ public final class BotWorldTown {
     private static final int TOWN_GAP_PX = 40, IDLE_FM_PCT = 15; // idle bots stand this far apart; this share of the ones waiting in a town go to the Free Market
     private static final int HANGOUT_PCT = 35, HANG_NEAR_PX = 8, HANG_NEAR_Y_PX = 60; // share of arrivals in a town that sit with a crowd; the same "near" as BotTown
     private static final long HANG_WALK_MS = 180_000; // gives up on a seat he cannot reach
-    private static final CancelChairHandler CHAIR = new CancelChairHandler();
 
     private BotWorldTown() {}
 
@@ -84,7 +80,7 @@ public final class BotWorldTown {
             r.walkTo = a.kind() == BotTown.Do.WALK || a.kind() == BotTown.Do.HOP ? a.to() : null;
             switch (a.kind()) {
                 case HOP -> b.move.jump();
-                case SIT -> CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(a.arg())), c.getClient());
+                case SIT -> BotChair.sit(c); // owner: a map seat's pose off its exact spot reads as sitting on air; he sits on his Relaxer
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
                 case ERRAND -> {
