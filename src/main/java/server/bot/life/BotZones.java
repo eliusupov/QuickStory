@@ -85,6 +85,12 @@ public final class BotZones {
         return level >= mean - BAND_BELOW - slack && (level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM);
     }
 
+    /** The upper end of `fits` only: the map is not too easy for him. */
+    public static boolean notTooEasy(int level, int map, int slack) {
+        double mean = mean(map);
+        return level <= mean + BAND_ABOVE + slack || mean - BAND_BELOW >= OPEN_FROM;
+    }
+
     /** False for maps nobody grinds on: event, PQ / instance, quest-only, mini dungeon, boss and job-test maps. `mobs` are the ids on its spawn list. */
     public static boolean trainable(int map, Collection<Integer> mobs) {
         if (map / 1_000_000 >= EVENT_AREA || NO_AREAS.contains(map / 1_000_000) || MiniDungeonInfo.isDungeonMap(map)) {

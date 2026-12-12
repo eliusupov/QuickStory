@@ -596,8 +596,12 @@ public final class BotSolo {
 
     static boolean suits(int map, int level, BotTravel.Fighter f, BotTravel.Fighter tough, int slack) {
         BotTravel.Node n = BotTravelMap.node(map);
-        return !n.mobs().isEmpty() && BotZones.fits(level, map, slack)
-                && (BotTravelMap.score(n, f, BotTravelMap::mob) > 0 || n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id))));
+        if (n.mobs().isEmpty()) {
+            return false;
+        }
+        boolean kills = BotTravelMap.score(n, f, BotTravelMap::mob) > 0; // owner: any map whose mobs he can kill is his to farm, above his band too
+        return kills && BotZones.notTooEasy(level, map, slack)
+                || BotZones.fits(level, map, slack) && n.mobs().stream().allMatch(id -> BotTravelMap.survives(tough, BotTravelMap.mob(id)));
     }
 
     private static double taste(long seed, int map) {
