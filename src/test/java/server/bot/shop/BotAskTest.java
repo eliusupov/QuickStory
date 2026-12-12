@@ -110,6 +110,33 @@ class BotAskTest {
     }
 
     @Test
+    void noAskAboveWhatOneBuyerInTenHas() {
+        Env poor = new Env() {
+            public long fair(Item it) {
+                return 1_000_000;
+            }
+
+            public long floor(int id) {
+                return 50_000;
+            }
+
+            public int slotMax(int id) {
+                return 1;
+            }
+
+            public long wealth() {
+                return 300_000;
+            }
+        };
+        Random r = new Random(6);
+        for (int i = 0; i < 50; i++) {
+            BotAsk.reset();
+            long a = BotAsk.plan(9, List.of(item(RARE)), Trader.GREEDY, V, 0, false, r, poor, NOW).get(0).ask();
+            assertTrue(a <= 300_000 && a >= 50_000, "owner: nobody has a million for a white scroll; asked " + a);
+        }
+    }
+
+    @Test
     void floorSendsToNpc() {
         Env tight = new Env() {
             public long fair(Item it) {

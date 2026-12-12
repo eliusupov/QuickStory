@@ -243,18 +243,45 @@ public final class BotLedger {
         observe(itemId, unitPrice, CLOSE_WEIGHT, counterpartyId, true);
     }
 
-    /** A listing or an ad price a bot saw. */
+    /** A listing or an ad price a bot saw, or what a buyer who could not pay had. */
     public static void seen(int itemId, long unitPrice) {
-        if (unitPrice > 0) {
+        if (unitPrice > 0 && below(itemId, unitPrice)) {
             observe(itemId, unitPrice, SEEN_WEIGHT, 0, false);
         }
     }
 
     /** The prior moves toward a clearing price. */
     public static void toward(int itemId, long clearingPrice) {
-        if (clearingPrice > 0) {
+        if (clearingPrice > 0 && below(itemId, clearingPrice)) {
             observe(itemId, clearingPrice, CLEAR_WEIGHT, 0, false);
         }
+    }
+
+    /** An ask nobody took proves nothing about what the item is worth: it may only pull the price down (supply); closes alone raise it. */
+    private static boolean below(int itemId, long price) {
+        long now = price(itemId);
+        long cap = now > 0 ? now : src.band(itemId)[1];
+        return cap <= 0 || price < cap;
+    }
+
+    private static volatile long richAt = Long.MIN_VALUE;
+    private static volatile long rich = Long.MAX_VALUE;
+
+    /** What one bot in ten can pay (owner: the market follows the money people have); refreshed every 10 minutes. */
+    public static long rich() {
+        long now = System.currentTimeMillis();
+        if (now - richAt > FLUSH_MS) {
+            richAt = now;
+            List<Long> m = new ArrayList<>();
+            for (server.bot.Bot b : BotRoster.bots()) {
+                m.add((long) b.bot().getMeso());
+            }
+            if (m.size() >= 10) {
+                m.sort(java.util.Comparator.reverseOrder());
+                rich = m.get(m.size() / 10);
+            }
+        }
+        return rich;
     }
 
     private static void observe(int itemId, long price, double w, int cp, boolean close) {

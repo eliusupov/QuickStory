@@ -313,7 +313,7 @@ public final class BotPlan {
         if (item instanceof Equip e) {
             long gain = BotGear.gain(c, mobs(c), e); // what it does for him now, in mesos
             if (gain > 0) {
-                long ceiling = shop > 0 && !BotWorth.aboveAverage(item) ? Math.min(storeTotal(c, item, qty), Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) // fresh he wants a saving on the store, tired the store's price will do
+                long ceiling = shop > 0 && !BotWorth.overStore(item) ? Math.min(storeTotal(c, item, qty), Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) // fresh he wants a saving on the store, tired the store's price will do
                         : Math.round((HI + (NEED_MAX - HI) * tired) * seen); // no store has it: over fair the more he has looked
                 return Math.min(gain, ceiling);
             }

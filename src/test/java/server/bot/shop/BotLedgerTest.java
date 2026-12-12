@@ -126,8 +126,12 @@ class BotLedgerTest {
         BotLedger.seen(ID, 10_000);
         assertTrue(BotLedger.confidence(ID) < 0.02);
         assertTrue(BotLedger.traded().isEmpty(), "a listing is not a close");
-        BotLedger.toward(ID, 12_000);
-        assertTrue(BotLedger.price(ID) > 11_000);
+        BotLedger.toward(ID, 8_000);
+        assertTrue(BotLedger.price(ID) < 9_000, "an unsold ask pulls the price down");
+        long p = BotLedger.price(ID);
+        BotLedger.toward(ID, 50_000);
+        BotLedger.seen(ID, 50_000);
+        assertEquals(p, BotLedger.price(ID), "owner: an ask nobody paid never raises it (a white scroll learned at 444k with no sale)");
     }
 
     @Test

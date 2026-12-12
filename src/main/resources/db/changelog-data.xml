@@ -2454,4 +2454,8 @@
         <sql>DELETE FROM bot_price</sql>
         <sql>DELETE FROM bot_talk</sql>
     </changeSet>
+    <changeSet id="208" author="owner">
+        <comment>Owner: prices learned from asks nobody paid (a white scroll at 444k with no sale) are dropped; the ledger relearns from sales.</comment>
+        <sql>DELETE FROM bot_price</sql>
+    </changeSet>
 </databaseChangeLog>

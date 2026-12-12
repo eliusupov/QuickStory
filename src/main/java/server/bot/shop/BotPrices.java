@@ -134,7 +134,7 @@ public final class BotPrices {
         if (src == REAL) {
             return BotWorth.storeCap(item);
         }
-        long cap = BotWorth.aboveAverage(item) ? -1 : src.cap(item.getItemId());
+        long cap = BotWorth.overStore(item) ? -1 : src.cap(item.getItemId());
         return cap > 0 ? cap - 1 : Long.MAX_VALUE;
     }
 

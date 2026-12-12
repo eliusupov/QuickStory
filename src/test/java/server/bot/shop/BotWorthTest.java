@@ -183,12 +183,11 @@ class BotWorthTest {
     }
 
     @Test
-    void anUnscrolledAboveAverageCopyCostsTheScrollRouteForEachExtraPointWithNoPremiumForTheOddsOfTheRoll() {
+    void aGodlyUnscrolledCopyCostsTheScrollRouteForEachExtraPointWithNoPremiumForTheOddsOfTheRoll() {
         long clean = fair(equip(CLAW, 28, 7, 0));
-        long one = fair(equip(CLAW, 29, 7, 0)) - clean;
-        assertTrue(one > 0);
-        assertEquals(3 * one, fair(equip(CLAW, 31, 7, 0)) - clean, 3);
-        assertEquals(6 * one, fair(equip(CLAW, 34, 7, 0)) - clean, 6);
+        long three = fair(equip(CLAW, 31, 7, 0)) - clean;
+        assertTrue(three > 0);
+        assertEquals(2 * three, fair(equip(CLAW, 34, 7, 0)) - clean, 6);
     }
 
     @Test
@@ -237,7 +236,7 @@ class BotWorthTest {
         assertTrue(chaos.fair() <= 999_999 && chaos.high() <= 999_999, chaos.toString());
         assertTrue(white.fair() <= 2_499_999 && white.high() <= 2_499_999, white.toString());
         assertTrue(chaos.npcSell() < chaos.low() / 2, "never an NPC sale: " + chaos);
-        assertTrue(chaos.fair() >= 900_000 * 0.9, "a low farm cost is no price: " + chaos);
+        assertTrue(chaos.fair() >= 999_999 * BotWorth.SHOP_SHARE - 1, "a low farm cost is no price: " + chaos);
         assertOrdered(chaos);
         assertOrdered(white);
     }
@@ -299,18 +298,22 @@ class BotWorthTest {
     }
 
     @Test
-    void anAverageCopyOfAShopItemNeverCostsMoreThanTheShopButAnAboveAverageOneMay() {
+    void anUnscrolledCopyOfAShopItemNeverCostsMoreThanTheShopButAGodlyOrScrolledOneMay() {
         assertEquals(2_999_999, BotWorth.storeCap(equip(CLAW, 28, 7, 0)), "average roll: the shop price less 1");
         assertEquals(2_999_999, BotPrices.storeCap(equip(CLAW, 26, 7, 0)), "worse than average");
-        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 29, 7, 0)), "above average: no cap");
+        assertEquals(2_999_999, BotWorth.storeCap(equip(CLAW, 29, 7, 0)), "owner: a little above average is still a shop item");
+        assertEquals(2_999_999, fair(equip(CLAW, 30, 7, 0)), "its price stops at the store's");
+        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 31, 7, 0)), "godly: no cap");
+        assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(CLAW, 30, 6, 1)), "scrolled: no cap");
         assertEquals(Long.MAX_VALUE, BotWorth.storeCap(equip(2000000, 0, 0, 0)), "no shop sells it");
         assertTrue(fair(equip(CLAW, 28, 7, 0)) < 3_000_000 && fair(equip(CLAW, 30, 7, 0)) > fair(equip(CLAW, 28, 7, 0)));
+        assertTrue(fair(equip(CLAW, 28, 7, 0)) < 2_999_999 * 0.8, "owner: a store item resells below the store, or nobody buys it from a player");
     }
 
     @Test
     void aStarThePriceOfWhichTheShopSetsIsNeverAboveIt() {
         long full = fair(new Item(SUBI, (short) 0, (short) 500));
-        assertTrue(full <= 499 && full > 400, "the full set: just under the shop's 500, was 1.5x: " + full);
-        assertEquals(499 - 157 + 1, fair(new Item(SUBI, (short) 0, (short) 1)), 2, "one star: the set less the recharge of 499 stars at the WZ unitPrice");
+        assertTrue(full <= 499 * BotWorth.SHOP_SHARE && full > 300, "the full set: under the shop's 500, was 1.5x: " + full);
+        assertEquals(full - 156, fair(new Item(SUBI, (short) 0, (short) 1)), 2, "one star: the set less the recharge of 499 stars at the WZ unitPrice");
     }
 }

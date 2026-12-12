@@ -141,6 +141,8 @@ public final class BotWorth {
     static final double SPREAD = 0.2;
     /** Nobody lists under what an NPC pays. */
     static final double FLOOR_OVER_NPC = 1.1;
+    /** A store item's resale price before trades: what a buyer saves by not going to the store. */
+    static final double SHOP_SHARE = 0.75;
 
     /** Useful stats by Item.wz name, attack first; DEF, HP and MP count zero (BotItems.useless). */
     static final String[] KEYS = {"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"};
@@ -154,11 +156,6 @@ public final class BotWorth {
 
     static double withSlots(long price, int tucHave, int tucNeed, double slotPrice) {
         return price + Math.max(0, tucNeed - tucHave) * slotPrice;
-    }
-
-    /** Share of a price left after the trade fee: what a trader keeps by not walking to the NPC. */
-    private static double near(long price) {
-        return price <= 0 ? 1 : 1 - Trade.getFee(price) / (double) price;
     }
 
     private static long clamp(double v, long lo, long hi) {
@@ -197,7 +194,7 @@ public final class BotWorth {
         } else if (subLow > 0 && ceiling > subLow) {
             prior = Math.sqrt((double) subLow * ceiling);
         } else if (shop > 0) {
-            prior = (shop - 1) * near(shop - 1);
+            prior = SHOP_SHARE * (shop - 1); // owner: a store item resells between what the NPC pays and the store's price, never at it
         } else if (farm > 0) {
             prior = Math.sqrt((double) Math.max(1, floor) * farm);
         } else {
@@ -234,10 +231,14 @@ public final class BotWorth {
         }
         Traits t = traits(d, e);
         long fair = instance(d, e, c, t);
+        boolean capped = c.shop() > 0 && c.ceiling() > 0 && !overStore(e, t);
+        if (capped) {
+            fair = Math.min(fair, c.ceiling());
+        }
         double lo = c.fair() == 0 ? 1 : b[0] / (double) c.fair();
         double hi = c.fair() == 0 ? 1 : b[1] / (double) c.fair();
         long low = Math.min(fair, Math.max(Math.min(c.floor(), fair), Math.round(fair * lo)));
-        long high = Math.max(fair, Math.round(fair * hi));
+        long high = Math.max(fair, capped ? Math.min(c.ceiling(), Math.round(fair * hi)) : Math.round(fair * hi));
         return new Priced(fair, low, high, c, t);
     }
 
@@ -257,22 +258,18 @@ public final class BotWorth {
         return (long) Math.ceil(unitPrice * Math.max(0, slotMax - Math.max(1, qty)));
     }
 
-    /** Stats above the WZ base (or a hammered slot): the only copy that may cost more than the store sells it for. */
-    static boolean aboveAverage(Item item) {
-        if (!(item instanceof Equip e)) {
-            return false;
-        }
-        Map<String, Integer> base = data.base(e.getItemId());
-        int points = 0;
-        for (String key : KEYS) {
-            points += stat(e, key) - base.getOrDefault(key, 0);
-        }
-        return points > 0 || e.getVicious() > 0;
+    /** Scrolled, hammered or godly: the only copy that may cost more than the store sells it for (owner: a merely above-average roll of a shop item is still a shop item). */
+    static boolean overStore(Item item) {
+        return item instanceof Equip e && overStore(e, traits(data, e));
+    }
+
+    private static boolean overStore(Equip e, Traits t) {
+        return e.getVicious() > 0 || t.tier() == Tier.SCROLLED || t.tier() == Tier.GODLY;
     }
 
     /** Most one piece (one full stack for stars and bullets) of an average-or-worse copy is worth: the store's price less 1 (less still when a cheaper shop item is no worse); Long.MAX_VALUE when no store sells it or the copy is above average. */
     static long storeCap(Item item) {
-        if (aboveAverage(item)) {
+        if (overStore(item)) {
             return Long.MAX_VALUE;
         }
         Clean c = clean(data, item.getItemId());

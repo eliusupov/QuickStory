@@ -42,6 +42,11 @@ public final class BotAsk {
         default void unsold(int id, long unit) {
         }
 
+        /** The most a buyer is likely to have: no ask goes above it. */
+        default long wealth() {
+            return Long.MAX_VALUE;
+        }
+
         /** The ledger's high for the item, per piece. */
         default long high(Item it) {
             return Math.round(fair(it) * 1.2);
@@ -72,6 +77,10 @@ public final class BotAsk {
 
             public void unsold(int id, long unit) {
                 BotLedger.toward(id, unit);
+            }
+
+            public long wealth() {
+                return BotLedger.rich();
             }
         };
     }
@@ -161,7 +170,7 @@ public final class BotAsk {
             double scale = scale(it, env);
             long unitFair = env.fair(it) > 0 ? env.fair(it) : Math.max(1, v.value(it, job));
             long fair = Math.round(unitFair * scale);
-            long shop = BotWorth.aboveAverage(it) ? -1 : v.shopPrice(id);
+            long shop = BotWorth.overStore(it) ? -1 : v.shopPrice(id);
             long ceil = shop > 0 ? Math.max(1, Math.round((shop - 1) * scale)) : Long.MAX_VALUE;
             long floor = Math.min(Math.max(1, Math.round(env.floor(id) * scale)), ceil);
             long cost = Math.min(ceil, Math.round(BotMerchant.floor(charId, id) * scale));
@@ -194,7 +203,7 @@ public final class BotAsk {
                         ask = Math.round(theirs * (1 - UNDERCUT_MIN - rng.nextDouble() * (UNDERCUT_MAX - UNDERCUT_MIN)));
                     }
                 }
-                ask = Math.max(Math.max(floor, cost), Math.min(ceil, BotTrade.roundDown(ask)));
+                ask = Math.max(Math.max(floor, cost), Math.min(Math.min(ceil, env.wealth()), BotTrade.roundDown(ask)));
                 Entry n = new Entry();
                 n.last = ask;
                 n.sessions = 1;
