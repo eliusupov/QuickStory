@@ -208,4 +208,38 @@ class BotAskTest {
         assertFalse(BotAsk.plan(1, List.of(godly), Trader.FAIR, V, 0, true, new Random(1), E, NOW).get(0).mistake());
         assertTrue(BotAsk.plan(2, List.of(plain), Trader.FAIR, V, 0, true, new Random(1), E, NOW).get(0).mistake());
     }
+
+    @Test
+    void thePersonaDiscountNeverStacksUnderTheLearnedFloor() {
+        BotLearn.store = new BotLearn.Store() {
+            public java.util.Map<Integer, java.util.Map<String, BotLearn.Row>> load() {
+                return java.util.Map.of();
+            }
+
+            public void save(int botId, java.util.Map<String, BotLearn.Row> rows) {
+            }
+        };
+        BotLearn.level = id -> 50;
+        Env open = new Env() {
+            public long fair(Item it) {
+                return 1_000_000;
+            }
+
+            public long floor(int id) {
+                return 1;
+            }
+
+            public int slotMax(int id) {
+                return 100;
+            }
+        };
+        for (int i = 0; i < 200; i++) {
+            BotLearn.unsold(5, server.bot.shop.BotPlan.cat(RARE));
+        }
+        Random r = new Random(9);
+        for (int i = 0; i < 100; i++) {
+            long a = BotAsk.plan(5, List.of(item(RARE + i)), Trader.GENEROUS, V, 0, false, r, open, NOW).get(0).ask();
+            assertTrue(a >= BotTrade.roundDown(Math.round(1_000_000 * BotLearn.LO)), "" + a);
+        }
+    }
 }

@@ -2466,4 +2466,8 @@
         <comment>Owner: prices still far too high; the market's starting prices were set while the median-bot cap never switched on, so it starts again.</comment>
         <sql>DELETE FROM bot_price</sql>
     </changeSet>
+    <changeSet id="211" author="owner">
+        <comment>Owner: bots undersold (a 21-att claw for 55k of a 145k fair); their ask memory was learned while prices were broken, so it starts again.</comment>
+        <sql>UPDATE bot_learn SET ask = 1</sql>
+    </changeSet>
 </databaseChangeLog>

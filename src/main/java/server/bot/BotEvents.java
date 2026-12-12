@@ -154,7 +154,16 @@ public final class BotEvents {
                         ps.setInt(n++, x.d());
                         ps.setString(n++, x.txt());
                     }
-                    ps.executeUpdate();
+                    for (int tries = 1; ; tries++) {
+                        try {
+                            ps.executeUpdate();
+                            break;
+                        } catch (java.sql.SQLTransactionRollbackException e) { // MySQL: a deadlock with a parallel flush or the purge; restart the statement
+                            if (tries == 3) {
+                                throw e;
+                            }
+                        }
+                    }
                 }
             }
         } catch (SQLException e) {

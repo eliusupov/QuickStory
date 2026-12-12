@@ -272,6 +272,22 @@ public final class BotValue {
         return npcEquips;
     }
 
+    /** -1 unless y has every requirement at most, the same job (or open to all) and the attack (PAD, MAD) at least: else the points of the other useful stats x has over y (0 when y is no worse). */
+    static int extra(Map<String, Integer> y, Map<String, Integer> x) {
+        int extra = 0;
+        for (Map.Entry<String, Integer> e : x.entrySet()) {
+            String k = e.getKey();
+            int a = y.getOrDefault(k, 0), b = e.getValue();
+            if (k.equals("PAD") || k.equals("MAD") || k.equals("reqJob") || k.startsWith("req") || k.equals("tuc") || !java.lang.Character.isUpperCase(k.charAt(0)) || BotItems.useless(k)) {
+                continue;
+            }
+            extra += Math.max(0, b - a);
+        }
+        Map<String, Integer> core = new HashMap<>(x);
+        core.keySet().removeIf(k -> java.lang.Character.isUpperCase(k.charAt(0)) && !k.equals("PAD") && !k.equals("MAD") && !BotItems.useless(k));
+        return noWorse(y, core, false) ? extra : -1;
+    }
+
     /** Every useful stat at least, every requirement at most, the same job (or open to all) and, when slots count, as many scroll slots. */
     private static boolean noWorse(Map<String, Integer> y, Map<String, Integer> x, boolean slots) {
         for (Map.Entry<String, Integer> e : x.entrySet()) {
@@ -304,14 +320,16 @@ public final class BotValue {
         for (int y : npcEquips().getOrDefault(id / 10000, List.of())) {
             Map<String, Integer> w = y == id || x == null ? null : ii.getEquipStats(y);
             long price = w == null ? -1 : index().cheapest().getOrDefault(y, -1); // a shop's price, not a craft: crafting needs the materials farmed
-            if (price <= 0 || !noWorse(w, x, false)) {
+            int extra = price <= 0 ? -1 : extra(w, x);
+            if (extra < 0) {
                 continue;
             }
+            long near = Math.round(price * BotWorth.rollPremium(w, extra)); // owner: a near alternative in the store sets the price, its few missing stats priced by how rare a copy rolling them is
             int tucY = w.getOrDefault("tuc", 0);
-            double bound = BotWorth.withSlots(price, tucY, tucX, price / (double) Math.max(1, tucY));
+            double bound = BotWorth.withSlots(near, tucY, tucX, near / (double) Math.max(1, tucY));
             if (bound < bestBound) {
                 bestBound = bound;
-                best = new BotWorth.Sub(price, tucY);
+                best = new BotWorth.Sub(near, tucY);
             }
         }
         SUBSTITUTE.put(id, best == null ? new BotWorth.Sub(-1, 0) : best);

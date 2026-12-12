@@ -57,6 +57,8 @@ final class BotScrolls {
         List<Step> out = new ArrayList<>();
         Map<Integer, Integer> owned = new HashMap<>(mk.owned());
         long mesos = mk.mesos();
+        // owner: a lv20 bot bought six 100k scrolls for a 5k claw: a gain is worth its share of what he owns (all of it for double damage), not a flat sum at every level
+        double means = Math.max(1e-3, Math.min(1, mesos / (double) BotGear.MESOS_PER_FULL_DAMAGE));
         List<Piece> order = new ArrayList<>(worn);
         order.sort((x, y) -> Integer.compare(rank(x.slot()), rank(y.slot())));
         Set<Integer> ids = new TreeSet<>(mk.owned().keySet());
@@ -70,7 +72,7 @@ final class BotScrolls {
                 for (int id : ids) {
                     Scroll s = usable(mk, owned, mesos, id, p, play);
                     if (s != null && s.success() == 100 && s.cursed() == 0) {
-                        slotWorth = Math.max(slotWorth, worth(now, score(me, p, p.scrolled(s.gain()))) - mk.price().getOrDefault(id, 0L));
+                        slotWorth = Math.max(slotWorth, means * worth(now, score(me, p, p.scrolled(s.gain()))) - mk.price().getOrDefault(id, 0L));
                     }
                 }
                 double bestEv = 0;
@@ -84,7 +86,7 @@ final class BotScrolls {
                     long cost = mk.price().getOrDefault(id, 0L);
                     long cash = owned.getOrDefault(id, 0) > 0 ? 0 : cost;
                     double succ = s.success() / 100.0;
-                    double ev = succ * worth(now, score(me, p, p.scrolled(s.gain()))) - cost - (1 - succ) * s.cursed() / 100.0 * p.value();
+                    double ev = succ * means * worth(now, score(me, p, p.scrolled(s.gain()))) - cost - (1 - succ) * s.cursed() / 100.0 * p.value();
                     double plain = ev - (1 - succ) * slotWorth;
                     long wp = mk.price().getOrDefault(ItemId.WHITE_SCROLL, 0L);
                     boolean haveWhite = owned.getOrDefault(ItemId.WHITE_SCROLL, 0) > 0;

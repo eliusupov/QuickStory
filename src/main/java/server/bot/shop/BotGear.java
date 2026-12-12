@@ -377,16 +377,28 @@ public final class BotGear {
 
     /** `seed` (his id) picks among offers within NEAR_TIE of the best one, so equal bots do not all buy the same piece. A piece is worth what it adds now plus what its open slots can add once scrolled, less those scrolls. */
     static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed) {
+        Map<Integer, Piece> out = best(me, worn, offers.stream().filter(p -> p.price() > 0).toList(), mesos, seed, true);
+        // what he already has is compared as it is: scrolls he has not bought are no stats
+        best(me, worn, offers.stream().filter(p -> p.price() == 0).toList(), mesos, seed, false).forEach((slot, own) -> {
+            Piece buy = out.get(slot);
+            if (buy == null || !better(score(me.swap(displaced(worn, buy), buy)), score(me.swap(displaced(worn, own), own)))) {
+                out.put(slot, own);
+            }
+        });
+        return out;
+    }
+
+    private static Map<Integer, Piece> best(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, boolean lifted) {
         java.util.IdentityHashMap<Piece, Piece> orig = new java.util.IdentityHashMap<>();
         Stats up = Stats.ZERO;
         List<Piece> w = new ArrayList<>();
         for (Piece p : worn) {
-            up = up.plus(p.lift().gain());
-            w.add(p.ceiling());
+            up = up.plus(lifted ? p.lift().gain() : Stats.ZERO);
+            w.add(lifted ? p.ceiling() : p);
         }
         List<Piece> o = new ArrayList<>();
         for (Piece p : offers) {
-            Piece c = new Piece(p.id(), p.slot(), p.stats().plus(p.lift().gain()), 0, p.level(), p.value(), p.price() == 0 ? 0 : p.price() + p.lift().cost(), p.chaosWorse(), p.ref(), Lift.NONE);
+            Piece c = new Piece(p.id(), p.slot(), lifted ? p.stats().plus(p.lift().gain()) : p.stats(), lifted ? 0 : p.slots(), p.level(), p.value(), p.price() == 0 ? 0 : p.price() + p.lift().cost(), p.chaosWorse(), p.ref(), Lift.NONE);
             if (p.slot() == RING_SLOTS[0]) { // a ring may go into any of the four slots
                 for (int slot : RING_SLOTS) {
                     Piece r = new Piece(c.id(), slot, c.stats(), 0, c.level(), c.value(), c.price(), c.chaosWorse(), c.ref(), Lift.NONE);

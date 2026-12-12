@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,6 +14,7 @@ class BotGearTest {
     private static final BotGear.Stats Z = BotGear.Stats.ZERO;
     private static final int GLOVE_ATT = 2040807;
     private static final int CHAOS = 2049100;
+    private static final int CLAW_ATT_100 = 2044700;
     private static final int DARK_GLOVE = 2040808;
 
     private static BotGear.Stats s(int luk, int watk, int wdef) {
@@ -111,11 +113,36 @@ class BotGearTest {
     }
 
     @Test
+    void aPoorBotDoesNotBuyDearScrollsForACheapClawARichOneMay() {
+        var me = thief();
+        var claw = piece(1472001, -11, s(0, 12, 0), 7, 5_000);
+        IntFunction<BotScrolls.Scroll> info = id -> id == CLAW_ATT_100 ? new BotScrolls.Scroll(CLAW_ATT_100, 100, 0, false, s(0, 1, 0)) : null;
+        var poor = new BotScrolls.Market(Map.of(), Map.of(CLAW_ATT_100, 100_000L), 700_000, 5, info, (sc, eq) -> true);
+        var planned = BotScrolls.plan(me, List.of(claw), poor, BotGear.Play.AGGRESSIVE);
+        assertTrue(planned.isEmpty(), "owner: nami2 spent 600k of scrolls on a 5k claw: " + planned + " worth " + BotGear.worth(BotGear.score(me), BotGear.score(me, claw, claw.scrolled(s(0, 1, 0)))));
+        var rich = new BotScrolls.Market(Map.of(), Map.of(CLAW_ATT_100, 100_000L), 200_000_000, 5, info, (sc, eq) -> true);
+        assertFalse(BotScrolls.plan(me, List.of(claw), rich, BotGear.Play.AGGRESSIVE).isEmpty());
+    }
+
+    @Test
     void carefulSkipsTheDarkScrollAggressiveTakesIt() {
         var me = thief();
         var glove = piece(1082002, -8, s(0, 3, 0), 1, 1000);
         var mk = market(Map.of(DARK_GLOVE, 1));
         assertTrue(BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.CAREFUL).isEmpty());
         assertEquals(List.of(new BotScrolls.Step(DARK_GLOVE, -8, false)), BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.AGGRESSIVE));
+    }
+
+    @Test
+    void aScrolledClawInTheBagBeatsACleanOneHeWearsEvenWhenItsSlotsCouldCatchUp() {
+        var mob = new BotGear.Mob(20, 20, 20, 0, 100, 60, 0);
+        var me = new BotGear.Me(400, 20, 0, 1472006, 0, 10, new BotGear.Stats(4, 25, 4, 60, 15, 0, 0, 0, 0, 0), List.of(mob));
+        var lift = new BotGear.Lift(s(0, 8, 0), 700_000);
+        var cleanWorn = new BotGear.Piece(1472006, -11, s(0, 15, 0), 7, 0, 0, 0, false, null, lift);
+        var scrolled = piece(1472001, -11, s(0, 21, 0), 0, 0);
+        assertEquals(scrolled, BotGear.best(me, List.of(cleanWorn), List.of(scrolled), 0).get(-11));
+        var worn = scrolled;
+        var back = new BotGear.Piece(1472006, -11, s(0, 15, 0), 7, 0, 0, 0, false, null, lift);
+        assertTrue(BotGear.best(me.swap(cleanWorn, scrolled), List.of(worn), List.of(back), 0).isEmpty(), "and he does not swap back for scrolls he never bought");
     }
 }

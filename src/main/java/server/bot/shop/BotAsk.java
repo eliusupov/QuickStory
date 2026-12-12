@@ -185,7 +185,7 @@ public final class BotAsk {
                 e.sessions++;
                 e.last = ask;
             } else {
-                ask = BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor);
+                ask = Math.max(BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor), Math.round(fair * BotLearn.LO)); // the persona spread rides above the learned floor, never under it
                 Seen s = SEEN.get(key(charId, id));
                 if (s != null && now - s.at < SEEN_MS) {
                     long theirs = Math.round(s.unit * scale);

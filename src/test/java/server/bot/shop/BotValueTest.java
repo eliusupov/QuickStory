@@ -19,6 +19,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotValueTest {
     @Test
+    void aStoreClawMissingOnlyMinorStatsIsANearAlternative() {
+        java.util.Map<String, Integer> store = java.util.Map.of("reqJob", 8, "reqLevel", 20, "reqDEX", 40, "reqLUK", 50, "PAD", 14, "tuc", 7);
+        java.util.Map<String, Integer> drop = java.util.Map.of("reqJob", 8, "reqLevel", 20, "reqDEX", 40, "reqLUK", 50, "PAD", 14, "PDD", 1, "LUK", 1, "tuc", 7);
+        assertTrue(BotValue.extra(store, drop) >= 1, "owner: a lv20 claw with +1 DEF +1 LUK asked 160k next to the store's 10k one");
+        assertEquals(0, BotValue.extra(drop, store));
+        assertEquals(-1, BotValue.extra(java.util.Map.of("reqJob", 8, "reqLevel", 20, "PAD", 13, "tuc", 7), drop), "less attack is no alternative");
+        assertEquals(-1, BotValue.extra(java.util.Map.of("reqJob", 8, "reqLevel", 25, "PAD", 14, "tuc", 7), drop), "a higher requirement is no alternative");
+        double near = BotWorth.rollPremium(store, 2);
+        assertTrue(near > 1 && near < 1.5, "" + near);
+    }
+
+    @Test
     void dropMultiplierPinsEachClass() {
         assertEquals(2f, MapleMap.dropMultiplier(1472001, false, true));
         assertEquals(0.2f, MapleMap.dropMultiplier(1472001, true, true));
