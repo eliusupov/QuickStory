@@ -314,7 +314,7 @@ class BotSoloTest {
 
     @Test
     void aFewBotsStayBeginners() {
-        long perma = java.util.stream.IntStream.range(0, 3000).filter(BotSolo::permaBeginner).count();
+        long perma = java.util.stream.IntStream.range(0, 3000).filter(BotBuild::permaRoll).count();
         assertTrue(perma > 15 && perma < 50, perma + " perma beginners of 3000");
     }
 }

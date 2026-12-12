@@ -413,7 +413,7 @@ public final class BotBuild {
     }
 
     /** Per mille of the beginners (job 0, level 10 or less) who never advance: the classic perma-beginner (about 1% of the roster, the rest of 3000 are on a branch). */
-    static final int PERMA_PER_MILLE = 25;
+    static final int PERMA_PER_MILLE = 10; // owner: about 1% stay Beginners for good
 
     /** Perma-beginners are STR (all AP in STR) or DEX (all in DEX) beginners: oddjobs "STR Beginner" and "DEX Beginner"; 60% STR. */
     static String permaName(int charId) {

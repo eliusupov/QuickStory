@@ -155,7 +155,7 @@ class BotBuildVariantTest {
                 str += BotBuild.permaName(id).equals("permastr") ? 1 : 0;
             }
         }
-        assertEquals(2.5, 100.0 * perma / n, 0.3, "of the beginners; about 1% of the 3000 roster");
+        assertEquals(1.0, 100.0 * perma / n, 0.3, "about 1% of the roster (owner)");
         assertEquals(60, 100.0 * str / perma, 3);
         String notes = BotBuild.withPerma("plan: 100 110 111 112\nlikes: pizza\n", 7);
         assertEquals("plan: 0\nbuild: " + BotBuild.permaName(7) + "\nlikes: pizza\n", notes);
