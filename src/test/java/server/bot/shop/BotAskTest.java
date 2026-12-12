@@ -174,4 +174,28 @@ class BotAskTest {
             assertEquals(1, m);
         }
     }
+
+    @Test
+    void noBargainOnAGodlyOrScrolledEquip() throws Exception {
+        server.bot.BotSim.initOnce();
+        try (server.bot.BotSim sim = new server.bot.BotSim(true, 910000001, new java.awt.Point(0, 0), new java.awt.Point(0, 0), client.Job.FIGHTER, 40)) {
+            bargains();
+        }
+    }
+
+    private void bargains() {
+        server.ItemInformationProvider ii = server.ItemInformationProvider.getInstance();
+        client.inventory.Equip plain = (client.inventory.Equip) ii.getEquipById(1302000);
+        assertFalse(BotAsk.worked(plain));
+        client.inventory.Equip godly = (client.inventory.Equip) ii.getEquipById(1302000);
+        godly.setWatk((short) (godly.getWatk() + 3));
+        assertTrue(BotAsk.worked(godly));
+        client.inventory.Equip failed = (client.inventory.Equip) ii.getEquipById(1302000);
+        failed.setUpgradeSlots((byte) (failed.getUpgradeSlots() - 1));
+        assertTrue(BotAsk.worked(failed));
+        BotAsk.reset();
+        BotAsk.MISTAKE_AT.set(0);
+        assertFalse(BotAsk.plan(1, List.of(godly), Trader.FAIR, V, 0, true, new Random(1), E, NOW).get(0).mistake());
+        assertTrue(BotAsk.plan(2, List.of(plain), Trader.FAIR, V, 0, true, new Random(1), E, NOW).get(0).mistake());
+    }
 }

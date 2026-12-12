@@ -204,7 +204,7 @@ public final class BotAsk {
             }
             boolean mistake = false;
             long due = MISTAKE_AT.get();
-            if (!mistaken && fmRoom && ask > 1 && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
+            if (!mistaken && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
                 mistake = mistaken = true;
                 ask = Math.max(1, Math.round(rng.nextDouble() < 0.75 ? ask * (0.20 + rng.nextDouble() * 0.05) : ask / 10.0));
             }
@@ -225,6 +225,12 @@ public final class BotAsk {
             case GREEDY -> 1.25;
         };
         return lo + rng.nextDouble() * (hi - lo);
+    }
+
+    /** Owner: never a bargain on a godly or scrolled equip, the bot worked for it. */
+    static boolean worked(Item it) {
+        return BotWorth.aboveAverage(it) || it instanceof client.inventory.Equip e && (e.getLevel() > 0
+                || e.getUpgradeSlots() < server.ItemInformationProvider.getInstance().getEquipStats(e.getItemId()).getOrDefault("tuc", 0));
     }
 
     static void reset() {
