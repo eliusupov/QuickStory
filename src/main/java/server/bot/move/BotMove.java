@@ -23,6 +23,7 @@ import java.awt.Point;
 public final class BotMove {
     private final Bot b;
     public final BotRoute route;
+    private final BotSwim.Pilot swim = new BotSwim.Pilot();
     private long navFail;
     private long clearWaitFrom;
     static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 8000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
@@ -117,7 +118,7 @@ public final class BotMove {
 
     /** Holds the keys of the hop in progress while he is in the air or on a rope; true when that took this tick. */
     public boolean inMotion() {
-        if (b.body == null || !b.body.busy()) {
+        if (b.body == null || !b.body.busy() || b.body.phys.state() == BotPhysics.SWIM && !b.body.phys.hurt()) { // swimming: go() steers him every tick
             airSwing = false;
             hopSwung = false;
             passKeys = 0;
@@ -209,6 +210,20 @@ public final class BotMove {
     public boolean go(MapleMap map, Point pos, Point to, int stop) {
         noWay = false;
         BotNav nav = BotNav.of(map);
+        if (nav == null && b.body != null && BotSwim.swimMap(map)) {
+            int k = swim.keys(map, b.body, to, stop, server.bot.BotClock.now());
+            if (k == BotSwim.Pilot.NO_WAY) {
+                noWay = true;
+                long fail = -(to.x * 100_000L + to.y);
+                if (navFail != fail) { // c=2: no way swimming, a/b the spot
+                    navFail = fail;
+                    BotEvents.emit(b.bot, BotEvents.Kind.NAV_FAIL, to.x, to.y, 2, 0);
+                }
+            } else if (k >= 0) {
+                keys |= k;
+            }
+            return k >= 0;
+        }
         if (nav == null || b.body == null) {
             return false;
         }

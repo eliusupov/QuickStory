@@ -195,16 +195,15 @@ class BotPhysicsTest {
     }
 
     @Test
-    void swimMapFallsSlowlyAndSwimsUp() {
+    void swimMapSinksAndRisesOnJumpStrokes() {
         BotPhysics.Field fl = field(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, true, 1.0);
         BotPhysics b = bot(fl, 0, -100);
         run(b, 200, 0);
         assertEquals(SWIM, b.state());
-        run(b, 200, UP);
         double y = b.y();
+        b.step(TICK_MS, UP | JUMP);
         run(b, 200, UP);
         assertTrue(b.y() < y);
-        assertTrue(b.vspeedPxPerSec() > -145);
     }
 
     @Test

@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Client movement physics for one bot: the v84 client's CVecCtrlUser (VecCtrlUser on VecSpace, one 30 ms step per tick)
- * behind the key / state API the bot uses. Swimming keeps a small own model (the client's swim branch is not ported).
+ * behind the key / state API the bot uses.
  * Not thread safe; one instance per bot.
  */
 public final class BotPhysics {
@@ -27,7 +27,6 @@ public final class BotPhysics {
     public static final int TICK_MS = VecCtrlUser.STEP_MS;
     private static final int SPAWN_SNAP = 30;
     private static final int KNOCK_SETTLE_MS = 600; // a knockback's 270 ms flight and the slide after it are over by then
-    private static final double SWIM_RESPONSE = 10, SWIM_SINK = 40; // per second, px/s
 
     private static final Logger log = LoggerFactory.getLogger(BotPhysics.class);
     private static final ConcurrentHashMap<Integer, Optional<Field>> FIELDS = new ConcurrentHashMap<>();
@@ -54,7 +53,7 @@ public final class BotPhysics {
     /** Immutable physical space of one map, shared by all bots on it. */
     public static final class Field {
         public final VecSpace space;
-        final boolean swim;
+        public final boolean swim;
         final double slip; // info/fs: ground friction factor, 1 = normal, 0.2 = ice
 
         /** fh rows: id, x1, y1, x2, y2, prev, next. ladder rows: x, y1, y2, isLadder(1/0). vr: VRLeft, VRRight or null. */
@@ -205,15 +204,6 @@ public final class BotPhysics {
             super.onAttachedObjectChanged(f, l, t);
         }
 
-        @Override
-        protected double[] calcFloatFlySwim(double vx, double vy, double mass, double t, double fd1, double fd2) {
-            if (!isSwimming()) {
-                return new double[]{vx, vy};
-            }
-            double k = Math.min(1.0, SWIM_RESPONSE * t);
-            double tx = inputX * c.swimSpeed * shoe.swimSpeedH, ty = inputY * c.swimSpeed * shoe.swimSpeedV + SWIM_SINK;
-            return new double[]{vx + (tx - vx) * k, vy + (ty - vy) * k};
-        }
     }
 
     private final Field f;

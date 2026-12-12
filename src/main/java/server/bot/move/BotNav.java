@@ -50,6 +50,11 @@ public final class BotNav extends BotNavGraph {
     });
     private static final java.util.Set<Integer> ASKED = ConcurrentHashMap.newKeySet();
 
+    /** Runs on the one low-priority builder thread (BotSwim's graphs). */
+    static void background(Runnable r) {
+        BUILDER.execute(r);
+    }
+
     /** Built (or known not to walk): `of` answers at once. */
     public static boolean ready(int mapId) {
         return CACHE.containsKey(mapId);

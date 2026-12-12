@@ -159,8 +159,47 @@ public abstract class VecCtrlCalc extends VecCtrlJump {
         apVy = vy;
     }
 
-    /** Swim / user-fly / flyAcc branches of CalcFloat (0x9fa1eb..0x9fa7a8) are not ported; velocity is kept. */
+    /**
+     * Swim / shoe-fly branch of CalcFloat (0x9fa4c0..0x9fa7a8). vMax = swimSpeedH x swimSpeed x |fly| on both axes; over it
+     * fd1 slows him back. Side keys accelerate by swimForce, none brakes by fd1. Up eases the sink to 0.3 vMax, down snaps it
+     * to 1.5 vMax (both of the client's tails end on the limit), no key sinks toward vMax. The user-fly branch (0x9fa1eb) is
+     * not ported: no fly map is simulated.
+     */
     protected double[] calcFloatFlySwim(double vx, double vy, double mass, double t, double fd1, double fd2) {
+        if (isUserFlying()) {
+            return new double[] {vx, vy};
+        }
+        double a = Math.abs(field.fly);
+        boolean swim = isSwimming();
+        double acc = swim ? shoe.swimAcc : shoe.flyAcc;
+        double vMax = (swim ? shoe.swimSpeedH * c.swimSpeed : shoe.flySpeed * c.flySpeed) * a;
+        double force = swim ? c.swimForce : c.flyForce;
+        double brake = fd1 / mass * t;
+        if (vMax >= 0) vx = overSpeed(vx, vMax, brake);
+        if (inputX != 0) vx = accSpeed(vx, inputX * force * acc * a, mass, vMax, t);
+        else vx = friction(vx, fd1, mass, t);
+        if (vMax >= 0) vy = overSpeed(vy, vMax, brake);
+        double up = force / mass / a * acc;
+        if (inputY < 0) {
+            double lim = vMax * 0.3;
+            if (vy > lim) vy = Math.max(vy - up * t, lim);
+            else if (vy < lim) vy = Math.min(vy + up * t * 0.5, lim);
+        } else if (inputY > 0) {
+            vy = vMax * 1.5;
+        } else {
+            vy = accSpeed(vy, up * mass, mass, vMax, t);
+        }
         return new double[] {vx, vy};
+    }
+
+    static double overSpeed(double v, double max, double dec) {
+        if (v > max) {
+            v -= dec;
+            if (v < max) v = max;
+        } else if (v < -max) {
+            v += dec;
+            if (v > -max) v = -max;
+        }
+        return v;
     }
 }
