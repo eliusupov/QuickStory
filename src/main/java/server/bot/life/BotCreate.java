@@ -361,15 +361,24 @@ public final class BotCreate {
     }
 
     /** The account (made when missing, with a password nobody knows) and a level-1 Beginner on it through the real creation path; returns {character id, account id}. */
+    /** A bot never logs in with a password: one hash of a secret nobody keeps locks every account. BCrypt 12 per account took 0.23 s each. */
+    private static final class Locked {
+        static final String HASH;
+
+        static {
+            byte[] secret = new byte[32];
+            new SecureRandom().nextBytes(secret);
+            HASH = BCrypt.hashpw(HexFormat.of().formatHex(secret), BCrypt.gensalt(12));
+        }
+    }
+
     static int[] create(String account, String name, int world, int channel) throws SQLException {
         int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
         if (accId < 0) {
-            byte[] secret = new byte[32];
-            new SecureRandom().nextBytes(secret);
             try (Connection con = DatabaseConnection.getConnection();
                  PreparedStatement ps = con.prepareStatement("INSERT INTO accounts (name, password, birthday, tempban) VALUES (?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, account);
-                ps.setString(2, BCrypt.hashpw(HexFormat.of().formatHex(secret), BCrypt.gensalt(12)));
+                ps.setString(2, Locked.HASH);
                 ps.setDate(3, Date.valueOf(DefaultDates.getBirthday()));
                 ps.setTimestamp(4, Timestamp.valueOf(DefaultDates.getTempban()));
                 ps.executeUpdate();
