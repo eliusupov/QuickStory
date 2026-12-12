@@ -24,6 +24,7 @@ public final class BotChair {
     private static final UseChairHandler USE = new UseChairHandler();
     private static final CancelChairHandler CANCEL = new CancelChairHandler();
     private static int recoveryHp = -1;
+    private static final java.util.Map<Integer, java.awt.Point> SEAT = new java.util.concurrent.ConcurrentHashMap<>(); // where each seated bot sat down
 
     private BotChair() {
     }
@@ -31,6 +32,7 @@ public final class BotChair {
     static void sit(Character c) {
         if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null && caughtUp(c)) {
             USE.handlePacket(BotPackets.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
+            SEAT.put(c.getId(), new java.awt.Point(c.getPosition()));
         }
     }
 
@@ -46,10 +48,16 @@ public final class BotChair {
             byte[] b = p.getBytes();
             int op = b[0] & 0xFF | (b[1] & 0xFF) << 8;
             if (op == SendOpcode.CLOSE_RANGE_ATTACK.getValue() || op == SendOpcode.RANGED_ATTACK.getValue() || op == SendOpcode.MAGIC_ATTACK.getValue()
-                    || op == SendOpcode.ENERGY_ATTACK.getValue() || op == SendOpcode.SKILL_EFFECT.getValue() || op == SendOpcode.DAMAGE_PLAYER.getValue()) {
+                    || op == SendOpcode.ENERGY_ATTACK.getValue() || op == SendOpcode.SKILL_EFFECT.getValue() || op == SendOpcode.DAMAGE_PLAYER.getValue()
+                    || op == SendOpcode.MOVE_PLAYER.getValue() && moved(c)) { // owner: any walk off his seat, whatever moved him: the client cancels its chair before it moves
                 stand(c);
             }
         }
+    }
+
+    private static boolean moved(Character c) {
+        java.awt.Point seat = SEAT.get(c.getId());
+        return seat != null && seat.distanceSq(c.getPosition()) > 4;
     }
 
     /** The chair shows on viewers at once but they play his walking about half a second late: he sits only once they have seen him stop, standing on a floor with no walk left to do. */

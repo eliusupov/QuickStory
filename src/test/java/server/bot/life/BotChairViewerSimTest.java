@@ -272,6 +272,27 @@ class BotChairViewerSimTest {
         }
     }
 
+    /** owner: bots still walked about seated: whatever path moves him, a move off his seat stands him first, as the client cancels its chair before it walks; a move on the spot does not. */
+    @Test
+    void aMoveOffHisSeatStandsHimAMoveOnTheSpotDoesNot() throws Exception {
+        try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
+            s.self.stay = true;
+            BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
+            relaxer(s.bot);
+            assertTrue(s.run(5000, () -> s.self.body != null && !s.self.body.busy()));
+            s.run(300, () -> false);
+            BotChair.sit(s.bot);
+            assertEquals(ItemId.RELAXER, s.bot.getChair());
+            net.packet.Packet move = new net.packet.ByteBufOutPacket(net.opcodes.SendOpcode.MOVE_PLAYER);
+            BotChair.beforeBroadcast(s.bot, move);
+            assertEquals(ItemId.RELAXER, s.bot.getChair(), "a move on the spot: still seated");
+            Point p = s.bot.getPosition();
+            s.bot.setPosition(new Point(p.x + 40, p.y));
+            BotChair.beforeBroadcast(s.bot, move);
+            assertTrue(s.bot.getChair() < 0, "moved off his seat: he stood up first");
+        }
+    }
+
     static void relaxer(client.Character c) {
         client.inventory.manipulator.InventoryManipulator.addById(c.getClient(), ItemId.RELAXER, (short) 1);
     }
