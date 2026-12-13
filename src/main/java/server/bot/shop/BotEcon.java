@@ -98,15 +98,36 @@ public final class BotEcon implements BotMarket {
 
     @Override
     public List<Offer> sells(Character bot) {
-        if (BotValue.shortOfMesos(bot)) {
-            return List.of();
-        }
+        boolean merchant = BotMerchant.is(bot.getId());
+        double cut = merchant ? 0 : quickCut(BotValue.shortOfMesos(bot), BotPlan.of(bot).saving(), bot.getId());
         List<Offer> out = new ArrayList<>();
         for (BotTrade.Priced p : BotAsk.list(bot, forSale(bot), BotTrade.REAL, new Random(bot.getId()))) {
-            out.add(BotMerchant.is(bot.getId()) ? BotMerchant.offer(bot, p.item(), p.price(), total(bot, p.item()))
-                    : new Offer(p.item(), p.item().getQuantity(), p.price(), Math.min(p.price(), floor(bot, p.item()))));
+            Item it = p.item();
+            if (merchant) {
+                out.add(BotMerchant.offer(bot, it, p.price(), total(bot, it)));
+                continue;
+            }
+            long npc = BotPrices.floor(it.getItemId()) * Math.round(Math.max(1, BotPlan.units(bot, it.getItemId(), Math.max(1, it.getQuantity()))));
+            long ask = quickAsk(p.price(), cut, npc);
+            out.add(new Offer(it, it.getQuantity(), ask, Math.min(ask, floor(bot, it))));
         }
         return out;
+    }
+
+    // owner: a bot that wants mesos now trades by chat 20-30% under the shops (deeper the more urgent); a patient one asks the shop price
+    static final double SAVING_CUT = 0.20, SHORT_CUT = 0.25, CUT_SPREAD = 0.05;
+
+    /** Share off the shop ask for a quick sale: 0 when he can wait; short of his potion reserve 25-30%; saving for an item 20-25%. Fixed per bot, so his price holds still. */
+    static double quickCut(boolean shortOfMesos, boolean saving, int botId) {
+        if (!shortOfMesos && !saving) {
+            return 0;
+        }
+        return (shortOfMesos ? SHORT_CUT : SAVING_CUT) + CUT_SPREAD * new Random(botId).nextDouble();
+    }
+
+    /** The quick-sale ask: the shop ask less the cut, never under what the NPC pays. */
+    static long quickAsk(long shopAsk, double cut, long npc) {
+        return cut <= 0 ? shopAsk : Math.max(npc, BotTrade.roundDown(Math.round(shopAsk * (1 - cut))));
     }
 
     /** The valuables he keeps to sell, most valuable first, at most a shop's worth. */

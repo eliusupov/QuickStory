@@ -156,6 +156,11 @@ public final class BotPlan {
         return allowance;
     }
 
+    /** He is saving for an item he cannot pay yet: mesos come first. */
+    public boolean saving() {
+        return target != null;
+    }
+
     /** What he asks players for: affordable or farmed or saved-for, best gain per meso first; never what an NPC sells at or under the market's price. */
     public List<BotMarket.Want> wants() {
         return wants;
