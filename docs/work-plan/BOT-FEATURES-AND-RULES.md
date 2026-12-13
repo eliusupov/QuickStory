@@ -55,6 +55,10 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 
+## Minigames
+
+- Owner: a town idler rolls every 1-3 min to open an Omok, Match Cards, fame or defame room at 35%, up to 4 rooms a map, only while a real player is on the map.
+
 ## Rare items
 
 - Owner: an item with no NPC shop, no craft and no mob drop (63 of the gachapon pool, PQ prizes) is never sold to an NPC: fate KEEP (unless he wears it), never the bag-room sale, and a stale stall listing waits at its floor instead of giving up (BotValue.rare).

@@ -37,7 +37,7 @@ public final class BotMiniGame {
     static final long OMOK_TURN_MS = 30_000, CARD_TURN_MS = 15_000, HIDE_MS = 900;
     // behaviour, not game data
     static final long ROLL_MS = 120_000, IDLE_MS = 300_000;
-    static final int OPEN_PCT = 15, ROOMS_PER_MAP = 2, FAME_MIN_LEVEL = 15;
+    static final int OPEN_PCT = 35, ROOMS_PER_MAP = 4, FAME_MIN_LEVEL = 15; // owner: more town idlers open a game or a fame room
 
     static final int OMOK_SET = 4080000, CARDS = 4080100, MONSTER_CARD = 4030012, TABLE_NPC = 1012008, TABLE_MAP = 100000203, ROOT = 4030009;
     // Casey's Omok recipes (scripts/npc/1012008.js): 99 of each piece and one ROOT per set
