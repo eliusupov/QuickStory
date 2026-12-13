@@ -71,6 +71,7 @@ public final class Bot {
     private int lastLevel, lastJob;
     public int via; // how he reached the map he is on (BotEvents.Via)
     private long levelAt;
+    private int levelFrom; // the level whose start levelAt marks (0: he logged in partway through it)
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
     public volatile Character leader;
     /** Default true: he farms the map himself. */
@@ -279,15 +280,19 @@ public final class Bot {
                 }
                 if (bot.getLevel() != lastLevel) {
                     BotBuild.spend(bot);
-                    int mins = (int) ((now - levelAt) / 60_000);
-                    long expH = now > levelAt ? constants.game.ExpTable.getExpNeededForLevel(lastLevel) * 3_600_000L / (now - levelAt) : 0; // the level he just finished, over the time it took
+                    boolean whole = levelFrom == lastLevel; // timed from his last level-up, not from login partway through it
+                    int mins = whole ? (int) ((now - levelAt) / 60_000) : 0;
+                    long expH = whole && now > levelAt ? constants.game.ExpTable.getExpNeededForLevel(lastLevel) * 3_600_000L / (now - levelAt) : 0; // the level he just finished, over the time it took
                     BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, (int) Math.min(expH, Integer.MAX_VALUE), 0);
                     server.bot.shop.BotPace.level(bot.getId(), bot.getLevel(), mins);
                 }
             }
+            if (bot.getLevel() != lastLevel) { // a job advance alone does not restart the level's clock
+                levelFrom = lastLevel > 0 ? bot.getLevel() : 0;
+                levelAt = now;
+            }
             lastLevel = bot.getLevel();
             lastJob = bot.getJob().getId();
-            levelAt = now;
         }
         mood.tick(bot, now);
         if (!bot.isAlive()) {
