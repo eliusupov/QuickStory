@@ -2,11 +2,15 @@ package server.maps;
 
 import client.Character;
 import client.Client;
+import client.inventory.Item;
 import net.server.world.Party;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import scripting.event.EventInstanceManager;
 import server.bot.BotClient;
+import server.life.Monster;
+
+import java.awt.Point;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,5 +30,22 @@ class PartyDropTest {
         assertTrue(MapleMap.partyDrop(chr(Mockito.mock(Client.class), true, true)));
         assertTrue(MapleMap.partyDrop(chr(Mockito.mock(BotClient.class), true, false)));
         assertFalse(MapleMap.partyDrop(chr(Mockito.mock(BotClient.class), false, false)));
+    }
+
+    @Test
+    void aPartyMembersPetCannotTakeAPlayersKill() {
+        Character me = chr(Mockito.mock(Client.class), true, false), friend = chr(Mockito.mock(Client.class), true, false);
+        Mockito.when(me.getId()).thenReturn(1);
+        Mockito.when(friend.getId()).thenReturn(2);
+        Mockito.when(me.getPartyId()).thenReturn(5);
+        Mockito.when(friend.getPartyId()).thenReturn(5);
+        Mockito.when(friend.isPartyMember(1)).thenReturn(true);
+        MapItem mine = new MapItem(new Item(4000000, (short) 0, (short) 1), new Point(), Mockito.mock(Monster.class), me, me.getClient(), (byte) 0, false);
+        mine.setDropTime(server.bot.BotClock.now());
+        assertFalse(mine.canBePickedBy(friend));
+        assertTrue(mine.canBePickedBy(me));
+        MapItem shared = new MapItem(new Item(4000000, (short) 0, (short) 1), new Point(), Mockito.mock(Monster.class), me, me.getClient(), (byte) 1, false);
+        shared.setDropTime(server.bot.BotClock.now());
+        assertTrue(shared.canBePickedBy(friend));
     }
 }

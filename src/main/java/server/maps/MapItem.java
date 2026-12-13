@@ -137,6 +137,9 @@ public class MapItem extends AbstractMapObject {
         if (character_ownerid <= 0 || isFFADrop()) {
             return true;
         }
+        if (type == 0 && dropper instanceof server.life.Monster) { // MapleMap.partyDrop: a real player's kill, no party share
+            return chr.getId() == character_ownerid || hasExpiredOwnershipTime();
+        }
 
         if (party_ownerid == -1) {
             if (chr.getId() == character_ownerid) {
