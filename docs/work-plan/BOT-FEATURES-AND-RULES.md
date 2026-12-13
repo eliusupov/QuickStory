@@ -68,7 +68,6 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Bots never want, advertise, buy or list items in `ItemConstants.ITEMS_TO_FILTER_OUT` (removed from the game); one already held goes to an NPC: `shop/BotItems.java`.
 - A planned scroll is bought only when the plan needs more than he holds (an owned chaos scroll no longer triggers a buy): `shop/BotPlan.java`.
 - Stars priced per full stack: shop-sold stacks at 1.5x the NPC price; drop-only stacks 15,000 at attack 17, x1.75 per attack point: `shop/BotValue.java`.
-- Market price (`bot_price`): +10% on a sale at 85%+ of it, -10% on a sale at 30-85% (under 30% is a fun bargain, ignored) or a buyer who could not pay: `shop/BotLedger.java`.
 - Asks keep the learned floor: the persona spread never goes under `fair x BotLearn.LO`; changeSet 211 reset all `bot_learn` asks once: `shop/BotAsk.java`.
 - Near store alternatives price alike: a listing is worth what a store item that is no worse costs, plus a premium for its few missing stats (rarity of rolling them): `shop/BotValue.java`.
 - Gear he already owns is compared as it is (unbought scrolls count as no stats): `shop/BotGear.java`.

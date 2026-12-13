@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The market's own price per item id (owner): one price, persisted in `bot_price`, moved at most once per 10 minutes. A sale at the price raises it 10%;
- * a buyer who wanted the item and could not pay, or a sale under 85% of it (not a bargain under 30%), lowers it 10%; nobody looking leaves it. It never leaves the NPC floor and the store
+ * a buyer who wanted the item and could not pay lowers it 10%, never under what he had; nobody looking leaves it. It never leaves the NPC floor and the store
  * ceiling, and starts at BotWorth's estimate (capped at what the median bot has for items no store sells).
  */
 public final class BotLedger {
@@ -30,8 +30,6 @@ public final class BotLedger {
     static final double STEP = 0.1;
     /** A sale this far under the price is a bargain (BotAsk's mistakes sell at 10-25%), not demand. */
     static final double SALE_SHARE = 0.85;
-    /** A sale between this and SALE_SHARE is what the market pays: it lowers the price 10%. */
-    static final double BARGAIN = 0.3;
     /** Sales an item needs to count in the [econ] price index. */
     static final int LIQUID_CLOSES = 8;
     private static final long HOUR_MS = 3_600_000L;
@@ -248,9 +246,6 @@ public final class BotLedger {
         synchronized (e) {
             e.closes++;
             e.sold |= first && unitPrice >= SALE_SHARE * e.price;
-            if (unitPrice < SALE_SHARE * e.price && unitPrice >= BARGAIN * e.price) {
-                e.had = Math.max(e.had, unitPrice);
-            }
         }
         dirty.add(itemId);
     }
