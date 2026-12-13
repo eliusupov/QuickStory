@@ -150,3 +150,16 @@ Measured: JFR 10 min (`profile`), 130 thread dumps, and `QueryProcessCycleTime` 
 Capacity: 3,000 bots is 1.3x of a steady 3.5 cores = about 4.6 of 16, beat p95 6-8 ms going to about 10 of 16.
 
 Shop-list cost (`BotBrowse.wantedRoom`): one shared list of real players' shops, rebuilt at most every 10 s (one pass over the 22 FM rooms of one channel, shared by all bots); each bot's check reads only 3 sampled shops, so a check costs the same with 1 or 100 player shops.
+
+## Timer threads, map choice, swim cache (2026-12-13, live, 3,000 bots, d9bee33dd)
+
+Live JFR before: 27% of CPU samples sat on the 4 timer threads, not in bot logic. Landed, all same-result:
+- `BotRoster.all()`: a roster array rebuilt only when the registry changes; the beat and `onOwnerHit` no longer walk the map (`onOwnerHit` asks the hitter's party members plus bots whose stored leader he is).
+- Bot buff / disease / cooldown expiry runs on the bot's own tick every 1.5 s (`Bot.step`) instead of 3 timer tasks per bot: 9,000 fewer tasks in the server timer queue (`siftDown` 273 samples to 7).
+- `BotOrders.open`: purge stops at the first live order (board is oldest first); answers shared per clock reading per map until the board changes.
+- `BotSolo`: one bot count per choice (`loads()`), farm-item lookup once per mob per choice (`Market.memo()`); `BotSoloLoadEquivSimTest`.
+- `BotSwim.dist`: int arrays instead of `Map<Integer, Integer>` per goal. This was 9.0M `HashMap$Node` (290 MB) plus as many boxed Integers; now 1.6M nodes in the whole heap.
+
+Measured after (same roster, same flags): tick p95 7-8 ms to 6, mean 5-6 to 4-5, worst beat 55-225 ms to 26-47, skipped map beats 24k a minute to 7-10k. G1 pauses in 90 s: 1.33 s total, median 40 ms, to 0.41 s, median 13 ms (the swim maps were most of the live set G1 copied). Timer-thread samples in 90 s: 880 to 404. Process CPU by cycle time: 3.9 of 16 cores (no cycle-time reading of the old jar at 3,000 bots; the 2,300-bot figure above was 3.5).
+
+What is left is 95% inside `Bot.tick`: BotEngage 28%, BotTarget 12%, BotHeal.drink 11% (`fought` 7.4%), BotMove.drive 11%, BotShop.tick 9%. Leaves: HashMap/CHM gets 14.5%, lock release (`Monster` lock, `Character.getParty`) 5.6%, `getAllMonsters` copies 4.2%. ZGC was considered for the 40 ms pauses and is not needed now (13 ms is under a beat).
