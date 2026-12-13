@@ -245,7 +245,11 @@ public final class BotPlan {
 
     /** What the listing goes for in his eyes: fair times its units. */
     public static long worth(Character bot, Item item) {
-        return Math.round(BotPrices.fair(item) * units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
+        long fair = BotPrices.fair(item);
+        if (fair <= BotPrices.floor(item.getItemId())) {
+            return 0; // the market knows no price past what an NPC pays: no "id do 1 max"
+        }
+        return Math.round(fair * units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
     }
 
     /** owner: a real player's shop learns its price range. An ask past STRETCH of its worth that he made no offer on: one line naming the item (its game name, null = no line) and what it goes for; else null. */
