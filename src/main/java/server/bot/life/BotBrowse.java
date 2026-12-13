@@ -206,13 +206,19 @@ final class BotBrowse {
     }
 
     // ponytail: bot+item -> last ask he spoke about, grows with bots x real listings; a cap if real shops get many
+    /** owner: one price line per shop and item this often, not every passer-by repeating it. */
+    static final long HEARD_GAP_MS = 5 * 60_000;
+    static final java.util.Map<Long, Long> HEARD = new java.util.concurrent.ConcurrentHashMap<>();
     static final java.util.Map<Long, Long> SAID = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** A price line in a real player's shop, once per bot per item at that price; he stays until it lands. */
     private boolean say(Character c, PlayerShop shop, Item item, long ask, String line, long now) {
-        if (line == null || shop.getOwner().getClient() instanceof server.bot.BotClient || Long.valueOf(ask).equals(SAID.put(((long) c.getId() << 32) | item.getItemId(), ask))) {
+        long key = ((long) shop.getOwner().getId() << 32) | item.getItemId();
+        if (line == null || shop.getOwner().getClient() instanceof server.bot.BotClient || now < HEARD.getOrDefault(key, 0L)
+                || Long.valueOf(ask).equals(SAID.put(((long) c.getId() << 32) | item.getItemId(), ask))) {
             return false;
         }
+        HEARD.put(key, now + HEARD_GAP_MS);
         BotVoice.shop(c, shop.getOwner(), line, 0);
         SHOP_LOG.info("[shop] {} on {} @{}: {}", c.getName(), ItemInformationProvider.getInstance().getName(item.getItemId()), ask, line);
         dwellEnd = nextBuy = Math.max(nextBuy, now + BotVoice.LINE_MAX_MS);

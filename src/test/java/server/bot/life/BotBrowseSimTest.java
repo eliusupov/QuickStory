@@ -183,6 +183,7 @@ class BotBrowseSimTest {
                     "no lowball on a listing he would pay in full");
             BotWorld.RES.remove(r.charId);
             BotClock.advance(BotBrowse.LISTING_GRACE_MS + 1);
+            s.self.travel.cancel(); // owner: done browsing, he heads for the entrance; the next round starts him in the room again
             BotWorld.Res later = errand(s, ROOM);
             assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && later.trip == null), "bought after the round");
             BotWorld.RES.remove(later.charId);
@@ -315,7 +316,7 @@ class BotBrowseSimTest {
                 if (r.act == BotLife.Activity.FMSHOP) {
                     sawFmShop = true;
                     long min = (r.actEnd - now) / BotWorld.MINUTE_MS;
-                    assertTrue(min >= 20 && min <= 60, "FMSHOP lasts " + min + " min");
+                    assertTrue(min >= BotWorld.FMSHOP_MIN_MIN && min <= BotWorld.FMSHOP_MAX_MIN, "FMSHOP lasts " + min + " min");
                 }
             }
             assertTrue(sawFmShop);
