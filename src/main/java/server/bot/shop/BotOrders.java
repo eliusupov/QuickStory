@@ -102,6 +102,9 @@ public final class BotOrders {
     private static final AtomicLong IDS = new AtomicLong();
     // insertion order = oldest first; every access is under the lock
     private static final Map<Long, Order> BOARD = new LinkedHashMap<>();
+    // open() answers of one clock reading, dropped at any board change: a second's residents share one scan per map
+    private static final Map<Long, List<Order>> OPEN = new java.util.HashMap<>();
+    private static long openAt = -1;
 
     private BotOrders() {
     }
@@ -125,6 +128,7 @@ public final class BotOrders {
     private static synchronized Order store(Order o) {
         long now = BotClock.now();
         purge(now);
+        OPEN.clear();
         Order same = null;
         for (Order e : BOARD.values()) {
             if (e.posterId() == o.posterId() && e.side() == o.side() && e.target().equals(o.target())
@@ -156,26 +160,37 @@ public final class BotOrders {
     }
 
     private static void purge(long now) {
-        BOARD.values().removeIf(e -> now - e.at() >= EXPIRY_MS);
+        for (var it = BOARD.values().iterator(); it.hasNext() && now - it.next().at() >= EXPIRY_MS; ) { // oldest first: store() re-inserts
+            it.remove();
+            OPEN.clear();
+        }
     }
 
     /** What someone on that map can read. */
     public static synchronized List<Order> open(int channel, int mapId, long now) {
         purge(now);
-        List<Order> out = new ArrayList<>();
-        for (Order e : BOARD.values()) {
-            if (e.channel() == channel && e.mapId() == mapId) {
-                out.add(e);
-            }
+        if (now != openAt) {
+            OPEN.clear();
+            openAt = now;
         }
-        return out;
+        return OPEN.computeIfAbsent((long) channel << 32 | mapId & 0xffffffffL, k -> {
+            List<Order> out = new ArrayList<>();
+            for (Order e : BOARD.values()) {
+                if (e.channel() == channel && e.mapId() == mapId && now - e.at() < EXPIRY_MS) {
+                    out.add(e);
+                }
+            }
+            return java.util.Collections.unmodifiableList(out);
+        });
     }
 
     public static synchronized void close(long id) {
+        OPEN.clear();
         BOARD.remove(id);
     }
 
     static synchronized void clear() {
+        OPEN.clear();
         BOARD.clear();
     }
 }

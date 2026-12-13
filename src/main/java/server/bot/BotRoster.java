@@ -23,7 +23,44 @@ import java.util.concurrent.ScheduledFuture;
 public final class BotRoster {
     public static final int BOT_CHAR_ID = 53;
     private static final int BOT_ACCOUNT_ID = 18;
-    public static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>(); // by character id
+    private static final java.util.concurrent.atomic.AtomicInteger CHANGES = new java.util.concurrent.atomic.AtomicInteger();
+    public static final Map<Integer, Bot> BOTS = new ConcurrentHashMap<>() { // by character id
+        @Override
+        public Bot put(Integer k, Bot v) {
+            Bot old = super.put(k, v);
+            CHANGES.incrementAndGet();
+            return old;
+        }
+
+        @Override
+        public Bot remove(Object k) {
+            Bot old = super.remove(k);
+            CHANGES.incrementAndGet();
+            return old;
+        }
+
+        @Override
+        public void clear() {
+            super.clear();
+            CHANGES.incrementAndGet();
+        }
+    };
+
+    private record Snap(int at, Bot[] bots) {
+    }
+
+    private static volatile Snap snap;
+
+    /** Every bot, read-only: one array shared until the registry changes, so a 16 ms beat does not walk the map. */
+    static Bot[] all() {
+        Snap s = snap;
+        int at = CHANGES.get();
+        if (s == null || s.at != at) {
+            s = new Snap(at, BOTS.values().toArray(new Bot[0]));
+            snap = s;
+        }
+        return s.bots;
+    }
     private static ScheduledFuture<?> task;
     private static volatile boolean halted; // the server is shutting down: no more ticks
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
@@ -111,9 +148,6 @@ public final class BotRoster {
                 for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
                     chr.equippedItem((client.inventory.Equip) it); // PlayerLoggedinHandler: the Meso Magnet and Item Pouch flags
                 }
-                chr.buffExpireTask(); // what a real login starts: without them buffs and cooldowns never end
-                chr.diseaseExpireTask();
-                chr.skillCooldownTask();
                 wserv.loggedOn(chr.getName(), chr.getId(), bc.getChannel(), chr.getBuddylist().getBuddyIds()); // PlayerLoggedinHandler: buddies, party, rates
                 if (chr.getParty() != null) {
                     net.server.world.PartyCharacter pc = chr.getMPC();
@@ -197,15 +231,17 @@ public final class BotRoster {
 
     static void unregister(Bot b) {
         BOTS.values().remove(b);
+        CHANGES.incrementAndGet();
     }
 
     public static List<Bot> bots() {
-        return new ArrayList<>(BOTS.values());
+        return new ArrayList<>(java.util.Arrays.asList(all()));
     }
 
     /** Takes `b` out of the registry; the tick task ends with the last bot. */
     static void remove(Bot b) {
         BOTS.values().remove(b);
+        CHANGES.incrementAndGet();
         if (BOTS.isEmpty() && task != null) {
             task.cancel(false);
             task = null;
@@ -229,7 +265,7 @@ public final class BotRoster {
             long start = System.nanoTime();
             long[] worst = {0};
             Bot[] slow = {null};
-            List<Bot> all = bots();
+            Bot[] all = all();
             Map<Integer, List<Bot>> byMap = new java.util.HashMap<>();
             for (Bot b : all) {
                 Character c = b.bot;
@@ -309,7 +345,7 @@ public final class BotRoster {
             }
             if (System.currentTimeMillis() - overAt > 60_000) {
                 overAt = System.currentTimeMillis();
-                TICKS.report(all.size(), POOL_THREADS, slow[0] == null ? null : slow[0].bot, worst[0], byMap);
+                TICKS.report(all.length, POOL_THREADS, slow[0] == null ? null : slow[0].bot, worst[0], byMap);
             }
         }
     }

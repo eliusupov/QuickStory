@@ -22,6 +22,7 @@ import server.life.SpawnPoint;
 import server.maps.MapleMap;
 import config.YamlConfig;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,6 +49,12 @@ public final class BotMapMarket {
     public record Market(double weight, ToDoubleBiFunction<Integer, Integer> kill, IntUnaryOperator need, IntToDoubleFunction learned) {
         public Market(double weight, ToDoubleBiFunction<Integer, Integer> kill, IntUnaryOperator need) {
             this(weight, kill, need, map -> 1);
+        }
+
+        /** The same market with `need` kept per mob: for one choice, where the same mobs stand on many maps. */
+        Market memo() {
+            Map<Integer, Integer> seen = new HashMap<>();
+            return new Market(weight, kill, mob -> seen.computeIfAbsent(mob, need::applyAsInt), learned);
         }
     }
 

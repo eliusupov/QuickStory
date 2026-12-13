@@ -2995,29 +2995,28 @@ public class Character extends AbstractCharacterObject {
 
     public void diseaseExpireTask() {
         if (diseaseExpireTask == null) {
-            diseaseExpireTask = TimerManager.getInstance().register(new Runnable() {
-                @Override
-                public void run() {
-                    Set<Disease> toExpire = new LinkedHashSet<>();
+            diseaseExpireTask = TimerManager.getInstance().register(this::expireDiseases, 1500);
+        }
+    }
 
-                    chrLock.lock();
-                    try {
-                        long curTime = Server.getInstance().getCurrentTime();
+    public void expireDiseases() {
+        Set<Disease> toExpire = new LinkedHashSet<>();
 
-                        for (Entry<Disease, Long> de : diseaseExpires.entrySet()) {
-                            if (de.getValue() < curTime) {
-                                toExpire.add(de.getKey());
-                            }
-                        }
-                    } finally {
-                        chrLock.unlock();
-                    }
+        chrLock.lock();
+        try {
+            long curTime = Server.getInstance().getCurrentTime();
 
-                    for (Disease d : toExpire) {
-                        dispelDebuff(d);
-                    }
+            for (Entry<Disease, Long> de : diseaseExpires.entrySet()) {
+                if (de.getValue() < curTime) {
+                    toExpire.add(de.getKey());
                 }
-            }, 1500);
+            }
+        } finally {
+            chrLock.unlock();
+        }
+
+        for (Disease d : toExpire) {
+            dispelDebuff(d);
         }
     }
 

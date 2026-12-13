@@ -52,9 +52,17 @@ public final class BotHooks {
     }
 
     public static void onOwnerHit(Character chr) {
-        boolean party = chr.getParty() != null; // only then can he lead a bot that did not take him as leader
-        for (Bot b : BotRoster.BOTS.values()) {
-            if ((party || b.leader == chr) && b.leader() == chr) {
+        net.server.world.Party party = chr.getParty(); // only its members can follow him without having taken him as leader
+        if (party != null) {
+            for (net.server.world.PartyCharacter m : party.getMembers()) {
+                Bot b = BotRoster.BOTS.get(m.getId());
+                if (b != null && b.leader() == chr) {
+                    b.ownerHitAt = BotClock.now();
+                }
+            }
+        }
+        for (Bot b : BotRoster.all()) {
+            if (b.leader == chr && b.leader() == chr) {
                 b.ownerHitAt = BotClock.now();
             }
         }

@@ -259,13 +259,15 @@ public final class BotSolo {
             pendingMarket = market;
             boolean home = BotBuild.perma(c) != 0; // a perma-beginner stays on Victoria Island while it has room
             pending = CHOOSER.submit(() -> {
+                Map<Integer, Map<Integer, Integer>> loads = loads();
+                IntFunction<Map<Integer, Integer>> load = o -> loads.getOrDefault(o, Map.of());
                 int slack = wide;
                 wide = 0;
                 boolean makesDo = true; // owner: every bot makes do with a map off his band before town
-                Settle r = settle(from, level, f, boat, home ? offVictoria(from, boat, skip) : skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
+                Settle r = settle(from, level, f, boat, home ? offVictoria(from, boat, skip) : skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load, BotWorld::playerMaps,
                         now >= hopAt, makesDo, market); // counted here, one choice at a time, so each sees the claims of those before it
                 if (home && r.map() < 0) { // nothing left in Victoria: anywhere
-                    r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), this::load, BotWorld::playerMaps,
+                    r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load, BotWorld::playerMaps,
                             now >= hopAt, makesDo, market);
                 }
                 int m = r.map();
@@ -277,7 +279,7 @@ public final class BotSolo {
                     hopAt = now + (hopTo > 0 ? HOP_MS : 4 * RETRY_MS);
                 }
                 if (m >= 0 && m != current) {
-                    hopTo = roomier(m, ch);
+                    hopTo = roomier(m, ch, load);
                 }
                 return m;
             });
@@ -367,7 +369,8 @@ public final class BotSolo {
         int map = b.bot.getMapId(), ch = b.bot.getClient().getChannel();
         if (now >= hopAt) {
             hopAt = now + CROWD_HOP_MS;
-            int o = roomier(map, ch);
+            Map<Integer, Map<Integer, Integer>> loads = loads();
+            int o = roomier(map, ch, x -> loads.getOrDefault(x, Map.of()));
             if (o > 0) {
                 b.changeChannel(o);
                 return;
@@ -377,10 +380,10 @@ public final class BotSolo {
     }
 
     /** The channel with the fewest bots on `map`, below its cap and below this one's, with no real player on it; 0 for none. */
-    private int roomier(int map, int ch) {
-        int here = load(ch).getOrDefault(map, 0), best = 0, fewest = Math.min(here, BotZones.capOf(map));
+    private static int roomier(int map, int ch, IntFunction<Map<Integer, Integer>> load) {
+        int here = load.apply(ch).getOrDefault(map, 0), best = 0, fewest = Math.min(here, BotZones.capOf(map));
         for (int o : BotWorld.channels()) {
-            int n = o == ch ? here : load(o).getOrDefault(map, 0);
+            int n = o == ch ? here : load.apply(o).getOrDefault(map, 0);
             if (o != ch && n < fewest && !BotWorld.playerMaps(o).contains(map)) {
                 best = o;
                 fewest = n;
@@ -459,14 +462,15 @@ public final class BotSolo {
         }
     }
 
-    /** The bots on each map of this channel (the cap is per map instance): where the others are, and where they are headed. */
-    private Map<Integer, Integer> load(int ch) {
-        Map<Integer, Integer> out = new HashMap<>();
+    /** The bots on each map, per channel (the cap is per map instance): where the others are, and where they are headed. One pass over all bots. */
+    Map<Integer, Map<Integer, Integer>> loads() {
+        Map<Integer, Map<Integer, Integer>> all = new HashMap<>();
         for (Bot o : BotRoster.bots()) {
             Character c = o.bot; // a bot logging out clears it mid-tick
-            if (o.solo == this || c == null || c.getClient().getChannel() != ch) {
+            if (o.solo == this || c == null) {
                 continue;
             }
+            Map<Integer, Integer> out = all.computeIfAbsent(c.getClient().getChannel(), k -> new HashMap<>());
             int m = o.solo.slot();
             if (m >= 0) {
                 out.merge(m, 1, Integer::sum); // the map he trains on or is heading for
@@ -478,14 +482,12 @@ public final class BotSolo {
         long now = BotClock.now();
         FULL.entrySet().removeIf(e -> e.getValue() <= now);
         FULL.forEach((k, until) -> { // a bot found it crowded though its count is under the cap: it holds no more than that, for now
-            if (k >> 32 == ch) {
-                int m = (int) (long) k;
-                if (m != choice) { // the ones already there stay
-                    out.merge(m, BotZones.capOf(m), Math::max);
-                }
+            int m = (int) (long) k;
+            if (m != choice) { // the ones already there stay
+                all.computeIfAbsent((int) (k >> 32), x -> new HashMap<>()).merge(m, BotZones.capOf(m), Math::max);
             }
         });
-        return out;
+        return all;
     }
 
     private int slot() {
@@ -571,7 +573,8 @@ public final class BotSolo {
         }
         List<Integer> pool = stays ? open : open.stream().filter(x -> x != current).toList(); // he does not draw the map he is leaving
         List<Integer> wanted = book == null ? List.of() : pool.stream().filter(x -> worth.get(x) >= floor && worth.get(x) > 0 && book.missing(x) > 0).toList();
-        List<Integer> farm = market == null ? List.of() : pool.stream().filter(x -> worth.get(x) > 0 && BotMapMarket.target(x, market) > 0).toList();
+        BotMapMarket.Market once = market == null ? null : market.memo();
+        List<Integer> farm = market == null ? List.of() : pool.stream().filter(x -> worth.get(x) > 0 && BotMapMarket.target(x, once) > 0).toList();
         int m = draw(farm, load, pull, legs, taste);
         m = m >= 0 ? m : draw(wanted, load, pull, legs, taste);
         m = m >= 0 ? m : draw(pool, load, pull, legs, taste); // none: every map is full and he does something else, then tries again

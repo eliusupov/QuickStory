@@ -236,6 +236,8 @@ public final class Bot {
         }
     }
 
+    private long expiredAt;
+
     public int steps; // counts his steps: a cache of what the other bots do holds for one
 
     void step() {
@@ -254,6 +256,13 @@ public final class Bot {
         if (!bot.isLoggedin()) {
             quit = true; // tickAll stops him once the pool is done
             return;
+        }
+        long wall = System.currentTimeMillis();
+        if (wall - expiredAt >= 1500) { // a login's three 1.5 s expiry timers, run here: 9,000 fewer tasks in the server's timer queue
+            expiredAt = wall;
+            bot.expireBuffs();
+            bot.expireDiseases();
+            bot.expireCooldowns();
         }
         if (!BotNav.ready(bot.getMapId()) && Thread.currentThread().getName().startsWith("bot-tick")) {
             BotNav.request(bot.getMap()); // the graph of a map nobody built yet comes from the nav thread; he stands still until then

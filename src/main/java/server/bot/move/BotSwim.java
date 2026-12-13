@@ -114,6 +114,12 @@ public final class BotSwim {
                 }
             }
         }
+        idx = new int[cols * rows * 2];
+        Arrays.fill(idx, -1);
+        int n = 0;
+        for (int node : rep.keySet()) {
+            idx[node] = n++;
+        }
     }
 
     /** JUMP only on a fresh press, as a held key jumps once: every other step it is let go. */
@@ -162,26 +168,29 @@ public final class BotSwim {
     }
 
     private final Map<Integer, List<Integer>> from = new HashMap<>(); // node -> nodes linking to it
-    private final Map<Integer, Map<Integer, Integer>> dists = new ConcurrentHashMap<>();
+    private final int[] idx; // node -> its place in a dist array, -1 never reached
+    private final Map<Integer, int[]> dists = new ConcurrentHashMap<>();
 
     /** Links from every node into cell `goal`, by a backward search shared by all bots headed there. */
-    Map<Integer, Integer> dist(int goal) {
+    int[] dist(int goal) {
         if (dists.size() > 256) {
             dists.clear();
         }
         return dists.computeIfAbsent(goal, gc -> {
-            Map<Integer, Integer> d = new HashMap<>();
+            int[] d = new int[rep.size()];
+            Arrays.fill(d, -1);
             ArrayDeque<Integer> q = new ArrayDeque<>();
             for (int g = 0; g < 2; g++) {
                 if (rep.containsKey(gc * 2 + g)) {
-                    d.put(gc * 2 + g, 0);
+                    d[idx[gc * 2 + g]] = 0;
                     q.add(gc * 2 + g);
                 }
             }
             while (!q.isEmpty()) {
                 int c = q.poll();
                 for (int p : from.getOrDefault(c, List.of())) {
-                    if (d.putIfAbsent(p, d.get(c) + 1) == null) {
+                    if (d[idx[p]] < 0) {
+                        d[idx[p]] = d[idx[c]] + 1;
                         q.add(p);
                     }
                 }
@@ -192,15 +201,15 @@ public final class BotSwim {
 
     /** ACTS index of the link from node `at` nearest cell `goal`, leaving out `blocked` links (link(at, act)); -1 none. */
     int firstStep(int at, int goal, java.util.Set<Long> blocked) {
-        Map<Integer, Integer> d = dist(goal);
+        int[] d = dist(goal);
         int[] links = to.get(at);
         if (links == null) {
             return -1;
         }
         int best = -1, bestD = Integer.MAX_VALUE;
         for (int a = 0; a < links.length; a++) {
-            Integer dn = links[a] < 0 || blocked.contains(link(at, a)) ? null : d.get(links[a]);
-            if (dn != null && dn < bestD) {
+            int dn = links[a] < 0 || blocked.contains(link(at, a)) ? -1 : d[idx[links[a]]];
+            if (dn >= 0 && dn < bestD) {
                 bestD = dn;
                 best = a;
             }

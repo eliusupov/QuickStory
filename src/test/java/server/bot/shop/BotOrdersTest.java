@@ -52,6 +52,18 @@ class BotOrdersTest {
     }
 
     @Test
+    void sameInstantSeesEveryBoardChange() {
+        long now = BotClock.now();
+        assertTrue(BotOrders.open(1, 10, now).isEmpty());
+        BotOrders.post(order(1, 100, 5, 10));
+        List<Order> o = BotOrders.open(1, 10, now);
+        assertEquals(1, o.size());
+        BotOrders.close(o.get(0).id());
+        assertTrue(BotOrders.open(1, 10, now).isEmpty());
+        assertEquals(1, o.size());
+    }
+
+    @Test
     void expiresAfterTenMinutesAndOtherMapsAreSeparate() {
         BotOrders.post(order(1, 100, 5, 10));
         assertTrue(BotOrders.open(1, 11, BotClock.now()).isEmpty());
