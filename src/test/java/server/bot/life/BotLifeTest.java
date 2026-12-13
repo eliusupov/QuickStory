@@ -155,4 +155,22 @@ class BotLifeTest {
             BotLife.pickNolifers(List.of());
         }
     }
+
+    @Test
+    void accountsQuitGraduallyAndSometimesTakeDaysOff() {
+        LocalDate born = LocalDate.of(2026, 12, 12);
+        int n = 4000, gone10 = 0, gone60 = 0, away = 0, back = 0;
+        for (int acc = 1; acc <= n; acc++) {
+            gone10 += BotLife.gone(acc, born, born.plusDays(10)) ? 1 : 0;
+            gone60 += BotLife.gone(acc, born, born.plusDays(60)) ? 1 : 0;
+            assertTrue(!BotLife.gone(acc, born, born.plusDays(10)) || BotLife.gone(acc, born, born.plusDays(11)), "quitting is for good");
+            boolean a = BotLife.away(acc, born.plusDays(30));
+            away += a ? 1 : 0;
+            back += a && !BotLife.away(acc, born.plusDays(36)) ? 1 : 0;
+        }
+        assertEquals(1 - Math.exp(-10 / BotLife.LIFE_DAYS), gone10 / (double) n, 0.03, "no wave: ~22% after 10 days");
+        assertEquals(1 - Math.exp(-60 / BotLife.LIFE_DAYS), gone60 / (double) n, 0.03);
+        assertTrue(away > n * 0.05 && away < n * 0.13, "away " + away);
+        assertTrue(back > away * 0.8, "a spell ends within 5 days");
+    }
 }

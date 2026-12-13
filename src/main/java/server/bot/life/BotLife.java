@@ -250,6 +250,30 @@ public final class BotLife {
         return r;
     }
 
+    // owner: a world of ~4000 with a steady stream of newcomers; an account lives ~40 days, and sometimes takes 1-5 days off
+    static final double LIFE_DAYS = 40, AWAY_START = 0.03;
+    static final int AWAY_MAX_DAYS = 5;
+
+    /** Quit for good (an exponential life from his first day, so the seed world leaves gradually, not in a wave) or a few days away; owner: a no-lifer never quits, only takes days off. */
+    static boolean absent(int accId, LocalDate born, LocalDate today) {
+        return born != null && (habit(accId) != Habit.NOLIFE && gone(accId, born, today) || away(accId, today));
+    }
+
+    static boolean gone(int accId, LocalDate born, LocalDate today) {
+        double u = seeded(accId * 7919L + 17).nextDouble();
+        return today.toEpochDay() - born.toEpochDay() >= Math.max(1, Math.ceil(-LIFE_DAYS * Math.log(1 - u)));
+    }
+
+    static boolean away(int accId, LocalDate today) {
+        for (int back = 0; back < AWAY_MAX_DAYS; back++) { // a spell that began `back` days ago and lasts longer than that
+            Random r = seeded(accId * 104729L + today.toEpochDay() - back);
+            if (r.nextDouble() < AWAY_START && r.nextInt(AWAY_MAX_DAYS) >= back) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static Habit habit(int accId) {
         if (nolifeAccs.contains(accId)) {
             return Habit.NOLIFE;

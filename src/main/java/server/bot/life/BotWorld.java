@@ -101,6 +101,7 @@ public final class BotWorld {
         long onSince, sessionEnd, holdUntil, leashedAt;
         boolean first = true, summoned, guard, back;
         int breakFor; // minutes: he said brb and leaves at the next rotation
+        LocalDate born; // his account's first day
         final Set<Integer> keepers = ConcurrentHashMap.newKeySet();
         final Set<Integer> partied = new HashSet<>();
         int lastLevel, lastExp;
@@ -168,12 +169,17 @@ public final class BotWorld {
 
     private static void load() throws SQLException {
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job, c.level AS lvl "
+             PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job, c.level AS lvl, c.createdate AS born "
                      + "FROM accounts a JOIN characters c ON c.accountid = a.id WHERE a.name LIKE 'bot%'");
              ResultSet rs = ps.executeQuery()) {
             List<int[]> rows = new ArrayList<>();
+            Map<Integer, LocalDate> born = new HashMap<>();
             while (rs.next()) {
                 int cid = rs.getInt("cid");
+                java.sql.Timestamp at = rs.getTimestamp("born");
+                if (at != null) {
+                    born.merge(rs.getInt("acc"), at.toLocalDateTime().toLocalDate(), (x, y) -> x.isBefore(y) ? x : y);
+                }
                 if (RESIDENT.matcher(rs.getString("acname")).matches()) {
                     rows.add(new int[]{rs.getInt("acc"), cid, rs.getInt("lvl"), rs.getInt("job")});
                 }
@@ -184,7 +190,15 @@ public final class BotWorld {
                 }
             }
             BotLife.pickNolifers(rows);
+            for (Res r : RES.values()) {
+                r.born = born.get(r.accId);
+            }
         }
+    }
+
+    /** Quit or days away: he does not log in (a real player's favourite, or one he called, still does). */
+    private static boolean absent(Res r, LocalDate today) {
+        return !r.summoned && !isProtected(r) && BotLife.absent(r.accId, r.born, today);
     }
 
     private static void run() {
@@ -526,7 +540,7 @@ public final class BotWorld {
         }
         Set<Integer> spare = new HashSet<>(); // accounts that could send an under-budget character to replace an over-budget one
         for (Res r : RES.values()) {
-            if (!r.on && !busy.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job) && played.get(r.accId) < budget.get(r.accId)) {
+            if (!r.on && !busy.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job) && played.get(r.accId) < budget.get(r.accId) && !absent(r, today)) {
                 spare.add(r.accId);
             }
         }
@@ -555,7 +569,7 @@ public final class BotWorld {
             }
             underFree -= over ? 1 : 0;
             boolean alt = pendingAlts > 0 && BotCreate.quotaLeft(madeToday) > 0 && r.charId == main.get(r.accId) && lowest.get(r.accId) >= ALT_LEVEL
-                    && BotLife.habit(r.accId) != BotLife.Habit.NOLIFE && (BotLife.habit(r.accId) == BotLife.Habit.HARDCORE || now - pendingSince >= ALT_WAIT_MS);
+                    && (BotLife.habit(r.accId).ordinal() >= BotLife.Habit.HARDCORE.ordinal() || now - pendingSince >= ALT_WAIT_MS); // owner: a no-lifer opens a new character too
             r.pace.offAt = now;
             int made = p.logout(r, alt);
             r.on = false;
@@ -574,7 +588,7 @@ public final class BotWorld {
             out++;
         }
         breaks(p, on, now, rng);
-        fill(p, now, rng, played, budget);
+        fill(p, now, today, rng, played, budget);
     }
 
     /** Those who said brb last minute leave now; a few more say it. Only the free, unkept and unleashed take one. */
@@ -600,7 +614,7 @@ public final class BotWorld {
         }
     }
 
-    private static void fill(Port p, long now, Random rng, Map<Integer, Integer> played, Map<Integer, Integer> budget) {
+    private static void fill(Port p, long now, LocalDate today, Random rng, Map<Integer, Integer> played, Map<Integer, Integer> budget) {
         int online = 0;
         Set<Integer> taken = new HashSet<>();
         for (Res r : RES.values()) {
@@ -615,7 +629,7 @@ public final class BotWorld {
         }
         List<Res> offline = new ArrayList<>();
         for (Res r : RES.values()) {
-            if (!r.on && !taken.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job)) {
+            if (!r.on && !taken.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job) && !absent(r, today)) {
                 offline.add(r);
             }
         }
@@ -664,8 +678,13 @@ public final class BotWorld {
         for (Res r : picks) {
             enter(p, r, now, rng);
         }
-        if (over > 0 && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
-            if (rng.nextInt(3) == 0 || pendingAlts >= PENDING_ALTS_MAX) {
+        int living = 0;
+        for (Res r : RES.values()) {
+            living += r.born != null && BotLife.gone(r.accId, r.born, today) && BotLife.habit(r.accId) != BotLife.Habit.NOLIFE ? 0 : 1;
+        }
+        boolean due = madeToday + pendingAlts < BotCreate.DAILY_MAX * java.time.LocalTime.now().toSecondOfDay() / 86_400; // owner: a steady stream through the day, not only when short
+        if ((over > 0 || due) && living < BotCreate.LIVING_MAX && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
+            if (rng.nextInt(4) != 0 || pendingAlts >= PENDING_ALTS_MAX) { // mostly new accounts: they replace the ones that quit
                 madeToday += p.newcomer() != 0 ? 1 : 0;
             } else {
                 pendingSince = pendingAlts == 0 ? now : pendingSince;

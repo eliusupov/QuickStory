@@ -159,8 +159,8 @@ class BotCreateTest {
             }
             assertTrue(shared >= 550 && shared <= 700, "shared " + shared);
         }
-        assertEquals(0, BotCreate.quotaLeft(50));
-        assertEquals(1, BotCreate.quotaLeft(49));
+        assertEquals(0, BotCreate.quotaLeft(BotCreate.DAILY_MAX));
+        assertEquals(1, BotCreate.quotaLeft(BotCreate.DAILY_MAX - 1));
 
         java.util.Random r = new java.util.Random(3);
         for (int meso : new int[]{199_999, 200_000, 1_000_000, 100_000_000}) {

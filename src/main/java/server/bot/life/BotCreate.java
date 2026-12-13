@@ -35,7 +35,8 @@ import java.util.Set;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
-    static final int DAILY_MAX = 50; // new characters (accounts and alts) a day
+    static final int DAILY_MAX = 100; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
+    static final int LIVING_MAX = 4000; // owner: characters of accounts that have not quit
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
     private static LocalDate day = LocalDate.MIN;
