@@ -2478,4 +2478,8 @@
         <comment>Follow-up to 212: 15 items rarely listed in the hour before the removed ledger rule went live, still over 30% under their price before it.</comment>
         <sqlFile path="db/data/213-restore-market-prices-rare.sql"/>
     </changeSet>
+    <changeSet id="214" author="owner-job-fix">
+        <comment>Owner: Magniv (lv 30) picked Assassin by mistake, meant Bandit. No 2nd-job skill learned yet, so only the job changes.</comment>
+        <sql>UPDATE characters SET job = 420 WHERE id = 27512 AND name = 'Magniv' AND job = 410</sql>
+    </changeSet>
 </databaseChangeLog>
