@@ -39,6 +39,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Stall titles: ~410 FM-style names (30 chars max): `life/BotShopNames.java`.
 - Stall owners shout every 60-240 s: `BotStall`.
 - FM standers (40%) spam map chat in bursts, one of five styles per visit (REPEAT, ALTERNATE, CAPS, PRICE_CHECK, BURST), 600 ms map gap, 70 chars max: `life/BotSpam.java`.
+- Free Market rooms hold only shops and buyers (owner): a bot with no stall and no shopping trip stands at the channel 1 entrance; a full entrance sends him to a town, never into a room or another channel's Free Market (`BotWorldTown.fmTarget`).
 - Chat balloon slots: a talker takes about his text's width (6 px a char, 200 px max) and talkers stand apart, FM spammers and KPQ lobby alike: `BotSpam.slot`.
 - Real players' shops and hired merchants draw 2.5x the bot visits: `REAL_WEIGHT`, `life/BotBrowse.java`.
 - A real player's shop also draws the bots that want what it sells (or would make an offer on it). One shared list of real shops, rescanned every 10 s; each bot's check samples 3 of them. Owner decision: bots keep browsing bot shops at random, also in downtime (shows traffic); smart routing is for real players' shops only: `BotBrowse.wantedRoom`.
