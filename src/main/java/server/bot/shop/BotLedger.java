@@ -1,5 +1,7 @@
 package server.bot.shop;
 
+import constants.inventory.ItemConstants;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.TimerManager;
@@ -12,6 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,11 @@ public final class BotLedger {
         List<Row> load();
 
         void save(List<Row> rows);
+
+        /** a is strictly better than b in every way that matters (stats, needs, slots); false when they are not comparable. */
+        default boolean better(int a, int b) {
+            return false;
+        }
     }
 
     static final Source REAL = new Source() {
@@ -56,6 +64,10 @@ public final class BotLedger {
 
         public long[] limits(int itemId) {
             return BotPrices.limits(itemId);
+        }
+
+        public boolean better(int a, int b) {
+            return BotPrices.better(a, b);
         }
 
         public List<Row> load() {
@@ -281,6 +293,64 @@ public final class BotLedger {
             }
             dirty.add(m.getKey());
         }
+        ladder();
+    }
+
+    /** owner: a better item never costs less than a worse one; a broken pair meets at its sales-weighted price, so scarcity moves a price only inside the gap. */
+    static void ladder() {
+        Map<Integer, List<Integer>> families = new HashMap<>();
+        for (int id : rows.keySet()) {
+            int f = family(id);
+            if (f > 0) {
+                families.computeIfAbsent(f, k -> new ArrayList<>()).add(id);
+            }
+        }
+        for (List<Integer> ids : families.values()) {
+            for (int b : ids) {
+                for (int w : ids) {
+                    if (b != w && src.better(b, w)) {
+                        meet(b, rows.get(b), w, rows.get(w));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void meet(int b, Entry better, int w, Entry worse) {
+        long pb, pw;
+        int cb, cw;
+        synchronized (better) {
+            pb = better.price;
+            cb = better.closes;
+        }
+        synchronized (worse) {
+            pw = worse.price;
+            cw = worse.closes;
+        }
+        if (pb >= pw) {
+            return;
+        }
+        long p = cb + cw == 0 ? (pb + pw) / 2 : Math.round(((double) cb * pb + (double) cw * pw) / (cb + cw));
+        set(b, better, p);
+        set(w, worse, p);
+        log.info("[ladder] {} under worse {}: {} / {} meet at {}", b, w, pb, pw, p);
+    }
+
+    private static void set(int id, Entry e, long p) {
+        long[] l = src.limits(id);
+        synchronized (e) {
+            e.price = Math.max(1, clamp(p, l));
+            e.updated = src.now();
+        }
+        dirty.add(id);
+    }
+
+    /** Items that compare: one kind of ammo (stars, bullets, bow or crossbow arrows) or one kind of equip; -1 for the rest. */
+    static int family(int id) {
+        if (ItemConstants.isRechargeable(id) || ItemConstants.isArrow(id)) {
+            return id / 1000;
+        }
+        return id / 1_000_000 == 1 ? id / 10_000 : -1;
     }
 
     /** One raise per buyer and item a day. */

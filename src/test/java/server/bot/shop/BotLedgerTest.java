@@ -15,6 +15,7 @@ class BotLedgerTest {
     private static final long PRIOR = 10_000, FLOOR = 2_000, CEIL = 15_000;
     private static final long HOUR = 3_600_000L;
     private static long clock;
+    private static final int ILBI = 2070006, TOP = 2070009;
     private static final List<BotLedger.Row> disk = new ArrayList<>();
 
     @BeforeEach
@@ -38,6 +39,10 @@ class BotLedgerTest {
             public void save(List<BotLedger.Row> rows) {
                 disk.removeIf(d -> rows.stream().anyMatch(r -> r.item() == d.item()));
                 disk.addAll(rows);
+            }
+
+            public boolean better(int a, int b) {
+                return a == ILBI && b == TOP;
             }
         };
     }
@@ -157,5 +162,17 @@ class BotLedgerTest {
         assertEquals(9_000, BotLedger.clearing(twelve, 4, 500, 100_000));
         assertEquals(8_000, BotLedger.clearing(twelve, 0, 500, 8_000), "capped by the ceiling");
         assertEquals(500, BotLedger.clearing(List.of(), 0, 500, 8_000));
+    }
+
+    @Test
+    void aBetterItemNeverCostsLessTheyMeetBySales() {
+        disk.add(new BotLedger.Row(ILBI, 3_000, 1, 1, 0));
+        disk.add(new BotLedger.Row(TOP, 9_000, 1, 3, 0));
+        BotLedger.load();
+        BotLedger.ladder();
+        assertEquals(7_500, BotLedger.price(ILBI));
+        assertEquals(7_500, BotLedger.price(TOP));
+        BotLedger.ladder();
+        assertEquals(7_500, BotLedger.price(TOP));
     }
 }

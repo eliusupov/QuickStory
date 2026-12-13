@@ -288,6 +288,24 @@ public final class BotValue {
         return noWorse(y, core, false) ? extra : -1;
     }
 
+    private static final Map<Long, Boolean> BETTER = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** a is strictly better than b: ammo by attack and level need, equips by noWorse one way only; items an NPC sells or crafts (their store sets the cap) and cash items never compare. */
+    static boolean better(int a, int b) {
+        return BETTER.computeIfAbsent(((long) a << 32) | b, k -> {
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            if (ii.isCash(a) || ii.isCash(b) || direct(a) > 0 || direct(b) > 0) {
+                return false;
+            }
+            if (ItemConstants.isRechargeable(a) || ItemConstants.isArrow(a)) {
+                int atkA = ii.getWatkForProjectile(a), atkB = ii.getWatkForProjectile(b), lvA = ii.getEquipLevelReq(a), lvB = ii.getEquipLevelReq(b);
+                return atkA >= atkB && lvA <= lvB && (atkA > atkB || lvA < lvB);
+            }
+            Map<String, Integer> x = ii.getEquipStats(a), y = ii.getEquipStats(b);
+            return x != null && y != null && noWorse(x, y, true) && !noWorse(y, x, true);
+        });
+    }
+
     /** Every useful stat at least, every requirement at most, the same job (or open to all) and, when slots count, as many scroll slots. */
     private static boolean noWorse(Map<String, Integer> y, Map<String, Integer> x, boolean slots) {
         for (Map.Entry<String, Integer> e : x.entrySet()) {

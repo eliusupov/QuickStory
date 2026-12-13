@@ -128,6 +128,11 @@ public final class BotPrices {
         return new long[]{floor(id), cap > 0 ? cap - 1 : -1, Math.round(model(id))};
     }
 
+    /** BotValue's comparison; with injected test data nothing compares. */
+    static boolean better(int a, int b) {
+        return src == REAL && BotValue.better(a, b);
+    }
+
     /** BotWorth's low..high; with injected test data 0.8 .. 1.2 x fair. */
     public static BotTrade.Band range(Item item) {
         if (src == REAL) {
