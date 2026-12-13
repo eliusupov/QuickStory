@@ -163,3 +163,11 @@ Live JFR before: 27% of CPU samples sat on the 4 timer threads, not in bot logic
 Measured after (same roster, same flags): tick p95 7-8 ms to 6, mean 5-6 to 4-5, worst beat 55-225 ms to 26-47, skipped map beats 24k a minute to 7-10k. G1 pauses in 90 s: 1.33 s total, median 40 ms, to 0.41 s, median 13 ms (the swim maps were most of the live set G1 copied). Timer-thread samples in 90 s: 880 to 404. Process CPU by cycle time: 3.9 of 16 cores (no cycle-time reading of the old jar at 3,000 bots; the 2,300-bot figure above was 3.5).
 
 What is left is 95% inside `Bot.tick`: BotEngage 28%, BotTarget 12%, BotHeal.drink 11% (`fought` 7.4%), BotMove.drive 11%, BotShop.tick 9%. Leaves: HashMap/CHM gets 14.5%, lock release (`Monster` lock, `Character.getParty`) 5.6%, `getAllMonsters` copies 4.2%. ZGC was considered for the 40 ms pauses and is not needed now (13 ms is under a beat).
+
+## Locks and scans per tick (2026-12-13, live, 3,000 bots, 6f0abc9c1)
+
+Landed, same-result: `MapleMap.monsters()` (read-only monster list kept until a map object is added or removed; used by BotMobSnap, BotTrip.meet, BotDeal), `Character.getParty` without the lock (volatile field), `Monster.damagedByOtherThan` over a volatile id array, `BotNav.floorGap` direct-mapped cache (as `platformAt`), `BotHeal.drink` returns at full HP and MP and reads a defense only against an attack above 0, `BotPath.route` fetches the map's learned rows once. Tests: `BotLosslessCpuEquivSimTest`, `BotFloorGapCacheTest`.
+
+Measured: process CPU by cycle time 3.9 to 3.4 of 16 cores (one 90 s window each, so about +-0.3); tick p95 5-6 ms, mean 4, worst 27-29. No ERROR lines after the restart.
+
+Skipped as not provably identical: `BotMobs.tick` / `drive` lookups (set order feeds the shared rng), `BotWorld.tick` and `BotMegaphone.tick` (one lookup per tick, needs a per-bot field), `movePlayer` visibility reads (shared with real players). Flaky on the previous build too, not from this work: `BotBeginnerShopHoldSimTest` (3 of 8 runs fail).
