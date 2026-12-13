@@ -130,7 +130,7 @@ public final class BotWorld {
         BotHangout.Talk talk;
         long seatStart, seatEnd;
         int hangRoll = -1; // the map he last rolled a hangout for
-        BotKpq.Lobby lobby; // his Kerning Party Quest lobby visit, while he has one
+        BotKpq.Lobby lobby; // his party quest lobby visit (Kerning, Henesys), while he has one
         BotBrowse trip; // his Free Market shopping trip, while on one
         volatile BotVisit visit; // an agreed price at a player's shop: he goes there and buys, ahead of any activity
         long tripAt; // when his last one started
@@ -345,6 +345,7 @@ public final class BotWorld {
         }
         rotate(LIVE, now, today, Bot.rng());
         server.bot.party.BotKpqLead.minute(now, Bot.rng());
+        server.bot.party.BotHpqLead.minute(now, Bot.rng());
     }
 
     // ---- rotation ----
@@ -754,7 +755,7 @@ public final class BotWorld {
     /** Leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
     static boolean leashed(Bot b) {
         Character c = b.bot;
-        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b)) {
+        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b)) {
             return true;
         }
         Party party = c.getParty();
@@ -935,6 +936,9 @@ public final class BotWorld {
             a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop and idles in town only rarely; town to upgrade or trade (a want of his plan), shops and stalls as anyone
         }
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
+        if (kpq == null && a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL) {
+            kpq = BotKpq.wanted(c, Bot.rng(), server.bot.party.BotHpq.LOBBY);
+        }
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
         }
@@ -966,7 +970,7 @@ public final class BotWorld {
                 r.townMap = town;
                 r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm && !fmLogin ? BotKpq.join(c, Bot.rng()) : null;
                 if (r.lobby != null) {
-                    r.townMap = BotKpq.kerning();
+                    r.townMap = r.lobby.town();
                     b.changeChannel(FM_CHANNEL);
                 }
                 if (a != BotLife.Activity.FMSHOP && !fmLogin && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {

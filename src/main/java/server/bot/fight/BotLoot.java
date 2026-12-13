@@ -102,13 +102,13 @@ public final class BotLoot {
     }
 
     private static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it, BotItemSnap snap, int i) {
-        if (it.getItemId() == BotKpq.PASS && bot.getEventInstance() != null && bot.getEventInstance().isEventLeader(bot)) { // the passes are the leader's to hand in, a bot leader's too (BotKpqLead)
+        if ((it.getItemId() == BotKpq.PASS || it.getItemId() == server.bot.party.BotHpq.CAKE) && bot.getEventInstance() != null && bot.getEventInstance().isEventLeader(bot)) { // the passes are the leader's to hand in, a bot leader's too (BotKpqLead)
             return false;
         }
         if (droppedByBot(it)) {
             return true;
         }
-        if (bot.getEventInstance() != null && (it.getItemId() == BotKpq.COUPON || it.getItemId() == BotKpq.PASS || it.getQuest() > 0)) { // a PQ item is the party's, not one player's
+        if (bot.getEventInstance() != null && (it.getItemId() == BotKpq.COUPON || it.getItemId() == BotKpq.PASS || server.bot.party.BotHpq.pqItem(it.getItemId()) || it.getQuest() > 0)) { // a PQ item is the party's, not one player's
             return false;
         }
         if (map == null || it.getOwnerId() == bot.getId()) {

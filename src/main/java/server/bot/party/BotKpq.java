@@ -73,6 +73,7 @@ public final class BotKpq {
 
     private static final Set<Integer> LOBBY = ConcurrentHashMap.newKeySet();
     private static final Map<Integer, Point> SPOTS = new ConcurrentHashMap<>(); // lobby bot -> where he stands
+    private static final Map<Integer, Integer> TOWNS = new ConcurrentHashMap<>(); // lobby bot -> the town of that spot
     private static final Map<Integer, List<Point>> CANDIDATES = new ConcurrentHashMap<>();
     private static final ItemMoveHandler ITEM_MOVE = new ItemMoveHandler();
     private static final NPCTalkHandler NPC_TALK = new NPCTalkHandler();
@@ -125,6 +126,20 @@ public final class BotKpq {
         return LOBBY;
     }
 
+    /** A party quest's lobby: its town and the NPC its bots stand by, a mob they must hit, the levels that go (chance per activity), how many at once, its word in their calls. */
+    public record Pq(String tag, int town, int npc, int mob, int minLevel, int maxLevel, int pct, int cap, Set<Integer> members) {
+    }
+
+    private static volatile Pq kpq;
+
+    static Pq kpqLobby() {
+        Pq p = kpq;
+        if (p == null) {
+            p = kpq = new Pq("kpq", kerning(), LAKELIS, LIGATOR, script().minLevel(), LOW_BAND_MAX_LEVEL, LOW_BAND_PCT, LOBBY_CAP, LOBBY);
+        }
+        return p;
+    }
+
     public static int kerning() {
         return script().recruitMap();
     }
@@ -143,7 +158,7 @@ public final class BotKpq {
     public static Lobby join(Character c, Random rnd) {
         int level = c.getLevel();
         int pct = level < script().minLevel() ? 0 : level <= LOW_BAND_MAX_LEVEL ? LOW_BAND_PCT : level <= MID_BAND_MAX_LEVEL ? MID_BAND_PCT : HIGH_BAND_PCT;
-        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || blind(c) || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
+        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || blind(c, LIGATOR) || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
             return null;
         }
         return new Lobby(c.getId());
@@ -154,34 +169,58 @@ public final class BotKpq {
         return server.bot.fight.BotFight.neverHits(server.bot.fight.BotFight.swingAcc(c), mobId, mobLevel - c.getLevel());
     }
 
-    /** He cannot hit stage 1's Ligators at all: a player like that does not go. */
-    private static boolean blind(Character c) {
-        return neverHits(c, LIGATOR, server.life.LifeFactory.getMonster(LIGATOR).getLevel());
+    /** He cannot hit the quest's mob at all: a player like that does not go. */
+    private static boolean blind(Character c, int mob) {
+        return neverHits(c, mob, server.life.LifeFactory.getMonster(mob).getLevel());
     }
 
     /** The lobby is short of people and he fits it (low band): his next activity is the lobby. */
     public static Lobby wanted(Character c, Random rnd) {
+        return wanted(c, rnd, kpqLobby());
+    }
+
+    public static Lobby wanted(Character c, Random rnd, Pq pq) {
         int level = c.getLevel();
-        if (LOBBY.size() >= LOBBY_CAP || level < script().minLevel() || level > LOW_BAND_MAX_LEVEL || phrase(c.getJob().getId(), level) == null
-                || rnd.nextInt(100) >= LOW_BAND_PCT || blind(c) || !LOBBY.add(c.getId())) {
+        if (pq.members().size() >= pq.cap() || level < pq.minLevel() || level > pq.maxLevel() || phrase(c.getJob().getId(), level) == null
+                || rnd.nextInt(100) >= pq.pct() || blind(c, pq.mob()) || !pq.members().add(c.getId())) {
             return null;
         }
-        return new Lobby(c.getId());
+        return new Lobby(c.getId(), pq);
     }
 
     public static final class Lobby {
         private final int charId;
+        private final Pq pq;
         private long idleAt;
         private Point at;
         private final BotKpqLobbySpam spam = new BotKpqLobbySpam();
 
         public Lobby(int charId) {
+            this(charId, null);
+        }
+
+        Lobby(int charId, Pq pq) {
             this.charId = charId;
+            this.pq = pq;
+        }
+
+        private Pq pq() {
+            return pq != null ? pq : kpqLobby();
+        }
+
+        /** The town of his lobby. */
+        public int town() {
+            return pq().town();
+        }
+
+        public String tag() {
+            return pq().tag();
         }
 
         public void leave() {
-            LOBBY.remove(charId);
+            pq().members().remove(charId);
             SPOTS.remove(charId);
+            TOWNS.remove(charId);
         }
 
         public String chat(Character c, long now, Random rnd) {
@@ -190,19 +229,21 @@ public final class BotKpq {
 
         /** His next line of the burst when it is due, he stands in Kerning City on channel 1 (where the lobby is) and `ready` agrees (a free spot, map line cap); else null. */
         public String chat(Character c, long now, Random rnd, BooleanSupplier ready) {
-            if (c.getClient().getChannel() != 1 || c.getMapId() != kerning() || c.getLevel() < script().minLevel()) {
+            if (c.getClient().getChannel() != 1 || c.getMapId() != pq().town() || c.getLevel() < pq().minLevel()) {
                 return null;
             }
             if (!spam.due(now, rnd) || !ready.getAsBoolean()) {
                 return null;
             }
-            return spam.say(c.getLevel(), jobName(c.getJob().getId()), now, rnd);
+            String line = spam.say(c.getLevel(), jobName(c.getJob().getId()), now, rnd);
+            return pq().tag().equals("kpq") ? line : line.replace("kpq", pq().tag()).replace("KPQ", pq().tag().toUpperCase());
         }
 
         /** He stands at `to` from now on (a slot clear of another's chat balloon). */
         public void shift(Point to) {
             at = to;
             SPOTS.put(charId, to);
+            TOWNS.put(charId, town());
         }
 
         /** Where he stands: beside Lakelis, each bot at a spot of his own (no two within a click's width). */
@@ -235,9 +276,10 @@ public final class BotKpq {
         /** The free candidate nearest Lakelis (within `reach` of `from` when given); a spot he already holds is skipped. */
         private Point claim(MapleMap map, Point from, int reach) {
             synchronized (SPOTS) {
-                for (Point p : candidates(map)) {
+                for (Point p : candidates(map, pq().npc())) {
                     if ((from == null || p.distance(from) <= reach && p.distance(from) > 0) && free(p)) {
                         SPOTS.put(charId, p);
+                        TOWNS.put(charId, town());
                         return p;
                     }
                 }
@@ -246,7 +288,7 @@ public final class BotKpq {
         }
 
         private boolean free(Point p) {
-            return SPOTS.entrySet().stream().noneMatch(e -> e.getKey() != charId && e.getValue().distance(p) < LOBBY_GAP_PX);
+            return SPOTS.entrySet().stream().noneMatch(e -> e.getKey() != charId && TOWNS.getOrDefault(e.getKey(), 0) == town() && e.getValue().distance(p) < LOBBY_GAP_PX);
         }
     }
 
@@ -254,11 +296,15 @@ public final class BotKpq {
 
     /** Ground points around Lakelis, nearest first: the ground on both sides, then the platforms near it. */
     static List<Point> candidates(MapleMap map) {
+        return candidates(map, LAKELIS);
+    }
+
+    static List<Point> candidates(MapleMap map, int npc) {
         return CANDIDATES.computeIfAbsent(map.getId(), id -> {
             BotNav nav = BotNav.of(map);
             List<Point> out = new ArrayList<>();
             for (BotTown.Spot s : BotTown.spots(id)) {
-                if (s.kind() == BotTown.Kind.NPC && s.seat() == LAKELIS && nav != null) {
+                if (s.kind() == BotTown.Kind.NPC && s.seat() == npc && nav != null) {
                     Point g = nav.groundNear(s.x(), s.y(), 40);
                     g = g != null ? g : new Point(s.x(), s.y());
                     for (int x = -LOBBY_CAP * LOBBY_GAP_PX; x <= LOBBY_CAP * LOBBY_GAP_PX; x += LOBBY_GAP_PX) {
@@ -296,6 +342,8 @@ public final class BotKpq {
         long homeEmptyAt;
         int stood = -1, shunned = -1; // the platform he last stood on; the one he was last knocked off
         long stoodAt, shunnedUntil;
+        int bushOid; // Henesys PQ: the bush he beats for a seed (BotHpq)
+        long since; // when he came to this map
         int toldLeft = -1; // the coupons still missing he last told the party
         long toldAt;
     }
@@ -337,6 +385,8 @@ public final class BotKpq {
     static void arrived(Run run, int mapId) {
         if (run.map != mapId) {
             run.map = mapId;
+            run.since = server.bot.BotClock.now();
+            run.bushOid = 0;
             run.rewardTried = false;
             run.targetOid = run.lootOid = 0;
             run.home = -1;
@@ -417,7 +467,7 @@ public final class BotKpq {
         return holding && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now); // no way up to him (the spawn ledge): the hunt done, he waits as near as he gets
     }
 
-    private static boolean reachable(Bot b, MapleMap map, Point pos, Point to) {
+    static boolean reachable(Bot b, MapleMap map, Point pos, Point to) {
         BotNav nav = BotNav.of(map);
         if (nav == null || b.body == null) {
             return true;
@@ -462,7 +512,7 @@ public final class BotKpq {
     }
 
     /** Walks to the leader and drops all he holds of the item at his feet. */
-    private static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, int qty, long now) {
+    static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, int qty, long now) {
         Point to = lead.getPosition();
         if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {
             if (b.move.inMotion() || b.move.go(map, pos, to, DROP_STOP_X) || !b.move.noWay) {
@@ -536,7 +586,7 @@ public final class BotKpq {
     }
 
     /** One line in party chat, the way the client sends it. */
-    private static void say(Character c, String text) {
+    static void say(Character c, String text) {
         if (c.getParty() != null) {
             c.getWorldServer().partyChat(c.getParty(), text, c.getName());
             server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.PARTY, 0, 0, 0, text, "template");
@@ -544,7 +594,7 @@ public final class BotKpq {
     }
 
     /** The client's drop: the item-move packet to the ground. */
-    private static boolean drop(Bot b, Run run, int itemId, int qty, long now) {
+    static boolean drop(Bot b, Run run, int itemId, int qty, long now) {
         if (now < run.dropAt) {
             return true;
         }

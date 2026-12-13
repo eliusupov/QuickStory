@@ -367,6 +367,10 @@ public final class Bot {
             note("mode", "kerning PQ lead");
             return;
         }
+        if (server.bot.party.BotHpqLead.tick(this, map, pos, now)) {
+            note("mode", "henesys PQ lead");
+            return;
+        }
         if (BotKpqPuzzle.tick(this, map, pos)) {
             note("mode", "kerning PQ puzzle");
             return;
@@ -401,7 +405,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (follow.followMap(lead, now) || BotKpq.tick(this, pos, now)) {
+        if (follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
@@ -436,7 +440,7 @@ public final class Bot {
         circuit.follow = follow;
         engage.fighting = false;
         engage.returning = false;
-        if (bot.getMapId() == BotKpq.kerning() && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
+        if ((bot.getMapId() == BotKpq.kerning() || bot.getMapId() == server.bot.party.BotHpq.LOBBY.town()) && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
             shopper.restock(bot); // in the lobby with his party: stocked before the leader starts
         }
     }

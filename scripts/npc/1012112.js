@@ -94,7 +94,7 @@ function action(mode, type, selection) {
                 if (cm.hasItem(4001158, 20)) {
                     if (cm.canHold(1002798)) {
                         cm.gainItem(4001158, -20);
-                        cm.gainItem(1002798, 20);
+                        cm.gainItem(1002798, 1);
                         cm.sendNext("Here it is. Enjoy!");
                     }
                 } else {
@@ -107,7 +107,7 @@ function action(mode, type, selection) {
             if (status == 0) {
                 cm.sendYesNo("Thank you for aiding in the effort of feeding the Growlie. As a matter of fact, your team has already been rewarded for reaching this far. With this problem now solved, there is another issue happening right now, if you are interessed check #bTommy#k there for the info. So, are you returning straight to Henesys now?");
             } else if (status == 1) {
-                if (cm.getEventInstance().giveEventReward(cm.getPlayer())) {
+                if (Java.type('server.partyquest.HenesysPqReward').give(cm.getPlayer())) {
                     cm.warp(100000200);
                 } else {
                     cm.sendOk("It seems you are short on space in one of your inventories. Please check that first to get rewarded properly.");
@@ -120,7 +120,7 @@ function action(mode, type, selection) {
             } else if (status == 1) {
                 if (cm.getEventInstance() == null) {
                     cm.warp(100000200);
-                } else if (cm.getEventInstance().giveEventReward(cm.getPlayer())) {
+                } else if (Java.type('server.partyquest.HenesysPqReward').give(cm.getPlayer())) {
                     cm.warp(100000200);
                 } else {
                     cm.sendOk("It seems you are short on space in one of your inventories. Please check that first to get rewarded properly.");

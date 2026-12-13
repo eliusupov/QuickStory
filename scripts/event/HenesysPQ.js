@@ -36,7 +36,7 @@ var maxMapId = 910010400;
 
 var eventTime = 10;     // 10 minutes
 
-const maxLobbies = 1;
+const maxLobbies = 3; // owner: bot runs hold one, the rest stay open for players
 
 function init() {
     setEventRequirements();
