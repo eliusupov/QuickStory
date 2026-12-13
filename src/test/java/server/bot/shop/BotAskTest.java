@@ -103,6 +103,7 @@ class BotAskTest {
 
     @Test
     void repriceThenNpc() {
+        try (var db = BotPlanTest.noRows()) {
         Random r = new Random(3);
         long first = plan(9, RARE, false, r, NOW).get(0).ask();
         long second = plan(9, RARE, false, r, NOW).get(0).ask();
@@ -114,6 +115,7 @@ class BotAskTest {
         }
         assertTrue(sessions <= BotAsk.MAX_SESSIONS, "listed " + sessions + " sessions");
         assertTrue(BotAsk.npc(9, RARE));
+        }
     }
 
     @Test
@@ -131,10 +133,12 @@ class BotAskTest {
                 return 1;
             }
         };
+        try (var db = BotPlanTest.noRows()) {
         Random r = new Random(4);
         assertFalse(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, tight, NOW).isEmpty());
         assertTrue(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, tight, NOW).isEmpty());
         assertTrue(BotAsk.npc(9, RARE));
+        }
     }
 
     @Test

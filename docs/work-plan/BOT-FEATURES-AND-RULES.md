@@ -49,6 +49,10 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Bot-only runs (owner): about every 2 h (12 a day in the world, one at a time) 4 bots of the Kerning lobby, level 21-35, form a party; one leads like a player: Lakelis, picks up the passes and hands them to Cloto, checks each puzzle combo with Cloto once the three stand in it 2 s, walks the portals, hunts the bonus 2 min, out through Nella; the party breaks up in Kerning. Runs past 50 min are broken up. Data: ~50 new bots a day, so 12 runs keep capes and cape scrolls rare: `party/BotKpqLead.java`.
 - Kerning PQ has 6 lobbies a channel (was 1); bots hold at most one, so 5 stay open for players: `scripts/event/KerningPQ.js`.
 - Cloto's prize (owner's pool, for everyone): 1 roll, 2 rolls 30% of the time; per roll Ragged Black Cape 3% (never twice), Old Raggedy Cape 20%, the 4 Ragged colour capes 10% each, cape STR/INT/DEX/LUK 100% 6% each, 60% 3.25% each: `server/partyquest/KerningPqReward.java`.
+## Rare items
+
+- Owner: an item with no NPC shop, no craft and no mob drop (63 of the gachapon pool, PQ prizes) is never sold to an NPC: fate KEEP (unless he wears it), never the bag-room sale, and a stale stall listing waits at its floor instead of giving up (BotValue.rare).
+
 ## HPQ
 - Bot runs (owner): like KPQ, about every 2 h, one at a time, 4 bots of the Henesys Park lobby (level 10-20; anyone 10+ may enter, 15% of their activities, 12 at once, "lf hpq" calls by Tory); a bot leads: Tory, the seeds, Growlie's ten cakes, Tory's prize, back to the park. Bot runs skip Tommy's bonus: `party/BotHpqLead.java`.
 - In the quest (real or bot leader): bots beat the bushes for the seed colours still needed (a swing that hits nothing, then the reactor hit), drop each seed on its flower, then fight the mobs and bring the cakes to the leader's feet; on the clear map they wait up to 2 min for a real leader (Tommy's bonus) before Tory: `party/BotHpq.java`. 3 lobbies a channel (was 1): `scripts/event/HenesysPQ.js`.

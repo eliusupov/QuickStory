@@ -250,7 +250,7 @@ public final class BotSupply {
     /** What he uses or plans to wear, and the quest and party quest items of the ETC tab: not sold even to make room. */
     private static boolean wanted(Character chr, InventoryType t, Item it) {
         BotValue.Fate f = BotValue.fate(chr, it);
-        return f == BotValue.Fate.USE || t == InventoryType.ETC && f == BotValue.Fate.KEEP;
+        return f == BotValue.Fate.USE || t == InventoryType.ETC && f == BotValue.Fate.KEEP || BotValue.rare(it);
     }
 
     /** Potions and his ammo are never sold, not even to make room. */

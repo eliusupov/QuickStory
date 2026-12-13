@@ -557,6 +557,20 @@ public final class BotValue {
         return wsum == 0 ? 0 : sum / wsum;
     }
 
+    private static final Map<Integer, Boolean> RARE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** No NPC shop or craft and no mob drop: a tradeable one never goes to an NPC. */
+    public static boolean rare(Item it) {
+        int id = it.getItemId();
+        return RARE.computeIfAbsent(id, k -> {
+            if (dropped().isEmpty() || direct(k) > 0 || farmCost(k) >= 0 || ItemConstants.isThrowingStar(k)) { // no drop table loaded: nothing is known rare
+                return false;
+            }
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            return BotItems.exists(k) && !ii.isCash(k) && !ii.isQuestItem(k);
+        }) && !it.isUntradeable();
+    }
+
     /** Worth keeping to sell to players instead of an NPC. */
     static boolean valuable(int itemId) {
         return ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId) || index().scrollShop().contains(itemId) || value(itemId) >= VALUABLE_MIN;
@@ -617,6 +631,9 @@ public final class BotValue {
         }
         if (cls >= 200 && cls <= 202 || id / 1000 == 2050 || ammo(c) != 0 && id / 1000 == ammo(c)) {
             return Fate.USE;
+        }
+        if (rare(item) && !(item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5)) { // owner: no shop and no drop (gachapon), only a stall or a trade
+            return Fate.KEEP;
         }
         if (ItemConstants.getInventoryType(id) == InventoryType.ETC) {
             return ItemInformationProvider.getInstance().isQuestItem(id) ? Fate.KEEP : Fate.SELL;

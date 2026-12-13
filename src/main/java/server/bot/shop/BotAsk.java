@@ -178,10 +178,11 @@ public final class BotAsk {
                     BotLearn.unsold(charId, BotPlan.cat(id));
                 }
                 ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
-                if (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) {
+                if ((e.npc || e.sessions >= MAX_SESSIONS || ask < floor) && !BotValue.rare(it)) {
                     e.npc = true;
                     continue;
                 }
+                ask = Math.max(ask, floor); // a rare one is never handed to an NPC: it waits at the floor
                 e.sessions++;
                 e.last = ask;
             } else {
