@@ -71,7 +71,7 @@ public final class BotMapMarket {
 
     /** The persona's share of drops in a map's worth. */
     static double weight(BotLife.Type type, BotLife.Habit habit, boolean merchant) {
-        return merchant ? MERCHANT_WEIGHT : habit == BotLife.Habit.HARDCORE ? GRINDER_WEIGHT : TYPE_WEIGHT[type.ordinal()];
+        return merchant ? MERCHANT_WEIGHT : habit.compareTo(BotLife.Habit.HARDCORE) >= 0 ? GRINDER_WEIGHT : TYPE_WEIGHT[type.ordinal()];
     }
 
     /** Exp and drops each as a share of the best map's, blended by the persona's weight. */

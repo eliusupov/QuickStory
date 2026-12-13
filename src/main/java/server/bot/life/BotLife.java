@@ -43,9 +43,9 @@ public final class BotLife {
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
     private static final double[] HABIT_SHARE = {0.50, 0.35, 0.15};
-    private static final int[] HABIT_WEIGHT = {1, 3, 8};
-    private static final int[][] BUDGET_MIN = {{60, 120}, {180, 240}, {300, 360}};
-    private static final int[][] SESSION_MIN = {{40, 80}, {60, 150}, {120, 300}};
+    private static final int[] HABIT_WEIGHT = {1, 3, 8, 20};
+    private static final int[][] BUDGET_MIN = {{60, 120}, {180, 240}, {300, 360}, {600, 960}};
+    private static final int[][] SESSION_MIN = {{40, 80}, {60, 150}, {120, 300}, {600, 960}};
     private static final long REST_DEAD_MS = 45L * 60_000, REST_RAMP_MS = 2L * 3600_000, OVERDUE_MS = 36L * 3600_000;
     private static final int FAVOURITE_TRADES = 2, YOUNG_LEVEL = 30;
     private static final double FAVOURITE_ONLINE = 0.8;
@@ -208,7 +208,35 @@ public final class BotLife {
         return buddy || parties >= FAVOURITE_PARTIES || trades >= FAVOURITE_TRADES;
     }
 
-    enum Habit { CASUAL, REGULAR, HARDCORE }
+    enum Habit { CASUAL, REGULAR, HARDCORE, NOLIFE }
+
+    /** owner: the top 1% of accounts by their best character play nonstop (no-lifers); chosen at each start, they stay ahead. */
+    static final double NOLIFE_SHARE = 0.01;
+    static volatile Set<Integer> nolifeAccs = Set.of(), nolifeChars = Set.of();
+
+    /** rows: {account, character, level}; the best character of the top NOLIFE_SHARE of accounts (at least one), by level, then the older character. */
+    static void pickNolifers(List<int[]> rows) {
+        List<int[]> sorted = new ArrayList<>(rows);
+        sorted.sort((x, y) -> x[2] != y[2] ? Integer.compare(y[2], x[2]) : Integer.compare(x[1], y[1]));
+        long accounts = rows.stream().mapToInt(x -> x[0]).distinct().count();
+        int n = (int) Math.max(rows.isEmpty() ? 0 : 1, Math.round(accounts * NOLIFE_SHARE));
+        Set<Integer> accs = new java.util.HashSet<>(), chars = new java.util.HashSet<>();
+        for (int[] x : sorted) {
+            if (accs.size() >= n) {
+                break;
+            }
+            if (accs.add(x[0])) {
+                chars.add(x[1]);
+            }
+        }
+        nolifeAccs = Set.copyOf(accs);
+        nolifeChars = Set.copyOf(chars);
+    }
+
+    /** A no-lifer's alts never log in: he plays his main. */
+    static boolean benched(int accId, int charId) {
+        return nolifeAccs.contains(accId) && !nolifeChars.contains(charId);
+    }
 
     private static Random seeded(long seed) {
         Random r = new Random(seed);
@@ -218,6 +246,9 @@ public final class BotLife {
     }
 
     static Habit habit(int accId) {
+        if (nolifeAccs.contains(accId)) {
+            return Habit.NOLIFE;
+        }
         double d = seeded(accId * 0x9E3779B97F4A7C15L + 1).nextDouble();
         return d < HABIT_SHARE[0] ? Habit.CASUAL : d < HABIT_SHARE[0] + HABIT_SHARE[1] ? Habit.REGULAR : Habit.HARDCORE;
     }

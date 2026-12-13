@@ -171,14 +171,19 @@ public final class BotWorld {
              PreparedStatement ps = con.prepareStatement("SELECT a.id AS acc, a.name AS acname, c.id AS cid, c.name AS cname, c.job AS job, c.level AS lvl "
                      + "FROM accounts a JOIN characters c ON c.accountid = a.id WHERE a.name LIKE 'bot%'");
              ResultSet rs = ps.executeQuery()) {
+            List<int[]> rows = new ArrayList<>();
             while (rs.next()) {
                 int cid = rs.getInt("cid");
+                if (RESIDENT.matcher(rs.getString("acname")).matches()) {
+                    rows.add(new int[]{rs.getInt("acc"), cid, rs.getInt("lvl")});
+                }
                 if (RESIDENT.matcher(rs.getString("acname")).matches() && !RES.containsKey(cid)) {
                     Res r = new Res(cid, rs.getInt("acc"), rs.getString("cname"), rs.getInt("job"));
                     r.lastLevel = rs.getInt("lvl");
                     RES.put(cid, r);
                 }
             }
+            BotLife.pickNolifers(rows);
         }
     }
 
@@ -549,7 +554,7 @@ public final class BotWorld {
             }
             underFree -= over ? 1 : 0;
             boolean alt = pendingAlts > 0 && BotCreate.quotaLeft(madeToday) > 0 && r.charId == main.get(r.accId) && lowest.get(r.accId) >= ALT_LEVEL
-                    && (BotLife.habit(r.accId) == BotLife.Habit.HARDCORE || now - pendingSince >= ALT_WAIT_MS);
+                    && BotLife.habit(r.accId) != BotLife.Habit.NOLIFE && (BotLife.habit(r.accId) == BotLife.Habit.HARDCORE || now - pendingSince >= ALT_WAIT_MS);
             r.pace.offAt = now;
             int made = p.logout(r, alt);
             r.on = false;
@@ -587,7 +592,7 @@ public final class BotWorld {
                     p.save(r);
                 }
             } else if (free && now - r.onSince >= BotBreak.FRESH_MIN * MINUTE_MS && now + 2 * MINUTE_MS < r.sessionEnd
-                    && rng.nextInt(10_000) < BotBreak.chance(BotPersona.of(r.charId))) {
+                    && rng.nextInt(10_000) < BotBreak.chance(BotPersona.of(r.charId)) / (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE ? NOLIFE_BREAKS : 1)) {
                 r.breakFor = BotBreak.minutes(BotPersona.of(r.charId), rng);
                 p.say(r, BotBreak.leave(rng));
             }
@@ -616,7 +621,7 @@ public final class BotWorld {
         Collections.shuffle(offline, rng);
         List<Res> picks = new ArrayList<>();
         Set<Integer> accs = new HashSet<>();
-        offline.stream().filter(r -> r.summoned || r.back || BotLife.overdue(now - r.pace.offAt))
+        offline.stream().filter(r -> r.summoned || r.back || BotLife.overdue(now - r.pace.offAt) || BotLife.nolifeChars.contains(r.charId))
                 .sorted(Comparator.comparing((Res r) -> !r.summoned).thenComparing(r -> !r.back).thenComparingLong(r -> r.pace.offAt))
                 .forEach(r -> {
                     if (picks.size() < need && accs.add(r.accId)) {
@@ -630,7 +635,7 @@ public final class BotWorld {
             if (accs.contains(r.accId)) {
                 continue;
             }
-            double w = played.get(r.accId) >= budget.get(r.accId) ? 0
+            double w = played.get(r.accId) >= budget.get(r.accId) || BotLife.benched(r.accId, r.charId) ? 0
                     : BotLife.weight(r.accId, now - r.pace.offAt, played.get(r.accId), isProtected(r), r.lastLevel);
             Res had = best.get(r.accId);
             if (had == null || w > weights.get(had.charId)) {
@@ -926,6 +931,9 @@ public final class BotWorld {
         r.shopFailed = false;
         r.visited = null;
         BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && visited != BotLife.Activity.SHOP && b.shopper.lowOnSupplies(), !skip && visited != BotLife.Activity.SELL && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
+        if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty())) {
+            a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop; town only to upgrade or trade (a want of his plan), shops and stalls as anyone
+        }
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
@@ -990,6 +998,7 @@ public final class BotWorld {
         return now - r.tripAt >= (TRIP_MIN_MIN + Math.floorMod(r.charId * 7919L, TRIP_MAX_MIN - TRIP_MIN_MIN + 1)) * MINUTE_MS;
     }
 
+    static final int NOLIFE_BREAKS = 5; // owner: a no-lifer takes a break this many times as rarely
     static final double GEAR_CHANCE = 0.4; // behaviour: a town or AFK activity starts with a gear visit (trade, wear, scroll) this often
 
     /** A town activity may open with a gear visit; training never does. */

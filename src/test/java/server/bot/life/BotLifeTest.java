@@ -132,4 +132,25 @@ class BotLifeTest {
         assertEquals(800, yes, 50);
         assertTrue(BotLife.favourite(false, 3, 0) && BotLife.favourite(true, 0, 0) && !BotLife.favourite(false, 2, 0));
     }
+
+    @Test
+    void theTopOnePercentOfAccountsAreNoLifersOnTheirBestCharacter() {
+        List<int[]> rows = new java.util.ArrayList<>();
+        for (int acc = 1; acc <= 200; acc++) {
+            rows.add(new int[]{acc, acc * 10, 30});
+        }
+        rows.add(new int[]{7, 71, 44}); // account 7's alt outlevels its main
+        rows.add(new int[]{9, 90 + 1, 43});
+        try {
+            BotLife.pickNolifers(rows);
+            assertEquals(Set.of(7, 9), BotLife.nolifeAccs);
+            assertEquals(Set.of(71, 91), BotLife.nolifeChars);
+            assertEquals(BotLife.Habit.NOLIFE, BotLife.habit(7));
+            assertTrue(BotLife.benched(7, 70), "his other character sits out");
+            assertTrue(!BotLife.benched(7, 71) && !BotLife.benched(8, 80));
+            assertTrue(BotLife.budgetMin(7, LocalDate.of(2026, 12, 14)) >= 600);
+        } finally {
+            BotLife.pickNolifers(List.of());
+        }
+    }
 }
