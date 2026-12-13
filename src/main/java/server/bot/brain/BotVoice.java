@@ -31,6 +31,8 @@ public final class BotVoice {
     static final int THINK_MIN_MS = 500, THINK_SPREAD_MS = 1500;
     static final int CHAR_MIN_MS = 150, CHAR_SPREAD_MS = 150;
     static final int TYPING_MAX_MS = 5000;
+    /** The longest a line takes to land: he stays put this long so it is said where he is. */
+    public static final long LINE_MAX_MS = THINK_MIN_MS + THINK_SPREAD_MS + TYPING_MAX_MS;
     static final int MAX_SENTENCE_WORDS = 12;
 
     enum Caps { LOWER, SENTENCE, SHOUT }

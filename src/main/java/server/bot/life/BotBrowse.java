@@ -196,6 +196,27 @@ final class BotBrowse {
                 }
             }
         }
+        for (PlayerShopItem it : shop.getItems()) { // no offer: a listing he wants but finds way over what it goes for gets one line naming it
+            BotPlan.Cap cap = caps.get(it);
+            if (cap != null && cap.why() == BotPlan.Why.OK && it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)
+                    && say(c, shop, it.getItem(), it.getPrice(), BotPlan.dearLine(it.getPrice(), BotPlan.worth(c, it.getItem()), rng.nextInt(3)), now)) {
+                return;
+            }
+        }
+    }
+
+    // ponytail: bot+item -> last ask he spoke about, grows with bots x real listings; a cap if real shops get many
+    static final java.util.Map<Long, Long> SAID = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A price line in a real player's shop, once per bot per item at that price; he stays until it lands. */
+    private boolean say(Character c, PlayerShop shop, Item item, long ask, String line, long now) {
+        if (line == null || shop.getOwner().getClient() instanceof server.bot.BotClient || Long.valueOf(ask).equals(SAID.put(((long) c.getId() << 32) | item.getItemId(), ask))) {
+            return false;
+        }
+        BotVoice.shop(c, shop.getOwner(), line, 0);
+        SHOP_LOG.info("[shop] {} on {} @{}: {}", c.getName(), ItemInformationProvider.getInstance().getName(item.getItemId()), ask, line);
+        dwellEnd = nextBuy = Math.max(nextBuy, now + BotVoice.LINE_MAX_MS);
+        return true;
     }
 
     /** He reads every listing and judges it; the wanted ones go in order of surplus. */
@@ -309,6 +330,9 @@ final class BotBrowse {
             BotMerchant.bought(c, buy.it().getItem(), paid);
             BotEvents.emit(c, BotEvents.Kind.BUY, id, Math.max(1, buy.it().getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), id, BOUGHT, c.getClient().getChannel());
+            if (at instanceof PlayerShop s) { // bought cheap: he tells the owner what it goes for
+                say(c, s, buy.it().getItem(), buy.price(), BotPlan.cheapLine(paid, BotPlan.worth(c, buy.it().getItem()), rng.nextInt(3)), now);
+            }
         }
         return true;
     }

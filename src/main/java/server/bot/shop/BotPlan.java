@@ -238,6 +238,37 @@ public final class BotPlan {
         return ask <= 2 * worth && open < ask && open >= OFFER_FLOOR * worth && open <= of(bot).spendable() && open >= npc ? open : 0;
     }
 
+    /** What the listing goes for in his eyes: fair times its units. */
+    public static long worth(Character bot, Item item) {
+        return Math.round(BotPrices.fair(item) * units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
+    }
+
+    /** owner: a real player's shop learns its price range. An ask past STRETCH of its worth that he made no offer on: one line naming what it goes for; else null. */
+    public static String dearLine(long ask, long worth, int pick) {
+        if (worth <= 0 || ask <= STRETCH * worth) {
+            return null;
+        }
+        String a = BotTradeChat.fmt(ask), w = BotTradeChat.fmt(BotTrade.roundDown(worth));
+        return switch (Math.floorMod(pick, 3)) {
+            case 0 -> a + "? id do " + w + " max";
+            case 1 -> "way too much, goes for like " + w;
+            default -> a + " is a lot, i see it around " + w;
+        };
+    }
+
+    /** A listing he bought at a deal's price (DEAL of its worth or less): one line telling the owner what it goes for; else null. */
+    public static String cheapLine(long paid, long worth, int pick) {
+        if (worth <= 0 || paid <= 0 || paid > DEAL * worth) {
+            return null;
+        }
+        String w = BotTradeChat.fmt(BotTrade.roundDown(worth));
+        return switch (Math.floorMod(pick, 3)) {
+            case 0 -> "ty! cheap btw, goes for ~" + w;
+            case 1 -> "nice price lol, thats usually " + w;
+            default -> "ty, u could ask like " + w + " for that";
+        };
+    }
+
     /** The most he would pay for a listing, or why none. judge has no verdict above his limit, so a listing he does not take at its price is read at 95% down to 77% of it (what the price gates let through). */
     public static Cap limit(Character bot, Item item, int qty, long price, int sellerId, double tired) {
         if (price <= 0) {
