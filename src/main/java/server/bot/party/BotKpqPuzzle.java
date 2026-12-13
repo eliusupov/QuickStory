@@ -151,6 +151,10 @@ public final class BotKpqPuzzle {
             return areaOf.get(botId);
         }
 
+        synchronized boolean standing(int wrongNow, int[] placement) {
+            return current >= 0 && wrongNow == seenWrong && java.util.Arrays.equals(stage.combos.get(current), placement);
+        }
+
         /** The same inputs give the same plan, so every bot of the party may call this on its own tick. */
         synchronized void update(int wrongNow, List<Seat> seats) {
             if (wrongNow != seenWrong) { // the leader checked and was told wrong: what stood there is no answer
@@ -286,15 +290,61 @@ public final class BotKpqPuzzle {
         synchronized (SEARCHES) {
             search = SEARCHES.computeIfAbsent(eim, k -> new HashMap<>()).computeIfAbsent(st.map, k -> new Search(st, eim.wrongEffects()));
         }
-        List<Seat> seats = new ArrayList<>();
-        for (Character c : eim.getPlayers()) {
-            boolean bot = c.getClient() instanceof BotClient;
-            seats.add(new Seat(c.getId(), bot && c.isAlive() && c.getMap() == map, new Point(c.getPosition())));
-        }
+        List<Seat> seats = seats(eim, map);
         search.update(eim.wrongEffects(), seats);
         Integer area = search.area(me.getId());
+        if (area == null && eim.isEventLeader(me)) { // a bot leader with no area of his own checks with Cloto (BotKpqLead)
+            return false;
+        }
         Point spot = area == null ? park(map) : st.spot(nav, area);
         return spot != null && b.move.reachSpot(map, pos, spot, area != null && st.rope);
+    }
+
+    /** The party's bots on this map take the areas; a bot leader only when the others are too few, else he is the one who checks with Cloto. */
+    static List<Seat> seats(EventInstanceManager eim, MapleMap map) {
+        List<Character> players = eim.getPlayers();
+        int others = 0;
+        for (Character c : players) {
+            if (able(c, map) && !eim.isEventLeader(c)) {
+                others++;
+            }
+        }
+        List<Seat> seats = new ArrayList<>(players.size());
+        for (Character c : players) {
+            seats.add(new Seat(c.getId(), able(c, map) && (others < MEMBERS || !eim.isEventLeader(c)), new Point(c.getPosition())));
+        }
+        return seats;
+    }
+
+    private static boolean able(Character c, MapleMap map) {
+        return c.getClient() instanceof BotClient && c.isAlive() && c.getMap() == map;
+    }
+
+    /** The party stands in the combo the search tries now, and no wrong answer is still unread: the leader may check with Cloto. */
+    static boolean ready(EventInstanceManager eim, MapleMap map) {
+        Stage st = of(map.getId());
+        Search search = search(eim, st);
+        if (search == null) {
+            return false;
+        }
+        List<Point> at = new ArrayList<>();
+        for (Character c : eim.getPlayers()) {
+            at.add(c.getPosition());
+        }
+        return search.standing(eim.wrongEffects(), st.placement(at));
+    }
+
+    /** His area in the current try, or null. */
+    static Integer area(EventInstanceManager eim, MapleMap map, int charId) {
+        Search search = search(eim, of(map.getId()));
+        return search == null ? null : search.area(charId);
+    }
+
+    private static Search search(EventInstanceManager eim, Stage st) {
+        synchronized (SEARCHES) {
+            Map<Integer, Search> byMap = st == null ? null : SEARCHES.get(eim);
+            return byMap == null ? null : byMap.get(st.map);
+        }
     }
 
     /** A bot with no area stays out of all of them, where the party arrived. */

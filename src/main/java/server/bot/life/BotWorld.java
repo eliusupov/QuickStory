@@ -339,6 +339,7 @@ public final class BotWorld {
             }
         }
         rotate(LIVE, now, today, Bot.rng());
+        server.bot.party.BotKpqLead.minute(now, Bot.rng());
     }
 
     // ---- rotation ----
@@ -730,10 +731,25 @@ public final class BotWorld {
         return d;
     }
 
-    /** Leader, order or a party with a real player: his life is not the director's. */
+    /** His town activity ends here (the lobby spot, a sit, a stall): someone else runs his life for now. */
+    public static void release(Bot b) {
+        Res r = b.bot == null ? null : RES.get(b.bot.getId());
+        if (r != null) {
+            release(b, r, b.bot);
+        }
+    }
+
+    private static void release(Bot b, Res r, Character c) {
+        if (r.act != null) {
+            end(b, r, c);
+            r.act = null;
+        }
+    }
+
+    /** Leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
     static boolean leashed(Bot b) {
         Character c = b.bot;
-        if (c == null || b.leader() != null || b.stay || b.farmSpot != null) {
+        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b)) {
             return true;
         }
         Party party = c.getParty();
@@ -833,10 +849,7 @@ public final class BotWorld {
             return false;
         }
         if (leashed(b)) {
-            if (r.act != null) {
-                end(b, r, c);
-                r.act = null;
-            }
+            release(b, r, c);
             return false;
         }
         if (r.visit != null) {

@@ -271,7 +271,7 @@ function action(mode, type, selection) {
                 cm.dispose();
             }
         } else if (status == 1) {
-            if (!eim.giveEventReward(cm.getPlayer())) {
+            if (!Java.type('server.partyquest.KerningPqReward').give(cm.getPlayer())) {
                 cm.sendNext("Please make room on your inventory first!");
             } else {
                 cm.warp(103000805, "st00");

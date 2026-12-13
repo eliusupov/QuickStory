@@ -43,6 +43,7 @@ public final class BotMiniGame {
     // Casey's Omok recipes (scripts/npc/1012008.js): 99 of each piece and one ROOT per set
     static final int[] OMOK_A = {4030000, 4030000, 4030000, 4030010, 4030011, 4030011}, OMOK_B = {4030001, 4030010, 4030011, 4030001, 4030010, 4030001};
     static final int CRAFT_PIECES = 99, CRAFT_CARDS = 15;
+    static final int MISS_PCT = 20; // owner: bots played too well; a five on the board or a card in mind is overlooked this often
 
     enum Kind { FAME, DEFAME, GAME }
 
@@ -311,7 +312,7 @@ public final class BotMiniGame {
             rm.board = new int[BotOmokAi.N][BotOmokAi.N];
             rm.botPiece = rm.games % 2 == 1 ? 1 : 2; // the handler's own note: the pieces swap every game
         } else {
-            rm.mem = new BotCardMemory(rm.game.getMatchesToWin() * 2, rm.memory);
+            rm.mem = new BotCardMemory(rm.game.getMatchesToWin() * 2, rm.memory, MISS_PCT);
         }
         turn(rm, rm.game.getLoser() == 1, now); // 1: the owner starts
     }
@@ -341,7 +342,7 @@ public final class BotMiniGame {
             line(rm, QUIT);
             return;
         }
-        int[] m = BotOmokAi.choose(rm.board, rm.botPiece, rm.rng, rm.width);
+        int[] m = BotOmokAi.choose(rm.board, rm.botPiece, rm.rng, rm.width, MISS_PCT);
         if (m == null) {
             send(rm.c, mode(PlayerInteractionHandler.Action.REQUEST_TIE.getCode()));
             return;

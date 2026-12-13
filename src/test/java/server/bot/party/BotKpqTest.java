@@ -487,7 +487,8 @@ class BotKpqTest {
             EventInstanceManager eim = partyEvent(s);
             Mockito.when(eim.getProperty("5stageclear")).thenReturn("true");
             assertTrue(s.run(120_000, () -> s.bot.getMapId() == BotKpq.script().bonusMap()), "Cloto warps him " + s.tickErrors + " at " + s.bot.getMapId() + " " + s.bot.getPosition());
-            Mockito.verify(eim).giveEventReward(s.bot);
+            java.util.Set<Integer> pool = java.util.Arrays.stream(server.partyquest.KerningPqRewardTestAccess.pool()).boxed().collect(java.util.stream.Collectors.toSet());
+            assertTrue(pool.stream().anyMatch(id -> s.bot.getItemQuantity(id, false) > 0 || s.bot.getInventory(InventoryType.EQUIP).findById(id) != null), "Cloto's prize from the pool");
         }
     }
 

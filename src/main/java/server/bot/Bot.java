@@ -363,6 +363,10 @@ public final class Bot {
             note("mode", "stay");
             return;
         }
+        if (server.bot.party.BotKpqLead.tick(this, map, pos, now)) {
+            note("mode", "kerning PQ lead");
+            return;
+        }
         if (BotKpqPuzzle.tick(this, map, pos)) {
             note("mode", "kerning PQ puzzle");
             return;

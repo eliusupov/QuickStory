@@ -102,6 +102,9 @@ public final class BotLoot {
     }
 
     private static boolean belongsToPlayer(MapleMap map, Character bot, MapItem it, BotItemSnap snap, int i) {
+        if (it.getItemId() == BotKpq.PASS && bot.getEventInstance() != null && bot.getEventInstance().isEventLeader(bot)) { // the passes are the leader's to hand in, a bot leader's too (BotKpqLead)
+            return false;
+        }
         if (droppedByBot(it)) {
             return true;
         }

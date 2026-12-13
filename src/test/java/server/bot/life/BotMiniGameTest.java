@@ -61,7 +61,7 @@ class BotMiniGameTest {
         for (int x = 0; x <= 3; x++) {
             b[3][x] = 2; // he has a four too, but the five is the move
         }
-        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1);
+        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1, 0);
         assertTrue(m[1] == 0 && (m[0] == 0 || m[0] == 5), m[0] + "," + m[1]);
     }
 
@@ -69,7 +69,7 @@ class BotMiniGameTest {
     void omokBlocksAFour() {
         int[][] b = board("........", ".oooo...");
         b[0][0] = 1;
-        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1);
+        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1, 0);
         assertTrue(m[1] == 1 && (m[0] == 0 || m[0] == 5), m[0] + "," + m[1]);
     }
 
@@ -78,13 +78,13 @@ class BotMiniGameTest {
         int[][] b = board(".", "...ooo", "");
         b[1][0] = 0;
         b[0][0] = 1;
-        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1);
+        int[] m = BotOmokAi.choose(b, 1, new Random(1), 1, 0);
         assertTrue(m[1] == 1 && (m[0] == 2 || m[0] == 6), m[0] + "," + m[1]);
     }
 
     @Test
     void omokStartsInTheMiddleAndSeesALostPosition() {
-        int[] m = BotOmokAi.choose(new int[15][15], 1, new Random(1), 1);
+        int[] m = BotOmokAi.choose(new int[15][15], 1, new Random(1), 1, 0);
         assertEquals(7, m[0]);
         assertEquals(7, m[1]);
         int[][] b = board("", ".ooo..", "");
@@ -98,14 +98,14 @@ class BotMiniGameTest {
     @Test
     void cardMemoryPlaysARememberedPairAndClearsTheTable() {
         Random r = new Random(5);
-        BotCardMemory mem = new BotCardMemory(12, 6);
+        BotCardMemory mem = new BotCardMemory(12, 6, 0);
         mem.seen(3, 7);
         mem.seen(9, 4);
         mem.seen(5, 7);
         assertTrue(mem.first(r) == 3 || mem.first(r) == 5);
         assertEquals(5, mem.second(3, 7, r));
         int[] deck = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5};
-        mem = new BotCardMemory(12, 6);
+        mem = new BotCardMemory(12, 6, 0);
         int turns = 0;
         while (!mem.done() && turns++ < 200) {
             int a = mem.first(r);
@@ -117,6 +117,23 @@ class BotMiniGameTest {
             }
         }
         assertTrue(mem.done());
+    }
+
+    @Test
+    void theyMissAFiveOrACardNowAndThen() {
+        Random r = new Random(9);
+        int blocked = 0, recalled = 0, n = 4000;
+        for (int i = 0; i < n; i++) {
+            int[][] b = board("........", ".oooo...");
+            b[0][0] = 1;
+            int[] m = BotOmokAi.choose(b, 1, r, 1, BotMiniGame.MISS_PCT);
+            blocked += m[1] == 1 && (m[0] == 0 || m[0] == 5) ? 1 : 0;
+            BotCardMemory mem = new BotCardMemory(12, 6, BotMiniGame.MISS_PCT);
+            mem.seen(3, 7);
+            recalled += mem.second(5, 7, r) == 3 ? 1 : 0;
+        }
+        assertTrue(blocked > n * 0.75 && blocked < n * 0.95, "blocked " + blocked); // a blind move may still land on the block
+        assertTrue(Math.abs(recalled / (double) n - 0.8) < 0.03, "recalled " + recalled);
     }
 
     private static OutPacket mode(int m) {

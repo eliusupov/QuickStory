@@ -10,7 +10,6 @@ import scripting.event.EventInstanceManager;
 import scripting.npc.NPCScriptManager;
 import server.bot.Bot;
 import server.bot.BotActs;
-import server.bot.BotClient;
 import server.bot.BotPackets;
 import server.bot.life.BotTown;
 import server.bot.life.BotTravel;
@@ -39,7 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Kerning Party Quest for a bot whose party leader is a real player: the lobby phrase in Kerning City, then the stages he plays himself
+ * Kerning Party Quest for a bot whose party leader is a real player or a bot (BotKpqLead): the lobby phrase in Kerning City, then the stages he plays himself
  * (1: coupons from Ligators, pass from Cloto, pass to the leader; 5: the passes to the leader; bonus: hunt and loot). Stages 2-4 are the
  * puzzles; the other stages follow the leader like any party member. Level range, maps, answers and pass count are read from the scripts.
  */
@@ -83,7 +82,7 @@ public final class BotKpq {
     }
 
     /** What the scripts say: KerningPQ.js (levels, maps) and 9020001.js (stage 1 answers, passes of stage 5). */
-    record Script(int minLevel, int recruitMap, int firstMap, int bonusMap, int[] answers, int passes) {
+    record Script(int minLevel, int minPlayers, int maxPlayers, int recruitMap, int firstMap, int bonusMap, int[] answers, int passes) {
     }
 
     static Script script() {
@@ -96,7 +95,7 @@ public final class BotKpq {
                 if (!a.find()) {
                     throw new IllegalStateException("no stage1Answers");
                 }
-                s = new Script(num(pq, "minLevel"), num(pq, "recruitMap"), num(pq, "minMapId"), num(pq, "clearMap"),
+                s = new Script(num(pq, "minLevel"), num(pq, "minPlayers"), num(pq, "maxPlayers"), num(pq, "recruitMap"), num(pq, "minMapId"), num(pq, "clearMap"),
                         Arrays.stream(a.group(1).split(",")).mapToInt(x -> Integer.parseInt(x.trim())).toArray(),
                         num(cloto, "haveItem\\(" + PASS + ", ", ""));
             } catch (IOException e) {
@@ -120,6 +119,11 @@ public final class BotKpq {
     }
 
     // ---- lobby ----
+
+    /** The bots in the lobby now (character ids). */
+    static Set<Integer> lobby() {
+        return LOBBY;
+    }
 
     public static int kerning() {
         return script().recruitMap();
@@ -306,17 +310,11 @@ public final class BotKpq {
         Script s = script();
         Character lead = b.leader();
         int stage = map.getId() - s.firstMap() + 1;
-        if (eim == null || stage < 1 || map.getId() > s.bonusMap() || lead == null || lead.getClient() instanceof BotClient || eim.isEventLeader(c)
+        if (eim == null || stage < 1 || map.getId() > s.bonusMap() || lead == null || eim.isEventLeader(c)
                 || !c.isAlive() || b.body == null) {
             return false;
         }
-        if (run.map != map.getId()) {
-            run.map = map.getId();
-            run.rewardTried = false;
-            run.targetOid = run.lootOid = 0;
-            run.home = -1;
-            run.homeEmptyAt = 0;
-        }
+        arrived(run, map.getId());
         int last = s.bonusMap() - s.firstMap();
         boolean cleared = eim.getProperty(stage + "stageclear") != null;
         if (stage == last && cleared) {
@@ -333,6 +331,17 @@ public final class BotKpq {
             case 5 -> stage5(b, run, lead, map, pos, now);
             default -> false;
         };
+    }
+
+    /** A new stage: what he held on the last one is not his here. */
+    static void arrived(Run run, int mapId) {
+        if (run.map != mapId) {
+            run.map = mapId;
+            run.rewardTried = false;
+            run.targetOid = run.lootOid = 0;
+            run.home = -1;
+            run.homeEmptyAt = 0;
+        }
     }
 
     /** Cloto's question (his number is in the event's grid after the first talk), the coupons, the pass, the leader. */
@@ -418,7 +427,7 @@ public final class BotKpq {
     }
 
     /** The party's last stage is cleared: Cloto gives him his prize and warps him to the bonus stage. */
-    private static boolean reward(Bot b, Run run, MapleMap map, Point pos, long now) {
+    static boolean reward(Bot b, Run run, MapleMap map, Point pos, long now) {
         Character c = b.bot;
         if (c.getClient().getCM() != null) {
             if (now >= run.talkAt) {
@@ -432,7 +441,7 @@ public final class BotKpq {
     }
 
     /** Walks to the NPC and clicks him (the client's talk packet); true while that is under way. */
-    private static boolean talk(Bot b, Run run, int npcId, MapleMap map, Point pos, long now) {
+    static boolean talk(Bot b, Run run, int npcId, MapleMap map, Point pos, long now) {
         Character c = b.bot;
         NPC n = BotTravel.npc(c, npcId);
         if (n == null) {
@@ -551,7 +560,7 @@ public final class BotKpq {
     }
 
     /** Kills the nearest mob of the map and loots what `want` accepts (and mesos), through the bot's own fight; `collect`: any wanted drop he can reach comes before his mobs. */
-    private static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want, boolean collect) {
+    static boolean hunt(Bot b, Run run, MapleMap map, Point pos, long now, IntPredicate want, boolean collect) {
         run.hunt = true;
         if (b.move.inMotion()) { // on a rope or in the air the hop in progress keeps its keys, like talk and deliver
             return true;

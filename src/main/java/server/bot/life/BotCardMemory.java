@@ -5,15 +5,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 
-/** What a player holds in mind of a Match Cards table: the faces he saw, the oldest forgotten once he holds more than `cap`. */
+/** What a player holds in mind of a Match Cards table: the faces he saw, the oldest forgotten once he holds more than `cap`; a card he holds slips his mind `slipPct` of the time. */
 final class BotCardMemory {
-    private final int slots, cap;
+    private final int slots, cap, slipPct;
     private final Map<Integer, Integer> known = new LinkedHashMap<>(); // slot -> card id, oldest first
     private final BitSet gone = new BitSet();
 
-    BotCardMemory(int slots, int cap) {
+    BotCardMemory(int slots, int cap, int slipPct) {
         this.slots = slots;
         this.cap = cap;
+        this.slipPct = slipPct;
     }
 
     void seen(int slot, int id) {
@@ -41,6 +42,9 @@ final class BotCardMemory {
 
     /** First card of a turn: half of a pair he remembers, else a card he has not seen. */
     int first(Random r) {
+        if (r.nextInt(100) < slipPct) {
+            return unseen(r, -1);
+        }
         for (Map.Entry<Integer, Integer> e : known.entrySet()) {
             for (Map.Entry<Integer, Integer> o : known.entrySet()) {
                 if (!e.getKey().equals(o.getKey()) && e.getValue().equals(o.getValue())) {
@@ -53,6 +57,9 @@ final class BotCardMemory {
 
     /** Second card: the partner of the first when he remembers it, else a card he has not seen. */
     int second(int first, int firstId, Random r) {
+        if (r.nextInt(100) < slipPct) {
+            return unseen(r, first);
+        }
         for (Map.Entry<Integer, Integer> e : known.entrySet()) {
             if (e.getKey() != first && e.getValue() == firstId) {
                 return e.getKey();

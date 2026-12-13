@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Omok move choice on the server's 15x15 board: take a five, block a five, else the best-scoring cell; `width` > 1 lets a casual player pick among near-best cells. */
+/** Omok move choice on the server's 15x15 board: take a five, block a five, else the best-scoring cell; `width` > 1 lets a casual player pick among near-best cells; `missPct` of his moves he does not look at the other side's threats. */
 final class BotOmokAi {
     static final int N = 15;
     private static final int[][] DIRS = {{1, 0}, {0, 1}, {1, 1}, {1, -1}};
@@ -14,7 +14,7 @@ final class BotOmokAi {
     }
 
     /** board[y][x]: 0 empty, else the piece type. Returns {x, y}, or null when the board is full. */
-    static int[] choose(int[][] b, int me, Random r, int width) {
+    static int[] choose(int[][] b, int me, Random r, int width, int missPct) {
         int opp = 3 - me;
         List<int[]> empty = new ArrayList<>();
         for (int y = 0; y < N; y++) {
@@ -30,7 +30,8 @@ final class BotOmokAi {
         if (empty.size() == N * N) {
             return new int[]{N / 2, N / 2};
         }
-        for (int who : new int[]{me, opp}) {
+        boolean blind = r.nextInt(100) < missPct;
+        for (int who : blind ? new int[]{me} : new int[]{me, opp}) {
             for (int[] c : empty) {
                 if (makesFive(b, c[0], c[1], who)) {
                     return c;
@@ -40,7 +41,7 @@ final class BotOmokAi {
         List<int[]> ranked = new ArrayList<>(empty);
         int[] score = new int[N * N];
         for (int[] c : empty) {
-            score[c[1] * N + c[0]] = rate(b, c[0], c[1], me) + rate(b, c[0], c[1], opp) * 9 / 10;
+            score[c[1] * N + c[0]] = rate(b, c[0], c[1], me) + (blind ? 0 : rate(b, c[0], c[1], opp) * 9 / 10);
         }
         ranked.sort((p, q) -> score[q[1] * N + q[0]] - score[p[1] * N + p[0]]);
         int best = score[ranked.get(0)[1] * N + ranked.get(0)[0]];
