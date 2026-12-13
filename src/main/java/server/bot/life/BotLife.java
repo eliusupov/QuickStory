@@ -210,22 +210,27 @@ public final class BotLife {
 
     enum Habit { CASUAL, REGULAR, HARDCORE, NOLIFE }
 
-    /** owner: the top 1% of accounts by their best character play nonstop (no-lifers); chosen at each start, they stay ahead. */
-    static final double NOLIFE_SHARE = 0.01;
+    /** owner: the top 2% of each class by their best character play nonstop (no-lifers); chosen at each start, they stay ahead. */
+    static final double NOLIFE_SHARE = 0.02;
     static volatile Set<Integer> nolifeAccs = Set.of(), nolifeChars = Set.of();
 
-    /** rows: {account, character, level}; the best character of the top NOLIFE_SHARE of accounts (at least one), by level, then the older character. */
+    /** rows: {account, character, level, job}; per class (warrior .. pirate, no Beginners), the best character of its top NOLIFE_SHARE of accounts (at least one), by level, then the older character. */
     static void pickNolifers(List<int[]> rows) {
-        List<int[]> sorted = new ArrayList<>(rows);
-        sorted.sort((x, y) -> x[2] != y[2] ? Integer.compare(y[2], x[2]) : Integer.compare(x[1], y[1]));
-        long accounts = rows.stream().mapToInt(x -> x[0]).distinct().count();
-        int n = (int) Math.max(rows.isEmpty() ? 0 : 1, Math.round(accounts * NOLIFE_SHARE));
-        Set<Integer> accs = new java.util.HashSet<>(), chars = new java.util.HashSet<>();
-        for (int[] x : sorted) {
-            if (accs.size() >= n) {
-                break;
+        Map<Integer, int[]> best = new java.util.HashMap<>(); // account -> its best character
+        for (int[] x : rows) {
+            best.merge(x[0], x, (a, b) -> a[2] != b[2] ? (a[2] > b[2] ? a : b) : (a[1] < b[1] ? a : b));
+        }
+        Map<Integer, List<int[]>> byClass = new java.util.HashMap<>();
+        for (int[] x : best.values()) {
+            if (x[3] >= 100) {
+                byClass.computeIfAbsent(x[3] / 100 % 10, k -> new ArrayList<>()).add(x);
             }
-            if (accs.add(x[0])) {
+        }
+        Set<Integer> accs = new java.util.HashSet<>(), chars = new java.util.HashSet<>();
+        for (List<int[]> cls : byClass.values()) {
+            cls.sort((x, y) -> x[2] != y[2] ? Integer.compare(y[2], x[2]) : Integer.compare(x[1], y[1]));
+            for (int[] x : cls.subList(0, (int) Math.max(1, Math.round(cls.size() * NOLIFE_SHARE)))) {
+                accs.add(x[0]);
                 chars.add(x[1]);
             }
         }

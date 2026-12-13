@@ -175,7 +175,7 @@ public final class BotWorld {
             while (rs.next()) {
                 int cid = rs.getInt("cid");
                 if (RESIDENT.matcher(rs.getString("acname")).matches()) {
-                    rows.add(new int[]{rs.getInt("acc"), cid, rs.getInt("lvl")});
+                    rows.add(new int[]{rs.getInt("acc"), cid, rs.getInt("lvl"), rs.getInt("job")});
                 }
                 if (RESIDENT.matcher(rs.getString("acname")).matches() && !RES.containsKey(cid)) {
                     Res r = new Res(cid, rs.getInt("acc"), rs.getString("cname"), rs.getInt("job"));
@@ -931,8 +931,8 @@ public final class BotWorld {
         r.shopFailed = false;
         r.visited = null;
         BotLife.Activity a = BotLife.next(r.type, new BotLife.State(!skip && visited != BotLife.Activity.SHOP && b.shopper.lowOnSupplies(), !skip && visited != BotLife.Activity.SELL && BotSupply.sellDue(c), BotStall.worthy(c, BotTrade.REAL), BotMerchant.is(c.getId()), b.solo.takeFull()), Bot.rng());
-        if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty())) {
-            a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop; town only to upgrade or trade (a want of his plan), shops and stalls as anyone
+        if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty()) && Bot.rng().nextInt(100) >= NOLIFE_IDLE_PCT) {
+            a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop and idles in town only rarely; town to upgrade or trade (a want of his plan), shops and stalls as anyone
         }
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq != null) {
@@ -998,6 +998,7 @@ public final class BotWorld {
         return now - r.tripAt >= (TRIP_MIN_MIN + Math.floorMod(r.charId * 7919L, TRIP_MAX_MIN - TRIP_MIN_MIN + 1)) * MINUTE_MS;
     }
 
+    static final int NOLIFE_IDLE_PCT = 15; // owner: he still idles in town now and then, rarely
     static final int NOLIFE_BREAKS = 5; // owner: a no-lifer takes a break this many times as rarely
     static final double GEAR_CHANCE = 0.4; // behaviour: a town or AFK activity starts with a gear visit (trade, wear, scroll) this often
 

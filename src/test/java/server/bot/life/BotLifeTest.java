@@ -134,17 +134,19 @@ class BotLifeTest {
     }
 
     @Test
-    void theTopOnePercentOfAccountsAreNoLifersOnTheirBestCharacter() {
+    void theTopOnePercentOfEachClassAreNoLifersOnTheirBestCharacter() {
         List<int[]> rows = new java.util.ArrayList<>();
         for (int acc = 1; acc <= 200; acc++) {
-            rows.add(new int[]{acc, acc * 10, 30});
+            rows.add(new int[]{acc, acc * 10, 30, 200}); // 200 mage accounts
         }
-        rows.add(new int[]{7, 71, 44}); // account 7's alt outlevels its main
-        rows.add(new int[]{9, 90 + 1, 43});
+        rows.add(new int[]{7, 71, 44, 210}); // account 7's alt outlevels its main
+        rows.add(new int[]{9, 91, 43, 220});
+        rows.add(new int[]{500, 5000, 25, 300}); // the only archer: still one
+        rows.add(new int[]{600, 6000, 50, 0}); // a Beginner is never one
         try {
             BotLife.pickNolifers(rows);
-            assertEquals(Set.of(7, 9), BotLife.nolifeAccs);
-            assertEquals(Set.of(71, 91), BotLife.nolifeChars);
+            assertEquals(Set.of(7, 9, 1, 2, 500), BotLife.nolifeAccs, "2% of 200 mages: 4");
+            assertEquals(Set.of(71, 91, 10, 20, 5000), BotLife.nolifeChars);
             assertEquals(BotLife.Habit.NOLIFE, BotLife.habit(7));
             assertTrue(BotLife.benched(7, 70), "his other character sits out");
             assertTrue(!BotLife.benched(7, 71) && !BotLife.benched(8, 80));
