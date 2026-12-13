@@ -114,6 +114,17 @@ class BotLedgerTest {
         assertEquals(11_000, BotLedger.price(ID));
     }
 
+    /** Live: sellers cut asks 15% a session and sold at ~0.6 of the price, which never moved, so it stood ~1.7x above what sold. */
+    @Test
+    void aSaleUnderThePriceLowersIt() {
+        BotLedger.close(ID, PRIOR * 6 / 10, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(9_000, BotLedger.price(ID));
+        BotLedger.close(ID, 7_000, 1, 8, "stall");
+        BotLedger.tick();
+        assertEquals(8_100, BotLedger.price(ID));
+    }
+
     @Test
     void theMedianNeedsTenBots() {
         assertEquals(0, BotLedger.median(List.of(1L, 2L, 3L)));
