@@ -156,7 +156,7 @@ public final class BotEngage {
             }
             idleLast = now;
             if (now - idleSince > 10_000) {
-                BotEvents.emit(b.bot, BotEvents.Kind.IDLE, (int) (now - idleSince), 0, 0, 0);
+                BotEvents.emit(b.bot, BotEvents.Kind.IDLE, (int) (now - idleSince), 0, 0, 0, b.target.idleWhy(map));
                 idleSince = now;
             }
         }

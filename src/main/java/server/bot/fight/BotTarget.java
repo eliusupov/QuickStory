@@ -305,6 +305,28 @@ public final class BotTarget {
         return keep(nearest(b.style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
     }
 
+    /** Why he found no mob (for the IDLE event, once per idle stretch): his camp spot, then the map's live mobs by what ruled them out. */
+    String idleWhy(MapleMap map) {
+        int alive = 0, unfit = 0, taken = 0, others = 0, misses = 0;
+        int acc = BotFight.swingAcc(b.bot);
+        for (Monster m : monsters(map)) {
+            if (!m.isAlive()) {
+                continue;
+            }
+            alive++;
+            if (!fair(m)) {
+                unfit++;
+            } else if (claimed(m)) {
+                taken++;
+            } else if (m.damagedByOtherThan(oursP)) {
+                others++;
+            } else if (!canHit(acc, m)) {
+                misses++;
+            }
+        }
+        return (b.camp.spot != null ? "camp" : b.circuit.active() ? "circuit" : "free") + " alive " + alive + " unfit " + unfit + " taken " + taken + " hitByOthers " + others + " cantHit " + misses;
+    }
+
     Monster keep(Monster m) {
         targetId = m == null ? 0 : m.getObjectId();
         return m;
