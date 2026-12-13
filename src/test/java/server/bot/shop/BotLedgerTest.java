@@ -100,6 +100,16 @@ class BotLedgerTest {
         assertEquals(CEIL, BotLedger.price(ID));
     }
 
+    /** Sellers ask under the price and cut until it sells: if such a sale lowered the price, the next asks would sit lower still and it would spiral to the floor. */
+    @Test
+    void salesUnderThePriceNeverLowerIt() {
+        for (int i = 0; i < 50; i++) {
+            BotLedger.close(ID, BotLedger.price(ID) < 0 ? PRIOR * 6 / 10 : BotLedger.price(ID) * 6 / 10, 3, 100 + i, "stall");
+            BotLedger.tick();
+        }
+        assertEquals(PRIOR, BotLedger.price(ID));
+    }
+
     @Test
     void aBargainOrTheSameBuyerAgainIsNoDemand() {
         BotLedger.close(ID, PRIOR / 4, 1, 7, "stall");

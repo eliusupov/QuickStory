@@ -64,6 +64,8 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - KS is counted only against a real player on the map: `fight/BotEngage`, `fight/BotLoot`.
 
 ## Market and prices
+
+- **Rule (2026-12-13 incident):** the market price falls only when a buyer could not pay. A sale under the price never lowers it: sellers ask under the price, so that rule spiralled every price to the floor in hours (`BotLedgerTest.salesUnderThePriceNeverLowerIt` guards it). Any price or trade change: run `BotMarketSimTest` before it ships.
 - Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.
 - Bots never want, advertise, buy or list items in `ItemConstants.ITEMS_TO_FILTER_OUT` (removed from the game); one already held goes to an NPC: `shop/BotItems.java`.
 - A planned scroll is bought only when the plan needs more than he holds (an owned chaos scroll no longer triggers a buy): `shop/BotPlan.java`.
