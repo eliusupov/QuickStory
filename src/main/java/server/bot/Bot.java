@@ -271,7 +271,8 @@ public final class Bot {
                 if (bot.getLevel() != lastLevel) {
                     BotBuild.spend(bot);
                     int mins = (int) ((now - levelAt) / 60_000);
-                    BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, 0, 0);
+                    long expH = now > levelAt ? constants.game.ExpTable.getExpNeededForLevel(lastLevel) * 3_600_000L / (now - levelAt) : 0; // the level he just finished, over the time it took
+                    BotEvents.emit(bot, BotEvents.Kind.LEVEL, bot.getLevel(), mins, (int) Math.min(expH, Integer.MAX_VALUE), 0);
                     server.bot.shop.BotPace.level(bot.getId(), bot.getLevel(), mins);
                 }
             }
