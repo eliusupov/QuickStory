@@ -2470,4 +2470,8 @@
         <comment>Owner: bots undersold (a 21-att claw for 55k of a 145k fair); their ask memory was learned while prices were broken, so it starts again.</comment>
         <sql>UPDATE bot_learn SET ask = 1</sql>
     </changeSet>
+    <changeSet id="212" author="restore-market-prices">
+        <comment>A ledger rule lowered the market price on every sale under it (removed): asks sit under the price, so prices spiralled down (White Scroll 169k to 8k). The 236 items that fell over 30% go back to their price of the hour before.</comment>
+        <sqlFile path="db/data/212-restore-market-prices.sql"/>
+    </changeSet>
 </databaseChangeLog>
