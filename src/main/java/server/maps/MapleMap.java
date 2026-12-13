@@ -891,7 +891,7 @@ public class MapleMap {
             return;
         }
 
-        final byte droptype = (byte) (mob.getStats().isExplosiveReward() ? 3 : mob.getStats().isFfaLoot() ? 2 : chr.getParty() != null ? 1 : 0);
+        final byte droptype = (byte) (mob.getStats().isExplosiveReward() ? 3 : mob.getStats().isFfaLoot() ? 2 : partyDrop(chr) ? 1 : 0);
         final int mobpos = mob.getPosition().x;
         int chRate = !mob.isBoss() ? chr.getDropRate() : chr.getBossDropRate();
         Point pos = new Point(0, mob.getPosition().y);
@@ -932,12 +932,17 @@ public class MapleMap {
         dropItemsFromMonsterOnMap(otherQuestEntry, pos, index, chRate, droptype, mobpos, chr, mob, delay);
     }
 
+    /** Party-shared drops: a real player's kill is his alone (owner), except in a party quest; bots keep sharing with their party. */
+    static boolean partyDrop(Character chr) {
+        return chr.getParty() != null && (chr.getClient() instanceof server.bot.BotClient || chr.getEventInstance() != null);
+    }
+
     public void dropItemsFromMonster(List<MonsterDropEntry> list, final Character chr, final Monster mob, short delay) {
         if (mob.dropsDisabled() || !dropsOn) {
             return;
         }
 
-        final byte droptype = (byte) (chr.getParty() != null ? 1 : 0);
+        final byte droptype = (byte) (partyDrop(chr) ? 1 : 0);
         final int mobpos = mob.getPosition().x;
         int chRate = 1000000;   // guaranteed item drop
         byte d = 1;
