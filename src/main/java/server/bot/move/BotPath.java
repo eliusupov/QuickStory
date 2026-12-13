@@ -103,6 +103,7 @@ public final class BotPath {
         Map<Integer, Integer> at = new HashMap<>();
         Map<Integer, BotNav.Edge> prev = new HashMap<>();
         PriorityQueue<double[]> q = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        Map<String, BotRouteLearn.Row> rows = null; // the map's learned rows, fetched at the first edge
         dist.put(from, 0.0);
         at.put(from, x);
         q.add(new double[]{0, from});
@@ -120,7 +121,10 @@ public final class BotPath {
                     continue;
                 }
                 double walk = Math.abs(at.get(plat) - e.x()) * 1000 / BotNavGraph.WALK_SPEED;
-                BotRouteLearn.Row row = BotRouteLearn.row(nav.mapId, e); // one lookup for both terms
+                if (rows == null) {
+                    rows = BotRouteLearn.rows(nav.mapId);
+                }
+                BotRouteLearn.Row row = BotRouteLearn.row(rows, e); // one lookup for both terms
                 double c = cur[0] + (walk + BotRouteLearn.hopMs(row, hopMs(nav, e))) * factor(p, e) * BotRouteLearn.penalty(row);
                 if (c < dist.getOrDefault(e.to(), Double.MAX_VALUE)) {
                     dist.put(e.to(), c);

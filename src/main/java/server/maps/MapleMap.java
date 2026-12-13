@@ -384,6 +384,7 @@ public class MapleMap {
         objectWLock.lock();
         try {
             this.mapobjects.put(pnpcobject.getObjectId(), pnpcobject);
+            monsters = null;
         } finally {
             objectWLock.unlock();
         }
@@ -396,6 +397,7 @@ public class MapleMap {
         try {
             mapobject.setObjectId(curOID);
             this.mapobjects.put(curOID, mapobject);
+            monsters = null;
         } finally {
             objectWLock.unlock();
         }
@@ -466,6 +468,7 @@ public class MapleMap {
         try {
             mapobject.setObjectId(curOID);
             this.mapobjects.put(curOID, mapobject);
+            monsters = null;
             for (Character chr : characters) {
                 if (condition == null || condition.canSpawn(chr)) {
                     if (chr.getPosition().distanceSq(mapobject.getPosition()) <= getRangedDistance()) {
@@ -530,6 +533,7 @@ public class MapleMap {
         objectWLock.lock();
         try {
             this.mapobjects.remove(num);
+            monsters = null;
         } finally {
             objectWLock.unlock();
         }
@@ -1333,6 +1337,28 @@ public class MapleMap {
         return list;
     }
 
+    private volatile List<Monster> monsters; // getAllMonsters' answer, kept until a map object is added or removed
+
+    /** The monsters on the map, read-only and in getAllMonsters' order: no scan while nothing was added or removed. */
+    public final List<Monster> monsters() {
+        List<Monster> m = monsters;
+        if (m == null) {
+            objectRLock.lock();
+            try {
+                List<Monster> list = new ArrayList<>(Math.max(10, spawnedMonstersOnMap.get()));
+                for (MapObject mmo : mapobjects.values()) {
+                    if (mmo.getType() == MapObjectType.MONSTER) {
+                        list.add((Monster) mmo);
+                    }
+                }
+                m = monsters = Collections.unmodifiableList(list);
+            } finally {
+                objectRLock.unlock();
+            }
+        }
+        return m;
+    }
+
     public final List<Monster> getAllMonsters() {
         List<Monster> list = new ArrayList<>(Math.max(10, spawnedMonstersOnMap.get())); // sized once, no growth copies
         objectRLock.lock();
@@ -1869,6 +1895,8 @@ public class MapleMap {
                     broadcastMessage(PacketCreator.removeNPC(obj.getObjectId()));
 
                     this.mapobjects.remove(obj.getObjectId());
+
+                    monsters = null;
                 }
             }
         } finally {
@@ -2677,6 +2705,7 @@ public class MapleMap {
         objectWLock.lock();
         try {
             this.mapobjects.put(chr.getObjectId(), chr);
+            monsters = null;
         } finally {
             objectWLock.unlock();
         }
@@ -3096,6 +3125,7 @@ public class MapleMap {
                         objectWLock.lock();
                         try {
                             mapobjects.remove(o.getObjectId());
+                            monsters = null;
                         } finally {
                             objectWLock.unlock();
                         }

@@ -123,7 +123,7 @@ public final class BotRouteLearn {
         return e.from() + ":" + e.to() + ":" + e.kind() + ":" + e.x() + ":" + e.landX();
     }
 
-    private static Map<String, Row> rows(int mapId) {
+    static Map<String, Row> rows(int mapId) {
         Map<String, Row> rows = ROWS.get(mapId);
         if (rows != null) {
             return rows;
@@ -170,7 +170,10 @@ public final class BotRouteLearn {
 
     /** The learned row of the edge, or null; no key is built for a map with nothing learned. */
     static Row row(int mapId, BotNav.Edge e) {
-        Map<String, Row> rows = rows(mapId);
+        return row(rows(mapId), e);
+    }
+
+    static Row row(Map<String, Row> rows, BotNav.Edge e) {
         return rows.isEmpty() ? null : rows.get(key(e));
     }
 

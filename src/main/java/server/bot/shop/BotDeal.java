@@ -1064,7 +1064,7 @@ public final class BotDeal {
         if (bot.getEventInstance() != null) {
             return "pq";
         }
-        if (bot.getMap().getAllMonsters().stream().anyMatch(m -> m.isAlive() && m.isBoss())) {
+        if (bot.getMap().monsters().stream().anyMatch(m -> m.isAlive() && m.isBoss())) {
             return "boss";
         }
         Trade t = bot.getTrade();
@@ -2642,7 +2642,7 @@ public final class BotDeal {
 
     /** No monster and no spawn point: a town, the Free Market. */
     private static boolean quiet(MapleMap map) {
-        return map.getMonsterSpawnPoints().isEmpty() && map.getAllMonsters().isEmpty();
+        return map.getMonsterSpawnPoints().isEmpty() && map.monsters().isEmpty();
     }
 
     /** On his trade rope, at the height out of the mobs' reach. */

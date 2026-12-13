@@ -252,6 +252,33 @@ public final class BotNav extends BotNavGraph {
 
     /** How far the floor under (x, y) lies below it; MAX_VALUE with no floor. */
     public int floorGap(int x, int y) {
+        long kx = (long) x + COORD_OFF, ky = (long) y + COORD_OFF;
+        if (kx < 0 || ky < 0 || kx >> COORD_BITS != 0 || ky >> COORD_BITS != 0) {
+            return floorGapAt(x, y);
+        }
+        long key = kx << (COORD_BITS + ID_BITS) | ky << ID_BITS;
+        int slot = (int) (((kx * 31 + ky) * 0x9E3779B1L) >>> 8) & (floorAtCache.length() - 1);
+        long e = floorAtCache.get(slot);
+        if (e != 0 && (e & ~((1L << ID_BITS) - 1)) == key) {
+            long v = e & ((1L << ID_BITS) - 1); // 1: no floor, else floor y + FLOOR_OFF + 2
+            return v == 1 ? Integer.MAX_VALUE : (int) (v - FLOOR_OFF - 2) - y;
+        }
+        Foothold f = tree.findBelow(new Point(x, y - 3));
+        if (f == null) {
+            floorAtCache.set(slot, key | 1);
+            return Integer.MAX_VALUE;
+        }
+        int floor = footingY(f, x);
+        long v = (long) floor + FLOOR_OFF + 2;
+        if (v >= 2 && v < (1L << ID_BITS)) {
+            floorAtCache.set(slot, key | v);
+        }
+        return floor - y;
+    }
+
+    private static final int FLOOR_OFF = 1 << (ID_BITS - 1);
+
+    int floorGapAt(int x, int y) {
         Foothold f = tree.findBelow(new Point(x, y - 3));
         return f == null ? Integer.MAX_VALUE : footingY(f, x) - y;
     }

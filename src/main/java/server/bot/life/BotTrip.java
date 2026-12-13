@@ -241,7 +241,7 @@ public final class BotTrip {
         Monster first = null;
         Rectangle fb = null;
         int near = 0, mobs = 0;
-        for (Monster c : map.getAllMonsters()) {
+        for (Monster c : map.monsters()) {
             Rectangle hb = c.isAlive() && c.getPADamage() > 0 && !c.getStats().isFriendly() ? BotHit.body(c) : null;
             int ahead = (c.getPosition().x - pos.x) * dir;
             int n = hb == null ? 0 : dir > 0 ? hb.x - pos.x : pos.x - (hb.x + hb.width);

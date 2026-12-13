@@ -113,6 +113,7 @@ public class Monster extends AbstractLoadedLife {
     private int parentMobOid = 0;
     private int spawnEffect = 0;
     private final HashMap<Integer, AtomicLong> takenDamage = new HashMap<>();
+    private volatile int[] takenIds = new int[0]; // takenDamage's keys (never removed), readable without the lock
     private ScheduledFuture<?> monsterItemDrop = null;
     private Runnable removeAfterAction = null;
     private boolean availablePuppetUpdate = true;
@@ -539,6 +540,9 @@ public class Monster extends AbstractLoadedLife {
 
         if (!takenDamage.containsKey(from.getId())) {
             takenDamage.put(from.getId(), new AtomicLong(trueDamage));
+            int[] ids = java.util.Arrays.copyOf(takenIds, takenIds.length + 1);
+            ids[ids.length - 1] = from.getId();
+            takenIds = ids;
         } else {
             takenDamage.get(from.getId()).addAndGet(trueDamage);
         }
@@ -589,17 +593,12 @@ public class Monster extends AbstractLoadedLife {
 
     /** True when someone whose character id fails `mine` has damaged it. */
     public boolean damagedByOtherThan(java.util.function.IntPredicate mine) {
-        lockMonster();
-        try {
-            for (int id : takenDamage.keySet()) {
-                if (!mine.test(id)) {
-                    return true;
-                }
+        for (int id : takenIds) {
+            if (!mine.test(id)) {
+                return true;
             }
-            return false;
-        } finally {
-            unlockMonster();
         }
+        return false;
     }
 
     private static boolean isWhiteExpGain(Character chr, Map<Integer, Float> personalRatio, double sdevRatio) {

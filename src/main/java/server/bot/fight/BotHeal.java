@@ -112,14 +112,26 @@ public final class BotHeal {
         }
         int maxHp = b.bot.getCurrentMaxHp();
         int maxMp = b.bot.getCurrentMaxMp();
-        Integer guard = b.bot.getBuffedValue(BuffStat.MAGIC_GUARD);
-        // without Magic Guard the hit only moves the HP line between the class floor and his max HP
         int hp = b.bot.getHp();
         int mp = b.bot.getMp();
+        if (hp >= maxHp && mp >= maxMp) { // both lines are capped at his max: nothing to drink, Magic Guard or not
+            return;
+        }
+        Integer guard = b.bot.getBuffedValue(BuffStat.MAGIC_GUARD);
+        // without Magic Guard the hit only moves the HP line between the class floor and his max HP
         int job = b.bot.getJob().getId();
         boolean hitMatters = guard != null || hp >= BotPotion.hpLine(job, maxHp, 0) && hp < maxHp;
         List<Monster> threats = hitMatters ? fought(map, pos) : List.of();
-        int hit = threats.isEmpty() ? 0 : BotPotion.strongestHit(threats, b.hurt.defense(false), b.hurt.defense(true), BotHit.standardPdd(job, b.bot.getLevel()), b.hurt.body());
+        int hit = 0;
+        if (!threats.isEmpty()) {
+            boolean phys = false; // a defense only matters against an attack above 0
+            boolean mag = false;
+            for (Monster m : threats) {
+                phys |= m.getPADamage() > 0;
+                mag |= m.getStats().getMADamage() > 0;
+            }
+            hit = BotPotion.strongestHit(threats, phys ? b.hurt.defense(false) : 0, mag ? b.hurt.defense(true) : 0, BotHit.standardPdd(job, b.bot.getLevel()), b.hurt.body());
+        }
         BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, mp);
         boolean needHp = hp < BotPotion.hpLine(job, maxHp, g.hp());
         boolean needMp = mp < Math.min(maxMp, BotPotion.mpLine(b.castMp, maxMp) + g.mp());

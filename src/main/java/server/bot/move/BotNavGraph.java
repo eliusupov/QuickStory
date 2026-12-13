@@ -83,6 +83,7 @@ public abstract class BotNavGraph {
     final FootholdTree tree;
     /** findBelow sorts a list per call and bots stand on the same few points: a direct-mapped cache of x, y and the answer packed in one long, so a read takes no lock and allocates nothing. */
     final java.util.concurrent.atomic.AtomicLongArray platformAtCache = new java.util.concurrent.atomic.AtomicLongArray(1 << 13);
+    final java.util.concurrent.atomic.AtomicLongArray floorAtCache = new java.util.concurrent.atomic.AtomicLongArray(1 << 13);
     final BotPhysics.Field field;
     private final List<Foothold> floorList = new ArrayList<>();
     private final Map<Integer, Foothold> wall = new HashMap<>(); // vertical footholds

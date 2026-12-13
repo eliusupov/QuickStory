@@ -266,7 +266,7 @@ public class Character extends AbstractCharacterObject {
     private MiniGame miniGame;
     private RockPaperScissor rps;
     private Mount maplemount;
-    private Party party;
+    private volatile Party party;
     private final Pet[] pets = new Pet[3];
     private PlayerShop playerShop = null;
     private Shop shop = null;
@@ -5637,12 +5637,7 @@ public class Character extends AbstractCharacterObject {
     }
 
     public Party getParty() {
-        prtLock.lock();
-        try {
-            return party;
-        } finally {
-            prtLock.unlock();
-        }
+        return party; // volatile: every write is under prtLock
     }
 
     public int getPartyId() {

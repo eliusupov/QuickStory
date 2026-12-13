@@ -27,7 +27,7 @@ final class BotMobSnap {
         this.map = map;
         this.at = at;
         this.spawned = spawned;
-        this.mobs = map.getAllMonsters();
+        this.mobs = map.monsters();
         this.plat = new int[mobs.size()];
         Arrays.fill(plat, UNSET);
         this.gap = new int[mobs.size()];
