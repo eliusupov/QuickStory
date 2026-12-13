@@ -199,7 +199,7 @@ final class BotBrowse {
         for (PlayerShopItem it : shop.getItems()) { // no offer: a listing he wants but finds way over what it goes for gets one line naming it
             BotPlan.Cap cap = caps.get(it);
             if (cap != null && cap.why() == BotPlan.Why.OK && it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)
-                    && say(c, shop, it.getItem(), it.getPrice(), BotPlan.dearLine(it.getPrice(), BotPlan.worth(c, it.getItem()), rng.nextInt(3)), now)) {
+                    && say(c, shop, it.getItem(), it.getPrice(), BotPlan.dearLine(ItemInformationProvider.getInstance().getName(it.getItem().getItemId()), it.getPrice(), BotPlan.worth(c, it.getItem()), rng.nextInt(3)), now)) {
                 return;
             }
         }
@@ -331,7 +331,7 @@ final class BotBrowse {
             BotEvents.emit(c, BotEvents.Kind.BUY, id, Math.max(1, buy.it().getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), id, BOUGHT, c.getClient().getChannel());
             if (at instanceof PlayerShop s) { // bought cheap: he tells the owner what it goes for
-                say(c, s, buy.it().getItem(), buy.price(), BotPlan.cheapLine(paid, BotPlan.worth(c, buy.it().getItem()), rng.nextInt(3)), now);
+                say(c, s, buy.it().getItem(), buy.price(), BotPlan.cheapLine(ItemInformationProvider.getInstance().getName(buy.it().getItem().getItemId()), paid, BotPlan.worth(c, buy.it().getItem()), rng.nextInt(3)), now);
             }
         }
         return true;

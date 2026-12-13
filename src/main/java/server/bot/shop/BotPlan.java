@@ -243,29 +243,29 @@ public final class BotPlan {
         return Math.round(BotPrices.fair(item) * units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
     }
 
-    /** owner: a real player's shop learns its price range. An ask past STRETCH of its worth that he made no offer on: one line naming what it goes for; else null. */
-    public static String dearLine(long ask, long worth, int pick) {
-        if (worth <= 0 || ask <= STRETCH * worth) {
+    /** owner: a real player's shop learns its price range. An ask past STRETCH of its worth that he made no offer on: one line naming the item (its game name, null = no line) and what it goes for; else null. */
+    public static String dearLine(String name, long ask, long worth, int pick) {
+        if (name == null || name.isBlank() || worth <= 0 || ask <= STRETCH * worth) {
             return null;
         }
         String a = BotTradeChat.fmt(ask), w = BotTradeChat.fmt(BotTrade.roundDown(worth));
         return switch (Math.floorMod(pick, 3)) {
-            case 0 -> a + "? id do " + w + " max";
-            case 1 -> "way too much, goes for like " + w;
-            default -> a + " is a lot, i see it around " + w;
+            case 0 -> name + " for " + a + "? id do " + w + " max";
+            case 1 -> name + " is way too much, goes for like " + w;
+            default -> a + " for " + name + " is a lot, i see it around " + w;
         };
     }
 
     /** A listing he bought at a deal's price (DEAL of its worth or less): one line telling the owner what it goes for; else null. */
-    public static String cheapLine(long paid, long worth, int pick) {
-        if (worth <= 0 || paid <= 0 || paid > DEAL * worth) {
+    public static String cheapLine(String name, long paid, long worth, int pick) {
+        if (name == null || name.isBlank() || worth <= 0 || paid <= 0 || paid > DEAL * worth) {
             return null;
         }
         String w = BotTradeChat.fmt(BotTrade.roundDown(worth));
         return switch (Math.floorMod(pick, 3)) {
-            case 0 -> "ty! cheap btw, goes for ~" + w;
-            case 1 -> "nice price lol, thats usually " + w;
-            default -> "ty, u could ask like " + w + " for that";
+            case 0 -> "ty! " + name + " was cheap btw, goes for ~" + w;
+            case 1 -> "nice price on " + name + " lol, thats usually " + w;
+            default -> "ty, u could ask like " + w + " for " + name;
         };
     }
 
