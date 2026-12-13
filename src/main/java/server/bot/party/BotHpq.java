@@ -28,7 +28,7 @@ public final class BotHpq {
     static final int PARK = 100000200, STAGE = 910010000, CLEAR = 910010100, BONUS = 910010200, FAILED = 910010300, OUT = 910010400; // HenesysPQ.js
     public static final int SEED = 4001095, FLOWERS = 6, CAKE = 4001101, CAKES = 10; // flower 9108000+i takes seed 4001095+i (Reactor.wz); Growlie's 10 cakes (1012114.js)
     static final int FLOWER = 9108000, BUSH = 9102002; // bush 9102002+i drops seed 4001095+i (reactordrops)
-    static final int MIN_LEVEL = 10, MAX_LEVEL = 30; // HenesysPQ.js minLevel; owner: bot runs up to 30
+    static final int MIN_LEVEL = 10, MAX_LEVEL = 20; // HenesysPQ.js minLevel (no max); owner: the bots who wait for it are 10-20
     private static final int MOB = 9300083; // the stage's strongest mob (level 11)
     /** The Henesys Park lobby by Tory: a bot in the levels goes there 15% of his activities, 12 at a time. */
     public static final BotKpq.Pq LOBBY = new BotKpq.Pq("hpq", PARK, TORY, MOB, MIN_LEVEL, MAX_LEVEL, 15, 12, ConcurrentHashMap.newKeySet());
