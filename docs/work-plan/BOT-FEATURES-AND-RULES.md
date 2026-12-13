@@ -66,6 +66,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - A shooter with no ammo left buys the cheapest kind the shop sells that his weapon takes (pistol pirates stood at snails with none): `shop/BotShop.ammo`.
 - Shop gear is bought only when better as it is: scrolls go only on worn gear, so a piece better only once scrolled was sold and re-bought every visit: `shop/BotGear.best`.
 - KS is counted only against a real player on the map: `fight/BotEngage`, `fight/BotLoot`.
+- A mob a real player hit drops for him even if a bot did more damage (`Monster.lootOwnerId`); bots never take a player's drops.
 
 ## Market and prices
 - Shops (2026-12-13, owner: more shops): a stall session runs 30-90 min (60-180 dropped bots under half their time training, the floor `BotLifeShareSimTest` holds); the Free Market shop activity weighs twice what it did (`BotLife.SPLIT`); 100k of spare goods is enough to open (`BotTrade.OPEN_MIN`). A stall that ends early (sold out, nothing to relist) ends the activity: no bot stands at the entrance with nothing to sell. A gear visit taken on the way to the Free Market no longer cancels the trip: the bot travels on once it is done (`BotWorld.tick`, "left before it opened" was ~20% of trips).

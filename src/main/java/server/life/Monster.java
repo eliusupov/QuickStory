@@ -948,8 +948,30 @@ public class Monster extends AbstractLoadedLife {
             log.warn("[CRITICAL LOSS] toSpawn is null for {}", getName());
         }
 
-        Character looter = map.getCharacterById(getHighestDamagerId());
+        Character looter = map.getCharacterById(lootOwnerId());
         return looter != null ? looter : killer;
+    }
+
+    /** The highest damager, but a bot yields: any real player on the map who hit it owns the drops. */
+    int lootOwnerId() {
+        return lootOwnerId(map, takenDamage, getHighestDamagerId());
+    }
+
+    static int lootOwnerId(MapleMap map, Map<Integer, AtomicLong> damage, int top) {
+        Character c = map.getCharacterById(top);
+        if (c == null || !(c.getClient() instanceof server.bot.BotClient)) {
+            return top;
+        }
+        int human = 0;
+        long best = -1;
+        for (Entry<Integer, AtomicLong> e : damage.entrySet()) {
+            Character h = map.getCharacterById(e.getKey());
+            if (h != null && !(h.getClient() instanceof server.bot.BotClient) && e.getValue().get() > best) {
+                human = e.getKey();
+                best = e.getValue().get();
+            }
+        }
+        return human != 0 ? human : top;
     }
 
     public void dropFromFriendlyMonster(long delay) {
