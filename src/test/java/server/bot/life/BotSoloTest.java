@@ -351,10 +351,15 @@ class BotSoloTest {
     void aBrokeBotWithNoPotionsTrainsOnEasierMaps() {
         int level = 30, from = 100000000;
         BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
-        BotSolo.Settle usual = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
-        BotSolo.Settle broke = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
-        assertTrue(usual.map() >= 0 && broke.map() >= 0);
-        assertTrue(BotZones.mean(broke.map()) < BotZones.mean(usual.map()), "broke " + broke.map() + " lv " + BotZones.mean(broke.map()) + " vs " + usual.map() + " lv " + BotZones.mean(usual.map()));
+        double usual = 0, broke = 0;
+        for (long taste = 1; taste <= 40; taste++) { // a weighted draw: the bands overlap, so one pick each can land either way
+            BotSolo.Settle u = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+            BotSolo.Settle b = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+            assertTrue(u.map() >= 0 && b.map() >= 0);
+            usual += BotZones.mean(u.map());
+            broke += BotZones.mean(b.map());
+        }
+        assertTrue(broke < usual, "broke maps lv " + broke / 40 + " vs usual lv " + usual / 40);
     }
 
     /** Live: lv 12-15 bots picked Korean Folk Town fresh (no stretch) because they 'kill' its easy mobs, and its lv-40 ones they never fight killed them ~450 an hour. */
