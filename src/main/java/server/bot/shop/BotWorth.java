@@ -64,6 +64,11 @@ public final class BotWorth {
             return -1;
         }
 
+        /** Starting price of a party quest prize with no other source, -1 none. */
+        default long pq(int id) {
+            return -1;
+        }
+
         /** What the median bot has: the most any item's price starts at. */
         default long wealth() {
             return Long.MAX_VALUE;
@@ -92,6 +97,10 @@ public final class BotWorth {
 
         public long farm(int id) {
             return BotValue.farmCost(id);
+        }
+
+        public long pq(int id) {
+            return BotValue.pqCost(id);
         }
 
         public Map<String, Integer> base(int id) {
@@ -206,6 +215,8 @@ public final class BotWorth {
             prior = Math.sqrt((double) subLow * ceiling);
         } else if (shop > 0) {
             prior = SHOP_SHARE * (shop - 1); // owner: a store item resells between what the NPC pays and the store's price, never at it
+        } else if (farm <= 0 && d.pq(id) > 0) {
+            prior = d.pq(id); // owner: a PQ prize is worth the effort of its runs, never the 1 meso an NPC pays
         } else if (farm > 0) {
             prior = Math.sqrt((double) Math.max(1, floor) * farm);
         } else {

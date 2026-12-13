@@ -288,6 +288,26 @@ public final class BotValue {
         return noWorse(y, core, false) ? extra : -1;
     }
 
+    /** owner: a party quest prize with no other source starts at this share of the training mesos its runs cost; sales move it from there. */
+    static final double PQ_SHARE = 0.25;
+    static final double PQ_RUN_MIN = 22; // behaviour: a Kerning PQ run, lobby to Cloto
+    private static volatile double trainMesosPerMin = -1;
+
+    /** A training minute's mesos, from every bot: the live rate a PQ run is weighed against. */
+    public static void trained(long mesos) {
+        double m = trainMesosPerMin;
+        trainMesosPerMin = m < 0 ? mesos : m + (mesos - m) / 1000; // ponytail: racy EWMA, close enough for a starting price
+    }
+
+    /** Starting price of a party quest prize: PQ_SHARE of the runs one copy takes at the live training rate; -1 when not a prize or no rate yet. */
+    static long pqCost(int id) {
+        return pqCost(server.partyquest.KerningPqReward.perRun(id), trainMesosPerMin);
+    }
+
+    static long pqCost(double perRun, double mesosPerMin) {
+        return perRun > 0 && mesosPerMin > 0 ? Math.round(PQ_SHARE * PQ_RUN_MIN * mesosPerMin / perRun) : -1;
+    }
+
     private static final Map<Long, Boolean> BETTER = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** a is strictly better than b: ammo by attack and level need, equips by noWorse one way only; items an NPC sells or crafts (their store sets the cap) and cash items never compare. */

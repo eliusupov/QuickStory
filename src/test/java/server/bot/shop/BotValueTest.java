@@ -111,4 +111,14 @@ class BotValueTest {
         assertTrue(BotValue.rollQuality(att, 410) > BotValue.rollQuality(str, 410));
         assertEquals(0, BotValue.rollQuality((Equip) ii.getEquipById(1472001), 410), 1e-9);
     }
+
+    @org.junit.jupiter.api.Test
+    void aPartyQuestPrizeStartsAtAShareOfTheRunsItTakes() {
+        double colored = server.partyquest.KerningPqReward.perRun(1102080), black = server.partyquest.KerningPqReward.perRun(1102082);
+        org.junit.jupiter.api.Assertions.assertEquals(0.13, colored, 1e-9);
+        org.junit.jupiter.api.Assertions.assertEquals(211_538, BotValue.pqCost(colored, 5_000), "a quarter of ~7.7 runs of 22 min at 5k a minute");
+        org.junit.jupiter.api.Assertions.assertTrue(BotValue.pqCost(black, 5_000) > 3 * BotValue.pqCost(colored, 5_000), "the rare cape is dearer");
+        org.junit.jupiter.api.Assertions.assertEquals(-1, BotValue.pqCost(0, 5_000), "not a prize");
+        org.junit.jupiter.api.Assertions.assertEquals(-1, BotValue.pqCost(colored, -1), "no training rate yet");
+    }
 }

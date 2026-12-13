@@ -61,6 +61,7 @@ public final class BotStats {
             lastLevel = c.getLevel();
             if (kills + items + mesos > 0) {
                 BotEvents.emit(c, Kind.FARM, (int) kills, gained, (int) mesos, (int) items);
+                server.bot.shop.BotValue.trained(mesos);
             }
             if (dealt + taken + hpPots + mpPots > 0) {
                 BotEvents.emit(c, Kind.COMBAT, (int) Math.min(dealt, Integer.MAX_VALUE), (int) Math.min(taken, Integer.MAX_VALUE), hpPots, mpPots,

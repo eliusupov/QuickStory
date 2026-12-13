@@ -24,6 +24,16 @@ public final class KerningPqReward {
     private KerningPqReward() {
     }
 
+    /** Copies of `id` one run hands out on average, 0 when it is not a prize. */
+    public static double perRun(int id) {
+        for (int[] e : POOL) {
+            if (e[0] == id) {
+                return e[1] / 10000.0 * (1 + TWO_ROLLS);
+            }
+        }
+        return 0;
+    }
+
     static List<Integer> roll(Random rnd) {
         int n = rnd.nextDouble() < TWO_ROLLS ? 2 : 1;
         List<Integer> out = new ArrayList<>(n);
