@@ -2474,4 +2474,8 @@
         <comment>A ledger rule lowered the market price on every sale under it (removed): asks sit under the price, so prices spiralled down (White Scroll 169k to 8k). The 236 items that fell over 30% go back to their price of the hour before.</comment>
         <sqlFile path="db/data/212-restore-market-prices.sql"/>
     </changeSet>
+    <changeSet id="213" author="restore-market-prices">
+        <comment>Follow-up to 212: 15 items rarely listed in the hour before the removed ledger rule went live, still over 30% under their price before it.</comment>
+        <sqlFile path="db/data/213-restore-market-prices-rare.sql"/>
+    </changeSet>
 </databaseChangeLog>
