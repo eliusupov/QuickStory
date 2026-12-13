@@ -59,6 +59,9 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - A seated bot stands up before any move off his seat, whatever moved him: `life/BotChair.java`.
 - A beginner (no job branch) takes any weapon he can use, e.g. a snowboard over his first axe; later jobs keep the type they wield: `shop/BotGear.java`.
 - The trip's 60 s still clock counts only steps the trip owned, so a deal or a stay no longer fires a false STUCK warp: `life/BotTrip.watch`.
+- A shooter with no ammo left buys the cheapest kind the shop sells that his weapon takes (pistol pirates stood at snails with none): `shop/BotShop.ammo`.
+- Shop gear is bought only when better as it is: scrolls go only on worn gear, so a piece better only once scrolled was sold and re-bought every visit: `shop/BotGear.best`.
+- KS is counted only against a real player on the map: `fight/BotEngage`, `fight/BotLoot`.
 
 ## Market and prices
 - Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.

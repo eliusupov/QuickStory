@@ -659,7 +659,7 @@ public final class BotShop {
         if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
             BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
         }
-        BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot), gear, List.of(), List.of());
+        BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot, shop), gear, List.of(), List.of());
         for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
             purchase(bot, w);
         }
@@ -682,7 +682,7 @@ public final class BotShop {
     }
 
     /** Restock of the ammo he holds that this shop sells. */
-    private List<BotSupply.Want> ammo(Character bot) {
+    static List<BotSupply.Want> ammo(Character bot, Shop shop) {
         List<BotSupply.Want> out = new ArrayList<>();
         int group = BotSupply.ammoGroup(bot);
         Set<Integer> ids = new LinkedHashSet<>();
@@ -690,6 +690,11 @@ public final class BotShop {
             if (group > 0 && it.getItemId() / 1000 == group) {
                 ids.add(it.getItemId());
             }
+        }
+        if (ids.isEmpty()) { // none left (a new gun, the last bullet shot): the cheapest kind this shop sells that his weapon takes
+            int wid = weaponId(bot);
+            shop.getItems().stream().filter(i -> i.getPrice() > 0 && i.getItemId() / 1000 == group && BotAmmo.fits(wid, i.getItemId(), bot.getLevel()))
+                    .min(java.util.Comparator.comparingInt(ShopItem::getPrice)).ifPresent(i -> ids.add(i.getItemId()));
         }
         for (int id : ids) {
             int index = indexOf(shop, id);

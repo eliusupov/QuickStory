@@ -3,6 +3,7 @@ package server.bot.shop;
 import client.Client;
 import client.Job;
 import client.inventory.InventoryType;
+import client.inventory.Item;
 import net.server.Server;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import org.mockito.Mockito;
 import server.ItemInformationProvider;
 import server.Shop;
 import server.ShopFactory;
+import server.ShopItem;
 import server.bot.BotClock;
 import server.bot.BotSim;
 import server.bot.brain.BotData;
@@ -65,6 +67,27 @@ class BotGunAmmoSimTest {
             assertEquals(1000, s.bot.getInventory(InventoryType.USE).countById(2330000), "the bullets were sold");
         } finally {
             BotData.notes(id, "");
+        }
+    }
+
+    /** Live: ~75 pistol pirates had no bullet left; the visit bought only kinds already in the bag, so none, and they stood at snails. */
+    @Test
+    void aGunnerWithNoBulletsBuysSome() throws Exception {
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0), Job.PIRATE, 10)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Shop shop = ShopFactory.getInstance().getShopForNPC(1);
+            s.bot.getInventory(InventoryType.EQUIPPED).removeSlot((short) -11);
+            Item pistol = ItemInformationProvider.getInstance().getEquipById(1492000);
+            pistol.setPosition((short) -11);
+            s.bot.getInventory(InventoryType.EQUIPPED).addItemFromDB(pistol);
+            for (Item it : new java.util.ArrayList<>(s.bot.getInventory(InventoryType.USE).list())) {
+                if (it.getItemId() / 10000 == 233) {
+                    s.bot.getInventory(InventoryType.USE).removeSlot(it.getPosition());
+                }
+            }
+            Mockito.when(shop.getItems()).thenReturn(java.util.List.of(new ShopItem((short) 1, 2000000, 50, 0), new ShopItem((short) 1, 2330000, 600, 0)));
+            var wants = BotShop.ammo(s.bot, shop);
+            assertTrue(wants.stream().anyMatch(w -> w.itemId() == 2330000 && w.qty() > 0), "no bullets wanted: " + wants);
         }
     }
 }
