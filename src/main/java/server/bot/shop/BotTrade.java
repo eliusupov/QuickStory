@@ -55,7 +55,7 @@ public final class BotTrade {
     static final double INSULT = 0.7;           // an offer under this share of a seller's limit is a lowball
     static final double SMALL_GAP = 0.15;       // a gap this small (share of the price) is split
     static final int MAX_OFFERS = 5;            // items listed for "got anything for me?"
-    static final long OPEN_MIN = 200_000;       // spare valuables total before he opens a Free Market shop
+    static final long OPEN_MIN = 100_000;       // spare valuables total before he opens a Free Market shop
 
     enum In { ASK_PRICE, OFFER, COUNTER, ACCEPT, REJECT, ADD_ITEM, SWAP, ASK_GIFT, WANT_OFFERS, CANCEL, CHAT }
 

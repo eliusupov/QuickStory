@@ -114,6 +114,7 @@ public final class BotWorld {
         int townMap = -1;
         BotTown town;
         BotStall stall;
+        boolean rerouted;
         boolean stallDue; // he claims a place when he reaches the Free Market
         List<BotTown.Spot> favs = List.of();
         Point walkTo;
@@ -866,6 +867,10 @@ public final class BotWorld {
             }
         }
         if (map.getId() != r.townMap) {
+            if (!b.travel.active() && !r.rerouted) { // a gear visit on the way took his travel: on to the town once it is done
+                r.rerouted = true;
+                b.travel.to(r.townMap);
+            }
             if (!b.travel.active()) { // no way there: train instead
                 end(b, r, c);
                 r.act = BotLife.Activity.TRAIN;
@@ -891,8 +896,7 @@ public final class BotWorld {
             }
             BotStall.close(c);
             r.stall = null;
-            r.townMap = MapId.FM_ENTRANCE;
-            b.travel.to(r.townMap);
+            r.actEnd = now; // nothing left to sell: the session is over, not a stand at the entrance
             return false;
         }
         if (BotMiniGame.tick(b, c, map, now)) {
@@ -920,6 +924,7 @@ public final class BotWorld {
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
         r.act = a;
         r.ran = false;
+        r.rerouted = false;
         int lo = a == BotLife.Activity.FMSHOP ? FMSHOP_MIN_MIN : BotLife.ACTIVITY_MIN_MIN, hi = a == BotLife.Activity.FMSHOP ? FMSHOP_MAX_MIN : BotLife.ACTIVITY_MAX_MIN;
         r.actEnd = now + (lo + Bot.rng().nextInt(hi - lo + 1)) * MINUTE_MS;
         switch (a) {
@@ -964,7 +969,7 @@ public final class BotWorld {
         }
     }
 
-    static final int FMSHOP_MIN_MIN = 20, FMSHOP_MAX_MIN = 60; // behaviour: a stall session
+    static final int FMSHOP_MIN_MIN = 30, FMSHOP_MAX_MIN = 90; // behaviour: a stall session
     static final int TRIP_MIN_MIN = 30, TRIP_MAX_MIN = 90; // behaviour: per bot, his shopping trips are this far apart
 
     /** His last Free Market trip is older than his own gap (30-90 min, fixed per bot). */

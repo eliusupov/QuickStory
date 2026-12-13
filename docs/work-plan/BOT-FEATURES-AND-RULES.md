@@ -64,6 +64,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - KS is counted only against a real player on the map: `fight/BotEngage`, `fight/BotLoot`.
 
 ## Market and prices
+- Shops (2026-12-13, owner: more shops): a stall session runs 30-90 min (60-180 dropped bots under half their time training, the floor `BotLifeShareSimTest` holds); the Free Market shop activity weighs twice what it did (`BotLife.SPLIT`); 100k of spare goods is enough to open (`BotTrade.OPEN_MIN`). A stall that ends early (sold out, nothing to relist) ends the activity: no bot stands at the entrance with nothing to sell. A gear visit taken on the way to the Free Market no longer cancels the trip: the bot travels on once it is done (`BotWorld.tick`, "left before it opened" was ~20% of trips).
 
 - **Rule (2026-12-13 incident):** the market price falls only when a buyer could not pay. A sale under the price never lowers it: sellers ask under the price, so that rule spiralled every price to the floor in hours (`BotLedgerTest.salesUnderThePriceNeverLowerIt` guards it). Any price or trade change: run `BotMarketSimTest` before it ships.
 - Fair price = shop-share model with eased supply/demand pressure: x0.5 to x3.0, half-life 1 h, memory 8 sales, outliers outside 0.5-2x ignored: `shop/BotPrices.java`.

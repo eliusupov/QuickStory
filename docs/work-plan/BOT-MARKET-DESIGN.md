@@ -243,7 +243,7 @@ So Chaos at 100k NPC against 900k market is never NPC'd; grey level-15 armour wi
 - **Stock**: up to 16 slots, ranked by expected net per slot-hour; consumables in bundles sized to what buyers take (a full stack of stars; scrolls singly).
 - **Ask**: `Quote.fair` through his persona and trader type, undercut of what he saw (kept), floor `max(low, his cost + fee)`.
 - **Repricing**: unsold after a session: one step down; sold within 10 minutes of opening: next listing one step up; three unsold sessions: re-run 4.1 (usually the NPC).
-- **Session**: 20-60 minutes, ends early when sold out or when his supplies run his reserve down.
+- **Session**: 30-90 minutes (was 20-60; 2026-12-13, owner: more shops), ends early when sold out: then the bot leaves for his next activity, never standing at the entrance with nothing to list.
 
 ### 4.3 Hired merchants (no bot does this today)
 

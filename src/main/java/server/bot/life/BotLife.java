@@ -39,7 +39,7 @@ public final class BotLife {
     private static final double[] TOWN_WANT = {0.40, 0.30, 0.15}; // how often a resident wants town life (company, the Free Market, a rest) when nothing else is due; otherwise he trains
     static final int[] SESSIONS_PER_DAY = {1, 2, 3};
     // TOWN, AFK, FMSHOP weights per type
-    private static final int[][] SPLIT = {{40, 40, 10}, {35, 25, 15}, {30, 15, 25}};
+    private static final int[][] SPLIT = {{40, 40, 20}, {35, 25, 30}, {30, 15, 50}};
     static final int SESSION_MIN_MIN = 40, SESSION_MAX_MIN = 120;
     static final int ACTIVITY_MIN_MIN = 5, ACTIVITY_MAX_MIN = 20;
     private static final double[] HABIT_SHARE = {0.50, 0.35, 0.15};
