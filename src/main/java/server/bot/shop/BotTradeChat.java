@@ -242,19 +242,17 @@ public final class BotTradeChat {
     }
 
     /** A world ad shouted by megaphone: at most 2 bots that want it answer, by whisper (they are far). */
-    public static void megaphone(Character speaker, String text) {
-        BotDealIntent.Reading r = BotDealIntent.read(text, BotDealIntent.Ctx.NONE);
-        if (r.intent() != Intent.NAME_ITEM && r.intent() != Intent.ASK_PRICE) {
-            return;
-        }
-        List<Order> os = BotTradeParse.parse(text, false);
+    /** A megaphone line, read like a map ad (one parser for every public line). It invites whispers: up to two bots that can fill it answer, on his map in map chat, else by whisper. world: a super/item/triple megaphone reaches every channel, a plain one only his. */
+    public static void megaphone(Character speaker, String text, boolean world) {
+        List<Order> os = BotTradeParse.parse(text, true);
         if (os.isEmpty()) {
+            BotAdLog.megaphone(speaker, text, null, 0, 0);
             return;
         }
         Order o = os.get(0);
-        Order world = new Order(0, speaker.getId(), speaker.getName(), false, o.side(), o.target(), o.qty(), o.price(), o.each(), o.openToOffers(),
+        Order ad = new Order(0, speaker.getId(), speaker.getName(), false, o.side(), o.target(), o.qty(), o.price(), o.each(), o.openToOffers(),
                 speaker.getClient().getChannel(), speaker.getMapId(), BotClock.now(), o.raw());
-        int sent = 0;
+        int able = 0, sent = 0;
         List<Bot> all = new ArrayList<>(BotRoster.bots());
         java.util.Collections.shuffle(all, Bot.rng());
         for (Bot b : all) {
@@ -262,13 +260,20 @@ public final class BotTradeChat {
             if (sent >= 2) {
                 break;
             }
-            if (c == null || c == speaker || leashed(b) || !BotDeal.free(c) || muted(c, speaker) || tier(c, world) == null || c.getMap() != speaker.getMap() && !BotVoice.mayWhisper(c, speaker)) {
+            if (c == null || c == speaker || !world && c.getClient().getChannel() != speaker.getClient().getChannel()
+                    || leashed(b) || !BotDeal.free(c) || muted(c, speaker) || tier(c, ad) == null) {
                 continue;
             }
-            if (BotDeal.open(c, speaker, r, c.getMap() == speaker.getMap() ? BotTalk.Chan.MAP : BotTalk.Chan.WHISPER, Origin.AD_HIS)) {
+            able++;
+            boolean here = c.getMap() == speaker.getMap();
+            if (!here) {
+                BotVoice.prompted(c, speaker); // ponytail: the prompt stays if open() refuses; it only lets this bot whisper him for PROMPT_MS
+            }
+            if (BotDeal.open(c, speaker, reading(c, ad), here ? BotTalk.Chan.MAP : BotTalk.Chan.WHISPER, Origin.AD_HIS)) {
                 sent++;
             }
         }
+        BotAdLog.megaphone(speaker, text, ad, able, sent);
     }
 
     static void mute(Character bot, Character player) {

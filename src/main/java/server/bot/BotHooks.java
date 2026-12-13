@@ -130,10 +130,15 @@ public final class BotHooks {
         return server.bot.life.BotHangout.advertised(b.bot, BotClock.now()) != null;
     }
 
-    /** A megaphone S> / B> line: a world ad, answered by whisper by at most two bots. */
+    /** A super megaphone line: a world ad, answered by at most two bots. */
     public static void onMegaphone(Character speaker, String text) {
+        onMegaphone(speaker, text, true);
+    }
+
+    /** Any megaphone line (world: super, item, triple; else his channel only), answered by at most two bots. */
+    public static void onMegaphone(Character speaker, String text, boolean world) {
         if (!(speaker.getClient() instanceof BotClient)) {
-            server.bot.shop.BotTradeChat.megaphone(speaker, text);
+            server.bot.shop.BotTradeChat.megaphone(speaker, text, world);
         }
     }
 

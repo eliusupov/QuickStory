@@ -1422,6 +1422,24 @@ class BotScenariosBTest {
     }
 
     /** T66. The ad is from another map: one whisper with the price, no map chat, no invite across maps; "omw" is answered once. */
+    /** A megaphone invites whispers: a bot that can fill it answers from another map, buddy or not, and the ad reads like a map ad ("I NEED ..."). */
+    @Test
+    void t66b_megaphoneIsAnsweredByWhisperWithoutBeingABuddy() throws Exception {
+        buyerWants(GLOVES);
+        long price = ask(equip(GLOVES));
+        s.warp(me, s.mapOf(ELLINIA), new Point(0, 274));
+        BotClock.advance(15 * 60_000L);
+        BotOrders.clear();
+        BotTradeChat.clear();
+        BotHooks.onMegaphone(me, "S> work gloves " + chat(price));
+        for (int i = 0; i < 20; i++) {
+            ticks(1);
+            BotClock.advance(1000);
+        }
+        List<Said> t = transcript();
+        assertTrue(t.stream().anyMatch(x -> !x.chan().equals("map")), "a whisper from another map: " + t);
+    }
+
     @Test
     void t66_adFromAnotherMapIsAWhisperOnce() throws Exception {
         me.getBuddylist().put(new client.BuddylistEntry(bot.getName(), "g", bot.getId(), 1, true)); // an ad is answered by whisper only for a buddy

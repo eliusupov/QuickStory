@@ -302,7 +302,7 @@ public final class UseCashItemHandler extends AbstractPacketHandler {
                 case 1: // Megaphone
                     if (player.getLevel() > 9) {
                         String shout = p.readString();
-                        server.bot.BotHooks.onMegaphone(player, shout);
+                        server.bot.BotHooks.onMegaphone(player, shout, false);
                         player.getClient().getChannelServer().broadcastPacket(PacketCreator.serverNotice(2, medal + player.getName() + " : " + shout));
                     } else {
                         player.dropMessage(1, "You may not use this until you're level 10.");
@@ -311,7 +311,7 @@ public final class UseCashItemHandler extends AbstractPacketHandler {
                     break;
                 case 2: // Super megaphone
                     String shout = p.readString();
-                    server.bot.BotHooks.onMegaphone(player, shout);
+                    server.bot.BotHooks.onMegaphone(player, shout, true);
                     Server.getInstance().broadcastMessage(c.getWorld(), PacketCreator.serverNotice(3, c.getChannel(), medal + player.getName() + " : " + shout, (p.readByte() != 0)));
                     break;
                 case 5: // Maple TV
@@ -367,6 +367,7 @@ public final class UseCashItemHandler extends AbstractPacketHandler {
 
                         // thanks Conrad for noticing that untradeable items should be allowed in megas
                     }
+                    server.bot.BotHooks.onMegaphone(player, msg.substring(msg.indexOf(" : ") + 3), true);
                     Server.getInstance().broadcastMessage(c.getWorld(), PacketCreator.itemMegaphone(msg, whisper, c.getChannel(), item));
                     break;
                 case 7: //triple megaphone
@@ -380,6 +381,7 @@ public final class UseCashItemHandler extends AbstractPacketHandler {
                         msg2[i] = medal + player.getName() + " : " + p.readString();
                     }
                     whisper = p.readByte() == 1;
+                    server.bot.BotHooks.onMegaphone(player, String.join(" ", java.util.Arrays.stream(msg2).map(l -> l.substring(l.indexOf(" : ") + 3)).toList()), true);
                     Server.getInstance().broadcastMessage(c.getWorld(), PacketCreator.getMultiMegaphone(msg2, c.getChannel(), whisper));
                     break;
             }

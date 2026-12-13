@@ -70,6 +70,19 @@ public final class BotAdLog {
         }
     }
 
+    /** Every megaphone a real player sends, word for word, and what the bots made of it. o null = not an ad. */
+    static void megaphone(Character player, String text, Order o, int able, int answered) {
+        if (o == null) {
+            log.info("[mega] {} \"{}\": not an ad", player.getName(), text);
+            return;
+        }
+        String parsed = (o.target().ids().isEmpty() ? o.target().cat().name().toLowerCase() : item(o.target().ids().iterator().next()))
+                + " x" + Math.max(1, o.qty()) + (o.price() > 0 ? " @" + BotTradeChat.fmt(o.price()) : " no price");
+        log.info("[mega] {} \"{}\": {} {}, {} bots could fill it, {} answered", player.getName(), text, o.side(), parsed, able, answered);
+        BotEvents.emit(player, BotEvents.Kind.AD, player.getId(), firstId(o), IGNORE, (int) Math.min(Integer.MAX_VALUE, o.price()),
+                "megaphone " + o.side() + " " + parsed + " able " + able + " answered " + answered);
+    }
+
     static boolean looksLikeAd(String text) {
         return LOOKS_LIKE_AD.matcher(text).matches();
     }
