@@ -476,6 +476,23 @@ class BotLpqSimTest {
         }
     }
 
+    /** "give passes" from the player who leads: a bot holding passes brings them all to his feet, whatever the stage asks of him. */
+    @Test
+    void givePassesBringsThemToThePlayer() throws Exception {
+        Point st = spawn(BotLpq.FIRST);
+        try (BotSim s = new BotSim(true, BotLpq.FIRST, st, st, Job.HUNTER, 40)) {
+            Character lead = BotKpqTest.lead(s, new Point(-157, -192));
+            EventInstanceManager eim = party(s, lead, List.of(s.self), new HashMap<>(Map.of("statusStg1", "0")));
+            eim.setExclusiveItems(List.of(BotLpq.PASS, BotLpq.KEY)); // LudiPQ.js
+            lead.setEventInstance(eim);
+            client.inventory.manipulator.InventoryManipulator.addById(s.self.bot.getClient(), BotLpq.PASS, (short) 7, "", -1);
+            assertTrue(BotParty.heard(s.self, lead, "give passes", server.bot.brain.BotBrain.Chat.MAP));
+            java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get();
+            boolean given = s.run(30_000, () -> lyingNear(s.map, BotLpq.PASS, lead.getPosition()) >= 7);
+            assertTrue(given, "holds " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + lyingNear(s.map, BotLpq.PASS, lead.getPosition()) + why(s, List.of(s.self)));
+        }
+    }
+
     /** Stage 2's trap room with a player leading: a bot back on the stage map never warps after him into the room. */
     @Test
     void aBotOutOfTheTrapRoomStaysOnTheStage() throws Exception {

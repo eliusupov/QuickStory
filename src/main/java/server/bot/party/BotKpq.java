@@ -339,6 +339,7 @@ public final class BotKpq {
         long talkAt, dropAt;
         boolean rewardTried;
         int targetOid, lootOid;
+        Character giveTo; // a party member asked for the run's items: he brings them all to him
         int home = -1; // the spawn platform he hunts on
         long homeEmptyAt;
         int stood = -1, shunned = -1; // the platform he last stood on; the one he was last knocked off
@@ -513,6 +514,38 @@ public final class BotKpq {
     }
 
     /** Walks to the leader and drops all he holds of the item at his feet. */
+    /** Asked for the passes (coupons, keys): every one of the run's items he holds goes to who asked, then he plays on. */
+    public static boolean handOver(Bot b, Point pos, long now) {
+        Run run = b.kpq;
+        Character to = run.giveTo;
+        EventInstanceManager eim = b.bot.getEventInstance();
+        if (to == null) {
+            return false;
+        }
+        if (eim == null || to.getEventInstance() != eim || to.getMap() != b.bot.getMap() || !b.bot.isAlive()) {
+            run.giveTo = null;
+            return false;
+        }
+        for (int id : eim.getExclusiveItems()) {
+            int n = b.bot.getItemQuantity(id, false);
+            if (n > 0) {
+                return deliver(b, run, to, b.bot.getMap(), pos, id, n, now);
+            }
+        }
+        run.giveTo = null;
+        return false;
+    }
+
+    /** How many of the run's items he holds. */
+    public static int runItems(Character c) {
+        EventInstanceManager eim = c.getEventInstance();
+        int n = 0;
+        for (int id : eim == null ? java.util.Set.<Integer>of() : eim.getExclusiveItems()) {
+            n += c.getItemQuantity(id, false);
+        }
+        return n;
+    }
+
     static boolean deliver(Bot b, Run run, Character lead, MapleMap map, Point pos, int itemId, int qty, long now) {
         Point to = lead.getPosition();
         if (Math.abs(pos.x - to.x) > DROP_NEAR_X || Math.abs(pos.y - to.y) > DROP_NEAR_Y) {

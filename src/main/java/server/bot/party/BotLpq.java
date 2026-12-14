@@ -235,7 +235,7 @@ public final class BotLpq {
         boolean withLead = lead != null && lead.getMap() == map;
         int has = withLead ? lead.getItemQuantity(item, false) + lying(map, item) : 0;
         boolean holding = b.bot.getItemQuantity(item, false) > 0 && (!withLead || has < need);
-        if (holding && withLead && BotKpq.reachable(b, map, pos, lead.getPosition()) && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now)) {
+        if (holding && withLead && (BotKpq.reachable(b, map, pos, lead.getPosition()) || has + b.bot.getItemQuantity(item, false) >= need) && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now)) {
             return true;
         }
         if ((!withLead || has < need) && source.getAsBoolean()) {

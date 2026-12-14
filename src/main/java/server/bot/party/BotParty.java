@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * the bot answers only once the action has started. Also says once when the leader's map does not suit him.
  */
 public final class BotParty {
-    public enum Order { FARM, FOLLOW, STAY, GO, BUFF, ERRAND, LEAVE, WHERE, LEVEL, YES, UNFOLLOW } // append only: BotTalk stores the ordinal
+    public enum Order { FARM, FOLLOW, STAY, GO, BUFF, ERRAND, LEAVE, WHERE, LEVEL, YES, UNFOLLOW, GIVE } // append only: BotTalk stores the ordinal
 
     /** map: the destination for GO (-1 = named in the line). */
     public record Req(Order order, int map) {
@@ -48,6 +48,7 @@ public final class BotParty {
     private static final Pattern WHERE = Pattern.compile("\\bwhere (?:are|r) (?:u|you|ya)\\b|\\bwhere (?:u|ya) at\\b");
     private static final Pattern LEAVE = Pattern.compile("\\b(?:leave|quit|exit) (?:the |this |my |our )?party\\b|^\\W*(?:bye+|byebye|gtg|g2g|cya|seeya|see ya|got to go|gotta go)\\b");
     private static final Pattern ERRAND = Pattern.compile("\\bbrb\\b|\\bbe right back\\b|\\bgo (?:and )?(?:sell|shop|restock)\\b|\\bsell (?:your |ur |the )?(?:stuff|junk|loot|etc)\\b");
+    private static final Pattern GIVE = Pattern.compile("\\b(?:give|gimme|drop|hand|bring)\\b.*\\b(?:pass|passes|coupons?|tickets?|keys?|cakes?|items?|them|those)\\b|^\\W*(?:passes|pass pls|passes pls)\\W*$");
     private static final Pattern UNFOLLOW = Pattern.compile("\\b(?:dont|do not|stop|quit|no|not)\\s*(?:follow|following|chasing|come|coming)\\b|\\bleave me alone\\b|\\bstop following\\b");
     private static final Pattern STAY = Pattern.compile(LEAD + "(?:stay|wait|hold on|hold up|dont move|stand still|stop)\\b");
     private static final Pattern FOLLOW = Pattern.compile(LEAD + "(?:follow|come|comeback|over here|get over here|join me|get here)\\b|\\bcome (?:here|over|to me)\\b|\\bfollow me\\b");
@@ -95,6 +96,9 @@ public final class BotParty {
         if (BUFF.matcher(s).find()) {
             return new Req(Order.BUFF, -1);
         }
+        if (GIVE.matcher(s).find()) {
+            return new Req(Order.GIVE, -1);
+        }
         if (UNFOLLOW.matcher(s).find()) {
             return new Req(Order.UNFOLLOW, -1);
         }
@@ -125,7 +129,7 @@ public final class BotParty {
             return false;
         }
         Req r = read(text);
-        if (r == null || r.order() == Order.YES && !b.party.offered()) {
+        if (r == null || r.order() == Order.YES && !b.party.offered() || r.order() == Order.GIVE && b.bot.getEventInstance() == null) { // outside a party quest a give is the brain's (give_item)
             return false;
         }
         pool.execute(() -> b.party.apply(r, speaker, chat, text));
@@ -221,6 +225,14 @@ public final class BotParty {
                     b.stay = false;
                     b.farmSpot = null;
                     b.lead(null);
+                }
+                case GIVE -> {
+                    if (BotKpq.runItems(me) > 0 && by.getMap() == me.getMap()) {
+                        b.kpq.giveTo = by;
+                        say(by, chat, "here", o, 0, "started");
+                    } else if (text.toLowerCase().contains(me.getName().toLowerCase())) { // the party's other bots stay quiet
+                        say(by, chat, BotKpq.runItems(me) > 0 ? "come to my map" : "i got none", o, 0, "none");
+                    }
                 }
                 case UNFOLLOW -> {
                     b.stay = false;

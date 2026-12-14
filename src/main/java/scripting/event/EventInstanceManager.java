@@ -947,6 +947,16 @@ public class EventInstanceManager {
         }
     }
 
+    /** The run's own items (passes, coupons, keys): they never leave it. */
+    public final java.util.Set<Integer> getExclusiveItems() {
+        readLock.lock();
+        try {
+            return java.util.Set.copyOf(exclusiveItems);
+        } finally {
+            readLock.unlock();
+        }
+    }
+
     public final void setExclusiveItems(List<Object> items) {
         List<Integer> exclusive = convertToIntegerList(items);
 

@@ -171,11 +171,6 @@ public final class BotEngage {
             returning = BotNav.of(map) != null && BotNav.of(map).platformAt(pos) != BotNav.of(map).platformAt(b.farmSpot);
             return;
         }
-        if (b.bot.getEventInstance() != null && server.bot.party.BotLpq.stage(map.getId()) > 0) { // in the Ludi PQ he waits for mobs where he is, never on the leader's heels
-            b.follow.queue.removeIf(m -> m.data() != null);
-            b.move.idle(map, pos, pos);
-            return;
-        }
         b.follow.replay(map, now);
         if (lead != null && sameMap && b.farmSpot == null && now - b.follow.replayAt > GLUE_QUIET_MS && !b.move.inMotion()) {
             b.move.go(map, pos, lead.getPosition(), b.style.followDist()); // the leader stopped walking: he comes to him on his own feet, never waits on a rope or ledge

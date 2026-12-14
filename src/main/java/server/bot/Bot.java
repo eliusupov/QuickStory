@@ -436,7 +436,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (server.bot.party.BotLpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
+        if (BotKpq.handOver(this, pos, now) || server.bot.party.BotLpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
