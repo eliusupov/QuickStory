@@ -104,7 +104,7 @@ public final class BotLpq {
     }
 
     /** Stage of a map of the quest: 1-9 (a room counts as its stage), 10 the bonus, 11 Arturo's; 0 none. */
-    static int stage(int mapId) {
+    public static int stage(int mapId) {
         return mapId < FIRST || mapId > PRIZE ? 0 : (mapId - FIRST) / 100 + 1;
     }
 

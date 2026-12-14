@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * the bot answers only once the action has started. Also says once when the leader's map does not suit him.
  */
 public final class BotParty {
-    public enum Order { FARM, FOLLOW, STAY, GO, BUFF, ERRAND, LEAVE, WHERE, LEVEL, YES }
+    public enum Order { FARM, FOLLOW, STAY, GO, BUFF, ERRAND, LEAVE, WHERE, LEVEL, YES, UNFOLLOW } // append only: BotTalk stores the ordinal
 
     /** map: the destination for GO (-1 = named in the line). */
     public record Req(Order order, int map) {
@@ -48,6 +48,7 @@ public final class BotParty {
     private static final Pattern WHERE = Pattern.compile("\\bwhere (?:are|r) (?:u|you|ya)\\b|\\bwhere (?:u|ya) at\\b");
     private static final Pattern LEAVE = Pattern.compile("\\b(?:leave|quit|exit) (?:the |this |my |our )?party\\b|^\\W*(?:bye+|byebye|gtg|g2g|cya|seeya|see ya|got to go|gotta go)\\b");
     private static final Pattern ERRAND = Pattern.compile("\\bbrb\\b|\\bbe right back\\b|\\bgo (?:and )?(?:sell|shop|restock)\\b|\\bsell (?:your |ur |the )?(?:stuff|junk|loot|etc)\\b");
+    private static final Pattern UNFOLLOW = Pattern.compile("\\b(?:dont|do not|stop|quit|no|not)\\s*(?:follow|following|chasing|come|coming)\\b|\\bleave me alone\\b|\\bstop following\\b");
     private static final Pattern STAY = Pattern.compile(LEAD + "(?:stay|wait|hold on|hold up|dont move|stand still|stop)\\b");
     private static final Pattern FOLLOW = Pattern.compile(LEAD + "(?:follow|come|comeback|over here|get over here|join me|get here)\\b|\\bcome (?:here|over|to me)\\b|\\bfollow me\\b");
     private static final Pattern FARM = Pattern.compile(LEAD + "(?:farm|farming|train|training|hunt|hunting|grind|grinding|kill|killing|level|lvl|exp|xp)\\b");
@@ -93,6 +94,9 @@ public final class BotParty {
         }
         if (BUFF.matcher(s).find()) {
             return new Req(Order.BUFF, -1);
+        }
+        if (UNFOLLOW.matcher(s).find()) {
+            return new Req(Order.UNFOLLOW, -1);
         }
         if (STAY.matcher(s).find()) {
             return new Req(Order.STAY, -1);
@@ -218,6 +222,12 @@ public final class BotParty {
                     b.farmSpot = null;
                     b.lead(null);
                 }
+                case UNFOLLOW -> {
+                    b.stay = false;
+                    b.circuit.follow = false;
+                    b.travel.cancel();
+                    say(by, chat, "k", o, 0, "started");
+                }
                 case WHERE -> say(by, chat, me.getMap() == by.getMap() ? "right here" : "in " + me.getMap().getMapName(), o, 0, "answered");
                 case LEVEL -> say(by, chat, "lvl " + me.getLevel() + " " + me.getJob().name().toLowerCase().replace('_', ' '), o, 0, "answered");
                 default -> {
@@ -254,7 +264,9 @@ public final class BotParty {
             b.lead(by);
         }
         b.follow.queue.clear();
-        if (by.getMap() != b.bot.getMap()) {
+        if (by.getMap() != b.bot.getMap() && b.bot.getEventInstance() != null && by.getEventInstance() == b.bot.getEventInstance()) {
+            b.follow.followMapChange(by); // a map of their run: no walking route leads in, he goes the way the party moves
+        } else if (by.getMap() != b.bot.getMap()) {
             if (!trip(by.getMapId())) {
                 say(by, chat, "cant get there", Order.FOLLOW, by.getMapId(), "no route");
                 return;

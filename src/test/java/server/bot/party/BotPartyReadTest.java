@@ -20,6 +20,9 @@ class BotPartyReadTest {
         for (String s : new String[]{"follow", "come", "come here", "follow me pls", "come over"}) {
             assertEquals(Order.FOLLOW, of(s), s);
         }
+        for (String s : new String[]{"dont follow me", "don't follow me", "stopfollow me", "stop follow me", "stop following me", "do not follow", "leave me alone"}) { // the owner's words in a Ludi PQ
+            assertEquals(Order.UNFOLLOW, of(s), s);
+        }
         for (String s : new String[]{"stay", "wait", "hold on", "pls wait"}) {
             assertEquals(Order.STAY, of(s), s);
         }

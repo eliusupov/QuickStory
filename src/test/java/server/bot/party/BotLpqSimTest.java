@@ -443,6 +443,26 @@ class BotLpqSimTest {
         }
     }
 
+    /** A player leads: "stop follow me" leaves the bot to the quest (not standing still), and "come here" from the next stage brings him into the same run. */
+    @Test
+    void aPlayersFollowWordsInTheQuest() throws Exception {
+        Point st = spawn(BotLpq.FIRST);
+        try (BotSim s = new BotSim(true, BotLpq.FIRST, st, st, Job.HUNTER, 40)) {
+            Character lead = BotKpqTest.lead(s, st);
+            EventInstanceManager eim = party(s, lead, List.of(s.self), new HashMap<>(Map.of("1stageclear", "1")));
+            lead.setEventInstance(eim);
+            assertTrue(BotParty.heard(s.self, lead, "stop follow me", server.bot.brain.BotBrain.Chat.PARTY));
+            s.run(2_000, () -> false);
+            assertTrue(!s.self.stay && !s.self.circuit.follow, "stay " + s.self.stay + " follow " + s.self.circuit.follow);
+            MapleMap two = eim.getMapInstance(922010200);
+            lead.setMap(two);
+            lead.setMapId(two.getId());
+            assertTrue(BotParty.heard(s.self, lead, "come here", server.bot.brain.BotBrain.Chat.PARTY));
+            boolean came = s.run(15_000, () -> s.self.bot.getMap() == two);
+            assertTrue(came, "on " + s.self.bot.getMapId());
+        }
+    }
+
     /** Stage 2's trap room with a player leading: a bot back on the stage map never warps after him into the room. */
     @Test
     void aBotOutOfTheTrapRoomStaysOnTheStage() throws Exception {
