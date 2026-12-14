@@ -49,6 +49,7 @@ that adds per-tick cost says so and how much.
 
 | file | what it answers |
 |---|---|
+| `docs/RESTORE.md` | **new PC / lost PC:** what is in git, what is on Google Drive, how to restore and refresh the backup |
 | `docs/work-plan/WORKFLOW.md` | **how any work gets done here.** Spec, tickets, agent tiers, who commits |
 | `docs/work-plan/TICKET-LEDGER.tsv` | **the work queue.** What is done, what is next, what is blocked, and which agent runs each row |
 | `docs/work-plan/tickets/NN-*.md` | one ticket each, with ids, precedent and acceptance criteria |
