@@ -36,9 +36,22 @@ public final class BotBuff {
             return;
         }
         Skill sk = nextBuff(b.bot, b.style, b.castMp, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> b.note("buff", why));
-        if (sk == null) {
-            return;
+        if (sk != null) {
+            cast(sk, now);
         }
+    }
+
+    /** One learned skill cast now through the skill-use handler (a buff a bot casts only where it needs it, Dark Sight in Ludi PQ); false when he cannot. */
+    public boolean cast(int skillId, long now) {
+        Skill sk = client.SkillFactory.getSkill(skillId);
+        if (sk == null || b.bot.getSkillLevel(sk) <= 0 || !b.can(BotGate.Action.SKILL) || !BotCast.ready(b.bot, now) || b.bot.getMp() < sk.getEffect(b.bot.getSkillLevel(sk)).getMpCon()) {
+            return false;
+        }
+        cast(sk, now);
+        return true;
+    }
+
+    private void cast(Skill sk, long now) {
         int lv = b.bot.getSkillLevel(sk);
         OutPacket o = new ByteBufOutPacket();
         o.writeInt(0);

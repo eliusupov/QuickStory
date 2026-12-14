@@ -1,0 +1,1009 @@
+package server.bot.party;
+
+import client.BuffStat;
+import client.Character;
+import net.server.channel.handlers.MesoDropHandler;
+import scripting.event.EventInstanceManager;
+import scripting.npc.NPCScriptManager;
+import server.bot.Bot;
+import server.bot.BotActs;
+import server.bot.BotPackets;
+import server.bot.BotRoster;
+import server.bot.fight.BotAttack;
+import server.bot.fight.BotEngage;
+import server.bot.fight.BotFight;
+import server.bot.life.BotTravel;
+import server.bot.move.BotBody;
+import server.bot.move.BotNav;
+import server.bot.physics.BotPhysics;
+import server.life.Monster;
+import server.life.NPC;
+import server.maps.MapItem;
+import server.maps.MapObject;
+import server.maps.MapleMap;
+import server.maps.Portal;
+import server.maps.Reactor;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntPredicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Ludibrium PQ (Dimensional Schism, LudiPQ.js) for a bot of the party, under a real leader or a bot one (BotLpqLead); a bot that is the event's
+ * leader plays the leader's part (waits by the stage's balloon for the passes, hands them in). Maps, items, reactors and pass counts are the
+ * scripts'; the job duties are the players' ones: magic for the Shadow Eyes, Teleport up to the high rooms, Dark Sight past the golems, a long
+ * shot at the ledge Ratz. Stage 6's boxes and the rooms done are learnt in the run, by trying, by watching the others and by the coins they drop.
+ */
+public final class BotLpq {
+    static final int TOWN = 221024500, FIRST = 922010100, TRAP = 922010201, BONUS = 922011000, PRIZE = 922011100; // LudiPQ.js, 2200002.js, 2040045.js
+    static final int ENTRY = 2040034, ARTURO = 2040035, BONUS_EXIT = 2040045, STAGE_NPC = 2040036; // stage n's balloon: STAGE_NPC + n - 1 (scripts/npc)
+    public static final int PASS = 4001022, KEY = 4001023, LURE = 4001156; // LudiPQ.js setEventExclusives; 4001156: the stage 7 Ratz drop, 2201002's item
+    static final int BOX = 2202003, TRAP_BOX = 2200002, OCTO_BOX = 2201001, BONUS_BOX = 2202004; // scripts/reactor
+    static final int MIN_LEVEL = 35, MAX_LEVEL = 50; // LudiPQ.js minLevel; owner: the bots who wait for it are the levels a run is made of
+    static final int DARK_SIGHT = 4001003;
+    private static final int RATZ = 9300006; // stage 1 and 9's mob (Mob.wz)
+    // Behaviour constants, not game formulas:
+    private static final int LOBBY_PCT = 10, LOBBY_CAP = 12, BRANCH_SHARE = 4; // a lobby of 12; one branch fills at most a quarter of it (owner: varied jobs)
+    private static final int MARK_MESOS = 10; // MesoDropHandler: the least mesos a player can drop, the marker coin
+    private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, ROW_ABOVE = 70, EDGE = 6;
+    private static final int GOLEM_NEAR_PX = 300; // Dark Sight before an invincible mob is this near
+    private static final long PRESS_GAP_MS = 1500, BONUS_STAY_MS = 40_000;
+    private static final int PRIZE_TRIES = 3;
+    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("lpq", TOWN, ENTRY, RATZ, MIN_LEVEL, MAX_LEVEL, LOBBY_PCT, LOBBY_CAP, ConcurrentHashMap.newKeySet());
+
+    private BotLpq() {
+    }
+
+    /** The bot's own state in the quest (beside BotKpq.Run, which hunts, talks and delivers). */
+    public static final class Run {
+        int map;
+        int room;               // stage 4 / 5: the room he took
+        String owes;            // the room portal he came out of: a coin goes on it, as players mark a room done
+        BotLpqReach.Ctl hop;    // the leap under way
+        long hopAt;
+        int box = -1;           // stage 6: the box of his row he goes for
+        long pressAt;
+        int shot;               // the ledge mob he shoots
+        Point shotSpot;
+        boolean shotJump;
+        final Set<Integer> noShot = new HashSet<>();
+        int prizeTries;
+        boolean said;
+    }
+
+    /** What the party learns in one run: rooms taken, stage 6's boxes. */
+    static final class Shared {
+        final Map<Integer, Integer> roomOf = new ConcurrentHashMap<>(); // bot -> the room he took
+        final Map<Integer, Integer> answer = new HashMap<>();          // stage 6 row -> its box
+        final Map<Integer, Set<Integer>> wrong = new HashMap<>();      // stage 6 row -> boxes that sent someone down
+        final Map<Integer, int[]> seen = new HashMap<>();              // player -> {row, box} when last seen on stage 6
+    }
+
+    private static final Map<EventInstanceManager, Shared> SHARED = Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile int[] need;
+
+    static Shared shared(EventInstanceManager eim) {
+        synchronized (SHARED) {
+            return SHARED.computeIfAbsent(eim, k -> new Shared());
+        }
+    }
+
+    /** Stage of a map of the quest: 1-9 (a room counts as its stage), 10 the bonus, 11 Arturo's; 0 none. */
+    static int stage(int mapId) {
+        return mapId < FIRST || mapId > PRIZE ? 0 : (mapId - FIRST) / 100 + 1;
+    }
+
+    static boolean room(int mapId) {
+        return stage(mapId) > 0 && mapId % 100 != 0;
+    }
+
+    /** A pass, the key or the Ratz' lure: the party's, not one player's. */
+    public static boolean pqItem(int itemId) {
+        return itemId == PASS || itemId == KEY || itemId == LURE;
+    }
+
+    /** Passes the balloon of each stage asks for (scripts/npc: haveItem(4001022, n)); 0 where it asks for none. */
+    static int need(int stage) {
+        int[] n = need;
+        if (n == null) {
+            n = new int[10];
+            for (int s = 1; s <= 9; s++) {
+                try {
+                    Matcher m = Pattern.compile("haveItem\\(" + PASS + ", (\\d+)\\)").matcher(Files.readString(Path.of("scripts", "npc", (STAGE_NPC + s - 1) + ".js")));
+                    n[s] = m.find() ? Integer.parseInt(m.group(1)) : 0;
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            need = n;
+        }
+        return stage >= 1 && stage <= 9 ? n[stage] : 0;
+    }
+
+    static int branch(int job) {
+        return job % 1000 / 100;
+    }
+
+    static boolean magic(Character c) {
+        return branch(c.getJob().getId()) == 2;
+    }
+
+    static boolean darkSight(Character c) {
+        return c.getSkillLevel(DARK_SIGHT) > 0;
+    }
+
+    /** Owner: the lobby's bots are of varied jobs so a player has a choice: one branch fills at most a quarter of it. */
+    public static BotKpq.Lobby wanted(Character c, Random rnd) {
+        int br = branch(c.getJob().getId()), same = 0;
+        for (int id : LOBBY.members()) {
+            Bot o = BotRoster.BOTS.get(id);
+            if (o != null && o.bot != null && branch(o.bot.getJob().getId()) == br) {
+                same++;
+            }
+        }
+        return same * BRANCH_SHARE >= LOBBY.cap() ? null : BotKpq.wanted(c, rnd, LOBBY);
+    }
+
+    static void arrived(Run run, int mapId) {
+        if (run.map != mapId) {
+            run.map = mapId;
+            run.hop = null;
+            run.box = -1;
+            run.shot = 0;
+            run.shotSpot = null;
+            run.noShot.clear();
+            run.said = false;
+        }
+    }
+
+    /** True when he is busy with the quest this tick; false: he plays on as a party member who follows the leader. */
+    public static boolean tick(Bot b, Point pos, long now) {
+        Character c = b.bot;
+        MapleMap map = c.getMap();
+        int st = stage(map.getId());
+        EventInstanceManager eim = c.getEventInstance();
+        if (st == 0 || eim == null || !c.isAlive() || b.body == null || BotKpqPuzzle.of(map.getId()) != null && eim.getProperty("8stageclear") == null && !eim.isEventLeader(c)) {
+            return false;
+        }
+        BotKpq.Run run = b.kpq;
+        run.hunt = false;
+        BotKpq.arrived(run, map.getId());
+        arrived(b.lpq, map.getId());
+        if (BotLpqReach.hopping(b, now)) {
+            return true;
+        }
+        if (eim.isEventLeader(c)) {
+            return lead(b, eim, map, pos, now, st);
+        }
+        return member(b, eim, eim.getLeader(), map, pos, now, st);
+    }
+
+    // ---- a member ----
+
+    private static boolean member(Bot b, EventInstanceManager eim, Character lead, MapleMap map, Point pos, long now, int st) {
+        BotKpq.Run run = b.kpq;
+        int id = map.getId();
+        if (st == 10) {
+            return bonus(b, map, pos, now);
+        }
+        if (st == 11) {
+            return prize(b, map, pos, now);
+        }
+        if (st == 6) {
+            return climb(b, eim, map, pos, now);
+        }
+        if (id == TRAP) {
+            return trap(b, map, pos, now);
+        }
+        if (room(id)) {
+            return inRoom(b, map, pos, now, st);
+        }
+        if (b.lpq.owes != null && mark(b, map, pos, now)) {
+            return true;
+        }
+        if (eim.getProperty(st + "stageclear") != null) {
+            return false;
+        }
+        boolean withLead = lead != null && lead.getMap() == map;
+        return switch (st) {
+            case 1 -> bring(b, lead, map, pos, now, PASS, need(1), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false));
+            case 2 -> bring(b, lead, map, pos, now, PASS, need(2), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true)
+                    || boxes(b, map, pos, now, r -> r == BOX) || boxes(b, map, pos, now, r -> r == TRAP_BOX)); // the trap box last: it sends the whole map into its room
+            case 3 -> bring(b, lead, map, pos, now, PASS, need(3), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true) || boxes(b, map, pos, now, r -> r == OCTO_BOX));
+            case 4, 5 -> rooms(b, eim, lead, map, pos, now, st);
+            case 7 -> bring(b, lead, map, pos, now, PASS, need(7), () -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false));
+            case 9 -> withLead && (lead.getItemQuantity(KEY, false) > 0 || lying(map, KEY) > 0) ? false
+                    : bring(b, lead, map, pos, now, KEY, 1, () -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == KEY, true));
+            default -> false;
+        };
+    }
+
+    /** The item goes to the leader's feet until he has what the balloon asks for; else `source` gets more; with nothing to get he waits by the leader holding it. */
+    private static boolean bring(Bot b, Character lead, MapleMap map, Point pos, long now, int item, int need, BooleanSupplier source) {
+        boolean withLead = lead != null && lead.getMap() == map;
+        int has = withLead ? lead.getItemQuantity(item, false) + lying(map, item) : 0;
+        boolean holding = b.bot.getItemQuantity(item, false) > 0 && (!withLead || has < need);
+        if (holding && withLead && BotKpq.reachable(b, map, pos, lead.getPosition()) && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now)) {
+            return true;
+        }
+        if ((!withLead || has < need) && source.getAsBoolean()) {
+            return true;
+        }
+        return holding && withLead && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now);
+    }
+
+    /** How many of the item players dropped lie on the map (at the leader's feet). */
+    static int lying(MapleMap map, int item) {
+        int n = 0;
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == item && it.isPlayerDrop()) {
+                n += it.getItem().getQuantity();
+            }
+        }
+        return n;
+    }
+
+    // ---- boxes ----
+
+    /** The nearest standing box of these reactors no teammate beats, one he can get to; he goes and beats it. False when there is none. */
+    static boolean boxes(Bot b, MapleMap map, Point pos, long now, IntPredicate ids) {
+        BotNav nav = BotNav.of(map);
+        if (nav == null) {
+            return false;
+        }
+        Set<Integer> taken = new HashSet<>();
+        for (Bot o : BotRoster.bots()) {
+            if (o != b && o.bot != null && o.bot.getMap() == map) {
+                taken.add(o.kpq.bushOid);
+            }
+        }
+        int here = nav.platformOf(b.body.phys, pos);
+        Reactor best = null;
+        double bestD = Double.MAX_VALUE;
+        for (MapObject o : map.getReactors()) {
+            if (o instanceof Reactor r && ids.test(r.getId()) && r.isAlive() && r.isActive()) {
+                int p = nav.platformAt(r.getPosition());
+                if (p < 0 || here < 0 || p != here && !nav.bfs(here).containsKey(p) && !BotLpqReach.can(b, map, here, p)) {
+                    continue;
+                }
+                double d = r.getPosition().distance(pos) + (taken.contains(r.getObjectId()) ? 1_000_000 : 0);
+                if (d < bestD) {
+                    best = r;
+                    bestD = d;
+                }
+            }
+        }
+        b.kpq.bushOid = best == null ? 0 : best.getObjectId();
+        if (best == null) {
+            return false;
+        }
+        if (nav.platformOf(b.body.phys, pos) != nav.platformAt(best.getPosition()) && BotLpqReach.toward(b, map, pos, best.getPosition(), now)) {
+            return true;
+        }
+        return BotHpq.hit(b, b.kpq, map, pos, best, now);
+    }
+
+    /** Stage 2's trap room: its boxes and passes, then out at the top. */
+    private static boolean trap(Bot b, MapleMap map, Point pos, long now) {
+        return BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == PASS, true) || boxes(b, map, pos, now, r -> r == BOX) || out(b, map, pos, now);
+    }
+
+    /** Through the room's way out he can get to (out00, out01). */
+    private static boolean out(Bot b, MapleMap map, Point pos, long now) {
+        BotNav nav = BotNav.of(map);
+        int here = nav == null ? -1 : nav.platformOf(b.body.phys, pos);
+        Portal best = null;
+        for (Portal p : map.getPortals()) {
+            if (p.getName().startsWith("out") && here >= 0 && (nav.platformAt(p.getPosition()) == here || BotLpqReach.can(b, map, here, nav.platformAt(p.getPosition())))
+                    && (best == null || p.getPosition().distance(pos) < best.getPosition().distance(pos))) {
+                best = p;
+            }
+        }
+        return best != null && press(b, map, pos, best, now);
+    }
+
+    /** Walks (leaps) to the portal and presses up at it. */
+    static boolean press(Bot b, MapleMap map, Point pos, Portal p, long now) {
+        Point at = p.getPosition();
+        if (Math.abs(pos.x - at.x) > PRESS_X || Math.abs(pos.y - at.y) > BotTravel.REACH_Y) {
+            BotNav nav = BotNav.of(map);
+            Point g = nav == null ? at : nav.groundNear(at.x, at.y, BotTravel.REACH_Y);
+            return BotLpqReach.toward(b, map, pos, g != null ? g : at, now) || b.move.inMotion() || b.move.go(map, pos, at, PRESS_X / 2) || !b.move.noWay;
+        }
+        if (b.move.inMotion()) {
+            return true;
+        }
+        if (now >= b.lpq.pressAt) {
+            b.lpq.pressAt = now + PRESS_GAP_MS;
+            BotTravel.changeMap(b.bot, p.getName());
+        }
+        return true;
+    }
+
+    // ---- stages 4 and 5: the rooms ----
+
+    record Room(String portal, Point at, int map) {
+    }
+
+    static List<Room> rooms(MapleMap stage) {
+        List<Room> out = new ArrayList<>();
+        for (Portal p : stage.getPortals()) {
+            if (p.getName().matches("in0\\d") && p.getTargetMapId() != 999999999) {
+                out.add(new Room(p.getName(), p.getPosition(), p.getTargetMapId()));
+            }
+        }
+        out.sort(Comparator.comparing(Room::portal));
+        return out;
+    }
+
+    /** Nothing left in the room: no mob of the stage alive (4), no box standing (5), no pass lying. */
+    static boolean done(EventInstanceManager eim, int roomMap, int st) {
+        MapleMap m = eim.getMapInstance(roomMap);
+        if (anyPass(m)) {
+            return false;
+        }
+        if (st == 4) {
+            return m.getAllMonsters().stream().noneMatch(Monster::isAlive);
+        }
+        for (MapObject o : m.getReactors()) {
+            if (o instanceof Reactor r && r.getId() == BOX && r.isAlive() && r.isActive()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean anyPass(MapleMap m) {
+        for (MapObject o : m.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == PASS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the room is one for him: stage 4 by the room mob's weaker defence (magic or weapon); stage 5 when he can get onto every box ledge and past its golems. */
+    static boolean fits(Bot b, EventInstanceManager eim, Room room, int st) {
+        MapleMap m = eim.getMapInstance(room.map());
+        if (st == 4) {
+            for (Monster mob : m.getAllMonsters()) {
+                if (mob.isAlive()) {
+                    return magic(b.bot) == mob.getStats().getMDDamage() < mob.getStats().getPDDamage();
+                }
+            }
+            return false;
+        }
+        if (golems(m) && !darkSight(b.bot)) {
+            return false;
+        }
+        BotNav nav = BotNav.of(m);
+        Portal in = m.getPortal("st00");
+        int start = nav == null || in == null ? -1 : nav.platformAt(in.getPosition());
+        if (start < 0) {
+            return false;
+        }
+        for (MapObject o : m.getReactors()) {
+            if (o instanceof Reactor r && r.getId() == BOX && r.isAlive() && r.isActive()) {
+                int p = nav.platformAt(r.getPosition());
+                if (p != start && !nav.bfs(start).containsKey(p) && !BotLpqReach.can(b, m, start, p)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** A room only some can do (a mage's, a thief's): its takers go there first. */
+    static int special(Bot b, EventInstanceManager eim, Room room, int st, MapleMap stage) {
+        if (st == 4) {
+            return 0;
+        }
+        MapleMap m = eim.getMapInstance(room.map());
+        BotNav nav = BotNav.of(stage);
+        int s = golems(m) ? 2 : 0;
+        int p = nav == null ? -1 : nav.platformAt(room.at());
+        Portal st00 = stage.getPortal("st00");
+        int from = nav == null || st00 == null ? -1 : nav.platformAt(st00.getPosition());
+        if (p >= 0 && from >= 0 && p != from && !nav.bfs(from).containsKey(p)) {
+            s += 1; // the way in needs more than a walk (in01: Teleport up)
+        }
+        return s;
+    }
+
+    static boolean golems(MapleMap m) {
+        for (Monster mob : m.getAllMonsters()) {
+            if (mob.isAlive() && BotFight.mob(mob.getId())[1] != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Stages 4 and 5 on the stage map: the passes he holds to the leader, then a room nobody took that fits him, its number in party chat, in through its portal. */
+    private static boolean rooms(Bot b, EventInstanceManager eim, Character lead, MapleMap map, Point pos, long now, int st) {
+        Run lr = b.lpq;
+        Shared sh = shared(eim);
+        if (b.bot.getItemQuantity(PASS, false) > 0 && lead != null && lead.getMap() == map) {
+            return BotKpq.deliver(b, b.kpq, lead, map, pos, PASS, Integer.MAX_VALUE, now);
+        }
+        List<Room> rooms = rooms(map);
+        Room mine = null;
+        for (Room r : rooms) {
+            if (r.map() == lr.room && !done(eim, r.map(), st)) {
+                mine = r;
+            }
+        }
+        if (mine == null) {
+            lr.room = 0;
+            sh.roomOf.remove(b.bot.getId());
+            Set<Integer> taken = new HashSet<>();
+            sh.roomOf.forEach((bot, room) -> {
+                Bot o = BotRoster.BOTS.get(bot);
+                if (o != null && o.bot != null && o.bot.isAlive() && o.bot.getEventInstance() == eim) {
+                    taken.add(room);
+                }
+            });
+            int best = -1;
+            for (Room r : rooms) {
+                if (!taken.contains(r.map()) && !done(eim, r.map(), st) && !marked(map, r.at()) && fits(b, eim, r, st)) {
+                    int s = special(b, eim, r, st, map);
+                    if (s > best) {
+                        best = s;
+                        mine = r;
+                    }
+                }
+            }
+            if (mine == null) {
+                return false;
+            }
+            lr.room = mine.map();
+            sh.roomOf.put(b.bot.getId(), mine.map());
+            BotKpq.say(b.bot, mine.portal().substring(3).replaceFirst("^0", "")); // "1".."6": the room he takes, as players call it
+        }
+        golemGuard(b, map, pos, now);
+        Portal p = map.getPortal(mine.portal());
+        return p != null && press(b, map, pos, p, now);
+    }
+
+    /** In a room: its mobs (4) or boxes (5), the passes, then out; back on the stage map he owes its portal a coin. */
+    private static boolean inRoom(Bot b, MapleMap map, Point pos, long now, int st) {
+        if (!boxHere(b, map, pos)) { // a swing ends Dark Sight: on a golem-free floor he breaks its boxes in the open, and hides again before he moves on
+            golemGuard(b, map, pos, now);
+        }
+        if (BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == PASS, true)) {
+            return true;
+        }
+        if (st == 5 && boxes(b, map, pos, now, r -> r == BOX)) {
+            return true;
+        }
+        for (Portal p : map.getPortals()) {
+            if (p.getName().startsWith("out")) {
+                b.lpq.owes = "in0" + (map.getId() % 10);
+            }
+        }
+        return out(b, map, pos, now);
+    }
+
+    /** A standing box on his own floor, and no golem on it. */
+    private static boolean boxHere(Bot b, MapleMap map, Point pos) {
+        BotNav nav = BotNav.of(map);
+        if (nav == null || b.body == null || !b.body.phys.onGround()) {
+            return false;
+        }
+        int here = nav.platformOf(b.body.phys, pos);
+        boolean box = false;
+        for (MapObject o : map.getReactors()) {
+            box |= o instanceof Reactor r && r.getId() == BOX && r.isAlive() && r.isActive() && nav.platformAt(r.getPosition()) == here;
+        }
+        if (!box) {
+            return false;
+        }
+        for (Monster m : map.getAllMonsters()) {
+            if (m.isAlive() && BotFight.mob(m.getId())[1] != 0 && nav.platformAt(m.getPosition()) == here) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Dark Sight up while an invincible mob (the golems) is near and he has it: they cannot touch him then. */
+    private static void golemGuard(Bot b, MapleMap map, Point pos, long now) {
+        if (!darkSight(b.bot) || b.bot.getBuffedValue(BuffStat.DARKSIGHT) != null) {
+            return;
+        }
+        for (Monster m : map.getAllMonsters()) {
+            if (m.isAlive() && BotFight.mob(m.getId())[1] != 0 && m.getPosition().distance(pos) < GOLEM_NEAR_PX) {
+                b.buff.cast(DARK_SIGHT, now);
+                return;
+            }
+        }
+    }
+
+    /** A marker coin lies by this spot. */
+    static boolean marked(MapleMap map, Point at) {
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getMeso() > 0 && it.isPlayerDrop()
+                    && Math.abs(it.getPosition().x - at.x) <= MARK_NEAR_X && Math.abs(it.getPosition().y - at.y) <= MARK_NEAR_Y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The room he came out of gets its coin (unless one lies there): the party sees it is done. */
+    private static boolean mark(Bot b, MapleMap map, Point pos, long now) {
+        Portal p = map.getPortal(b.lpq.owes);
+        if (p == null || marked(map, p.getPosition()) || Math.abs(pos.x - p.getPosition().x) > MARK_NEAR_X || b.bot.getMeso() < MARK_MESOS) {
+            b.lpq.owes = null;
+            return false;
+        }
+        b.lpq.owes = null;
+        coin(b, now);
+        return true;
+    }
+
+    /** The client's meso drop of the least amount: the PQ's marker. */
+    static void coin(Bot b, long now) {
+        new MesoDropHandler().handlePacket(BotPackets.in(BotActs.mesoDrop((int) now, MARK_MESOS)), b.bot.getClient());
+    }
+
+    // ---- stage 6: the boxes ----
+
+    record Box(String name, Point at) {
+    }
+
+    private static final Map<Integer, List<List<Box>>> ROWS = new ConcurrentHashMap<>();
+
+    /** The map's hidden box portals by row, the bottom row first; in a row by name. */
+    static List<List<Box>> rows(MapleMap map) {
+        return ROWS.computeIfAbsent(map.getId(), id -> {
+            Map<Integer, List<Box>> byY = new java.util.TreeMap<>(Comparator.reverseOrder());
+            for (Portal p : map.getPortals()) {
+                if (p.getName().matches("h\\d{3}")) {
+                    int y = p.getPosition().y;
+                    Integer key = byY.keySet().stream().filter(k -> Math.abs(k - y) <= 10).findFirst().orElse(y);
+                    byY.computeIfAbsent(key, k -> new ArrayList<>()).add(new Box(p.getName(), p.getPosition()));
+                }
+            }
+            List<List<Box>> out = new ArrayList<>();
+            for (List<Box> row : byY.values()) {
+                row.sort(Comparator.comparing(Box::name));
+                out.add(List.copyOf(row));
+            }
+            return List.copyOf(out);
+        });
+    }
+
+    /** His row: 1.. the box rows (the boxes sit just above the walk), 0 below the first, rows + 1 above the last. */
+    static int row(List<List<Box>> rows, Point p) {
+        for (int r = 0; r < rows.size(); r++) {
+            int y = rows.get(r).get(0).at().y;
+            if (p.y >= y - 10 && p.y <= y + ROW_ABOVE) {
+                return r + 1;
+            }
+        }
+        return p.y > rows.get(0).get(0).at().y ? 0 : rows.size() + 1;
+    }
+
+    /** The box of the row he stands at, or -1. */
+    static int boxAt(List<Box> row, Point p) {
+        for (int i = 0; i < row.size(); i++) {
+            if (Math.abs(row.get(i).at().x - p.x) <= MARK_NEAR_X) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** What the party sees on stage 6: one who stood at a box and is a row up now found it; one back at the bottom found it wrong. */
+    static void watch(EventInstanceManager eim, MapleMap map) {
+        List<List<Box>> rows = rows(map);
+        Shared sh = shared(eim);
+        synchronized (sh) {
+            for (Character p : eim.getPlayers()) {
+                if (p.getMap() != map) {
+                    continue;
+                }
+                int r = row(rows, p.getPosition());
+                int[] last = sh.seen.get(p.getId());
+                if (last != null && last[0] >= 1 && last[0] <= rows.size() && last[1] >= 0) {
+                    if (r == last[0] + 1) {
+                        sh.answer.put(last[0], last[1]);
+                    } else if (r == 0) {
+                        sh.wrong.computeIfAbsent(last[0], k -> new HashSet<>()).add(last[1]);
+                    }
+                }
+                sh.seen.put(p.getId(), new int[]{r, r >= 1 && r <= rows.size() ? boxAt(rows.get(r - 1), p.getPosition()) : -1});
+            }
+        }
+    }
+
+    /** The box of the row the party knows: seen, two of three wrong, or a coin by one not known wrong. -1: not known. */
+    static int known(EventInstanceManager eim, MapleMap map, int r) {
+        List<Box> row = rows(map).get(r - 1);
+        Shared sh = shared(eim);
+        synchronized (sh) {
+            Integer a = sh.answer.get(r);
+            if (a != null) {
+                return a;
+            }
+            Set<Integer> bad = sh.wrong.getOrDefault(r, Set.of());
+            if (bad.size() == row.size() - 1) {
+                for (int i = 0; i < row.size(); i++) {
+                    if (!bad.contains(i)) {
+                        return i;
+                    }
+                }
+            }
+            for (int i = 0; i < row.size(); i++) {
+                if (!bad.contains(i) && marked(map, row.get(i).at())) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+    }
+
+    /** Stage 6: up the stairs, then in each row the box the party knows, else one nobody is trying and no one saw fail; at the known box he leaves a coin if none lies there. Over the last row, out through the top portal. */
+    static boolean climb(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now) {
+        if (b.move.inMotion()) {
+            return true;
+        }
+        watch(eim, map);
+        List<List<Box>> rows = rows(map);
+        int r = row(rows, pos);
+        if (r == 0) {
+            Box first = rows.get(0).get(rows.get(0).size() / 2);
+            BotNav nav = BotNav.of(map);
+            Point g = nav == null ? null : nav.groundNear(first.at().x, first.at().y, ROW_ABOVE);
+            return g != null && (b.move.go(map, pos, g, PRESS_X / 2) || !b.move.noWay);
+        }
+        if (r > rows.size()) {
+            Portal top = map.getPortal("next00");
+            return top != null && press(b, map, pos, top, now);
+        }
+        List<Box> row = rows.get(r - 1);
+        int k = known(eim, map, r);
+        if (k < 0) {
+            Shared sh = shared(eim);
+            Set<Integer> bad;
+            synchronized (sh) {
+                bad = new HashSet<>(sh.wrong.getOrDefault(r, Set.of()));
+            }
+            int[] trying = new int[row.size()];
+            for (Bot o : BotRoster.bots()) {
+                if (o != b && o.bot != null && o.bot.getMap() == map && o.lpq.box >= 0 && o.lpq.box < row.size() && row(rows, o.bot.getPosition()) == r) {
+                    trying[o.lpq.box]++;
+                }
+            }
+            int start = Math.floorMod(b.bot.getId(), row.size());
+            for (int j = 0; j < row.size(); j++) {
+                int i = (start + j) % row.size();
+                if (!bad.contains(i) && (k < 0 || trying[i] < trying[k])) {
+                    k = i;
+                }
+            }
+            if (k < 0) { // all three seen wrong: a fall misread, the row starts over
+                synchronized (sh) {
+                    sh.wrong.remove(r);
+                }
+                k = start;
+            }
+        }
+        b.lpq.box = k;
+        Box box = row.get(k);
+        if (Math.abs(pos.x - box.at().x) > PRESS_X) {
+            return b.move.go(map, pos, new Point(box.at().x, pos.y), PRESS_X / 2) || !b.move.noWay;
+        }
+        if (known(eim, map, r) == k && !marked(map, box.at()) && b.bot.getMeso() >= MARK_MESOS && now >= b.lpq.pressAt) {
+            b.lpq.pressAt = now + PRESS_GAP_MS / 3;
+            coin(b, now);
+            return true;
+        }
+        if (now >= b.lpq.pressAt) {
+            b.lpq.pressAt = now + PRESS_GAP_MS;
+            BotTravel.changeMap(b.bot, box.name());
+        }
+        return true;
+    }
+
+    // ---- stages 7 and 9: the ledge Ratz ----
+
+    /** A mob on a ledge no walk reaches: from the nearest spot his attack reaches it from, standing or at the top of a jump, he shoots it. False when there is none he can shoot. */
+    static boolean snipe(Bot b, MapleMap map, Point pos, long now) {
+        BotNav nav = BotNav.of(map);
+        Run lr = b.lpq;
+        int here = nav == null ? -1 : nav.platformOf(b.body.phys, pos);
+        if (here < 0 && lr.shot == 0) {
+            return false;
+        }
+        Monster target = lr.shot == 0 ? null : map.getMonsterByOid(lr.shot);
+        if (target == null || !target.isAlive()) {
+            target = ledgeMob(b, map, nav, here, pos);
+            lr.shot = target == null ? 0 : target.getObjectId();
+            lr.shotSpot = null;
+            if (target == null) {
+                return false;
+            }
+        }
+        if (lr.shotSpot == null) {
+            if (!plan(b, map, nav, here, target)) {
+                lr.noShot.add(target.getObjectId());
+                lr.shot = 0;
+                return false;
+            }
+        }
+        boolean left = target.getPosition().x < lr.shotSpot.x;
+        BotPhysics ph = b.body.phys;
+        if (ph.climbing() || !ph.onGround()) {
+            if (lr.hop != null) {
+                return BotLpqReach.toward(b, map, pos, lr.shotSpot, now);
+            }
+            BotAttack.Swing sw = aim(b, map, pos, left, target, true);
+            if (sw != null) {
+                b.engage.attack(sw);
+            }
+            b.move.inMotion();
+            return true;
+        }
+        if (nav.platformOf(ph, pos) != nav.platformAt(lr.shotSpot) || Math.abs(pos.x - lr.shotSpot.x) > BotBody.ARRIVE) {
+            return BotLpqReach.toward(b, map, pos, lr.shotSpot, now) || b.move.go(map, pos, lr.shotSpot, BotBody.ARRIVE / 2) || !b.move.noWay;
+        }
+        BotAttack.Swing sw = aim(b, map, pos, left, target, true);
+        if (sw != null) {
+            b.engage.attack(sw);
+        } else if (lr.shotJump) {
+            b.move.jump();
+            b.move.keys |= left ? BotPhysics.LEFT : BotPhysics.RIGHT; // a jump facing the ledge, as players turn before it
+        } else {
+            b.move.idle(map, pos, target.getPosition());
+        }
+        return true;
+    }
+
+    /** The nearest live mob standing where he cannot walk (not one no attack hurts), that no teammate shoots and he did not give up on. */
+    private static Monster ledgeMob(Bot b, MapleMap map, BotNav nav, int here, Point pos) {
+        Set<Integer> taken = new HashSet<>();
+        for (Bot o : BotRoster.bots()) {
+            if (o != b && o.bot != null && o.bot.getMap() == map) {
+                taken.add(o.lpq.shot);
+            }
+        }
+        Monster best = null;
+        for (Monster m : map.getAllMonsters()) {
+            int p = nav.platformAt(m.getPosition());
+            if (m.isAlive() && !m.getStats().isFriendly() && BotFight.mob(m.getId())[1] == 0 && p >= 0 && p != here && !nav.bfs(here).containsKey(p)
+                    && !b.lpq.noShot.contains(m.getObjectId()) && !taken.contains(m.getObjectId())
+                    && (best == null || m.getPosition().distance(pos) < best.getPosition().distance(pos))) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    /** A spot he can get to from where his attack reaches the mob: standing, else at the top of a jump (when his weapon shoots in the air). */
+    private static boolean plan(Bot b, MapleMap map, BotNav nav, int here, Monster m) {
+        Point mp = m.getPosition();
+        int apex = apex(map, nav, here, b.body.phys.speedStat(), b.body.phys.jumpStat());
+        boolean air = BotEngage.airborneAttacks(b.bot.getJob().getId());
+        List<BotNav.Plat> plats = new ArrayList<>(nav.plats.values());
+        plats.sort(Comparator.comparingInt(p -> Math.abs(Math.max(p.x1(), Math.min(p.x2(), mp.x)) - mp.x) + Math.abs(p.y() - mp.y)));
+        for (BotNav.Plat p : plats) {
+            if (p.id() != here && !nav.bfs(here).containsKey(p.id()) && !BotLpqReach.can(b, map, here, p.id())) {
+                continue;
+            }
+            for (int x : new int[]{Math.max(p.x1() + EDGE, Math.min(p.x2() - EDGE, mp.x)), p.x1() + EDGE, p.x2() - EDGE}) {
+                Point g = nav.groundNear(x, p.y(), 40);
+                if (g == null || nav.platformAt(g) != p.id()) {
+                    continue;
+                }
+                boolean left = mp.x < g.x;
+                for (boolean jump : air ? new boolean[]{false, true} : new boolean[]{false}) {
+                    if (aim(b, map, jump ? new Point(g.x, g.y - apex) : g, left, m, false) != null) {
+                        b.lpq.shotSpot = g;
+                        b.lpq.shotJump = jump;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** His swing from `from` that hits the mob, at the weapon's whole range; `real`: from where he is, the server's reach checked too. */
+    private static BotAttack.Swing aim(Bot b, MapleMap map, Point from, boolean left, Monster m, boolean real) {
+        b.kpq.snipe = true;
+        b.kpq.hunt = true;
+        try {
+            BotAttack.Swing sw = real ? b.engage.swing(map, from, left) : b.engage.reach(map, from, left);
+            return sw != null && sw.mobs().contains(m) ? sw : null;
+        } finally {
+            b.kpq.snipe = false;
+        }
+    }
+
+    private static final Map<Integer, Integer> APEX = new ConcurrentHashMap<>();
+
+    /** How high his jump lifts his feet (his own physics on this map's floor). */
+    static int apex(MapleMap map, BotNav nav, int plat, int speed, int jump) {
+        return APEX.computeIfAbsent(jump, j -> {
+            BotPhysics.Field f = BotPhysics.forMap(map);
+            BotNav.Plat p = nav.plats.get(plat);
+            Point g = p == null ? null : nav.groundNear(p.cx(), p.y(), 40);
+            if (f == null || g == null) {
+                return 0;
+            }
+            BotPhysics ph = new BotPhysics(f);
+            ph.setStats(speed, j);
+            ph.place(g.x, g.y);
+            ph.step(BotPhysics.TICK_MS, 0);
+            ph.step(BotPhysics.TICK_MS, BotPhysics.JUMP);
+            int top = ph.yi();
+            for (int i = 0; i < 100 && !ph.onGround(); i++) {
+                ph.step(BotPhysics.TICK_MS, 0);
+                top = Math.min(top, ph.yi());
+            }
+            return g.y - top;
+        });
+    }
+
+    // ---- bonus and prize ----
+
+    /** The bonus: every box broken and everything looted, then out through the balloon (the timer would send him anyway). */
+    static boolean bonus(Bot b, MapleMap map, Point pos, long now) {
+        if (!b.lpq.said) {
+            b.lpq.said = true;
+            if ((b.bot.getId() & 1) == 0) {
+                BotKpq.say(b.bot, "gg");
+            }
+        }
+        if (dialog(b.bot, BONUS_EXIT)) {
+            return BotHpq.next(b, now);
+        }
+        if (BotKpq.hunt(b, b.kpq, map, pos, now, i -> true, true) || boxes(b, map, pos, now, r -> r == BONUS_BOX)) {
+            return true;
+        }
+        return now - b.kpq.since >= BONUS_STAY_MS ? BotKpq.talk(b, b.kpq, BONUS_EXIT, map, pos, now) : false;
+    }
+
+    /** Arturo: his prize (LudiPqReward), then home to the lobby. A bag too full for it: he gives up after a few tries. */
+    static boolean prize(Bot b, MapleMap map, Point pos, long now) {
+        if (dialog(b.bot, ARTURO)) {
+            return BotHpq.next(b, now);
+        }
+        if (b.lpq.prizeTries >= PRIZE_TRIES) {
+            return false;
+        }
+        long was = b.kpq.talkAt;
+        boolean talking = BotKpq.talk(b, b.kpq, ARTURO, map, pos, now);
+        if (b.kpq.talkAt != was) {
+            b.lpq.prizeTries++;
+        }
+        return talking;
+    }
+
+    static boolean dialog(Character c, int npcId) {
+        return c.getClient().getCM() != null && c.getClient().getCM().getNpc() == npcId;
+    }
+
+    // ---- the leader ----
+
+    /** A bot that leads the run: by each balloon he waits for the passes and hands them in; the climb, the puzzle's check, the key, the bonus. */
+    static boolean lead(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now, int st) {
+        int id = map.getId();
+        if (st == 10) {
+            return bonus(b, map, pos, now);
+        }
+        if (st == 11) {
+            return prize(b, map, pos, now);
+        }
+        if (id == TRAP) {
+            return trap(b, map, pos, now);
+        }
+        if (room(id)) {
+            return inRoom(b, map, pos, now, st);
+        }
+        if (eim.getProperty(st + "stageclear") != null) {
+            if (st == 6) {
+                return climb(b, eim, map, pos, now);
+            }
+            Portal next = map.getPortal("next00");
+            return next != null && press(b, map, pos, next, now);
+        }
+        int npc = STAGE_NPC + st - 1;
+        if (st == 6) {
+            return climb(b, eim, map, pos, now);
+        }
+        if (dialog(b.bot, npc)) {
+            return BotHpq.next(b, now);
+        }
+        if (eim.getIntProperty("statusStg" + st) == -1) { // the balloon's first word starts the stage
+            return BotKpq.talk(b, b.kpq, npc, map, pos, now);
+        }
+        if (st == 8) {
+            return puzzle(b, eim, map, pos, now, npc);
+        }
+        int item = st == 9 ? KEY : PASS, want = st == 9 ? 1 : need(st);
+        if (b.bot.getItemQuantity(item, false) >= want) {
+            return BotKpq.talk(b, b.kpq, npc, map, pos, now);
+        }
+        MapItem drop = dropped(b, map, pos, item);
+        if (drop != null) {
+            b.engage.fight(map, pos, now, null, drop, true);
+            return true;
+        }
+        if (st == 9 && (snipe(b, map, pos, now) || BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == KEY, true))) {
+            return true;
+        }
+        return byNpc(b, map, pos, npc);
+    }
+
+    /** Stage 8: the members stand on the boxes (BotKpqPuzzle); with them all on a try he checks with the balloon. */
+    private static boolean puzzle(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now, int npc) {
+        if (BotKpqPuzzle.ready(eim, map)) {
+            if (b.kpq.toldAt == 0) {
+                b.kpq.toldAt = now;
+            }
+            NPC n = BotTravel.npc(b.bot, npc);
+            if (n != null && BotTravel.clickable(pos, n.getPosition()) && now - b.kpq.toldAt >= SETTLE_MS) {
+                b.kpq.toldAt = 0;
+                return BotKpq.talk(b, b.kpq, npc, map, pos, now);
+            }
+        } else {
+            b.kpq.toldAt = 0;
+        }
+        if (BotKpqPuzzle.area(eim, map, b.bot.getId()) != null) { // the party is short: he stands on a box himself
+            return false;
+        }
+        return byNpc(b, map, pos, npc);
+    }
+
+    private static final long SETTLE_MS = 1500; // as BotKpqLead: the party stands still a moment before the check
+
+    /** The nearest item of this id a teammate dropped that he can walk to. */
+    private static MapItem dropped(Bot b, MapleMap map, Point pos, int item) {
+        BotNav nav = BotNav.of(map);
+        int here = nav == null ? -1 : nav.platformOf(b.body.phys, pos);
+        MapItem best = null;
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == item && it.getDropper() != b.bot && (it.isPlayerDrop() || item == KEY)) {
+                int p = nav == null ? -1 : nav.platformAt(it.getPosition());
+                if ((nav == null || p == here || here >= 0 && nav.bfs(here).containsKey(p)) && (best == null || it.getPosition().distance(pos) < best.getPosition().distance(pos))) {
+                    best = it;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Stands within a click of the stage's balloon. */
+    private static boolean byNpc(Bot b, MapleMap map, Point pos, int npc) {
+        NPC n = BotTravel.npc(b.bot, npc);
+        if (n == null) {
+            return false;
+        }
+        Point at = n.getPosition();
+        if (!b.move.inMotion() && !b.move.go(map, pos, at, TALK_STOP_X)) {
+            b.move.idle(map, pos, at);
+        }
+        return true;
+    }
+
+    private static final int TALK_STOP_X = 60;
+}

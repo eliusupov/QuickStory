@@ -211,6 +211,8 @@ public final class BotMove {
     }
 
     /** Keys toward `to`, across platforms when needed; false when within `stop` px or no way there. */
+    private static final int ROPE_OFF_PX = 10; // behaviour: this close under a floor, a jump off the rope lands on it
+
     public boolean go(MapleMap map, Point pos, Point to, int stop) {
         noWay = false;
         BotNav nav = BotNav.of(map);
@@ -241,6 +243,13 @@ public final class BotMove {
             return false;
         }
         route.landed(from);
+        if (from == dest && b.body.phys.climbing()) { // on a rope by the platform's floor (platformAt reads him as on it): to its height, then off toward its middle
+            BotNav.Plat p = nav.plats.get(dest);
+            route.plan = null;
+            boolean level = b.body.phys.atTop() || pos.y >= p.y() && pos.y - p.y() <= ROPE_OFF_PX;
+            keys |= level ? BotPhysics.JUMP | (p.cx() < pos.x ? BotPhysics.LEFT : BotPhysics.RIGHT) : pos.y < p.y() ? BotPhysics.DOWN : BotPhysics.UP;
+            return true;
+        }
         if (from == dest) {
             route.plan = null;
             return walk(map, pos, to, stop);

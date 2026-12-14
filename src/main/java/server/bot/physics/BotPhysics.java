@@ -346,6 +346,7 @@ public final class BotPhysics {
     }
 
     public int speedStat() { return speedStat; }
+    public int jumpStat() { return jumpStat; }
     public double x() { return u.apX; }
     public double y() { return u.apY; }
     public int xi() { return (int) Math.round(u.apX); }

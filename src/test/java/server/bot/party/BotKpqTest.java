@@ -277,7 +277,7 @@ class BotKpqTest {
         }
     }
 
-    private static Object field(Object o, String name) throws Exception {
+    static Object field(Object o, String name) throws Exception {
         for (Class<?> c = o.getClass(); ; c = c.getSuperclass()) {
             try {
                 java.lang.reflect.Field f = c.getDeclaredField(name);

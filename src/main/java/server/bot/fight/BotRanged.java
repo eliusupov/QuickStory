@@ -91,6 +91,11 @@ public final class BotRanged implements BotAttack {
             };
         }
 
+        /** A party quest shot at a mob no walk reaches: the weapon's whole range (a player aims at the far edge there), still within the server's reach. */
+        Spacing full() {
+            return new Spacing(1.0, engageMinPx, backstepAfterAttack, ledgeSnipeRate, ledgeMinHeightPx, ledgeEdgeMarginPx, jumpAttackRate, jumpAttackIfTargetAbovePx, rangedReachCapPx, restockAtAmmo);
+        }
+
         private static Spacing jump(Spacing d, double rate) {
             return new Spacing(d.engageMaxFrac, d.engageMinPx, d.backstepAfterAttack, d.ledgeSnipeRate, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, rate, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, d.restockAtAmmo);
         }
@@ -102,7 +107,8 @@ public final class BotRanged implements BotAttack {
         Item w = b.weapon();
         int wid = w == null ? 0 : w.getItemId();
         BotFight.Attacker a = BotFight.attacker(bot, wid, b.attackSpeed(w), BotShopData.mesoPerPoint(bot, BotShopData.Kind.MP), BotShopData.mesoPerPoint(bot, BotShopData.Kind.HP));
-        return swing(bot, b.style, pos, Spacing.of(bot.getJob().getId()), wid, a, BotAmmo.bag(bot), (box, cap) -> b.target.inBox(map, box, pos, cap),
+        Spacing sp = Spacing.of(bot.getJob().getId());
+        return swing(bot, b.style, pos, b.kpq.snipe ? sp.full() : sp, wid, a, BotAmmo.bag(bot), (box, cap) -> b.target.inBox(map, box, pos, cap),
                 b.style.humanChance(), new java.util.Random(b.planSeed), left, why -> b.note("skill-skip", why));
     }
 
@@ -170,7 +176,7 @@ public final class BotRanged implements BotAttack {
     }
 
     /** The v84 client's shot range with no skill range (range getter 0x783b52): bow / crossbow 300, claw 200, gun 200, plus the learned Eye of Amazon (bow, crossbow) / Keen Eyes (claw) `range`; Cygnus ids when job / 1000 is 1. */
-    static int basicRangePx(Character chr, int weaponType) {
+    public static int basicRangePx(Character chr, int weaponType) {
         boolean bow = weaponType == 45 || weaponType == 46;
         boolean cygnus = chr.getJob().getId() / 1000 == 1;
         int passive = bow ? cygnus ? 13000001 : 3000002 : weaponType == 47 ? cygnus ? 14000001 : 4000001 : 0;

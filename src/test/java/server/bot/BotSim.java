@@ -119,6 +119,7 @@ public final class BotSim implements AutoCloseable {
             Mockito.when(w.getDropRate()).thenReturn(1);
             Mockito.when(w.getBossDropRate()).thenReturn(1);
             Mockito.when(ch.getMapFactory()).thenReturn(mm);
+            Mockito.when(ch.getPlayerStorage()).thenReturn(new net.server.PlayerStorage()); // no one logged in by it: a buff cancel (a swing in Dark Sight) sends no packets instead of failing
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(stub(net.server.services.task.channel.OverallService.class));
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_CLEAR_SKILL)).thenReturn(stub(net.server.services.task.channel.MobClearSkillService.class));
             Mockito.when(ch.getServiceAccess(net.server.services.type.ChannelServices.MOB_STATUS)).thenReturn(stub(net.server.services.task.channel.MobStatusService.class));

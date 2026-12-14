@@ -163,7 +163,7 @@ public final class BotHpq {
     }
 
     /** Beside the bush he swings at it as at a mob (an attack that hits nothing) and the client reports the reactor hit. */
-    private static boolean hit(Bot b, BotKpq.Run run, MapleMap map, Point pos, Reactor bush, long now) {
+    static boolean hit(Bot b, BotKpq.Run run, MapleMap map, Point pos, Reactor bush, long now) {
         Point at = bush.getPosition();
         if (Math.abs(pos.x - at.x) > HIT_X || Math.abs(pos.y - at.y) > HIT_Y) {
             return b.move.inMotion() || b.move.go(map, pos, at, HIT_X / 2) || !b.move.noWay;

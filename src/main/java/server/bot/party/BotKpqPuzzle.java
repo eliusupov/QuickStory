@@ -27,6 +27,7 @@ import java.util.WeakHashMap;
 public final class BotKpqPuzzle {
     /** Script: "3 are connected to the portal", "3 party members". */
     static final int MEMBERS = 3;
+    private static final int LPQ_MEMBERS = 5; // 2040043.js: "line up 5 member of your party above those boxes"
     private static final int STAGE_MAP_BASE = 103000800; // script: stage = map - 103000800 + 1
     private static final String PARK_PORTAL = "st00"; // where the party arrives: outside every area
     private static final int GRAB_X = 10; // the client's rope grab reach, as BotNav.ropeTo
@@ -34,22 +35,30 @@ public final class BotKpqPuzzle {
     /** The areas of one stage and the combinations the script knows (each area's count, 0 or 1). */
     static final class Stage {
         final int map;
+        final int members;
+        private final String cleared;
         final List<Rectangle> rects;
         final List<int[]> combos;
         final boolean rope;
         private final Point[] spots;
 
         private Stage(int map, boolean rope, Rectangle... rects) {
+            this(map, (map - STAGE_MAP_BASE + 1) + "stageclear", MEMBERS, rope, rects);
+        }
+
+        private Stage(int map, String cleared, int members, boolean rope, Rectangle... rects) {
             this.map = map;
+            this.cleared = cleared;
+            this.members = members;
             this.rope = rope;
             this.rects = List.of(rects);
-            this.combos = combos(rects.length);
+            this.combos = combos(rects.length, members);
             this.spots = new Point[rects.length];
         }
 
         /** Script property set on the event instance when the stage is cleared. */
         String cleared() {
-            return (map - STAGE_MAP_BASE + 1) + "stageclear";
+            return cleared;
         }
 
         /** Where to stand for area `a`: on a rope the middle of the rect; else the middle of the floor inside the rect. Null when no floor lies in it. */
@@ -98,11 +107,11 @@ public final class BotKpqPuzzle {
             return counts;
         }
 
-        /** The script's combo arrays: MEMBERS ones among the areas, in ascending order of the array read as binary. */
-        private static List<int[]> combos(int areas) {
+        /** The script's combo arrays: `members` ones among the areas, in ascending order of the array read as binary. */
+        private static List<int[]> combos(int areas, int members) {
             List<int[]> out = new ArrayList<>();
             for (int m = 0; m < 1 << areas; m++) {
-                if (Integer.bitCount(m) == MEMBERS) {
+                if (Integer.bitCount(m) == members) {
                     int[] c = new int[areas];
                     for (int a = 0; a < areas; a++) {
                         c[a] = m >> (areas - 1 - a) & 1;
@@ -120,8 +129,13 @@ public final class BotKpqPuzzle {
     static final Stage BARRELS = new Stage(103000803, false, new Rectangle(910, -236, 35, 5), new Rectangle(877, -184, 35, 5),
             new Rectangle(946, -184, 35, 5), new Rectangle(845, -132, 35, 5), new Rectangle(910, -132, 35, 5), new Rectangle(981, -132, 35, 5));
 
+    /** Ludi PQ stage 8 (2040043.js): the map's 9 areas, the boxes. */
+    static final Stage LPQ_BOXES = new Stage(922010800, "8stageclear", LPQ_MEMBERS, false, new Rectangle(-247, -232, 61, 25), new Rectangle(-180, -233, 61, 25),
+            new Rectangle(-246, -194, 59, 25), new Rectangle(-180, -195, 61, 26), new Rectangle(-112, -196, 59, 26), new Rectangle(-245, -156, 59, 26),
+            new Rectangle(-178, -154, 58, 23), new Rectangle(-113, -157, 59, 26), new Rectangle(-42, -153, 59, 21));
+
     static Stage of(int mapId) {
-        return mapId == ROPES.map ? ROPES : mapId == PLATFORMS.map ? PLATFORMS : mapId == BARRELS.map ? BARRELS : null;
+        return mapId == ROPES.map ? ROPES : mapId == PLATFORMS.map ? PLATFORMS : mapId == BARRELS.map ? BARRELS : mapId == LPQ_BOXES.map ? LPQ_BOXES : null;
     }
 
     /** A member of the event instance: `free` is a bot of the party on this map who can take an area; the rest only count where they stand. */
@@ -340,7 +354,7 @@ public final class BotKpqPuzzle {
         synchronized (SEARCHES) {
             search = SEARCHES.computeIfAbsent(eim, k -> new HashMap<>()).computeIfAbsent(st.map, k -> new Search(st, eim.wrongEffects()));
         }
-        List<Seat> seats = seats(eim, map);
+        List<Seat> seats = seats(eim, map, st.members);
         search.update(eim.wrongEffects(), seats);
         Integer area = search.area(me.getId());
         if (area == null && eim.isEventLeader(me)) { // a bot leader with no area of his own checks with Cloto (BotKpqLead)
@@ -351,7 +365,7 @@ public final class BotKpqPuzzle {
     }
 
     /** The party's bots on this map take the areas; a bot leader only when the others are too few, else he is the one who checks with Cloto. */
-    static List<Seat> seats(EventInstanceManager eim, MapleMap map) {
+    static List<Seat> seats(EventInstanceManager eim, MapleMap map, int members) {
         List<Character> players = eim.getPlayers();
         int others = 0;
         for (Character c : players) {
@@ -361,7 +375,7 @@ public final class BotKpqPuzzle {
         }
         List<Seat> seats = new ArrayList<>(players.size());
         for (Character c : players) {
-            seats.add(new Seat(c.getId(), able(c, map) && (others < MEMBERS || !eim.isEventLeader(c)), new Point(c.getPosition())));
+            seats.add(new Seat(c.getId(), able(c, map) && (others < members || !eim.isEventLeader(c)), new Point(c.getPosition())));
         }
         return seats;
     }

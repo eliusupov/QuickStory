@@ -58,6 +58,11 @@ public final class BotEngage {
         return sw != null && sw.mobs().stream().allMatch(m -> inServerRange(sw.skill(), fam, m)) ? sw : null;
     }
 
+    /** The swing he would make from `pos` (a spot he is not at yet): planning only, the server's reach is checked when he swings. */
+    public BotAttack.Swing reach(MapleMap map, Point pos, Boolean left) {
+        return BotAttack.family(b.bot.getJob().getId(), weaponId()).pick(b, map, pos, left);
+    }
+
     /** The server's own attack distance rule: a hit past it is a DISTANCE_HACK alert, so he walks closer instead. */
     private boolean inServerRange(int skill, BotAttack fam, Monster m) {
         return b.bot.getPosition().distanceSq(m.getPosition()) <= AbstractDealDamageHandler.distanceToDetect(b.bot, skill, fam == BotRanged.INSTANCE, fam == BotMagic.INSTANCE);

@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * level, a short; no position, they are not in 0x9ad4e4's list) and a movement fragment: type 4 at the landing, type 6 with the velocity before the
  * impulse. Rush (1121006 / 1221007 / 1321003) is a close-range attack with a type 9 fragment: open, it needs BotMelee.
  */
-final class BotSkillMove {
+public final class BotSkillMove {
     static final int[] TELEPORT = {2101002, 2201002, 2301001};
     static final int FLASH_JUMP = 4111006;
     static final int TELEPORT_MIN_LEG = 400; // bot-playstyles.md travel_skill_min_leg_px, first profile
@@ -131,6 +131,30 @@ final class BotSkillMove {
         int lv = chr.getSkillLevel(sk), range = teleportRange(lv), x = body.phys.xi(), y = body.phys.yi();
         Point to = updown(nav, x, y, dest, range);
         return to != null && nav.platformAt(to) == plan.to() && land(chr, body, sk, lv, to, castMp);
+    }
+
+    /** Teleport straight up (up held) onto platform `dest` above him when it is in range; true when he hopped. */
+    public static boolean teleportUp(Character chr, BotBody body, BotNav nav, int dest, int castMp) {
+        Skill sk = nav == null ? null : teleportReady(chr, body);
+        BotNav.Plat d = sk == null ? null : nav.plats.get(dest);
+        if (d == null) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        Point to = updown(nav, body.phys.xi(), body.phys.yi(), d, teleportRange(lv));
+        return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
+    }
+
+    /** His Teleport's reach in px, 0 without it. */
+    public static int teleportRange(Character chr) {
+        Skill sk = learned(chr, TELEPORT);
+        return sk == null ? 0 : teleportRange(chr.getSkillLevel(sk));
+    }
+
+    /** Where Teleport up from (x, y) lands on `dest` with this reach, or null. */
+    public static Point teleportUpTo(BotNav nav, int x, int y, BotNav.Plat dest, int range) {
+        Point to = dest.y() < y ? updown(nav, x, y, dest, range) : null;
+        return to != null && nav.platformAt(to) == dest.id() ? to : null;
     }
 
     static Point updown(BotNav nav, int x, int y, BotNav.Plat dest, int range) {

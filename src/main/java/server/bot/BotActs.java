@@ -64,6 +64,14 @@ public final class BotActs {
         return itemMove(tick, type, src, dst, (short) 1);
     }
 
+    // unconfirmed: handler read order only (MesoDropHandler: tick, mesos)
+    public static OutPacket mesoDrop(int tick, int mesos) {
+        OutPacket o = out();
+        o.writeInt(tick);
+        o.writeInt(mesos);
+        return o;
+    }
+
     // unconfirmed: handler read order only
     public static OutPacket drop(int tick, InventoryType type, short src, short qty) {
         return itemMove(tick, type, src, (short) 0, qty);

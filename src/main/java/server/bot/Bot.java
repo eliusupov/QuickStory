@@ -80,13 +80,14 @@ public final class Bot {
     public final BotShop shopper = new BotShop(this);
     public final BotBrain brain = new BotBrain(this);
     public final BotKpq.Run kpq = new BotKpq.Run();
+    public final server.bot.party.BotLpq.Run lpq = new server.bot.party.BotLpq.Run();
     public final BotTravel travel = new BotTravel();
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
     public final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
     public final BotSolo solo = new BotSolo(this);
     public final BotHurt hurt = new BotHurt(this);
     final BotHeal heal = new BotHeal(this);
-    final BotBuff buff = new BotBuff(this);
+    public final BotBuff buff = new BotBuff(this);
     public final BotRest rest = new BotRest(this);
     public final BotStrangers strangers = new BotStrangers(this);
     public final BotFollow follow = new BotFollow(this);
@@ -372,6 +373,10 @@ public final class Bot {
             note("mode", "henesys PQ lead");
             return;
         }
+        if (server.bot.party.BotLpqLead.tick(this, map, pos, now)) {
+            note("mode", "ludi PQ lead");
+            return;
+        }
         if (BotKpqPuzzle.tick(this, map, pos)) {
             note("mode", "kerning PQ puzzle");
             return;
@@ -406,7 +411,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
+        if (server.bot.party.BotLpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;
@@ -441,7 +446,7 @@ public final class Bot {
         circuit.follow = follow;
         engage.fighting = false;
         engage.returning = false;
-        if ((bot.getMapId() == BotKpq.kerning() || bot.getMapId() == server.bot.party.BotHpq.LOBBY.town()) && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
+        if ((bot.getMapId() == BotKpq.kerning() || bot.getMapId() == server.bot.party.BotHpq.LOBBY.town() || bot.getMapId() == server.bot.party.BotLpq.LOBBY.town()) && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
             shopper.restock(bot); // in the lobby with his party: stocked before the leader starts
         }
     }

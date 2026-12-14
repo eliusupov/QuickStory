@@ -1,0 +1,335 @@
+package server.bot.party;
+
+import client.Character;
+import client.Job;
+import net.server.Server;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import scripting.event.EventInstanceManager;
+import server.bot.Bot;
+import server.bot.BotClock;
+import server.bot.BotSim;
+import server.bot.move.BotNav;
+import server.maps.MapItem;
+import server.maps.MapObject;
+import server.maps.MapleMap;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import server.maps.ReactorDropEntry;
+import scripting.reactor.ReactorScriptManager;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Ludi PQ stage by stage on the real maps, with the real scripts and drops: the bots of a party under a real leader, and a bot leader. */
+@Tag("sim")
+class BotLpqSimTest {
+    @BeforeAll
+    static void init() {
+        BotSim.initOnce();
+    }
+
+    @AfterEach
+    void clear() {
+        BotLpqLead.reset();
+    }
+
+    /** A real event instance (a Mockito one records every call of every bot every tick: the heap fills and GC takes the run), seeded like LudiPQ.js setup; its maps the sim's; clearPQ marks "cleared". */
+    static EventInstanceManager eim(BotSim s, Map<String, String> props, Character lead, List<Character> players) throws Exception {
+        EventInstanceManager eim = new EventInstanceManager(Mockito.mock(scripting.event.EventManager.class, Mockito.withSettings().stubOnly().defaultAnswer(Mockito.RETURNS_DEEP_STUBS)), "LudiPQ") {
+            @Override
+            public MapleMap getMapInstance(int id) {
+                try {
+                    MapleMap m = s.mapOf(id);
+                    m.setEventInstance(this);
+                    return m;
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            public void clearPQ() {
+                setProperty("cleared", "1");
+            }
+
+            @Override
+            public void monsterKilled(Character chr, server.life.Monster mob) { // LudiPQ.js monsterValue 1, monsterKilled empty: nothing but a kill count
+            }
+
+            @Override
+            public void monsterKilled(server.life.Monster mob, boolean hasKiller) {
+            }
+        };
+        @SuppressWarnings("unchecked")
+        Map<Integer, Character> chars = (Map<Integer, Character>) BotKpqTest.field(eim, "chars");
+        for (Character c : players) {
+            chars.put(c.getId(), c);
+        }
+        eim.setLeader(lead);
+        for (int st = 1; st <= 9; st++) {
+            eim.setProperty("statusStg" + st, -1);
+        }
+        props.forEach(eim::setProperty);
+        return eim;
+    }
+
+    /** The party: a real leader (null: the first bot leads) and the bots, in one party and the event. */
+    static EventInstanceManager party(BotSim s, Character lead, List<Bot> bots, Map<String, String> props) throws Exception {
+        Server srv = Server.getInstance();
+        Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now()); // as live: the server clock is the bots' (it lags by its update interval at most)
+        Character leader = lead != null ? lead : bots.get(0).bot;
+        List<Character> players = new ArrayList<>();
+        if (lead != null) {
+            players.add(lead);
+        }
+        bots.forEach(b -> players.add(b.bot));
+        EventInstanceManager eim = eim(s, props, leader, players);
+        java.lang.reflect.Field chars = MapleMap.class.getDeclaredField("characters"); // the sim's owner is no one of the party: a script's warp of the whole map must not take him
+        chars.setAccessible(true);
+        ((java.util.Collection<?>) chars.get(s.owner.getMap())).remove(s.owner);
+        net.server.world.Party party = new net.server.world.Party(1, new net.server.world.PartyCharacter(leader));
+        for (Character c : players) {
+            party.addMember(new net.server.world.PartyCharacter(c));
+            c.setParty(party);
+        }
+        if (lead != null) {
+            lead.setLevel(200);
+        }
+        for (Bot b : bots) {
+            b.leader = b.bot == leader ? null : leader;
+            b.bot.setMapTransitionComplete();
+            BotKpqTest.online(b.bot);
+            b.bot.setEventInstance(eim);
+            BotKpqRunSimTest.liveGear(b.bot);
+        }
+        return eim;
+    }
+
+    static int lyingNear(MapleMap map, int item, Point at) {
+        int n = 0;
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == item && it.isPlayerDrop()
+                    && Math.abs(it.getPosition().x - at.x) <= 30 && Math.abs(it.getPosition().y - at.y) <= 60) {
+                n += it.getItem().getQuantity();
+            }
+        }
+        return n;
+    }
+
+    static String why(BotSim s, List<Bot> bots) {
+        StringBuilder w = new StringBuilder();
+        for (MapObject o : s.self.bot.getMap().getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp()) {
+                w.append("\n item ").append(it.getItemId()).append(" at ").append(it.getPosition()).append(" plat ").append(BotNav.of(s.self.bot.getMap()).platformAt(it.getPosition()))
+                        .append(" playerDrop ").append(it.isPlayerDrop()).append(" dropper ").append(String.valueOf(it.getDropper()));
+            }
+        }
+        for (Bot b : bots) {
+            w.append("\n ").append(b.bot.getName()).append(" ").append(b.bot.getJob()).append(" lv").append(b.bot.getLevel()).append(" map ").append(b.bot.getMapId())
+                    .append(" at ").append(b.bot.getPosition()).append(" plat ").append(BotNav.of(b.bot.getMap()) == null ? -1 : BotNav.of(b.bot.getMap()).platformAt(b.bot.getPosition()))
+                    .append(" passes ").append(b.bot.getItemQuantity(BotLpq.PASS, false)).append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp())
+                    .append(" mode ").append(b.mode()).append(" noWay ").append(b.move.noWay);
+        }
+        s.tickErrors.stream().limit(1).forEach(e -> e.printStackTrace(System.out));
+        return w + " " + s.tickErrors;
+    }
+
+    /** Stage 1: five bots of every kind hunt the 25 Ratz and bring every pass to the real leader standing by the balloon. */
+    @Test
+    void stageOneThePassesComeToTheLeader() throws Exception {
+        Point npc = new Point(-157, -192);
+        try (BotSim s = new BotSim(false, BotLpq.FIRST, npc, npc, Job.FIGHTER, 40)) {
+            Character lead = BotKpqTest.lead(s, npc);
+            List<Bot> bots = List.of(s.self, s.addBot(60, "SimHunter", npc, Job.HUNTER, 40), s.addBot(61, "SimSin", npc, Job.ASSASSIN, 38),
+                    s.addBot(62, "SimFp", npc, Job.FP_WIZARD, 42), s.addBot(63, "SimCleric", npc, Job.CLERIC, 36));
+            party(s, lead, bots, new HashMap<>(Map.of("statusStg1", "0")));
+            BotKpqTest.realDrops(9300005, 9300006);
+            s.live(7).live.fakeDrops = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            boolean done = s.run(15 * 60_000, () -> lyingNear(s.map, BotLpq.PASS, lead.getPosition()) >= BotLpq.need(1));
+            assertTrue(done, "passes at the leader " + lyingNear(s.map, BotLpq.PASS, lead.getPosition()) + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static void boxDrops(int... reactors) throws Exception {
+        java.lang.reflect.Field f = ReactorScriptManager.class.getDeclaredField("drops");
+        f.setAccessible(true);
+        Map<Integer, List<ReactorDropEntry>> drops = (Map<Integer, List<ReactorDropEntry>>) f.get(ReactorScriptManager.getInstance());
+        for (int r : reactors) {
+            drops.put(r, List.of(new ReactorDropEntry(BotLpq.PASS, 1, -1))); // reactordrops: each box drops its pass
+        }
+    }
+
+    /** Six bots, one the leader: stage 2's boxes, the trap box last (it sends the whole map into its room), that room's boxes, out, and the leader hands in 15. */
+    @Test
+    void stageTwoTheBoxesAndTheTrapRoom() throws Exception {
+        Point npc = new Point(181, -2652), st = new Point(-192, -2523);
+        try (BotSim s = new BotSim(true, 922010200, npc, npc, Job.SPEARMAN, 41)) {
+            List<Bot> bots = List.of(s.self, s.addBot(60, "SimHunter", st, Job.HUNTER, 40), s.addBot(61, "SimSin", st, Job.ASSASSIN, 38),
+                    s.addBot(62, "SimFp", st, Job.FP_WIZARD, 42), s.addBot(63, "SimCleric", st, Job.CLERIC, 36), s.addBot(64, "SimDit", st, Job.BANDIT, 45));
+            Map<String, String> props = new HashMap<>(Map.of("statusStg2", "-1"));
+            EventInstanceManager eim = party(s, null, bots, props);
+            boxDrops(BotLpq.BOX);
+            boolean done = s.run(15 * 60_000, () -> eim.getProperty("2stageclear") != null);
+            StringBuilder rs = new StringBuilder();
+            for (MapObject o : s.mapOf(922010200).getReactors()) {
+                server.maps.Reactor r = (server.maps.Reactor) o;
+                rs.append("\n reactor ").append(r.getId()).append(" at ").append(r.getPosition()).append(" state ").append(r.getState()).append(" alive ").append(r.isAlive()).append(" active ").append(r.isActive());
+            }
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + why(s, bots) + rs + " lying " + BotLpq.lying(s.mapOf(922010200), BotLpq.PASS) + " props " + eim.getProperty("statusStg2"));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    static final Job[] SIX = {Job.SPEARMAN, Job.HUNTER, Job.ASSASSIN, Job.FP_WIZARD, Job.CLERIC, Job.BANDIT};
+
+    /** The stage's own mobs, read from its WZ map, put on the sim's copy with their real HP (they stand where they spawn). */
+    static void natives(BotSim s, int mapId) throws Exception {
+        MapleMap wz = server.maps.MapFactory.loadMapFromWz(mapId, 0, 1, null), m = s.mapOf(mapId);
+        for (server.life.Monster mob : wz.getAllMonsters()) {
+            m.spawnMonsterOnGroundBelow(server.life.LifeFactory.getMonster(mob.getId()), new Point(mob.getPosition()));
+        }
+    }
+
+    /** Six bots of `jobs` (the first leads) at the stage's spawn, until the stage clears. */
+    static List<Bot> six(BotSim s, Job[] jobs, Point at) throws Exception {
+        List<Bot> bots = new ArrayList<>(List.of(s.self));
+        for (int k = 1; k < jobs.length; k++) {
+            bots.add(s.addBot(60 + k, "Sim" + k + jobs[k].name().charAt(0), new Point(at), jobs[k], 38 + k));
+        }
+        return bots;
+    }
+
+    static Point spawn(int mapId) throws Exception {
+        try (BotSim probe = new BotSim(mapId, new Point(0, 0), new Point(0, 0))) {
+            return new Point(probe.map.getPortal("st00").getPosition());
+        }
+    }
+
+    /** Stage 3: Bloctopus passes and the boxes (each a pass and three more Bloctopus), 32 to the bot leader. */
+    @Test
+    void stageThreeBloctopusAndBoxes() throws Exception {
+        int stage = 922010300;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            Map<String, String> props = new HashMap<>(Map.of("statusStg3", "-1"));
+            EventInstanceManager eim = party(s, null, bots, props);
+            boxDrops(BotLpq.OCTO_BOX);
+            BotKpqTest.realDrops(9300007);
+            s.live(3).live.fakeDrops = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            boolean done = s.run(15 * 60_000, () -> eim.getProperty("3stageclear") != null);
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 4: the dark rooms; a mage takes a Shadow Eye room, a weapon a Dark Eye one; the six passes to the leader. */
+    @Test
+    void stageFourEveryRoomToTheRightJob() throws Exception {
+        int stage = 922010400;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            Map<String, String> props = new HashMap<>(Map.of("statusStg4", "-1"));
+            EventInstanceManager eim = party(s, null, bots, props);
+            BotKpqTest.realDrops(9300008, 9300014);
+            for (int r = 1; r <= 5; r++) {
+                natives(s, stage + r);
+            }
+            boolean done = s.run(15 * 60_000, () -> eim.getProperty("4stageclear") != null);
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 5: six rooms of boxes; room 1 a Teleport up, the ledge boxes a running jump, room 6 and the hall past the golems in Dark Sight; 24 passes. */
+    @Test
+    void stageFiveEveryRoomByItsWayIn() throws Exception {
+        int stage = 922010500;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            Map<String, String> props = new HashMap<>(Map.of("statusStg5", "-1"));
+            EventInstanceManager eim = party(s, null, bots, props);
+            boxDrops(BotLpq.BOX);
+            s.live(5);
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            for (int r = 1; r <= 6; r++) {
+                natives(s, stage + r);
+            }
+            boolean done = s.run(20 * 60_000, () -> eim.getProperty("5stageclear") != null);
+            StringBuilder rooms = new StringBuilder();
+            for (int r = 1; r <= 6; r++) {
+                MapleMap m = s.mapOf(stage + r);
+                long standing = m.getReactors().stream().filter(o -> o instanceof server.maps.Reactor x && x.getId() == BotLpq.BOX && x.isAlive() && x.isActive()).count();
+                rooms.append("\n room ").append(r).append(" boxes standing ").append(standing).append(" at ").append(m.getReactors().stream().filter(o -> o instanceof server.maps.Reactor x && x.getId() == BotLpq.BOX && x.isAlive() && x.isActive()).map(o -> o.getPosition().x + "," + o.getPosition().y).toList()).append(" passes lying ").append(m.getMapObjects().stream().filter(o -> o instanceof MapItem).count());
+            }
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + rooms + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 5's golem room: a thief climbs past the golems in Dark Sight and breaks the four boxes, then leaves. */
+    @Test
+    void stageFiveTheThiefPassesTheGolemsInDarkSight() throws Exception {
+        int room = 922010506;
+        Point st = spawn(room);
+        for (Job job : new Job[]{Job.BANDIT, Job.ASSASSIN}) {
+            try (BotSim s = new BotSim(true, room, st, st, job, 38)) {
+                Character lead = BotKpqTest.lead(s, new Point(-186, -267));
+                Map<String, String> props = new HashMap<>(Map.of("statusStg5", "0"));
+                EventInstanceManager eim = party(s, lead, List.of(s.self), props);
+                boxDrops(BotLpq.BOX);
+                s.live(6);
+                for (int[] n : s.natives) {
+                    s.mob(n[0], n[1], n[2]);
+                }
+                boolean done = s.run(6 * 60_000, () -> s.self.bot.getMapId() != room || !s.self.bot.isAlive());
+                long standing = s.map.getReactors().stream().filter(o -> o instanceof server.maps.Reactor x && x.getId() == BotLpq.BOX && x.isAlive() && x.isActive()).count();
+                assertTrue(done && s.self.bot.isAlive() && standing == 0, job + " boxes standing " + standing + why(s, List.of(s.self)));
+                assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            }
+        }
+    }
+
+    /** Each stage 5 room alone, by a job that can do it: in, its four boxes, their passes, out. */
+    @Test
+    void stageFiveEachRoomAlone() throws Exception {
+        Object[][] cases = {{922010501, Job.FP_WIZARD}, {922010502, Job.HUNTER}, {922010503, Job.CLERIC}, {922010505, Job.ASSASSIN}, {922010502, Job.SPEARMAN}};
+        StringBuilder fails = new StringBuilder();
+        for (Object[] c : cases) {
+            int room = (int) c[0];
+            Job job = (Job) c[1];
+            Point st = spawn(room);
+            try (BotSim s = new BotSim(true, room, st, st, job, 40)) {
+                Character lead = BotKpqTest.lead(s, new Point(-186, -267));
+                EventInstanceManager eim = party(s, lead, List.of(s.self), new HashMap<>(Map.of("statusStg5", "0")));
+                boxDrops(BotLpq.BOX);
+                boolean done = s.run(6 * 60_000, () -> s.self.bot.getMapId() != room || !s.self.bot.isAlive());
+                long standing = s.map.getReactors().stream().filter(o -> o instanceof server.maps.Reactor x && x.getId() == BotLpq.BOX && x.isAlive() && x.isActive()).count();
+                if (!done || standing > 0 || s.self.bot.getItemQuantity(BotLpq.PASS, false) < 4 || !s.tickErrors.isEmpty()) {
+                    fails.append("\n").append(room).append(" ").append(job).append(" boxes standing ").append(standing).append(" passes ").append(s.self.bot.getItemQuantity(BotLpq.PASS, false))
+                            .append(" at ").append(s.self.bot.getPosition()).append(" ").append(s.tickErrors);
+                }
+            }
+        }
+        assertTrue(fails.isEmpty(), fails.toString());
+    }
+}

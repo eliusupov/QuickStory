@@ -334,6 +334,7 @@ public final class BotKpq {
     /** The bot's own state in the quest. */
     public static final class Run {
         public boolean hunt; // set while he hunts: BotKpq's targets are fair game whoever hit them first
+        public boolean snipe; // Ludi PQ: a shot at a mob on a ledge no walk reaches, at the weapon's whole range (BotLpq)
         int map;
         long talkAt, dropAt;
         boolean rewardTried;

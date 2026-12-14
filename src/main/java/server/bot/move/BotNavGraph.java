@@ -93,6 +93,11 @@ public abstract class BotNavGraph {
     private final java.util.Set<Edge> simulated = new java.util.HashSet<>(); // walk-off falls found by addWalkOffs
     public final Map<Integer, Plat> plats = new HashMap<>();
     final List<int[]> ropes = new ArrayList<>(); // {x, y1, y2, ladder}
+
+    /** Read-only: the map's ropes and ladders, {x, y1, y2, ladder}. */
+    public List<int[]> ropes() {
+        return java.util.Collections.unmodifiableList(ropes);
+    }
     private final List<Map<Integer, Integer>> ropeOn = new ArrayList<>(); // per rope: platform -> grabY of the ways on
     private final List<Map<Integer, int[]>> ropeTake = new ArrayList<>(); // per rope: platform -> {takeoff x, rope x or NO_GRAB} of the ways on
     private final List<List<int[]>> ropeOff = new ArrayList<>(); // per rope: ways off {platform, landX, y, hop}

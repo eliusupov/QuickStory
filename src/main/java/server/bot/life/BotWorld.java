@@ -361,6 +361,7 @@ public final class BotWorld {
         rotate(LIVE, now, today, Bot.rng());
         server.bot.party.BotKpqLead.minute(now, Bot.rng());
         server.bot.party.BotHpqLead.minute(now, Bot.rng());
+        server.bot.party.BotLpqLead.minute(now, Bot.rng());
     }
 
     // ---- rotation ----
@@ -775,7 +776,7 @@ public final class BotWorld {
     /** Leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
     static boolean leashed(Bot b) {
         Character c = b.bot;
-        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b)) {
+        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b) || server.bot.party.BotLpqLead.leads(b)) {
             return true;
         }
         Party party = c.getParty();
@@ -958,6 +959,9 @@ public final class BotWorld {
         BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq == null && a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL) {
             kpq = BotKpq.wanted(c, Bot.rng(), server.bot.party.BotHpq.LOBBY);
+        }
+        if (kpq == null && a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL) {
+            kpq = server.bot.party.BotLpq.wanted(c, Bot.rng());
         }
         if (kpq != null) {
             a = BotLife.Activity.TOWN;

@@ -117,6 +117,10 @@ public final class BotHurt {
 
     /** Mob body or mob attack overlapping him, like the client's check; at most one hit per invincibility window. */
     public void touch(MapleMap map, Point pos, long now) {
+        if (b.bot.getBuffedValue(BuffStat.DARKSIGHT) != null) { // Dark Sight: no mob sees him, its body or its attacks
+            swipes.clear();
+            return;
+        }
         BotHit.Hit hit = null;
         Monster by = null;
         for (java.util.Iterator<Swipe> it = swipes.iterator(); it.hasNext(); ) {
