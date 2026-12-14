@@ -142,6 +142,7 @@ public final class Bot {
             move.route.plan = null;
             target.farmPlatform = -1;
             move.airSwing = false;
+            move.airBand = server.bot.move.BotMove.APEX_BAND;
             circuit.reset();
             swingUntil = 0;
             follow.queue.clear();

@@ -47,7 +47,9 @@ public final class BotPet {
     static final int LEASH_X = 450, LEASH_Y = 200; // owner outside the pet +- this: the pet snaps to him (0xa0bbeb; PetLeashX=450)
     static final int LOOT_LEFT = 100, LOOT_RIGHT = 100, LOOT_UP = 128, LOOT_DOWN = 40; // the pet's grab box (0x50d652; PetLootRange=4)
     static final int LOOT_DELAY_MS = 1000; // a drop must lie this long, and the pet re-sends a drop this often (PetLootDelay=1000; log: same-drop re-sends median 1021 ms)
-    static final int LOOT_MS = 30; // the pet's own update tick; client-truth.log PET_LOOT: 32 ms median inside a burst
+    static final int LOOT_MS = 30; // the pet's own update tick, while nothing is in its box
+    // owner: a pile is not taken at the tick rate. client-truth.log PET_LOOT, the gap from one drop to the next (gaps under 1.1 s, 3004 of them), its deciles
+    static final int[] NEXT_MS = {0, 16, 29, 36, 47, 84, 129, 200, 416, 729, 1099};
     static final int OWNER_MS = 15_000; // a monster drop's ownership; only Magic Scales pets take others' drops after it
     static final int SWEEP_X = 400, SWEEP_Y = 64; // Wing Boots: the pet goes for drops within ownerX +- this and its own y +- this (PetSweepRange=275, PetSweepHeight=64)
     // client-truth.log MOVE_PET: packets 510 ms of fragments, median 515 ms apart
@@ -96,8 +98,7 @@ public final class BotPet {
             return;
         }
         if (now >= lootAt) {
-            lootAt = now + LOOT_MS;
-            fetch(c, pet, now);
+            lootAt = now + (fetch(c, pet, now) ? next(Bot.rng()) : LOOT_MS);
         }
         if (now >= moveAt) {
             moveAt = now + MOVE_MS;
@@ -234,17 +235,24 @@ public final class BotPet {
     }
 
     /** One drop in the pet's grab box to the pet through the client's pet-loot packet; the client sends each drop again only after LOOT_DELAY_MS. */
-    private void fetch(Character c, Pet pet, long now) {
+    /** A gap after a pick-up drawn from the recorded ones: a decile, then evenly inside it. */
+    static int next(java.util.Random rng) {
+        int d = rng.nextInt(NEXT_MS.length - 1);
+        return Math.max(LOOT_MS, NEXT_MS[d] + rng.nextInt(NEXT_MS[d + 1] - NEXT_MS[d] + 1));
+    }
+
+    /** True when the pet took a drop. */
+    private boolean fetch(Character c, Pet pet, long now) {
         Point p = at(c, pet);
         tried.values().removeIf(t -> t <= now);
         MapItem m = nextLoot(c, p, c.getMap().getMapObjectsInRange(p, 170.0 * 170.0, List.of(MapObjectType.ITEM)), it -> tried.containsKey(it.getObjectId()));
         if (m == null) {
-            return;
+            return false;
         }
         PET_LOOT.handlePacket(BotPackets.in(BotActs.petLoot(pet.getUniqueId(), b.fieldKey(), tick(), p.x, p.y, m.getObjectId(), 0)), c.getClient());
         tried.put(m.getObjectId(), now + LOOT_DELAY_MS);
         if (!m.isPickedUp()) {
-            return;
+            return false;
         }
         if (m.getMeso() > 0) {
             b.stats.mesos += m.getMeso();
@@ -254,6 +262,7 @@ public final class BotPet {
                 BotEvents.emit(c, BotEvents.Kind.LOOT_RARE, m.getItemId(), 1, 0, 0);
             }
         }
+        return true;
     }
 
     /** The pet follows the owner, or goes for a drop when it wears Wing Boots, through the client's move-pet packet: one packet per MOVE_MS with the fragments of that time. */

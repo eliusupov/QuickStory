@@ -37,6 +37,21 @@ class BotPetSimTest {
         BotSim.initOnce();
     }
 
+    /** Owner: a bot's pet takes a pile at the pace of the owner's own pet (client-truth.log), not one drop every 30 ms. */
+    @Test
+    void thePetTakesAPileAtThePaceOfARealPet() {
+        java.util.Random rng = new java.util.Random(1);
+        int[] gaps = new int[4000];
+        for (int i = 0; i < gaps.length; i++) {
+            gaps[i] = BotPet.next(rng);
+            assertTrue(gaps[i] >= BotPet.LOOT_MS && gaps[i] <= 1099, "gap " + gaps[i]);
+        }
+        java.util.Arrays.sort(gaps);
+        int median = gaps[gaps.length / 2];
+        assertTrue(median >= 55 && median <= 110, "the recorded median gap is ~66 ms: " + median);
+        assertTrue(java.util.Arrays.stream(gaps).average().orElse(0) > 150, "ten drops take seconds, not 300 ms");
+    }
+
     @Test
     void botWithNxOwnsASummonedPetThatLoots() throws Exception {
         try (BotSim s = new BotSim(true, HENESYS, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {

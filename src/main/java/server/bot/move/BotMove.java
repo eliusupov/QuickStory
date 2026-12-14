@@ -30,8 +30,9 @@ public final class BotMove {
     public boolean noWay; // the last go() found no route
     public int passKeys; // direction held in the air of a hop over a mob
     private boolean aloft; // was in the air or on a rope last tick
-    private static final double APEX_BAND = 0.3; // share of the take-off speed still counted as the top of the jump
+    public static final double APEX_BAND = 0.3; // share of the take-off speed still counted as the top of the jump
     public boolean airSwing; // swing in the air of the current jump as soon as a mob is in reach
+    public double airBand = APEX_BAND; // owner: when in the jump he swings, as the share of take-off speed left (0.7 early, 0.3 a quarter second in, 0 at the top)
     private boolean hopSwung; // the route hop in progress already had its swing
     public MapleMap bodyMap;
     public Point bodyAt;
@@ -120,6 +121,7 @@ public final class BotMove {
     public boolean inMotion() {
         if (b.body == null || !b.body.busy() || b.body.phys.state() == BotPhysics.SWIM && !b.body.phys.hurt()) { // swimming: go() steers him every tick
             airSwing = false;
+            airBand = APEX_BAND;
             hopSwung = false;
             passKeys = 0;
             flashGoal = null;
@@ -142,11 +144,13 @@ public final class BotMove {
                 flashGoal = null;
             }
         }
-        if ((airSwing || b.engage.fighting && route.plan != null && !hopSwung) && BotEngage.airborneAttacks(b.bot.getJob().getId()) && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -APEX_BAND * BotPhysics.JUMP_PX_S) { // thrown at the top of the jump, not on take-off
+        if ((airSwing || b.engage.fighting && route.plan != null && !hopSwung) && BotEngage.airborneAttacks(b.bot.getJob().getId()) && !b.body.phys.climbing() && b.body.phys.vspeedPxPerSec() >= -airBand * BotPhysics.JUMP_PX_S) { // thrown in the air, not on take-off
             BotAttack.Swing sw = b.engage.swing(b.bot.getMap(), b.bot.getPosition(), null);
             if (sw != null) {
+                flush(); // the viewers see him in the air before the throw, not on the ground
                 b.engage.attack(sw);
                 airSwing = false;
+                airBand = APEX_BAND;
                 hopSwung = true;
             }
         }

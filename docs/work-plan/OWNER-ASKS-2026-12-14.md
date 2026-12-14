@@ -17,5 +17,9 @@
 - [x] KPQ stage 1: bots leave a player's kill coupons until he has his pass.
 - [x] HPQ checked: bots never wait for a player there; no change.
 - [x] Flaky tests fixed at the cause: double price in one line, 'put it in already' line, a visit's purchase at its time limit, creation pace on game time.
+- [x] Assassin jump throws: early / quarter second / top, seen from the air.
+- [x] Bot pets pick up at a real pet's pace.
+- [ ] Trace-less NPE on the Gray maps (221040300/301/400, ~5/h, skips one bot tick): restart now keeps stack traces; fix once the trace is in.
+- [ ] Dexless assassin hats/scrolls: answered only (owner: no change yet).
 - Built 51296e650 + minigames; none live until restart.
 - [ ] Restart only on the owner's go (he is playing).

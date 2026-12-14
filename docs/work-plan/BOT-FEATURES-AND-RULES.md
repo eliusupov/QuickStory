@@ -58,6 +58,11 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 
+## Air attacks and pets
+
+- Owner: an assassin's jump throw comes early in the jump, a quarter second in, or at its top (one of three per jump); a shot at a mob on a ledge above waits for the top. His movement is sent before the throw, so viewers see it from the air.
+- Owner: a bot's pet takes a pile at the pace of a real pet: after each pick-up it waits a gap drawn from the recorded ones (client-truth.log PET_LOOT, median ~66 ms, up to ~1.1 s), not 30 ms. Player pets are untouched.
+
 ## Weapon choice
 
 - Owner: a bot wears the weapon that does the most damage a second among the types his branch's skills use (BotBuild.GEAR: Spearman spear/polearm incl. Frozen Tuna and snowboards, Fighter sword/axe, Page sword/blunt, mages wand/staff, ...); no lock to the type he wields.

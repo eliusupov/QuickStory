@@ -268,6 +268,7 @@ public final class BotEngage {
             }
             if (ledgeShot(pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
                 b.move.airSwing = true;
+                b.move.airBand = 0; // the mob on the ledge above: thrown from the top of the jump
                 b.move.jump();
             } else if (!b.move.go(map, pos, goal, standOff(w == null ? 0 : w.getItemId()))) {
                 // no swing reaches it from here (sw is null): on his own platform, close in until one does (mob on a lower step, body out of the box)
@@ -341,6 +342,7 @@ public final class BotEngage {
         jumping = b.bot.getJob().getId() / 100 == 4;
         b.move.passKeys = left ? BotPhysics.LEFT : BotPhysics.RIGHT;
         b.move.airSwing = true;
+        b.move.airBand = new double[]{0.7, 0.3, 0}[Bot.rng().nextInt(3)]; // owner: early, a quarter second in, or at the top
         b.move.jump();
         return true;
     }

@@ -88,11 +88,11 @@ class BotRangedSpacingSimTest {
     }
 
     @org.junit.jupiter.api.Test
-    void assassinJumpsThrowsAtTheTopAndJumpsAgain() throws Exception {
+    void assassinJumpThrowsComeEarlyMidOrAtTheTop() throws Exception {
         try (BotSim s = new BotSim(false, 100020000, new Point(500, 215), new Point(150, 215), Job.ASSASSIN, 40)) {
             Bot.rng = new java.util.Random(7);
             s.mob(PIG, 840, 215);
-            int[] n = {0, 0, 0, 0, 0}; // throws, airborne throws, throws below the top, jumps, airborne last tick
+            int[] n = {0, 0, 0, 0, 0, 0}; // throws, airborne throws, early throws, jumps, airborne last tick, throws at the top
             s.run(60_000, () -> {
                 boolean air = !s.self.body.phys.onGround();
                 n[3] += air && n[4] == 0 ? 1 : 0;
@@ -102,14 +102,15 @@ class BotRangedSpacingSimTest {
                     n[0] = now;
                     n[1] += air ? 1 : 0;
                     n[2] += air && s.self.body.phys.vspeedPxPerSec() < -0.3 * BotPhysics.JUMP_PX_S ? 1 : 0;
+                    n[5] += air && s.self.body.phys.vspeedPxPerSec() >= 0 ? 1 : 0;
                 }
                 return n[0] >= 40;
             });
-            System.out.println("[jump-throw] throws " + n[0] + " airborne " + n[1] + " early " + n[2] + " jumps " + n[3]);
+            System.out.println("[jump-throw] throws " + n[0] + " airborne " + n[1] + " early " + n[2] + " top " + n[5] + " jumps " + n[3]);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
             assertTrue(n[0] >= 40, "BUG: only " + n[0] + " throws");
             assertTrue(n[1] * 10 >= n[0] * 8, "BUG: only " + n[1] + " of " + n[0] + " throws in the air");
-            assertTrue(n[2] * 10 <= n[0], "BUG: " + n[2] + " throws on the way up, not at the top");
+            assertTrue(n[2] >= 3 && n[5] >= 3, "owner: some throws early in the jump, some at its top: early " + n[2] + " top " + n[5]);
             assertTrue(n[3] <= n[1] + 3, "BUG: " + n[3] + " jumps for " + n[1] + " air throws");
         }
     }
