@@ -184,3 +184,9 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - The next Teleport waits 600 ms after the last landing (v84 0x9863f5); before, bots chained one per 300 ms cast gap and the effects piled on the body.
 - Up/down (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor below within `range`, only onto the platform the route leads to (BotSkillMove.tryTeleportUpDown).
 - On a trip a bot does not stop to kill a mob whose body hangs or flies above a swing from the floor (BotTarget.aloft; Eos Tower's Trixter hangs 154 px up). Before, every passing bot chased it 5 s before dropping it, on almost every Eos floor.
+
+## Build variety (2026-12-14)
+
+- Builds per stage (1st/2nd/3rd/4th), a bot picks by id, build 0 twice as likely: Hero 2/1/2/2 (warrior 1st job 2), Paladin 2/1/2/2, Dark Knight 2/1/1/3, F/P 2/4/3/1, I/L 2/4/3/1, Bishop 2/2/4/2, Bowmaster and Marksman 3/1/2/2 and 3/1/1/1, Night Lord 1/2/1/2, Shadower 1/1/4/2, Buccaneer 2/2/2/2, Corsair 2/2/5/2 (Outlaw).
+- Sources: AyumiLove pre-Big Bang blog (ayumilovemaple.wordpress.com: the Dark Knight Early Berserk build) and DigitalTQ's "Before Big Bang" guides (digitaltq.com/maplestory-<class line>-pre-big-bang-skill-build-guide), her pre-BB guides republished. Each table cites its URL in BotBuild.java.
+- Not found, one build left: F/P and I/L Archmage, Marksman (only the DigitalTQ page, already used); Fighter, Page, Spearman, Dragon Knight, Hunter, Crossbowman, Sniper, Hermit, Bandit, Marauder 2nd/3rd job (DigitalTQ's builds there exceed the v84 max levels or name skills of another job). Rows past a skill's v84 max level are capped, nothing else changed.

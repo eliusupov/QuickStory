@@ -49,7 +49,7 @@ public final class BotBuild {
      * main / sec = AP codes (STR 64, DEX 128, INT 256, LUK 512). off: the secondary is kept at level + off (AyumiLove's archer, pirate and magician
      * rules), or WARRIOR / RATIO as above. cap = most the secondary gets (WARRIOR, RATIO; 0 = none).
      * alt = weapon types (item id / 10000) that pick spAlt instead of sp (null spAlt: one table).
-     * sp[stage][variant] = rows {skill, cumulative target level} in spend order; variant 0 is AyumiLove's recommended build, the others her alternatives.
+     * sp[stage][variant] = rows {skill, cumulative target level} in spend order; variant 0 is AyumiLove's recommended build, the others her alternatives or the DigitalTQ pre-Big Bang guides'.
      */
     public record Branch(int main, int sec, int cap, int off, int[] alt, int[][][][] sp, int[][][][] spAlt) {
     }
@@ -67,8 +67,20 @@ public final class BotBuild {
     private static final int[][] ARC1B = {
             {Archer.ARROW_BLOW, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8}, {Archer.DOUBLE_SHOT, 20},
             {Archer.CRITICAL_SHOT, 20}, {Archer.BLESSING_OF_AMAZON, 12}};
+    // digitaltq.com/maplestory-fighter-crusader-hero-pre-big-bang-skill-build-guide (the Warrior 1st-job build, same on its Page and Spearman pages)
+    private static final int[][] WAR1_B = {
+            {Warrior.IMPROVED_HPREC, 5}, {Warrior.IMPROVED_MAXHP, 10}, {POWER_STRIKE, 1}, {SLASH_BLAST, 20}, {POWER_STRIKE, 20},
+            {Warrior.IMPROVED_HPREC, 11}};
+    // digitaltq.com/maplestory-fire-poison-pre-big-bang-skill-build-guide (the Magician 1st-job build, same on its Ice/Lightning and Cleric pages)
+    private static final int[][] MAG1_B = {
+            {Magician.ENERGY_BOLT, 1}, {Magician.IMPROVED_MP_RECOVERY, 5}, {Magician.IMPROVED_MAX_MP_INCREASE, 10},
+            {Magician.IMPROVED_MP_RECOVERY, 16}, {Magician.MAGIC_CLAW, 20}, {Magician.MAGIC_GUARD, 20}};
+    // digitaltq.com/maplestory-archer-hunter-ranger-bowmaster-pre-big-bang-skill-build-guide (the Archer 1st-job build, same on its Crossbowman page)
+    private static final int[][] ARC1C = {
+            {Archer.ARROW_BLOW, 1}, {Archer.DOUBLE_SHOT, 1}, {Archer.BLESSING_OF_AMAZON, 3}, {Archer.EYE_OF_AMAZON, 8},
+            {Archer.DOUBLE_SHOT, 20}, {Archer.CRITICAL_SHOT, 20}, {Archer.FOCUS, 9}};
 
-    // AyumiLove pre-Big Bang blog (ayumilovemaple.wordpress.com): 2008/09/14/maplestory-warrior-skills/ , 2008/09/14/maplestory-fighter-skills/ , 2008/09/19/maplestory-crusader-skills/ , 2008/09/11/maplestory-hero-skills/ (one build each)
+    // AyumiLove pre-Big Bang blog (ayumilovemaple.wordpress.com): 2008/09/14/maplestory-warrior-skills/ , 2008/09/14/maplestory-fighter-skills/ , 2008/09/19/maplestory-crusader-skills/ , 2008/09/11/maplestory-hero-skills/ (one build each on her pages)
     private static final int[][] FIGHTER_S = {
             {Fighter.SWORD_MASTERY, 19}, {Fighter.FINAL_ATTACK_SWORD, 30}, {Fighter.RAGE, 20}, {Fighter.POWER_GUARD, 30},
             {Fighter.SWORD_MASTERY, 20}, {Fighter.SWORD_BOOSTER, 20}};
@@ -85,11 +97,24 @@ public final class BotBuild {
             {Hero.RUSH, 1}, {Hero.ADVANCED_COMBO, 1}, {Hero.BRANDISH, 30}, {Hero.ADVANCED_COMBO, 30}, {Hero.STANCE, 20},
             {Hero.MAPLE_WARRIOR, 9}, {Hero.RUSH, 12}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.ENRAGE, 30}, {Hero.RUSH, 30},
             {Hero.GUARDIAN, 30}, {Hero.ACHILLES, 30}, {Hero.MONSTER_MAGNET, 11}};
+    // digitaltq.com/maplestory-fighter-crusader-hero-pre-big-bang-skill-build-guide
+    private static final int[][] CRUSADER_S2 = {
+            {Crusader.COMBO, 30}, {Crusader.SWORD_COMA, 30}, {Crusader.SWORD_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 20},
+            {Crusader.IMPROVING_MPREC, 11}};
+    // digitaltq.com/maplestory-fighter-crusader-hero-pre-big-bang-skill-build-guide
+    private static final int[][] CRUSADER_A2 = {
+            {Crusader.COMBO, 30}, {Crusader.AXE_COMA, 30}, {Crusader.AXE_PANIC, 30}, {Crusader.SHOUT, 30}, {Crusader.ARMOR_CRASH, 20},
+            {Crusader.IMPROVING_MPREC, 11}};
+    // digitaltq.com/maplestory-fighter-crusader-hero-pre-big-bang-skill-build-guide
+    private static final int[][] HERO_B = {
+            {Hero.RUSH, 1}, {Hero.BRANDISH, 10}, {Hero.ADVANCED_COMBO, 10}, {Hero.MAPLE_WARRIOR, 10}, {Hero.BRANDISH, 30},
+            {Hero.ADVANCED_COMBO, 30}, {Hero.MAPLE_WARRIOR, 20}, {Hero.STANCE, 30}, {Hero.MAPLE_WARRIOR, 30}, {Hero.ENRAGE, 30},
+            {Hero.ACHILLES, 30}, {Hero.RUSH, 30}, {Hero.HEROS_WILL, 5}, {Hero.GUARDIAN, 26}};
     private static final Branch FIGHTER = new Branch(STR, DEX, 100, WARRIOR, new int[]{131, 141},
-            new int[][][][]{{WAR1}, {FIGHTER_S}, {CRUSADER_S}, {HERO}},
-            new int[][][][]{{WAR1}, {FIGHTER_A}, {CRUSADER_A}, {HERO}});
+            new int[][][][]{{WAR1, WAR1_B}, {FIGHTER_S}, {CRUSADER_S, CRUSADER_S2}, {HERO, HERO_B}},
+            new int[][][][]{{WAR1, WAR1_B}, {FIGHTER_A}, {CRUSADER_A, CRUSADER_A2}, {HERO, HERO_B}});
 
-    // AyumiLove: 2008/09/14/maplestory-page-skills/ , 2008/09/19/maplestory-white-knight-skills/ , 2008/09/19/maplestory-paladin-skills/ (one build each; the Paladin page ends at level 163, Stance 30)
+    // AyumiLove: 2008/09/14/maplestory-page-skills/ , 2008/09/19/maplestory-white-knight-skills/ , 2008/09/19/maplestory-paladin-skills/ (one build each on her pages; the Paladin page ends at level 163, Stance 30)
     private static final int[][] PAGE_S = {
             {Page.SWORD_MASTERY, 19}, {Page.FINAL_ATTACK_SWORD, 30}, {Page.THREATEN, 20}, {Page.POWER_GUARD, 30},
             {Page.SWORD_MASTERY, 20}, {Page.SWORD_BOOSTER, 20}};
@@ -110,9 +135,27 @@ public final class BotBuild {
     private static final int[][] PALADIN_B = {
             {Paladin.RUSH, 1}, {Paladin.BW_HOLY_CHARGE, 20}, {Paladin.BLAST, 30}, {Paladin.MAPLE_WARRIOR, 9}, {Paladin.STANCE, 5},
             {Paladin.ADVANCED_CHARGE, 10}, {Paladin.HEAVENS_HAMMER, 30}, {Paladin.STANCE, 30}};
+    // digitaltq.com/maplestory-page-white-knight-paladin-pre-big-bang-skill-build-guide
+    private static final int[][] WK_S2 = {
+            {WhiteKnight.SWORD_FIRE_CHARGE, 30}, {WhiteKnight.SWORD_ICE_CHARGE, 30}, {WhiteKnight.SWORD_LIT_CHARGE, 30},
+            {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.MAGIC_CRASH, 20}, {WhiteKnight.IMPROVING_MP_RECOVERY, 11}};
+    // digitaltq.com/maplestory-page-white-knight-paladin-pre-big-bang-skill-build-guide
+    private static final int[][] WK_B2 = {
+            {WhiteKnight.BW_FIRE_CHARGE, 30}, {WhiteKnight.BW_ICE_CHARGE, 30}, {WhiteKnight.BW_LIT_CHARGE, 30},
+            {WhiteKnight.CHARGE_BLOW, 30}, {WhiteKnight.MAGIC_CRASH, 20}, {WhiteKnight.IMPROVING_MP_RECOVERY, 11}};
+    // digitaltq.com/maplestory-page-white-knight-paladin-pre-big-bang-skill-build-guide
+    private static final int[][] PALADIN_S2 = {
+            {Paladin.RUSH, 1}, {Paladin.ADVANCED_CHARGE, 10}, {Paladin.MAPLE_WARRIOR, 10}, {Paladin.HEAVENS_HAMMER, 30},
+            {Paladin.BLAST, 30}, {Paladin.STANCE, 30}, {Paladin.MAPLE_WARRIOR, 20}, {Paladin.SWORD_HOLY_CHARGE, 20},
+            {Paladin.MAPLE_WARRIOR, 30}, {Paladin.ACHILLES, 30}, {Paladin.RUSH, 30}, {Paladin.HEROS_WILL, 5}, {Paladin.GUARDIAN, 26}};
+    // digitaltq.com/maplestory-page-white-knight-paladin-pre-big-bang-skill-build-guide
+    private static final int[][] PALADIN_B2 = {
+            {Paladin.RUSH, 1}, {Paladin.ADVANCED_CHARGE, 10}, {Paladin.MAPLE_WARRIOR, 10}, {Paladin.HEAVENS_HAMMER, 30},
+            {Paladin.BLAST, 30}, {Paladin.STANCE, 30}, {Paladin.MAPLE_WARRIOR, 20}, {Paladin.BW_HOLY_CHARGE, 20},
+            {Paladin.MAPLE_WARRIOR, 30}, {Paladin.ACHILLES, 30}, {Paladin.RUSH, 30}, {Paladin.HEROS_WILL, 5}, {Paladin.GUARDIAN, 26}};
     private static final Branch PAGE = new Branch(STR, DEX, 100, WARRIOR, new int[]{132, 142},
-            new int[][][][]{{WAR1}, {PAGE_S}, {WK_S}, {PALADIN_S}},
-            new int[][][][]{{WAR1}, {PAGE_B}, {WK_B}, {PALADIN_B}});
+            new int[][][][]{{WAR1, WAR1_B}, {PAGE_S}, {WK_S, WK_S2}, {PALADIN_S, PALADIN_S2}},
+            new int[][][][]{{WAR1, WAR1_B}, {PAGE_B}, {WK_B, WK_B2}, {PALADIN_B, PALADIN_B2}});
 
     // AyumiLove: 2008/09/14/maplestory-spearman-skills/ , 2008/09/19/maplestory-dragon-knight-skills/ (spear-only and polearm-only builds; her hybrid build needs both weapons, not used) , 2008/09/10/maplestory-dark-knight-skills/ (Late Berserk build; Early Berserk ends at level 138, not used)
     private static final int[][] SPEARMAN_S = {
@@ -134,9 +177,21 @@ public final class BotBuild {
             {DarkKnight.ACHILLES, 10}, {DarkKnight.STANCE, 20}, {DarkKnight.ACHILLES, 20}, {DarkKnight.STANCE, 30},
             {DarkKnight.BERSERK, 20}, {DarkKnight.RUSH, 11}, {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.ACHILLES, 30},
             {DarkKnight.HEROS_WILL, 1}};
+    // AyumiLove: 2008/09/10/maplestory-dark-knight-skills/ (Early Berserk build; ends at level 138, then the Late Berserk rows above: Aura / Berserk 2:1 interleave kept as Berserk first)
+    private static final int[][] DARK_KNIGHT_E = {
+            {DarkKnight.RUSH, 1}, {DarkKnight.BEHOLDER, 10}, {DarkKnight.AURA_OF_BEHOLDER, 10}, {DarkKnight.BERSERK, 19},
+            {DarkKnight.AURA_OF_BEHOLDER, 25}, {DarkKnight.MAPLE_WARRIOR, 9}, {DarkKnight.ACHILLES, 10}, {DarkKnight.STANCE, 20},
+            {DarkKnight.ACHILLES, 20}, {DarkKnight.STANCE, 30}, {DarkKnight.BERSERK, 20}, {DarkKnight.RUSH, 11},
+            {DarkKnight.HEX_OF_BEHOLDER, 20}, {DarkKnight.ACHILLES, 30}, {DarkKnight.HEROS_WILL, 1}};
+    // digitaltq.com/maplestory-spearman-dragon-knight-dark-knight-pre-big-bang-skill-build-guide (Rush, Aura of Beholder capped at max level)
+    private static final int[][] DARK_KNIGHT_B = {
+            {DarkKnight.RUSH, 1}, {DarkKnight.BERSERK, 10}, {DarkKnight.MAPLE_WARRIOR, 10}, {DarkKnight.BEHOLDER, 10},
+            {DarkKnight.BERSERK, 20}, {DarkKnight.AURA_OF_BEHOLDER, 10}, {DarkKnight.STANCE, 30}, {DarkKnight.ACHILLES, 30},
+            {DarkKnight.MAPLE_WARRIOR, 20}, {DarkKnight.BERSERK, 30}, {DarkKnight.AURA_OF_BEHOLDER, 25}, {DarkKnight.HEX_OF_BEHOLDER, 20},
+            {DarkKnight.MAPLE_WARRIOR, 30}, {DarkKnight.MONSTER_MAGNET, 30}, {DarkKnight.RUSH, 30}};
     private static final Branch SPEARMAN = new Branch(STR, DEX, 100, WARRIOR, new int[]{144},
-            new int[][][][]{{WAR1}, {SPEARMAN_S}, {DRAGON_S}, {DARK_KNIGHT}},
-            new int[][][][]{{WAR1}, {SPEARMAN_P}, {DRAGON_P}, {DARK_KNIGHT}});
+            new int[][][][]{{WAR1, WAR1_B}, {SPEARMAN_S}, {DRAGON_S}, {DARK_KNIGHT, DARK_KNIGHT_E, DARK_KNIGHT_B}},
+            new int[][][][]{{WAR1, WAR1_B}, {SPEARMAN_P}, {DRAGON_P}, {DARK_KNIGHT, DARK_KNIGHT_E, DARK_KNIGHT_B}});
 
     // AyumiLove: 2008/08/17/maplestory-magician-skills/ , 2008/08/17/maplestory-fire-poison-wizard-skills/ (3 builds) , 2008/09/19/maplestory-3rd-job-fire-poison-skills/ (2 builds); she has no F/P Archmage page, the 4th-job rows are the digitaltq ones
     private static final int[][] FPW_0 = {
@@ -158,8 +213,17 @@ public final class BotBuild {
             {FPArchMage.METEOR_SHOWER, 10}, {FPArchMage.MAPLE_WARRIOR, 10}, {FPArchMage.METEOR_SHOWER, 30}, {FPArchMage.MAPLE_WARRIOR, 20},
             {FPArchMage.PARALYZE, 30}, {FPArchMage.MAPLE_WARRIOR, 30}, {FPArchMage.ELQUINES, 30}, {FPArchMage.INFINITY, 30},
             {FPArchMage.FIRE_DEMON, 30}, {FPArchMage.MANA_REFLECTION, 30}, {FPArchMage.BIG_BANG, 30}, {FPArchMage.HEROS_WILL, 1}};
+    // digitaltq.com/maplestory-fire-poison-pre-big-bang-skill-build-guide (Poison Breath capped at its max level)
+    private static final int[][] FPW_3 = {
+            {FPWizard.TELEPORT, 1}, {FPWizard.FIRE_ARROW, 30}, {FPWizard.TELEPORT, 7}, {FPWizard.MP_EATER, 20}, {FPWizard.MEDITATION, 20},
+            {FPWizard.TELEPORT, 20}, {FPWizard.POISON_BREATH, 30}};
+    // digitaltq.com/maplestory-fire-poison-pre-big-bang-skill-build-guide
+    private static final int[][] FPM_2 = {
+            {FPMage.ELEMENT_AMPLIFICATION, 1}, {FPMage.EXPLOSION, 1}, {FPMage.POISON_MIST, 30}, {FPMage.SPELL_BOOSTER, 12},
+            {FPMage.EXPLOSION, 30}, {FPMage.SPELL_BOOSTER, 20}, {FPMage.ELEMENT_AMPLIFICATION, 30}, {FPMage.PARTIAL_RESISTANCE, 20},
+            {FPMage.SEAL, 20}, {FPMage.ELEMENT_COMPOSITION, 1}};
     private static final Branch FIRE_POISON = new Branch(INT, LUK, 0, 3, new int[]{},
-            new int[][][][]{{MAG1}, {FPW_0, FPW_1, FPW_2}, {FPM_0, FPM_1}, {FP_ARCH}}, null);
+            new int[][][][]{{MAG1, MAG1_B}, {FPW_0, FPW_1, FPW_2, FPW_3}, {FPM_0, FPM_1, FPM_2}, {FP_ARCH}}, null);
 
     // AyumiLove: 2008/08/17/maplestory-magician-skills/ , 2008/08/18/maplestory-icelightning-wizard-skills/ (3 builds) , 2008/09/19/maplestory-3rd-job-ice-lightning-skills/ (2 builds); no I/L Archmage page, the 4th-job rows are the digitaltq ones
     private static final int[][] ILW_0 = {
@@ -181,8 +245,16 @@ public final class BotBuild {
             {ILArchMage.BLIZZARD, 10}, {ILArchMage.MAPLE_WARRIOR, 10}, {ILArchMage.BLIZZARD, 30}, {ILArchMage.MAPLE_WARRIOR, 20},
             {ILArchMage.CHAIN_LIGHTNING, 30}, {ILArchMage.MAPLE_WARRIOR, 30}, {ILArchMage.IFRIT, 30}, {ILArchMage.INFINITY, 30},
             {ILArchMage.ICE_DEMON, 30}, {ILArchMage.MANA_REFLECTION, 30}, {ILArchMage.BIG_BANG, 30}, {ILArchMage.HEROS_WILL, 1}};
+    // digitaltq.com/maplestory-ice-lightning-pre-big-bang-skill-build-guide
+    private static final int[][] ILW_3 = {
+            {ILWizard.TELEPORT, 1}, {ILWizard.THUNDERBOLT, 30}, {ILWizard.TELEPORT, 7}, {ILWizard.MP_EATER, 20},
+            {ILWizard.MEDITATION, 20}, {ILWizard.TELEPORT, 20}, {ILWizard.COLD_BEAM, 30}, {ILWizard.SLOW, 1}};
+    // digitaltq.com/maplestory-ice-lightning-pre-big-bang-skill-build-guide
+    private static final int[][] ILM_2 = {
+            {ILMage.ELEMENT_AMPLIFICATION, 1}, {ILMage.ICE_STRIKE, 30}, {ILMage.SPELL_BOOSTER, 12}, {ILMage.ELEMENT_AMPLIFICATION, 30},
+            {ILMage.SPELL_BOOSTER, 20}, {ILMage.ELEMENT_COMPOSITION, 30}, {ILMage.PARTIAL_RESISTANCE, 20}, {ILMage.SEAL, 20}};
     private static final Branch ICE_LIGHTNING = new Branch(INT, LUK, 0, 3, new int[]{},
-            new int[][][][]{{MAG1}, {ILW_0, ILW_1, ILW_2}, {ILM_0, ILM_1}, {IL_ARCH}}, null);
+            new int[][][][]{{MAG1, MAG1_B}, {ILW_0, ILW_1, ILW_2, ILW_3}, {ILM_0, ILM_1, ILM_2}, {IL_ARCH}}, null);
 
     // AyumiLove: 2008/08/17/maplestory-magician-skills/ , 2008/08/18/maplestory-cleric-skills/ , 2008/09/19/maplestory-priest-skills/ (3 builds) , 2008/09/19/maplestory-bishop-skills/ (ends at level 145: the rest is digitaltq, she has no later page)
     private static final int[][] CLERIC_2 = {
@@ -204,8 +276,21 @@ public final class BotBuild {
             {Bishop.GENESIS, 1}, {Bishop.RESURRECTION, 1}, {Bishop.MAPLE_WARRIOR, 9}, {Bishop.INFINITY, 30}, {Bishop.GENESIS, 8},
             {Bishop.BAHAMUT, 30}, {Bishop.MAPLE_WARRIOR, 30}, {Bishop.ANGEL_RAY, 30}, {Bishop.RESURRECTION, 10}, {Bishop.GENESIS, 30},
             {Bishop.MANA_REFLECTION, 30}, {Bishop.HOLY_SHIELD, 30}, {Bishop.BIG_BANG, 21}};
+    // digitaltq.com/maplestory-cleric-priest-bishop-pre-big-bang-skill-build-guide
+    private static final int[][] CLERIC_2B = {
+            {Cleric.TELEPORT, 1}, {Cleric.HEAL, 30}, {Cleric.MP_EATER, 20}, {Cleric.INVINCIBLE, 5}, {Cleric.BLESS, 20},
+            {Cleric.TELEPORT, 20}, {Cleric.INVINCIBLE, 20}, {Cleric.HOLY_ARROW, 11}};
+    // digitaltq.com/maplestory-cleric-priest-bishop-pre-big-bang-skill-build-guide
+    private static final int[][] PRIEST_3 = {
+            {Priest.DISPEL, 3}, {Priest.HOLY_SYMBOL, 30}, {Priest.MYSTIC_DOOR, 1}, {Priest.SHINING_RAY, 30}, {Priest.SUMMON_DRAGON, 30},
+            {Priest.ELEMENTAL_RESISTANCE, 20}, {Priest.DISPEL, 20}, {Priest.MYSTIC_DOOR, 20}, {Priest.DOOM, 1}};
+    // digitaltq.com/maplestory-cleric-priest-bishop-pre-big-bang-skill-build-guide
+    private static final int[][] BISHOP_B = {
+            {Bishop.GENESIS, 30}, {Bishop.MAPLE_WARRIOR, 30}, {Bishop.RESURRECTION, 1}, {Bishop.BAHAMUT, 30}, {Bishop.ANGEL_RAY, 30},
+            {Bishop.RESURRECTION, 10}, {Bishop.INFINITY, 30}, {Bishop.MANA_REFLECTION, 30}, {Bishop.HOLY_SHIELD, 30},
+            {Bishop.BIG_BANG, 21}};
     private static final Branch CLERIC = new Branch(INT, LUK, 0, 3, new int[]{},
-            new int[][][][]{{MAG1}, {CLERIC_2}, {PRIEST_0, PRIEST_1, PRIEST_2}, {BISHOP}}, null);
+            new int[][][][]{{MAG1, MAG1_B}, {CLERIC_2, CLERIC_2B}, {PRIEST_0, PRIEST_1, PRIEST_2, PRIEST_3}, {BISHOP, BISHOP_B}}, null);
 
     // AyumiLove: 2008/09/14/maplestory-bowman-skills/ (2 builds) , 2008/09/19/maplestory-hunter-skills/ , 2008/09/19/maplestory-ranger-skills/ , 2008/12/01/maplestory-bow-master-skills-skill-build/ (a max-level summary only: rows follow its summary line order)
     private static final int[][] HUNTER_2 = {
@@ -218,8 +303,19 @@ public final class BotBuild {
             {Bowmaster.MAPLE_WARRIOR, 20}, {Bowmaster.HEROS_WILL, 1}, {Bowmaster.PHOENIX, 30}, {Bowmaster.SHARP_EYES, 30},
             {Bowmaster.BOW_EXPERT, 30}, {Bowmaster.CONCENTRATE, 30}, {Bowmaster.DRAGONS_BREATH, 30}, {Bowmaster.HURRICANE, 30},
             {Bowmaster.HAMSTRING, 30}};
+    // digitaltq.com/maplestory-archer-hunter-ranger-bowmaster-pre-big-bang-skill-build-guide
+    private static final int[][] RANGER_B = {
+            {Ranger.STRAFE, 30}, {Ranger.MORTAL_BLOW, 5}, {Ranger.ARROW_RAIN, 30}, {Ranger.PUPPET, 5}, {Ranger.SILVER_HAWK, 30},
+            {Ranger.PUPPET, 20}, {Ranger.THRUST, 20}, {Ranger.MORTAL_BLOW, 20}};
+    // digitaltq.com/maplestory-archer-hunter-ranger-bowmaster-pre-big-bang-skill-build-guide
+    private static final int[][] BOWMASTER_B = {
+            {Bowmaster.HURRICANE, 1}, {Bowmaster.SHARP_EYES, 10}, {Bowmaster.HURRICANE, 10}, {Bowmaster.MAPLE_WARRIOR, 10},
+            {Bowmaster.BOW_EXPERT, 10}, {Bowmaster.SHARP_EYES, 20}, {Bowmaster.HURRICANE, 20}, {Bowmaster.BOW_EXPERT, 20},
+            {Bowmaster.SHARP_EYES, 30}, {Bowmaster.HURRICANE, 30}, {Bowmaster.BOW_EXPERT, 30}, {Bowmaster.MAPLE_WARRIOR, 20},
+            {Bowmaster.CONCENTRATE, 30}, {Bowmaster.PHOENIX, 30}, {Bowmaster.MAPLE_WARRIOR, 30}, {Bowmaster.DRAGONS_BREATH, 30},
+            {Bowmaster.HAMSTRING, 30}, {Bowmaster.HEROS_WILL, 1}};
     private static final Branch HUNTER = new Branch(DEX, STR, 0, 5, new int[]{},
-            new int[][][][]{{ARC1A, ARC1B}, {HUNTER_2}, {RANGER}, {BOWMASTER}}, null);
+            new int[][][][]{{ARC1A, ARC1B, ARC1C}, {HUNTER_2}, {RANGER, RANGER_B}, {BOWMASTER, BOWMASTER_B}}, null);
 
     // AyumiLove: 2008/09/14/maplestory-bowman-skills/ (2 builds) , 2008/09/15/maplestory-crossbow-skills/ (her Focus rows are 1st-job SP, left out) , 2008/09/19/maplestory-sniper-skills/ ; no Marksman page, the 4th-job rows are the digitaltq ones
     private static final int[][] CROSSBOWMAN_2 = {
@@ -237,7 +333,7 @@ public final class BotBuild {
             {Marksman.SHARP_EYES, 30}, {Marksman.FROST_PREY, 30}, {Marksman.MAPLE_WARRIOR, 30}, {Marksman.DRAGONS_BREATH, 30},
             {Marksman.BLIND, 28}, {Marksman.HEROS_WILL, 1}};
     private static final Branch CROSSBOWMAN = new Branch(DEX, STR, 0, 0, new int[]{},
-            new int[][][][]{{ARC1A, ARC1B}, {CROSSBOWMAN_2}, {SNIPER}, {MARKSMAN}}, null);
+            new int[][][][]{{ARC1A, ARC1B, ARC1C}, {CROSSBOWMAN_2}, {SNIPER}, {MARKSMAN}}, null);
 
     // AyumiLove: 2008/09/14/maplestory-thief-skills/ , 2008/09/19/maplestory-assassin-skills/ , .../maplestory-hermit-skills/ , .../maplestory-night-lord-skills/ (one build; Fake 30 / Maple Warrior 30 as her summary ends)
     private static final int[][] THIEF_A = {
@@ -256,8 +352,19 @@ public final class BotBuild {
             {NightLord.TRIPLE_THROW, 21}, {NightLord.SHADOW_STARS, 30}, {NightLord.NINJA_AMBUSH, 30}, {NightLord.VENOMOUS_STAR, 30},
             {NightLord.MAPLE_WARRIOR, 20}, {NightLord.NINJA_STORM, 27}, {NightLord.TAUNT, 20}, {NightLord.TRIPLE_THROW, 30},
             {NightLord.SHADOW_SHIFTER, 30}, {NightLord.MAPLE_WARRIOR, 30}};
+    // digitaltq.com/maplestory-thief-assassin-hermit-night-lord-pre-big-bang-skill-build-guide
+    private static final int[][] ASSASSIN_2B = {
+            {Assassin.CLAW_MASTERY, 5}, {Assassin.CLAW_BOOSTER, 8}, {Assassin.CRITICAL_THROW, 30}, {Assassin.HASTE, 20},
+            {Assassin.CLAW_MASTERY, 20}, {Assassin.CLAW_BOOSTER, 20}, {Assassin.ENDURE, 3}, {Assassin.DRAIN, 28}};
+    // digitaltq.com/maplestory-thief-assassin-hermit-night-lord-pre-big-bang-skill-build-guide
+    private static final int[][] NIGHT_LORD_B = {
+            {NightLord.MAPLE_WARRIOR, 10}, {NightLord.TRIPLE_THROW, 10}, {NightLord.SHADOW_STARS, 10}, {NightLord.SHADOW_SHIFTER, 10},
+            {NightLord.TRIPLE_THROW, 20}, {NightLord.SHADOW_STARS, 20}, {NightLord.SHADOW_SHIFTER, 20}, {NightLord.VENOMOUS_STAR, 7},
+            {NightLord.TRIPLE_THROW, 30}, {NightLord.MAPLE_WARRIOR, 20}, {NightLord.SHADOW_STARS, 30}, {NightLord.SHADOW_SHIFTER, 30},
+            {NightLord.VENOMOUS_STAR, 17}, {NightLord.MAPLE_WARRIOR, 30}, {NightLord.VENOMOUS_STAR, 27}, {NightLord.TAUNT, 30},
+            {NightLord.NINJA_AMBUSH, 30}, {NightLord.NINJA_STORM, 30}, {NightLord.HEROS_WILL, 4}};
     private static final Branch ASSASSIN = new Branch(LUK, DEX, 70, RATIO, new int[]{},
-            new int[][][][]{{THIEF_A}, {ASSASSIN_2}, {HERMIT}, {NIGHT_LORD}}, null);
+            new int[][][][]{{THIEF_A}, {ASSASSIN_2, ASSASSIN_2B}, {HERMIT}, {NIGHT_LORD, NIGHT_LORD_B}}, null);
 
     // AyumiLove: 2008/09/14/maplestory-thief-skills/ , 2008/09/19/maplestory-bandit-skills/ , .../maplestory-chief-bandit-skills/ (BOT, Assaulter and Meso Explosion builds) , .../maplestory-shadower-skills/ (Free SP left unspent, as she does)
     private static final int[][] THIEF_B = {
@@ -282,8 +389,18 @@ public final class BotBuild {
             {Shadower.MAPLE_WARRIOR, 1}, {Shadower.BOOMERANG_STEP, 30}, {Shadower.VENOMOUS_STAB, 30}, {Shadower.SHADOW_SHIFTER, 30},
             {Shadower.ASSASSINATE, 30}, {Shadower.MAPLE_WARRIOR, 20}, {Shadower.TAUNT, 2}, {Shadower.SMOKE_SCREEN, 30},
             {Shadower.NINJA_AMBUSH, 30}, {Shadower.TAUNT, 30}};
+    // digitaltq.com/maplestory-rogue-bandit-chief-bandit-shadower-pre-big-bang-skill-build-guide
+    private static final int[][] CHIEF_4 = {
+            {ChiefBandit.ASSAULTER, 1}, {ChiefBandit.CHAKRA, 3}, {ChiefBandit.MESO_EXPLOSION, 30}, {ChiefBandit.BAND_OF_THIEVES, 30},
+            {ChiefBandit.MESO_GUARD, 20}, {ChiefBandit.ASSAULTER, 30}, {ChiefBandit.PICKPOCKET, 20}, {ChiefBandit.CHAKRA, 21}};
+    // digitaltq.com/maplestory-rogue-bandit-chief-bandit-shadower-pre-big-bang-skill-build-guide (Hero's Will capped at max level)
+    private static final int[][] SHADOWER_B = {
+            {Shadower.BOOMERANG_STEP, 1}, {Shadower.VENOMOUS_STAB, 1}, {Shadower.SHADOW_SHIFTER, 1}, {Shadower.SMOKE_SCREEN, 1},
+            {Shadower.MAPLE_WARRIOR, 10}, {Shadower.BOOMERANG_STEP, 30}, {Shadower.ASSASSINATE, 30}, {Shadower.MAPLE_WARRIOR, 20},
+            {Shadower.SMOKE_SCREEN, 10}, {Shadower.SHADOW_SHIFTER, 30}, {Shadower.SMOKE_SCREEN, 30}, {Shadower.MAPLE_WARRIOR, 30},
+            {Shadower.TAUNT, 30}, {Shadower.VENOMOUS_STAB, 30}, {Shadower.HEROS_WILL, 5}, {Shadower.NINJA_AMBUSH, 25}};
     private static final Branch BANDIT = new Branch(LUK, DEX, 70, RATIO, new int[]{},
-            new int[][][][]{{THIEF_B}, {BANDIT_2}, {CHIEF_BOT, CHIEF_AST, CHIEF_ME}, {SHADOWER}}, null);
+            new int[][][][]{{THIEF_B}, {BANDIT_2}, {CHIEF_BOT, CHIEF_AST, CHIEF_ME, CHIEF_4}, {SHADOWER, SHADOWER_B}}, null);
 
     // AyumiLove: 2008/09/19/maplestory-pirate-skills/ , .../maplestory-infighter-skills/ , .../maplestory-buccaneer-skills/ (2 builds; her Marauder Energy Drain is a Marauder skill and has no SP pool at 4th job, "Double Barrel Fire" has no v84 id) , 2008/11/21/maplestory-viper-buccaneer-skills-skill-build/
     private static final int[][] PIRATE_B = {
@@ -309,8 +426,23 @@ public final class BotBuild {
             {Buccaneer.SNATCH, 1}, {Buccaneer.SUPER_TRANSFORMATION, 20}, {Buccaneer.DEMOLITION, 30}, {Buccaneer.SNATCH, 6},
             {Buccaneer.MAPLE_WARRIOR, 10}, {Buccaneer.SNATCH, 20}, {Buccaneer.ENERGY_ORB, 30}, {Buccaneer.MAPLE_WARRIOR, 20},
             {Buccaneer.TIME_LEAP, 30}, {Buccaneer.SPEED_INFUSION, 20}};
+    // digitaltq.com/maplestory-pirate-brawler-marauder-buccaneer-pre-big-bang-skill-build-guide
+    private static final int[][] PIRATE_B2 = {
+            {Pirate.FLASH_FIST, 1}, {Pirate.SOMERSAULT_KICK, 20}, {Pirate.DASH, 10}, {Pirate.BULLET_TIME, 20}, {Pirate.FLASH_FIST, 11}};
+    // digitaltq.com/maplestory-pirate-brawler-marauder-buccaneer-pre-big-bang-skill-build-guide
+    private static final int[][] BRAWLER_2B = {
+            {Brawler.IMPROVE_MAX_HP, 10}, {Brawler.BACK_SPIN_BLOW, 3}, {Brawler.KNUCKLER_MASTERY, 5}, {Brawler.KNUCKLER_BOOSTER, 10},
+            {Brawler.KNUCKLER_MASTERY, 20}, {Brawler.BACK_SPIN_BLOW, 20}, {Brawler.CORKSCREW_BLOW, 20}, {Brawler.DOUBLE_UPPERCUT, 20},
+            {Brawler.KNUCKLER_BOOSTER, 20}, {Brawler.MP_RECOVERY, 10}, {Brawler.OAK_BARREL, 1}};
+    // digitaltq.com/maplestory-pirate-brawler-marauder-buccaneer-pre-big-bang-skill-build-guide (Maple Warrior capped at its max level)
+    private static final int[][] VIPER_B = {
+            {Buccaneer.SPEED_INFUSION, 1}, {Buccaneer.DRAGON_STRIKE, 10}, {Buccaneer.SPEED_INFUSION, 12}, {Buccaneer.DRAGON_STRIKE, 30},
+            {Buccaneer.MAPLE_WARRIOR, 13}, {Buccaneer.SUPER_TRANSFORMATION, 1}, {Buccaneer.BARRAGE, 1}, {Buccaneer.DEMOLITION, 30},
+            {Buccaneer.BARRAGE, 30}, {Buccaneer.SUPER_TRANSFORMATION, 10}, {Buccaneer.MAPLE_WARRIOR, 23}, {Buccaneer.TIME_LEAP, 1},
+            {Buccaneer.ENERGY_ORB, 30}, {Buccaneer.MAPLE_WARRIOR, 30}, {Buccaneer.SNATCH, 30}, {Buccaneer.SPEED_INFUSION, 20},
+            {Buccaneer.TIME_LEAP, 28}};
     private static final Branch BRAWLER = new Branch(STR, DEX, 0, 5, new int[]{},
-            new int[][][][]{{PIRATE_B}, {BRAWLER_2}, {MARAUDER_0, MARAUDER_1}, {VIPER}}, null);
+            new int[][][][]{{PIRATE_B, PIRATE_B2}, {BRAWLER_2, BRAWLER_2B}, {MARAUDER_0, MARAUDER_1}, {VIPER, VIPER_B}}, null);
 
     // AyumiLove: 2008/09/19/maplestory-pirate-skills/ , .../maplestory-gunslinger-skills/ (2 builds) , .../maplestory-valkyrie-skills/ (4 builds) , 2008/11/17/maplestory-captain-corsair-skill-build/
     private static final int[][] PIRATE_G = {
@@ -340,8 +472,22 @@ public final class BotBuild {
             {Corsair.AERIAL_STRIKE, 30}, {Corsair.RAPID_FIRE, 30}, {Corsair.BULLSEYE, 20}, {Corsair.ELEMENTAL_BOOST, 16},
             {Corsair.WRATH_OF_THE_OCTOPI, 20}, {Corsair.ELEMENTAL_BOOST, 30}, {Corsair.MAPLE_WARRIOR, 20}, {Corsair.BATTLESHIP_TORPEDO, 30},
             {Corsair.HYPNOTIZE, 20}};
+    // digitaltq.com/maplestory-pirate-gunslinger-outlaw-corsair-pre-big-bang-skill-build-guide
+    private static final int[][] PIRATE_G2 = {
+            {Pirate.DOUBLE_SHOT, 20}, {Pirate.DASH, 10}, {Pirate.BULLET_TIME, 20}, {Pirate.SOMERSAULT_KICK, 11}};
+    // digitaltq.com/maplestory-pirate-gunslinger-outlaw-corsair-pre-big-bang-skill-build-guide
+    private static final int[][] OUTLAW_4 = {
+            {Outlaw.BURST_FIRE, 20}, {Outlaw.ICE_SPLITTER, 26}, {Outlaw.GAVIOTA, 4}, {Outlaw.OCTOPUS, 1}, {Outlaw.HOMING_BEACON, 1},
+            {Outlaw.FLAME_THROWER, 30}, {Outlaw.OCTOPUS, 30}, {Outlaw.HOMING_BEACON, 30}, {Outlaw.GAVIOTA, 15}};
+    // digitaltq.com/maplestory-pirate-gunslinger-outlaw-corsair-pre-big-bang-skill-build-guide
+    private static final int[][] CORSAIR_B = {
+            {Corsair.BATTLE_SHIP, 1}, {Corsair.BATTLESHIP_CANNON, 1}, {Corsair.RAPID_FIRE, 1}, {Corsair.BULLSEYE, 1},
+            {Corsair.BATTLESHIP_CANNON, 30}, {Corsair.MAPLE_WARRIOR, 10}, {Corsair.BULLSEYE, 20}, {Corsair.MAPLE_WARRIOR, 20},
+            {Corsair.BATTLESHIP_TORPEDO, 1}, {Corsair.BATTLE_SHIP, 10}, {Corsair.RAPID_FIRE, 30}, {Corsair.WRATH_OF_THE_OCTOPI, 1},
+            {Corsair.BATTLESHIP_TORPEDO, 27}, {Corsair.AERIAL_STRIKE, 30}, {Corsair.WRATH_OF_THE_OCTOPI, 20}, {Corsair.MAPLE_WARRIOR, 30},
+            {Corsair.ELEMENTAL_BOOST, 30}, {Corsair.HYPNOTIZE, 13}};
     private static final Branch GUNSLINGER = new Branch(DEX, STR, 0, 0, new int[]{},
-            new int[][][][]{{PIRATE_G}, {GUNSLINGER_0, GUNSLINGER_1}, {OUTLAW_0, OUTLAW_1, OUTLAW_2, OUTLAW_3}, {CORSAIR}}, null);
+            new int[][][][]{{PIRATE_G, PIRATE_G2}, {GUNSLINGER_0, GUNSLINGER_1}, {OUTLAW_0, OUTLAW_1, OUTLAW_2, OUTLAW_3, OUTLAW_4}, {CORSAIR, CORSAIR_B}}, null);
 
     /**
      * A build the character keeps for life, on top of his line's Branch (research: docs/work-plan/BOT-BUILD-VARIANTS.md). cap = most the secondary stat gets
