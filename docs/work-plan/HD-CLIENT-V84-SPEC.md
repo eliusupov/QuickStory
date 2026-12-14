@@ -107,3 +107,9 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
 - **Re-deriving the patch table or the assembled client.** Both exist. This effort closes the tail
   and verifies, it does not rebuild.
 - **Relabelling this as parity work.** It is owner-requested. Permanent.
+
+## Character Info item tooltip (userinfo-tooltip.dll, 2026-12-14)
+
+- Hovering an item in another character's Character Info > Item List shows the inventory tooltip with that item's real stats.
+- Server: after CHAR_INFO, `PacketCreator.charInfoItems` sends opcode 0x7FFE (char id, count, equipped items). Clients without the DLL drop the unknown opcode.
+- Client: `tools/userinfo-tooltip` (build.cmd), copied into `edits\`. Hooks ProcessPacket 0x49B502 and the Item List's mouse-move vtable slot 0xB8FB2C; v84 addresses are listed in the source.

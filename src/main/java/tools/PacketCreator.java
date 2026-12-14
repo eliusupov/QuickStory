@@ -2869,6 +2869,24 @@ public class PacketCreator {
      * @param isSelf
      * @return
      */
+    /** Opcode only the edits/userinfo-tooltip.dll client hook reads; a client without it drops the unknown opcode. */
+    public static final short CHAR_INFO_ITEMS = 0x7FFE;
+
+    /** The equipped items of the Character Info target, full stats, for the item list's hover tooltip (tools/userinfo-tooltip). */
+    public static Packet charInfoItems(Character chr) {
+        final OutPacket p = new ByteBufOutPacket();
+        p.writeShort(CHAR_INFO_ITEMS);
+        p.writeInt(chr.getId());
+        java.util.List<Item> items = new java.util.ArrayList<>(chr.getInventory(InventoryType.EQUIPPED).list());
+        items.removeIf(i -> i.getItemType() != 1);
+        int n = Math.min(items.size(), 255);
+        p.writeByte(n);
+        for (int i = 0; i < n; i++) {
+            addItemInfo(p, items.get(i), true);
+        }
+        return p;
+    }
+
     public static Packet charInfo(Character chr) {
         //3D 00 0A 43 01 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
         final OutPacket p = OutPacket.create(SendOpcode.CHAR_INFO);

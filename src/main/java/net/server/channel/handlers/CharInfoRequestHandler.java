@@ -42,6 +42,7 @@ public final class CharInfoRequestHandler extends AbstractPacketHandler {
                     player.exportExcludedItems(c);
                 }
                 c.sendPacket(PacketCreator.charInfo(player));
+                c.sendPacket(PacketCreator.charInfoItems(player));
             }
         }
     }
