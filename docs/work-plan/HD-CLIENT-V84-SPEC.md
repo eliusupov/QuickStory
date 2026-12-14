@@ -113,3 +113,17 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
 - Hovering an item in another character's Character Info > Item List shows the inventory tooltip with that item's real stats.
 - Server: after CHAR_INFO, `PacketCreator.charInfoItems` sends opcode 0x7FFE (char id, count, equipped items). Clients without the DLL drop the unknown opcode.
 - Client: `tools/userinfo-tooltip` (build.cmd), copied into `edits\`. Hooks ProcessPacket 0x49B502 and the Item List's mouse-move vtable slot 0xB8FB2C; v84 addresses are listed in the source.
+
+## Item lock and shop Sell All (item-lock-sellall.dll, 2026-12-14)
+
+- **Lock:** right-click an inventory item. The client sends `QS_ITEM_LOCK` (0x7FF0) `{byte tab, short slot}` and
+  `ItemLockHandler` flips the item's `LOCK` flag (the Item Guard seal) and re-sends the item. The v84 client
+  already draws its padlock for that flag and refuses to sell it by hand. A timed item can only be unlocked:
+  the expiry check turns a locked timed item permanent.
+- **Sell All:** an orange SELL ALL button at (372,15) on every NPC shop, above SELL. It totals the open sell
+  tab as the client built it, asks with the client's Yes/No dialog ("N items from your X tab for M mesos"),
+  then sends `NPC_SHOP` mode 4 `{byte tab, short n, n x (short slot, int itemId)}`. `Shop.sellAll` re-checks
+  every item (same id, not locked, not cash, not a star or bullet, not a quest item, price > 0, no meso
+  overflow), sells whole stacks and answers with one shop result.
+- Source and addresses: `tools/item-lock-sellall/`. Install by copying `item-lock-sellall.dll` into the
+  client's `edits\`. A client without it never sends these packets.

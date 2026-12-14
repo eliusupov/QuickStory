@@ -23,12 +23,14 @@ package net.server.channel.handlers;
 
 import client.Client;
 import client.autoban.AutobanFactory;
+import client.inventory.InventoryType;
 import constants.inventory.ItemConstants;
 import net.AbstractPacketHandler;
 import net.packet.InPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import server.Shop;
+import tools.PacketCreator;
 /**
  * @author Matze
  */
@@ -69,6 +71,23 @@ public final class NPCShopHandler extends AbstractPacketHandler {
         case 3: // leaving :(
             c.getPlayer().setShop(null);
             break;
+        case 4: { // QuickStory Sell All (tools/item-lock-sellall): the slots the client listed in its confirm dialog
+            InventoryType type = InventoryType.getByType(p.readByte());
+            int n = Math.min(p.readShort() & 0xFFFF, 255);
+            short[] slots = new short[n];
+            int[] ids = new int[n];
+            for (int i = 0; i < n; i++) {
+                slots[i] = p.readShort();
+                ids[i] = p.readInt();
+            }
+            Shop shop = c.getPlayer().getShop();
+            if (shop != null && type != null) {
+                shop.sellAll(c, type, slots, ids);
+            } else {
+                c.sendPacket(PacketCreator.shopTransaction((byte) 0x8));
+            }
+            break;
+        }
         }
 
     }

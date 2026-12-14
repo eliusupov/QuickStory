@@ -202,7 +202,8 @@ public enum RecvOpcode {
     USE_ITEMUI,
     MTS_OPERATION,
     USE_MAPLELIFE,
-    USE_HAMMER;
+    USE_HAMMER,
+    QS_ITEM_LOCK;
 
     // Values come from resources/opcodes/recvops-NN.properties - see OpcodeTable.
     // name() is safe here: Enum's constructor has already set it by the time this initialiser runs.

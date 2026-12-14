@@ -21,6 +21,7 @@
 */
 package server;
 
+import client.Character;
 import client.Client;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -253,6 +254,39 @@ public class Shop {
         } else {
             c.sendPacket(PacketCreator.shopTransaction((byte) 0x5));
         }
+    }
+
+    /** Sell All: sells whole stacks at the listed slots, skipping locked, cash, rechargeable, quest and no-price items. */
+    public void sellAll(Client c, InventoryType type, short[] slots, int[] ids) {
+        Character chr = c.getPlayer();
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        long total = 0;
+        if (type != InventoryType.EQUIPPED && type != InventoryType.CASH) {
+            for (int i = 0; i < slots.length; i++) {
+                Item item = chr.getInventory(type).getItem(slots[i]);
+                if (!sellAllTakes(ii, item, ids[i])) {
+                    continue;
+                }
+                short qty = item.getQuantity();
+                int price = ii.getPrice(item.getItemId(), qty);
+                if (price <= 0 || chr.getMeso() + total + price > Integer.MAX_VALUE) {
+                    continue;
+                }
+                InventoryManipulator.removeFromSlot(c, type, slots[i], qty, false);
+                total += price;
+            }
+        }
+        if (total > 0) {
+            chr.gainMeso((int) total, false);
+        }
+        c.sendPacket(PacketCreator.shopTransaction((byte) 0x8));
+    }
+
+    static boolean sellAllTakes(ItemInformationProvider ii, Item item, int expectedId) {
+        return item != null && item.getItemId() == expectedId && item.getQuantity() > 0
+                && (item.getFlag() & ItemConstants.LOCK) == 0
+                && !ItemConstants.isRechargeable(expectedId)
+                && !ii.isCash(expectedId) && !ii.isQuestItem(expectedId);
     }
 
     public void recharge(Client c, short slot) {

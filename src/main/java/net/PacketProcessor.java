@@ -44,6 +44,7 @@ import net.server.channel.handlers.ChangeChannelHandler;
 import net.server.channel.handlers.ChangeMapHandler;
 import net.server.channel.handlers.ChangeMapSpecialHandler;
 import net.server.channel.handlers.CharInfoRequestHandler;
+import net.server.channel.handlers.ItemLockHandler;
 import net.server.channel.handlers.ClickGuideHandler;
 import net.server.channel.handlers.CloseChalkboardHandler;
 import net.server.channel.handlers.CloseRangeDamageHandler;
@@ -334,6 +335,7 @@ public final class PacketProcessor {
         registerHandler(RecvOpcode.HEAL_OVER_TIME, new HealOvertimeHandler());
         registerHandler(RecvOpcode.ITEM_PICKUP, new ItemPickupHandler());
         registerHandler(RecvOpcode.CHAR_INFO_REQUEST, new CharInfoRequestHandler());
+        registerHandler(RecvOpcode.QS_ITEM_LOCK, new ItemLockHandler());
         registerHandler(RecvOpcode.SPECIAL_MOVE, new SpecialMoveHandler());
         registerHandler(RecvOpcode.USE_INNER_PORTAL, new InnerPortalHandler());
         registerHandler(RecvOpcode.CANCEL_BUFF, new CancelBuffHandler());
