@@ -56,10 +56,16 @@ class BotPartySimTest {
         int n = 0;
         synchronized (s.ownerClient) {
             for (byte[] p : s.ownerClient.got) {
-                n += BotSim.opcode(p) == SendOpcode.CHATTEXT.getValue() ? 1 : 0;
+                n += BotSim.opcode(p) == SendOpcode.CHATTEXT.getValue() && !server.bot.life.BotCircles.smallTalk(text(p)) ? 1 : 0; // circle mates' small talk is not an answer
             }
         }
         return n;
+    }
+
+    /** CHATTEXT body: opcode, char id, gm flag, the string (short length + bytes). */
+    private static String text(byte[] p) {
+        int len = (p[7] & 0xFF) | (p[8] & 0xFF) << 8;
+        return new String(p, 9, Math.min(len, p.length - 9), java.nio.charset.StandardCharsets.US_ASCII);
     }
 
     private static void say(BotSim s, Character lead, String text) {

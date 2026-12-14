@@ -67,6 +67,7 @@ public final class BotShop {
     private static final ItemMoveHandler MOVE = new ItemMoveHandler();
     private static final ScrollHandler SCROLL = new ScrollHandler();
     private static final SkillBookHandler BOOK = new SkillBookHandler();
+    private static final int SUMMONING_ROCK = 4006001; // Silver Hawk, Golden Eagle, Summon Dragon and Shadow Partner use one per cast (Skill.wz itemCon)
     private static final int BOOK_SHOP = 2080001; // Sly, the mastery book shop (@masteryshop)
     private static final InventoryMergeHandler MERGE = new InventoryMergeHandler();
 
@@ -288,6 +289,7 @@ public final class BotShop {
             if (scrolls) {
                 acts.add(() -> karma(bot));
                 acts.add(() -> book(bot));
+                acts.add(() -> rocks(bot));
             }
             if (scrolls && BotCraft.craftsman(bot.getId())) {
                 acts.add(() -> craft(bot));
@@ -835,6 +837,42 @@ public final class BotShop {
         if (book != null) {
             BOOK.handlePacket(BotPackets.in(BotActs.skillBook(tick(), book.getPosition(), id)), bot.getClient());
             server.bot.life.BotBuild.spend(bot);
+        }
+    }
+
+    /** Summoning Rocks for his skills that use them up, from a shop that sells them where scrolls are bought: a stack when he holds under half of one. */
+    private void rocks(Character bot) {
+        if (!server.bot.party.BotSummon.consumes(bot, SUMMONING_ROCK)) {
+            return;
+        }
+        Stock st = null;
+        for (int id : SCROLL_SHOPS) {
+            Shop s = ShopFactory.getInstance().getShop(id);
+            for (int i = 0; s != null && i < s.getItems().size(); i++) {
+                ShopItem it = s.getItems().get(i);
+                if (it.getItemId() == SUMMONING_ROCK && it.getPrice() > 0 && (st == null || it.getPrice() < st.price())) {
+                    st = new Stock(s, i, it.getPrice());
+                }
+            }
+        }
+        int stack = ItemInformationProvider.getInstance().getSlotMax(bot.getClient(), SUMMONING_ROCK);
+        int held = bot.getInventory(InventoryType.ETC).countById(SUMMONING_ROCK);
+        int qty = st == null ? 0 : (int) Math.min(stack - held, bot.getMeso() / st.price());
+        if (held * 100 >= stack * BotSupply.AMMO_BELOW_PCT || qty <= 0) {
+            return;
+        }
+        if (walksToNpc() && st.shop() != shop) {
+            if (!errandDone && !visitedLately(bot, st.shop())) {
+                errand = st.shop();
+            }
+            return;
+        }
+        bot.setShop(st.shop());
+        long before = bot.getMeso();
+        SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) st.index(), SUMMONING_ROCK, (short) qty)), bot.getClient());
+        SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+        if (bot.getMeso() < before) {
+            BotEvents.emit(bot, BotEvents.Kind.BUY, SUMMONING_ROCK, qty, (int) (before - bot.getMeso()), 0);
         }
     }
 

@@ -171,7 +171,18 @@ public final class BotSummon {
         return RETRY.computeIfAbsent(bot, c -> new ConcurrentHashMap<>());
     }
 
-    private static boolean hasReagent(Character bot, int id, int lv) {
+    /** He has learned a skill that uses up `item` (Summoning Rock: Silver Hawk, Golden Eagle, Summon Dragon, Shadow Partner). */
+    public static boolean consumes(Character bot, int item) {
+        for (Skill sk : new ArrayList<>(bot.getSkills().keySet())) {
+            int lv = bot.getSkillLevel(sk);
+            if (lv > 0 && level(sk.getId(), lv)[0] == item && level(sk.getId(), lv)[1] > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean hasReagent(Character bot, int id, int lv) {
         int[] lvl = level(id, lv);
         int item = lvl[0];
         int count = lvl[1];

@@ -190,3 +190,12 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Builds per stage (1st/2nd/3rd/4th), a bot picks by id, build 0 twice as likely: Hero 2/1/2/2 (warrior 1st job 2), Paladin 2/1/2/2, Dark Knight 2/1/1/3, F/P 2/4/3/1, I/L 2/4/3/1, Bishop 2/2/4/2, Bowmaster and Marksman 3/1/2/2 and 3/1/1/1, Night Lord 1/2/1/2, Shadower 1/1/4/2, Buccaneer 2/2/2/2, Corsair 2/2/5/2 (Outlaw).
 - Sources: AyumiLove pre-Big Bang blog (ayumilovemaple.wordpress.com: the Dark Knight Early Berserk build) and DigitalTQ's "Before Big Bang" guides (digitaltq.com/maplestory-<class line>-pre-big-bang-skill-build-guide), her pre-BB guides republished. Each table cites its URL in BotBuild.java.
 - Not found, one build left: F/P and I/L Archmage, Marksman (only the DigitalTQ page, already used); Fighter, Page, Spearman, Dragon Knight, Hunter, Crossbowman, Sniper, Hermit, Bandit, Marauder 2nd/3rd job (DigitalTQ's builds there exceed the v84 max levels or name skills of another job). Rows past a skill's v84 max level are capped, nothing else changed.
+
+## Skill use per job (2026-12-14)
+
+- `BotJobSkillsSimTest` (sim, per Explorer job, 1st–4th): builds the bot from his SP table and trains him on pigs. Every attack he levels must be offered by his attack pick (the damage formula still chooses), and every buff, summon and burst must get cast. `SITUATIONAL` lists the skills a training player does not cast either, each with its reason.
+- Buffs: Infinity, Enrage and Shadow Stars are cast only with a mob in the fight box (Enrage needs full orbs, Shadow Stars needs stars). A buff whose stats are already up at least as high from another skill is skipped (charges and boosters replace each other).
+- Reagent skills (Silver Hawk, Golden Eagle, Summon Dragon, Shadow Partner) are cast when the reagent is in the bag. `BotShop.rocks` buys Summoning Rocks at Tulcus or Inkwell.
+- Hero's Will (and Pirate's Rage) is cast when he has a status no item in his bag cures.
+- Attacks: Assassinate (like Rush, no `hit` node) and Rapid Fire (a keydown with an afterimage) are pickable. Meso Explosion stays out of the generic list and only fires on piles (`BotMesoExplosion`).
+- Shadower boss prep: on a PQ boss hunt, with the boss where a pile at his feet reaches it, he drops 50k stacks (the most one drop takes) until one explosion's worth lies there (attackCount, at most 15), then Meso Explosion. Only mesos past his restock reserve (`BotPlan.reserve`) are spent; broke, he fights on. Training piles come from Pickpocket.

@@ -38,6 +38,7 @@ public final class BotEngage {
     private boolean jumping; // a claw thrower mid jump-throw rhythm: jump, throw at the top, land, jump again
     private long idleSince, idleLast;
     private long lastFightAt;
+    private long dropAt; // the next 50k stack a Shadower drops for a boss
 
     public BotEngage(Bot b) {
         this.b = b;
@@ -244,7 +245,9 @@ public final class BotEngage {
                 engageAt = now + b.style.reactMinMs() + (long) (Bot.rng().nextDouble() * b.style.reactSpreadMs());
             }
             if (facing && now >= engageAt) {
-                if (!jumpShot(map, pos, sw)) {
+                if (now >= dropAt && BotMesoExplosion.prep(b, sw)) {
+                    dropAt = now + BotPotion.cooldownMs(Bot.rng()); // an inventory action, at an item use's pace
+                } else if (!jumpShot(map, pos, sw)) {
                     attack(sw);
                 }
                 acted = b.target.damaging(sw.mobs().get(0), now);

@@ -51,13 +51,9 @@ public final class BotFight {
             5101007, 5111005, 5121003, // Oak Barrel, Transformation, Super Transformation: morphs that block normal attacks and skills
             5221006, // Battleship: mount with its own HP, no normal attacks
             5221010, // Speed Infusion (1 s duration, 360 s cooldown): not a real upkeep buff
-            2121004, 2221004, 2321004, // Infinity: 10 min cooldown, one-off burst
             4211005, // Meso Guard: pays mesos on every hit
-            4121006, // Shadow Stars: spends 200 throwing stars per cast
             4221006, // Smokescreen: area mist for a party, no buff
-            1121010, // Enrage: fails without 4 combo orbs, then retried forever
-            2311002, 2311005, // Mystic Door, Doom: need the reagent item 4006000
-            2311006, 3111005, 3211005, 4111002); // Summon Dragon, Silver Hawk, Golden Eagle, Shadow Partner: need the reagent item 4006001
+            2311002, 2311005); // Mystic Door, Doom: need the reagent item 4006000
 
     /** Skill.wz lists the skill with a mob-hit animation and no projectile: a melee attack (buffs, heals and ranged skills have none). skillType 3 is Final Attack: passive, it hits on its own. */
     public static boolean melee(int skillId) {

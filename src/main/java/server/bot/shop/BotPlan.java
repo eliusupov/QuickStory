@@ -176,7 +176,7 @@ public final class BotPlan {
     }
 
     /** What the next restock needs: ten minutes of his own burn of his best HP and MP potion (what BotShop buys first), plus one ammo refill. The rest of his mesos is his to spend. */
-    static long reserve(Character c) {
+    public static long reserve(Character c) {
         long r = BotBudget.held(c.getId());
         Shop s = BotShopData.townShop(c);
         Bot b = BotRoster.BOTS.get(c.getId());

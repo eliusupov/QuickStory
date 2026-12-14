@@ -117,7 +117,7 @@ public final class BotRanged implements BotAttack {
         boolean shape = BotCache.get(KIND, skillId, id -> {
             Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
             Data sk = job == null ? null : job.getChildByPath("skill/" + id);
-            return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null) && sk.getChildByPath("afterimage") == null
+            return sk != null && (BotKeydown.handles(id) || sk.getChildByPath("keydown") == null && sk.getChildByPath("prepare") == null && sk.getChildByPath("afterimage") == null) // Rapid Fire draws an afterimage too
                     && (sk.getChildByPath("ball") != null || sk.getChildByPath("level/1/bulletCount") != null || weapon(sk) != 0);
         });
         if (!shape) {

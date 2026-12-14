@@ -67,6 +67,16 @@ public final class BotCircles {
             {"lets go to another map?", "brb need to sell", "ok follow me"},
             {"lol", "nice one", "u lvl yet?", "almost lvl"}};
 
+    /** A line of their small talk. */
+    public static boolean smallTalk(String line) {
+        for (String[] pool : TALK) {
+            if (java.util.Arrays.asList(pool).contains(line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Two circle mates on a screen with a real player may chat: one says a line to the other, rarely. */
     static void chat(BotSocialLife.Who p, List<BotSocialLife.Who> screen, Random r, long now, List<BotSocialLife.Act> out) {
         if (screen.size() < 2 || r.nextInt(100) >= CHAT_PCT) {

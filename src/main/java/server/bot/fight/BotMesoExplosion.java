@@ -95,7 +95,8 @@ final class BotMesoExplosion {
         if (lt == null || rb == null) {
             return List.of();
         }
-        Rectangle box = left ? new Rectangle(pos.x + lt.x, pos.y + lt.y, rb.x - lt.x, rb.y - lt.y) : new Rectangle(pos.x - rb.x, pos.y + lt.y, rb.x - lt.x, rb.y - lt.y);
+        // edges inclusive (unconfirmed), else a pile at his own feet (rb.x = 0) lies outside
+        Rectangle box = left ? new Rectangle(pos.x + lt.x, pos.y + lt.y, rb.x - lt.x + 1, rb.y - lt.y + 1) : new Rectangle(pos.x - rb.x, pos.y + lt.y, rb.x - lt.x + 1, rb.y - lt.y + 1);
         List<MapItem> out = new ArrayList<>();
         for (MapObject o : map.getMapObjectsInRect(box, List.of(MapObjectType.ITEM))) {
             if (o instanceof MapItem m && m.getMeso() > 0 && !m.isPickedUp()) {
@@ -152,6 +153,30 @@ final class BotMesoExplosion {
         BotTiming.Move mv = BotTiming.move(ChiefBandit.MESO_EXPLOSION, a.weaponId(), a.level(), a.speed(), false, 0);
         BotAttack.Swing sw = new BotAttack.Swing(ChiefBandit.MESO_EXPLOSION, fx, new ArrayList<>(reached.keySet()), left);
         return new Meso(sw, new BotFight.Cand(dmg, Math.max(1, mv.totalMs()), fx.getMpCon() * a.mesoPerMp(), 0.5 / 1.5 / Math.sqrt(3))); // noise: U(0.5, 1) relative std dev
+    }
+
+    static final int STACK = 50_000; // MesoDropHandler: the most mesos one drop takes
+
+    /**
+     * Boss prep: a boss stands where a pile at his feet reaches it, fewer piles lie there than one explosion takes, and his mesos past his restock
+     * reserve (BotPlan.reserve) pay a full stack: he drops one instead of swinging. Without the mesos he fights on and explodes what lies there.
+     */
+    static boolean prep(Bot b, BotAttack.Swing sw) {
+        Character chr = b.bot;
+        int lv = chr.getSkillLevel(ChiefBandit.MESO_EXPLOSION);
+        if (lv <= 0 || b.style.excludes(chr, ChiefBandit.MESO_EXPLOSION) || chr.getMeso() - server.bot.shop.BotPlan.reserve(chr) < STACK) {
+            return false;
+        }
+        Point pos = chr.getPosition();
+        if (sw.mobs().stream().noneMatch(m -> m.isBoss() && Math.abs(m.getPosition().x - pos.x) <= PILE_HALF && Math.abs(m.getPosition().y - pos.y) <= PILE_HALF)) {
+            return false;
+        }
+        StatEffect fx = client.SkillFactory.getSkill(ChiefBandit.MESO_EXPLOSION).getEffect(lv);
+        if (piles(chr.getMap(), pos, sw.left(), fx).size() >= Math.min(MAX_PILES, Math.max(1, fx.getAttackCount()))) {
+            return false;
+        }
+        new net.server.channel.handlers.MesoDropHandler().handlePacket(BotPackets.in(server.bot.BotActs.mesoDrop((int) BotClock.now(), STACK)), chr.getClient());
+        return true;
     }
 
     /** Meso Explosion: one close-range packet listing the piles (they vanish through removeExplodedMesos) and per mob one line per pile that reaches it. */

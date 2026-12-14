@@ -98,6 +98,16 @@ public final class BotHeal {
         return out == null ? List.of() : out;
     }
 
+    /** Casts his Hero's Will (Pirate's Rage) when he has one off cooldown. */
+    private boolean herosWill(long now) {
+        for (client.Skill sk : new java.util.ArrayList<>(b.bot.getSkills().keySet())) {
+            if (server.StatEffect.isHerosWill(sk.getId()) && b.bot.getSkillLevel(sk) > 0 && !b.bot.skillIsCooling(sk.getId())) {
+                return b.buff.cast(sk.getId(), now);
+            }
+        }
+        return false;
+    }
+
     /** Drinks by BotPotion's lines (hardest nearby hit, next casts), the potion that fits the gap, through the real item-use handler. */
     public void drink(MapleMap map, Point pos, long now) {
         if (now < drinkAt) {
@@ -107,6 +117,10 @@ public final class BotHeal {
         BotSupply.Cure cure = ill.isEmpty() ? null : BotSupply.cure(ill, BotSupply.cures(b.bot));
         if (cure != null) {
             useItem(cure.slot(), cure.itemId());
+            drinkAt = now + BotPotion.cooldownMs(Bot.rng());
+            return;
+        }
+        if (b.bot.getDiseasesSize() > 0 && herosWill(now)) { // nothing in the bag cures it (Seduce, Stun): the skill that cures every status
             drinkAt = now + BotPotion.cooldownMs(Bot.rng());
             return;
         }

@@ -835,6 +835,14 @@ public final class BotBuild {
         };
     }
 
+    /** His whole SP table as he spends it (his variant's rows first); empty for a job with no branch. */
+    public static int[][] tableOf(Character chr) {
+        Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        int type = w == null ? 0 : w.getItemId() / 10000;
+        Branch b = branch(lineJob(chr), type);
+        return b == null ? new int[0][] : table(b, type, chr.getId(), variant(chr.getId(), lineJob(chr) / 10));
+    }
+
     /** The skills whose mastery books he wants, in his table's order: 4th-job rows above the skill's master level. */
     public static List<Integer> bookSkills(Character chr) {
         List<Integer> out = new ArrayList<>();
@@ -842,13 +850,7 @@ public final class BotBuild {
         if (job % 10 != 2 || job / 100 == 22) {
             return out;
         }
-        Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
-        int type = w == null ? 0 : w.getItemId() / 10000;
-        Branch b = branch(lineJob(chr), type);
-        if (b == null) {
-            return out;
-        }
-        for (int[] s : table(b, type, chr.getId(), variant(chr.getId(), lineJob(chr) / 10))) {
+        for (int[] s : tableOf(chr)) {
             Skill sk = SkillFactory.getSkill(s[0]);
             if (s[0] / 10000 <= job && sk != null && sk.isFourthJob() && s[1] > chr.getMasterLevel(sk) && !out.contains(s[0])) {
                 out.add(s[0]);

@@ -1,5 +1,7 @@
 package server.bot.fight;
 
+import constants.skills.ChiefBandit;
+
 import client.BuffStat;
 import client.Character;
 import client.Disease;
@@ -27,6 +29,7 @@ final class BotMelee implements BotAttack {
     static final BotMelee INSTANCE = new BotMelee();
     private static final CloseRangeDamageHandler ATTACK = new CloseRangeDamageHandler();
     private static final java.util.Set<Integer> RUSH = java.util.Set.of(1121006, 1221007, 1321003);
+    private static final int ASSASSINATE = 4221001; // a dagger swing (action assassination) whose Skill.wz node has no hit, like Rush
 
     private BotMelee() {
     }
@@ -45,7 +48,8 @@ final class BotMelee implements BotAttack {
     static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, int weaponId, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
         boolean wields = BotRanged.wields(sk.getId(), BotFight.weaponType(weaponId));
-        StatEffect e = lv > 0 && wields && !style.excludes(chr, sk.getId()) && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId())) ? sk.getEffect(lv) : null; // Rush has no hit node
+        StatEffect e = lv > 0 && wields && !style.excludes(chr, sk.getId()) && sk.getId() != ChiefBandit.MESO_EXPLOSION // its own pick: it needs mesos on the ground (BotMesoExplosion)
+                && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId()) || sk.getId() == ASSASSINATE) ? sk.getEffect(lv) : null; // Rush has no hit node
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
         }
