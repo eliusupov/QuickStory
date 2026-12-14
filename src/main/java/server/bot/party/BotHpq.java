@@ -35,8 +35,6 @@ public final class BotHpq {
     // Behaviour constants, not game formulas:
     private static final int HIT_X = 40, HIT_Y = 30, PLANT_X = 10, PLANT_Y = 30, STOP_X = 5;
     private static final int SEED_NEAR_PX = 60; // a seed lying this near its flower is on its way in (the flower takes it 5 s after the drop)
-    private static final long WAIT_LEAD_MS = 120_000; // on the clear map he waits this long for a real leader (Tommy's bonus may come) before his prize
-
     private BotHpq() {
     }
 
@@ -66,9 +64,8 @@ public final class BotHpq {
         BotKpq.arrived(run, map.getId());
         return switch (map.getId()) {
             case STAGE -> lead.getMap() == map && (bunny(eim) ? cakes(b, run, lead, map, pos, now) : seeds(b, run, map, pos, now));
-            case CLEAR -> lead.getMap() == map && !(lead.getClient() instanceof server.bot.BotClient) && now - run.since < WAIT_LEAD_MS || prize(b, run, map, pos, now);
+            case CLEAR, OUT -> lead.getMap() == map && !(lead.getClient() instanceof server.bot.BotClient) || prize(b, run, map, pos, now); // owner: never home before a real leader
             case BONUS -> BotKpq.hunt(b, run, map, pos, now, id -> true, false);
-            case OUT -> prize(b, run, map, pos, now);
             default -> false;
         };
     }

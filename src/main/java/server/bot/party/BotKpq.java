@@ -658,7 +658,8 @@ public final class BotKpq {
         long homeD = Long.MAX_VALUE, freeD = Long.MAX_VALUE, nearD = Long.MAX_VALUE, anyD = Long.MAX_VALUE;
         int shunned = now < run.shunnedUntil ? run.shunned : -2;
         for (Monster m : map.getAllMonsters()) {
-            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId()) || neverHits(b.bot, m.getId(), m.getLevel())) {
+            if (!m.isAlive() || m.getStats().isFriendly() || b.target.ignores(m.getObjectId()) || neverHits(b.bot, m.getId(), m.getLevel())
+                    || !m.isBoss() && m.getLevel() > b.bot.getLevel() + 10) { // owner: no swinging at an Iron Hog (lv 42) he can never kill on a bonus stage
                 continue;
             }
             long d = walk(nav, here, reach, pos, m.getPosition());
