@@ -93,7 +93,7 @@ class BotWalkSimTest {
             List<String> bad = new ArrayList<>();
             List<Object[]> pending = new ArrayList<>();
             long[] lastPacket = {-1};
-            int[] packets = {0}, badSum = {0}, longFrag = {0}, pickups = {0}, pickupsMoving = {0};
+            int[] packets = {0}, badSum = {0}, longFrag = {0}, pickups = {0}, pickupsMoving = {0}, shortBeforeSwing = {0};
             long[] gapSum = {0};
             int[] gaps = {0}, badGap = {0};
             List<Point> mobsBefore = new ArrayList<>(); // the swing's mob may be dead by the time the packet is seen
@@ -114,6 +114,8 @@ class BotWalkSimTest {
                     byte[] p = got.get(seen[0]);
                     int op = BotSim.opcode(p);
                     if (op == SendOpcode.MOVE_PLAYER.getValue() && i32(p, 2) == s.bot.getId()) {
+                        badSum[0] += shortBeforeSwing[0]; // a short packet no swing followed
+                        shortBeforeSwing[0] = 0;
                         int sum = 0;
                         for (int[] f : fragments(p)) {
                             sum += f[3];
@@ -122,7 +124,12 @@ class BotWalkSimTest {
                             }
                         }
                         packets[0]++;
-                        if (sum < WINDOW_MS - 16 || sum > BotBody.QUEUE_MS + 1) {
+                        if (sum < WINDOW_MS - 16) { // only before an air swing: his movement goes out first, so viewers see him in the air (owner)
+                            shortBeforeSwing[0]++;
+                            if (bad.size() < 6) {
+                                bad.add(String.format("%.1fs durations sum %d", (now - t0) / 1000.0, sum));
+                            }
+                        } else if (sum > BotBody.QUEUE_MS + 1) {
                             badSum[0]++;
                             if (bad.size() < 6) {
                                 bad.add(String.format("%.1fs durations sum %d", (now - t0) / 1000.0, sum));
@@ -165,6 +172,7 @@ class BotWalkSimTest {
                             pickupsMoving[0]++;
                         }
                     } else if (op == SendOpcode.CLOSE_RANGE_ATTACK.getValue() && i32(p, 2) == s.bot.getId()) {
+                        shortBeforeSwing[0] = 0;
                         attacks[0]++;
                         int[] wp = BotFight.weapon(s.self.weapon() == null ? 0 : s.self.weapon().getItemId());
                         boolean left = !s.self.body.phys.facingRight();
@@ -183,6 +191,7 @@ class BotWalkSimTest {
                 }
                 return false;
             });
+            badSum[0] += shortBeforeSwing[0];
             String what = job + " L" + level + " map " + map;
             System.out.println("[walk] " + what + ": walk frags " + walkFrags[0] + ", walking in place " + stillWalk[0] + " " + bad + ", flips " + flips[0] + " (max " + maxFlipsS[0] + "/s), attacks " + attacks[0]
                     + ", out of reach of the viewers' position " + outOfReach[0] + ", of the server's " + outOfReachSrv[0] + ", kills " + s.live.kills

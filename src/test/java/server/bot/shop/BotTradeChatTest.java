@@ -114,7 +114,7 @@ class BotTradeChatTest {
 
     private static BotSim town() throws Exception {
         BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null; // a resident, not a companion
+        s.self.lead(null); // a resident, not a companion
         s.bot.gainMeso(10_000_000, false);
         return s;
     }

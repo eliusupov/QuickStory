@@ -32,9 +32,9 @@ class BotLedPartySimTest {
             for (Character c : new Character[]{s.bot, m1.bot(), m2.bot()}) {
                 c.setParty(p);
             }
-            s.self.leader = null;
-            m1.leader = null;
-            m2.leader = null;
+            s.self.lead(null);
+            m1.lead(null);
+            m2.lead(null);
             for (int x = -100; x <= 500; x += 100) {
                 s.mob(PIG, x, 215);
             }

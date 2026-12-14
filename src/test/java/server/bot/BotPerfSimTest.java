@@ -69,11 +69,11 @@ public class BotPerfSimTest {
             java.lang.reflect.Field rf = tools.Randomizer.class.getDeclaredField("rand");
             rf.setAccessible(true);
             ((Random) rf.get(null)).setSeed(7); // damage rolls and drops replay too
-            sim.self.leader = null;
+            sim.self.lead(null);
             int id = 5000;
             for (int i = 0; i < nf + nt + nm + nr; i++) {
                 Bot b = i == 0 ? sim.self : sim.addBot(id++, "P" + i, new Point(0, 0), JOBS[i % JOBS.length], 30 + rnd.nextInt(65));
-                b.leader = null;
+                b.lead(null);
                 b.planSeed = i;
                 bots.add(b);
                 int[] pool = i < nf ? FIELDS : i < nf + nt ? TOWNS : null;

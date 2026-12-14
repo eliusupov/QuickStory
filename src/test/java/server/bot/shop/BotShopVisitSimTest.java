@@ -298,7 +298,7 @@ class BotShopVisitSimTest {
             s.bot.getInventory(InventoryType.EQUIPPED).addItemFromDB(sword);
             s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
             s.warp(s.bot, s.map, s.map.getPortal(0).getPosition());
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             s.bot.setMapTransitionComplete();
             BotTravelMap.route(100000000, 102000000, true);
@@ -339,7 +339,7 @@ class BotShopVisitSimTest {
             s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
             int[] n = s.natives.get(0);
             s.warp(s.bot, s.map, new Point(n[1], n[2]));
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             s.bot.setMapTransitionComplete();
             BotTravelMap.route(100020000, 100000102, true);

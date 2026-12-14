@@ -99,7 +99,7 @@ class BotReTradeSimTest {
         BotOrders.clear();
         BotTradeChat.clear();
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         m.band = new BotTrade.Band(8_000, 12_000);

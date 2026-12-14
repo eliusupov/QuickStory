@@ -164,9 +164,9 @@ class BotFightPerfEquivSimTest {
     @Test
     void sharedDropSnapshotPicksTheSameLootAsTheOldScan() throws Exception {
         try (BotSim s = new BotSim(true, 100020000, new Point(-60, 215), new Point(150, 215)).live(7)) {
-            s.self.leader = null;
+            s.self.lead(null);
             Bot second = s.addBot(54, "SimBot2", new Point(-20, 215));
-            second.leader = null;
+            second.lead(null);
             client.Character human = s.player(77, new Point(150, 215));
             org.mockito.Mockito.when(human.getClient().getPlayer()).thenReturn(human);
             client.Character[] owners = {s.bot, second.bot, human, null};

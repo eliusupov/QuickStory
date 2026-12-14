@@ -52,7 +52,7 @@ class BotChairHuntSimTest {
         BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
         BotChairViewerSimTest.relaxer(s.bot);
         Bot b = s.self;
-        b.leader = null;
+        b.lead(null);
         BotChairViewerSimTest.Viewer v = new BotChairViewerSimTest.Viewer(s);
         Random r = new Random(5);
         int sits = 0;

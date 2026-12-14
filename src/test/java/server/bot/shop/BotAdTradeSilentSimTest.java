@@ -135,7 +135,7 @@ class BotAdTradeSilentSimTest {
         server.bot.brain.BotVoice.live = true;
         BotDeal.run = was;
         try (BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274))) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.gainMeso(10_000_000, false);
             Character bot = s.bot, me = s.player(2, new Point(20, 274));
             Client c = me.getClient();
@@ -275,7 +275,7 @@ class BotAdTradeSilentSimTest {
         BotTradeText.words = true;
         turnBackend(turn);
         try (BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274))) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.gainMeso(10_000_000, false);
             Character bot = s.bot, me = s.player(2, new Point(20, 274));
             Client c = me.getClient();
@@ -340,7 +340,7 @@ class BotAdTradeSilentSimTest {
             backend(asked);
         }
         try (BotSim s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274))) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.gainMeso(10_000_000, false);
             Character bot = s.bot, me = s.player(2, new Point(20, 274));
             Client c = me.getClient();

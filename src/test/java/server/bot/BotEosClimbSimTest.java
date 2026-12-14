@@ -32,7 +32,7 @@ class BotEosClimbSimTest {
                     if (f[2] == 0) {
                         s.warp(s.bot, s.mapOf(f[0]), s.mapOf(f[0]).getPortal("under00").getPosition());
                     }
-                    s.self.leader = null;
+                    s.self.lead(null);
                     s.bot.setMapTransitionComplete();
                     BotTravelMap.route(f[0], f[3], false);
                     s.self.travel.to(f[3]);
@@ -56,7 +56,7 @@ class BotEosClimbSimTest {
             for (int[] m : s.natives) {
                 s.mob(m[0], m[1], m[2]);
             }
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setMapTransitionComplete();
             BotTravelMap.route(221023700, 221023800, false);
             s.self.travel.to(221023800);
@@ -83,7 +83,7 @@ class BotEosClimbSimTest {
             }
             BotTravelMap.route(221023700, 221023800, false);
             for (Bot b : all) {
-                b.leader = null;
+                b.lead(null);
                 b.bot.setMapTransitionComplete();
                 b.travel.to(221023800);
             }

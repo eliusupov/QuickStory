@@ -269,7 +269,7 @@ public final class BotLpq {
             return false;
         }
         Set<Integer> taken = new HashSet<>();
-        for (Bot o : BotRoster.bots()) {
+        for (Bot o : BotRoster.on(map)) {
             if (o != b && o.bot != null && o.bot.getMap() == map) {
                 taken.add(o.kpq.bushOid);
             }

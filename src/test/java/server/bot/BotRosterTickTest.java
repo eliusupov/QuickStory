@@ -31,7 +31,7 @@ class BotRosterTickTest {
             }
             for (int i = 0; i < bots.size(); i++) {
                 MapleMap m = s.mapOf(maps[i % 3]);
-                bots.get(i).leader = null;
+                bots.get(i).lead(null);
                 s.warp(bots.get(i).bot, m, new Point(m.getRandomPlayerSpawnpoint().getPosition()));
             }
             int[] before = bots.stream().mapToInt(b -> b.steps).toArray();

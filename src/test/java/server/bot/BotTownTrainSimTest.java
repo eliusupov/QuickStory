@@ -26,7 +26,7 @@ class BotTownTrainSimTest {
         for (int[] t : TOWNS) {
             try (BotSim s = new BotSim(true, t[0], new Point(0, 0), new Point(0, 0), Job.BEGINNER, t[1])) {
                 s.stepMs = 50;
-                s.self.leader = null;
+                s.self.lead(null);
                 s.self.solo.off = false;
                 long t0 = BotClock.now();
                 while (BotClock.now() - t0 < 120_000 && s.bot.getMapId() == t[0]) {

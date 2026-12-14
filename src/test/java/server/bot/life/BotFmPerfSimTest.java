@@ -51,7 +51,7 @@ class BotFmPerfSimTest {
             MapleMap entrance = s.mapOf(constants.id.MapId.FM_ENTRANCE);
             for (int i = 0; i < n; i++) {
                 Bot b = i == 0 ? s.self : s.addBot(7000 + i, "F" + i, new Point(0, 0), Job.values()[0].equals(Job.BEGINNER) ? Job.FIGHTER : Job.FIGHTER, 40 + rnd.nextInt(50));
-                b.leader = null;
+                b.lead(null);
                 Character c = b.bot;
                 c.setMapTransitionComplete();
                 BotWorld.Res r = new BotWorld.Res(c.getId(), 1, c.getName(), c.getJob().getId());

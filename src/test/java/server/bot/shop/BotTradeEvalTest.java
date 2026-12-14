@@ -385,7 +385,7 @@ class BotTradeEvalTest {
             BotTradeChat.clear();
             Bot.rng = new Random(c.seed());
             s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-            s.self.leader = null;
+            s.self.lead(null);
             bot = s.bot;
             BotRoster.BOTS.remove(bot.getId());
             BotSim.setField(bot, "id", c.botId());

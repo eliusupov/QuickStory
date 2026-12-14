@@ -33,10 +33,8 @@ public final class BotHooks {
         if (Math.abs(chr.getStance()) >> 1 == 4) { // alert (combat) stance 8/9: do not copy it
             return;
         }
-        for (Bot b : BotRoster.bots()) {
-            if (b.leader() == chr) {
-                b.follow.queue.add(new BotFollow.Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
-            }
+        for (Bot b : BotRoster.followers(chr)) {
+            b.follow.queue.add(new BotFollow.Move(BotClock.now(), chr.getMapId(), new Point(chr.getPosition()), chr.getStance(), data));
         }
     }
 
@@ -44,27 +42,14 @@ public final class BotHooks {
         if (chr.getClient() instanceof BotClient) {
             chr.setMapTransitionComplete(); // his client has loaded the map: a script or NPC warp too, not only his own portal
         }
-        for (Bot b : BotRoster.bots()) {
-            if (b.leader() == chr) {
-                b.follow.followMapChange(chr);
-            }
+        for (Bot b : BotRoster.followers(chr)) {
+            b.follow.followMapChange(chr);
         }
     }
 
     public static void onOwnerHit(Character chr) {
-        net.server.world.Party party = chr.getParty(); // only its members can follow him without having taken him as leader
-        if (party != null) {
-            for (net.server.world.PartyCharacter m : party.getMembers()) {
-                Bot b = BotRoster.BOTS.get(m.getId());
-                if (b != null && b.leader() == chr) {
-                    b.ownerHitAt = BotClock.now();
-                }
-            }
-        }
-        for (Bot b : BotRoster.all()) {
-            if (b.leader == chr && b.leader() == chr) {
-                b.ownerHitAt = BotClock.now();
-            }
+        for (Bot b : BotRoster.followers(chr)) {
+            b.ownerHitAt = BotClock.now();
         }
     }
 

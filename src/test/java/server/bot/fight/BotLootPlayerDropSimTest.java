@@ -46,10 +46,10 @@ class BotLootPlayerDropSimTest {
     @Test
     void botsNeverTakeARealPlayersDropsInHisParty() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215)).live(7)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.kit(4000, 1500, 100, 100);
             Bot second = s.addBot(54, "SimBot2", new Point(-20, 215));
-            second.leader = null;
+            second.lead(null);
             Character human = s.player(77, new Point(150, 215));
             Mockito.when(human.getClient().getPlayer()).thenReturn(human);
             Party party = new Party(1, new PartyCharacter(human));

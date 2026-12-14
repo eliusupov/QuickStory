@@ -38,7 +38,7 @@ class BotOutOfPotsSimTest {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Mockito.when(server.ShopFactory.getInstance().getShopForNPC(Mockito.anyInt()).getNpcId()).thenReturn(1011100);
             s.stepMs = 50; // the bot's real tick
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = false;
             s.bot.setMapTransitionComplete();
             var use = s.bot.getInventory(InventoryType.USE);
@@ -82,7 +82,7 @@ class BotOutOfPotsSimTest {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Mockito.when(server.ShopFactory.getInstance().getShopForNPC(Mockito.anyInt()).getNpcId()).thenReturn(1011100);
             s.stepMs = 50; // the bot's real tick
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = false;
             s.bot.setMapTransitionComplete();
             var use = s.bot.getInventory(InventoryType.USE);

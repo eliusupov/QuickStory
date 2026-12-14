@@ -29,7 +29,7 @@ class BotTripLeaveSimTest {
         Server srv = Server.getInstance();
         net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
         org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
-        s.self.leader = null;
+        s.self.lead(null);
         s.self.solo.off = true;
         s.bot.setMapTransitionComplete();
         return s;

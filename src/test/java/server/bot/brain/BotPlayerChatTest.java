@@ -61,7 +61,7 @@ class BotPlayerChatTest {
     @BeforeEach
     void setUp() throws Exception {
         s = new BotSim(true, TOWN, new Point(100, 274), new Point(0, 274), Job.BOWMAN, 25);
-        s.self.leader = null;
+        s.self.lead(null);
         bots.add(s.self);
         me = s.player(2, new Point(0, 274));
         me.setLevel(25);
@@ -94,7 +94,7 @@ class BotPlayerChatTest {
 
     Bot bot(int id, String name, int x, int level) throws Exception {
         Bot b = s.addBot(id, name, new Point(x, 274), Job.BOWMAN, level);
-        b.leader = null;
+        b.lead(null);
         bots.add(b);
         return b;
     }
@@ -232,7 +232,7 @@ class BotPlayerChatTest {
     void aStrangerAsksForABuffAndIsToldToPartyFirst() throws Exception {
         s.self.bot().setLevel(5);
         bots.add(s.addBot(15, "BotCleric", new Point(40, 274), Job.CLERIC, 40));
-        bots.get(1).leader = null;
+        bots.get(1).lead(null);
         me.setLevel(40);
         say("BotCleric heal me pls");
         assertTrue(heard("party") || heard("inv"), "needs party: " + speakers());

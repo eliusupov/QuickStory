@@ -186,7 +186,7 @@ class BotShopBoardSimTest {
         Server srv = Server.getInstance();
         net.server.channel.Channel ch1 = srv.getWorld(0).getChannel(1);
         Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch1);
-        s.self.leader = null;
+        s.self.lead(null);
         s.bot.setMapTransitionComplete();
         s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
         stall(s.mapOf(ROOM), 9701, "LongBoi", item.get(), price);
@@ -242,9 +242,9 @@ class BotShopBoardSimTest {
             assertNotNull(r.visit);
             whisper("142499");
             assertTrue(toOwner().stream().noneMatch(l -> l.contains("None of those") || l.toLowerCase().contains("mesos for")), "the brain did not answer the number: " + toOwner());
-            int meso = s.bot.getMeso();
-            assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && r.visit == null), "bought; at " + s.bot.getMapId() + " ch " + s.bot.getClient().getChannel() + " " + s.self.mode());
-            assertEquals(meso - 142_499, s.bot.getMeso());
+            PlayerShop shop = owner.getPlayerShop();
+            assertTrue(s.run(300_000, () -> !shop.getSold().isEmpty() && r.visit == null), "bought; at " + s.bot.getMapId() + " ch " + s.bot.getClient().getChannel() + " " + s.self.mode());
+            assertEquals(142_499 - server.Trade.getFee(142_499), shop.getSold().get(0).getMesos()); // the seller's take after the fee; his own restock on the way may cost him more
             assertEquals(1, s.bot.getClient().getChannel());
             assertEquals(ROOM, s.bot.getMapId());
             assertEquals(1, s.bot.getInventory(client.inventory.InventoryType.EQUIP).countById(WAND));
@@ -264,9 +264,9 @@ class BotShopBoardSimTest {
             thread(72_000, 110_000, STARS);
             whisper("come ch1 fm 1 and buy it");
             assertNotNull(r.visit);
-            int meso = s.bot.getMeso();
-            assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && r.visit == null), "bought; at " + s.bot.getMapId() + " " + s.self.mode());
-            assertEquals(meso - 94_999, s.bot.getMeso(), "the listing, not the agreed 110k");
+            PlayerShop shop = owner.getPlayerShop();
+            assertTrue(s.run(300_000, () -> !shop.getSold().isEmpty() && r.visit == null), "bought; at " + s.bot.getMapId() + " " + s.self.mode());
+            assertEquals(94_999 - server.Trade.getFee(94_999), shop.getSold().get(0).getMesos(), "the listing, not the agreed 110k");
             BotWorld.RES.remove(r.charId);
         }
     }
@@ -344,7 +344,7 @@ class BotShopBoardSimTest {
         Server srv = Server.getInstance();
         net.server.channel.Channel ch1 = srv.getWorld(0).getChannel(1);
         Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch1);
-        s.self.leader = null;
+        s.self.lead(null);
         s.bot.setMapTransitionComplete();
         s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
         Bot other = s.addBot(77, "Other", new Point(0, 0), Job.FIGHTER, 40);
@@ -380,9 +380,9 @@ class BotShopBoardSimTest {
             assertNotNull(BotTravelMap.route(ROOM, ROOM + 1, true));
             whisper("ok come buy it");
             assertNotNull(r.visit, toOwner().toString());
-            int meso = s.bot.getMeso();
-            assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && r.visit == null), "bought; at " + s.bot.getMapId() + " " + s.self.mode());
-            assertEquals(meso - 110_000, s.bot.getMeso());
+            PlayerShop relisted = owner.getPlayerShop();
+            assertTrue(s.run(300_000, () -> !relisted.getSold().isEmpty() && r.visit == null), "bought; at " + s.bot.getMapId() + " " + s.self.mode());
+            assertEquals(110_000 - server.Trade.getFee(110_000), relisted.getSold().get(0).getMesos());
             assertEquals(1, s.bot.getClient().getChannel());
             assertEquals(ROOM + 1, s.bot.getMapId());
         }
@@ -391,7 +391,7 @@ class BotShopBoardSimTest {
     @Test
     void anItemHeHasNoUseForGetsOnePlainNoAndThenSilence() throws Exception {
         s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
-        s.self.leader = null;
+        s.self.lead(null);
         PlayerShop shop = stall(s.map, 9701, "LongBoi", wand(), 150_000);
         try (MockedStatic<BotPlan> ignored = judge(-1, 0)) {
             assertTrue(shop.visitShop(s.bot));

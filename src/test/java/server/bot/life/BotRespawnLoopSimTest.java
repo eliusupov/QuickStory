@@ -31,7 +31,7 @@ class BotRespawnLoopSimTest {
             for (short slot = 1; slot <= 96; slot++) {
                 s.bot.getInventory(InventoryType.USE).removeSlot(slot);
             }
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = false;
             java.lang.reflect.Field choice = BotSolo.class.getDeclaredField("choice"), ourDest = BotSolo.class.getDeclaredField("ourDest"), level = BotSolo.class.getDeclaredField("choiceLevel");
             for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{choice, ourDest, level}) {

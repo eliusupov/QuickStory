@@ -22,7 +22,7 @@ class BotFrozenHitSimTest {
     @Test
     void hitByAnIgnoredMobHeFightsBack() throws Exception {
         try (BotSim s = new BotSim(true, 100030000, new Point(0, 0), new Point(0, 0), Job.BEGINNER, 1)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             BotNav.Plat pl = BotNav.of(s.map).plats.get(172);
             Point at = BotEval.stand(s, pl, pl.cx());

@@ -33,7 +33,7 @@ class BotFreshSimTest {
             s.bot.getInventory(InventoryType.USE).removeSlot(slot);
         }
         s.bot.gainMeso(50_000 - s.bot.getMeso(), false);
-        s.self.leader = null;
+        s.self.lead(null);
         s.self.solo.off = true;
         return s;
     }
@@ -202,7 +202,7 @@ class BotFreshSimTest {
             }
             for (int i = 0; i < bots.size(); i++) {
                 Bot b = bots.get(i);
-                b.leader = null;
+                b.lead(null);
                 b.solo.off = false;
                 for (short slot = 1; slot <= 96; slot++) {
                     b.bot.getInventory(InventoryType.USE).removeSlot(slot);

@@ -28,7 +28,7 @@ class BotPortalArrivalSimTest {
                 Server srv = Server.getInstance();
                 net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
                 org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
-                s.self.leader = null;
+                s.self.lead(null);
                 s.bot.setMapTransitionComplete();
                 BotTravelMap.route(103000000, 103000100, false);
                 s.self.travel.to(103000100);

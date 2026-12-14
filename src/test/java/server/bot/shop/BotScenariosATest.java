@@ -132,7 +132,7 @@ class BotScenariosATest {
         BotTradeChat.clear();
         BotAdLog.clear();
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         crowd.add(s.self);
@@ -245,7 +245,7 @@ class BotScenariosATest {
 
     private Bot extra(int id, String name, int x) throws Exception {
         Bot b = s.addBot(id, name, new Point(x, 274));
-        b.leader = null;
+        b.lead(null);
         b.bot.gainMeso(10_000_000, false);
         crowd.add(b);
         return b;

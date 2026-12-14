@@ -372,7 +372,7 @@ class BotKpqTest {
     /** The real player who leads: a character whose client answers getPlayer, as the map's drop packets ask it. */
     private static Character leader(BotSim s, Point at) throws Exception {
         Character lead = lead(s, at);
-        s.self.leader = lead;
+        s.self.lead(lead);
         return lead;
     }
 

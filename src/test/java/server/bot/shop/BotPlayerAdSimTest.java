@@ -66,12 +66,12 @@ class BotPlayerAdSimTest {
             }
         }
         sim = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
-        sim.self.leader = null;
+        sim.self.lead(null);
         bots.add(sim.self);
         for (int i = 0; i < CAST.length; i++) {
             int id = i % 7 == 3 ? merchants.get(i / 7) : 7000 + i;
             Bot b = sim.addBot(id, "Qz" + (char) ('A' + i) + "q", new Point(20 * i, 0), (Job) CAST[i][0], (Integer) CAST[i][1]);
-            b.leader = null;
+            b.lead(null);
             bots.add(b);
         }
         for (int i = 0; i < bots.size(); i++) {

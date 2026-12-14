@@ -21,7 +21,7 @@ class BotFrozenSwingSimTest {
     @Test
     void aStepBackIntoTheSideWallDoesNotKeepHimFromSwinging() throws Exception {
         try (BotSim s = new BotSim(true, 104030001, new Point(0, 0), new Point(0, 0), Job.THIEF, 11)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             s.warp(s.bot, s.map, new Point(1465, 995));
             s.mob(1210102, 1432, 994);

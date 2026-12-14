@@ -115,7 +115,7 @@ class BotDaySimTest {
             BotNav.Plat home = nav.plats.values().stream().max(java.util.Comparator.<BotNav.Plat>comparingLong(pl -> s.map.getAllMonsters().stream()
                     .filter(m -> nav.platformAt(m.getPosition()) == pl.id()).count()).thenComparingInt(pl -> pl.x2() - pl.x1())).orElseThrow();
             s.bot.setPosition(BotEval.stand(s, home, home.cx()));
-            s.self.leader = null;
+            s.self.lead(null);
             pin(s.self, map, s.bot.getLevel());
             for (BotShopData.Use u : BotShopData.uses(s.bot)) { // few potions left: the shop run happens in the first minutes
                 if (u.kind() == BotShopData.Kind.HP || u.kind() == BotShopData.Kind.MP) {

@@ -48,7 +48,7 @@ class BotPartySimTest {
         p.addMember(new PartyCharacter(s.bot));
         lead.setParty(p);
         s.bot.setParty(p);
-        s.self.leader = null;
+        s.self.lead(null);
         return lead;
     }
 

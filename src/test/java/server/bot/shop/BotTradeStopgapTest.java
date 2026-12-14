@@ -113,7 +113,7 @@ class BotTradeStopgapTest {
         BotMarket.impl.set(new Stub());
         BotDeal.clear();
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = s.player(2, new Point(20, 274));

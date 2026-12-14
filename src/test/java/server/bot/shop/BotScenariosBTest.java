@@ -188,7 +188,7 @@ class BotScenariosBTest {
         BotTradeChat.clear();
         BotBudget.reset();
         s = new BotSim(true, TOWN, new Point(0, 274), new Point(50, 274), null, 0);
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = s.player(2, new Point(20, 274));
@@ -1091,7 +1091,7 @@ class BotScenariosBTest {
         Bot[] more = new Bot[2];
         for (int i = 0; i < more.length; i++) {
             more[i] = s.addBot(10 + i, "Extra" + i, new Point(60 + 10 * i, 274));
-            more[i].leader = null;
+            more[i].lead(null);
             more[i].bot.gainMeso(10_000_000, false);
         }
         buyerWants(POLE_ARM);

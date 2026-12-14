@@ -25,7 +25,7 @@ class BotPillarSimTest {
         for (int[] m : s.natives) {
             s.mob(m[0], m[1], m[2]);
         }
-        s.self.leader = null;
+        s.self.lead(null);
         BotNav nav = BotNav.of(s.map);
         s.bot.setPosition(BotEval.stand(s, nav.plats.get(nav.platformAt(new Point(ROPE_X, 760))), ROPE_X));
         return s;

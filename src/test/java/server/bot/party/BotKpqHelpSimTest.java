@@ -46,7 +46,7 @@ class BotKpqHelpSimTest {
     private static Character leader(BotSim s, Point at) throws Exception {
         Character lead = s.player(7, at);
         Mockito.when(lead.getClient().getPlayer()).thenReturn(lead);
-        s.self.leader = lead;
+        s.self.lead(lead);
         return lead;
     }
 
@@ -105,7 +105,7 @@ class BotKpqHelpSimTest {
             lead.setParty(party);
             lead.setLevel(200);
             for (Bot b : new Bot[]{done, needy}) {
-                b.leader = lead;
+                b.lead(lead);
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim);

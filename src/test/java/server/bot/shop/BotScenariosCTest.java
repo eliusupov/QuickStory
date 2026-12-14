@@ -156,7 +156,7 @@ class BotScenariosCTest {
         BotTradeChat.clear();
         model(null);
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = player(2, 50);
@@ -596,7 +596,7 @@ class BotScenariosCTest {
         Bot[] more = new Bot[3];
         for (int i = 0; i < more.length; i++) {
             more[i] = s.addBot(10 + i, "Extra" + i, new Point(60 + 10 * i, 274));
-            more[i].leader = null;
+            more[i].lead(null);
             more[i].bot.gainMeso(10_000_000, false);
         }
         BotHooks.onMegaphone(me, "S> Pole Arm 2.8k");
@@ -698,7 +698,7 @@ class BotScenariosCTest {
     void t97_mobsNearMoveBeforeTheWindow() throws Exception {
         s.close();
         s = new BotSim(true, TOWN, new Point(0, 274), new Point(50, 274)); // a world to spawn the mob in
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = player(2, 50);

@@ -25,7 +25,7 @@ class BotEmptyHouseSimTest {
             Server srv = Server.getInstance();
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             org.mockito.Mockito.when(srv.getChannel(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ch);
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setMapTransitionComplete();
             BotTravelMap.route(100000000, 100000002, false);
             s.self.travel.to(100000002);

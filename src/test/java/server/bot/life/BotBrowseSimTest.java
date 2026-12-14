@@ -101,7 +101,7 @@ class BotBrowseSimTest {
     void walksToEachOfThreeStallsAndBuysTheWantedOnesAfterReading() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             PlayerShop a = stall(s, s.map, 9001, scroll(SCROLL), 30_000, new Item(JUNK, (short) 0, (short) 1), 1_000);
@@ -144,7 +144,7 @@ class BotBrowseSimTest {
     void buysFromAPlayersHiredMerchantThroughTheHandler() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
-            s.self.leader = null;
+            s.self.lead(null);
             Point at = BotStall.spot(s.map);
             Character seller = s.player(9010, at);
             HiredMerchant hm = new HiredMerchant(seller, "m", 5030000);
@@ -168,7 +168,7 @@ class BotBrowseSimTest {
     void aNewListingOfARealPlayerIsLeftAloneForABrowseRound() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             PlayerShop shop = stall(s, s.map, 9001, scroll(SCROLL), 30_000);
             BotBrowse.LISTED.clear();
@@ -202,7 +202,7 @@ class BotBrowseSimTest {
              MockedStatic<BotPlan> ignored = plan(1_000_000);
              MockedStatic<server.bot.shop.BotPrices> pr = Mockito.mockStatic(server.bot.shop.BotPrices.class, Mockito.CALLS_REAL_METHODS)) {
             pr.when(() -> server.bot.shop.BotPrices.fair(Mockito.argThat(it -> it != null && it.getItemId() == SWORD))).thenReturn(100_000L); // worth his limit: the offer is near it
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             PlayerShop shop = stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 120_000);
             BotBrowse.LISTED.clear();
@@ -231,7 +231,7 @@ class BotBrowseSimTest {
     void aListingWithinTenPercentOverTheLimitIsBoughtNotOffered() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 105_000);
             s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
@@ -246,7 +246,7 @@ class BotBrowseSimTest {
     void aFullBagBuysNothing() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             stall(s, s.map, 9001, scroll(SCROLL), 30_000, new Item(JUNK, (short) 0, (short) 1), 1_000);
             while (!s.bot.getInventory(InventoryType.USE).isFull()) {
@@ -293,7 +293,7 @@ class BotBrowseSimTest {
             Server srv = Server.getInstance();
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-            s.self.leader = null;
+            s.self.lead(null);
             s.kit(4000, 1500, 100, 100);
             s.bot.setMapTransitionComplete();
             s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1)); // worth a stall: FMSHOP comes up

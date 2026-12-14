@@ -59,7 +59,7 @@ class BotTalkRouteTest {
     void setUp() throws Exception {
         clearDeals();
         s = new BotSim(true, TOWN, new Point(100, 274), new Point(0, 274), Job.BOWMAN, 25);
-        s.self.leader = null;
+        s.self.lead(null);
         me = s.player(2, new Point(0, 274));
         me.setLevel(25);
         var c = me.getClient();
@@ -160,7 +160,7 @@ class BotTalkRouteTest {
     @Test
     void anOpenerIsOneModelLineSaidOnTheMapAndHisAnswerGoesToThatBot() throws Exception {
         Bot other = s.addBot(11, "NearBot", new Point(10, 274), Job.BOWMAN, 25);
-        other.leader = null;
+        other.lead(null);
         answer = "im a bowman farming here lol";
         BotChatter.open(s.self, me);
         waitFor(() -> BotChatter.recent(me, List.of(s.self, other)) != null);

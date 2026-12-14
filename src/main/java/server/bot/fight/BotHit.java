@@ -70,7 +70,7 @@ public final class BotHit {
     private record Atk(Rectangle range, int pad, boolean magic, int after, int type) {
     }
 
-    private record Info(boolean noFlip, boolean body, int acc, Rectangle bounds, List<Atk> attacks, boolean moves, boolean flies) {
+    private record Info(boolean noFlip, boolean body, int acc, Rectangle bounds, List<Atk> attacks) {
     }
 
     private static final server.bot.BotIntCache<Info> CACHE = new server.bot.BotIntCache<>();
@@ -191,15 +191,6 @@ public final class BotHit {
         return reaches(m, box, bounds(m.getId()));
     }
 
-    /** It walks or flies: its own art, or its link's (the client draws a linked mob with the link's frames; the server's stats keep only its own). */
-    public static boolean mobile(int mobId) {
-        return info(mobId).moves();
-    }
-
-    public static boolean flying(int mobId) {
-        return info(mobId).flies();
-    }
-
     static Rectangle bounds(int mobId) {
         return info(mobId).bounds();
     }
@@ -231,7 +222,7 @@ public final class BotHit {
             DataProvider wz = DataProviderFactory.getDataProvider(WZFiles.MOB);
             Data d = wz.getData(StringUtil.getLeftPaddedStr(id + ".img", '0', 11));
             if (d == null) {
-                return new Info(false, false, 0, new Rectangle(), List.of(), false, false);
+                return new Info(false, false, 0, new Rectangle(), List.of());
             }
             boolean body = DataTool.getIntConvert("info/bodyAttack", d, 0) == 1;
             boolean noFlip = DataTool.getIntConvert("info/noFlip", d, 0) == 1;
@@ -251,8 +242,7 @@ public final class BotHit {
                 attacks.add(new Atk(range(a.getChildByPath("range")), DataTool.getIntConvert("PADamage", a, 0),
                         DataTool.getIntConvert("magic", a, 0) == 1, DataTool.getIntConvert("attackAfter", a, 0), DataTool.getIntConvert("type", a, 0)));
             }
-            return new Info(noFlip, body, DataTool.getIntConvert("info/acc", d, 0), bounds == null ? new Rectangle() : bounds, attacks,
-                    src.getChildByPath("move") != null || src.getChildByPath("fly") != null, src.getChildByPath("fly") != null);
+            return new Info(noFlip, body, DataTool.getIntConvert("info/acc", d, 0), bounds == null ? new Rectangle() : bounds, attacks);
         });
     }
 

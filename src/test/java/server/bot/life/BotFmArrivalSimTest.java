@@ -44,7 +44,7 @@ class BotFmArrivalSimTest {
     void aBotLoggingInInsideTheFreeMarketKeepsItAsHisTown() throws Exception {
         for (int at : new int[]{MapId.FM_ENTRANCE, BotStall.FIRST_ROOM}) {
             try (BotSim s = new BotSim(true, at, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
-                s.self.leader = null;
+                s.self.lead(null);
                 s.bot.setMapTransitionComplete();
                 java.lang.reflect.Method decide = BotWorld.class.getDeclaredMethod("decide", server.bot.Bot.class, BotWorld.Res.class, client.Character.class, long.class);
                 decide.setAccessible(true);

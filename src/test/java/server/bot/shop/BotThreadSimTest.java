@@ -83,7 +83,7 @@ class BotThreadSimTest {
         BotDeal.clear();
         BotClock.advance(0);
         s = new BotSim(true, TOWN, new Point(0, 274), new Point(50, 274), null, 0);
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = s.player(2, new Point(20, 274));

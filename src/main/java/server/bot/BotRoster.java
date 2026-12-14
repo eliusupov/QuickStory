@@ -133,7 +133,7 @@ public final class BotRoster {
                 Character chr = loaded;
                 b.bot = chr;
                 boolean own = summoner == null;
-                b.leader = summoner;
+                b.lead(summoner);
                 BOTS.put(charId, b);
                 bc.setPlayer(chr);
                 Channel cserv = bc.getChannelServer();
@@ -233,6 +233,48 @@ public final class BotRoster {
     static void unregister(Bot b) {
         BOTS.values().remove(b);
         CHANGES.incrementAndGet();
+    }
+
+    private static final Map<Integer, java.util.Set<Bot>> LED = new ConcurrentHashMap<>();
+
+    /** The bots that took this character as leader outside a party (Bot.lead). */
+    static java.util.Set<Bot> led(int charId) {
+        return LED.computeIfAbsent(charId, k -> ConcurrentHashMap.newKeySet());
+    }
+
+    /** The bots that follow this character now: the bots of the party he leads, and those that took him as leader. */
+    public static List<Bot> followers(Character chr) {
+        List<Bot> out = new java.util.ArrayList<>();
+        net.server.world.Party party = chr.getParty();
+        if (party != null && party.getLeaderId() == chr.getId()) {
+            for (net.server.world.PartyCharacter m : party.getMembers()) {
+                Bot b = BOTS.get(m.getId());
+                if (b != null && b.leader() == chr) {
+                    out.add(b);
+                }
+            }
+        }
+        java.util.Set<Bot> led = LED.get(chr.getId());
+        if (led != null) {
+            for (Bot b : led) {
+                if (b.leader() == chr && !out.contains(b)) {
+                    out.add(b);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The bots on this map: its players looked up, not every bot in the world. */
+    public static List<Bot> on(server.maps.MapleMap map) {
+        List<Bot> out = new java.util.ArrayList<>();
+        for (Character c : map.getAllPlayers()) {
+            Bot b = BOTS.get(c.getId());
+            if (b != null) {
+                out.add(b);
+            }
+        }
+        return out;
     }
 
     public static List<Bot> bots() {

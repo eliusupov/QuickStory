@@ -35,7 +35,7 @@ class BotUnhittableSimTest {
             }
             s.bot.equipChanged();
             assertTrue(BotFight.neverHits(BotFight.swingAcc(s.bot), BUBBLING, 15 - 9), "setup: he can hit a Bubbling, acc " + BotFight.swingAcc(s.bot) + " dex " + s.bot.getTotalDex());
-            s.self.leader = null;
+            s.self.lead(null);
             for (int[] m : s.natives) {
                 s.mob(m[0], m[1], m[2]);
             }

@@ -67,7 +67,7 @@ class BotStuckProbeTest {
             }
             int k = 0;
             for (Bot b : bots) {
-                b.leader = null;
+                b.lead(null);
                 b.solo.off = true;
                 s.warp(b.bot, map, new Point(map.getRandomPlayerSpawnpoint().getPosition()));
             }

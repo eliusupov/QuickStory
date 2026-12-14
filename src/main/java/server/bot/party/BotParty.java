@@ -216,7 +216,7 @@ public final class BotParty {
                     }
                     b.stay = false;
                     b.farmSpot = null;
-                    b.leader = null;
+                    b.lead(null);
                 }
                 case WHERE -> say(by, chat, me.getMap() == by.getMap() ? "right here" : "in " + me.getMap().getMapName(), o, 0, "answered");
                 case LEVEL -> say(by, chat, "lvl " + me.getLevel() + " " + me.getJob().name().toLowerCase().replace('_', ' '), o, 0, "answered");
@@ -251,7 +251,7 @@ public final class BotParty {
         b.circuit.follow = true;
         errandEnd = 0;
         if (b.leader() == null) {
-            b.leader = by;
+            b.lead(by);
         }
         b.follow.queue.clear();
         if (by.getMap() != b.bot.getMap()) {

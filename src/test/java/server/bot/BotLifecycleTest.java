@@ -36,7 +36,7 @@ class BotLifecycleTest {
     private Bot running(Character bot, Character leader) {
         Bot b = new Bot();
         b.bot = bot;
-        b.leader = leader;
+        b.lead(leader);
         BotRoster.register(b);
         up[0] = b;
         return b;
@@ -55,7 +55,7 @@ class BotLifecycleTest {
         assertDoesNotThrow(b::stop);
 
         assertNull(b.bot());
-        assertNull(b.leader);
+        assertNull(b.ownLeader());
         assertFalse(b.stay);
         assertNull(b.farmSpot);
     }
@@ -113,7 +113,7 @@ class BotLifecycleTest {
         } catch (RuntimeException e) {
             // the rest of the tick needs a real map
         }
-        assertNull(b.leader);
+        assertNull(b.ownLeader());
         assertSame(bot, b.bot());
         verify(client, times(0)).forceDisconnect();
     }

@@ -174,7 +174,7 @@ class BotChairViewerSimTest {
         Character c = b.bot;
         BotSim.setField(c, "awayFromWorld", new AtomicBoolean(false));
         relaxer(c);
-        b.leader = null;
+        b.lead(null);
         BotWorld.Res r = new BotWorld.Res(c.getId(), 1, c.getName(), c.getJob().getId());
         r.on = true;
         r.act = BotLife.Activity.TOWN;

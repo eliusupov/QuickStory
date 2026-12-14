@@ -48,9 +48,9 @@ class BotKpqPassStaysSimTest {
             Point ground = new Point(s.map.getPortal("st00").getPosition());
             s.bot.setPosition(ground);
             Character lead = BotKpqTest.lead(s, new Point(ground.x + 100, ground.y));
-            s.self.leader = lead;
+            s.self.lead(lead);
             Bot second = s.addBot(54, "SimWarrior", new Point(ground.x + 20, ground.y), Job.WARRIOR, 30);
-            second.leader = lead;
+            second.lead(lead);
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             for (Bot b : List.of(s.self, second)) {
                 b.bot.setEventInstance(eim);
@@ -73,7 +73,7 @@ class BotKpqPassStaysSimTest {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             s.bot.setMapTransitionComplete();
             Character lead = BotKpqTest.lead(s, new Point(100, -341));
-            s.self.leader = lead;
+            s.self.lead(lead);
             java.util.Map<Integer, Integer> grid = new java.util.HashMap<>(java.util.Map.of(s.bot.getId(), 7));
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));

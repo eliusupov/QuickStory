@@ -173,7 +173,7 @@ class BotStallSimTest {
             Server srv = Server.getInstance();
             net.server.channel.Channel ch = srv.getWorld(0).getChannel(1);
             Mockito.when(srv.getChannel(Mockito.anyInt(), Mockito.anyInt())).thenReturn(ch);
-            s.self.leader = null;
+            s.self.lead(null);
             s.kit(4000, 1500, 100, 100);
             s.bot.gainMeso(5_000_000, false); // above his reserve: a bot under it opens no stall
             s.bot.setMapTransitionComplete();
@@ -208,7 +208,7 @@ class BotStallSimTest {
         java.util.List<server.bot.BotEvents.Row> rows = new java.util.ArrayList<>();
         server.bot.BotEvents.capture(rows::addAll);
         try (BotSim s = new BotSim(true, 100000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setMapTransitionComplete();
             BotWorld.Res r = new BotWorld.Res(s.bot.getId(), 1, s.bot.getName(), s.bot.getJob().getId());
             r.on = true;

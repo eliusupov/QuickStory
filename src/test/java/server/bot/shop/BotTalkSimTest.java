@@ -101,7 +101,7 @@ class BotTalkSimTest {
         BotDeal.clear();
         BotTalk.capture(rows::addAll);
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.setName("bSenpai");
         bot.gainMeso(10_000_000, false);

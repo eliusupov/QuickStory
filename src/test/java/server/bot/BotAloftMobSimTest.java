@@ -28,7 +28,7 @@ class BotAloftMobSimTest {
         List<BotEvents.Row> rows = new ArrayList<>();
         BotEvents.capture(rows::addAll);
         try (BotSim s = new BotSim(true, SUBWAY, new Point(176, 793), new Point(0, 0), Job.WARRIOR, 20)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             Monster m = s.mob(STIRGE, 173, 800);
             s.map.moveMonster(m, new Point(173, 356));
@@ -48,7 +48,7 @@ class BotAloftMobSimTest {
         List<BotEvents.Row> rows = new ArrayList<>();
         BotEvents.capture(rows::addAll);
         try (BotSim s = new BotSim(true, 600020200, new Point(-1200, -1404), new Point(0, 0), Job.WARRIOR, 17)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             for (int x : new int[]{-1250, -1150, -1050, -950, -850}) {
                 Monster m = s.mob(9400540, x, -1400);

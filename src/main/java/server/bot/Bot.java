@@ -73,7 +73,7 @@ public final class Bot {
     private long levelAt;
     private int levelFrom; // the level whose start levelAt marks (0: he logged in partway through it)
     /** The player he follows when he is in nobody's party; null: he plays on his own. */
-    public volatile Character leader;
+    private volatile Character leader;
     /** Default true: he farms the map himself. */
     public volatile boolean farm = true;
     public final BotFarm circuit = new BotFarm();
@@ -129,7 +129,7 @@ public final class Bot {
                 BotMobs.releaseAll(b);
             }
             bot = null;
-            leader = null;
+            lead(null);
             travel.cancel();
             strangers.told.clear();
             engage.fighting = false;
@@ -207,6 +207,26 @@ public final class Bot {
     }
 
     /** Who he follows now: his party's leader when that is someone else, else the player who last told him to follow; null when nobody. */
+    /** The player he took as leader outside a party (null: none); leader() is the one he follows now. */
+    public Character ownLeader() {
+        return leader;
+    }
+
+    /** Takes c as his leader outside a party (null: none), kept in BotRoster.led so a leader's moves find him without a scan of every bot. */
+    public synchronized void lead(Character c) {
+        Character old = leader;
+        if (old == c) {
+            return;
+        }
+        if (old != null) {
+            BotRoster.led(old.getId()).remove(this);
+        }
+        leader = c;
+        if (c != null) {
+            BotRoster.led(c.getId()).add(this);
+        }
+    }
+
     public Character leader() {
         Character b = bot;
         Party party = b == null ? null : b.getParty();
@@ -250,7 +270,7 @@ public final class Bot {
         steps++;
         Character stored = leader;
         if (stored != null && !stored.isLoggedin()) {
-            leader = null; // he stays online and plays on his own
+            lead(null); // he stays online and plays on his own
         }
         Character follow = leader();
         if (follow != null && follow.getClient().getChannel() != bot.getClient().getChannel()) {

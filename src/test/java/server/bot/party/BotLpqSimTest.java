@@ -110,7 +110,7 @@ class BotLpqSimTest {
             lead.setLevel(200);
         }
         for (Bot b : bots) {
-            b.leader = b.bot == leader ? null : leader;
+            b.lead(b.bot == leader ? null : leader);
             b.bot.setMapTransitionComplete();
             BotKpqTest.online(b.bot);
             b.bot.setEventInstance(eim);

@@ -46,7 +46,7 @@ class BotChatLeakSimTest {
     @BeforeEach
     void setUp() throws Exception {
         s = new BotSim(100000000, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         me = s.player(2, new Point(20, 274));
         Client c = me.getClient();
         Mockito.when(c.tryacquireClient()).thenReturn(true);

@@ -107,7 +107,7 @@ abstract class BotKpqStage1SimBase {
             };
             EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());
             for (Bot b : bots) {
-                b.leader = lead;
+                b.lead(lead);
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim); // a real character, no spy: a Mockito spy of Character slows every Character call of the sim

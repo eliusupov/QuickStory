@@ -47,7 +47,7 @@ class BotEtiquetteTest {
     @Test
     void residentKillsAndLootsHisOwnAndLeavesAnotherPlayersAlone() throws Exception {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215)).live(7)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.kit(4000, 1500, 100, 100);
             List<BotNav.Plat> ps = platforms(s);
             assertTrue(ps.size() > 1, "the map has a second platform");

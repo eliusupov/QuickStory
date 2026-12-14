@@ -142,7 +142,7 @@ public final class BotHpq {
     /** The nearest standing bush of a wanted colour that no teammate is beating; null when none. */
     private static Reactor bush(Bot b, MapleMap map, Point pos) {
         java.util.Set<Integer> taken = new java.util.HashSet<>();
-        for (Bot o : server.bot.BotRoster.bots()) {
+        for (Bot o : server.bot.BotRoster.on(map)) {
             if (o != b && o.bot != null && o.bot.getMap() == map) {
                 taken.add(o.kpq.bushOid);
             }

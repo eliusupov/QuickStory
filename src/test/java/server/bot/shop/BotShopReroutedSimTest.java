@@ -34,7 +34,7 @@ class BotShopReroutedSimTest {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
             Shop shop = ShopFactory.getInstance().getShopForNPC(1);
             Mockito.when(shop.getNpcId()).thenReturn(1011100);
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             BotShop shopper = s.self.shopper;
             assertTrue(shopper.start(s.bot, null, BotClock.now(), shop, new Point(0, 0), false));

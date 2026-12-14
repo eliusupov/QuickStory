@@ -103,8 +103,8 @@ public final class BotStrangers {
                 BotTalk.why("told to go away by " + speaker.getName());
                 Party.leaveParty(party, b.bot.getClient());
             }
-            if (speaker != null && b.leader == speaker) {
-                b.leader = null;
+            if (speaker != null && b.ownLeader() == speaker) {
+                b.lead(null);
             }
             if (speaker != null) {
                 told.remove(speaker.getId());

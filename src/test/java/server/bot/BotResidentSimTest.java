@@ -35,11 +35,11 @@ class BotResidentSimTest {
         try (BotSim s = new BotSim(true, 600000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 50)) {
             Job[] jobs = {Job.FIGHTER, Job.CLERIC, Job.HUNTER, Job.ASSASSIN, Job.BRAWLER, Job.FP_WIZARD};
             List<Bot> bots = new ArrayList<>();
-            s.self.leader = null;
+            s.self.lead(null);
             bots.add(s.self);
             for (int i = 1; i < jobs.length; i++) {
                 Bot b = s.addBot(100 + i, "B" + i, new Point(0, 0), jobs[i], 50);
-                b.leader = null;
+                b.lead(null);
                 bots.add(b);
             }
             List<BotTown.Spot> all = BotTown.spots(600000000);
@@ -117,7 +117,7 @@ class BotResidentSimTest {
             List<Bot> bots = new ArrayList<>();
             for (int i = 0; i < n; i++) {
                 Bot b = s.addBot(2000 + i, "H" + i, new Point(0, 0), jobs[i % jobs.length], 30 + rnd.nextInt(90));
-                b.leader = null;
+                b.lead(null);
                 MapleMap m = maps[i % maps.length];
                 s.warp(b.bot, m, new Point(m.getRandomPlayerSpawnpoint().getPosition()));
                 List<BotTown.Spot> spots = BotTown.spots(m.getId());

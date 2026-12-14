@@ -48,12 +48,12 @@ class BotKpqLeadSimTest {
         Party p = new Party(1, new PartyCharacter(lead.bot));
         p.addMember(new PartyCharacter(lead.bot));
         lead.bot.setParty(p);
-        lead.leader = null;
+        lead.lead(null);
         List<Integer> ids = new ArrayList<>(List.of(lead.bot.getId()));
         for (Bot b : members) {
             p.addMember(new PartyCharacter(b.bot));
             b.bot.setParty(p);
-            b.leader = lead.bot;
+            b.lead(lead.bot);
             ids.add(b.bot.getId());
         }
         BotKpqLead.begin(ids, BotClock.now());

@@ -70,7 +70,7 @@ class BotHpqSimTest {
             bots.forEach(b -> players.add(b.bot));
             EventInstanceManager eim = eim(s, new HashMap<>(Map.of("stage", "0")), lead, players);
             for (Bot b : bots) {
-                b.leader = lead;
+                b.lead(lead);
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim);
@@ -134,14 +134,14 @@ class BotHpqSimTest {
                 cleared.set(true);
                 return null;
             }).when(eim).clearPQ();
-            lead.leader = null;
+            lead.lead(null);
             lead.bot.setMapTransitionComplete();
             BotKpqTest.online(lead.bot);
             lead.bot.setEventInstance(eim);
             int[] cakes = {4, 3, 3};
             for (int k = 0; k < members.size(); k++) {
                 Bot b = members.get(k);
-                b.leader = lead.bot;
+                b.lead(lead.bot);
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim);

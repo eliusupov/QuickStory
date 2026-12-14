@@ -551,7 +551,7 @@ public final class BotKpq {
     private static Character shortest(Bot b, EventInstanceManager eim, MapleMap map) {
         Character best = null;
         int bestLeft = Integer.MAX_VALUE;
-        for (Bot o : server.bot.BotRoster.bots()) {
+        for (Bot o : server.bot.BotRoster.on(map)) {
             Character m = o.bot;
             int left = m == null || o == b || m.getMap() != map ? 0 : left(m, eim);
             if (left > 0 && left < bestLeft) {
@@ -646,7 +646,7 @@ public final class BotKpq {
             return cur;
         }
         Set<Integer> held = new java.util.HashSet<>(), taken = new java.util.HashSet<>();
-        for (Bot o : server.bot.BotRoster.bots()) {
+        for (Bot o : server.bot.BotRoster.on(map)) {
             if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
                 held.add(o.kpq.home);
                 taken.add(o.kpq.targetOid);
@@ -723,7 +723,7 @@ public final class BotKpq {
         MapItem best = null;
         long bestD = Long.MAX_VALUE;
         Set<Integer> claimed = new java.util.HashSet<>();
-        for (Bot o : server.bot.BotRoster.bots()) {
+        for (Bot o : server.bot.BotRoster.on(map)) {
             if (o != b && o.bot != null && o.bot.getMap() == map && o.kpq.map == map.getId()) {
                 claimed.add(o.kpq.lootOid);
             }

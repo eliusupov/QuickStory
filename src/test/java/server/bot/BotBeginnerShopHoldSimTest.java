@@ -49,7 +49,7 @@ class BotBeginnerShopHoldSimTest {
             use.addItem(new Item(2000000, (short) 0, (short) 65));
             use.addItem(new Item(2010003, (short) 0, (short) 4));
             s.bot.gainMeso(mesos - s.bot.getMeso(), false);
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = false;
             assertFalse(BotShop.lowOnSupplies(s.bot), mesos + " mesos: nothing a beginner needs to run for");
             long t0 = BotClock.now();

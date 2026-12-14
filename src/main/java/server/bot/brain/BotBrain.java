@@ -252,7 +252,7 @@ public final class BotBrain {
                 self.stay = false;
                 self.circuit.follow = true;
                 if (speaker != null) {
-                    self.leader = speaker;
+                    self.lead(speaker);
                     self.strangers.bringTo(speaker); // from another map: like the gm warp-to-player command
                     self.follow.followMapChange(speaker); // warps him to the leader, then he copies moves again
                 }
@@ -341,15 +341,15 @@ public final class BotBrain {
             self.stay = false;
             self.farmSpot = null;
             self.circuit.follow = false;
-            if (who != null && self.leader == who) {
-                self.leader = null;
+            if (who != null && self.ownLeader() == who) {
+                self.lead(null);
             }
         }
     }
 
     /** Neither in his party nor on his buddy list, and not the owner he already leads. */
     private boolean stranger(Character bot, Character who) {
-        if (self.leader == who && orderBy != who) {
+        if (self.ownLeader() == who && orderBy != who) {
             return false;
         }
         boolean party = bot.getParty() != null && who.getParty() != null && bot.getParty().getId() == who.getParty().getId();
@@ -359,7 +359,7 @@ public final class BotBrain {
     /** Tick thread: an order a stranger gave ends when he leaves the map (a follow order goes with him) or after ORDER_MS without chat from him. */
     public void expire(long now) {
         Character who = orderBy;
-        if (who != null && (now - orderAt > ORDER_MS || self.leader != who && who.getMap() != self.bot().getMap())) {
+        if (who != null && (now - orderAt > ORDER_MS || self.ownLeader() != who && who.getMap() != self.bot().getMap())) {
             orderBy = null;
             release(who);
         }

@@ -53,7 +53,7 @@ class BotTripStuckSimTest {
         server.bot.BotEvents.capture(rows::addAll);
         try (BotSim s = new BotSim(true, 910000000, new Point(1331, -266), new Point(1331, -266)).live(10)) {
             s.kit(4000, 1500, 100, 100);
-            s.self.leader = null;
+            s.self.lead(null);
             s.bot.setMapTransitionComplete();
             s.self.travel.to(910000013);
             s.run(100, () -> false);

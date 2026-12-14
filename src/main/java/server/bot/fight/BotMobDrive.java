@@ -78,7 +78,7 @@ public final class BotMobDrive {
             if (under != null) {
                 vc = new VecCtrlMob(field.space);
                 vc.ability = 1;
-                vc.setSpeed(speedSum(m), BotHit.mobile(m.getId()));
+                vc.setSpeed(speedSum(m), m.getStats().isMobile());
                 vc.setActive(true, (int) fx, cy[0], 0, 0, 0, under);
             }
         }
@@ -150,7 +150,7 @@ public final class BotMobDrive {
                 return 0;
             }
         }
-        if (!BotHit.mobile(mob.getId())) {
+        if (!mob.getStats().isMobile()) {
             return 0;
         }
         if (server && bot.isAlive() && chases(bp)) {
@@ -303,7 +303,7 @@ public final class BotMobDrive {
     }
 
     synchronized void hit(int action, int attackerX, int damage, int kind, long t) {
-        if (damage < info(mob.getId(), "pushed", 0) || !BotHit.mobile(mob.getId()) || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
+        if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
             return;
         }
         int anim = mob.getStats().getAnimationTime("hit" + (action - 5));

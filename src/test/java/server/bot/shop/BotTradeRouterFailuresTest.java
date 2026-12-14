@@ -108,7 +108,7 @@ class BotTradeRouterFailuresTest {
         BotTradeChat.clear();
         brainCounts();
         s = new BotSim(TOWN, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         bot = s.bot;
         bot.gainMeso(10_000_000, false);
         me = s.player(2, new Point(20, 274));
@@ -264,7 +264,7 @@ class BotTradeRouterFailuresTest {
         Bot[] more = new Bot[3];
         for (int i = 0; i < more.length; i++) {
             more[i] = s.addBot(10 + i, "Extra" + i, new Point(60 + 10 * i, 274));
-            more[i].leader = null;
+            more[i].lead(null);
             more[i].bot.gainMeso(10_000_000, false);
         }
         BotHooks.onMegaphone(me, "S> work gloves 60k");

@@ -109,6 +109,7 @@ public class LifeFactory {
         MonsterStats stats = new MonsterStats();
 
         int linkMid = DataTool.getIntConvert("link", monsterInfoData, 0);
+        MonsterStats linked = null;
         if (linkMid != 0) {
             Pair<MonsterStats, List<MobAttackInfoHolder>> linkStats = getMonsterStats(linkMid);
             if (linkStats == null) {
@@ -117,6 +118,7 @@ public class LifeFactory {
 
             // thanks resinate for noticing non-propagable infos such as revives getting retrieved
             attackInfos.addAll(linkStats.getRight());
+            linked = linkStats.getLeft();
         }
 
         stats.setHp(DataTool.getIntConvert("maxHP", monsterInfoData));
@@ -179,6 +181,9 @@ public class LifeFactory {
                 }
                 stats.setAnimationTime(idata.getName(), delay);
             }
+        }
+        if (linked != null) { // the client draws a linked mob with its link's frames: it walks, flies and dies like it
+            linked.animationTimes.forEach(stats.animationTimes::putIfAbsent);
         }
         Data reviveInfo = monsterInfoData.getChildByPath("revive");
         if (reviveInfo != null) {

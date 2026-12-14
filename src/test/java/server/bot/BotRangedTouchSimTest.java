@@ -22,7 +22,7 @@ class BotRangedTouchSimTest {
     @Test
     void archerOnANarrowPlatformKeepsShootingTheMobBesideHim() throws Exception {
         try (BotSim s = new BotSim(true, 104040002, new Point(0, 0), new Point(0, 0), Job.HUNTER, 30)) {
-            s.self.leader = null;
+            s.self.lead(null);
             s.self.solo.off = true;
             BotNav nav = BotNav.of(s.map);
             BotNav.Plat pl = nav.plats.get(nav.platformAt(new Point(-80, -506)));

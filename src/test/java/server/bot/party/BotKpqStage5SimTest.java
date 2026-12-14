@@ -61,7 +61,7 @@ class BotKpqStage5SimTest {
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.getMapInstance(Mockito.anyInt())).thenAnswer(i -> s.mapOf(i.<Integer>getArgument(0)));
             for (Bot b : bots) {
-                b.leader = lead;
+                b.lead(lead);
                 b.bot.setMapTransitionComplete();
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim); // a real character, no spy: a Mockito spy of Character slows every Character call of the sim
@@ -112,7 +112,7 @@ class BotKpqStage5SimTest {
             Map<Integer, Integer> grid = new HashMap<>(Map.of(s.bot.getId(), 2)); // 35 coupons: his own Ligators do not fill his count first
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
-            s.self.leader = lead;
+            s.self.lead(lead);
             s.bot.setMapTransitionComplete();
             BotKpqTest.online(s.bot);
             BotKpqTest.online(lead);
@@ -163,7 +163,7 @@ class BotKpqStage5SimTest {
                 bots.forEach(b -> grid.put(b.bot.getId(), 0));
                 EventInstanceManager eim = BotKpqTest.event(lead, grid, bots.stream().map(b -> b.bot).toList());
                 for (Bot b : bots) {
-                    b.leader = lead;
+                    b.lead(lead);
                     b.bot.setMapTransitionComplete();
                     BotKpqTest.online(b.bot);
                     b.bot.setEventInstance(eim);

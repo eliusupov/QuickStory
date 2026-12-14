@@ -49,7 +49,7 @@ class BotReactSimTest {
         BotRelation.clear();
         BotRelation.writer = r -> { };
         s = new BotSim(100000000, new Point(0, 274), new Point(50, 274));
-        s.self.leader = null;
+        s.self.lead(null);
         Bot.rng = new Random(1) { // every chance comes up
             public int nextInt(int n) {
                 return 0;
