@@ -235,13 +235,18 @@ int __fastcall shopMove(void* self, void*, int x, int y) {
 
 int __fastcall shopButton(void* self, void*, int msg, int wp, int x, int y) {
     void* main = (char*)self - 4;
-    // acts on press: not every window is sent the button-up
+    // like the game's buttons: pressed while held, up again on release, then the dialog (CWndMan 0xA2C3A7 sends the up)
     if ((msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) && inButton(x, y)) {
-        if (msg == WM_LBUTTONDOWN && !busy(main)) {
-            g_down = false; // released before the dialog opens: it is modal and would hold the pressed look
+        if (!busy(main)) {
+            g_down = g_hover = true;
             redraw(main);
-            sellAll(main);
         }
+        return 0;
+    }
+    if (msg == WM_LBUTTONUP && g_down) {
+        g_down = false;
+        redraw(main);
+        if (inButton(x, y) && !busy(main)) sellAll(main);
         return 0;
     }
     return ((Button_t)SHOP_BUTTON)(self, msg, wp, x, y);
