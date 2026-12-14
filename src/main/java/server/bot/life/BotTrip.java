@@ -263,7 +263,7 @@ public final class BotTrip {
             double rise = BotNav.JUMP_SPEED * BotNav.JUMP_SPEED / (2 * BotNav.GRAVITY) - (pos.y - fb.y); // apex above the mob's top
             boolean small = rise > 0 && 2 * Math.sqrt(2 * rise / BotNav.GRAVITY) * BotNav.WALK_SPEED * 1.3 >= fb.width + LAND_PX; // clears its width at 1.3 x walk speed in the air
             b.travel.meetOid = first.getObjectId();
-            b.travel.meetPlan = BotTravel.pick(b.bot.getLevel(), first.getLevel(), mobs, small, land <= room && b.can(BotGate.Action.JUMP), b.target.farmable(first) && !fleeing(), Bot.rng().nextDouble());
+            b.travel.meetPlan = BotTravel.pick(b.bot.getLevel(), first.getLevel(), mobs, small, land <= room && b.can(BotGate.Action.JUMP), b.target.farmable(first) && !server.bot.fight.BotTarget.aloft(first, nav) && !fleeing(), Bot.rng().nextDouble());
             meetUntil = now + MEET_KILL_MS;
         }
         if (b.travel.meetPlan == BotTravel.Plan.JUMP && near <= JUMP_AT_PX) {

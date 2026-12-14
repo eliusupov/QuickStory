@@ -164,3 +164,4 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Range from the skill level (Skill.wz: 130 px to level 10, +2 a level, 150 at 20).
 - The next Teleport waits 600 ms after the last landing (v84 0x9863f5); before, bots chained one per 300 ms cast gap and the effects piled on the body.
 - Up/down (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor below within `range`, only onto the platform the route leads to (BotSkillMove.tryTeleportUpDown).
+- On a trip a bot does not stop to kill a mob whose body hangs or flies above a swing from the floor (BotTarget.aloft; Eos Tower's Trixter hangs 154 px up). Before, every passing bot chased it 5 s before dropping it, on almost every Eos floor.

@@ -108,10 +108,15 @@ public final class BotTarget {
         return hopelessMap == b.bot.getMapId() && hopelessIds.contains(m.getId());
     }
 
+    /** Its body hangs or flies above a swing's box from the floor (Eos' Trixter hangs 154 px up). */
+    public static boolean aloft(Monster m, BotNav nav) {
+        return nav.floorGap(m.posX(), m.posY()) + BotHit.liftPx(m) > BotFight.BOX_MARGIN_PX;
+    }
+
     private void giveUp(int id, Point pos, int plat) {
         Monster m = b.bot.getMap().getMonsterByOid(id);
         BotNav nav = BotNav.of(b.bot.getMap());
-        if (m != null && nav != null && nav.floorGap(m.posX(), m.posY()) + BotHit.liftPx(m) > BotFight.BOX_MARGIN_PX && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && nav.platformAt(m.getPosition()) == plat) {
+        if (m != null && nav != null && aloft(m, nav) && Math.abs(m.getPosition().x - pos.x) <= CLOSE_PX && nav.platformAt(m.getPosition()) == plat) {
             if (hopelessMap != b.bot.getMapId()) {
                 hopelessMap = b.bot.getMapId();
                 hopelessIds.clear();
