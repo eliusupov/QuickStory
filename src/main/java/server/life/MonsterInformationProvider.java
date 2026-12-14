@@ -161,6 +161,11 @@ public class MonsterInformationProvider {
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    int itemId = rs.getInt("itemid");
+                    if (itemId != 0 && !ItemInformationProvider.getInstance().hasItemData(itemId)) { // a bad row (Chief Gray 4240000 lists its own mob id): the drop crashed pickupItem
+                        log.warn("Mob {} drops item {} that has no WZ data: skipped", monsterId, itemId);
+                        continue;
+                    }
                     ret.add(new MonsterDropEntry(rs.getInt("itemid"), rs.getInt("chance"), rs.getInt("minimum_quantity"), rs.getInt("maximum_quantity"), rs.getShort("questid")));
                 }
             }

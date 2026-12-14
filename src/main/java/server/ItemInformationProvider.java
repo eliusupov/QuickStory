@@ -1817,11 +1817,20 @@ public class ItemInformationProvider {
         return hmm;
     }
 
+    public boolean hasItemData(int itemId) {
+        return getItemData(itemId) != null;
+    }
+
     public boolean isConsumeOnPickup(int itemId) {
         if (consumeOnPickupCache.containsKey(itemId)) {
             return consumeOnPickupCache.get(itemId);
         }
         Data data = getItemData(itemId);
+        if (data == null) { // a drop with no WZ entry: picked up as a plain item, not a crash in pickupItem
+            log.warn("No item data for {}: not consumed on pickup", itemId);
+            consumeOnPickupCache.put(itemId, false);
+            return false;
+        }
         boolean consume = DataTool.getIntConvert("spec/consumeOnPickup", data, 0) == 1 || DataTool.getIntConvert("specEx/consumeOnPickup", data, 0) == 1;
         consumeOnPickupCache.put(itemId, consume);
         return consume;

@@ -19,7 +19,7 @@
 - [x] Flaky tests fixed at the cause: double price in one line, 'put it in already' line, a visit's purchase at its time limit, creation pace on game time.
 - [x] Assassin jump throws: early / quarter second / top, seen from the air.
 - [x] Bot pets pick up at a real pet's pace.
-- [ ] Trace-less NPE on the Gray maps (221040300/301/400, ~5/h, skips one bot tick): restart now keeps stack traces; fix once the trace is in.
+- [x] NPE on the Gray maps: Chief Gray's drop_data lists item 4240000 (its mob id), no WZ data; pickupItem crashed. Drops with no item data are skipped at load; isConsumeOnPickup no longer crashes on one. Restart keeps stack traces (-XX:-OmitStackTraceInFastThrow).
 - [ ] Dexless assassin hats/scrolls: answered only (owner: no change yet).
 - Built 51296e650 + minigames; none live until restart.
 - [ ] Restart only on the owner's go (he is playing).
