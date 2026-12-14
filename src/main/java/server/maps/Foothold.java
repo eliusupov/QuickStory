@@ -70,14 +70,9 @@ public class Foothold implements Comparable<Foothold> {
 
     @Override
     public int compareTo(Foothold o) {
-        Foothold other = o;
-        if (p2.y < other.getY1()) {
-            return -1;
-        } else if (p1.y > other.getY2()) {
-            return 1;
-        } else {
-            return 0;
-        }
+        // top to bottom by highest end, then lowest: a total order (the old overlap-is-equal rule broke TimSort on maps with many footholds, e.g. Ludi PQ stage 1)
+        int c = Integer.compare(Math.min(p1.y, p2.y), Math.min(o.getY1(), o.getY2()));
+        return c != 0 ? c : Integer.compare(Math.max(p1.y, p2.y), Math.max(o.getY1(), o.getY2()));
     }
 
     public int getId() {
