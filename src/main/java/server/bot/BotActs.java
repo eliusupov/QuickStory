@@ -158,6 +158,15 @@ public final class BotActs {
         return o;
     }
 
+    /** Mastery book (SkillBookHandler): tick, slot, item id. Unconfirmed: handler read order only. */
+    public static OutPacket skillBook(int tick, short slot, int itemId) {
+        OutPacket o = out();
+        o.writeInt(tick);
+        o.writeShort(slot);
+        o.writeInt(itemId);
+        return o;
+    }
+
     /** Recorded: `03`. */
     public static OutPacket shopLeave() {
         return mode(3);

@@ -689,6 +689,28 @@ public final class BotBuild {
         };
     }
 
+    /** The skills whose mastery books he wants, in his table's order: 4th-job rows above the skill's master level. */
+    public static List<Integer> bookSkills(Character chr) {
+        List<Integer> out = new ArrayList<>();
+        int job = chr.getJob().getId();
+        if (job % 10 != 2 || job / 100 == 22) {
+            return out;
+        }
+        Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        int type = w == null ? 0 : w.getItemId() / 10000;
+        Branch b = branch(lineJob(chr), type);
+        if (b == null) {
+            return out;
+        }
+        for (int[] s : table(b, type, chr.getId(), variant(chr.getId(), lineJob(chr) / 10))) {
+            Skill sk = SkillFactory.getSkill(s[0]);
+            if (s[0] / 10000 <= job && sk != null && sk.isFourthJob() && s[1] > chr.getMasterLevel(sk) && !out.contains(s[0])) {
+                out.add(s[0]);
+            }
+        }
+        return out;
+    }
+
     /** All unspent AP and SP; safe to call any time. A skill that does not level (4th job without its book, no points in its pool) is skipped, so it always ends. */
     public static void spend(Character chr) {
         Item w = chr.getInventory(InventoryType.EQUIPPED).getItem((short) -11);

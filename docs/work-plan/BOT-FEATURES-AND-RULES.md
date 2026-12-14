@@ -172,6 +172,12 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Owned scrolls no shop sells are priced at market (`BotScrolls.market`); a scroll is USE only when his plan uses it at 70% of market (`BotValue.KEEP_SHARE`), else the stall / NPC rules. Scroll wants rank by felt value per meso next to gear.
 - Not scored, so sold: defense, speed, jump and HP scrolls.
 
+## Mastery books (2026-12-14)
+
+- At 4th job a bot's SP goes into his AyumiLove table (`BotBuild`) up to each skill's master level; SP for a skill still at its cap waits.
+- On a gear visit (`BotShop.book`) he buys the book for the first such skill in his table that Sly (2080001, the `@masteryshop` shop) sells and that he can read (lowest master level first, `reqSkillLevel` met), reads it through `SkillBookHandler`, then spends the waiting SP.
+- A failed read (the book's success rate) buys again on the next visit. Sim: `BotMasteryBookSimTest`.
+
 ## Teleport as the client does it (2026-12-14)
 
 - Range from the skill level (Skill.wz: 130 px to level 10, +2 a level, 150 at 20).

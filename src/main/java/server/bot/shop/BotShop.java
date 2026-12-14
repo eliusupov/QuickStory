@@ -13,6 +13,7 @@ import net.server.channel.handlers.InventoryMergeHandler;
 import net.server.channel.handlers.ItemMoveHandler;
 import net.server.channel.handlers.NPCShopHandler;
 import net.server.channel.handlers.ScrollHandler;
+import net.server.channel.handlers.SkillBookHandler;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClock;
@@ -65,6 +66,8 @@ public final class BotShop {
     private static final NPCShopHandler SHOP_PACKETS = new NPCShopHandler();
     private static final ItemMoveHandler MOVE = new ItemMoveHandler();
     private static final ScrollHandler SCROLL = new ScrollHandler();
+    private static final SkillBookHandler BOOK = new SkillBookHandler();
+    private static final int BOOK_SHOP = 2080001; // Sly, the mastery book shop (@masteryshop)
     private static final InventoryMergeHandler MERGE = new InventoryMergeHandler();
 
 
@@ -284,6 +287,7 @@ public final class BotShop {
             }
             if (scrolls) {
                 acts.add(() -> karma(bot));
+                acts.add(() -> book(bot));
             }
             if (scrolls && BotCraft.craftsman(bot.getId())) {
                 acts.add(() -> craft(bot));
@@ -789,6 +793,49 @@ public final class BotShop {
             }
         }
         return bot.getInventory(InventoryType.USE).findById(itemId) != null;
+    }
+
+    /** The mastery book his build wants next, bought at Sly the way @masteryshop opens it, and read; a failed read buys again next visit. */
+    void book(Character bot) {
+        Shop s = ShopFactory.getInstance().getShop(BOOK_SHOP);
+        if (s == null) {
+            return;
+        }
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        int pick = -1, best = Integer.MAX_VALUE;
+        for (int skill : server.bot.life.BotBuild.bookSkills(bot)) {
+            client.Skill sk = client.SkillFactory.getSkill(skill);
+            for (int i = 0; i < s.getItems().size(); i++) {
+                ShopItem it = s.getItems().get(i);
+                Map<String, Integer> d = it.getItemId() / 10000 == 229 ? ii.getSkillStats(it.getItemId(), bot.getJob().getId()) : null;
+                if (d != null && d.get("skillid") == skill && d.get("masterLevel") > bot.getMasterLevel(sk) && d.get("masterLevel") < best
+                        && d.get("reqSkillLevel") <= bot.getSkillLevel(sk) && it.getPrice() > 0) {
+                    pick = i;
+                    best = d.get("masterLevel");
+                }
+            }
+            if (pick >= 0) {
+                break;
+            }
+        }
+        if (pick < 0) {
+            return;
+        }
+        int id = s.getItems().get(pick).getItemId();
+        if (bot.getInventory(InventoryType.USE).findById(id) == null && bot.getMeso() >= s.getItems().get(pick).getPrice()) {
+            bot.setShop(s);
+            long before = bot.getMeso();
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) pick, id, (short) 1)), bot.getClient());
+            SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopLeave()), bot.getClient());
+            if (bot.getMeso() < before) {
+                BotEvents.emit(bot, BotEvents.Kind.BUY, id, 1, (int) (before - bot.getMeso()), 0);
+            }
+        }
+        Item book = bot.getInventory(InventoryType.USE).findById(id);
+        if (book != null) {
+            BOOK.handlePacket(BotPackets.in(BotActs.skillBook(tick(), book.getPosition(), id)), bot.getClient());
+            server.bot.life.BotBuild.spend(bot);
+        }
     }
 
     /** One planned scroll per step, re-planned each time (a fail or a curse changes the rest); left = steps still to do, -1 = the plan's length. */
