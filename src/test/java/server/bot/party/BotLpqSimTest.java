@@ -443,7 +443,7 @@ class BotLpqSimTest {
         }
     }
 
-    /** A player leads: "stop follow me" leaves the bot to the quest (not standing still), and "come here" from the next stage brings him into the same run. */
+    /** A player leads: "stop follow me" leaves the bot to the quest (not standing still), a "wait" ends when the party moves on, and "come here" from the next stage brings him into the same run. */
     @Test
     void aPlayersFollowWordsInTheQuest() throws Exception {
         Point st = spawn(BotLpq.FIRST);
@@ -452,13 +452,26 @@ class BotLpqSimTest {
             EventInstanceManager eim = party(s, lead, List.of(s.self), new HashMap<>(Map.of("1stageclear", "1")));
             lead.setEventInstance(eim);
             assertTrue(BotParty.heard(s.self, lead, "stop follow me", server.bot.brain.BotBrain.Chat.PARTY));
+            java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get(); // the order is applied on the party thread
             s.run(2_000, () -> false);
             assertTrue(!s.self.stay && !s.self.circuit.follow, "stay " + s.self.stay + " follow " + s.self.circuit.follow);
+            assertTrue(BotParty.heard(s.self, lead, "wait", server.bot.brain.BotBrain.Chat.PARTY));
+            java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get(); // the order is applied on the party thread
+            s.run(2_000, () -> false);
+            assertTrue(s.self.stay, "wait not taken");
             MapleMap two = eim.getMapInstance(922010200);
             lead.setMap(two);
             lead.setMapId(two.getId());
+            boolean came = s.run(15_000, () -> s.self.bot.getMap() == two); // the party moves on: a wait does not hold him behind
+            assertTrue(came, "stayed on " + s.self.bot.getMapId());
+            MapleMap three = eim.getMapInstance(922010300);
+            eim.setProperty("2stageclear", "1");
+            s.self.stay = true;
+            lead.setMap(three);
+            lead.setMapId(three.getId());
             assertTrue(BotParty.heard(s.self, lead, "come here", server.bot.brain.BotBrain.Chat.PARTY));
-            boolean came = s.run(15_000, () -> s.self.bot.getMap() == two);
+            java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get(); // the order is applied on the party thread
+            came = s.run(15_000, () -> s.self.bot.getMap() == three);
             assertTrue(came, "on " + s.self.bot.getMapId());
         }
     }

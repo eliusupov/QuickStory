@@ -379,6 +379,11 @@ public final class Bot {
         if (now < swingUntil) {
             return;
         }
+        Character pqLead = stay && bot.getEventInstance() != null ? leader() : null;
+        if (pqLead != null && pqLead.getEventInstance() == bot.getEventInstance() && pqLead.getMap() != map && !server.bot.party.BotLpq.room(pqLead.getMapId())) {
+            stay = false; // in a party quest a "wait" ends when the leader moves on to the next stage: he goes with the party
+            follow.followMapChange(pqLead);
+        }
         if (stay) {
             follow.queue.clear();
             engage.returning = false;

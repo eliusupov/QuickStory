@@ -108,7 +108,7 @@ public final class BotLpq {
         return mapId < FIRST || mapId > PRIZE ? 0 : (mapId - FIRST) / 100 + 1;
     }
 
-    static boolean room(int mapId) {
+    public static boolean room(int mapId) {
         return stage(mapId) > 0 && mapId % 100 != 0;
     }
 
