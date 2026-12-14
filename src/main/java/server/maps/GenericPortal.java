@@ -26,6 +26,7 @@ import client.Client;
 import constants.game.GameConstants;
 import constants.id.MapId;
 import scripting.portal.PortalScriptManager;
+import server.bot.party.BotLpq;
 import tools.PacketCreator;
 
 import java.awt.*;
@@ -147,6 +148,9 @@ public class GenericPortal implements Portal {
                 Portal pto = to.getPortal(getTarget());
                 if (pto == null) {// fallback for missing portals - no real life case anymore - interesting for not implemented areas
                     pto = to.getPortal(0);
+                }
+                if (chr.getMapId() == BotLpq.STAGE_SIX && chr.getEventInstance() != null) {
+                    BotLpq.boxUsed(chr.getEventInstance(), chr.getMap(), this, pto);
                 }
                 chr.changeMap(to, pto); //late resolving makes this harder but prevents us from loading the whole world at once
                 changed = true;

@@ -21,9 +21,12 @@
 */
 package net.server.channel.handlers;
 
+import client.Character;
 import client.Client;
 import net.AbstractPacketHandler;
 import net.packet.InPacket;
+import server.bot.party.BotLpq;
+import server.maps.Portal;
 
 /**
  * @author BubblesDev
@@ -31,5 +34,15 @@ import net.packet.InPacket;
 public final class InnerPortalHandler extends AbstractPacketHandler {
     @Override
     public final void handlePacket(InPacket p, Client c) {
+        p.readByte();
+        String name = p.readString(); // then the portal's x, y and its target's x, y (logs/client-truth.log)
+        Character chr = c.getPlayer();
+        if (chr != null && chr.getMapId() == BotLpq.STAGE_SIX && chr.getEventInstance() != null) {
+            Portal from = chr.getMap().getPortal(name);
+            Portal to = from == null ? null : chr.getMap().getPortal(from.getTarget());
+            if (to != null) {
+                BotLpq.boxUsed(chr.getEventInstance(), chr.getMap(), from, to);
+            }
+        }
     }
 }

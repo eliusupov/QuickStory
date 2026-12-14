@@ -51,6 +51,7 @@ import java.util.regex.Pattern;
  * shot at the ledge Ratz. Stage 6's boxes and the rooms done are learnt in the run, by trying, by watching the others and by the coins they drop.
  */
 public final class BotLpq {
+    public static final int STAGE_SIX = 922010600;
     static final int TOWN = 221024500, FIRST = 922010100, TRAP = 922010201, BONUS = 922011000, PRIZE = 922011100; // LudiPQ.js, 2200002.js, 2040045.js
     static final int ENTRY = 2040034, ARTURO = 2040035, BONUS_EXIT = 2040045, STAGE_NPC = 2040036; // stage n's balloon: STAGE_NPC + n - 1 (scripts/npc)
     public static final int PASS = 4001022, KEY = 4001023, LURE = 4001156; // LudiPQ.js setEventExclusives; 4001156: the stage 7 Ratz drop, 2201002's item
@@ -61,7 +62,7 @@ public final class BotLpq {
     // Behaviour constants, not game formulas:
     private static final int LOBBY_PCT = 10, LOBBY_CAP = 12, BRANCH_SHARE = 4; // a lobby of 12; one branch fills at most a quarter of it (owner: varied jobs)
     private static final int MARK_MESOS = 10; // MesoDropHandler: the least mesos a player can drop, the marker coin
-    private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, ROW_ABOVE = 70, EDGE = 6;
+    private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, EDGE = 6;
     private static final int GOLEM_NEAR_PX = 300; // Dark Sight before an invincible mob is this near
     private static final long PRESS_GAP_MS = 1500, BONUS_STAY_MS = 40_000;
     private static final int PRIZE_TRIES = 3;
@@ -74,7 +75,6 @@ public final class BotLpq {
     public static final class Run {
         int map;
         int room;               // stage 4 / 5: the room he took
-        String owes;            // the room portal he came out of: a coin goes on it, as players mark a room done
         BotLpqReach.Ctl hop;    // the leap under way
         long hopAt;
         int box = -1;           // stage 6: the box of his row he goes for
@@ -92,8 +92,6 @@ public final class BotLpq {
         final Map<Integer, Integer> roomOf = new ConcurrentHashMap<>(); // bot -> the room he took
         final Map<Integer, Integer> answer = new HashMap<>();          // stage 6 row -> its box
         final Map<Integer, Set<Integer>> wrong = new HashMap<>();      // stage 6 row -> boxes that sent someone down
-        final Map<Integer, int[]> seen = new HashMap<>();              // player -> {row, box} when last seen standing on stage 6
-        long watchedAt;
     }
 
     private static final Map<EventInstanceManager, Shared> SHARED = Collections.synchronizedMap(new WeakHashMap<>());
@@ -214,9 +212,6 @@ public final class BotLpq {
         }
         if (room(id)) {
             return inRoom(b, map, pos, now, st);
-        }
-        if (b.lpq.owes != null && mark(b, map, pos, now)) {
-            return true;
         }
         if (eim.getProperty(st + "stageclear") != null) {
             return false;
@@ -479,10 +474,16 @@ public final class BotLpq {
         }
         golemGuard(b, map, pos, now);
         Portal p = map.getPortal(mine.portal());
+        if (p != null && b.body.phys.onGround() && Math.abs(pos.x - p.getPosition().x) <= PRESS_X && Math.abs(pos.y - p.getPosition().y) <= BotTravel.REACH_Y
+                && !marked(map, p.getPosition()) && b.bot.getMeso() >= MARK_MESOS && now >= lr.pressAt) { // going in he leaves the door's coin, as players mark a room taken
+            lr.pressAt = now + PRESS_GAP_MS / 3;
+            coin(b, now);
+            return true;
+        }
         return p != null && press(b, map, pos, p, now);
     }
 
-    /** In a room: its mobs (4) or boxes (5), the passes, then out; back on the stage map he owes its portal a coin. */
+    /** In a room: its mobs (4) or boxes (5), the passes, then out. */
     private static boolean inRoom(Bot b, MapleMap map, Point pos, long now, int st) {
         if (!boxHere(b, map, pos)) { // a swing ends Dark Sight: on a golem-free floor he breaks its boxes in the open, and hides again before he moves on
             golemGuard(b, map, pos, now);
@@ -492,11 +493,6 @@ public final class BotLpq {
         }
         if (st == 5 && boxes(b, map, pos, now, r -> r == BOX)) {
             return true;
-        }
-        for (Portal p : map.getPortals()) {
-            if (p.getName().startsWith("out")) {
-                b.lpq.owes = "in0" + (map.getId() % 10);
-            }
         }
         return out(b, map, pos, now);
     }
@@ -547,18 +543,6 @@ public final class BotLpq {
         return false;
     }
 
-    /** The room he came out of gets its coin (unless one lies there): the party sees it is done. */
-    private static boolean mark(Bot b, MapleMap map, Point pos, long now) {
-        Portal p = map.getPortal(b.lpq.owes);
-        if (p == null || marked(map, p.getPosition()) || Math.abs(pos.x - p.getPosition().x) > MARK_NEAR_X || b.bot.getMeso() < MARK_MESOS) {
-            b.lpq.owes = null;
-            return false;
-        }
-        b.lpq.owes = null;
-        coin(b, now);
-        return true;
-    }
-
     /** The client's meso drop of the least amount: the PQ's marker. */
     static void coin(Bot b, long now) {
         new MesoDropHandler().handlePacket(BotPackets.in(BotActs.mesoDrop((int) now, MARK_MESOS)), b.bot.getClient());
@@ -566,7 +550,7 @@ public final class BotLpq {
 
     // ---- stage 6: the boxes ----
 
-    record Box(String name, Point at) {
+    record Box(String name, Point at, int floor) { // floor: the y of the floor under it, where a player stands to press up at it
     }
 
     private static final Map<Integer, List<List<Box>>> ROWS = new ConcurrentHashMap<>();
@@ -579,7 +563,8 @@ public final class BotLpq {
                 if (p.getName().matches("h\\d{3}")) {
                     int y = p.getPosition().y;
                     Integer key = byY.keySet().stream().filter(k -> Math.abs(k - y) <= 10).findFirst().orElse(y);
-                    byY.computeIfAbsent(key, k -> new ArrayList<>()).add(new Box(p.getName(), p.getPosition()));
+                    int floor = floorY(map, new Point(p.getPosition().x, floorY(map, p.getPosition()) + 4)); // the box top's foothold is skipped (floorY looks from 3 px up)
+                    byY.computeIfAbsent(key, k -> new ArrayList<>()).add(new Box(p.getName(), p.getPosition(), floor == Integer.MAX_VALUE ? y : floor));
                 }
             }
             List<List<Box>> out = new ArrayList<>();
@@ -600,62 +585,51 @@ public final class BotLpq {
         return f.getX2() == f.getX1() ? f.getY1() : f.getY1() + (f.getY2() - f.getY1()) * (p.x - f.getX1()) / (f.getX2() - f.getX1());
     }
 
-    /** His row by the floor under him (a jump never reads as a row up): 1.. the box rows, 0 below the first, rows + 1 above the last. */
+    /** His row by the floor under him, the box tops' or the floor below them (a jump never reads as a row up): 1.. the box rows, 0 below the first, rows + 1 above the last. */
     static int row(MapleMap map, List<List<Box>> rows, Point p) {
         int y = floorY(map, p);
-        if (y == Integer.MAX_VALUE || y > rows.get(0).get(0).at().y + 10) {
+        if (y == Integer.MAX_VALUE) {
             return 0;
         }
-        if (y < rows.get(rows.size() - 1).get(0).at().y - 10) {
-            return rows.size() + 1;
-        }
-        for (int r = rows.size() - 1; r >= 0; r--) {
-            if (rows.get(r).get(0).at().y >= y - 10) {
+        for (int r = 0; r < rows.size(); r++) {
+            Box b = rows.get(r).get(0);
+            if (y > b.floor() + 3) {
+                return r;
+            }
+            if (y >= b.at().y - 10) {
                 return r + 1;
             }
         }
-        return 0;
+        return rows.size() + 1;
     }
 
-    /** The box of the row he stands at, or -1. */
-    static int boxAt(List<Box> row, Point p) {
-        for (int i = 0; i < row.size(); i++) {
-            if (Math.abs(row.get(i).at().x - p.x) <= MARK_NEAR_X) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    /** What the party sees on stage 6: one who stood at a box and is a row up now found it; one back at the bottom found it wrong. */
-    static void watch(EventInstanceManager eim, MapleMap map, long now) {
+    /** A hidden box portal of stage 6 was used (by a bot or a player): `to` is where he landed. Up a row is the row's answer, back at the start the box is wrong. */
+    public static void boxUsed(EventInstanceManager eim, MapleMap map, Portal from, Portal to) {
         List<List<Box>> rows = rows(map);
         Shared sh = shared(eim);
-        synchronized (sh) {
-            if (sh.watchedAt == now) {
-                return;
-            }
-            sh.watchedAt = now;
-            for (Character p : eim.getPlayers()) {
-                Point at = p.getPosition();
-                if (p.getMap() != map || Math.abs(floorY(map, at) - at.y) > 3) { // only one standing: in a jump or a fall he is between rows
-                    continue;
-                }
-                int r = row(map, rows, at);
-                int[] last = sh.seen.get(p.getId());
-                if (last != null && last[0] >= 1 && last[0] <= rows.size() && last[1] >= 0) {
-                    if (r == last[0] + 1) {
-                        sh.answer.put(last[0], last[1]);
-                    } else if (r == 0) {
-                        sh.wrong.computeIfAbsent(last[0], k -> new HashSet<>()).add(last[1]);
+        for (int r = 0; r < rows.size(); r++) {
+            for (int i = 0; i < rows.get(r).size(); i++) {
+                if (rows.get(r).get(i).name().equals(from.getName())) {
+                    synchronized (sh) {
+                        if (to.getPosition().y < from.getPosition().y) {
+                            sh.answer.put(r + 1, i);
+                        } else {
+                            sh.wrong.computeIfAbsent(r + 1, k -> new HashSet<>()).add(i);
+                        }
                     }
+                    return;
                 }
-                sh.seen.put(p.getId(), new int[]{r, r >= 1 && r <= rows.size() ? boxAt(rows.get(r - 1), p.getPosition()) : -1});
             }
         }
     }
 
-    /** The box of the row the party knows: seen, two of three wrong, or a coin by one not known wrong. -1: not known. */
+    /** A box of the row the party saw fail, or (the answer being seen) any other. */
+    private static boolean bad(Shared sh, int r, int i) {
+        Integer a = sh.answer.get(r);
+        return a != null ? a != i : sh.wrong.getOrDefault(r, Set.of()).contains(i);
+    }
+
+    /** The box of the row the party knows: seen up, all others seen wrong, or a coin by one not known wrong (the latest word of a player). -1: not known. */
     static int known(EventInstanceManager eim, MapleMap map, int r) {
         List<Box> row = rows(map).get(r - 1);
         Shared sh = shared(eim);
@@ -664,16 +638,18 @@ public final class BotLpq {
             if (a != null) {
                 return a;
             }
-            Set<Integer> bad = sh.wrong.getOrDefault(r, Set.of());
-            if (bad.size() == row.size() - 1) {
-                for (int i = 0; i < row.size(); i++) {
-                    if (!bad.contains(i)) {
-                        return i;
-                    }
+            int left = -1, n = 0;
+            for (int i = 0; i < row.size(); i++) {
+                if (!bad(sh, r, i)) {
+                    left = i;
+                    n++;
                 }
             }
+            if (n == 1) {
+                return left;
+            }
             for (int i = 0; i < row.size(); i++) {
-                if (!bad.contains(i) && marked(map, row.get(i).at())) {
+                if (!bad(sh, r, i) && marked(map, row.get(i).at())) {
                     return i;
                 }
             }
@@ -681,19 +657,23 @@ public final class BotLpq {
         }
     }
 
-    /** Stage 6: up the stairs, then in each row the box the party knows, else one nobody is trying and no one saw fail; at the known box he leaves a coin if none lies there. Over the last row, out through the top portal. */
+    private static int seenUp(EventInstanceManager eim, int r) {
+        Shared sh = shared(eim);
+        synchronized (sh) {
+            return sh.answer.getOrDefault(r, -1);
+        }
+    }
+
+    /** Stage 6: up the stairs, then in each row the box the party knows, else one nobody is trying and no one saw fail; he walks to the box on the row's floor (or stands where he landed on top) and presses up there. A box seen to send someone up gets a coin if none lies there. Over the last row, out through the top portal. */
     static boolean climb(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now) {
         if (b.move.inMotion()) {
             return true;
         }
-        watch(eim, map, now);
         List<List<Box>> rows = rows(map);
         int r = row(map, rows, pos);
         if (r == 0) {
             Box first = rows.get(0).get(rows.get(0).size() / 2);
-            BotNav nav = BotNav.of(map);
-            Point g = nav == null ? null : nav.groundNear(first.at().x, first.at().y, ROW_ABOVE);
-            return g != null && (b.move.go(map, pos, g, PRESS_X / 2) || !b.move.noWay);
+            return b.move.go(map, pos, new Point(first.at().x, first.floor()), PRESS_X / 2) || !b.move.noWay;
         }
         if (r > rows.size()) {
             Portal top = map.getPortal("next00");
@@ -731,9 +711,9 @@ public final class BotLpq {
         b.lpq.box = k;
         Box box = row.get(k);
         if (Math.abs(pos.x - box.at().x) > PRESS_X) {
-            return b.move.go(map, pos, new Point(box.at().x, pos.y), PRESS_X / 2) || !b.move.noWay;
+            return b.move.go(map, pos, new Point(box.at().x, box.floor()), PRESS_X / 2) || !b.move.noWay;
         }
-        if (known(eim, map, r) == k && !marked(map, box.at()) && b.bot.getMeso() >= MARK_MESOS && now >= b.lpq.pressAt) {
+        if (seenUp(eim, r) == k && !marked(map, box.at()) && b.bot.getMeso() >= MARK_MESOS && now >= b.lpq.pressAt) {
             b.lpq.pressAt = now + PRESS_GAP_MS / 3;
             coin(b, now);
             return true;

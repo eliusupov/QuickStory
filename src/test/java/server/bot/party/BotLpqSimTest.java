@@ -258,8 +258,22 @@ class BotLpqSimTest {
             for (int r = 1; r <= 5; r++) {
                 natives(s, stage + r);
             }
-            boolean done = s.run(15 * 60_000, () -> eim.getProperty("4stageclear") != null);
+            for (Bot b : bots) {
+                b.bot.gainMeso(10_000, false);
+            }
+            java.util.Set<String> entered = new java.util.TreeSet<>(), unmarked = new java.util.TreeSet<>();
+            boolean done = s.run(15 * 60_000, () -> {
+                for (Bot b : bots) {
+                    for (BotLpq.Room r : BotLpq.rooms(s.map)) {
+                        if (b.bot.getMapId() == r.map() && entered.add(r.portal()) && !BotLpq.marked(s.map, r.at())) {
+                            unmarked.add(r.portal()); // he went in and no coin lay at the door
+                        }
+                    }
+                }
+                return eim.getProperty("4stageclear") != null;
+            });
             assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + why(s, bots));
+            assertTrue(!entered.isEmpty() && unmarked.isEmpty(), "rooms entered " + entered + " without a door coin " + unmarked);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
@@ -379,6 +393,69 @@ class BotLpqSimTest {
             boolean done = s.run(20 * 60_000, () -> allOn(bots, 922010700));
             assertTrue(done, "answers " + BotLpq.shared(eim).answer + " wrong " + BotLpq.shared(eim).wrong + why(s, bots));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 6 with a player: his coin on a wrong box misleads until someone falls from it, his box use (the client's inner portal) is seen, no bot coin lands on a box seen wrong, and all climb. */
+    @Test
+    void stageSixAPlayersCoinAndBoxUseAreRead() throws Exception {
+        int stage = 922010600;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            Character lead = BotKpqTest.lead(s, new Point(138, -516));
+            EventInstanceManager eim = party(s, lead, bots, new HashMap<>(Map.of("5stageclear", "1")));
+            for (Bot b : bots) {
+                b.bot.gainMeso(10_000, false);
+            }
+            lead.setEventInstance(eim);
+            lead.gainMeso(10_000, false);
+            new net.server.channel.handlers.MesoDropHandler().handlePacket(server.bot.BotPackets.in(server.bot.BotActs.mesoDrop((int) BotClock.now(), 10)), lead.getClient()); // on h001, a wrong box
+            net.packet.OutPacket o = new net.packet.ByteBufOutPacket();
+            o.writeByte(0);
+            o.writeString("h005"); // row 2's right box, as the client reports it
+            o.writeShort(-49);
+            o.writeShort(-725);
+            o.writeShort(61);
+            o.writeShort(-915);
+            new net.server.channel.handlers.InnerPortalHandler().handlePacket(new net.packet.ByteBufInPacket(io.netty.buffer.Unpooled.wrappedBuffer(o.getBytes())), lead.getClient());
+            assertTrue(BotLpq.shared(eim).answer.get(2) == 2, "inner portal not read: " + BotLpq.shared(eim).answer);
+            boolean done = s.run(20 * 60_000, () -> allOn(bots, 922010700));
+            assertTrue(done, "answers " + BotLpq.shared(eim).answer + " wrong " + BotLpq.shared(eim).wrong + why(s, bots));
+            MapleMap m = s.mapOf(stage);
+            List<List<BotLpq.Box>> rows = BotLpq.rows(m);
+            List<String> bad = new ArrayList<>();
+            for (MapObject x : m.getMapObjects()) {
+                if (x instanceof MapItem it && it.getMeso() > 0 && it.getDropper() != lead) {
+                    for (int r = 1; r <= rows.size(); r++) {
+                        Integer a = BotLpq.shared(eim).answer.get(r);
+                        for (int i = 0; a != null && i < rows.get(r - 1).size(); i++) {
+                            Point at = rows.get(r - 1).get(i).at();
+                            if (i != a && Math.abs(it.getPosition().x - at.x) <= 30 && Math.abs(it.getPosition().y - at.y) <= 60) {
+                                bad.add("row " + r + " box " + i);
+                            }
+                        }
+                    }
+                }
+            }
+            assertTrue(bad.isEmpty(), "bot coins on wrong boxes " + bad);
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 2's trap room with a player leading: a bot back on the stage map never warps after him into the room. */
+    @Test
+    void aBotOutOfTheTrapRoomStaysOnTheStage() throws Exception {
+        Point st = new Point(-192, -2523);
+        try (BotSim s = new BotSim(true, 922010200, st, st, Job.HUNTER, 40)) {
+            Character lead = BotKpqTest.lead(s, st);
+            party(s, lead, List.of(s.self), new HashMap<>(Map.of("2stageclear", "1")));
+            MapleMap trap = s.mapOf(BotLpq.TRAP);
+            lead.setMap(trap); // the trap box took him into the room
+            lead.setMapId(BotLpq.TRAP);
+            s.self.follow.followMapChange(lead);
+            boolean warped = s.run(10_000, () -> s.self.bot.getMapId() != 922010200);
+            assertTrue(!warped, "warped to " + s.self.bot.getMapId());
         }
     }
 

@@ -104,6 +104,9 @@ public final class BotFollow {
         }
         int to = chase;
         chase = -1;
+        if (b.bot.getEventInstance() != null && BotLpq.room(to)) { // a Ludi PQ side room is his to walk into, never a warp after the leader
+            return false;
+        }
         MapleMap dest = lead != null && lead.getMap().getId() == to ? lead.getMap()
                 : b.bot.getClient().getChannelServer().getMapFactory().getMap(to);
         if (dest.getEventInstance() != null && dest.getEventInstance() != b.bot.getEventInstance()) { // a run he is not in (he left it, or a leader's old warp replayed late): no way in
