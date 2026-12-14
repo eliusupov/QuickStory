@@ -78,7 +78,7 @@ public final class BotTiming {
     }
 
     /** Animation playback rate, speed 6 = 1.0x, 0.1 per step (v84 recordings: bow shoot1 800 ms and gun doublefire 550 ms at speed 5 repeat every ~730 and ~500 ms). */
-    static double rate(int speed) {
+    public static double rate(int speed) {
         return 1.6 - speed / 10.0;
     }
 

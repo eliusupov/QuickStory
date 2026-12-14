@@ -53,25 +53,27 @@ class BotThiefGearSimTest {
         return new Stats(0, 0, 0, 0, watk, 0, 0, 0, 0, 0);
     }
 
-    /** A level 25 rogue: STR 4, DEX 50 (a claw of his level asks 50), LUK 130, the starter claw 7/7 scrolled to 18. */
+    /** A level 25 rogue: STR 4, DEX 50 (a claw of his level asks 50), LUK 130, the starter claw 7/7 scrolled to 22 (it swings at speed 6, the level 25 claw at 3). */
     private static BotGear.Me rogue() {
-        return new BotGear.Me(400, 25, 0, STARTER, 0, BotHit.standardPdd(400, 25), new Stats(4, 50, 4, 130, 18, 0, 0, 0, 0, 0), BotGear.atLevel(25));
+        return new BotGear.Me(400, 25, 0, STARTER, 0, BotHit.standardPdd(400, 25), new Stats(4, 50, 4, 130, 22, 0, 0, 0, 0, 0), BotGear.atLevel(25));
     }
 
     @Test
-    void aScrolledStarterBeatsAnyCleanClawUntilTheNewOnesSlotsCount() {
-        Piece starter = worn(STARTER, -11, att(18), 0);
+    void aCleanClawIsBoughtOnlyWhenItBeatsTheScrolledStarterAsItIs() {
+        Piece starter = worn(STARTER, -11, att(22), 0);
         Piece claw = clean(CLAW_LV25, 21_000, Lift.NONE);
         assertEquals(7, claw.slots());
-        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(claw), 1_000_000).isEmpty(), "16 attack against 18: no upgrade");
+        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(claw), 1_000_000).isEmpty(), "a faster 16 attack against 22: no upgrade");
 
         BotScrolls.Scroll s = BotScrolls.scroll(CLAW_ATT_60);
         assertNotNull(s);
         Lift lift = BotGear.lift(claw.slots(), s, CLAW_SCROLL);
         assertTrue(lift.gain().watk() >= 8, "7 slots x 60% x +2 attack, rounded: " + lift);
         Piece ready = clean(CLAW_LV25, 21_000, lift);
-        assertEquals(ready, BotGear.best(rogue(), List.of(starter), List.of(ready), 1_000_000).get(-11), "the claw he can scroll to 24 beats the 18 he has");
-        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(ready), 20_000).isEmpty(), "and he must be able to pay the claw");
+        assertTrue(BotGear.best(rogue(), List.of(starter), List.of(ready), 1_000_000).isEmpty(), "better only once scrolled: not bought, it would sit in his bag");
+        var lessScrolled = new BotGear.Me(400, 25, 0, STARTER, 0, BotHit.standardPdd(400, 25), new Stats(4, 50, 4, 130, 18, 0, 0, 0, 0, 0), BotGear.atLevel(25));
+        assertEquals(claw, BotGear.best(lessScrolled, List.of(worn(STARTER, -11, att(18), 0)), List.of(claw), 1_000_000).get(-11), "owner: the speed 3 claw at 16 out-damages the speed 6 starter at 18");
+        assertTrue(BotGear.best(lessScrolled, List.of(worn(STARTER, -11, att(18), 0)), List.of(claw), 20_000).isEmpty(), "and he must be able to pay the claw");
     }
 
     @Test

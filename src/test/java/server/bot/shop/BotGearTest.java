@@ -115,7 +115,7 @@ class BotGearTest {
     @Test
     void aPoorBotDoesNotBuyDearScrollsForACheapClawARichOneMay() {
         var me = thief();
-        var claw = piece(1472001, -11, s(0, 12, 0), 7, 5_000);
+        var claw = piece(me.weaponId(), -11, s(0, 12, 0), 7, 5_000); // the claw he wields
         IntFunction<BotScrolls.Scroll> info = id -> id == CLAW_ATT_100 ? new BotScrolls.Scroll(CLAW_ATT_100, 100, 0, false, s(0, 1, 0)) : null;
         var poor = new BotScrolls.Market(Map.of(), Map.of(CLAW_ATT_100, 100_000L), 700_000, 5, info, (sc, eq) -> true);
         var planned = BotScrolls.plan(me, List.of(claw), poor, BotGear.Play.AGGRESSIVE);
@@ -159,5 +159,21 @@ class BotGearTest {
         assertTrue(BotGear.best(wearing, List.of(scrolled), List.of(shopClean), 10_000_000).isEmpty(), "15 + 8 x scrolls beats 21, but he would never wear it unscrolled");
         var shopBetter = new BotGear.Piece(1472006, -11, s(0, 25, 0), 7, 0, 0, 5_000, false, null, lift);
         assertEquals(shopBetter, BotGear.best(wearing, List.of(scrolled), List.of(shopBetter), 10_000_000).get(-11), "better as it is: bought");
+    }
+
+    @Test
+    void anyWeaponTypeOfHisBranchMayReplaceTheOneHeWieldsCountingHisMasteryOfIt() {
+        var mob = new BotGear.Mob(40, 20, 20, 0, 100, 100, 0);
+        var mage = new BotGear.Me(210, 37, 0, 1372003, 10, 10, new BotGear.Stats(4, 4, 200, 40, 27, 43, 0, 0, 0, 0), List.of(mob));
+        assertTrue(BotGear.canWear(mage, new BotGear.Req(2, 35, 0, 0, 0, 0, 0), 1382009), "owner: a mage with a wand takes a better Maple Staff");
+        var fighter = new BotGear.Me(110, 40, 0, 1302000, 10, 10, new BotGear.Stats(150, 40, 4, 4, 50, 0, 0, 0, 0, 0), List.of(mob));
+        assertTrue(BotGear.canWear(fighter, new BotGear.Req(1, 25, 0, 0, 0, 0, 0), 1312004), "a Fighter's axe");
+        assertFalse(BotGear.canWear(fighter, new BotGear.Req(0, 10, 0, 0, 0, 0, 0), 1442039), "a Frozen Tuna is a polearm: no Fighter skill fits it");
+        var spearman = new BotGear.Me(130, 50, 0, 1442004, 15, 10, new BotGear.Stats(200, 50, 4, 4, 60, 0, 0, 0, 20, 0), List.of(mob), 130, 0, null,
+                id -> id / 10000 == 144 ? new int[]{15, 20} : new int[2]);
+        assertTrue(BotGear.canWear(spearman, new BotGear.Req(0, 10, 0, 0, 0, 0, 0), 1442039), "a Spearman's Frozen Tuna");
+        var then = spearman.swap(piece(1442004, -11, s(0, 47, 0), 0, 0), piece(1432004, -11, s(0, 72, 0), 0, 0));
+        assertEquals(0, then.step(), "no spear mastery");
+        assertEquals(0, then.total().acc(), "nor its accuracy");
     }
 }

@@ -86,7 +86,12 @@ public final class BotGear {
     }
 
     /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), the mobs he fights, and the job whose weapon types he wears (BotBuild.lineJob). */
-    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec) {
+    record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec,
+              java.util.function.IntFunction<int[]> mastery) { // weapon id -> {mastery step, accuracy} of his own mastery skill for its type; null keeps the worn one's
+        Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec) {
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, sec, null);
+        }
+
         Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs) {
             this(job, level, fame, weaponId, step, stdPdd, total, mobs, job, 0, null);
         }
@@ -101,7 +106,7 @@ public final class BotGear {
         }
 
         Me withTotal(Stats t) {
-            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec);
+            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec, mastery);
         }
 
         /** Whether gear and scrolls that raise his secondary stat are worth anything to him now. */
@@ -128,7 +133,13 @@ public final class BotGear {
             }
             t = in == null ? t : t.plus(in.stats());
             int w = in != null && in.slot() == -11 ? in.id() : unarmed ? 0 : weaponId;
-            return new Me(job, level, fame, w, step, stdPdd, t, mobs, line, id, sec);
+            int s = step;
+            if (mastery != null && w / 10000 != weaponId / 10000) { // another weapon type: his mastery of that type, not of the one he wields
+                int[] was = weaponId == 0 ? new int[2] : mastery.apply(weaponId), now = w == 0 ? new int[2] : mastery.apply(w);
+                s = now[0];
+                t = t.plus(new Stats(0, 0, 0, 0, 0, 0, 0, 0, now[1] - was[1], 0));
+            }
+            return new Me(job, level, fame, w, s, stdPdd, t, mobs, line, id, sec, mastery);
         }
     }
 
@@ -152,6 +163,11 @@ public final class BotGear {
     record Piece(int id, int slot, Stats stats, int slots, int level, long value, long price, boolean chaosWorse, Item ref, Lift lift) {
         Piece(int id, int slot, Stats stats, int slots, int level, long value, long price, boolean chaosWorse, Item ref) {
             this(id, slot, stats, slots, level, value, price, chaosWorse, ref, Lift.NONE);
+        }
+
+        /** The same piece put on `at` (a ring picked for another of the four ring slots). */
+        Piece on(int at) {
+            return at == slot ? this : new Piece(id, at, stats, slots, level, value, price, chaosWorse, ref, lift);
         }
 
         Piece scrolled(Stats gain) {
@@ -187,8 +203,8 @@ public final class BotGear {
     public static boolean canWear(Me me, Req r, int itemId) {
         int worn = me.weaponId() / 10000, type = itemId / 10000;
         boolean armed = worn >= 130 && worn <= 149 && weaponFits(me.line(), worn);
-        boolean ownType = type < 130 || type > 149 || worn == type || !armed || me.job() / 100 % 10 == 0; // a weapon upgrade keeps the type he wields; a beginner has no branch: any weapon he can use (owner: a snowboard)
-        return ownType && weaponFits(me.line(), type) && (armed || type < 130 || BotBuild.handFits(me.id(), me.line(), type)) && meets(me, r, itemId);
+        // owner: any weapon type of his branch that is better (his mastery of each type counted) replaces the one he wields
+        return weaponFits(me.line(), type) && (armed || type < 130 || BotBuild.handFits(me.id(), me.line(), type)) && meets(me, r, itemId);
     }
 
     /** The server's own checks: level, total stats, fame, the job bit. */
@@ -218,7 +234,7 @@ public final class BotGear {
         Item worn = c.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
         Req wr = worn == null ? null : Req.of(worn.getItemId());
         Me me = me(c, List.of());
-        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec());
+        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec(), me.mastery());
         if (wr != null && wr.level() >= r.level() || !canWear(then, r, itemId)) {
             return 0;
         }
@@ -344,8 +360,12 @@ public final class BotGear {
         return sum / me.mobs().size();
     }
 
-    static Score score(Me me) {
-        return new Score(damage(me), taken(me));
+    static Score score(Me me) { // owner: the most damage a second: a faster weapon (and his booster for its type, to the client's speed floor) swings more often
+        int wid = me.weaponId();
+        int[] own = me.mastery() == null || wid == 0 ? null : me.mastery().apply(wid);
+        double rate = wid == 0 || !weaponFits(me.line(), wid / 10000) ? 1
+                : server.bot.fight.BotTiming.rate(server.bot.fight.BotTiming.speed(server.bot.fight.BotTiming.weaponSpeed(wid), own != null && own.length > 2 ? own[2] : null));
+        return new Score(damage(me) * rate, taken(me));
     }
 
     /** His numbers with `out` replaced by `in`. */
@@ -392,11 +412,14 @@ public final class BotGear {
         Map<Integer, Piece> out = best(me, worn, offers.stream().filter(p -> p.price() > 0).toList(), mesos, seed, true);
         // scrolls go only on what he wears and he wears only what is better as it is: a piece better only once scrolled would sit in his bag and be sold back
         Score as = score(me);
-        out.values().removeIf(buy -> !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as));
+        out.entrySet().removeIf(en -> {
+            Piece buy = en.getValue().on(en.getKey());
+            return !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as);
+        });
         // what he already has is compared as it is: scrolls he has not bought are no stats
         best(me, worn, offers.stream().filter(p -> p.price() == 0).toList(), mesos, seed, false).forEach((slot, own) -> {
-            Piece buy = out.get(slot);
-            if (buy == null || !better(score(me.swap(displaced(worn, buy), buy)), score(me.swap(displaced(worn, own), own)))) {
+            Piece buy = out.get(slot) == null ? null : out.get(slot).on(slot), mine = own.on(slot);
+            if (buy == null || !better(score(me.swap(displaced(worn, buy), buy)), score(me.swap(displaced(worn, mine), mine)))) {
                 out.put(slot, own);
             }
         });
@@ -566,7 +589,49 @@ public final class BotGear {
         Stats t = new Stats(c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(), c.getTotalMagic(), wdef, mdef,
                 BotFight.accuracy(c, m[1]) - BotFight.baseAccuracy(job, c.getTotalDex(), c.getTotalLuk()), avoid);
         int line = BotBuild.lineJob(c);
-        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t));
+        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t), new Skills(c));
+    }
+
+    /** His own type skills; equal for the same him, so a memo keyed on Me still matches. */
+    record Skills(Character c) implements java.util.function.IntFunction<int[]> {
+        @Override
+        public int[] apply(int weaponId) {
+            return typeSkills(c, weaponId);
+        }
+    }
+
+    private static final Map<Long, Integer> BOOST = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** {mastery step, accuracy, booster speed steps} of his own skills for this weapon's type. */
+    static int[] typeSkills(Character c, int weaponId) {
+        int[] m = BotFight.masterySkill(c, weaponId);
+        int boost = 0;
+        for (int id : boosters(weaponId / 10000)) {
+            int lv = c.getSkillLevel(id);
+            if (lv > 0) {
+                boost = server.bot.BotCache.get(BOOST, id * 1000L + lv, k -> Math.abs(client.SkillFactory.getSkill(id).getEffect(lv).getX()));
+                break;
+            }
+        }
+        return new int[]{m[0], m[1], boost};
+    }
+
+    static int[] boosters(int type) {
+        return switch (type) {
+            case 130, 140 -> new int[]{constants.skills.Fighter.SWORD_BOOSTER, constants.skills.Page.SWORD_BOOSTER};
+            case 131, 141 -> new int[]{constants.skills.Fighter.AXE_BOOSTER};
+            case 132, 142 -> new int[]{constants.skills.Page.BW_BOOSTER};
+            case 143 -> new int[]{constants.skills.Spearman.SPEAR_BOOSTER};
+            case 144 -> new int[]{constants.skills.Spearman.POLEARM_BOOSTER};
+            case 133 -> new int[]{constants.skills.Bandit.DAGGER_BOOSTER};
+            case 147 -> new int[]{constants.skills.Assassin.CLAW_BOOSTER};
+            case 145 -> new int[]{constants.skills.Hunter.BOW_BOOSTER};
+            case 146 -> new int[]{constants.skills.Crossbowman.CROSSBOW_BOOSTER};
+            case 148 -> new int[]{constants.skills.Brawler.KNUCKLER_BOOSTER};
+            case 149 -> new int[]{constants.skills.Gunslinger.GUN_BOOSTER};
+            case 137, 138 -> new int[]{constants.skills.FPMage.SPELL_BOOSTER, constants.skills.ILMage.SPELL_BOOSTER};
+            default -> new int[0];
+        };
     }
 
     /** Dexless, pure and lukless builds count their secondary stat for nothing; a low one counts it up to what the best shop piece of his band asks. */

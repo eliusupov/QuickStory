@@ -55,6 +55,13 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 
+## Weapon choice
+
+- Owner: a bot wears the weapon that does the most damage a second among the types his branch's skills use (BotBuild.GEAR: Spearman spear/polearm incl. Frozen Tuna and snowboards, Fighter sword/axe, Page sword/blunt, mages wand/staff, ...); no lock to the type he wields.
+- The score counts his own mastery skill for each type (step and accuracy), the weapon's speed and his booster for that type, never under the client's speed floor of 2 (BotTiming.speed).
+- Speed counts only for his branch's weapons (a bare-handed bot's fallback weapon is not preferred for being fast).
+- Rings are scored in the ring slot they go to.
+
 ## Minigames
 
 - Owner: a town idler rolls every 1-3 min to open an Omok, Match Cards, fame or defame room at 35%, up to 4 rooms a map, only while a real player is on the map.

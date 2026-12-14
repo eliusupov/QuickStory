@@ -11,5 +11,7 @@
 - [x] More town-idle bots open minigames: OPEN_PCT 15 -> 35, ROOMS_PER_MAP 2 -> 4 (rooms only while a real player is on the map).
 - [x] Fame asks already exist: ~46% of bot rooms are "fame me"/"f4f"/"defame me" rooms; they rise with the open chance above.
 - [ ] Laptop client crash report at 01:25 (Xpower, FM room 910000012): offered to look.
+- [x] Weapon choice: any weapon type of his branch, by damage a second (mastery, speed, booster). Maple claws/staffs/spears now chosen when better.
+- [x] Fixed tests that failed on master: ring slots (real bug), shop visit sent out of FM rooms (real bug), stale claw and map-sweep expectations; scroll memo and rotation tests fixed after this session's changes. Flaky only under full-suite load: BotShopBoardSim wand, BotKpqLeadSim stage 1, BotScenariosA t15 / C t115, BotSellerAskSim (all pass alone).
 - Built 51296e650 + minigames; none live until restart.
 - [ ] Restart only on the owner's go (he is playing).

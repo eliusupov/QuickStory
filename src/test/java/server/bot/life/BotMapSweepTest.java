@@ -96,7 +96,7 @@ class BotMapSweepTest {
                 if (m >= 0) {
                     load.merge(m, 1, Integer::sum);
                     picks.merge(m, 1, Integer::sum);
-                    assertTrue(BotZones.fits(level, m), "level " + level + " sent to " + m);
+                    assertTrue(BotZones.notTooEasy(level, m, 0), "level " + level + " sent to " + m); // owner: a map above his band whose mobs he kills and survives is his too (BotSolo.suits)
                 }
             }
             load.forEach((m, n) -> assertTrue(n <= BotZones.capOf(m), "map " + m + " has " + n));

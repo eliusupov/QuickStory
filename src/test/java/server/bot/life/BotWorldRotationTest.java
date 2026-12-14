@@ -140,7 +140,7 @@ class BotWorldRotationTest {
                     if (r.on && over && r.keepers.isEmpty() && !f.leashedAt(r, f.now) && !f.busyAt(r, f.now) && f.now - r.leashedAt >= 5 * MIN) {
                         overSafe = true;
                     }
-                    if (!r.on && !online.containsKey(r.accId) && !over && r.pace.offAt != f.now && r.holdUntil <= f.now && r.charId < f.bornAt(f.now)) {
+                    if (!r.on && !online.containsKey(r.accId) && !over && r.pace.offAt != f.now && r.holdUntil <= f.now && r.charId < f.bornAt(f.now) && !BotWorld.absent(r, today)) {
                         spare.add(r.accId);
                     }
                     if (!r.on && r.pace.offAt == f.now) {

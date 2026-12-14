@@ -78,7 +78,7 @@ public final class BotWorldTown {
     private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 3 * 60_000;
 
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
-        if (r.stall == null && fm(map.getId()) && now >= r.fmAt) {
+        if (r.stall == null && r.visit == null && fm(map.getId()) && now >= r.fmAt) { // a promised shop visit walks into the room
             r.fmAt = now + FM_CHECK_MS;
             var ch1 = c.getClient().getWorldServer().getChannel(BotWorld.FM_CHANNEL).getMapFactory();
             int to = fmTarget(map.getId(), c.getClient().getChannel(), id -> ch1.getMap(id).getCharacters().size());

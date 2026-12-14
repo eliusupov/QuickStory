@@ -197,7 +197,7 @@ public final class BotWorld {
     }
 
     /** Quit or days away: he does not log in (a real player's favourite, or one he called, still does). */
-    private static boolean absent(Res r, LocalDate today) {
+    static boolean absent(Res r, LocalDate today) {
         return !r.summoned && !isProtected(r) && BotLife.absent(r.accId, r.born, today);
     }
 
@@ -682,7 +682,7 @@ public final class BotWorld {
         for (Res r : RES.values()) {
             living += r.born != null && BotLife.gone(r.accId, r.born, today) && BotLife.habit(r.accId) != BotLife.Habit.NOLIFE ? 0 : 1;
         }
-        boolean due = madeToday + pendingAlts < BotCreate.DAILY_MAX * java.time.LocalTime.now().toSecondOfDay() / 86_400; // owner: a steady stream through the day, not only when short
+        boolean due = madeToday + pendingAlts < BotCreate.DAILY_MAX * java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toSecondOfDay() / 86_400; // owner: a steady stream through the day, not only when short
         if ((over > 0 || due) && living < BotCreate.LIVING_MAX && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
             if (rng.nextInt(4) != 0 || pendingAlts >= PENDING_ALTS_MAX) { // mostly new accounts: they replace the ones that quit
                 madeToday += p.newcomer() != 0 ? 1 : 0;
