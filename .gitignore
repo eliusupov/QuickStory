@@ -26,3 +26,7 @@ database/docker-pg-db-data
 .DS_Store
 
 /models/
+
+# built client edits (rebuild with each folder's build.cmd)
+tools/item-lock-sellall/*.dll
+tools/userinfo-tooltip/*.dll
