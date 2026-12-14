@@ -82,7 +82,7 @@ public final class BotLpq {
         int shot;               // the ledge mob he shoots
         Point shotSpot;
         boolean shotJump;
-        final Set<Integer> noShot = new HashSet<>();
+        final Map<Integer, Point> noShot = new HashMap<>(); // mob -> where it stood when no spot of his reached it
         int prizeTries;
         boolean said;
     }
@@ -92,7 +92,8 @@ public final class BotLpq {
         final Map<Integer, Integer> roomOf = new ConcurrentHashMap<>(); // bot -> the room he took
         final Map<Integer, Integer> answer = new HashMap<>();          // stage 6 row -> its box
         final Map<Integer, Set<Integer>> wrong = new HashMap<>();      // stage 6 row -> boxes that sent someone down
-        final Map<Integer, int[]> seen = new HashMap<>();              // player -> {row, box} when last seen on stage 6
+        final Map<Integer, int[]> seen = new HashMap<>();              // player -> {row, box} when last seen standing on stage 6
+        long watchedAt;
     }
 
     private static final Map<EventInstanceManager, Shared> SHARED = Collections.synchronizedMap(new WeakHashMap<>());
@@ -590,15 +591,30 @@ public final class BotLpq {
         });
     }
 
-    /** His row: 1.. the box rows (the boxes sit just above the walk), 0 below the first, rows + 1 above the last. */
-    static int row(List<List<Box>> rows, Point p) {
-        for (int r = 0; r < rows.size(); r++) {
-            int y = rows.get(r).get(0).at().y;
-            if (p.y >= y - 10 && p.y <= y + ROW_ABOVE) {
+    /** The y of the floor under p (MAX_VALUE: none). */
+    static int floorY(MapleMap map, Point p) {
+        server.maps.Foothold f = map.getFootholds().findBelow(new Point(p.x, p.y - 3));
+        if (f == null) {
+            return Integer.MAX_VALUE;
+        }
+        return f.getX2() == f.getX1() ? f.getY1() : f.getY1() + (f.getY2() - f.getY1()) * (p.x - f.getX1()) / (f.getX2() - f.getX1());
+    }
+
+    /** His row by the floor under him (a jump never reads as a row up): 1.. the box rows, 0 below the first, rows + 1 above the last. */
+    static int row(MapleMap map, List<List<Box>> rows, Point p) {
+        int y = floorY(map, p);
+        if (y == Integer.MAX_VALUE || y > rows.get(0).get(0).at().y + 10) {
+            return 0;
+        }
+        if (y < rows.get(rows.size() - 1).get(0).at().y - 10) {
+            return rows.size() + 1;
+        }
+        for (int r = rows.size() - 1; r >= 0; r--) {
+            if (rows.get(r).get(0).at().y >= y - 10) {
                 return r + 1;
             }
         }
-        return p.y > rows.get(0).get(0).at().y ? 0 : rows.size() + 1;
+        return 0;
     }
 
     /** The box of the row he stands at, or -1. */
@@ -612,15 +628,20 @@ public final class BotLpq {
     }
 
     /** What the party sees on stage 6: one who stood at a box and is a row up now found it; one back at the bottom found it wrong. */
-    static void watch(EventInstanceManager eim, MapleMap map) {
+    static void watch(EventInstanceManager eim, MapleMap map, long now) {
         List<List<Box>> rows = rows(map);
         Shared sh = shared(eim);
         synchronized (sh) {
+            if (sh.watchedAt == now) {
+                return;
+            }
+            sh.watchedAt = now;
             for (Character p : eim.getPlayers()) {
-                if (p.getMap() != map) {
+                Point at = p.getPosition();
+                if (p.getMap() != map || Math.abs(floorY(map, at) - at.y) > 3) { // only one standing: in a jump or a fall he is between rows
                     continue;
                 }
-                int r = row(rows, p.getPosition());
+                int r = row(map, rows, at);
                 int[] last = sh.seen.get(p.getId());
                 if (last != null && last[0] >= 1 && last[0] <= rows.size() && last[1] >= 0) {
                     if (r == last[0] + 1) {
@@ -665,9 +686,9 @@ public final class BotLpq {
         if (b.move.inMotion()) {
             return true;
         }
-        watch(eim, map);
+        watch(eim, map, now);
         List<List<Box>> rows = rows(map);
-        int r = row(rows, pos);
+        int r = row(map, rows, pos);
         if (r == 0) {
             Box first = rows.get(0).get(rows.get(0).size() / 2);
             BotNav nav = BotNav.of(map);
@@ -687,8 +708,9 @@ public final class BotLpq {
                 bad = new HashSet<>(sh.wrong.getOrDefault(r, Set.of()));
             }
             int[] trying = new int[row.size()];
-            for (Bot o : BotRoster.bots()) {
-                if (o != b && o.bot != null && o.bot.getMap() == map && o.lpq.box >= 0 && o.lpq.box < row.size() && row(rows, o.bot.getPosition()) == r) {
+            for (Character p : eim.getPlayers()) {
+                Bot o = BotRoster.BOTS.get(p.getId());
+                if (o != null && o != b && p.getMap() == map && o.lpq.box >= 0 && o.lpq.box < row.size() && row(map, rows, p.getPosition()) == r) {
                     trying[o.lpq.box]++;
                 }
             }
@@ -744,7 +766,7 @@ public final class BotLpq {
         }
         if (lr.shotSpot == null) {
             if (!plan(b, map, nav, here, target)) {
-                lr.noShot.add(target.getObjectId());
+                lr.noShot.put(target.getObjectId(), new Point(target.getPosition()));
                 lr.shot = 0;
                 return false;
             }
@@ -780,8 +802,9 @@ public final class BotLpq {
     /** The nearest live mob standing where he cannot walk (not one no attack hurts), that no teammate shoots and he did not give up on. */
     private static Monster ledgeMob(Bot b, MapleMap map, BotNav nav, int here, Point pos) {
         Set<Integer> taken = new HashSet<>();
-        for (Bot o : BotRoster.bots()) {
-            if (o != b && o.bot != null && o.bot.getMap() == map) {
+        for (Character p : map.getAllPlayers()) {
+            Bot o = BotRoster.BOTS.get(p.getId());
+            if (o != null && o != b) {
                 taken.add(o.lpq.shot);
             }
         }
@@ -789,7 +812,7 @@ public final class BotLpq {
         for (Monster m : map.getAllMonsters()) {
             int p = nav.platformAt(m.getPosition());
             if (m.isAlive() && !m.getStats().isFriendly() && BotFight.mob(m.getId())[1] == 0 && p >= 0 && p != here && !nav.bfs(here).containsKey(p)
-                    && !b.lpq.noShot.contains(m.getObjectId()) && !taken.contains(m.getObjectId())
+                    && !m.getPosition().equals(b.lpq.noShot.get(m.getObjectId())) && !taken.contains(m.getObjectId()) // one that walked since gets another look
                     && (best == null || m.getPosition().distance(pos) < best.getPosition().distance(pos))) {
                 best = m;
             }
@@ -800,7 +823,7 @@ public final class BotLpq {
     /** A spot he can get to from where his attack reaches the mob: standing, else at the top of a jump (when his weapon shoots in the air). */
     private static boolean plan(Bot b, MapleMap map, BotNav nav, int here, Monster m) {
         Point mp = m.getPosition();
-        int apex = apex(map, nav, here, b.body.phys.speedStat(), b.body.phys.jumpStat());
+        int[] rise = rise(map, nav, here, b.body.phys.speedStat(), b.body.phys.jumpStat());
         boolean air = BotEngage.airborneAttacks(b.bot.getJob().getId());
         List<BotNav.Plat> plats = new ArrayList<>(nav.plats.values());
         plats.sort(Comparator.comparingInt(p -> Math.abs(Math.max(p.x1(), Math.min(p.x2(), mp.x)) - mp.x) + Math.abs(p.y() - mp.y)));
@@ -814,10 +837,10 @@ public final class BotLpq {
                     continue;
                 }
                 boolean left = mp.x < g.x;
-                for (boolean jump : air ? new boolean[]{false, true} : new boolean[]{false}) {
-                    if (aim(b, map, jump ? new Point(g.x, g.y - apex) : g, left, m, false) != null) {
+                for (int h = 0; h < (air ? rise.length + 1 : 1); h++) { // standing, else at a height of his jump's rise (he throws when the line crosses it)
+                    if (aim(b, map, h == 0 ? g : new Point(g.x, g.y - rise[h - 1]), left, m, false) != null) {
                         b.lpq.shotSpot = g;
-                        b.lpq.shotJump = jump;
+                        b.lpq.shotJump = h > 0;
                         return true;
                     }
                 }
@@ -838,28 +861,34 @@ public final class BotLpq {
         }
     }
 
-    private static final Map<Integer, Integer> APEX = new ConcurrentHashMap<>();
+    private static final Map<Integer, int[]> RISE = new ConcurrentHashMap<>();
 
-    /** How high his jump lifts his feet (his own physics on this map's floor). */
+    /** How high his jump lifts his feet. */
     static int apex(MapleMap map, BotNav nav, int plat, int speed, int jump) {
-        return APEX.computeIfAbsent(jump, j -> {
+        int[] r = rise(map, nav, plat, speed, jump);
+        return r.length == 0 ? 0 : r[r.length - 1];
+    }
+
+    /** His feet's height above the floor each tick of his jump's rise, to its top (his own physics on this map's floor). */
+    static int[] rise(MapleMap map, BotNav nav, int plat, int speed, int jump) {
+        return RISE.computeIfAbsent(jump, j -> {
             BotPhysics.Field f = BotPhysics.forMap(map);
             BotNav.Plat p = nav.plats.get(plat);
             Point g = p == null ? null : nav.groundNear(p.cx(), p.y(), 40);
             if (f == null || g == null) {
-                return 0;
+                return new int[0];
             }
             BotPhysics ph = new BotPhysics(f);
             ph.setStats(speed, j);
             ph.place(g.x, g.y);
             ph.step(BotPhysics.TICK_MS, 0);
             ph.step(BotPhysics.TICK_MS, BotPhysics.JUMP);
-            int top = ph.yi();
-            for (int i = 0; i < 100 && !ph.onGround(); i++) {
+            List<Integer> up = new ArrayList<>();
+            for (int i = 0; i < 100 && !ph.onGround() && (up.isEmpty() || g.y - ph.yi() > up.get(up.size() - 1)); i++) {
+                up.add(g.y - ph.yi());
                 ph.step(BotPhysics.TICK_MS, 0);
-                top = Math.min(top, ph.yi());
             }
-            return g.y - top;
+            return up.stream().mapToInt(Integer::intValue).toArray();
         });
     }
 
@@ -903,6 +932,16 @@ public final class BotLpq {
     }
 
     // ---- the leader ----
+
+    /** No one else of the run is on his map. */
+    static boolean alone(EventInstanceManager eim, Character c) {
+        for (Character p : eim.getPlayers()) {
+            if (p != c && p.getMap() == c.getMap() && p.isAlive()) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /** A bot that leads the run: by each balloon he waits for the passes and hands them in; the climb, the puzzle's check, the key, the bonus. */
     static boolean lead(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now, int st) {
@@ -948,7 +987,7 @@ public final class BotLpq {
             b.engage.fight(map, pos, now, null, drop, true);
             return true;
         }
-        if (st == 9 && (snipe(b, map, pos, now) || BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == KEY, true))) {
+        if (st == 9 && (snipe(b, map, pos, now) || alone(eim, b.bot) && BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == KEY, true))) { // the run ends if he dies: with others to fight Alishar he waits by the balloon
             return true;
         }
         return byNpc(b, map, pos, npc);

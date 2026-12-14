@@ -55,6 +55,10 @@ public final class BotSimWarp {
             return false;
         }
         try {
+            int target = args[0] instanceof Integer id ? id : ((MapleMap) args[0]).getId();
+            if (self.getEventInstance() != null) {
+                self.getEventInstance().changedMap(self, target); // as Character.changeMap does: the event may drop him here
+            }
             if (args[0] instanceof Integer id) {
                 MapleMap to = s.mapOf(id);
                 s.warp(self, to, to.getRandomPlayerSpawnpoint().getPosition());

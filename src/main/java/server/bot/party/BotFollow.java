@@ -106,6 +106,9 @@ public final class BotFollow {
         chase = -1;
         MapleMap dest = lead != null && lead.getMap().getId() == to ? lead.getMap()
                 : b.bot.getClient().getChannelServer().getMapFactory().getMap(to);
+        if (dest.getEventInstance() != null && dest.getEventInstance() != b.bot.getEventInstance()) { // a run he is not in (he left it, or a leader's old warp replayed late): no way in
+            return false;
+        }
         b.via = BotEvents.Via.FOLLOW.ordinal();
         b.bot.changeMap(dest, warpAt);
         b.bot.setMapTransitionComplete();

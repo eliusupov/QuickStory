@@ -60,6 +60,13 @@ class BotLpqSimTest {
             }
 
             @Override
+            public void changedMap(Character chr, int mapId) { // LudiPQ.js changedMap: out of the quest's maps, out of the run
+                if (mapId < 922010100 || mapId > 922011100) {
+                    unregisterPlayer(chr);
+                }
+            }
+
+            @Override
             public void monsterKilled(Character chr, server.life.Monster mob) { // LudiPQ.js monsterValue 1, monsterKilled empty: nothing but a kill count
             }
 
@@ -331,5 +338,125 @@ class BotLpqSimTest {
             }
         }
         assertTrue(fails.isEmpty(), fails.toString());
+    }
+
+    /** The channel's delayed map actions (an item reactor fires 5 s after its item lands) run on the sim clock: call the returned runner each tick. */
+    static Runnable scheduler() {
+        List<long[]> due = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        net.server.services.task.channel.OverallService svc = Mockito.mock(net.server.services.task.channel.OverallService.class, Mockito.withSettings().stubOnly());
+        Mockito.doAnswer(i -> {
+            due.add(new long[]{BotClock.now() + i.<Long>getArgument(2)});
+            acts.add(i.getArgument(1));
+            return null;
+        }).when(svc).registerOverallAction(Mockito.anyInt(), Mockito.any(), Mockito.anyLong());
+        Mockito.when(Server.getInstance().getChannel(0, 1).getServiceAccess(net.server.services.type.ChannelServices.OVERALL)).thenReturn(svc);
+        return () -> {
+            for (int i = 0; i < due.size(); i++) {
+                if (BotClock.now() >= due.get(i)[0]) {
+                    due.remove(i);
+                    acts.remove(i--).run();
+                }
+            }
+        };
+    }
+
+    static boolean allOn(List<Bot> bots, int mapId) {
+        return bots.stream().allMatch(b -> b.bot.getMapId() == mapId);
+    }
+
+    /** Stage 6: no one knows the boxes; they try, watch each other, mark the right ones with coins, and all reach the top portal. */
+    @Test
+    void stageSixTheBoxesAreLearnedAndEveryoneClimbs() throws Exception {
+        int stage = 922010600;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            EventInstanceManager eim = party(s, null, bots, new HashMap<>(Map.of("5stageclear", "1")));
+            for (Bot b : bots) {
+                b.bot.gainMeso(10_000, false);
+            }
+            boolean done = s.run(20 * 60_000, () -> allOn(bots, 922010700));
+            assertTrue(done, "answers " + BotLpq.shared(eim).answer + " wrong " + BotLpq.shared(eim).wrong + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 7: the shooters snipe the ledge Ratz; each lure on its reactor brings Rombard down; his passes to the leader. */
+    @Test
+    void stageSevenTheShootersBringRombardDown() throws Exception {
+        int stage = 922010700;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            EventInstanceManager eim = party(s, null, bots, new HashMap<>());
+            Runnable timers = scheduler();
+            BotKpqTest.realDrops(9300169, 9300170, 9300171, 9300010);
+            s.live(7).live.fakeDrops = false;
+            s.live.respawn = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            boolean done = s.run(15 * 60_000, () -> {
+                timers.run();
+                return eim.getProperty("7stageclear") != null;
+            });
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " mobs " + s.map.getAllMonsters().stream().map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y + (m.isAlive() ? "" : "dead")).toList() + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 8: five stand on five of the nine boxes, the leader asks, and they search the combination by the wrong answers. */
+    @Test
+    void stageEightFiveOfNineFound() throws Exception {
+        int stage = 922010800;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
+            List<Bot> bots = six(s, SIX, st);
+            EventInstanceManager eim = party(s, null, bots, new HashMap<>());
+            boolean done = s.run(30 * 60_000, () -> eim.getProperty("8stageclear") != null);
+            assertTrue(done, "combo " + eim.getProperty("stage8combo") + " wrong tries " + eim.wrongEffects() + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** Stage 9: the ledge Ratz is sniped, its pass on the reactor brings Alishar, the party kills him and his key goes to the leader, who ends the run. */
+    @Test
+    void stageNineAlisharAndTheKey() throws Exception {
+        int stage = 922010900;
+        Point st = spawn(stage);
+        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 45)) {
+            List<Bot> bots = six(s, SIX, st);
+            EventInstanceManager eim = party(s, null, bots, new HashMap<>());
+            Runnable timers = scheduler();
+            BotKpqTest.realDrops(9300006, 9300012);
+            s.live(9).live.fakeDrops = false;
+            s.live.respawn = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            boolean done = s.run(20 * 60_000, () -> {
+                timers.run();
+                return eim.getProperty("cleared") != null;
+            });
+            assertTrue(done, "leader key " + s.self.bot.getItemQuantity(BotLpq.KEY, false) + " mobs " + s.map.getAllMonsters().stream().map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y + " hp " + m.getHp()).toList() + why(s, bots));
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
+    /** The bonus stage and Arturo: boxes broken, out through the balloon, the prize, home to Ludibrium. */
+    @Test
+    void bonusAndPrizeThenHome() throws Exception {
+        Point at = new Point(-34, 489);
+        try (BotSim s = new BotSim(true, BotLpq.BONUS, at, at, SIX[0], 40)) {
+            List<Bot> bots = six(s, SIX, at);
+            party(s, null, bots, new HashMap<>());
+            boolean done = s.run(5 * 60_000, () -> allOn(bots, BotLpq.TOWN));
+            assertTrue(done, why(s, bots));
+            for (Bot b : bots) {
+                assertTrue(server.partyquest.LudiPqReward.clears(b.bot) == 1, b.bot.getName() + " clears " + server.partyquest.LudiPqReward.clears(b.bot));
+            }
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
     }
 }

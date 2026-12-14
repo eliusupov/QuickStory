@@ -157,7 +157,7 @@ public final class BotMobs {
     }
 
     static boolean flies(Monster m) {
-        return m.getStats().animationTimes.containsKey("fly");
+        return BotHit.flying(m.getId());
     }
 
     /** The client's speed sum (0x67a2a2..0x67a2bf): 100 + Mob.wz speed (flySpeed for flyers); the engine clamps it 10..140. */
