@@ -40,6 +40,7 @@ typedef void(__thiscall* Ctor_t)(void*, int);
 typedef void(__thiscall* Enc_t)(void*, int);
 typedef void(__thiscall* Send_t)(void*, void*);
 typedef void(__thiscall* Free_t)(void*);
+typedef ULONG(__stdcall* ComRelease_t)(void*);
 typedef void(__thiscall* Canvas_t)(void*, void**);
 typedef void(__cdecl* Font_t)(void**, int);
 typedef void(__thiscall* Invalidate_t)(void*, int);
@@ -234,9 +235,9 @@ void __fastcall shopDraw(void* self, void*, void* rc) {
         int dy = g_down && g_hover ? 1 : 0;
         text(canvas, font, s, BX + (BW - w) / 2, BY + 3 + dy);
         SysFreeString(s);
-        ((Free_t)vt(font)[2])(font);
+        ((ComRelease_t)vt(font)[2])(font);
     }
-    ((Free_t)vt(canvas)[2])(canvas);
+    ((ComRelease_t)vt(canvas)[2])(canvas);
 }
 
 void redraw(void* main) { Invalidate(main, 0); }
