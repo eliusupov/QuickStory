@@ -11,7 +11,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * glove or bandana, the plain ones common, the ones with a stat rare. Brown Work Gloves (7 slots) and the Green Bandana (10 slots) are left out.
  */
 public final class HenesysPqReward {
-    static final int RICE_CAKE = 4001158; // 20 trade for Tory's hat
+    static final int RICE_CAKE = 4001158; // 10 trade for Tory's hat
 
     /** Item id and its chance in hundredths of a percent (sum 10000). */
     static final int[][] POOL = {

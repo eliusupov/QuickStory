@@ -31,10 +31,11 @@ class HenesysPqRewardTest {
     }
 
     @Test
-    void toryGivesThisPrizeAndOneHatForTwentyCakes() throws Exception {
+    void toryGivesThisPrizeAndOneHatForTenCakes() throws Exception {
         String tory = Files.readString(Path.of("scripts", "npc", "1012112.js"));
         assertEquals(2, tory.split("Java.type\\('server.partyquest.HenesysPqReward'\\).give\\(cm.getPlayer\\(\\)\\)", -1).length - 1);
         assertFalse(tory.contains("giveEventReward"));
         assertTrue(tory.contains("cm.gainItem(1002798, 1);"));
+        assertTrue(tory.contains("cm.hasItem(4001158, 10)") && tory.contains("cm.gainItem(4001158, -10)"));
     }
 }
