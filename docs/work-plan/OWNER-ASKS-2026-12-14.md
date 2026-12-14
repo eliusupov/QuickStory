@@ -22,4 +22,5 @@
 - [x] NPE on the Gray maps: Chief Gray's drop_data lists item 4240000 (its mob id), no WZ data; pickupItem crashed. Drops with no item data are skipped at load; isConsumeOnPickup no longer crashes on one. Restart keeps stack traces (-XX:-OmitStackTraceInFastThrow).
 - [ ] Dexless assassin hats/scrolls: answered only (owner: no change yet).
 - Built 51296e650 + minigames; none live until restart.
+- [x] Shutdown save bug: a bot's disconnect hit an already-closed channel (removePlayer on null storage) and skipped its save (03:33 restart: bots kept their 01:29 saves). Channel.removePlayer is now safe on a closed channel; restart script counts saves over the whole shutdown and keeps the old log. Live after the next restart: log out before it.
 - [ ] Restart only on the owner's go (he is playing).

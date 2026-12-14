@@ -282,7 +282,8 @@ public final class Channel {
     }
 
     public boolean removePlayer(Character chr) {
-        return players.removePlayer(chr.getId()) != null;
+        PlayerStorage p = players; // null once this channel shut down: a disconnect on another channel's shutdown must still reach its save
+        return p != null && p.removePlayer(chr.getId()) != null;
     }
 
     public int getChannelCapacity() {

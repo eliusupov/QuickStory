@@ -285,7 +285,8 @@ public final class BotWorld {
     /** Where a bot logs in, like a player picking the quieter channel. */
     static int lessCrowded() {
         Map<Integer, Integer> crowd = new HashMap<>();
-        Server.getInstance().getWorld(BotCreate.WORLD).getChannels().forEach(ch -> crowd.put(ch.getId(), ch.getPlayerStorage().getAllCharacters().size()));
+        Server.getInstance().getWorld(BotCreate.WORLD).getChannels().stream().filter(ch -> ch.getPlayerStorage() != null) // a channel shutting down
+                .forEach(ch -> crowd.put(ch.getId(), ch.getPlayerStorage().getAllCharacters().size()));
         return quietest(crowd);
     }
 
