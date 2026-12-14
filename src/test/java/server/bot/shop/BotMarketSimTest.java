@@ -359,7 +359,7 @@ class BotMarketSimTest {
              MockedStatic<BotScrolls> sc = Mockito.mockStatic(BotScrolls.class)) {
             bv.when(BotValue::shopPrices).thenReturn(Map.of(SCROLL.id(), SCROLL.shop()));
             bv.when(() -> BotValue.shopPrice(anyInt())).thenAnswer(i -> (int) i.getArgument(0) == SCROLL.id() ? SCROLL.shop() : -1);
-            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap(), any())).thenReturn(List.of());
+            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap())).thenReturn(List.of());
             int flips = 0;
             Item s = SCROLL.item(1);
             for (int phase = 0; phase < 3; phase++) {

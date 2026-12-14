@@ -1,4 +1,4 @@
-# Scroll dials plan (owner, 2026-12-14) — NOT BUILT, waits for the owner's go
+# Scroll dials plan (owner, 2026-12-14) — BUILT 2026-12-14
 
 Owner: "Everyone loves scrolling. Some people do it more, some less." No fixed styles ("dark and chaos on
 everything" is rejected as not dynamic). Styles must come out of the bot's own numbers, the item, his money

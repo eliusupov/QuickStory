@@ -211,9 +211,9 @@ class BotFmSimTest {
             List<BotGear.Mob> mobs = BotGear.mobs(2220100);
             plan.when(() -> BotPlan.reserve(Mockito.any())).thenReturn(100_000L);
             s.bot.gainMeso(150_000 - s.bot.getMeso(), false);
-            assertTrue(BotScrolls.plan(s.bot, mobs, BotGear.Play.CAREFUL, prices, java.util.Set.of()).isEmpty(), "50k over the reserve buys no 100k scroll");
+            assertTrue(BotScrolls.plan(s.bot, mobs, BotGear.Dials.MID, prices).isEmpty(), "50k over the reserve buys no 100k scroll");
             s.bot.gainMeso(20_000_000, false);
-            assertTrue(!BotScrolls.plan(s.bot, mobs, BotGear.Play.CAREFUL, prices, java.util.Set.of()).isEmpty(), "a rich bot does");
+            assertTrue(!BotScrolls.plan(s.bot, mobs, BotGear.Dials.MID, prices).isEmpty(), "a rich bot does");
         }
     }
 

@@ -113,7 +113,7 @@ class BotItemsTest {
             var me = new BotGear.Me(100 * (1 + rng.nextInt(5)) + 10, 30 + rng.nextInt(70), 0, w, 5, 10, new BotGear.Stats(40, 40, 40, 40, 30, 30, 0, 0, 0, 0), List.of(new BotGear.Mob(70, 20, 20, 0, 100, 100, 0)), 100 * (1 + rng.nextInt(5)) + 10, n);
             var weapon = new BotGear.Piece(w, -11, new BotGear.Stats(0, 0, 0, 0, 20, 0, 0, 0, 0, 0), 7, 0, 100_000, 0, false, null);
             var glove = new BotGear.Piece(1082002, -8, new BotGear.Stats(0, 0, 0, 0, 0, 0, 5, 0, 0, 0), 5, 0, 10_000, 0, false, null);
-            for (BotGear.Play play : BotGear.Play.values()) {
+            for (BotGear.Dials play : List.of(BotGear.Dials.CAREFUL, BotGear.Dials.MID, BotGear.Dials.BOLD)) {
                 var plan = BotScrolls.plan(me, List.of(weapon, glove), mk, play);
                 plan.forEach(st -> assertTrue(BotItems.exists(st.scroll()), "plan " + st));
                 steps += plan.size();

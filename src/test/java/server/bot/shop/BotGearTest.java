@@ -106,9 +106,9 @@ class BotGearTest {
     void attackScrollComesBeforeChaosOnAGloveWithNoAttack() {
         var me = thief();
         var glove = piece(1082002, -8, Z, 2, 1000);
-        var both = BotScrolls.plan(me, List.of(glove), market(Map.of(GLOVE_ATT, 1, CHAOS, 1)), BotGear.Play.AGGRESSIVE);
-        assertEquals(List.of(new BotScrolls.Step(GLOVE_ATT, -8, false), new BotScrolls.Step(CHAOS, -8, false)), both);
-        assertTrue(BotScrolls.plan(me, List.of(glove), market(Map.of(CHAOS, 1)), BotGear.Play.AGGRESSIVE).isEmpty(), "chaos cannot raise a 0 stat");
+        var both = BotScrolls.plan(me, List.of(glove), market(Map.of(GLOVE_ATT, 1, CHAOS, 1)), BotGear.Dials.BOLD);
+        assertEquals(List.of(GLOVE_ATT, CHAOS), both.stream().map(BotScrolls.Step::scroll).toList());
+        assertTrue(BotScrolls.plan(me, List.of(glove), market(Map.of(CHAOS, 1)), BotGear.Dials.BOLD).isEmpty(), "chaos cannot raise a 0 stat");
     }
 
     @Test
@@ -117,19 +117,19 @@ class BotGearTest {
         var claw = piece(me.weaponId(), -11, s(0, 12, 0), 7, 5_000); // the claw he wields
         IntFunction<BotScrolls.Scroll> info = id -> id == CLAW_ATT_100 ? new BotScrolls.Scroll(CLAW_ATT_100, 100, 0, false, s(0, 1, 0)) : null;
         var poor = new BotScrolls.Market(Map.of(), Map.of(CLAW_ATT_100, 100_000L), 700_000, 5, info, (sc, eq) -> true);
-        var planned = BotScrolls.plan(me, List.of(claw), poor, BotGear.Play.AGGRESSIVE);
+        var planned = BotScrolls.plan(me, List.of(claw), poor, BotGear.Dials.BOLD);
         assertTrue(planned.isEmpty(), "owner: nami2 spent 600k of scrolls on a 5k claw: " + planned + " worth " + BotGear.worth(BotGear.score(me), BotGear.score(me, claw, claw.scrolled(s(0, 1, 0)))));
         var rich = new BotScrolls.Market(Map.of(), Map.of(CLAW_ATT_100, 100_000L), 200_000_000, 5, info, (sc, eq) -> true);
-        assertFalse(BotScrolls.plan(me, List.of(claw), rich, BotGear.Play.AGGRESSIVE).isEmpty());
+        assertFalse(BotScrolls.plan(me, List.of(claw), rich, BotGear.Dials.CAREFUL).isEmpty());
     }
 
     @Test
-    void carefulSkipsTheDarkScrollAggressiveTakesIt() {
+    void carefulSkipsTheDarkScrollOnADearGloveBoldTakesIt() { // owner: styles replaced by two dials (nerve, love)
         var me = thief();
-        var glove = piece(1082002, -8, s(0, 3, 0), 1, 1000);
+        var glove = piece(1082002, -8, s(0, 3, 0), 1, 5000);
         var mk = market(Map.of(DARK_GLOVE, 1));
-        assertTrue(BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.CAREFUL).isEmpty());
-        assertEquals(List.of(new BotScrolls.Step(DARK_GLOVE, -8, false)), BotScrolls.plan(me, List.of(glove), mk, BotGear.Play.AGGRESSIVE));
+        assertTrue(BotScrolls.plan(me, List.of(glove), mk, BotGear.Dials.CAREFUL).isEmpty());
+        assertEquals(List.of(DARK_GLOVE), BotScrolls.plan(me, List.of(glove), mk, BotGear.Dials.BOLD).stream().map(BotScrolls.Step::scroll).toList());
     }
 
     @Test

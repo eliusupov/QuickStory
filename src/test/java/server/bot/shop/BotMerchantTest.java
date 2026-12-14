@@ -42,7 +42,7 @@ class BotMerchantTest {
             pr.when(() -> BotPrices.fair(any())).thenReturn(FAIR);
             v.when(BotValue::shopPrices).thenReturn(Map.of());
             v.when(() -> BotValue.shopPrice(anyInt())).thenReturn(-1);
-            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap(), any())).thenReturn(List.of());
+            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap())).thenReturn(List.of());
             Item scroll = new Item(SCROLL, (short) 1, (short) 1);
             for (int id = 1; id < 400; id++) {
                 if (BotMerchant.is(id)) {

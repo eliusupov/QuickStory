@@ -49,7 +49,8 @@ final class BotErrand {
             return;
         }
         int roll = Bot.rng().nextInt(100);
-        Kind k = roll < GACHA_PCT ? Kind.GACHA : roll < GACHA_PCT + TAXI_PCT ? Kind.TAXI : roll < GACHA_PCT + TAXI_PCT + PET_PCT ? Kind.PET : null;
+        int gacha = (int) Math.round(GACHA_PCT * (0.5 + 1.5 * server.bot.shop.BotGear.dials(c.getId()).nerve())); // owner: the bold play the gachapon more
+        Kind k = roll < gacha ? Kind.GACHA : roll < gacha + TAXI_PCT ? Kind.TAXI : roll < gacha + TAXI_PCT + PET_PCT ? Kind.PET : null;
         if (k != null) {
             PENDING.put(c.getId(), k);
         }

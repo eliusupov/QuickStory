@@ -576,6 +576,18 @@ public final class BotValue {
         return ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId) || index().scrollShop().contains(itemId) || value(itemId) >= VALUABLE_MIN;
     }
 
+    /** owner: an owned scroll counts at this share of its market price when he decides to use it, full price when he buys: no buying back what he just sold. */
+    static final double KEEP_SHARE = 0.7;
+
+    /** His scroll plan uses it (BotScrolls): a scroll he never would is sold or kept for the stall instead. */
+    private static boolean plans(Character c, int id) {
+        try {
+            return BotPlan.scrollSteps(c, id, Math.round(KEEP_SHARE * BotScrolls.market(id))) > 0;
+        } catch (RuntimeException e) {
+            return !ItemConstants.isChaosScroll(id) && id != ItemId.WHITE_SCROLL; // no game data (sim): as before, a scroll that fits is used
+        }
+    }
+
     private static boolean fitsWorn(Character c, int scrollId) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Integer> reqs = ii.getScrollReqs(scrollId);
@@ -622,7 +634,8 @@ public final class BotValue {
             return Fate.KEEP;
         }
         boolean scroll = cls == 204 && !ItemConstants.isChaosScroll(id) && !ItemConstants.isCleanSlate(id);
-        if (scroll && fitsWorn(c, id)) {
+        boolean special = ItemConstants.isChaosScroll(id) || id == ItemId.WHITE_SCROLL;
+        if ((scroll && fitsWorn(c, id) || special) && plans(c, id)) {
             return Fate.USE;
         }
         // potions and food (200-202), cures (2050), his ammo

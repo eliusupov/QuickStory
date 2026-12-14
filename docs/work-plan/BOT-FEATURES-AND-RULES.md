@@ -148,3 +148,13 @@ One chooser (`BotGear.pick`) serves starter outfits, shops, stalls, drops and th
 - Goal candidates: per slot the 10 pieces doing the most for him (was: the 10 asking the most level).
 - New bots are dressed by the same chooser (`BotGear.outfit`, gear free). The bots created 2026-12-12 are re-dressed once at their next login (`bot_redress` table, `BotSeed.redress`).
 - Proof: `BotSavvyGearSimTest`. Scroll styles: `SCROLL-DIALS-PLAN-2026-12-14.md` (not built).
+
+## Scrolls: nerve and love (2026-12-14)
+
+Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each bot has two dials from his id (`BotGear.dials`).
+- **nerve** 0..1 within his temper (CAREFUL 0-0.5, LAZY 0.25-0.75, AGGRESSIVE 0.5-1). Felt chance `p^(1.4-0.8n)`, loss weight `2-1.5n`. Gachapon rate `12% x (0.5+1.5n)`.
+- **love** 0..1. Gain weight `0.7+0.8l`; one scroll session may spend `(0.2+0.6l)` of what is over his potion reserve.
+- One value per scroll (`BotScrolls.plan`): felt x gainW x gain - price - (1-felt) x lossW x (curse% x item value + the slot unless a white scroll keeps it). White scrolls and chaos (+-half the stat range, owned only, weapon / glove) by the same numbers. So 10% on cheap bases, 30% / dark on cheap items by the bold, 60% / 100% by the careful, whites on good items come out of the numbers.
+- Guards: no cursed scroll on his only weapon unless he has a spare or the money for another. A gain counts less when the slot's next shop piece is near (`HALF_HOURS`; careless bots skip this). A failed base is replaced by a clean copy when cheap (open-slot tie-break in `BotGear.pick`).
+- Owned scrolls no shop sells are priced at market (`BotScrolls.market`); a scroll is USE only when his plan uses it at 70% of market (`BotValue.KEEP_SHARE`), else the stall / NPC rules. Scroll wants rank by felt value per meso next to gear.
+- Not scored, so sold: defense, speed, jump and HP scrolls.

@@ -32,28 +32,41 @@ public final class BotGear {
     static final long MESOS_PER_FULL_DAMAGE = 20_000_000;
     /** How much a relative cut of damage taken counts next to the same relative damage gain. */
     static final double SURVIVAL_WEIGHT = 0.25;
-    /** An item with at least this many scrolls on it is worth protecting with a white scroll. */
-    static final int WHITE_MIN_LEVEL = 3;
+    /** owner: everyone loves scrolling, some more, some less. Two dials fixed by his id. nerve: how bold (felt odds, how much a loss hurts); love: how much a gain
+     * pleases him and how much of his money one scroll session may take. */
+    public record Dials(double nerve, double love) {
+        static final Dials CAREFUL = new Dials(0.25, 0.5), MID = new Dials(0.5, 0.5), BOLD = new Dials(0.9, 0.9);
 
-    /** Risk appetite: cursed = takes scrolls that can destroy the item, minSuccess = lowest success % he accepts, white = ever uses a white scroll, dumpChaos = all spare slots of a weapon / glove take chaos (else one), waryChaos = no chaos on small attack or after a bad roll. */
-    enum Play {
-        CAREFUL(false, 0, true, false, true),
-        AGGRESSIVE(true, 0, true, true, false),
-        LAZY(true, 60, false, false, false);
-
-        final boolean cursed;
-        final int minSuccess;
-        final boolean white;
-        final boolean dumpChaos;
-        final boolean waryChaos;
-
-        Play(boolean cursed, int minSuccess, boolean white, boolean dumpChaos, boolean waryChaos) {
-            this.cursed = cursed;
-            this.minSuccess = minSuccess;
-            this.white = white;
-            this.dumpChaos = dumpChaos;
-            this.waryChaos = waryChaos;
+        /** The chance as he feels it: bold, a 10% feels like 25%; careful, a 60% feels like 49%. */
+        double felt(double p) {
+            return Math.pow(p, 1.4 - 0.8 * nerve);
         }
+
+        /** A loss hurts twice for the careful, half for the bold. */
+        double lossW() {
+            return 2 - 1.5 * nerve;
+        }
+
+        double gainW() {
+            return 0.7 + 0.8 * love;
+        }
+
+        /** Mesos one scroll session may spend out of what he can spend. */
+        long stake(long spendable) {
+            return Math.round((0.2 + 0.6 * love) * Math.max(0, spendable));
+        }
+    }
+
+    /** His dials: nerve inside the range his temper (BotLife.type) allows, love anywhere. */
+    public static Dials dials(int id) {
+        double lo = switch (server.bot.life.BotLife.type(id)) {
+            case CAREFUL -> 0;
+            case LAZY -> 0.25;
+            case AGGRESSIVE -> 0.5;
+        };
+        double n = Math.floorMod(id * 0xD6E8FEB86659FD93L >>> 19, 1000L) / 999.0;
+        double l = Math.floorMod(id * 0xA0761D6478BD642FL >>> 21, 1000L) / 999.0;
+        return new Dials(lo + 0.5 * n, l);
     }
 
     private BotGear() {
@@ -433,11 +446,6 @@ public final class BotGear {
         return cheapskate(id) ? CHEAP_TARGET_X : BotPlan.TARGET_X;
     }
 
-    /** His scroll risk. */
-    static Play play(int id) {
-        return Play.valueOf(server.bot.life.BotLife.type(id).name());
-    }
-
     static Savvy savvy(long id) {
         if (id == 0 || server.bot.life.BotLife.nolife((int) id)) {
             return Savvy.PERFECT;
@@ -465,8 +473,10 @@ public final class BotGear {
         Score as = score(me);
         out.entrySet().removeIf(en -> {
             Piece buy = en.getValue().on(en.getKey());
-            boolean empty = worn.stream().noneMatch(x -> x.slot() == buy.slot()); // an empty slot: worn for looks or to be scrolled
-            return !empty && !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as);
+            Piece on = worn.stream().filter(x -> x.slot() == buy.slot()).findFirst().orElse(null); // none: an empty slot, worn for looks or to be scrolled
+            Score s = score(me.swap(displaced(worn, buy), buy));
+            boolean fresh = on != null && !better(as, s) && buy.slots() > on.slots(); // owner: a clean copy of a base his scroll failed on ("10% on ten bases")
+            return on != null && !wornNow(me, worn, buy.slot()) && !better(s, as) && !fresh;
         });
         // what he already has is compared as it is: scrolls he has not bought are no stats
         best(me, worn, offers.stream().filter(p -> p.price() == 0).toList(), mesos, seed, false).forEach((slot, own) -> {
@@ -535,7 +545,9 @@ public final class BotGear {
                     continue;
                 }
                 Score s = score(me.swap(displaced(worn, o), o));
-                if (better(s, top) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())) {
+                Piece held = pick != null ? pick : on;
+                boolean fresh = !better(top, s) && held != null && o.slots() > held.slots(); // as good as it is, more slots open: a clean copy wins
+                if ((better(s, top) || fresh) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())) {
                     pick = o;
                     top = s;
                 }
@@ -607,7 +619,7 @@ public final class BotGear {
     private static final Map<Integer, List<Cand>> CANDS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** The shop equips (BotValue.shopPrices: the shops a player can reach, custom ones included) a character of this line may wear, by Item.wz requirements; empty when the shop data is not there. Read once per line. */
-    private static List<Cand> cands(int line) {
+    static List<Cand> cands(int line) {
         List<Cand> have = CANDS.get(line);
         if (have != null) {
             return have;

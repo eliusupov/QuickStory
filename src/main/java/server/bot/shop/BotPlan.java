@@ -524,7 +524,7 @@ public final class BotPlan {
     }
 
     private static List<BotScrolls.Step> scrollPlan(Character c, List<BotGear.Mob> mobs, Map<Integer, Long> prices) {
-        return BotScrolls.plan(c, mobs, BotGear.play(c.getId()), prices, Set.of());
+        return BotScrolls.plan(c, mobs, BotGear.dials(c.getId()), prices);
     }
 
     private record Key(int id, long unit) {
@@ -549,7 +549,7 @@ public final class BotPlan {
     }
 
     /** Steps the scroll plan spends on scroll id when it costs unit: the same plan for the same him, so kept until anything BotScrolls.plan reads about him changes. */
-    private static long scrollSteps(Character c, int id, long unit) {
+    static long scrollSteps(Character c, int id, long unit) {
         List<BotGear.Mob> mobs = mobs(c);
         int[] worn = new int[0];
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
@@ -566,7 +566,7 @@ public final class BotPlan {
                 owned.merge(it.getItemId(), (int) it.getQuantity(), Integer::sum);
             }
         }
-        Object[] fp = {BotGear.me(c, mobs), BotGear.play(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
+        Object[] fp = {BotGear.me(c, mobs), BotGear.dials(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
         StepMemo m = STEP_MEMO.get(c.getId());
         if (m == null || BotClock.now() - m.at > STEP_MEMO_MS || !java.util.Arrays.deepEquals(m.fingerprint, fp)) {
             STEP_MEMO.put(c.getId(), m = new StepMemo(fp));
@@ -658,7 +658,7 @@ public final class BotPlan {
                 for (int id : s.white() ? new int[]{s.scroll(), ItemId.WHITE_SCROLL} : new int[]{s.scroll()}) {
                     if (c.getItemQuantity(id, false) == 0 && prices.containsKey(id) && scrolls.add(id)) {
                         long limit = Math.min(prices.get(id) - 1, hi(c, new Item(id, (short) 0, (short) 1)));
-                        out.add(new Ranked(want(id, limit), limit, 0, false, source(c, id))); // ponytail: scroll gain unmeasured, they rank after gear
+                        out.add(new Ranked(want(id, limit), limit, limit <= 0 ? 0 : s.value() / limit, false, source(c, id)));
                     }
                 }
             }

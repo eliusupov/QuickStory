@@ -46,7 +46,7 @@ class BotPlanScrollMemoTest {
             pr.when(() -> BotPrices.fair(any())).thenReturn(70_000L);
             v.when(BotValue::shopPrices).thenReturn(Map.of(SCROLL, 70_000));
             v.when(() -> BotValue.shopPrice(anyInt())).thenAnswer(i -> (int) i.getArgument(0) == SCROLL ? 70_000 : -1);
-            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap(), any())).thenAnswer(i -> {
+            sc.when(() -> BotScrolls.plan(any(Character.class), any(), any(), anyMap())).thenAnswer(i -> {
                 plans.incrementAndGet();
                 return List.of(new BotScrolls.Step(SCROLL, -11, false));
             });
