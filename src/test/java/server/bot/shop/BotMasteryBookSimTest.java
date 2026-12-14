@@ -68,7 +68,7 @@ class BotMasteryBookSimTest {
             int masters = masters(bot, want), sp = bot.getRemainingSp();
             for (int i = 0; i < 40 && masters(bot, want) == masters; i++) { // a book can fail (its success rate): he buys again
                 bot.gainMeso(PRICE, false);
-                s.self.shopper.book(bot);
+                BotShop.book(bot);
             }
             assertTrue(masters(bot, want) > masters, "a book raised a master level");
             assertTrue(bot.getRemainingSp() < sp, "the freed SP went in");

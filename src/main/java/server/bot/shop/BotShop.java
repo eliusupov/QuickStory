@@ -796,7 +796,7 @@ public final class BotShop {
     }
 
     /** The mastery book his build wants next, bought at Sly the way @masteryshop opens it, and read; a failed read buys again next visit. */
-    void book(Character bot) {
+    static void book(Character bot) {
         Shop s = ShopFactory.getInstance().getShop(BOOK_SHOP);
         if (s == null) {
             return;
