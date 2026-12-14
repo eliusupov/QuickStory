@@ -45,9 +45,6 @@ typedef void(__cdecl* Font_t)(void**, int);
 typedef void(__thiscall* Invalidate_t)(void*, int);
 typedef void(__thiscall* Assign_t)(char**, const char*, int);
 typedef int(__cdecl* Dialog_t)(char*, int, int, int, int);
-typedef HRESULT(__stdcall* Fill_t)(void*, int, int, int, int, unsigned);
-typedef HRESULT(__stdcall* Text_t)(void*, int, int, BSTR, void*, VARIANT, VARIANT, int*);
-typedef HRESULT(__stdcall* Width_t)(void*, BSTR, VARIANT, int*);
 typedef void(__thiscall* Draw_t)(void*, void*);
 typedef int(__thiscall* Button_t)(void*, int, int, int, int);
 typedef int(__thiscall* Move_t)(void*, int, int);
@@ -177,10 +174,45 @@ void sellAll(void* shop) {
     *(int*)((char*)shop + 0xFC) = 1; // as the client's own Sell does: the server's one result clears it
 }
 
+// Gr2D's COM methods: the stack is restored after the call whatever the callee pops.
+HRESULT comcall(void* fn, const void* args, int bytes) {
+    HRESULT r;
+    __asm {
+        mov ebx, esp
+        sub esp, bytes
+        mov edi, esp
+        mov esi, args
+        mov ecx, bytes
+        rep movsb
+        call fn
+        mov esp, ebx
+        mov r, eax
+    }
+    return r;
+}
+
+#pragma pack(push, 1)
+struct FillArgs { void* self; int x, y, w, h; unsigned argb; };
+struct TextArgs { void* self; int x, y; BSTR s; void* font; VARIANT a, b; int* out; };
+struct WidthArgs { void* self; BSTR s; VARIANT a; int* out; };
+#pragma pack(pop)
+
+void fill(void* canvas, int x, int y, int w, int h, unsigned argb) {
+    FillArgs a = {canvas, x, y, w, h, argb};
+    comcall(vt(canvas)[0x8C / 4], &a, sizeof a);
+}
+
 void text(void* canvas, void* font, BSTR s, int x, int y) {
-    VARIANT a = *(VARIANT*)0xC4F9D8, b = a; // vtMissing
     int out = 0;
-    ((Text_t)vt(canvas)[0x98 / 4])(canvas, x, y, s, font, a, b, &out);
+    TextArgs a = {canvas, x, y, s, font, *(VARIANT*)0xC4F9D8, *(VARIANT*)0xC4F9D8, &out}; // vtMissing
+    comcall(vt(canvas)[0x98 / 4], &a, sizeof a);
+}
+
+int width(void* font, BSTR s) {
+    int w = 0;
+    WidthArgs a = {font, s, *(VARIANT*)0xC4F9D8, &w};
+    comcall(vt(font)[0x1C / 4], &a, sizeof a);
+    return w;
 }
 
 void __fastcall shopDraw(void* self, void*, void* rc) {
@@ -191,7 +223,6 @@ void __fastcall shopDraw(void* self, void*, void* rc) {
     bool off = busy(self);
     unsigned edge = off ? 0xFF6E6E6E : 0xFF7A3F06;
     unsigned face = off ? 0xFFA0A0A0 : g_down && g_hover ? 0xFFC0670F : g_hover ? 0xFFF5A33C : 0xFFE88A1A;
-    Fill_t fill = (Fill_t)vt(canvas)[0x8C / 4];
     fill(canvas, BX, BY, BW, BH, edge);
     fill(canvas, BX + 1, BY + 1, BW - 2, BH - 2, face);
     if (!off) fill(canvas, BX + 1, BY + 1, BW - 2, 1, g_down && g_hover ? 0xFF8F4A08 : 0xFFFFD08A);
@@ -199,9 +230,7 @@ void __fastcall shopDraw(void* self, void*, void* rc) {
     BasicFont(&font, 0);
     if (font) {
         BSTR s = SysAllocString(L"SELL ALL");
-        VARIANT a = *(VARIANT*)0xC4F9D8;
-        int w = 0;
-        ((Width_t)vt(font)[0x1C / 4])(font, s, a, &w);
+        int w = width(font, s);
         int dy = g_down && g_hover ? 1 : 0;
         text(canvas, font, s, BX + (BW - w) / 2, BY + 3 + dy);
         SysFreeString(s);
