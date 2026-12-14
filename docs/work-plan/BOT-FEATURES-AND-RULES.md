@@ -52,6 +52,10 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Bot-only runs (owner): about every 2 h (12 a day in the world, one at a time) 4 bots of the Kerning lobby, level 21-35, form a party; one leads like a player: Lakelis, picks up the passes and hands them to Cloto, checks each puzzle combo with Cloto once the three stand in it 2 s, walks the portals, hunts the bonus 2 min, out through Nella; the party breaks up in Kerning. Runs past 50 min are broken up. Data: ~50 new bots a day, so 12 runs keep capes and cape scrolls rare: `party/BotKpqLead.java`.
 - Kerning PQ has 6 lobbies a channel (was 1); bots hold at most one, so 5 stay open for players: `scripts/event/KerningPQ.js`.
 - Cloto's prize (owner's pool, for everyone): 1 roll, 2 rolls 30% of the time; per roll Ragged Black Cape 3% (never twice), Old Raggedy Cape 20%, the 4 Ragged colour capes 10% each, cape STR/INT/DEX/LUK 100% 6% each, 60% 3.25% each: `server/partyquest/KerningPqReward.java`.
+## LPQ
+
+- Ludi PQ is level 35 and up, no cap (was 35-50); 6 lobbies a channel (was 1): `scripts/event/LudiPQ.js`.
+- Arturo's prize (owner's pool, for everyone): 1 roll, 2 rolls 30% of the time; per roll the 60% ATT scroll of his weapon (the one he holds if his job uses it, else one of his job's) 45%, its 10% one 9%, a 60% armor scroll of his main stat 45% (STR: topwear, overall, shield; DEX: helmet, earring, overall, bottomwear, gloves; INT: helmet, eye, earring, overall, gloves MATT, shield MATT; LUK: earring, topwear, overall, shield; all Tulcus-shop scrolls, no capes/rings/belts), Altair Earrings 1% (never twice). Every 10th clear adds Broken Glasses; the count is the progress of quest id 30113 (not in Quest.wz) and Arturo shows x/10. The bonus stage is unchanged: `server/partyquest/LudiPqReward.java`.
 ## Population stream
 
 - Owner: at most 4000 living characters (BotCreate.LIVING_MAX); 100 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.

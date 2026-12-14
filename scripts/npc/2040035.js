@@ -42,11 +42,10 @@ function action(mode, type, selection) {
             status--;
         }
         if (status == 0 && mode == 1) {
-            cm.sendNext("Congratulations on sealing the dimensional crack! For all of your hard work, I have a gift for you! Here take this prize.");
+            var LudiPqReward = Java.type('server.partyquest.LudiPqReward');
+            cm.sendNext("Congratulations on sealing the dimensional crack! For all of your hard work, I have a gift for you! Here take this prize.\r\n\r\n#bClears toward Broken Glasses: " + LudiPqReward.progress(cm.getPlayer()) + "/" + LudiPqReward.GLASSES_EVERY + "#k");
         } else if (status == 1) {
-            var eim = cm.getEventInstance();
-
-            if (!eim.giveEventReward(cm.getPlayer())) {
+            if (!Java.type('server.partyquest.LudiPqReward').give(cm.getPlayer())) {
                 cm.sendNext("It seems you don't have a free slot in either your #rEquip#k, #rUse#k or #rEtc#k inventories. Please make some room and try again.");
             } else {
                 cm.warp(221024500);
