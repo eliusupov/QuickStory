@@ -123,7 +123,7 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
 - **Sell All:** a SELL ALL button at (372,15) on every NPC shop, above SELL ITEM, drawn in the shop's own BtSell art (`gen_button.py`). The top strip of the shop is its drag handle, so the hit test (0x77628A) is hooked to let the button take clicks. It totals the open sell
   tab as the client built it, asks with the client's Yes/No dialog ("N items from your X tab for M mesos"),
   then sends `NPC_SHOP` mode 4 `{byte tab, short n, n x (short slot, int itemId)}`. `Shop.sellAll` re-checks
-  every item (same id, not locked, not cash, not a star or bullet, not a quest item, price > 0, no meso
-  overflow), sells whole stacks and answers with one shop result.
+  every item (same id, not locked, not cash, not a star or bullet, not a quest item, no meso overflow;
+  0-meso items are sold too), sells whole stacks and answers with one shop result.
 - Source and addresses: `tools/item-lock-sellall/`. Install by copying `item-lock-sellall.dll` into the
   client's `edits\`. A client without it never sends these packets.

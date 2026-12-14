@@ -140,7 +140,7 @@ void sellAll(void* shop) {
     for (int i = 0; i < count && n < 256; i++) {
         char* e = list + i * 0x48;
         int id = SecureGet(e), slot = at(e, 0xC), price = at(e, 0x18), kind = id / 10000;
-        if (price <= 0 || kind == 207 || kind == 233) continue; // stars and bullets stay
+        if (kind == 207 || kind == 233) continue; // stars and bullets stay
         ZRef z;
         void* it = item(z, tab, slot);
         bool ok = it && SecureGet((char*)it + 0xC) == id && !((Get_t)vt(it)[1])(it);
@@ -153,13 +153,13 @@ void sellAll(void* shop) {
     }
     char text[512], money[32];
     if (n == 0) {
-        sprintf(text, "There is nothing to sell in your %s tab.\r\nLocked items, stars and bullets are kept.", NAMES[tab]);
+        sprintf(text, "There is nothing to sell\r\nin your %s tab.", NAMES[tab]);
         dialog(Notice, text, 0);
         return;
     }
     commas(money, total);
-    sprintf(text, "You are going to sell %d item%s from your %s tab for %s mesos.\r\n"
-                  "Locked items, stars and bullets are kept.\r\nAre you sure?",
+    // short lines: the dialog does not wrap
+    sprintf(text, "Sell %d item%s from your %s tab\r\nfor %s mesos?\r\nAre you sure?",
             n, n == 1 ? "" : "s", NAMES[tab], money);
     int r = 0;
     dialog(YesNo, text, &r);

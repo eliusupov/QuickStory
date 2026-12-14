@@ -256,7 +256,7 @@ public class Shop {
         }
     }
 
-    /** Sell All: sells whole stacks at the listed slots, skipping locked, cash, rechargeable, quest and no-price items. */
+    /** Sell All: sells whole stacks at the listed slots, skipping locked, cash, rechargeable and quest items; no-price items go for 0. */
     public void sellAll(Client c, InventoryType type, short[] slots, int[] ids) {
         Character chr = c.getPlayer();
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
@@ -268,8 +268,8 @@ public class Shop {
                     continue;
                 }
                 short qty = item.getQuantity();
-                int price = ii.getPrice(item.getItemId(), qty);
-                if (price <= 0 || chr.getMeso() + total + price > Integer.MAX_VALUE) {
+                int price = Math.max(0, ii.getPrice(item.getItemId(), qty));
+                if (chr.getMeso() + total + price > Integer.MAX_VALUE) {
                     continue;
                 }
                 InventoryManipulator.removeFromSlot(c, type, slots[i], qty, false);
