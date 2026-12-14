@@ -333,7 +333,7 @@ public final class BotGear {
         return sum / me.mobs().size();
     }
 
-    /** Expected damage taken per mob attack: BotHit's damage after his WDEF / MDEF at the middle roll, times the chance it is not dodged (BotHit.missPercent over his avoid; magic uses the same dodge). */
+    /** Expected damage taken per mob attack: BotHit's damage at the middle roll, times the chance it is not dodged (BotHit.missPercent over his avoid; magic uses the same dodge). Owner: defense is worth nothing in old-school MapleStory, so gear WDEF / MDEF is not counted. */
     static double taken(Me me) {
         if (me.mobs().isEmpty()) {
             return 0;
@@ -346,11 +346,11 @@ public final class BotGear {
             double parts = 0;
             int n = 0;
             if (m.pad() > 0) {
-                parts += new BotHit.Hit(0, m.pad(), false, 0).damage(t.wdef(), me.stdPdd(), m.level(), body, MID);
+                parts += new BotHit.Hit(0, m.pad(), false, 0).damage(0, me.stdPdd(), m.level(), body, MID);
                 n++;
             }
             if (m.mad() > 0) {
-                parts += new BotHit.Hit(0, m.mad(), true, 0).damage(t.mdef(), me.stdPdd(), m.level(), body, MID);
+                parts += new BotHit.Hit(0, m.mad(), true, 0).damage(0, me.stdPdd(), m.level(), body, MID);
                 n++;
             }
             if (n > 0) {
@@ -395,6 +395,57 @@ public final class BotGear {
         return a.taken() < b.taken() - 1e-9 * Math.max(1, b.taken());
     }
 
+    /** owner: a player weighs an upgrade against his own money: +100% damage is worth this many times what he can spend (never under MESOS_PER_FULL_DAMAGE). */
+    static final long WEALTH_X = 10;
+
+    /** worth() for a player who can spend `mesos`. */
+    static double worth(Score now, Score after, long mesos) {
+        double perFull = mesos >= Long.MAX_VALUE / WEALTH_X ? MESOS_PER_FULL_DAMAGE : Math.max(MESOS_PER_FULL_DAMAGE, (double) WEALTH_X * mesos);
+        return worth(now, after) * perFull / MESOS_PER_FULL_DAMAGE;
+    }
+
+    /** owner: players are not all perfect. Fixed per bot by his id (no-lifers always perfect): the share of damage below the best he settles for (second or third best),
+     * and whether he keeps what he wears while the best is within that share. 25 / 65 / 10 %. */
+    enum Savvy {
+        PERFECT(NEAR_TIE, false), NORMAL(0.04, false), CARELESS(0.10, true);
+
+        final double tol;
+        final boolean keeps;
+
+        Savvy(double tol, boolean keeps) {
+            this.tol = tol;
+            this.keeps = keeps;
+        }
+    }
+
+    /** owner: a cheapskate (10%, never a no-lifer) buys only big upgrades and nothing for looks, and saves for one big buy (CHEAP_TARGET_X). */
+    static boolean cheapskate(long id) {
+        return id != 0 && !server.bot.life.BotLife.nolife((int) id) && Math.floorMod(id * 0xC2B2AE3D27D4EB4FL >>> 23, 100L) < 10;
+    }
+
+    /** A cheapskate counts an upgrade at this share of what another player would pay for it. */
+    static final double STINGY = 0.3;
+    /** He saves toward a goal up to this many times what he can spend (others: BotPlan.TARGET_X). */
+    static final int CHEAP_TARGET_X = 30;
+
+    /** How many times what he can spend he saves toward a goal. */
+    static long targetX(long id) {
+        return cheapskate(id) ? CHEAP_TARGET_X : BotPlan.TARGET_X;
+    }
+
+    /** His scroll risk. */
+    static Play play(int id) {
+        return Play.valueOf(server.bot.life.BotLife.type(id).name());
+    }
+
+    static Savvy savvy(long id) {
+        if (id == 0 || server.bot.life.BotLife.nolife((int) id)) {
+            return Savvy.PERFECT;
+        }
+        int h = (int) Math.floorMod(id * 0x9E3779B97F4A7C15L >>> 17, 100L);
+        return h < 25 ? Savvy.PERFECT : h < 90 ? Savvy.NORMAL : Savvy.CARELESS;
+    }
+
     /** What a change from `now` to `after` is worth in mesos. */
     static double worth(Score now, Score after) {
         double dmg = (after.damage() - now.damage()) / Math.max(1, now.damage());
@@ -414,7 +465,8 @@ public final class BotGear {
         Score as = score(me);
         out.entrySet().removeIf(en -> {
             Piece buy = en.getValue().on(en.getKey());
-            return !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as);
+            boolean empty = worn.stream().noneMatch(x -> x.slot() == buy.slot()); // an empty slot: worn for looks or to be scrolled
+            return !empty && !wornNow(me, worn, buy.slot()) && !better(score(me.swap(displaced(worn, buy), buy)), as);
         });
         // what he already has is compared as it is: scrolls he has not bought are no stats
         best(me, worn, offers.stream().filter(p -> p.price() == 0).toList(), mesos, seed, false).forEach((slot, own) -> {
@@ -470,6 +522,7 @@ public final class BotGear {
         Score all = score(me);
         Set<Integer> slots = new TreeSet<>();
         offers.forEach(o -> slots.add(o.slot()));
+        double k = cheapskate(seed) ? STINGY : 1;
         for (int slot : slots) {
             Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
             boolean overall = worn.stream().anyMatch(w -> w.slot() == -5 && w.id() / 10000 == 105);
@@ -482,27 +535,59 @@ public final class BotGear {
                     continue;
                 }
                 Score s = score(me.swap(displaced(worn, o), o));
-                if (better(s, top) && (o.price() == 0 || worth(now, s) > o.price())) {
+                if (better(s, top) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())) {
                     pick = o;
                     top = s;
                 }
+            }
+            Savvy sv = savvy(seed);
+            if (pick != null && sv.keeps && now.damage() > 0 && now.damage() >= top.damage() * (1 - sv.tol)) {
+                continue; // careless: what he wears is close enough, he does not bother
             }
             if (pick != null) {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
                 for (Piece o : offers) {
                     Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall ? null : score(me.swap(displaced(worn, o), o));
-                    if (s != null && better(s, now) && (o.price() == 0 || worth(now, s) > o.price())
-                            && s.damage() >= t.damage() - NEAR_TIE * Math.abs(t.damage()) && s.taken() <= t.taken() + NEAR_TIE * Math.abs(t.taken())) {
+                    if (s != null && better(s, now) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())
+                            && s.damage() >= t.damage() - sv.tol * Math.abs(t.damage()) && s.taken() <= t.taken() + sv.tol * Math.abs(t.taken())) {
                         near.add(o);
                     }
                 }
                 Piece chosen = near.size() > 1 ? near.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(near.size())) : pick;
                 out.put(slot, chosen);
                 used.add(orig.get(chosen));
+            } else if (on == null && !(slot == -6 && overall)) {
+                Piece look = look(me, worn, offers, mesos, seed, slot, all, orig);
+                if (look != null) {
+                    out.put(slot, look);
+                }
             }
         }
         return out;
+    }
+
+    /** Slots a player never leaves bare, for looks, even when nothing there adds to his numbers. */
+    static final Set<Integer> LOOK_SLOTS = Set.of(-1, -5, -6, -7, -8);
+    /** A look piece costs at most this share of what he can spend. */
+    static final int LOOKS_SHARE = 10;
+
+    /** For an empty slot: one of the three highest-level pieces that do him no harm and cost little, by his id; outside LOOK_SLOTS only one his scrolls will raise. */
+    private static Piece look(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, int slot, Score all, java.util.IdentityHashMap<Piece, Piece> orig) {
+        List<Piece> ok = new ArrayList<>();
+        for (Piece o : offers) {
+            long price = orig.get(o).price();
+            if (o.slot() == slot && (LOOK_SLOTS.contains(slot) || !orig.get(o).lift().gain().equals(Stats.ZERO))
+                    && (price == 0 || price <= mesos / LOOKS_SHARE && !cheapskate(seed)) && !better(all, score(me.swap(displaced(worn, o), o)))) {
+                ok.add(o);
+            }
+        }
+        ok.sort(java.util.Comparator.comparingInt((Piece p) -> {
+            Req r = Req.of(p.id());
+            return r == null ? 0 : -r.level();
+        }).thenComparingInt(Piece::id));
+        List<Piece> top = ok.subList(0, Math.min(3, ok.size()));
+        return top.isEmpty() ? null : top.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(top.size()));
     }
 
     // ---- AP: the secondary stat his gear asks ----
@@ -669,7 +754,7 @@ public final class BotGear {
             double bestCost = Double.MAX_VALUE;
             for (Map.Entry<Integer, Integer> p : BotValue.shopPrices().entrySet()) {
                 BotScrolls.Scroll s = p.getKey() / 10000 == 204 ? BotScrolls.scroll(p.getKey()) : null;
-                if (s == null || s.chaos() || s.cursed() > 0 || !BotScrolls.scrollFits(s.id(), itemId)) {
+                if (s == null || s.chaos() || s.cursed() > 0 || !BotScrolls.scrollFits(s.id(), itemId) || defenseOnly(s.gain())) {
                     continue;
                 }
                 int rank = (mage ? s.gain().matk() : s.gain().watk()) > 0 ? 2 : b != null && (stat(b.main(), s.gain()) > 0 || secWorth && stat(b.sec(), s.gain()) > 0) ? 1 : 0;
@@ -682,6 +767,11 @@ public final class BotGear {
             }
             return best;
         });
+    }
+
+    /** owner: defense is worth nothing; a scroll that only adds it is not one to buy. */
+    static boolean defenseOnly(Stats g) {
+        return g.str() == 0 && g.dex() == 0 && g.intl() == 0 && g.luk() == 0 && g.watk() == 0 && g.matk() == 0 && g.acc() == 0 && g.avoid() == 0;
     }
 
     private static int stat(int code, Stats g) {
@@ -771,6 +861,29 @@ public final class BotGear {
     }
 
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */
+    /** owner: a new (or re-dressed) bot's outfit by the same chooser as every later buy, the gear free: per slot the item id of `sold` he puts on. The weapon is BotSeed's (his type). */
+    public static Map<Integer, Integer> outfit(Character c, java.util.Collection<Integer> sold) {
+        Me me = me(c, atLevel(c.getLevel()));
+        List<Piece> worn = new ArrayList<>();
+        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+            worn.add(piece((Equip) it, it.getPosition(), me, 0, false));
+        }
+        List<Piece> offers = new ArrayList<>();
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        for (int id : sold) {
+            int slot = slotOf(id);
+            if (slot != 0 && slot != -11 && id / 1000000 == 1 && !ii.isCash(id)) {
+                offer(me, offers, id, null, 1, c.getGender());
+            }
+        }
+        Map<Integer, Integer> out = new LinkedHashMap<>();
+        best(me, worn, offers, Long.MAX_VALUE / 2, c.getId()).forEach((slot, p) -> out.put(slot, p.id()));
+        if (out.containsKey(-5) && out.get(-5) / 10000 == 105) {
+            out.remove(-6);
+        }
+        return out;
+    }
+
     private static void offer(Me me, List<Piece> offers, int itemId, Equip e, long price, int gender) {
         int slot = slotOf(itemId);
         Req r = slot == 0 ? null : Req.of(itemId);

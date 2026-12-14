@@ -52,7 +52,7 @@ final class BotGoal {
     }
 
     // behaviour, not game data
-    /** Pieces judged per slot and way: the highest level asks first. */
+    /** Pieces judged per slot and way: the most damage on him first (then the least taken, then the cheapest). */
     static final int PER_SLOT = 10;
 
     private BotGoal() {
@@ -88,7 +88,7 @@ final class BotGoal {
         }
         BotGear.Score now = BotGear.score(me);
         Map<Integer, Pick> out = new LinkedHashMap<>();
-        long[] mesos = {BotPlan.TARGET_X * spendable, spendable, Long.MAX_VALUE};
+        long[] mesos = {BotGear.targetX(seed) * spendable, spendable, Long.MAX_VALUE};
         List<List<Piece>> pools = List.of(money, money, farm);
         for (int i = 0; i < pools.size(); i++) {
             for (Piece p : BotGear.best(me, worn, pools.get(i), mesos[i], seed).values()) {
@@ -125,8 +125,21 @@ final class BotGoal {
         };
     }
 
-    /** Equips of any source he could wear now, per slot the PER_SLOT asking the most level, each with its cheapest path. */
+    /** owner: knowledge gaps, a little: of items his own shops do not sell, a normal player has not heard of this share, a careless one of twice it. Fixed per player and item. */
+    static final int UNKNOWN_PCT = 10;
+
+    static boolean knows(long botId, int itemId, boolean ownShop) {
+        BotGear.Savvy s = BotGear.savvy(botId);
+        if (ownShop || s == BotGear.Savvy.PERFECT) {
+            return true;
+        }
+        int h = (int) Math.floorMod((botId * 31 + itemId) * 0x9E3779B97F4A7C15L >>> 20, 100L);
+        return h >= (s == BotGear.Savvy.CARELESS ? 2 : 1) * UNKNOWN_PCT;
+    }
+
+    /** Equips of any source he knows of and could wear now, per slot the PER_SLOT doing the most for him, each with its cheapest path. */
     static List<Cand> cands(Character c, Me me, Costs k, Map<Integer, Long> shop, long cap) {
+        List<Piece> worn = worn(c, me);
         Set<Integer> ids = new HashSet<>(shop.keySet());
         ids.addAll(BotValue.dropped());
         ids.addAll(BotLedger.traded());
@@ -136,7 +149,7 @@ final class BotGoal {
         for (int id : ids) {
             int slot = BotGear.slotOf(id);
             BotGear.Req r = slot == 0 || id / 1000000 != 1 || !BotItems.exists(id) ? null : BotGear.Req.of(id);
-            if (r == null || !BotGear.genderFits(id, c.getGender()) || !BotGear.canWear(me, r, id)) {
+            if (r == null || !BotGear.genderFits(id, c.getGender()) || !BotGear.canWear(me, r, id) || !knows(c.getId(), id, shop.containsKey(id))) {
                 continue;
             }
             Path p = cheapest(k, id);
@@ -146,10 +159,16 @@ final class BotGoal {
             bySlot.computeIfAbsent(slot, s -> new ArrayList<>()).add(new Cand(BotGear.piece((Equip) ii.getEquipById(id), slot, me, p.cost(), false), p));
         }
         List<Cand> out = new ArrayList<>();
+        Map<Cand, BotGear.Score> score = new java.util.IdentityHashMap<>();
         for (List<Cand> l : bySlot.values()) {
+            for (Cand x : l) {
+                Piece p = x.piece().ceiling();
+                score.put(x, BotGear.score(me.swap(BotGear.displaced(worn, p), p)));
+            }
             for (boolean drop : new boolean[]{false, true}) {
                 l.stream().filter(x -> (x.path().source() == Source.DROP) == drop)
-                        .sorted(Comparator.comparingInt((Cand x) -> BotGear.Req.of(x.piece().id()).level()).reversed().thenComparingInt(x -> x.piece().id()))
+                        .sorted(Comparator.comparingDouble((Cand x) -> -score.get(x).damage()).thenComparingDouble(x -> score.get(x).taken())
+                                .thenComparingLong(x -> x.path().cost()).thenComparingInt(x -> x.piece().id()))
                         .limit(PER_SLOT).forEach(out::add);
             }
         }

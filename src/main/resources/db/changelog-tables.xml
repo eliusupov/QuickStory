@@ -354,5 +354,12 @@
             <column name="bid" type="DOUBLE" defaultValueNumeric="1"><constraints nullable="false"/></column>
         </createTable>
     </changeSet>
+    <changeSet id="bot-redress-1" author="bots">
+        <comment>Owner: the bots created 2026-12-12 wear the old starter rule's identical outfit; each is re-dressed once, free, by the gear chooser at its next login (BotSeed.redress deletes its row).</comment>
+        <createTable tableName="bot_redress">
+            <column name="char_id" type="INT"><constraints primaryKey="true" nullable="false"/></column>
+        </createTable>
+        <sql>INSERT INTO bot_redress (char_id) SELECT c.id FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE 'bot%' AND c.createdate &gt;= '2026-12-12' AND c.createdate &lt; '2026-12-13'</sql>
+    </changeSet>
 
 </databaseChangeLog>

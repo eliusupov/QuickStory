@@ -102,11 +102,13 @@ class BotThiefGearSimTest {
     }
 
     @Test
-    void beltPendantAndMedalAreWornForTheirDefenceAndStats() {
+    void beltPendantAndMedalWithOnlyDefenseAreNotWorn() {
         var thief = new BotGear.Me(410, 40, 0, STARTER, 0, BotHit.standardPdd(410, 40), new Stats(4, 80, 4, 200, 30, 0, 60, 30, 0, 0), BotGear.atLevel(40));
-        for (int id : new int[]{1132012, 1122001, 1142000}) {
+        Piece medal = clean(1142000, 1, Lift.NONE);
+        assertEquals(medal, BotGear.best(thief, List.of(), List.of(medal), 1_000_000).get(-49), "the medal's +1 all stats count");
+        for (int id : new int[]{1132012, 1122001}) {
             Piece p = clean(id, 1, Lift.NONE);
-            assertEquals(p, BotGear.best(thief, List.of(), List.of(p), 1_000_000).get(BotGear.slotOf(id)), "worn: " + id);
+            assertNull(BotGear.best(thief, List.of(), List.of(p), 1_000_000).get(BotGear.slotOf(id)), "owner: defense is worth nothing: " + id);
         }
     }
 

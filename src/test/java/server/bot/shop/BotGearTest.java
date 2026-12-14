@@ -81,7 +81,7 @@ class BotGearTest {
     }
 
     @Test
-    void attackBeatsLukWhenTheNumbersSayAndDefenseBreaksTies() {
+    void attackBeatsLukWhenTheNumbersSayAndDefenseIsWorthNothing() {
         var me = thief();
         var worn = piece(1472001, -11, s(0, 20, 0), 0, 0);
         var strong = piece(1472002, -11, s(0, 30, 0), 0, 0);
@@ -91,8 +91,7 @@ class BotGearTest {
         var hat = piece(1002001, -1, s(0, 0, 5), 0, 0);
         var tough = piece(1002002, -1, s(0, 0, 40), 0, 0);
         var plain = piece(1002003, -1, Z, 0, 0);
-        assertEquals(tough, BotGear.best(me, List.of(hat), List.of(plain, tough), 0).get(-1));
-        assertTrue(BotGear.best(me, List.of(hat), List.of(plain), 0).isEmpty());
+        assertTrue(BotGear.best(me, List.of(hat), List.of(plain, tough), 0).isEmpty(), "owner: defense does nothing in old-school MapleStory");
     }
 
     private static BotScrolls.Market market(Map<Integer, Integer> owned) {

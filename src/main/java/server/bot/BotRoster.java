@@ -145,6 +145,7 @@ public final class BotRoster {
                 b.keyMap = chr.getMapId();
                 chr.setMapTransitionComplete();
                 BotSeed.clean(chr);
+                BotSeed.redress(chr);
                 for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
                     chr.equippedItem((client.inventory.Equip) it); // PlayerLoggedinHandler: the Meso Magnet and Item Pouch flags
                 }

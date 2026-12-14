@@ -238,6 +238,10 @@ public final class BotLife {
         nolifeChars = Set.copyOf(chars);
     }
 
+    public static boolean nolife(int charId) {
+        return nolifeChars.contains(charId);
+    }
+
     /** A no-lifer's alts never log in: he plays his main. */
     static boolean benched(int accId, int charId) {
         return nolifeAccs.contains(accId) && !nolifeChars.contains(charId);

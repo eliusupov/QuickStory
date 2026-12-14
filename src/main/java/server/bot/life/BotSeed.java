@@ -184,27 +184,8 @@ public final class BotSeed {
     }
 
     private static void wear(Character chr, Map<Integer, Integer> sold, BotBuild.Gear gear) {
-        int weapon = bestWeapon(chr, sold, gear);
-        put(chr, weapon, -11);
-        java.util.Random rnd = new java.util.Random(chr.getId() * 0x9E3779B97F4A7C15L);
-        boolean overall = rnd.nextBoolean() && best(chr, sold, gear, id -> id / 10000 == 105, "PDD", "MDD") != 0; // his taste: an overall or a top and bottom
-        for (short slot : BotBuild.SLOTS) {
-            int type = switch (slot) {
-                case -1 -> 100;
-                case -5 -> overall ? 105 : 104;
-                case -6 -> overall ? 0 : 106;
-                case -7 -> 107;
-                case -8 -> 108;
-                case -9 -> 110;
-                default -> 0;
-            };
-            if (type != 0) {
-                put(chr, best(chr, sold, gear, id -> id / 10000 == type, "PDD", "MDD"), slot);
-            }
-        }
-        if (BotBuild.shield(weapon / 10000)) {
-            put(chr, best(chr, sold, gear, id -> id / 10000 == 109, "PDD", "MDD"), -10);
-        }
+        put(chr, bestWeapon(chr, sold, gear), -11);
+        dress(chr, sold);
         if (gear.ammo() != 0) {
             int ammo = best(chr, sold, gear, id -> id / 1000 == gear.ammo(), "PAD");
             if (ammo != 0) {
@@ -213,6 +194,43 @@ public final class BotSeed {
         }
         chr.equipChanged();
         chr.updateHpMp(chr.getCurrentMaxHp(), chr.getCurrentMaxMp());
+    }
+
+    private static volatile Set<Integer> redress;
+
+    /** owner: the bots created Dec 12 all wore the old starter rule's outfit; each is re-dressed once, free, by the chooser (the ids are in bot_redress, a row goes when done). */
+    public static void redress(Character chr) {
+        Set<Integer> r = redress;
+        if (r == null) {
+            r = java.util.concurrent.ConcurrentHashMap.newKeySet();
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("SELECT char_id FROM bot_redress");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    r.add(rs.getInt(1));
+                }
+            } catch (SQLException | IllegalStateException e) {
+                r.clear(); // no table (a database before the changeSet): nobody to re-dress
+            }
+            redress = r;
+        }
+        if (!r.remove(chr.getId())) {
+            return;
+        }
+        dress(chr, shopStock());
+        chr.equipChanged();
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("DELETE FROM bot_redress WHERE char_id = ?")) {
+            ps.setInt(1, chr.getId());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            r.add(chr.getId()); // not recorded: he is re-dressed again next time, which only re-picks
+        }
+    }
+
+    /** owner: the rest of his outfit by the gear chooser every later buy uses (BotGear.outfit), free. */
+    private static void dress(Character chr, Map<Integer, Integer> sold) {
+        BotGear.outfit(chr, sold.keySet()).forEach((slot, id) -> put(chr, id, slot));
     }
 
     /** A wearable item among the shop's scoring within NEAR_BEST of the best, chosen by his id (bots of one class and level dress differently), 0 for none. */

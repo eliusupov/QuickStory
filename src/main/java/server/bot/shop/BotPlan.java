@@ -97,10 +97,14 @@ public final class BotPlan {
     private final List<Integer> npc;
 
     BotPlan(long mesos, long reserve, List<Ranked> ranked) {
+        this(mesos, reserve, ranked, TARGET_X);
+    }
+
+    BotPlan(long mesos, long reserve, List<Ranked> ranked, long targetX) {
         spendable = Math.max(0, mesos - reserve);
         List<Ranked> sorted = new ArrayList<>(ranked);
         sorted.sort(Comparator.comparing((Ranked r) -> !r.star()).thenComparing(Ranked::gainPerMeso, Comparator.reverseOrder()));
-        target = sorted.stream().filter(r -> r.source() != BotGoal.Source.DROP && r.price() > spendable && r.price() <= TARGET_X * spendable).findFirst().orElse(null);
+        target = sorted.stream().filter(r -> r.source() != BotGoal.Source.DROP && r.price() > spendable && r.price() <= targetX * spendable).findFirst().orElse(null);
         allowance = target != null ? spendable / 2 : spendable;
         List<BotMarket.Want> out = new ArrayList<>();
         List<Integer> shop = new ArrayList<>();
@@ -132,7 +136,7 @@ public final class BotPlan {
         if (!rebuilt && m != null && m.cached() == c && m.meso() == meso && m.reserve() == reserve) {
             return m.plan();
         }
-        BotPlan plan = new BotPlan(meso, reserve, c.ranked());
+        BotPlan plan = new BotPlan(meso, reserve, c.ranked(), BotGear.targetX(bot.getId()));
         MEMO.put(bot.getId(), new Memo(c, meso, reserve, plan));
         if (rebuilt) {
             Set<Integer> ids = new HashSet<>();
@@ -520,7 +524,7 @@ public final class BotPlan {
     }
 
     private static List<BotScrolls.Step> scrollPlan(Character c, List<BotGear.Mob> mobs, Map<Integer, Long> prices) {
-        return BotScrolls.plan(c, mobs, BotGear.Play.valueOf(BotLife.type(c.getId()).name()), prices, Set.of());
+        return BotScrolls.plan(c, mobs, BotGear.play(c.getId()), prices, Set.of());
     }
 
     private record Key(int id, long unit) {
@@ -562,7 +566,7 @@ public final class BotPlan {
                 owned.merge(it.getItemId(), (int) it.getQuantity(), Integer::sum);
             }
         }
-        Object[] fp = {BotGear.me(c, mobs), BotLife.type(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
+        Object[] fp = {BotGear.me(c, mobs), BotGear.play(c.getId()), Math.max(0, c.getMeso() - reserve(c)), worn, owned};
         StepMemo m = STEP_MEMO.get(c.getId());
         if (m == null || BotClock.now() - m.at > STEP_MEMO_MS || !java.util.Arrays.deepEquals(m.fingerprint, fp)) {
             STEP_MEMO.put(c.getId(), m = new StepMemo(fp));
@@ -676,7 +680,7 @@ public final class BotPlan {
         List<BotGear.Piece> worn = BotGoal.worn(c, me);
         long spendable = Math.max(0, c.getMeso() - reserve(c));
         BotGoal.Costs k = BotGoal.costs(c, shop);
-        for (BotGoal.Pick p : BotGoal.picks(me, worn, BotGoal.cands(c, me, k, shop, TARGET_X * spendable), spendable, c.getId())) {
+        for (BotGoal.Pick p : BotGoal.picks(me, worn, BotGoal.cands(c, me, k, shop, BotGear.targetX(c.getId()) * spendable), spendable, c.getId())) {
             long cap = p.path().source() == BotGoal.Source.NPC ? Math.round(SHOP_CAP * p.piece().price()) : Long.MAX_VALUE;
             long limit = Math.min(Math.min((long) p.gain(), cap), hi(c, p.piece().ref()));
             if (limit > 0) {

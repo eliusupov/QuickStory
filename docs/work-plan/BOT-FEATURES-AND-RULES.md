@@ -135,3 +135,16 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 ## Monitoring
 - `docs/work-plan/live-monitor-2026-12-10.md` does not exist in this tree.
 - Never `SET @t = (SELECT MAX(at) FROM bot_event)` on the live DB: see `BOT-LOGS.md`.
+
+## Gear choice: money, knowledge, temperament (2026-12-14)
+
+One chooser (`BotGear.pick`) serves starter outfits, shops, stalls, drops and the goal planner.
+
+- Defense (WDEF / MDEF) counts nothing, on gear and on scrolls. Damage first, then avoid.
+- An upgrade is weighed against his own money: +100% damage is worth `WEALTH_X` (10) times what he can spend, never under 20M. A level 35 dexless assassin with 5M buys the 500k Bamboo Hat for +3 LUK; with 600k he does not.
+- Savvy, fixed per bot from his id (`BotGear.savvy`), no-lifers always perfect: 25% perfect (best within 1%), 65% normal (anything within 4%; has not heard of 10% of items his own shops do not sell), 10% careless (within 10%, keeps what he wears while the best is within 10%, unaware of 20%).
+- Cheapskates (10%, `BotGear.cheapskate`): an upgrade counts at 30% of its worth, nothing paid for looks, and the saving goal reaches 30 times his spendable mesos instead of 10.
+- A bare slot gets a cheap piece (at most a tenth of his spendable): hat, top, bottom, shoes, gloves for looks; other slots only a piece his scrolls will raise.
+- Goal candidates: per slot the 10 pieces doing the most for him (was: the 10 asking the most level).
+- New bots are dressed by the same chooser (`BotGear.outfit`, gear free). The bots created 2026-12-12 are re-dressed once at their next login (`bot_redress` table, `BotSeed.redress`).
+- Proof: `BotSavvyGearSimTest`. Scroll styles: `SCROLL-DIALS-PLAN-2026-12-14.md` (not built).
