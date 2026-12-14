@@ -64,7 +64,7 @@ public final class BotVisit {
     /** True while the visit owns him this tick; false once it is over (or while he travels). */
     boolean tick(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         if (now > by) {
-            return finish(b, r, c, -1);
+            return finish(b, r, c, browse != null && browse.boughtAny() ? BotBrowse.BOUGHT : -1); // bought just before the clock ran out
         }
         if (browse == null) {
             BotWorld.end(b, r, c);

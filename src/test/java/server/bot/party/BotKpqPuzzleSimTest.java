@@ -14,6 +14,7 @@ import server.bot.move.BotNavGraph;
 import server.bot.party.BotKpqPuzzle.Stage;
 
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -24,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Three bots through the real Bot loop on the rope stage with a player as leader who checks like Cloto: wrong tries move on, the right one clears and the bots let go. */
@@ -79,10 +81,89 @@ class BotKpqPuzzleSimTest {
                         s.self.body.knocked(phys.xi() < 861 ? -BotNavGraph.WALK_SPEED : BotNavGraph.WALK_SPEED, 0);
                     }
                 }
-                return Arrays.equals(st.placement(party.subList(1, 4).stream().map(Character::getPosition).toList()), st.combos.get(0)) && phys.onGround();
+                return Arrays.equals(st.placement(party.subList(1, 4).stream().map(Character::getPosition).toList()), st.combos.get(st.combos.size() - 1)) && phys.onGround(); // the first try: barrels 1-3
             });
             assertTrue(on, "not on barrel 116 after " + tries + ": " + s.self.bot.getPosition());
             assertEquals(3, tries.stream().map(e -> Integer.signum(e.landX() - e.x())).distinct().count(), "the same kind of jump again: " + tries);
+        }
+    }
+
+    /**
+     * Owner: two players (the leader and one who plays) and two bots. The bots take areas of the first try before the player moves, never walk back to the
+     * start, keep theirs when he steps off, and every try is stood once until the clear.
+     */
+    @Test
+    void twoPlayersAndTwoBotsClearTheBarrelsWithNoWalkBack() throws Exception {
+        Stage st = BotKpqPuzzle.BARRELS;
+        Point door = BotMaps.portal(st.map, "st00");
+        try (BotSim s = new BotSim(st.map, new Point(door), new Point(door))) {
+            s.kit(4000, 1500, 0, 0);
+            Bot b2 = s.addBot(54, "SimBot2", new Point(door));
+            Character leader = s.player(60, new Point(door));
+            Character me = s.player(61, new Point(door));
+            List<Character> party = List.of(leader, me, s.bot, b2.bot);
+            Map<String, String> props = new HashMap<>();
+            AtomicInteger wrong = new AtomicInteger();
+            EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
+            Mockito.when(eim.getPlayers()).thenReturn(party);
+            Mockito.when(eim.getProperty(Mockito.anyString())).thenAnswer(i -> props.get(i.getArgument(0)));
+            Mockito.when(eim.wrongEffects()).thenAnswer(i -> wrong.get());
+            for (Character c : party) {
+                BotSim.setField(c, "eventInstance", eim);
+            }
+            List<Character> bots = List.of(s.bot, b2.bot);
+            assertTrue(s.run(60_000, () -> bots.stream().allMatch(c -> st.area(c.getPosition()) >= 0 && st.area(c.getPosition()) < 3)), "the bots took areas 1-3 first, the player still at the door: " + bots.stream().map(c -> c.getPosition() + " area " + BotKpqPuzzle.area(eim, s.map, c.getId())).toList() + " " + s.self.mode() + " " + s.tickErrors);
+            int mine = 0;
+            while (st.area(s.bot.getPosition()) == mine || st.area(b2.bot.getPosition()) == mine) {
+                mine++;
+            }
+            int left = mine;
+            int[] answer = null;
+            for (int[] k : st.combos) {
+                if (k[left] > 0) {
+                    answer = k; // the last combo holding his barrel
+                }
+            }
+            int[] want = answer;
+            Rectangle r = st.rects.get(left);
+            Point on = new Point(r.x + r.width / 2, r.y + 1);
+            me.setPosition(on);
+            Set<String> tried = new HashSet<>();
+            long[] stable = {0}, off = {-1};
+            int[][] last = {null};
+            boolean cleared = s.run(600_000, () -> {
+                for (Character c : bots) {
+                    assertNotNull(BotKpqPuzzle.area(eim, s.map, c.getId()), "a bot lost his area (walks back to the start)");
+                }
+                if (off[0] > 0 && (off[0] -= BotSim.STEP_MS) <= 0) {
+                    me.setPosition(on);
+                }
+                List<Point> at = new ArrayList<>();
+                for (Character c : party.subList(1, 4)) {
+                    at.add(c.getPosition());
+                }
+                int[] now = st.placement(at);
+                boolean three = Arrays.stream(now).sum() == 3;
+                if (!three || last[0] != null && !Arrays.equals(last[0], now)) {
+                    stable[0] = 0;
+                } else if ((stable[0] += BotSim.STEP_MS) >= 2000) {
+                    stable[0] = Long.MIN_VALUE / 2;
+                    if (Arrays.equals(now, want)) {
+                        props.put(st.cleared(), "true");
+                        return true;
+                    }
+                    assertTrue(tried.add(Arrays.toString(now)), "a combo was tried twice: " + Arrays.toString(now));
+                    wrong.incrementAndGet();
+                    if (off[0] < 0) { // after the first wrong try he steps off his barrel for 5 s
+                        off[0] = 5000;
+                        me.setPosition(new Point(door));
+                    }
+                }
+                last[0] = three ? now : null;
+                return false;
+            });
+            assertTrue(cleared, "no clear; tried " + tried);
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
 
@@ -130,7 +211,6 @@ class BotKpqPuzzleSimTest {
                 return false;
             });
             assertTrue(cleared, "no clear; tried " + tried);
-            assertEquals(st.combos.size() - 1, tried.size());
             assertTrue(!st.rope || s.run(60_000, () -> party.subList(1, 4).stream().allMatch(c -> st.area(c.getPosition()) < 0)), "still on the ropes");
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }

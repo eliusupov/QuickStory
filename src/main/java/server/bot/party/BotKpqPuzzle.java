@@ -171,8 +171,12 @@ public final class BotKpqPuzzle {
                     free.add(s);
                 }
             }
-            if (current < 0 || tried[current] || !feasible(current, fixed, free.size())) {
-                current = next(fixed, free.size());
+            if (current < 0 || tried[current] || !feasible(current, fixed, free.size(), true)) {
+                int n = next(fixed, free);
+                if (n < 0 && current >= 0) { // no combo fits who stands where (two players on one area): the bots keep their places until a player moves
+                    return;
+                }
+                current = n;
             }
             StringBuilder key = new StringBuilder().append(current).append(java.util.Arrays.toString(fixed));
             free.forEach(s -> key.append(',').append(s.id()));
@@ -201,8 +205,8 @@ public final class BotKpqPuzzle {
             return -1;
         }
 
-        /** Whoever stands in an area already (the leader) fills it for the combo; the free bots take the rest. */
-        private boolean feasible(int i, int[] fixed, int freeBots) {
+        /** Whoever stands in an area already (the leader) fills it for the combo; the free bots take the rest (`loose`: some of it, the players the rest). */
+        private boolean feasible(int i, int[] fixed, int freeBots, boolean loose) {
             int need = 0;
             for (int a = 0; a < fixed.length; a++) {
                 if (fixed[a] > stage.combos.get(i)[a]) {
@@ -210,20 +214,66 @@ public final class BotKpqPuzzle {
                 }
                 need += stage.combos.get(i)[a] - fixed[a];
             }
-            return need <= freeBots;
+            return loose || need <= freeBots;
         }
 
-        /** The first combo not yet told wrong that the party can stand in; when all of those were, the search starts over. */
-        private int next(int[] fixed, int freeBots) {
+        /**
+         * The first combo not yet told wrong that the bots can fill; else (owner: two players and two bots) one they fill in part, the players standing in the
+         * rest, so the bots take their places before a player does. Owner: the first try is areas 1-3 (the list's end); after it, the combo the bots walk least
+         * to (a small change, a short walk). When every such combo was told wrong, the search starts over.
+         */
+        private int next(int[] fixed, List<Seat> free) {
+            int k = first(fixed, free, false);
+            return k >= 0 ? k : first(fixed, free, true);
+        }
+
+        private int first(int[] fixed, List<Seat> free, boolean loose) {
             for (int round = 0; round < 2; round++) {
-                for (int i = 0; i < tried.length; i++) {
-                    if (!tried[i] && feasible(i, fixed, freeBots)) {
-                        return i;
+                int best = -1, bestCost = Integer.MAX_VALUE;
+                for (int j = 0; j < tried.length; j++) {
+                    int i = tried.length - 1 - j;
+                    if (!tried[i] && feasible(i, fixed, free.size(), loose)) {
+                        if (current < 0) {
+                            return i;
+                        }
+                        int cost = walk(i, fixed, free, new int[open(i, fixed).size()]);
+                        if (cost < bestCost) {
+                            best = i;
+                            bestCost = cost;
+                        }
                     }
+                }
+                if (best >= 0 || round == 1) {
+                    return best;
+                }
+                boolean any = false;
+                for (int i = 0; i < tried.length && !any; i++) {
+                    any = feasible(i, fixed, free.size(), loose);
+                }
+                if (!any) {
+                    return -1;
                 }
                 java.util.Arrays.fill(tried, false);
             }
             return -1;
+        }
+
+        private List<Integer> open(int combo, int[] fixed) {
+            List<Integer> open = new ArrayList<>();
+            for (int a = 0; a < fixed.length; a++) {
+                if (stage.combos.get(combo)[a] > fixed[a]) {
+                    open.add(a);
+                }
+            }
+            return open;
+        }
+
+        /** The least walking of the free bots into this combo's open areas; `bestPick` gets the pairing (-1: left to a player). */
+        private int walk(int combo, int[] fixed, List<Seat> free, int[] bestPick) {
+            List<Integer> open = open(combo, fixed);
+            int[] best = {Integer.MAX_VALUE};
+            choose(open, free, 0, 0, 0, new int[open.size()], best, bestPick);
+            return best[0];
         }
 
         private void assign(int[] fixed, List<Seat> free) {
@@ -231,29 +281,29 @@ public final class BotKpqPuzzle {
             if (current < 0) {
                 return;
             }
-            List<Integer> open = new ArrayList<>();
-            for (int a = 0; a < fixed.length; a++) {
-                if (stage.combos.get(current)[a] > fixed[a]) {
-                    open.add(a);
-                }
-            }
-            int[] pick = new int[open.size()];
-            int[] best = {Integer.MAX_VALUE};
+            List<Integer> open = open(current, fixed);
             int[] bestPick = new int[open.size()];
-            choose(open, free, 0, 0, 0, pick, best, bestPick);
+            walk(current, fixed, free, bestPick);
             for (int i = 0; i < open.size(); i++) {
-                areaOf.put(free.get(bestPick[i]).id(), open.get(i));
+                if (bestPick[i] >= 0) {
+                    areaOf.put(free.get(bestPick[i]).id(), open.get(i));
+                }
             }
         }
 
-        /** The bots-to-areas pairing that walks the least in all (a few bots, a few areas). */
+        /** The bots-to-areas pairing that walks the least in all (a few bots, a few areas); with fewer bots than areas the players get the rest. */
         private void choose(List<Integer> open, List<Seat> free, int i, int used, int cost, int[] pick, int[] best, int[] bestPick) {
+            int fill = Math.min(open.size(), free.size());
             if (i == open.size()) {
-                if (cost < best[0]) {
+                if (Integer.bitCount(used) == fill && cost < best[0]) {
                     best[0] = cost;
                     System.arraycopy(pick, 0, bestPick, 0, pick.length);
                 }
                 return;
+            }
+            if (open.size() - i > fill - Integer.bitCount(used)) {
+                pick[i] = -1;
+                choose(open, free, i + 1, used, cost, pick, best, bestPick);
             }
             Rectangle r = stage.rects.get(open.get(i));
             for (int b = 0; b < free.size(); b++) {

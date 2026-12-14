@@ -77,7 +77,9 @@ class BotKpqPassStaysSimTest {
             java.util.Map<Integer, Integer> grid = new java.util.HashMap<>(java.util.Map.of(s.bot.getId(), 7));
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
+            Mockito.when(eim.isEventLeader(Mockito.any())).thenAnswer(i -> i.getArgument(0) == lead);
             s.bot.setEventInstance(eim);
+            lead.setEventInstance(eim);
             net.server.world.Party party = new net.server.world.Party(1, new net.server.world.PartyCharacter(lead));
             party.addMember(new net.server.world.PartyCharacter(s.bot));
             lead.setParty(party);
@@ -90,7 +92,16 @@ class BotKpqPassStaysSimTest {
             MapItem coupon = drops.stream().filter(d -> d.getItemId() == BotKpq.COUPON).findFirst().orElseThrow();
             assertTrue(server.bot.fight.BotLoot.belongsToPlayer(s.map, s.bot, equip));
             assertFalse(server.bot.fight.BotLoot.belongsToPlayer(s.map, s.bot, coupon));
+            Character mate = s.player(8, new Point(-200, -341)); // owner: a player who is not the leader keeps his own kills' coupons until he has his pass
+            BotSim.setField(mate, "client", lead.getClient());
+            mate.setEventInstance(eim);
+            s.map.spawnItemDrop(mob, mate, new Item(BotKpq.COUPON, (short) 0, (short) 1), new Point(-60, -341), (byte) 0, false);
+            MapItem his = s.map.getMapObjects().stream().filter(o -> o instanceof MapItem m && m != coupon && m.getItemId() == BotKpq.COUPON).map(o -> (MapItem) o).findFirst().orElseThrow();
+            assertTrue(server.bot.fight.BotLoot.belongsToPlayer(s.map, s.bot, his), "his kill, no pass yet");
             assertTrue(s.run(20_000, coupon::isPickedUp), "the coupon is taken " + s.tickErrors);
+            assertFalse(his.isPickedUp(), "the bot took the player's coupon before his pass");
+            mate.getInventory(client.inventory.InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 1));
+            assertFalse(server.bot.fight.BotLoot.belongsToPlayer(s.map, s.bot, his), "he has his pass: the coupon is the party's");
             s.run(10_000, () -> false);
             assertFalse(equip.isPickedUp(), "the player's equip was taken");
         }

@@ -108,6 +108,13 @@ public final class BotLoot {
         if (droppedByBot(it)) {
             return true;
         }
+        if (it.getItemId() == BotKpq.COUPON && map != null && bot.getEventInstance() != null && !it.isPlayerDrop()) { // owner: a player's own kill is his coupon until he has his pass
+            Character killer = map.getCharacterById(it.getOwnerId());
+            if (killer != null && !(killer.getClient() instanceof BotClient) && killer.getEventInstance() == bot.getEventInstance()
+                    && !bot.getEventInstance().isEventLeader(killer) && killer.getItemQuantity(BotKpq.PASS, false) == 0) {
+                return true;
+            }
+        }
         if (bot.getEventInstance() != null && (it.getItemId() == BotKpq.COUPON || it.getItemId() == BotKpq.PASS || server.bot.party.BotHpq.pqItem(it.getItemId()) || it.getQuest() > 0)) { // a PQ item is the party's, not one player's
             return false;
         }

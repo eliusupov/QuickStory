@@ -108,10 +108,7 @@ class BotKpqPuzzleTest {
                     }
                 }
                 assertTrue(cleared, "map " + st.map + " answer " + answer);
-                assertEquals(answer + 1, visited.size(), "tried each combo once up to the answer");
-                for (int i = 0; i < visited.size(); i++) {
-                    assertEquals(i, visited.get(i));
-                }
+                assertEquals(visited.size(), new HashSet<>(visited).size(), "tried each combo once up to the answer (nearest first): " + visited);
             }
         }
     }
@@ -180,19 +177,49 @@ class BotKpqPuzzleTest {
     }
 
     @Test
-    void tooFewBotsOrAnImpossibleLeaderMeanNoCombo() {
+    void anImpossibleLeaderMeansNoCombo() {
         Stage st = BotKpqPuzzle.ROPES;
         Search s = new Search(st, 0);
-        s.update(0, seatsAt(st, s, 2, null));
-        assertEquals(-1, s.current(), "2 bots alone cannot fill 3 areas");
         s.update(0, seatsAt(st, s, 3, null));
         assertTrue(s.current() >= 0);
         List<Seat> two = new ArrayList<>(seatsAt(st, s, 3, 0));
         two.add(new Seat(2, false, center(st, 1)));
         two.add(new Seat(3, false, center(st, 2)));
         two.add(new Seat(4, false, center(st, 3)));
+        int before = s.current();
+        Integer kept = s.area(100);
         s.update(0, two);
-        assertEquals(-1, s.current(), "4 members standing in areas fit no combo");
+        assertEquals(before, s.current(), "4 members standing in areas fit no combo: the plan stands, no walk back");
+        assertEquals(kept, s.area(100));
+        Search fresh = new Search(st, 0);
+        fresh.update(0, two);
+        assertEquals(-1, fresh.current(), "and with no plan yet there is none");
+    }
+
+    /** Owner: two players and two bots. The bots take two areas before a player does, and stay on them when a player steps off his. */
+    @Test
+    void twoBotsTakeTheirPlacesFirstAndKeepThemWhenAPlayerStepsOff() {
+        Stage st = BotKpqPuzzle.BARRELS;
+        Search s = new Search(st, 0);
+        s.update(0, seatsAt(st, s, 2, null));
+        s.update(0, seatsAt(st, s, 2, null));
+        assertTrue(s.current() >= 0, "no player on a barrel yet: the bots still go");
+        Integer a0 = s.area(100), a1 = s.area(101);
+        assertNotNull(a0);
+        assertNotNull(a1);
+        int[] combo = st.combos.get(s.current());
+        int third = -1;
+        for (int a = 0; a < combo.length; a++) {
+            if (combo[a] > 0 && a != a0 && a != a1) {
+                third = a;
+            }
+        }
+        s.update(0, seatsAt(st, s, 2, third));
+        assertEquals(a0, s.area(100), "the player stepped on the third barrel: the bots stay");
+        assertEquals(a1, s.area(101));
+        s.update(0, seatsAt(st, s, 2, null));
+        assertEquals(a0, s.area(100), "he stepped off: the bots stay on theirs, no walk back to the start");
+        assertEquals(a1, s.area(101));
     }
 
     @Test

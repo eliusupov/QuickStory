@@ -46,6 +46,9 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - A real player's shop also draws the bots that want what it sells (or would make an offer on it). One shared list of real shops, rescanned every 10 s; each bot's check samples 3 of them. Owner decision: bots keep browsing bot shops at random, also in downtime (shows traffic); smart routing is for real players' shops only: `BotBrowse.wantedRoom`.
 
 ## KPQ
+
+- Stages 2-4 (owner): the first try is areas 1-3; later tries take the combo the bots walk least to. With too few bots for a combo (two players, two bots) the bots take their areas at once and wait for the players; they keep them when a player steps off, and when no combo fits who stands where. Never back to the start mid-stage. Each combo once until the clear.
+- Stage 1 (owner): a coupon from a non-leader player's own kill is his until he has his pass; the leader's kills and coupons a player drops are the party's.
 - Bot-only runs (owner): about every 2 h (12 a day in the world, one at a time) 4 bots of the Kerning lobby, level 21-35, form a party; one leads like a player: Lakelis, picks up the passes and hands them to Cloto, checks each puzzle combo with Cloto once the three stand in it 2 s, walks the portals, hunts the bonus 2 min, out through Nella; the party breaks up in Kerning. Runs past 50 min are broken up. Data: ~50 new bots a day, so 12 runs keep capes and cape scrolls rare: `party/BotKpqLead.java`.
 - Kerning PQ has 6 lobbies a channel (was 1); bots hold at most one, so 5 stay open for players: `scripts/event/KerningPQ.js`.
 - Cloto's prize (owner's pool, for everyone): 1 roll, 2 rolls 30% of the time; per roll Ragged Black Cape 3% (never twice), Old Raggedy Cape 20%, the 4 Ragged colour capes 10% each, cape STR/INT/DEX/LUK 100% 6% each, 60% 3.25% each: `server/partyquest/KerningPqReward.java`.

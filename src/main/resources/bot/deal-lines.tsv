@@ -197,7 +197,7 @@ DESCRIBE	TALK	*	this one is {stat}
 IN_WINDOW	TALK	*	its in the window
 IN_WINDOW	TALK	*	check the window
 IN_WINDOW	TALK	*	its in there, look
-IN_WINDOW	TALK	*	put it in already, look
+IN_WINDOW	TALK	*	already in the window, look
 IN_WINDOW	TALK	*	see the window
 IN_WINDOW	TALK	*	its in the trade
 IN_WINDOW	TALK	*	look in the window

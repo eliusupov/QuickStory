@@ -343,6 +343,10 @@ final class BotBrowse {
         return true;
     }
 
+    boolean boughtAny() {
+        return bought > 0 || result == BOUGHT;
+    }
+
     /** Ends the look at this stall (leaving it when inside); one SHOP_LOOK unless he already logged his buys. */
     private boolean look(Character c, int reason, boolean exit) {
         if (exit || inside) {

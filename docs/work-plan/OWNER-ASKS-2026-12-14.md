@@ -13,5 +13,9 @@
 - [ ] Laptop client crash report at 01:25 (Xpower, FM room 910000012): offered to look.
 - [x] Weapon choice: any weapon type of his branch, by damage a second (mastery, speed, booster). Maple claws/staffs/spears now chosen when better.
 - [x] Fixed tests that failed on master: ring slots (real bug), shop visit sent out of FM rooms (real bug), stale claw and map-sweep expectations; scroll memo and rotation tests fixed after this session's changes. Flaky only under full-suite load: BotShopBoardSim wand, BotKpqLeadSim stage 1, BotScenariosA t15 / C t115, BotSellerAskSim (all pass alone).
+- [x] KPQ stages 2-4: bots start on areas 1-3, go before the players, no walk back when a player steps off, nearest next try, each combo once.
+- [x] KPQ stage 1: bots leave a player's kill coupons until he has his pass.
+- [x] HPQ checked: bots never wait for a player there; no change.
+- [x] Flaky tests fixed at the cause: double price in one line, 'put it in already' line, a visit's purchase at its time limit, creation pace on game time.
 - Built 51296e650 + minigames; none live until restart.
 - [ ] Restart only on the owner's go (he is playing).

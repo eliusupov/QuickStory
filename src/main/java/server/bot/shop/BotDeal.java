@@ -1766,7 +1766,13 @@ public final class BotDeal {
             alias(d, av);
             av.put("said", ((Number) av.getOrDefault("nth", 1)).intValue() - 1);
             av.put("saidLines", d.said);
-            other = BotDealSay.say(alsoKey, reg, d.bot.getId(), av, (int) (BotClock.now() / 1000) + alsoKey.ordinal() * 7 + d.lines++);
+            int seed = (int) (BotClock.now() / 1000) + alsoKey.ordinal() * 7 + d.lines++;
+            for (int i = 0; i < 12 && (i == 0 || other != null && repeatsNumber(line, other)); i++) { // one price per line: "fine, 2.5k, ur turn, 2.5k" reads broken
+                other = BotDealSay.say(alsoKey, reg, d.bot.getId(), av, seed + i * 31);
+            }
+            if (other != null && repeatsNumber(line, other)) {
+                other = null;
+            }
         }
         String pool = other == null ? line : line.replaceAll("[,.]$", "") + (line.matches(".*[?!]$") ? " " : ", ") + other;
         d.said.add(pool);
@@ -1793,6 +1799,16 @@ public final class BotDeal {
             BotTalk.how(NOTE.get());
         }
         deliver(d.bot, d.player, ch, pool, MODEL_MS.get());
+    }
+
+    private static boolean repeatsNumber(String a, String b) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d[\\d.,]*[kmb]?").matcher(b);
+        while (m.find()) {
+            if (a.matches(".*(?<![\\d.])" + java.util.regex.Pattern.quote(m.group()) + "(?![\\d.]).*")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Lines a tool call's step said, for the one that called it (the tool's result carries them). */
