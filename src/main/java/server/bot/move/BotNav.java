@@ -36,7 +36,9 @@ public final class BotNav extends BotNavGraph {
             try {
                 return Optional.of(new BotNav(map));
             } catch (Exception e) {
-                log.warn("Bot does not walk map {}: {}", id, e.toString());
+                if (!"swim or fly map".equals(e.getMessage())) { // swim maps are BotSwim's, not a failure
+                    log.warn("Bot does not walk map {}: {}", id, e.toString());
+                }
                 return Optional.empty();
             }
         });
