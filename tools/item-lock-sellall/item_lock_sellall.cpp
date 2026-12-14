@@ -208,7 +208,7 @@ void __fastcall shopDraw(void* self, void*, void* rc) {
     GetCanvas(self, &canvas);
     if (!canvas) return;
     if (busy(self)) paint(canvas, ART_DISABLED);
-    else if (g_down) paint(canvas, ART_PRESSED);
+    else if (g_down && g_hover) paint(canvas, ART_PRESSED);
     else if (g_hover) paint(canvas, ART_MOUSEOVER);
     else paint(canvas, ART_NORMAL);
     ((ComRelease_t)vt(canvas)[2])(canvas);
@@ -225,9 +225,10 @@ void redraw(void* main) { Invalidate(main, 0); }
 int __fastcall shopMove(void* self, void*, int x, int y) {
     void* main = (char*)self - 4;
     bool h = inButton(x, y);
-    if (h != g_hover) {
+    bool held = g_down && (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000);
+    if (h != g_hover || held != g_down) {
         g_hover = h;
-        if (!h) g_down = false;
+        g_down = held; // released outside the shop: the up went elsewhere
         redraw(main);
     }
     return ((Move_t)SHOP_MOVE)(self, x, y);
