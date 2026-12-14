@@ -16,16 +16,18 @@
 //     tab control main+0xA4 (+0x3C index), request pending main+0xFC; buttons EXIT (142,15) and SELL (372,35)
 //   0x4267FF CWvsContext -> CharacterData, 0x428D56 GetItem(type, pos), 0x429231 secure int get
 //   0x703CFA COutPacket, 0x40661F/0x428A68/0x40667C Encode1/2/4, 0x49B28C send ([0xC40C64]), 0x4297E5 free
-//   0x426740 window canvas; canvas vtable +0x8C fill rect, +0x98 draw text; 0x9CAC2A basic font (type 0 = white
-//   12px); font vtable +0x1C text width; 0xA2874F invalidate; 0x4150D8 ZXString assign;
+//   0x426740 window canvas; canvas vtable +0x8C fill rect; 0xA2874F invalidate; 0x4150D8 ZXString assign;
+//   0x77628A CShopDlg hit test (main vtable +0x24): 1 = drag strip (y < 0x40), 2 = client area that gets clicks
+//   button_art.h: the button's pixels, made by gen_button.py from the shop's own BtSell art
 //   0x9D3ABC Yes/No (6 = yes), 0x9D389C notice
 #include <windows.h>
-#include <oleauto.h>
 #include <stdio.h>
+#include "button_art.h"
 
 namespace {
-const DWORD VT_INV_BUTTON = 0xB8CA74, VT_SHOP_DRAW = 0xB4FB7C, VT_SHOP_BUTTON = 0xB4FB0C, VT_SHOP_MOVE = 0xB4FB10;
-const DWORD INV_BUTTON = 0x84873D, SHOP_DRAW = 0x777054, SHOP_BUTTON = 0x7763C4, SHOP_MOVE = 0x77647B;
+const DWORD VT_INV_BUTTON = 0xB8CA74, VT_SHOP_DRAW = 0xB4FB7C, VT_SHOP_BUTTON = 0xB4FB0C, VT_SHOP_MOVE = 0xB4FB10,
+            VT_SHOP_HIT = 0xB4FB74;
+const DWORD INV_BUTTON = 0x84873D, SHOP_DRAW = 0x777054, SHOP_BUTTON = 0x7763C4, SHOP_MOVE = 0x77647B, SHOP_HIT = 0x77628A;
 const unsigned short OP_LOCK = 0x7FF0, OP_SHOP = 0x3D;
 const int BX = 372, BY = 15, BW = 80, BH = 18;
 
@@ -42,13 +44,13 @@ typedef void(__thiscall* Send_t)(void*, void*);
 typedef void(__thiscall* Free_t)(void*);
 typedef ULONG(__stdcall* ComRelease_t)(void*);
 typedef void(__thiscall* Canvas_t)(void*, void**);
-typedef void(__cdecl* Font_t)(void**, int);
 typedef void(__thiscall* Invalidate_t)(void*, int);
 typedef void(__thiscall* Assign_t)(char**, const char*, int);
 typedef int(__cdecl* Dialog_t)(char*, int, int, int, int);
 typedef void(__thiscall* Draw_t)(void*, void*);
 typedef int(__thiscall* Button_t)(void*, int, int, int, int);
 typedef int(__thiscall* Move_t)(void*, int, int);
+typedef int(__thiscall* Hit_t)(void*, int, int, void*);
 
 const HitTest_t HitTest = (HitTest_t)0x848EAA;
 const CharData_t CharData = (CharData_t)0x4267FF;
@@ -60,7 +62,6 @@ const Enc_t Enc1 = (Enc_t)0x40661F, Enc2 = (Enc_t)0x428A68, Enc4 = (Enc_t)0x4066
 const Send_t Send = (Send_t)0x49B28C;
 const Free_t PacketFree = (Free_t)0x4297E5;
 const Canvas_t GetCanvas = (Canvas_t)0x426740;
-const Font_t BasicFont = (Font_t)0x9CAC2A;
 const Invalidate_t Invalidate = (Invalidate_t)0xA2874F;
 const Assign_t Assign = (Assign_t)0x4150D8;
 const Dialog_t YesNo = (Dialog_t)0x9D3ABC, Notice = (Dialog_t)0x9D389C;
@@ -192,28 +193,13 @@ HRESULT comcall(void* fn, const void* args, int bytes) {
     return r;
 }
 
-#pragma pack(push, 1)
 struct FillArgs { void* self; int x, y, w, h; unsigned argb; };
-struct TextArgs { void* self; int x, y; BSTR s; void* font; VARIANT a, b; int* out; };
-struct WidthArgs { void* self; BSTR s; VARIANT a; int* out; };
-#pragma pack(pop)
 
-void fill(void* canvas, int x, int y, int w, int h, unsigned argb) {
-    FillArgs a = {canvas, x, y, w, h, argb};
-    comcall(vt(canvas)[0x8C / 4], &a, sizeof a);
-}
-
-void text(void* canvas, void* font, BSTR s, int x, int y) {
-    int out = 0;
-    TextArgs a = {canvas, x, y, s, font, *(VARIANT*)0xC4F9D8, *(VARIANT*)0xC4F9D8, &out}; // vtMissing
-    comcall(vt(canvas)[0x98 / 4], &a, sizeof a);
-}
-
-int width(void* font, BSTR s) {
-    int w = 0;
-    WidthArgs a = {font, s, *(VARIANT*)0xC4F9D8, &w};
-    comcall(vt(font)[0x1C / 4], &a, sizeof a);
-    return w;
+template <int N> void paint(void* canvas, const Run (&art)[N]) {
+    for (const Run& r : art) {
+        FillArgs a = {canvas, BX + r.x, BY + r.y, r.w, 1, r.argb};
+        comcall(vt(canvas)[0x8C / 4], &a, sizeof a);
+    }
 }
 
 void __fastcall shopDraw(void* self, void*, void* rc) {
@@ -221,23 +207,17 @@ void __fastcall shopDraw(void* self, void*, void* rc) {
     void* canvas = 0;
     GetCanvas(self, &canvas);
     if (!canvas) return;
-    bool off = busy(self);
-    unsigned edge = off ? 0xFF6E6E6E : 0xFF7A3F06;
-    unsigned face = off ? 0xFFA0A0A0 : g_down && g_hover ? 0xFFC0670F : g_hover ? 0xFFF5A33C : 0xFFE88A1A;
-    fill(canvas, BX, BY, BW, BH, edge);
-    fill(canvas, BX + 1, BY + 1, BW - 2, BH - 2, face);
-    if (!off) fill(canvas, BX + 1, BY + 1, BW - 2, 1, g_down && g_hover ? 0xFF8F4A08 : 0xFFFFD08A);
-    void* font = 0;
-    BasicFont(&font, 0);
-    if (font) {
-        BSTR s = SysAllocString(L"SELL ALL");
-        int w = width(font, s);
-        int dy = g_down && g_hover ? 1 : 0;
-        text(canvas, font, s, BX + (BW - w) / 2, BY + 3 + dy);
-        SysFreeString(s);
-        ((ComRelease_t)vt(font)[2])(font);
-    }
+    if (busy(self)) paint(canvas, ART_DISABLED);
+    else if (g_down) paint(canvas, ART_PRESSED);
+    else if (g_hover) paint(canvas, ART_MOUSEOVER);
+    else paint(canvas, ART_NORMAL);
     ((ComRelease_t)vt(canvas)[2])(canvas);
+}
+
+// The top strip of the shop drags the window; the button's place takes clicks instead.
+int __fastcall shopHit(void* self, void*, int x, int y, void* ctrl) {
+    int r = ((Hit_t)SHOP_HIT)(self, x, y, ctrl);
+    return r == 1 && inButton(x, y) ? 2 : r;
 }
 
 void redraw(void* main) { Invalidate(main, 0); }
@@ -281,12 +261,14 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(h);
     if (*(DWORD*)VT_INV_BUTTON != INV_BUTTON || *(DWORD*)VT_SHOP_DRAW != SHOP_DRAW ||
-        *(DWORD*)VT_SHOP_BUTTON != SHOP_BUTTON || *(DWORD*)VT_SHOP_MOVE != SHOP_MOVE) {
+        *(DWORD*)VT_SHOP_BUTTON != SHOP_BUTTON || *(DWORD*)VT_SHOP_MOVE != SHOP_MOVE ||
+        *(DWORD*)VT_SHOP_HIT != SHOP_HIT) {
         return TRUE; // not the v84 client this was read from: leave it alone
     }
     put(VT_INV_BUTTON, (DWORD)&invButton);
     put(VT_SHOP_DRAW, (DWORD)&shopDraw);
     put(VT_SHOP_BUTTON, (DWORD)&shopButton);
     put(VT_SHOP_MOVE, (DWORD)&shopMove);
+    put(VT_SHOP_HIT, (DWORD)&shopHit);
     return TRUE;
 }

@@ -120,7 +120,7 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
   `ItemLockHandler` flips the item's `LOCK` flag (the Item Guard seal) and re-sends the item. The v84 client
   already draws its padlock for that flag and refuses to sell it by hand. A timed item can only be unlocked:
   the expiry check turns a locked timed item permanent.
-- **Sell All:** an orange SELL ALL button at (372,15) on every NPC shop, above SELL. It totals the open sell
+- **Sell All:** a SELL ALL button at (372,15) on every NPC shop, above SELL ITEM, drawn in the shop's own BtSell art (`gen_button.py`). The top strip of the shop is its drag handle, so the hit test (0x77628A) is hooked to let the button take clicks. It totals the open sell
   tab as the client built it, asks with the client's Yes/No dialog ("N items from your X tab for M mesos"),
   then sends `NPC_SHOP` mode 4 `{byte tab, short n, n x (short slot, int itemId)}`. `Shop.sellAll` re-checks
   every item (same id, not locked, not cash, not a star or bullet, not a quest item, price > 0, no meso
