@@ -48,6 +48,7 @@ class BotTradeEvalReportTest {
                 }
             }
         }
+        org.junit.jupiter.api.Assumptions.assumeFalse(runs.isEmpty(), "no saved eval run: keep the doc");
         StringBuilder md = new StringBuilder("# Bot trade eval\n\n");
         md.append("Scripted players (generated matrix: intent x item x price style x behaviour x entry x trader style) talk to a bot through the real chat hook and trade window, ")
                 .append("with the real hosted model (BotBrainLlm.enableForEval, 0.05 USD cap per run) answering. The market stub makes the bot always interested, so the haggle itself is judged; ")
