@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +71,8 @@ class BotSkillMoveTest {
         BotNav nav = BotNav.of(map);
         BotNav.Plat p = widest(nav);
         Character chr = caster(Job.FP_WIZARD, 2101002, 10, map);
+        server.bot.BotClock.useManual(System.currentTimeMillis());
+        try {
         BotBody body = new BotBody(BotPhysics.forMap(map), p.cx(), p.y(), 0);
         int mp = chr.getMp();
         assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 700, p.y()), 0));
@@ -79,8 +82,37 @@ class BotSkillMoveTest {
         assertEquals(body.phys.xi(), chr.getPosition().x);
         assertEquals(body.phys.yi(), chr.getPosition().y);
         assertNull(BotSkillMove.hop(nav, new Point(p.cx(), p.y()), new Point(p.cx() + 100, p.y()), 130, BotSkillMove.TELEPORT_MIN_LEG), "a short leg is walked");
+        server.bot.BotClock.advance(400);
+        assertFalse(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0), "the client refuses a Teleport within 600 ms of the last landing");
+        server.bot.BotClock.advance(300);
+        assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0));
+        } finally {
+            server.bot.BotClock.useSystem();
+        }
     }
 
+    @Test
+    void teleportGoesUpAndDownOntoTheNextPlatformWithinRange() throws Exception {
+        BotNav nav = BotNav.of(BotMaps.real(221023700));
+        int ups = 0, downs = 0;
+        for (BotNav.Plat lo : nav.plats.values()) {
+            for (BotNav.Plat hi : nav.plats.values()) {
+                int x = Math.max(lo.x1(), hi.x1()) + 5;
+                if (hi.y() >= lo.y() || x > Math.min(lo.x2(), hi.x2()) - 5 || nav.floorBelow(x, hi.y() + 2) == null || nav.floorBelow(x, hi.y() + 2).y != lo.y()) {
+                    continue; // hi straight over lo, nothing between
+                }
+                Point up = BotSkillMove.updown(nav, x, lo.y(), hi, 150);
+                Point down = BotSkillMove.updown(nav, x, hi.y(), lo, 150);
+                boolean near = lo.y() - hi.y() <= 150;
+                Point first = nav.floorBelow(x, lo.y() - 150); // the client lands on the first floor under the point range px up
+                assertEquals(near && first != null && first.y == hi.y(), up != null && up.y == hi.y(), "up from " + lo + " to " + hi);
+                assertEquals(near, down != null && down.y == lo.y(), "down from " + hi + " to " + lo);
+                ups += up != null ? 1 : 0;
+                downs += down != null ? 1 : 0;
+            }
+        }
+        assertTrue(ups > 0 && downs > 0, "no stacked pair in range on Eos 37F");
+    }
     @Test
     void flashJumpCarriesFartherThroughTheRealHandlersAndSpendsMp() throws Exception {
         MapleMap map = BotMaps.real(HENESYS);

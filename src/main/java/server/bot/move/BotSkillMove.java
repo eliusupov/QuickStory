@@ -26,6 +26,8 @@ final class BotSkillMove {
     private static final int GROUND_TOL = 80; // the client's Teleport looks 0x50 px above and below for the floor
     private static final long REFUSED_MS = 5000; // a refused cast (map limit, cooldown) is not retried every tick: the server reads that as SpecialMove spam
     private static final Map<Integer, Long> refusedAt = new ConcurrentHashMap<>();
+    static final long TELEPORT_GAP_MS = 600; // v84 0x9863f5: the next Teleport is refused until 600 ms after the last one landed
+    private static final Map<Integer, Long> teleportAt = new ConcurrentHashMap<>();
 
     private BotSkillMove() {
     }
@@ -72,7 +74,8 @@ final class BotSkillMove {
     /** On the floor, walking to the takeoff of `plan`: Haste first, then hops of Teleport. True when he cast. */
     static boolean alongWalk(Character chr, BotBody body, BotNav nav, BotNav.Edge plan, int castMp) {
         int leg = Math.abs(plan.x() - body.phys.xi());
-        return body.phys.onGround() && (tryHaste(chr, castMp, leg) || tryTeleport(chr, body, nav, new Point(plan.x(), body.phys.yi()), castMp));
+        return body.phys.onGround() && (tryHaste(chr, castMp, leg) || tryTeleportUpDown(chr, body, nav, plan, castMp)
+                || tryTeleport(chr, body, nav, new Point(plan.x(), body.phys.yi()), castMp));
     }
 
     static boolean hasFlashJump(Character chr) {
@@ -110,16 +113,46 @@ final class BotSkillMove {
 
     /** One Teleport hop toward `goal` from the ground. True when he hopped. */
     static boolean tryTeleport(Character chr, BotBody body, BotNav nav, Point goal, int castMp) {
-        Skill sk = learned(chr, TELEPORT);
-        if (sk == null || body.busy()) {
+        Skill sk = teleportReady(chr, body);
+        if (sk == null) {
             return false;
         }
         int lv = chr.getSkillLevel(sk);
-        Point to = hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(lv), TELEPORT_MIN_LEG);
+        return land(chr, body, sk, lv, hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(lv), TELEPORT_MIN_LEG), castMp);
+    }
+
+    /** Teleport with up or down held (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor under him within `range`. Only onto the platform `plan` leads to. */
+    static boolean tryTeleportUpDown(Character chr, BotBody body, BotNav nav, BotNav.Edge plan, int castMp) {
+        Skill sk = nav == null || plan.kind() == BotNav.Kind.PORTAL ? null : teleportReady(chr, body);
+        BotNav.Plat dest = sk == null ? null : nav.plats.get(plan.to());
+        if (dest == null) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk), range = teleportRange(lv), x = body.phys.xi(), y = body.phys.yi();
+        Point to = updown(nav, x, y, dest, range);
+        return to != null && nav.platformAt(to) == plan.to() && land(chr, body, sk, lv, to, castMp);
+    }
+
+    static Point updown(BotNav nav, int x, int y, BotNav.Plat dest, int range) {
+        if (x < dest.x1() || x > dest.x2() || dest.y() == y) {
+            return null;
+        }
+        Point to = dest.y() < y ? nav.floorBelow(x, y - range) : nav.floorBelow(x, y + 2);
+        return to == null || (dest.y() < y ? to.y >= y : to.y - y > range) ? null : to;
+    }
+
+    private static Skill teleportReady(Character chr, BotBody body) {
+        Skill sk = learned(chr, TELEPORT);
+        long since = server.bot.BotClock.now() - teleportAt.getOrDefault(chr.getId(), Long.MIN_VALUE / 2);
+        return sk == null || body.busy() || since >= 0 && since < TELEPORT_GAP_MS ? null : sk; // a clock that went back is another sim
+    }
+
+    private static boolean land(Character chr, BotBody body, Skill sk, int lv, Point to, int castMp) {
         if (to == null || !pays(chr, sk.getEffect(lv), castMp) || !send(chr, sk, lv)) {
             return false;
         }
         body.teleport(to.x, to.y, true);
+        teleportAt.put(chr.getId(), server.bot.BotClock.now());
         return true;
     }
 

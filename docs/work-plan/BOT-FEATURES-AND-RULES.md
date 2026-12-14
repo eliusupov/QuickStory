@@ -158,3 +158,9 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Guards: no cursed scroll on his only weapon unless he has a spare or the money for another. A gain counts less when the slot's next shop piece is near (`HALF_HOURS`; careless bots skip this). A failed base is replaced by a clean copy when cheap (open-slot tie-break in `BotGear.pick`).
 - Owned scrolls no shop sells are priced at market (`BotScrolls.market`); a scroll is USE only when his plan uses it at 70% of market (`BotValue.KEEP_SHARE`), else the stall / NPC rules. Scroll wants rank by felt value per meso next to gear.
 - Not scored, so sold: defense, speed, jump and HP scrolls.
+
+## Teleport as the client does it (2026-12-14)
+
+- Range from the skill level (Skill.wz: 130 px to level 10, +2 a level, 150 at 20).
+- The next Teleport waits 600 ms after the last landing (v84 0x9863f5); before, bots chained one per 300 ms cast gap and the effects piled on the body.
+- Up/down (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor below within `range`, only onto the platform the route leads to (BotSkillMove.tryTeleportUpDown).

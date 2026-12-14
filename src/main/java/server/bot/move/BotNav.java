@@ -205,6 +205,12 @@ public final class BotNav extends BotNavGraph {
         return f == null || f.isWall() || footingY(f, x) > y + tol ? null : new Point(x, footingY(f, x));
     }
 
+    /** The first floor under (x, y), or null. */
+    public Point floorBelow(int x, int y) {
+        Foothold f = tree.findBelow(new Point(x, y));
+        return f == null || f.isWall() ? null : new Point(x, footingY(f, x));
+    }
+
     /** Whether the floor under `at` is one he can walk to from platform `here` (unknown platforms count as yes). */
     public boolean reaches(int here, Point at) {
         int under = platformAt(at);
