@@ -238,11 +238,9 @@ int __fastcall shopButton(void* self, void*, int msg, int wp, int x, int y) {
     // acts on press: not every window is sent the button-up
     if ((msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) && inButton(x, y)) {
         if (msg == WM_LBUTTONDOWN && !busy(main)) {
-            g_down = g_hover = true;
+            g_down = false; // released before the dialog opens: it is modal and would hold the pressed look
             redraw(main);
             sellAll(main);
-            g_down = false;
-            redraw(main);
         }
         return 0;
     }
