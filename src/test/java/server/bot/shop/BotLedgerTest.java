@@ -92,6 +92,23 @@ class BotLedgerTest {
     }
 
     @Test
+    void stockLeftUnsoldLowersItTenPercentAndASaleTheSameTenMinutesHoldsIt() {
+        BotLedger.unsold(ID);
+        BotLedger.unsold(ID);
+        BotLedger.tick();
+        assertEquals(9_000, BotLedger.price(ID), "once per 10 minutes however many sat");
+        BotLedger.unsold(ID);
+        BotLedger.close(ID, 9_000, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(9_000, BotLedger.price(ID), "sold while more sat unsold");
+        for (int i = 0; i < 40; i++) {
+            BotLedger.unsold(ID);
+            BotLedger.tick();
+        }
+        assertEquals(FLOOR, BotLedger.price(ID), "never under the NPC floor");
+    }
+
+    @Test
     void itNeverLeavesTheNpcFloorOrTheStoreCeiling() {
         for (int i = 0; i < 40; i++) {
             BotLedger.wanted(ID, 0);

@@ -188,6 +188,7 @@ final class BotStall {
                 pricedLeft = left;
                 pricedAt = now;
             } else if (now - pricedAt >= REPRICE_MS && java.util.Arrays.stream(shop.getVisitors()).allMatch(java.util.Objects::isNull)) { // not with a buyer inside
+                shop.getItems().stream().filter(i -> i.isExist() && i.getBundles() > 0).forEach(i -> server.bot.shop.BotPrices.unsold(c, i.getItem(), i.getPrice()));
                 close(c);
                 open = create(c);
                 pricedAt = now;

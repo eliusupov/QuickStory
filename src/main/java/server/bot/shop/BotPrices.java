@@ -160,6 +160,14 @@ public final class BotPrices {
         return p <= cap ? p : Math.round(cap * (1 - width * (u + 1) / 2)); // owner: a range, not every seller at the cap
     }
 
+    /** A stall listing that sat a whole stall session unsold: the market hears it when it was at or under the item's worth. */
+    public static void unsold(Character c, Item item, long price) {
+        int id = item.getItemId();
+        if (price <= Math.round(fair(item) * BotPlan.units(c, id, Math.max(1, item.getQuantity())))) {
+            BotLedger.unsold(id);
+        }
+    }
+
     /** Nobody lists under what an NPC pays. */
     public static long floor(int itemId) {
         return Math.round(src.npcSell(itemId) * FLOOR_OVER_NPC);

@@ -23,7 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The market's own price per item id (owner): one price, persisted in `bot_price`, moved at most once per 10 minutes. A sale at the price raises it 10%;
- * a buyer who wanted the item and could not pay lowers it 10%, never under what he had; nobody looking leaves it. It never leaves the NPC floor and the store
+ * a buyer who wanted the item and could not pay lowers it 10%, never under what he had; a stall listing at or under it that sat a whole stall session unsold
+ * lowers it 10% (a sale in the same 10 minutes holds it); nobody looking leaves it. It never leaves the NPC floor and the store
  * ceiling, and starts at BotWorth's estimate (capped at what the median bot has for items no store sells).
  */
 public final class BotLedger {
@@ -110,7 +111,7 @@ public final class BotLedger {
         long price;
         int closes;
         long updated;
-        boolean sold;
+        boolean sold, unsold;
         long had = -1;
     }
 
@@ -270,19 +271,29 @@ public final class BotLedger {
         }
     }
 
-    /** The 10-minute move of every item that saw a sale or a buyer who could not pay. */
+    /** A stall listing sat a whole stall session unsold at or under the item's worth: more on offer than buyers take at the price. */
+    public static void unsold(int itemId) {
+        Entry e = entry(itemId);
+        synchronized (e) {
+            e.unsold = true;
+        }
+    }
+
+    /** The 10-minute move of every item that saw a sale, a buyer who could not pay or a listing left unsold. */
     static void tick() {
         for (Map.Entry<Integer, Entry> m : rows.entrySet()) {
             Entry e = m.getValue();
-            boolean sold;
+            boolean sold, unsold;
             long had;
             synchronized (e) {
                 sold = e.sold;
+                unsold = e.unsold;
                 had = e.had;
                 e.sold = false;
+                e.unsold = false;
                 e.had = -1;
             }
-            if (!sold && had < 0) {
+            if (!sold && !unsold && had < 0 || sold && unsold) { // sold while more sat unsold: supply meets demand
                 continue;
             }
             long[] l = src.limits(m.getKey());
