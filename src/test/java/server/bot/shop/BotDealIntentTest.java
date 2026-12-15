@@ -143,6 +143,13 @@ class BotDealIntentTest {
     }
 
     @Test
+    void hisItemPlusMesosIsASwapNotARaise() {
+        assertEquals(Intent.SWAP, read("I have a 5att work glove, trade + 200k?").intent());
+        assertEquals(200_000, read("I have a 5att work glove, trade + 200k?").slots().amount());
+        assertEquals(Intent.SWAP, read("no no, 200k + my work glove for your glove").intent());
+    }
+
+    @Test
     void itAndThatResolveFromTheSession() {
         BotDealIntent.Ctx w = new BotDealIntent.Ctx(null, null, null, 1302000, 2070006);
         assertEquals("1302000", BotDealIntent.read("show it", w).slots().item());

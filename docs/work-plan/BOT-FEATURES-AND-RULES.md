@@ -152,6 +152,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Scrolled equips: value = clean + the sure scrolls' cost + a luck premium; dead slots cost 0.5 each. A 100%-scroll result is worth only what it cost, no premium; only luck (successes above the failing scroll's expected) earns one: `shop/BotScrolled.java`.
 - Craftsmen scroll to sell and gamble only at positive expected value: `shop/BotCraft.java`. A craftsman pays for a clean base at most what a clean copy is worth (BotPlan.hi), never the scrolling profit: `BotPlan.judge`.
 - A chat bid on an ad with a success rate ("cape for dex 100%") names only that scroll, not its 10%/60% namesakes; the poster re-posting his unpriced ad mid-deal gets no reply: `BotTradeChat.reading`, `BotTradeChat.heard`.
+- "I have a 5att work glove, trade + 200k?" is a swap (his item and mesos for the bot's), not 200k over the bot's price; a swap offered after a deal is agreed and before anything is traded reopens the haggle: `BotDealIntent` (offersHis), `BotDealFsm.agreedText`.
 - A scrolled item's scrolls are read from the stat they price only (5 att in 5 passes = five 100% scrolls, about base + 5 x scroll); other stats over clean are base rolls: `BotWorth.instance`.
 - Merchants: 10% of FAIR and GREEDY bots (~8% of all) buy underpriced listings and relist above cost; 1:1 trades lowball at 0.65, open high at 1.10-1.25 of fair, 3 B> adverts: `shop/BotMerchant.java`.
 - Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).

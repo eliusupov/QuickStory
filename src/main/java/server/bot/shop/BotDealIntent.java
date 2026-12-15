@@ -420,7 +420,8 @@ public final class BotDealIntent {
         if (!v.money() && !p.startsWith("put ") && (p.matches(".*\\btrade me\\b.*") || INVITE_RE.matcher(p).find() && v.words.size() <= 5 && !p.contains(" for ") && !SWAP_RE.matcher(p).find())) {
             return r(INVITE_ME);
         }
-        if (SWAP_RE.matcher(p).find() || EVEN.matcher(p).matches() || p.matches(".*\\btrade\\b.* for .*") && v.words.size() >= 4) {
+        boolean offersHis = v.item != null && p.matches(".*\\b(?:i have|i got|ive got|my)\\b.*") && p.matches(".*\\b(?:trade|swap)\\b.*"); // "i have a work glove, trade + 200k?": his item (and mesos) for mine
+        if (SWAP_RE.matcher(p).find() || EVEN.matcher(p).matches() || p.matches(".*\\btrade\\b.* for .*") && v.words.size() >= 4 || offersHis) {
             long top = v.delta > 0 ? v.delta : v.amount >= 1000 ? v.amount : 0;
             return r(SWAP, v.slots(v.itemOr(c), null, top));
         }

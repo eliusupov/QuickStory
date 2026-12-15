@@ -1111,6 +1111,15 @@ public final class BotDealFsm {
             case DROP_ITEM -> changeItem(s, ch, out);
             case OFFER -> agreedOffer(s, sl, ch, out);
             case ASK_PAY -> askPay(s, ch, out);
+            case SWAP -> {
+                if (s.phase == Phase.AGREED) { // nothing traded yet: his item instead of the mesos is a new offer
+                    s.terms = null;
+                    go(s, Phase.HAGGLE);
+                    swap(s, sl, ch, out);
+                } else {
+                    unanswered(s, e.intent(), ch, out);
+                }
+            }
             default -> unanswered(s, e.intent(), ch, out);
         }
     }
