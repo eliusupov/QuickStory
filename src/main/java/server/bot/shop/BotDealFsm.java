@@ -614,6 +614,11 @@ public final class BotDealFsm {
         }
     }
 
+    /** All he can spend, as a player writes it: 441k, not 441787; nothing stays nothing. */
+    private static long cash(long c) {
+        return c > 0 ? BotTrade.roundDown(c) : c;
+    }
+
     private static long[] totals(Session s) {
         long open = 0, limit = 0;
         for (Line l : s.lines) {
@@ -621,7 +626,7 @@ public final class BotDealFsm {
             limit += l.unitLimit * l.qty;
         }
         if (s.role == Role.BUYER) {
-            limit = Math.min(limit, Math.min(s.botMesos - reserve(s), s.lvRoom));
+            limit = Math.min(limit, cash(Math.min(s.botMesos - reserve(s), s.lvRoom)));
             open = Math.min(open, limit);
         } else if (s.lines.size() > 1) {
             open = Math.max(limit, BotTrade.roundDown(Math.round(open * (1 - BotTrade.BUNDLE_DISCOUNT))));
@@ -877,7 +882,7 @@ public final class BotDealFsm {
             return true;
         }
         BotTrade.Haggler w = walker(s);
-        long bid = Math.min(Math.max(s.fairLow, w.mine), Math.min(s.botMesos - s.reserve, s.lvRoom));
+        long bid = Math.min(Math.max(s.fairLow, w.mine), cash(Math.min(s.botMesos - s.reserve, s.lvRoom)));
         if (!s.tellsWorth || s.worthTold || bid <= a) {
             return false;
         }

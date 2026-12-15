@@ -563,7 +563,7 @@ public final class BotValue {
     public static boolean rare(Item it) {
         int id = it.getItemId();
         return RARE.computeIfAbsent(id, k -> {
-            if (dropped().isEmpty() || direct(k) > 0 || farmCost(k) >= 0 || ItemConstants.isThrowingStar(k)) { // no drop table loaded: nothing is known rare
+            if (dropped().isEmpty() || direct(k) > 0 || farmCost(k) >= 0 || dropped().contains(k) || ItemConstants.isThrowingStar(k)) { // no drop table loaded: nothing is known rare; a mob drops it (even one with no meso to price it by, like Mouse): not rare
                 return false;
             }
             ItemInformationProvider ii = ItemInformationProvider.getInstance();

@@ -99,7 +99,8 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Rare items
 
-- Owner: an item with no NPC shop, no craft and no mob drop (63 of the gachapon pool, PQ prizes) is never sold to an NPC: fate KEEP (unless he wears it), never the bag-room sale, and a stale stall listing waits at its floor instead of giving up (BotValue.rare).
+- Owner: an item with no NPC shop, no craft and no mob drop (63 of the gachapon pool, PQ prizes) is never sold to an NPC: fate KEEP (unless he wears it), never the bag-room sale, and a stale stall listing waits at its floor instead of giving up (BotValue.rare). Any item a mob drops is not rare, even when its droppers give no meso to price it by (Mouse, 4000047, from Terrified Wild Boars): junk goes to the NPC, never an advert.
+- Ads read the spelled-out weapon slots: "Two-handed BW", "one handed sword", "2h bw", "1h axe" (trade-slang.tsv); before, "Two-handed BW for accuracy 10%" read as any of 11 accuracy 10% scrolls and a buyer bid once per scroll. A scroll name that already says its rate is not given it twice ("accuracy 10%", not "accuracy 10% 10%"). A buyer's cap at all he can spend is rounded down as a player writes it (41k, not 41787): `BotDealFsm.cash`.
 
 ## HPQ
 - Bot runs (owner): like KPQ, about every 2 h, one at a time, 4 bots of the Henesys Park lobby (level 10-20; anyone 10+ may enter, 15% of their activities, 12 at once, "lf hpq" calls by Tory); a bot leads: Tory, the seeds, Growlie's ten cakes, Tory's prize, back to the park. Bot runs skip Tommy's bonus: `party/BotHpqLead.java`.

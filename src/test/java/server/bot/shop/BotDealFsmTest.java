@@ -627,6 +627,11 @@ class BotDealFsmTest {
         s.reserve = 10_000;
         text(s, Intent.NAME_ITEM, item("scroll"));
         assertEquals(30_000, s.walker.limit, "H2: mesos minus the reserve");
+        Session odd = buy(Place.NEAR);
+        odd.botMesos = 51_787;
+        odd.reserve = 10_000;
+        text(odd, Intent.NAME_ITEM, item("scroll"));
+        assertEquals(41_000, odd.walker.limit, "all he has is said as a player writes it, 41k not 41787");
         Session lv = buy(Place.NEAR);
         lv.lvRoom = 45_000;
         text(lv, Intent.NAME_ITEM, item("scroll"));

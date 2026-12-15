@@ -162,6 +162,22 @@ oha	slot	onehandedaxe
 ths	slot	twohandedsword
 2hbw	slot	twohandedbw
 2ha	slot	twohandedaxe
+one handed sword	slot	onehandedsword
+one handed axe	slot	onehandedaxe
+one handed bw	slot	onehandedbw
+one handed blunt weapon	slot	onehandedbw
+two handed sword	slot	twohandedsword
+two handed axe	slot	twohandedaxe
+two handed bw	slot	twohandedbw
+two handed blunt weapon	slot	twohandedbw
+1h sword	slot	onehandedsword
+1h axe	slot	onehandedaxe
+1h bw	slot	onehandedbw
+1h blunt weapon	slot	onehandedbw
+2h sword	slot	twohandedsword
+2h axe	slot	twohandedaxe
+2h bw	slot	twohandedbw
+2h blunt weapon	slot	twohandedbw
 pa	slot	polearm
 pole arm	slot	polearm
 xbow	slot	crossbow

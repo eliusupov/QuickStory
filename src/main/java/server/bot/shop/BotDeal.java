@@ -2133,7 +2133,7 @@ public final class BotDeal {
         String n = ItemInformationProvider.getInstance().getName(id);
         Map<String, Integer> st = ItemInformationProvider.getInstance().getEquipStats(id);
         Integer rate = st == null ? null : st.get("success");
-        return n == null ? "that" : n.toLowerCase() + (rate != null && rate > 0 && rate < 100 && id / 10000 == 204 ? " " + rate + "%" : "");
+        return n == null ? "that" : n.toLowerCase() + (rate != null && rate > 0 && rate < 100 && id / 10000 == 204 && !n.contains(rate + "%") ? " " + rate + "%" : ""); // "accuracy 10%" names its rate already
     }
 
     private static String list(List<Item> items) {

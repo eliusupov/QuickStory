@@ -43,7 +43,9 @@ class BotAdParseTest {
             c("S> ws 4,500k", Side.SELL, WS, 4_500_000), c("S> ws 450k", Side.SELL, WS, 450_000), c("S> ws half mil", Side.SELL, WS, 500_000),
             c("S> ilbi 8m", Side.SELL, ILBI, 8_000_000), c("wts subi 300k", Side.SELL, SUBI, 300_000), c("B> cs 1.2m", Side.BUY, CS, 1_200_000),
             c("selling cs 1m pm me", Side.SELL, CS, 1_000_000), c("S> Steely Throwing-Knives 4m", Side.SELL, 2070005, 4_000_000),
-            c("S> 10 Steely Throwing-Knives 500k", Side.SELL, 2070005, 500_000));
+            c("S> 10 Steely Throwing-Knives 500k", Side.SELL, 2070005, 500_000),
+            c("S> Two-handed BW for accuracy 10%", Side.SELL, 2044214, 0), c("S> 2h bw acc 10%", Side.SELL, 2044214, 0),
+            c("S> one handed sword att 60%", Side.SELL, 2043001, 0), c("S> Scroll for Two-Handed Sword for Accuracy 10%", Side.SELL, 2044014, 0));
 
     @Test
     void aLevelIsNeitherAPriceNorAQuantity() {
