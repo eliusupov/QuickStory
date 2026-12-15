@@ -396,7 +396,7 @@ public final class BotWorth {
         Tier tier = k > 0 || used > 0 ? Tier.SCROLLED : points < 0 ? Tier.BELOW : points == 0 ? Tier.AVG : allUp && atMax ? Tier.GODLY : Tier.ABOVE;
         Track track = Track.NONE;
         if (k > 0 && points > 0) {
-            Best b = chosen(d, e, base, best, points, k, clean(d, e.getItemId()).fair());
+            Best b = chosen(d, e, base, best, bestPts, k, clean(d, e.getItemId()).fair());
             track = b == null ? Track.NONE : b.success() >= 100 ? Track.SURE : b.success() >= 50 ? Track.P60 : Track.P10;
         }
         return new Traits(total, e.getUpgradeSlots(), used, k, Map.copyOf(over), points, track, tier, best);
@@ -479,7 +479,8 @@ public final class BotWorth {
         Data d = data;
         long clean = clean(d, item.getItemId()).fair();
         Traits t = traits(d, item);
-        Best on = item instanceof Equip e && t.successes() > 0 && t.points() > 0 ? chosen(d, e, d.base(e.getItemId()), t.priceStat(), t.points(), t.successes(), clean) : null;
+        int statPts = t.priceStat() == null ? 0 : t.overClean().getOrDefault(t.priceStat(), 0);
+        Best on = item instanceof Equip e && t.successes() > 0 && statPts > 0 ? chosen(d, e, d.base(e.getItemId()), t.priceStat(), statPts, t.successes(), clean) : null;
         boolean rare = on != null && on.success() < 100 && BotScrolled.rarity(t.successes(), t.scrollsUsed(), on.success() / 100.0) >= 3;
         return rare || price(d, item).fair() >= 20 * clean;
     }
@@ -505,8 +506,9 @@ public final class BotWorth {
         int n = tuc + usedHammered;
         List<Best> tracks = tracks(d, id, t.priceStat(), basis, n);
         int k = t.successes();
-        Best on = k > 0 && points > 0 ? chosen(d, e, t.priceStat(), points, k, basis, n) : null;
-        double scrollPts = on == null ? 0 : Math.min(points, k * on.gain());
+        int statPts = t.priceStat() == null ? 0 : t.overClean().getOrDefault(t.priceStat(), 0); // the scrolls are read from the stat they give; other stats over clean are base rolls
+        Best on = k > 0 && statPts > 0 ? chosen(d, e, t.priceStat(), statPts, k, basis, n) : null;
+        double scrollPts = on == null ? 0 : Math.min(statPts, k * on.gain());
         double rest = points - scrollPts;
         if (rest != 0) { // owner: a rolled point is priced by its odds, not by what scrolling it would cost (a +1 Wooden Sword with a failed scroll asked 220k)
             v *= rollPremium(base, (int) Math.round(rest));
