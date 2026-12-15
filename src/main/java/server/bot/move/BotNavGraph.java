@@ -98,8 +98,8 @@ public abstract class BotNavGraph {
     public List<int[]> ropes() {
         return java.util.Collections.unmodifiableList(ropes);
     }
-    private final List<Map<Integer, Integer>> ropeOn = new ArrayList<>(); // per rope: platform -> grabY of the ways on
-    private final List<Map<Integer, int[]>> ropeTake = new ArrayList<>(); // per rope: platform -> {takeoff x, rope x or NO_GRAB} of the ways on
+    final List<Map<Integer, Integer>> ropeOn = new ArrayList<>(); // per rope: platform -> grabY of the ways on
+    final List<Map<Integer, int[]>> ropeTake = new ArrayList<>(); // per rope: platform -> {takeoff x, rope x or NO_GRAB} of the ways on
     private final List<List<int[]>> ropeOff = new ArrayList<>(); // per rope: ways off {platform, landX, y, hop}
     private final Map<Integer, int[]> span = new HashMap<>(); // platform id -> {x1, x2}
 

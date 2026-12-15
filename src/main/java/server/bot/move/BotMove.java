@@ -105,6 +105,26 @@ public final class BotMove {
         }
     }
 
+    /** A floor with no way off (the pit under a map) that a touch portal (type 3) to another map stands over: like the client, walking into it takes him out. */
+    private boolean touchOut(MapleMap map, BotNav.Plat on, Point pos) {
+        server.maps.Portal out = null;
+        for (server.maps.Portal p : map.getPortals()) {
+            Point at = p.getPosition();
+            if (p.getType() == 3 && p.getTargetMapId() != map.getId() && p.getTargetMapId() != 999999999 && at.x >= on.x1() && at.x <= on.x2() && at.y <= on.y() && on.y() - at.y <= 120
+                    && (out == null || Math.abs(at.x - pos.x) < Math.abs(out.getPosition().x - pos.x))) {
+                out = p;
+            }
+        }
+        if (out == null) {
+            return false;
+        }
+        if (Math.abs(out.getPosition().x - pos.x) <= BotBody.ARRIVE) {
+            BotTravel.changeMap(b.bot, out.getName());
+            return true;
+        }
+        return walk(map, pos, new Point(out.getPosition().x, on.y()), 0);
+    }
+
     public void flush() {
         if (b.body != null && b.bot.getMap() != null) {
             broadcastMove(b.body.flushNow());
@@ -243,6 +263,9 @@ public final class BotMove {
             return false;
         }
         route.landed(from);
+        if (nav.graph.getOrDefault(from, java.util.List.of()).isEmpty() && touchOut(map, nav.plats.get(from), pos)) {
+            return true;
+        }
         if (from == dest && b.body.phys.climbing()) { // on a rope by the platform's floor (platformAt reads him as on it): to its height, then off toward its middle
             BotNav.Plat p = nav.plats.get(dest);
             route.plan = null;

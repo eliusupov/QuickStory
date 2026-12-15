@@ -158,13 +158,46 @@ public final class BotNav extends BotNavGraph {
 
     /** The rope up from platform `here` that a spot hangs on (a portal in the middle of a rope or just above its top, within the portal reach: x within the client's 10 px grab, higher than he can reach from the floor), as an edge to climb, or null. */
     Edge ropeTo(int here, Point spot) {
-        for (int[] r : ropes) {
-            Foothold f = Math.abs(r[0] - spot.x) <= 10 && r[1] - BotTravel.REACH_Y < spot.y && spot.y <= r[2] ? floorAt(here, r[0], r[2]) : null;
+        for (int i = 0; i < ropes.size(); i++) {
+            int[] r = ropes.get(i);
+            if (!onRope(r, spot)) {
+                continue;
+            }
+            Foothold f = floorAt(here, r[0], r[2]);
             if (f != null && footingY(f, r[0]) >= r[1] - 10 && footingY(f, r[0]) <= r[2] + 80 && spot.y < footingY(f, r[0]) - BotTravel.REACH_Y) {
                 return new Edge(here, here, r[3] == 1 ? Kind.LADDER : Kind.ROPE, r[0], r[0], r[1], r[2] + 5);
             }
+            int[] take = ropeTake.get(i).get(here);
+            if (take != null && take[1] != Edge.NO_GRAB) { // the rope stands off this floor's end: a running jump catches it
+                return new Edge(here, here, r[3] == 1 ? Kind.LADDER : Kind.ROPE, take[0], r[0], r[1], r[2] + 5, 0, null, take[1]);
+            }
         }
         return null;
+    }
+
+    private static boolean onRope(int[] r, Point spot) {
+        return Math.abs(r[0] - spot.x) <= 10 && r[1] - BotTravel.REACH_Y < spot.y && spot.y <= r[2];
+    }
+
+    /** A spot on a rope that no floor under it reaches (its foot hangs high over the floor below): the takeoff on the nearest floor he can reach that a running jump catches it from (on that floor: its own takeoff); null when the rope is not that kind. */
+    public Point ropeFoot(int here, Point spot) {
+        Edge on = ropeTo(here, spot);
+        if (on != null) {
+            return on.grabX() == Edge.NO_GRAB ? null : new Point(on.x(), plats.get(here).y());
+        }
+        Point best = null;
+        for (int i = 0; i < ropes.size(); i++) {
+            if (!onRope(ropes.get(i), spot)) {
+                continue;
+            }
+            for (Map.Entry<Integer, int[]> t : ropeTake.get(i).entrySet()) {
+                Plat p = plats.get(t.getKey());
+                if (p != null && t.getValue()[1] != Edge.NO_GRAB && (here < 0 || bfs(here).containsKey(p.id())) && (best == null || Math.abs(t.getValue()[0] - spot.x) < Math.abs(best.x - spot.x))) {
+                    best = new Point(t.getValue()[0], p.y());
+                }
+            }
+        }
+        return best;
     }
 
     /** The lowest point of the rope that is out of reach of mobs on its foot platform. */

@@ -119,7 +119,9 @@ public final class BotTrip {
                 if (hide == null && !fleeing() && b.move.dawdle(now)) {
                     return true;
                 }
-                if (b.move.go(map, pos, hide != null ? hide : to, BotTravel.STOP)) {
+                BotNav near = hide == null && b.body != null ? BotNav.of(map) : null;
+                Point foot = near == null ? null : near.ropeFoot(near.platformOf(b.body.phys, pos), to); // a portal up a rope that hangs off a ledge: to the ledge's takeoff first
+                if (b.move.go(map, pos, hide != null ? hide : foot != null ? foot : to, BotTravel.STOP)) {
                     if (hide == null) {
                         meet(map, pos, to, now);
                     }
