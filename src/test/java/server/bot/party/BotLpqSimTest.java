@@ -459,6 +459,10 @@ class BotLpqSimTest {
             java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get(); // the order is applied on the party thread
             s.run(2_000, () -> false);
             assertTrue(s.self.stay, "wait not taken");
+            assertTrue(BotParty.heard(s.self, lead, "go do the pq", server.bot.brain.BotBrain.Chat.PARTY));
+            java.util.concurrent.CompletableFuture.runAsync(() -> { }, BotParty.pool).get();
+            assertTrue(!s.self.stay && !s.self.circuit.follow, "go do the pq: stay " + s.self.stay + " follow " + s.self.circuit.follow);
+            s.self.stay = true;
             MapleMap two = eim.getMapInstance(922010200);
             lead.setMap(two);
             lead.setMapId(two.getId());

@@ -117,6 +117,9 @@ public final class BotParty {
         return YES.matcher(s).matches() ? new Req(Order.YES, -1) : null;
     }
 
+    private static final java.util.Map<String, Long> SAID = new java.util.concurrent.ConcurrentHashMap<>(); // party:line -> when said
+    private static final long SAME_LINE_MS = 5_000;
+
     /** A real player of his party: the only one whose words move him. */
     public static boolean mine(Bot b, Character speaker) {
         Party p = b.bot == null ? null : b.bot.getParty();
@@ -290,6 +293,15 @@ public final class BotParty {
     }
 
     private void go(Character by, BotBrain.Chat chat, int map) {
+        if (map < 0 && b.bot.getEventInstance() != null) { // "go do the pq" in a run: back to his part of the stage
+            b.stay = false;
+            b.farmSpot = null;
+            b.circuit.follow = false;
+            b.travel.cancel();
+            errandEnd = 0;
+            say(by, chat, "k", Order.GO, -1, "back to the run");
+            return;
+        }
         if (map < 0) {
             say(by, chat, "which map?", Order.GO, -1, "no map");
             return;
@@ -409,6 +421,13 @@ public final class BotParty {
         Character me = b.bot;
         if (me == null || to == null) {
             return;
+        }
+        long now = BotClock.now();
+        if (SAID.size() > 10_000) {
+            SAID.clear(); // ponytail: crude bound, entries only matter for 5 s
+        }
+        if (chat == BotBrain.Chat.PARTY && me.getParty() != null && SAID.merge(me.getParty().getId() + ":" + text, now, (was, t) -> t - was < SAME_LINE_MS ? was : t) != now) {
+            return; // a mate already said it: the party answers an order once, not in a chorus
         }
         BotEvents.emit(me, BotEvents.Kind.CHAT_OUT, chat.ordinal(), 0, 0, 0, text);
         BotTalk.how("party " + o.name().toLowerCase() + ": " + outcome);

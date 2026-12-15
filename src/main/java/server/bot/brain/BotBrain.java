@@ -93,17 +93,31 @@ public final class BotBrain {
         answer(from, text, chat);
     }
 
-    /** The model answers this line whatever deal is open (the deal had no move for it). */
+    /**
+     * The model answers this line whatever deal is open (the deal had no move for it). A player often types a thought over several lines: he reads
+     * them together, 3-10 s after the last one, as one message.
+     */
     public void answer(Character from, String text, Chat chat) {
         spoke(from);
-        pending.set(new Message(text, chat, from, System.currentTimeMillis())); // a line still waiting is replaced by the newer one
-        POOL.execute(() -> {
-            Message latest = pending.getAndSet(null);
-            if (latest != null) {
-                begin(latest);
+        Message m = pending.updateAndGet(p -> new Message(p != null && p.speaker() == from ? p.text() + " " + text : text, chat, from, System.currentTimeMillis()));
+        Runnable go = () -> {
+            if (pending.compareAndSet(m, null)) { // no newer line came while he waited
+                begin(new Message(m.text(), m.via(), m.speaker(), System.currentTimeMillis()));
             }
-        });
+        };
+        if (server.bot.BotClock.manual()) {
+            POOL.execute(go);
+        } else {
+            GATHER.schedule(() -> POOL.execute(go), java.util.concurrent.ThreadLocalRandom.current().nextLong(GATHER_MIN_MS, GATHER_MAX_MS + 1), java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
     }
+
+    private static final long GATHER_MIN_MS = 3_000, GATHER_MAX_MS = 10_000;
+    private static final java.util.concurrent.ScheduledExecutorService GATHER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "bot-brain-gather");
+        t.setDaemon(true);
+        return t;
+    });
 
     /** Sets who he answers and in which chat; the bot-brain thread only. */
     private void aim(Message m, List<Integer> labs) {
@@ -564,7 +578,7 @@ public final class BotBrain {
                 + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", mesos " + bot.getMeso() + ", potions HP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP)
                 + " MP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "
-                + (self.stay ? "standing still" : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
+                + (self.stay ? "standing still" : bot.getEventInstance() != null && !self.mode().isEmpty() ? self.mode() : self.farmSpot != null ? "camping one spot" : self.circuit.follow ? "following the owner and fighting what is near" : "farming the whole map, platform to platform") + ".\n");
         if (bot.getEventInstance() != null) {
             b.append("You are in a party quest (").append(bot.getEventInstance().getName()).append(") with your party: you clear its stages together and bring the passes/coupons to the party leader. You hold ")
                     .append(server.bot.party.BotKpq.runItems(bot)).append(" of the quest's items.\n");

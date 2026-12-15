@@ -55,7 +55,7 @@ class BotKpqPassStaysSimTest {
             for (Bot b : List.of(s.self, second)) {
                 b.bot.setEventInstance(eim);
                 b.bot.setMapTransitionComplete();
-                b.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 1));
+                b.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 5)); // the ten Cloto asks for between them: they hand over only a full count
             }
             assertTrue(s.run(60_000, () -> s.bot.getItemQuantity(BotKpq.PASS, false) == 0 && second.bot.getItemQuantity(BotKpq.PASS, false) == 0), "both bots drop their pass " + s.tickErrors);
             assertEquals(2, passes(s).size());

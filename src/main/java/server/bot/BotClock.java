@@ -8,6 +8,11 @@ public final class BotClock {
     private BotClock() {
     }
 
+    /** A sim's fake clock: nothing waits on the wall clock. */
+    public static boolean manual() {
+        return manual;
+    }
+
     public static long now() {
         return manual ? t : System.currentTimeMillis();
     }

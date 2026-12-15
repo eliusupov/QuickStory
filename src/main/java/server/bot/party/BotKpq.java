@@ -404,7 +404,7 @@ public final class BotKpq {
         Character c = b.bot;
         int q = eim.gridCheck(c);
         if (q == 0) { // his pass is the leader's; then he helps kill and leaves the coupons to the others
-            boolean holding = c.getItemQuantity(PASS, false) > 0;
+            boolean holding = c.getItemQuantity(PASS, false) > 0 && gathered(b, lead, map, PASS, eim.getPlayerCount() - 1);
             if (holding && reachable(b, map, pos, lead.getPosition()) && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
                 if (c.getItemQuantity(PASS, false) == 0) {
                     say(c, "pass is at ur feet");
@@ -462,7 +462,7 @@ public final class BotKpq {
                 has += it.getItem().getQuantity();
             }
         }
-        boolean holding = b.bot.getItemQuantity(PASS, false) > 0 && has < need;
+        boolean holding = b.bot.getItemQuantity(PASS, false) > 0 && has < need && gathered(b, lead, map, PASS, need);
         if (holding && reachable(b, map, pos, lead.getPosition()) && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now)) {
             return true;
         }
@@ -470,6 +470,25 @@ public final class BotKpq {
             return true;
         }
         return holding && deliver(b, run, lead, map, pos, PASS, Integer.MAX_VALUE, now); // no way up to him (the spawn ledge): the hunt done, he waits as near as he gets
+    }
+
+    /**
+     * The party has `need` of the item here: the leader's, what lies dropped, what the run's bots on the map hold. Bots hand them over all
+     * together once it does, not one at a time as each is found (the leader's "give passes" still brings them at once).
+     */
+    static boolean gathered(Bot b, Character lead, MapleMap map, int item, int need) {
+        int n = lead.getItemQuantity(item, false);
+        for (MapObject o : map.getMapObjects()) {
+            if (o instanceof MapItem it && !it.isPickedUp() && it.getItemId() == item && it.isPlayerDrop()) {
+                n += it.getItem().getQuantity();
+            }
+        }
+        for (Bot o : server.bot.BotRoster.on(map)) {
+            if (o.bot != null && o.bot != lead && o.bot.getEventInstance() != null && o.bot.getEventInstance() == b.bot.getEventInstance()) {
+                n += o.bot.getItemQuantity(item, false);
+            }
+        }
+        return n >= need;
     }
 
     static boolean reachable(Bot b, MapleMap map, Point pos, Point to) {

@@ -130,6 +130,28 @@ class BotPartySimTest {
     }
 
     @Test
+    void onTheSameMapHeWalksToTheLeaderNeverCopiesHisMoves() throws Exception {
+        try (BotSim s = new BotSim(true, BURNT, new Point(100, 2025), new Point(0, 0), Job.CROSSBOWMAN, 33)) {
+            BotNav nav = BotNav.of(s.map);
+            Point top = nav.plats.values().stream().filter(p -> p.x2() - p.x1() >= 100).min(java.util.Comparator.comparingInt(BotNav.Plat::y)).orElseThrow().centre();
+            Character lead = party(s, top);
+            for (int i = 0; i < 20; i++) {
+                server.bot.BotHooks.onPlayerMove(lead, new byte[]{0}); // the leader's movement packets
+            }
+            Point[] last = {new Point(s.bot.getPosition())};
+            int[] worst = {0};
+            boolean there = s.run(60_000, () -> {
+                Point p = new Point(s.bot.getPosition());
+                worst[0] = Math.max(worst[0], (int) p.distance(last[0]));
+                last[0] = p;
+                return nav.platformAt(p) == nav.platformAt(top);
+            });
+            assertTrue(there, "never reached the leader, at " + s.bot.getPosition());
+            assertTrue(worst[0] < 60, "moved " + worst[0] + " px in one tick");
+        }
+    }
+
+    @Test
     void neverIdlesOnARopeWhileTheLeaderFightsAbove() throws Exception {
         try (BotSim s = new BotSim(true, BURNT, new Point(100, 2025), new Point(0, 0), Job.CROSSBOWMAN, 33)) {
             BotNav nav = BotNav.of(s.map);

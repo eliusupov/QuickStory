@@ -191,7 +191,7 @@ public final class BotHpq {
                 has += it.getItem().getQuantity();
             }
         }
-        boolean holding = b.bot.getItemQuantity(CAKE, false) > 0 && has < CAKES;
+        boolean holding = b.bot.getItemQuantity(CAKE, false) > 0 && has < CAKES && BotKpq.gathered(b, lead, map, CAKE, CAKES);
         if (holding && BotKpq.reachable(b, map, pos, lead.getPosition()) && BotKpq.deliver(b, run, lead, map, pos, CAKE, Integer.MAX_VALUE, now)) {
             return true;
         }

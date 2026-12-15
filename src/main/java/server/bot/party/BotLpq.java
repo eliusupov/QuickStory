@@ -234,8 +234,8 @@ public final class BotLpq {
     private static boolean bring(Bot b, Character lead, MapleMap map, Point pos, long now, int item, int need, BooleanSupplier source) {
         boolean withLead = lead != null && lead.getMap() == map;
         int has = withLead ? lead.getItemQuantity(item, false) + lying(map, item) : 0;
-        boolean holding = b.bot.getItemQuantity(item, false) > 0 && (!withLead || has < need);
-        if (holding && withLead && (BotKpq.reachable(b, map, pos, lead.getPosition()) || has + b.bot.getItemQuantity(item, false) >= need) && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now)) {
+        boolean holding = b.bot.getItemQuantity(item, false) > 0 && (!withLead || has < need && BotKpq.gathered(b, lead, map, item, need));
+        if (holding && withLead && BotKpq.deliver(b, b.kpq, lead, map, pos, item, Integer.MAX_VALUE, now)) {
             return true;
         }
         if ((!withLead || has < need) && source.getAsBoolean()) {
@@ -435,7 +435,7 @@ public final class BotLpq {
     private static boolean rooms(Bot b, EventInstanceManager eim, Character lead, MapleMap map, Point pos, long now, int st) {
         Run lr = b.lpq;
         Shared sh = shared(eim);
-        if (b.bot.getItemQuantity(PASS, false) > 0 && lead != null && lead.getMap() == map) {
+        if (b.bot.getItemQuantity(PASS, false) > 0 && lead != null && lead.getMap() == map && BotKpq.gathered(b, lead, map, PASS, need(st))) {
             return BotKpq.deliver(b, b.kpq, lead, map, pos, PASS, Integer.MAX_VALUE, now);
         }
         List<Room> rooms = rooms(map);
@@ -457,12 +457,18 @@ public final class BotLpq {
             });
             int best = -1;
             for (Room r : rooms) {
-                if (!taken.contains(r.map()) && !done(eim, r.map(), st) && !marked(map, r.at()) && fits(b, eim, r, st)) {
-                    int s = special(b, eim, r, st, map);
+                boolean fit = fits(b, eim, r, st);
+                if (!taken.contains(r.map()) && !done(eim, r.map(), st) && !marked(map, r.at()) && (fit || st == 4)) { // stage 4: a room of the other damage type is slower, still better than standing by the leader
+                    int s = special(b, eim, r, st, map) + (fit ? 1 : 0);
                     if (s > best) {
                         best = s;
                         mine = r;
                     }
+                }
+            }
+            for (Room r : rooms) { // every room taken: he helps in one not done yet rather than trail the leader
+                if (mine == null && taken.contains(r.map()) && !done(eim, r.map(), st) && (st == 4 || fits(b, eim, r, st))) {
+                    mine = r;
                 }
             }
             if (mine == null) {

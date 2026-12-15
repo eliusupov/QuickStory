@@ -44,11 +44,11 @@ public final class BotFollow {
         return m != null && now - m.at() >= DELAY_MS ? q.poll() : null;
     }
 
-    /** Copies the leader's walking that is due. */
+    /** Copies the leader's walking that is due, only on a map his body cannot walk: elsewhere he walks to him himself (a copied move puts him where the leader was, floating). */
     public void replay(MapleMap map, long now) {
         Move m;
         while ((m = pollDue(queue, now)) != null) {
-            if (m.data() != null && m.mapId() == b.bot.getMapId()) {
+            if (m.data() != null && m.mapId() == b.bot.getMapId() && b.body == null) {
                 replayAt = now;
                 BotChair.stand(b.bot);
                 b.bot.setStance(m.stance());
