@@ -30,7 +30,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Sets and colours are read from the on-sale items' String.wz names at load (set = one name on a hat, a top or overall and a third slot), so new Commodity items join on their own. Fix or extend in `src/main/resources/bot/cash-looks.tsv` (set, noset, colour, skip, theme lines; format in its header).
 
 ## Rates
-- Mob exp share 0.875 (every kill at x1.05 the base rate, 70% of the x1.5 it was; never under 1x; quests and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.
+- Mob exp share 1.0 (every kill at x1.2 the base rate, 80% of the x1.5 it was; never under 1x; quests and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.
 - Quest exp: 1x under level 40, 2x from 40, 3x from 70: `GameConstants.getQuestExpRateForLevel`.
 - Drops (`MapleMap.dropMultiplier`, normal / boss): equips 3 / 0.3, scrolls 4 / 0.4 (Chaos 60% unchanged), stars and bullets 4 / 0.4, mastery books 2 / 0.5, cards 6 / 1, ETC 2, mesos 1.5 / 0.15, arrows 0.
 
