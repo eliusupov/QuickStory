@@ -2024,9 +2024,11 @@ public class MapleMap {
     }
 
     public Point getGroundBelow(Point pos) {
-        Point spos = new Point(pos.x, pos.y - 14); // Using -14 fixes spawning pets causing a lot of issues.
-        spos = calcPointBelow(spos);
-        spos.y--;//shouldn't be null!
+        Point spos = calcPointBelow(new Point(pos.x, pos.y - 14)); // Using -14 fixes spawning pets causing a lot of issues.
+        if (spos == null) { // a spawn point with no ground under it (Masteria's Highlands st01)
+            return new Point(pos);
+        }
+        spos.y--;
         return spos;
     }
 

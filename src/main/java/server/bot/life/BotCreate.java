@@ -257,9 +257,7 @@ public final class BotCreate {
             }
         }
         for (int id : all) {
-            if (!known.contains(id)) {
-                rename(id);
-            }
+            rename(id, known.contains(id));
         }
         for (int i : numbers) {
             String account = ACCOUNT + (i + 1);
@@ -296,10 +294,10 @@ public final class BotCreate {
         return out;
     }
 
-    /** A resident with a made-up name (no real word) or numbers for letters gets a fresh one; at boot, before any login, so he is offline. */
-    private static void rename(int charId) {
+    /** A resident with numbers for letters (owner: known to a player or not) or a made-up name no player knows gets a fresh one; at boot, before any login, so he is offline. */
+    private static void rename(int charId, boolean known) {
         String old = Character.getNameById(charId);
-        if (old != null && (BotNames.madeUp(old) || BotNames.styled(old))) {
+        if (old != null && (BotNames.styled(old) || !known && BotNames.madeUp(old))) {
             String n = freshName();
             Character.doNameChange(charId, old, n, -1);
             log.info("bots: renamed {} to {}", old, n);

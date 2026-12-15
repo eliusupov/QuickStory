@@ -12,7 +12,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Fresh start
 - Wipe = a Liquibase changeSet with a NEW id each time that runs `src/main/resources/db/wipe-bots.sql` (last: `bot-wipe-gender-skin-mix`), or `wipe-bots.cmd` at the repo root (server stopped, asks YES, gzips a backup first). Real players keep their data; accounts named `bot...` are the bots.
-- Names are class-free, player-style (owner): one word first (anime, pop culture, plain words like Happy or Doritos), two words when taken; never numbers for letters or xX..Xx. At boot every bot not known to a player (buddy or talk) with such a name is renamed through `Character.doNameChange`: `life/BotNames.java`, `BotCreate.ensure`.
+- Names are class-free, player-style (owner): one word first (anime, pop culture, plain words like Happy or Doritos), two words when taken; never numbers for letters or xX..Xx. At boot every bot with such a name is renamed through `Character.doNameChange` (a made-up name only when no player knows him): `life/BotNames.java`, `BotCreate.ensure`.
 
 ## Looks
 - 30% female: `FEMALE_PCT`, `life/BotCreate.java`.

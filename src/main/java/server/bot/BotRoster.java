@@ -179,6 +179,7 @@ public final class BotRoster {
                 return null;
             } catch (Exception e) {
                 b.stop();
+                Bot.log.warn("bot spawn failed", e);
                 return "Bot spawn failed: " + e;
             }
         }
