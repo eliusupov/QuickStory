@@ -3,7 +3,7 @@
 One line per decided rule, with the number and the file that owns it. Paths are under `src/main/java/server/bot/` unless noted. Details live in the plan docs next to this file; if a plan contradicts this page, the code wins and this page follows the code.
 
 ## Population
-- 2300 residents, 2300 online at all times (flat, no daily wave): `RESIDENTS` / `ONLINE_MAX`, `life/BotCreate.java`. Fill 500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
+- Up to 5000 online at all times (flat, no daily wave), on 5 channels: `ONLINE_MAX`, `life/BotCreate.java`. Under 4300 living bots the world makes 20 newcomers a minute outside the daily quota (`BotWorld.FILL_TO`); past that the rest arrive with the daily stream. Fill 500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
 - To scale: change those two numbers and `channels` in `config.yaml` (now 5 for Scania), then wipe.
 - Every account (player or bot) has 12 character slots and a 96-slot storage: changeSet in `src/main/resources/db/changelog-tables.xml`.
 - Play budget per day by habit: casual 60-120 min, regular 180-240, hardcore 300-360, fresh pick each day in 15 min steps; offline 36 h = logged in first: `life/BotLife.java`.
@@ -77,7 +77,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Sims: `BotLpqSimTest` runs every stage on the real maps and scripts, about 40 s in all.
 ## Population stream
 
-- Owner: at most 4000 living characters (BotCreate.LIVING_MAX); 200 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.
+- Owner: at most 6700 living characters (BotCreate.LIVING_MAX); 250 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 

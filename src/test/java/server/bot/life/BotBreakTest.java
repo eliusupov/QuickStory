@@ -57,7 +57,7 @@ class BotBreakTest {
         }
 
         @Override
-        public int newcomer() {
+        public int newcomer(boolean fill) {
             return 0;
         }
 
@@ -89,7 +89,7 @@ class BotBreakTest {
         for (int m = 1; m <= 150; m++) {
             f.now = start + m * MIN;
             BotWorld.rotate(f, f.now, today, rng);
-            if (m > 5) {
+            if (m > BotCreate.ONLINE_MAX / 500) { // the boot fill: 500 a minute
                 assertEquals(BotCreate.ONLINE_MAX, BotWorld.RES.values().stream().filter(r -> r.on).count(), "online at minute " + m);
             }
         }

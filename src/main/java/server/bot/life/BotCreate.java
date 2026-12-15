@@ -35,8 +35,8 @@ import java.util.Set;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
-    static final int DAILY_MAX = 200; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
-    static final int LIVING_MAX = 4000; // owner: characters of accounts that have not quit
+    static final int DAILY_MAX = 250; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
+    static final int LIVING_MAX = 6700; // owner: characters of accounts that have not quit
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
     private static LocalDate day = LocalDate.MIN;
@@ -139,7 +139,7 @@ public final class BotCreate {
             {{400, 410, 411, 412}, {200}}, {{200, 230, 231, 232}, {130}}, {{300, 310, 311, 312}, {110}},
             {{100, 130, 131, 132}, {100}}, {{100, 110, 111, 112}, {80}}, {{400, 420, 421, 422}, {80}}};
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest of the first roster are Night Lords (owner)
-    static final int ONLINE_MAX = 3000; // all residents online: the perf check (BOT-PERF.md) puts 3000 at about 4.6 of 16 cores, beat p95 near 10 ms of 16
+    static final int ONLINE_MAX = 5000; // owner; the perf check (BOT-PERF.md) put 3000 at about 4.6 of 16 cores, beat p95 near 10 ms of 16
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // old notes / life files here are imported into bot_data
     static final int WORLD = 0;
@@ -220,9 +220,9 @@ public final class BotCreate {
         t.start();
     }
 
-    /** A new resident: the next account bot<n>, a level-1 Beginner on a random branch path (no seeding). Returns {character id, account id}. */
-    static int[] newcomer() throws SQLException {
-        if (!take()) {
+    /** A new resident: the next account bot<n>, a level-1 Beginner on a random branch path (no seeding). Returns {character id, account id}. fill: made to reach ONLINE_MAX, outside the daily quota. */
+    static int[] newcomer(boolean fill) throws SQLException {
+        if (!fill && !take()) {
             return null;
         }
         int n = RESIDENTS + 1;

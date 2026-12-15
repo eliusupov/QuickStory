@@ -77,6 +77,7 @@ public final class BotWorld {
     private static final int LOGINS_PER_MINUTE = 500; // owner: residents come online in batches of 500
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
+    private static final int FILL_PER_MINUTE = 20, FILL_TO = 4300; // owner: 1000 at once over the 3300 there were, the rest trickle in
     private static final int LOGOUTS_PER_MINUTE = 40, PENDING_ALTS_MAX = 3, ALT_LEVEL = 30;
     private static final long KEEP_MAX_MS = 6 * 60 * MINUTE_MS, BREAK_MIN_MIN = 30, BREAK_MAX_MIN = 60;
     private static final long LEASH_QUIET_MS = 5 * MINUTE_MS, NO_CREATE_MS = 10 * MINUTE_MS, FAIL_HOLD_MS = 10 * MINUTE_MS, ALT_WAIT_MS = 30 * MINUTE_MS;
@@ -378,7 +379,7 @@ public final class BotWorld {
         /** Logs him out; with `alt` the account opens an alt first. Returns the alt's character id or 0. */
         int logout(Res r, boolean alt);
 
-        int newcomer();
+        int newcomer(boolean fill);
 
         void save(Res r);
 
@@ -425,9 +426,9 @@ public final class BotWorld {
         }
 
         @Override
-        public int newcomer() {
+        public int newcomer(boolean fill) {
             try {
-                int[] made = BotCreate.newcomer();
+                int[] made = BotCreate.newcomer(fill);
                 if (made == null) {
                     return 0;
                 }
@@ -685,9 +686,14 @@ public final class BotWorld {
             living += r.born != null && BotLife.gone(r.accId, r.born, today) && BotLife.habit(r.accId) != BotLife.Habit.NOLIFE ? 0 : 1;
         }
         boolean due = madeToday + pendingAlts < BotCreate.DAILY_MAX * java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toSecondOfDay() / 86_400; // owner: a steady stream through the day, not only when short
-        if ((over > 0 || due) && living < BotCreate.LIVING_MAX && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
+        boolean fill = over > 0 && living < FILL_TO; // made now, outside the daily stream; past FILL_TO the rest come at DAILY_MAX
+        if (fill && now - startedAt >= NO_CREATE_MS) {
+            for (int i = 0; i < FILL_PER_MINUTE; i++) {
+                p.newcomer(true);
+            }
+        } else if ((over > 0 || due) && living < BotCreate.LIVING_MAX && now - startedAt >= NO_CREATE_MS && BotCreate.quotaLeft(madeToday) > 0) {
             if (rng.nextInt(4) != 0 || pendingAlts >= PENDING_ALTS_MAX) { // mostly new accounts: they replace the ones that quit
-                madeToday += p.newcomer() != 0 ? 1 : 0;
+                madeToday += p.newcomer(false) != 0 ? 1 : 0;
             } else {
                 pendingSince = pendingAlts == 0 ? now : pendingSince;
                 pendingAlts++;

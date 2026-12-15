@@ -89,7 +89,7 @@ class BotWorldRotationTest {
         }
 
         @Override
-        public int newcomer() {
+        public int newcomer(boolean fill) {
             created++;
             firstCreateAt = Math.min(firstCreateAt, now);
             born.putIfAbsent(now, nextId);
@@ -131,7 +131,7 @@ class BotWorldRotationTest {
                         assertEquals(1, online.merge(r.accId, 1, Integer::sum), "two characters of account " + r.accId + " online");
                     }
                 }
-                if (m > 7) { // the boot fill: 500 a minute
+                if (m > BotCreate.ONLINE_MAX / 500 + 1) { // the boot fill: 500 a minute
                     assertEquals(BotCreate.ONLINE_MAX, on, "online on day " + day + " minute " + m);
                 }
                 boolean overSafe = false;
