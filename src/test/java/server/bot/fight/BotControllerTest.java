@@ -20,4 +20,23 @@ class BotControllerTest {
         mob.aggroSwitchController(bot, true);
         assertNull(mob.getController());
     }
+
+    /** A real player's client runs a boss he controls: a bot's damage lead does not hand it to the server driver (each hand-over snapped the boss). */
+    @Test
+    void aPlayersBossStaysHis() throws Exception {
+        MonsterStats st = new MonsterStats();
+        st.setBoss(true);
+        Monster boss = new Monster(9300012, st);
+        Character player = Mockito.mock(Character.class);
+        Mockito.when(player.getClient()).thenReturn(Mockito.mock(client.Client.class));
+        java.lang.reflect.Method set = Monster.class.getDeclaredMethod("setController", Character.class); // the player's path needs a live map
+        set.setAccessible(true);
+        set.invoke(boss, player);
+        Character bot = Mockito.mock(Character.class);
+        Mockito.when(bot.isAlive()).thenReturn(true);
+        Mockito.when(bot.getClient()).thenReturn(new BotClient(0, 1));
+        boss.aggroSwitchController(bot, true);
+        org.junit.jupiter.api.Assertions.assertSame(player, boss.getController());
+        org.junit.jupiter.api.Assertions.assertFalse(boss.isBotDriven());
+    }
 }

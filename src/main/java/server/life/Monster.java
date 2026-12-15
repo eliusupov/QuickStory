@@ -2060,6 +2060,11 @@ public class Monster extends AbstractLoadedLife {
             if (botDriven || newController.getMap() != getMap() || !newController.isAlive() || !aggroUpdateLock.tryLock()) {
                 return;
             }
+            Character held = getController();
+            if (isBoss() && held != null && !(held.getClient() instanceof server.bot.BotClient) && held.getMap() == getMap()) {
+                aggroUpdateLock.unlock(); // a player's client runs a boss: each hand-over to the bots and back snapped him across the floor
+                return;
+            }
             try {
                 aggroRemoveController();
                 botDriven = true;
