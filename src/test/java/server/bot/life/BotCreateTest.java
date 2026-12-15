@@ -154,7 +154,7 @@ class BotCreateTest {
             int shared = 0;
             for (int i = 0; i < 1000; i++) {
                 String n = BotCreate.altName("DarkWolf", r);
-                assertTrue(n.length() >= 4 && n.length() <= 12 && n.matches("[a-zA-Z0-9]+"), n);
+                assertTrue(n.length() >= 4 && n.length() <= 12 && n.matches("[a-zA-Z]+"), n);
                 shared += n.contains("Wolf") ? 1 : 0;
             }
             assertTrue(shared >= 550 && shared <= 700, "shared " + shared);

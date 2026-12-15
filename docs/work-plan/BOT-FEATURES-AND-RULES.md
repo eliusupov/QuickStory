@@ -12,7 +12,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Fresh start
 - Wipe = a Liquibase changeSet with a NEW id each time that runs `src/main/resources/db/wipe-bots.sql` (last: `bot-wipe-gender-skin-mix`), or `wipe-bots.cmd` at the repo root (server stopped, asks YES, gzips a backup first). Real players keep their data; accounts named `bot...` are the bots.
-- Names are class-free, player-style: `life/BotNames.java`.
+- Names are class-free, player-style (owner): one word first (anime, pop culture, plain words like Happy or Doritos), two words when taken; never numbers for letters or xX..Xx. At boot every bot not known to a player (buddy or talk) with such a name is renamed through `Character.doNameChange`: `life/BotNames.java`, `BotCreate.ensure`.
 
 ## Looks
 - 30% female: `FEMALE_PCT`, `life/BotCreate.java`.
@@ -77,7 +77,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Sims: `BotLpqSimTest` runs every stage on the real maps and scripts, about 40 s in all.
 ## Population stream
 
-- Owner: at most 4000 living characters (BotCreate.LIVING_MAX); 100 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.
+- Owner: at most 4000 living characters (BotCreate.LIVING_MAX); 200 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 

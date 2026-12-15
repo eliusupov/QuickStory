@@ -45,25 +45,22 @@ final class BotNames {
     private static final String[] SHORT = {"Kai", "Zed", "Rin", "Luna", "Echo", "Ivy", "Axel", "Zane", "Kira", "Mika", "Yuna", "Ruka", "Sasha",
             "Blitz", "Pixel", "Glitch", "Spark", "Fizz", "Zippy", "Bubbles", "Jinx", "Nyx", "Ryu", "Zen", "Koi", "Rex", "Dax", "Fin", "Jax",
             "Kix", "Lex", "Max", "Nix", "Pax", "Rio", "Sky", "Tux", "Vex", "Wyn", "Yin", "Zip", "Zoe", "Elysian", "Mochibun", "Tofuu", "Zenkai",
-            "SourPatch", "KoreanBBQ", "RawrSauce", "NoobPwner", "SilentFang", "DaRkAnGeL", "Kirby123", "xXSlayerXx", "iiCupcake", "xLilMochix",
-            "oOFrostOo", "4everAlone"};
-    private static final String[] GAMER = {"Pwnage", "Pwned", "Owned", "Lagging", "NoLife", "Wh0Cares", "IDKLOL", "TrollFace", "LolWut", "GGEZ",
-            "Rekt", "Noobie", "N00bSauce", "Nerfed", "BuffMe", "AFKForever", "BRB", "OMGWTF", "Sup3rN00b", "Fail", "Epicfail", "Winning",
-            "Respawn", "Checkpoint", "ComboBreaker", "Headshot", "Lootgoblin", "Grindr0ck", "Potion", "MesoMe", "Dropped", "Laggy"};
+            "SourPatch", "KoreanBBQ", "RawrSauce", "NoobPwner", "SilentFang", "DarkAngel", "ForeverAlone"};
+    private static final String[] GAMER = {"Pwnage", "Pwned", "Owned", "Lagging", "NoLife", "WhoCares", "TrollFace", "LolWut", "GGEZ",
+            "Rekt", "Noobie", "NoobSauce", "Nerfed", "BuffMe", "AFKForever", "Fail", "Epicfail", "Winning",
+            "Respawn", "Checkpoint", "ComboBreaker", "Headshot", "Lootgoblin", "Grindrock", "Potion", "MesoMe", "Dropped", "Laggy"};
     private static final String[] VERB = {"Pwn", "Rawr", "Nom", "Smash", "Crush", "Slay", "Yeet", "Boop", "Bonk", "Zap", "Poke", "Kick", "Chase",
             "Hug", "Spam", "Snack", "Munch", "Bounce", "Dance", "Sing"};
     private static final String[] PREFIX = {"Lil", "Big", "Mr", "Miss", "Its", "Im", "iAm", "The", "Sir", "Lady", "Baby", "Mini", "Mega", "Super",
             "My", "Ur", "Your", "Not", "Just", "Only", "Real", "Dr", "Uncle", "Auntie"};
-    private static final String[] SUFFIX = {"chan", "kun", "sama", "ie", "y", "z", "xD", "oo", "ii", "zz", "kins", "pie", "uwu", "owo", "x3", "bun",
-            "bee", "ito", "ina", "san", "ster", "bit", "bot", "ley", "ish", "ness"};
-    private static final String[] TAIL = {"Jr", "Alt", "Chan", "Kun", "Baby", "Mini", "Bae", "Two", "XD", "Too", "Lite", "II"};
+    private static final String[] TAIL = {"Jr", "Alt", "Chan", "Kun", "Baby", "Mini", "Bae", "Two", "Too", "Lite"};
     private static final String[] ROOT = Stream.of(ANIMAL, FOOD, FANTASY, KAWAII, ADJ).flatMap(Stream::of).toArray(String[]::new);
     private static final String[] NOUN = Stream.of(ANIMAL, FOOD, FANTASY, KAWAII).flatMap(Stream::of).toArray(String[]::new);
 
     /** The joke names real players picked: crude, cocky, meme, self-roasting. */
     private static final String[] FUNNY = {"IAteUrMom", "UrMomsBF", "PoopyPants", "LagMaster", "MesoBeggar", "BuyMyStuff", "FreeMesosPls",
             "NoobSlayer", "HugeMistake", "SnailKiller", "KSerKing", "ImNotAFK", "AFKDad", "MyMomSaysNo", "HomeworkLater", "SkipSchool",
-            "BigBoss69", "SirFartsALot", "LilPoop", "StinkyFeet", "SweatyGamer", "TouchGrass", "NoMesosLOL", "BrokeAsHeck", "PayMeLOL",
+            "BigBoss", "SirFartsALot", "LilPoop", "StinkyFeet", "SweatyGamer", "TouchGrass", "NoMesosLOL", "BrokeAsHeck", "PayMeLOL",
             "StealYourDrop", "KSmeAgain", "DontKSme", "BlameLag", "WhoDisNoob", "UrNotPro", "ProAtFailing", "CantAim", "MissMissMiss",
             "SlimeHater", "ShroomRage", "IHateSnails", "PigFarmer", "OrangeShroom", "StumpLover", "BoredAtWork", "MomsCreditCard",
             "WaitForMe", "LeechMePls", "WhitescrollMe", "BoomedMyGear", "ChaosFailed", "FailScrolled", "DrinkPots", "PotionAddict",
@@ -71,7 +68,7 @@ final class BotNames {
             "FMBeggar", "ShopOnly", "HobbitFeet", "TacoBellLuv", "PizzaNinja", "CheezitKing", "DoritoDust", "BaconFreak", "HotPocket",
             "LunchLady", "GymTeacher", "MrMuscles", "FatCat", "BaldEagle", "BigNoseJoe", "HairyLegs", "ChunkyMonkey", "TinyTim",
             "GrandmasBoy", "ImmaFiringLazor", "ChuckNorris", "Leeroy", "OverNineThousand", "AllYourBase", "ZergRush",
-            "TheCakeIsALie", "NumaNuma", "RickRolled", "Kekeke", "LolHax", "HaxorPwn", "1337Haxor", "UrMom", "YourDad", "SoBored",
+            "TheCakeIsALie", "NumaNuma", "RickRolled", "Kekeke", "LolHax", "HaxorPwn", "UrMom", "YourDad", "SoBored",
             "NeedAGF", "NeedABF", "WifeBeater", "DrunkUncle", "BeerBelly", "SmellyPits", "BoogerEater", "ToiletLicker", "NippleTwist", "BigBallz", "SirPoopsAlot", "ButtScratcher", "Wedgie", "HairyNipples", "MoistTowel", "CrustySock", "LonelyOne", "SingleNReady", "MarryMePls", "NoGfLOL", "HatesMondays", "CoffeeBreath", "SleepyHead"};
 
     /** Characters players named themselves after, twisted to get past a taken name. */
@@ -79,12 +76,37 @@ final class BotNames {
             "Vegeta", "Gohan", "Trunks", "Piccolo", "Frieza", "Rukia", "Renji", "Byakuya", "Inuyasha", "Kagome", "Sesshomaru", "Kenshin",
             "Elric", "Alphonse", "Mustang", "Ryuk", "Lelouch", "Haruhi", "Spike", "Vash", "Sephiroth", "Squall", "Tidus", "Auron", "Vivi",
             "Pikachu", "Mewtwo", "Charizard", "Gengar", "Ash", "Misty", "Kenpachi", "Hitsugaya", "Sanji", "Nami", "Ace", "Shanks", "Totoro",
-            "Kirito", "Light", "Misa", "Alucard", "Dante", "Raiden", "Ryu", "Akuma", "Kratos", "Yoda", "Vader"};
+            "Kirito", "Light", "Misa", "Alucard", "Dante", "Raiden", "Ryu", "Akuma", "Kratos", "Yoda", "Vader", "Eren", "Mikasa", "Levi",
+            "Armin", "Tanjiro", "Nezuko", "Zenitsu", "Inosuke", "Rengoku", "Deku", "Bakugo", "Todoroki", "Gojo", "Yuji", "Megumi", "Sukuna",
+            "Saitama", "Genos", "Killua", "Gon", "Hisoka", "Kurapika", "Asta", "Yuno", "Usagi", "Sailor", "Ranma", "Yusuke", "Kurama", "Hiei",
+            "Edward", "Winry", "Chihiro", "Haku", "Ponyo", "Kiki", "Jiji", "Shinji", "Asuka", "Rei", "Kaneda", "Tetsuo", "Lupin",
+            "Goemon", "Jotaro", "Dio", "Giorno", "Lain", "Mob", "Reigen", "Anya", "Loid", "Yor", "Frieren", "Himmel", "Mario", "Luigi", "Peach",
+            "Yoshi", "Bowser", "Link", "Samus", "Megaman", "Sonic", "Tails", "Knuckles", "Shrek", "Gandalf", "Frodo", "Bilbo", "Gollum",
+            "Batman", "Robin", "Joker", "Groot", "Thanos", "Loki", "Thor", "Hulk", "Elsa", "Olaf", "Simba", "Nala", "Nemo", "Dory", "Stitch",
+            "Mulan", "Aladdin", "Genie", "Woody", "Buzz", "Garfield", "Snoopy", "Scooby", "Shaggy", "Homer", "Bart", "Spongebob", "Patrick",
+            "Gizmo", "Yoshimitsu", "Pacman", "Tetris", "Zelda", "Ganon", "Epona", "Navi", "Kirby", "Waddle", "Jigglypuff", "Snorlax", "Eevee",
+            "Vulpix", "Togepi", "Psyduck", "Bulbasaur", "Squirtle", "Lucario", "Gardevoir", "Mudkip", "Totodile", "Cyndaquil", "Chikorita"};
+
+    /** Plain words players took as a whole name: moods, brands, snacks, things. */
+    private static final String[] GENERIC = {"Happy", "Classic", "Legend", "Champ", "Doritos", "Cheetos", "Oreo", "Skittles", "Twix", "Nutella",
+            "Pringles", "Snickers", "Kitkat", "Tictac", "Pepsi", "Fanta", "Sprite", "Gatorade", "Redbull", "Lego", "Nintendo", "Gameboy", "Tamagotchi",
+            "Pokeball", "Joystick", "Arcade", "Pixel", "Bubblegum", "Lollipop", "Rainbow", "Sunshine", "Starlight", "Moonlight", "Twilight",
+            "Thunder", "Lightning", "Blizzard", "Tornado", "Volcano", "Galaxy", "Comet", "Meteor", "Rocket", "Orbit", "Cosmo", "Nebula", "Breeze",
+            "Clover", "Maple", "Willow", "Aspen", "Cedar", "Daisy", "Lily", "Rose", "Tulip", "Poppy", "Jasmine", "Ginger", "Pepper", "Basil",
+            "Sage", "Olive", "Coco", "Biscuit", "Peanut", "Muffin", "Pumpkin", "Button", "Pebble", "Marble", "Crystal", "Diamond", "Ruby",
+            "Sapphire", "Emerald", "Amber", "Jade", "Pearl", "Topaz", "Opal", "Onyx", "Cobalt", "Scarlet", "Indigo", "Violet", "Azure", "Ivory",
+            "Samurai", "Ronin", "Shogun", "Viking", "Spartan", "Gladiator", "Pharaoh", "Sultan", "Rebel", "Maverick",
+            "Ace", "Joker", "Wildcard", "Jackpot", "Lucky", "Dizzy", "Giggles", "Sparkle", "Twinkle", "Snuggles", "Cuddles", "Wiggles", "Noodles",
+            "Sprinkles", "Smiley", "Grumpy", "Sleepy", "Bashful", "Dopey", "Sneezy", "Goofy", "Pluto", "Mickey", "Minnie", "Daffy", "Bugs",
+            "Tweety", "Sylvester", "Felix", "Tom", "Jerry", "Spike", "Tyke", "Wally", "Waldo", "Elmo", "Grover", "Oscar", "Bert", "Ernie",
+            "Kermit", "Gonzo", "Fozzie", "Animal", "Beaker", "Phoenix", "Pegasus", "Unicorn", "Mermaid", "Sorcery", "Enigma",
+            "Mystery", "Riddle", "Puzzle", "Paradox", "Echo", "Mirage", "Oasis", "Sahara", "Tundra", "Glacier", "Avalanche", "Tsunami",
+            "Typhoon", "Monsoon", "Zephyr", "Sirocco", "Aurora", "Solstice", "Equinox", "Midnight", "Dawn", "Dusk", "Sunset", "Sunrise", "Horizon"};
 
     private BotNames() {
     }
 
-    private static final String[] WORDS = Stream.of(ADJ, ANIMAL, FOOD, FANTASY, KAWAII, SHORT, GAMER, VERB, PREFIX, FUNNY, ANIME).flatMap(Stream::of)
+    private static final String[] WORDS = Stream.of(ADJ, ANIMAL, FOOD, FANTASY, KAWAII, SHORT, GAMER, VERB, PREFIX, FUNNY, ANIME, GENERIC).flatMap(Stream::of)
             .map(BotNames::plain).filter(w -> w.length() >= 4).toArray(String[]::new);
 
     private static String plain(String s) {
@@ -129,57 +151,38 @@ final class BotNames {
         return idea(r, n -> false);
     }
 
-    /** A plain name first (Naruto, IAteUrMom, StormGoblin); only when it is taken, the twists players used to get one (xXNarutoXx, Naruto92). */
+    /** One word first (Naruto, Doritos, Panda); when the tries are taken, two (StormGoblin, LazyGoku). Never numbers for letters or xX..Xx. */
     static String idea(Random r, java.util.function.Predicate<String> taken) {
-        while (true) {
-            String b = base(r);
-            if (madeUp(b)) {
-                continue;
-            }
-            if (ok(b) && !taken.test(b)) {
-                return b;
-            }
-            for (int i = 0; i < 6; i++) {
-                String d = decorate(b, r);
-                if (ok(d) && !madeUp(d) && !taken.test(d)) {
-                    return d;
-                }
+        for (int i = 0; ; i++) {
+            String n = i < ONE_WORD_TRIES ? one(r) : two(r);
+            if (ok(n) && !madeUp(n) && !taken.test(n)) {
+                return n;
             }
         }
     }
 
-    private static String base(Random r) {
+    private static final int ONE_WORD_TRIES = 3;
+
+    private static String one(Random r) {
+        int roll = r.nextInt(100);
+        return roll < 30 ? pick(ANIME, r) : roll < 55 ? pick(GENERIC, r) : roll < 80 ? pick(NOUN, r) : roll < 92 ? pick(FUNNY, r) : roll < 96 ? pick(GAMER, r) : pick(SHORT, r);
+    }
+
+    private static String two(Random r) {
         String noun = pick(NOUN, r);
-        return switch (r.nextInt(100) / 5) {
-            case 0, 1, 2, 3, 4 -> pick(ADJ, r) + noun;
-            case 5, 6 -> noun;
-            case 7, 8 -> noun + pick(NOUN, r);
-            case 9, 10, 11 -> pick(ANIME, r);
-            case 12, 13, 14 -> pick(FUNNY, r);
-            case 15 -> pick(GAMER, r);
-            case 16 -> pick(SHORT, r);
-            case 17 -> pick(PREFIX, r) + noun;
-            case 18 -> pick(VERB, r) + noun;
-            default -> pick(ADJ, r) + pick(ANIME, r);
+        return switch (r.nextInt(20)) {
+            case 0, 1, 2, 3, 4, 5, 6, 7 -> pick(ADJ, r) + noun;
+            case 8, 9, 10 -> pick(ADJ, r) + pick(ANIME, r);
+            case 11, 12, 13 -> noun + pick(NOUN, r);
+            case 14, 15 -> pick(PREFIX, r) + noun;
+            case 16, 17 -> pick(VERB, r) + noun;
+            default -> pick(ADJ, r) + pick(GENERIC, r);
         };
     }
 
-    private static String decorate(String b, Random r) {
-        char end = b.charAt(b.length() - 1);
-        return switch (r.nextInt(14)) {
-            case 0, 1 -> "xX" + b + "Xx";
-            case 2, 3 -> b + num(r);
-            case 4 -> "ii" + b;
-            case 5 -> b + end;
-            case 6 -> leet(b, r);
-            case 7 -> "x" + b + "x";
-            case 8 -> "oO" + b + "Oo";
-            case 9 -> b + pick(SUFFIX, r);
-            case 10 -> (r.nextBoolean() ? "Its" : "Im") + b;
-            case 11 -> b.toLowerCase(Locale.ROOT) + num(r);
-            case 12 -> altCaps(b, r);
-            default -> b + pick(TAIL, r);
-        };
+    /** Numbers for letters or a twist (xXNarutoXx, iiPikachu, Frieza45, DaRkAnGeL): a resident with one is renamed. */
+    static boolean styled(String n) {
+        return n.matches(".*\\d.*") || n.startsWith("xX") || n.startsWith("oO") || n.startsWith("ii") || n.matches("x[A-Z].*x") || n.matches(".*([a-z][A-Z]){3}.*");
     }
 
     /** The word an alt can share with his main (DarkWolf: Wolf), else the whole name. */
@@ -199,35 +202,4 @@ final class BotNames {
     private static String pick(String[] a, Random r) {
         return a[r.nextInt(a.length)];
     }
-
-    private static String num(Random r) {
-        return switch (r.nextInt(6)) {
-            case 0 -> String.valueOf(80 + r.nextInt(20));
-            case 1 -> "123";
-            case 2 -> String.valueOf(r.nextInt(10));
-            case 3 -> String.valueOf(r.nextInt(100));
-            case 4 -> String.valueOf(r.nextInt(1000));
-            default -> r.nextBoolean() ? "007" : "1337";
-        };
-    }
-
-    private static String leet(String s, Random r) {
-        StringBuilder b = new StringBuilder();
-        for (char c : s.toCharArray()) {
-            int at = "aeiost".indexOf(java.lang.Character.toLowerCase(c));
-            b.append(at >= 0 && r.nextInt(3) != 0 ? "431057".charAt(at) : c);
-        }
-        return b.toString();
-    }
-
-    private static String altCaps(String s, Random r) {
-        StringBuilder b = new StringBuilder();
-        boolean up = r.nextBoolean();
-        for (char c : s.toCharArray()) {
-            b.append(up ? java.lang.Character.toUpperCase(c) : java.lang.Character.toLowerCase(c));
-            up = !up;
-        }
-        return b.toString();
-    }
-
 }

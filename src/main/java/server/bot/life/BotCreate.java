@@ -35,7 +35,7 @@ import java.util.Set;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
-    static final int DAILY_MAX = 100; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
+    static final int DAILY_MAX = 200; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
     static final int LIVING_MAX = 4000; // owner: characters of accounts that have not quit
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
@@ -64,17 +64,12 @@ public final class BotCreate {
         return BotNames.ok(n) && Character.getIdByName(n) < 0;
     }
 
-    /** 60% share a root with the main (DarkWolf: DarkWolfJr, xDarkWolf, WolfAlt, DarkWolf2), the rest are fresh names. */
+    /** 60% share a root with the main (DarkWolf: DarkWolfJr, WolfAlt, WolfMini), the rest are fresh names. */
     static String altName(String main, Random r) {
         if (r.nextInt(100) < 60) {
             String root = BotNames.root(main);
             for (int i = 0; i < 6; i++) {
-                String s = switch (r.nextInt(4)) {
-                    case 0 -> main + "Jr";
-                    case 1 -> "x" + main;
-                    case 2 -> root + BotNames.tail(r);
-                    default -> main + (2 + r.nextInt(8));
-                };
+                String s = r.nextInt(3) == 0 ? main + "Jr" : root + BotNames.tail(r);
                 if (valid(s)) {
                     return s;
                 }
@@ -253,6 +248,19 @@ public final class BotCreate {
         List<int[]> out = new ArrayList<>();
         BotData.importFiles(notes);
         Set<Integer> known = knownToPlayers();
+        List<Integer> all = new ArrayList<>(); // residents, newcomers and alts alike
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT c.id FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE '" + ACCOUNT + "%'");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                all.add(rs.getInt(1));
+            }
+        }
+        for (int id : all) {
+            if (!known.contains(id)) {
+                rename(id);
+            }
+        }
         for (int i : numbers) {
             String account = ACCOUNT + (i + 1);
             int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
@@ -260,9 +268,6 @@ public final class BotCreate {
             if (id >= 0) {
                 if (i >= FIRST_ROSTER) {
                     replan(id, plan(i).path());
-                }
-                if (!known.contains(id)) {
-                    rename(id);
                 }
                 out.add(new int[]{id, accId, 0, i});
                 continue;
@@ -291,10 +296,10 @@ public final class BotCreate {
         return out;
     }
 
-    /** A resident with a made-up name (no real word) gets a fresh one; at boot, before any login, so he is offline. */
+    /** A resident with a made-up name (no real word) or numbers for letters gets a fresh one; at boot, before any login, so he is offline. */
     private static void rename(int charId) {
         String old = Character.getNameById(charId);
-        if (old != null && BotNames.madeUp(old)) {
+        if (old != null && (BotNames.madeUp(old) || BotNames.styled(old))) {
             String n = freshName();
             Character.doNameChange(charId, old, n, -1);
             log.info("bots: renamed {} to {}", old, n);

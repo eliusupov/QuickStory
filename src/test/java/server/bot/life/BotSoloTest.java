@@ -352,12 +352,19 @@ class BotSoloTest {
         int level = 30, from = 100000000;
         BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
         double usual = 0, broke = 0;
-        for (long taste = 1; taste <= 40; taste++) { // a weighted draw: the bands overlap, so one pick each can land either way
-            BotSolo.Settle u = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
-            BotSolo.Settle b = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
-            assertTrue(u.map() >= 0 && b.map() >= 0);
-            usual += BotZones.mean(u.map());
-            broke += BotZones.mean(b.map());
+        java.util.Random was = server.bot.Bot.rng;
+        try {
+            for (long taste = 1; taste <= 40; taste++) { // a weighted draw: the bands overlap, so one pick each can land either way; each pair draws the same number
+                server.bot.Bot.rng = new java.util.Random(taste);
+                BotSolo.Settle u = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+                server.bot.Bot.rng = new java.util.Random(taste);
+                BotSolo.Settle b = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+                assertTrue(u.map() >= 0 && b.map() >= 0);
+                usual += BotZones.mean(u.map());
+                broke += BotZones.mean(b.map());
+            }
+        } finally {
+            server.bot.Bot.rng = was;
         }
         assertTrue(broke < usual, "broke maps lv " + broke / 40 + " vs usual lv " + usual / 40);
     }

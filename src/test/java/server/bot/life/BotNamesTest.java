@@ -21,18 +21,22 @@ class BotNamesTest {
     }
 
     @Test
-    void tenThousandNamesAreValidClassFreeUniqueAndMostlyPlain() {
+    void tenThousandNamesAreValidClassFreeUniqueAndPlain() {
         Random r = new Random(84);
         Set<String> taken = new HashSet<>();
-        int plain = 0;
         for (int i = 0; i < 10_000; i++) {
             String n = BotNames.idea(r, taken::contains);
             assertTrue(BotNames.ok(n), n);
             assertFalse(BotNames.jobWord(n), n);
             assertTrue(taken.add(n), "unique " + n);
-            plain += n.matches("[A-Za-z]+") && !n.startsWith("xX") && !n.startsWith("ii") ? 1 : 0;
+            assertTrue(n.matches("[A-Za-z]+") && !BotNames.styled(n), "owner: no numbers for letters, no xX: " + n);
         }
-        assertTrue(plain > 5_000, "plain names first, twists only when taken: " + plain);
+        for (String n : new String[]{"xXVegetaXx", "iiPikachu", "Frieza45", "oOHaruOo", "xRyukx", "DaRkAnGeL", "Sh1k4m4ru"}) {
+            assertTrue(BotNames.styled(n), n);
+        }
+        for (String n : new String[]{"Naruto", "Doritos", "IAteUrMom", "StormGoblin", "NoGfLOL", "Xenon"}) {
+            assertFalse(BotNames.styled(n), n);
+        }
     }
     /** Owner: believable player names. New names always hold a real word; made-up syllable names are caught for a rename. */
     @Test
