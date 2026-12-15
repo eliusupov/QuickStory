@@ -114,7 +114,8 @@ public final class BotTradeChat {
             BotDeal.noted(bot, speaker, text, chan);
             return false;
         }
-        if (BotDeal.hasSession(bot, speaker) && BotDeal.hear(bot, speaker, text, chan)) {
+        boolean reposted = chat == BotBrain.Chat.MAP && !named && !posted.isEmpty() && posted.stream().allMatch(o -> o.price() <= 0); // his unpriced ad again: nothing new to answer
+        if (BotDeal.hasSession(bot, speaker) && !reposted && BotDeal.hear(bot, speaker, text, chan)) {
             return true;
         }
         if (chat != BotBrain.Chat.MAP && chat != BotBrain.Chat.WHISPER || b.leader() == speaker) {
@@ -396,7 +397,7 @@ public final class BotTradeChat {
     private static BotDealIntent.Reading reading(Character bot, Order o) {
         BotMarket.Interest in = BotMarket.impl.get().interest(bot, o);
         String item = in != null && o.target().fits(in.itemId()) ? name(in.itemId()) : label(o.target()); // the one he trades, not the first of a kind
-        BotDealFsm.Slots s = new BotDealFsm.Slots(item, Math.max(0, o.qty()), false, o.price(), o.each(), false, false, false, 0, o.side(), BotDealFsm.Slots.ANY);
+        BotDealFsm.Slots s = new BotDealFsm.Slots(item, Math.max(0, o.qty()), false, o.price(), o.each(), false, false, false, 0, o.side(), o.target().percent() > 0 ? o.target().percent() + "%" : BotDealFsm.Slots.ANY); // "100%" keeps the 10% and 60% of the same name out
         return new BotDealIntent.Reading(o.side() == Side.PRICE_CHECK ? Intent.ASK_PRICE : Intent.NAME_ITEM, s, true);
     }
 

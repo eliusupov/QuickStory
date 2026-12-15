@@ -149,7 +149,8 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Megaphones (owner): every kind (plain: his channel; super, item, triple: all channels) is read by the map-ad parser and logged word for word (`[mega]` line + AD event: what it parsed to, how many bots could fill it, how many answered). Up to two bots that can fill it answer, in map chat on his map, else by whisper: a megaphone invites whispers, so no buddy needed (only the answering bots): `BotTradeChat.megaphone`, `BotAdLog.megaphone`.
 - Trader types GENEROUS 0.9-1.0, FAIR 1.0-1.1, GREEDY 1.1-1.25 of fair; undercut 1-5%: `shop/BotTrade.java`, `shop/BotAsk.java`.
 - Scrolled equips: value = clean + the sure scrolls' cost + a luck premium; dead slots cost 0.5 each. A 100%-scroll result is worth only what it cost, no premium; only luck (successes above the failing scroll's expected) earns one: `shop/BotScrolled.java`.
-- Craftsmen scroll to sell and gamble only at positive expected value: `shop/BotCraft.java`.
+- Craftsmen scroll to sell and gamble only at positive expected value: `shop/BotCraft.java`. A craftsman pays for a clean base at most what a clean copy is worth (BotPlan.hi), never the scrolling profit: `BotPlan.judge`.
+- A chat bid on an ad with a success rate ("cape for dex 100%") names only that scroll, not its 10%/60% namesakes; the poster re-posting his unpriced ad mid-deal gets no reply: `BotTradeChat.reading`, `BotTradeChat.heard`.
 - Merchants: 10% of FAIR and GREEDY bots (~8% of all) buy underpriced listings and relist above cost; 1:1 trades lowball at 0.65, open high at 1.10-1.25 of fair, 3 B> adverts: `shop/BotMerchant.java`.
 - Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).
 

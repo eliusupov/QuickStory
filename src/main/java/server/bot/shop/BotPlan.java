@@ -348,8 +348,8 @@ public final class BotPlan {
             FLIPS.computeIfAbsent(bot.getId(), k -> ConcurrentHashMap.newKeySet()).add(id);
             return new Verdict(Kind.FLIP, flip);
         }
-        long craft = qty == 1 ? BotCraft.fmLimit(bot, item, price, plan.spendable) : 0;
-        if (craft > 0) {
+        long craft = qty == 1 ? Math.min(BotCraft.fmLimit(bot, item, price, plan.spendable), hi(bot, item)) : 0; // the scrolling profit is his, not the seller's
+        if (craft > 0 && price <= craft) {
             return new Verdict(Kind.USE, craft);
         }
         return Verdict.SKIP;
