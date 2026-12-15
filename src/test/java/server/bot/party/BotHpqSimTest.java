@@ -75,7 +75,7 @@ class BotHpqSimTest {
                 BotKpqTest.online(b.bot);
                 b.bot.setEventInstance(eim);
             }
-            boolean planted = s.run(8 * 60_000, () -> plantedAll(s));
+            boolean planted = PqWatch.run(s, "HPQ seeds", bots, 8 * 60_000, () -> plantedAll(s));
             StringBuilder why = new StringBuilder();
             for (Bot b : bots) {
                 why.append("\n ").append(b.bot.getName()).append(" at ").append(b.bot.getPosition()).append(" mode ").append(b.mode()).append(" noWay ").append(b.move.noWay);
@@ -148,7 +148,7 @@ class BotHpqSimTest {
                 b.bot.getInventory(InventoryType.ETC).addItem(new Item(BotHpq.CAKE, (short) 0, (short) cakes[k]));
             }
             BotHpqLead.begin(List.of(lead.bot.getId(), s.bot.getId()), BotClock.now()).entered = true;
-            boolean fed = s.run(4 * 60_000, cleared::get);
+            boolean fed = PqWatch.run(s, "HPQ cakes", List.of(lead, members.get(0), members.get(1), members.get(2)), 4 * 60_000, cleared::get);
             StringBuilder why = new StringBuilder();
             for (Bot b : players.stream().map(c -> server.bot.BotRoster.BOTS.get(c.getId())).toList()) {
                 why.append("\n ").append(b.bot.getName()).append(" cakes ").append(b.bot.getItemQuantity(BotHpq.CAKE, false)).append(" at ").append(b.bot.getPosition()).append(" mode ").append(b.mode());

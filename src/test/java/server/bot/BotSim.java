@@ -159,7 +159,7 @@ public final class BotSim implements AutoCloseable {
         Bot.rng = null;
         self = new Bot();
         self.bot = bot;
-        self.leader = owner;
+        self.lead(owner);
         self.planSeed = 0; // the sims' fixed first roll
         BotRoster.register(self);
     }
@@ -398,7 +398,7 @@ public final class BotSim implements AutoCloseable {
         }
         Bot b = new Bot();
         b.bot = ch;
-        b.leader = owner;
+        b.lead(owner);
         b.planSeed = 0;
         BotRoster.register(b);
         extra.add(b);

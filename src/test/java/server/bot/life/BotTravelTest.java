@@ -45,6 +45,13 @@ class BotTravelTest {
     }
 
     @Test
+    void thePqExitRoomsLeadOutByTheirNpc() {
+        assertEquals(List.of(new BotTravel.Link(221024500, BotTravel.Kind.NPC, "2040047")), BotTravelMap.route(922010000, 221024500, true));
+        assertEquals(List.of(new BotTravel.Link(103000000, BotTravel.Kind.NPC, "9020002")), BotTravelMap.route(103000890, 103000000, true));
+        assertEquals(List.of(new BotTravel.Link(100000200, BotTravel.Kind.NPC, "1012113")), BotTravelMap.route(910010300, 100000200, true));
+    }
+
+    @Test
     void theKerningTrainTakesBotsToKerningSquareAndBack() {
         List<BotTravel.Link> there = BotTravelMap.route(103000000, 103040000, true);
         assertEquals(List.of(103000100, 103000310, 103040000), there.stream().map(BotTravel.Link::to).toList());

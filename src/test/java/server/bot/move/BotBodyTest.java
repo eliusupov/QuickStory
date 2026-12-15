@@ -305,7 +305,7 @@ class BotBodyTest {
         BotBody b = body(new int[][]{{1, -400, 0, 400, 0, 0, 0}, {2, -400, 120, 400, 120, 0, 0}}, NO_LADDERS, 0, 0);
         BotNav.Edge drop = new BotNav.Edge(1, 2, BotNav.Kind.DROP, 0, 0, 120);
         for (int i = 0; i < 40 && b.phys.yi() < 120; i++) {
-            hold(b, 50, b.keys(drop, null));
+            hold(b, 50, b.keys(drop, null, null));
         }
         assertEquals(120, b.phys.yi());
     }
@@ -316,7 +316,7 @@ class BotBodyTest {
         BotNav.Plat from = new BotNav.Plat(1, -400, 400, 0, 0);
         BotNav.Edge jump = new BotNav.Edge(1, 2, BotNav.Kind.JUMP, 46, 120, -50);
         for (int i = 0; i < 60 && b.phys.yi() != -50; i++) {
-            hold(b, 50, b.keys(jump, from));
+            hold(b, 50, b.keys(jump, from, null));
         }
         assertEquals(-50, b.phys.yi());
         assertTrue(b.phys.xi() >= 100);
@@ -331,7 +331,7 @@ class BotBodyTest {
         BotRoute r = new BotRoute();
         BotNav.Edge up = new BotNav.Edge(1, 1, BotNav.Kind.ROPE, 50, 50, -120);
         for (int i = 0; i < 40 && !b.phys.climbing(); i++) {
-            hold(b, 50, b.keys(up, null));
+            hold(b, 50, b.keys(up, null, null));
         }
         assertTrue(b.phys.climbing(), "on the rope");
         boolean off = false;
@@ -349,12 +349,12 @@ class BotBodyTest {
         BotBody b = body(fhs, rope, 0, 0);
         BotNav.Edge up = new BotNav.Edge(1, 2, BotNav.Kind.ROPE, 50, 50, -120);
         for (int i = 0; i < 80 && b.phys.yi() != -120; i++) {
-            hold(b, 50, b.keys(up, null));
+            hold(b, 50, b.keys(up, null, null));
         }
         assertEquals(-120, b.phys.yi());
         BotNav.Edge down = new BotNav.Edge(2, 1, BotNav.Kind.ROPE, 50, 50, 0);
         for (int i = 0; i < 80 && b.phys.yi() != 0; i++) {
-            hold(b, 50, b.keys(down, null));
+            hold(b, 50, b.keys(down, null, null));
         }
         assertEquals(0, b.phys.yi());
     }
@@ -368,7 +368,7 @@ class BotBodyTest {
         AbsoluteLifeMovement onRope = null;
         for (int i = 0; i < 40 && onRope == null; i++) {
             t += 50;
-            byte[] mv = b.advance(t, b.keys(up, null));
+            byte[] mv = b.advance(t, b.keys(up, null, null));
             if (mv != null && b.phys.climbing()) {
                 List<LifeMovementFragment> frags = new Parse().parse(mv);
                 onRope = (AbsoluteLifeMovement) frags.get(frags.size() - 1);
@@ -418,7 +418,7 @@ class BotBodyTest {
         BotBody b = body(fhs, new int[][]{{50, -118, -30, 0}}, 50, 0);
         BotNav.Edge up = new BotNav.Edge(1, 2, BotNav.Kind.ROPE, 50, 50, -120);
         for (int i = 0; i < 40 && !b.phys.climbing(); i++) {
-            hold(b, 50, b.keys(up, null));
+            hold(b, 50, b.keys(up, null, null));
         }
         assertTrue(b.phys.climbing());
         int x = b.phys.xi();

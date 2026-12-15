@@ -162,7 +162,7 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean done = s.run(15 * 60_000, () -> lyingNear(s.map, BotLpq.PASS, lead.getPosition()) >= BotLpq.need(1));
+            boolean done = PqWatch.run(s, "LPQ stageOneThePassesComeToTheLeader", bots, 15 * 60_000, () -> lyingNear(s.map, BotLpq.PASS, lead.getPosition()) >= BotLpq.need(1));
             assertTrue(done, "passes at the leader " + lyingNear(s.map, BotLpq.PASS, lead.getPosition()) + why(s, bots));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
@@ -188,7 +188,7 @@ class BotLpqSimTest {
             Map<String, String> props = new HashMap<>(Map.of("statusStg2", "-1"));
             EventInstanceManager eim = party(s, null, bots, props);
             boxDrops(BotLpq.BOX);
-            boolean done = s.run(15 * 60_000, () -> eim.getProperty("2stageclear") != null);
+            boolean done = PqWatch.run(s, "LPQ stageTwoTheBoxesAndTheTrapRoom", bots, 15 * 60_000, () -> eim.getProperty("2stageclear") != null);
             StringBuilder rs = new StringBuilder();
             for (MapObject o : s.mapOf(922010200).getReactors()) {
                 server.maps.Reactor r = (server.maps.Reactor) o;
@@ -239,7 +239,7 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean done = s.run(15 * 60_000, () -> eim.getProperty("3stageclear") != null);
+            boolean done = PqWatch.run(s, "LPQ stageThreeBloctopusAndBoxes", bots, 15 * 60_000, () -> eim.getProperty("3stageclear") != null);
             assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + why(s, bots));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
@@ -262,7 +262,7 @@ class BotLpqSimTest {
                 b.bot.gainMeso(10_000, false);
             }
             java.util.Set<String> entered = new java.util.TreeSet<>(), unmarked = new java.util.TreeSet<>();
-            boolean done = s.run(15 * 60_000, () -> {
+            boolean done = PqWatch.run(s, "LPQ stageFourEveryRoomToTheRightJob", bots, 15 * 60_000, () -> {
                 for (Bot b : bots) {
                     for (BotLpq.Room r : BotLpq.rooms(s.map)) {
                         if (b.bot.getMapId() == r.map() && entered.add(r.portal()) && !BotLpq.marked(s.map, r.at())) {
@@ -295,7 +295,7 @@ class BotLpqSimTest {
             for (int r = 1; r <= 6; r++) {
                 natives(s, stage + r);
             }
-            boolean done = s.run(20 * 60_000, () -> eim.getProperty("5stageclear") != null);
+            boolean done = PqWatch.run(s, "LPQ stageFiveEveryRoomByItsWayIn", bots, 20 * 60_000, () -> eim.getProperty("5stageclear") != null);
             StringBuilder rooms = new StringBuilder();
             for (int r = 1; r <= 6; r++) {
                 MapleMap m = s.mapOf(stage + r);
@@ -390,7 +390,7 @@ class BotLpqSimTest {
             for (Bot b : bots) {
                 b.bot.gainMeso(10_000, false);
             }
-            boolean done = s.run(20 * 60_000, () -> allOn(bots, 922010700));
+            boolean done = PqWatch.run(s, "LPQ stageSixTheBoxesAreLearnedAndEveryoneClimbs", bots, 20 * 60_000, () -> allOn(bots, 922010700));
             assertTrue(done, "answers " + BotLpq.shared(eim).answer + " wrong " + BotLpq.shared(eim).wrong + why(s, bots));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
@@ -420,7 +420,7 @@ class BotLpqSimTest {
             o.writeShort(-915);
             new net.server.channel.handlers.InnerPortalHandler().handlePacket(new net.packet.ByteBufInPacket(io.netty.buffer.Unpooled.wrappedBuffer(o.getBytes())), lead.getClient());
             assertTrue(BotLpq.shared(eim).answer.get(2) == 2, "inner portal not read: " + BotLpq.shared(eim).answer);
-            boolean done = s.run(20 * 60_000, () -> allOn(bots, 922010700));
+            boolean done = PqWatch.run(s, "LPQ stageSixAPlayersCoinAndBoxUseAreRead", bots, 20 * 60_000, () -> allOn(bots, 922010700));
             assertTrue(done, "answers " + BotLpq.shared(eim).answer + " wrong " + BotLpq.shared(eim).wrong + why(s, bots));
             MapleMap m = s.mapOf(stage);
             List<List<BotLpq.Box>> rows = BotLpq.rows(m);
@@ -524,7 +524,7 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean done = s.run(15 * 60_000, () -> {
+            boolean done = PqWatch.run(s, "LPQ stageSevenTheShootersBringRombardDown", bots, 15 * 60_000, () -> {
                 timers.run();
                 return eim.getProperty("7stageclear") != null;
             });
@@ -541,7 +541,7 @@ class BotLpqSimTest {
         try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
             List<Bot> bots = six(s, SIX, st);
             EventInstanceManager eim = party(s, null, bots, new HashMap<>());
-            boolean done = s.run(30 * 60_000, () -> eim.getProperty("8stageclear") != null);
+            boolean done = PqWatch.run(s, "LPQ stageEightFiveOfNineFound", bots, 30 * 60_000, () -> eim.getProperty("8stageclear") != null);
             assertTrue(done, "combo " + eim.getProperty("stage8combo") + " wrong tries " + eim.wrongEffects() + why(s, bots));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
@@ -562,7 +562,7 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean done = s.run(20 * 60_000, () -> {
+            boolean done = PqWatch.run(s, "LPQ stageNineAlisharAndTheKey", bots, 20 * 60_000, () -> {
                 timers.run();
                 return eim.getProperty("cleared") != null;
             });
@@ -578,7 +578,7 @@ class BotLpqSimTest {
         try (BotSim s = new BotSim(true, BotLpq.BONUS, at, at, SIX[0], 40)) {
             List<Bot> bots = six(s, SIX, at);
             party(s, null, bots, new HashMap<>());
-            boolean done = s.run(5 * 60_000, () -> allOn(bots, BotLpq.TOWN));
+            boolean done = PqWatch.run(s, "LPQ bonusAndPrizeThenHome", bots, 5 * 60_000, () -> allOn(bots, BotLpq.TOWN));
             assertTrue(done, why(s, bots));
             for (Bot b : bots) {
                 assertTrue(server.partyquest.LudiPqReward.clears(b.bot) == 1, b.bot.getName() + " clears " + server.partyquest.LudiPqReward.clears(b.bot));

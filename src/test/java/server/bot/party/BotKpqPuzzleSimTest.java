@@ -189,7 +189,7 @@ class BotKpqPuzzleSimTest {
             Set<String> tried = new HashSet<>();
             long[] stable = {0};
             int[][] last = {null};
-            boolean cleared = s.run(600_000, () -> {
+            boolean cleared = PqWatch.run(s, "KPQ puzzle " + st + " step " + stepMs, List.of(s.self, b2, b3), 600_000, () -> {
                 List<Point> bots = new ArrayList<>();
                 for (Character c : party.subList(1, 4)) {
                     bots.add(c.getPosition());

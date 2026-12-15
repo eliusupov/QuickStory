@@ -140,11 +140,13 @@ public final class BotTravel {
      * scripts/npc/2030000.js: Jeff in Ice Valley II lets level 50+ through to Sharp Cliff, the way to El Nath's Wolf Territory, Dead Trees and Dead Mine.
      * scripts/npc/1002002.js: Pison in Lith Harbor, line 0: 1500 mesos to Florina Beach. scripts/npc/1081001.js: Pison at Florina Beach back to where he saved (Lith Harbor).
      * scripts/npc/1052007.js: the ticket reader in Kerning Subway Station, line 0: free, the KerningTrain event rides him to Kerning Square Station.
+     * The PQ exit rooms have no portal out (a run that ends early puts the party there): 2040047.js Sgt. Anderson to Ludibrium's lobby, 9020002.js Nella to Kerning City, 1012113.js Tommy to Henesys Park.
      */
     static final List<Ride> RIDES = List.of(new Ride(2030000, 211040200, 211040300, 50, 0, -1),
             new Ride(1002002, 104000000, 110000000, 0, 1500, 0),
             new Ride(1081001, 110000000, 104000000, 0, 0, -1),
-            new Ride(1052007, 103000100, 103000310, 0, 0, 0));
+            new Ride(1052007, 103000100, 103000310, 0, 0, 0),
+            new Ride(2040047, 922010000, 221024500, 0, 0, -1), new Ride(9020002, 103000890, 103000000, 0, 0, -1), new Ride(1012113, 910010300, 100000200, 0, 0, -1));
 
     /** Portal scripts that start a timed ride (KerningTrain, Elevator events) instead of warping to the portal's map. */
     private static final String ELEVATOR = "elevator";

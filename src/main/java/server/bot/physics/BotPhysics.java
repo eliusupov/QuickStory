@@ -36,6 +36,8 @@ public final class BotPhysics {
     public static final double WALK_PX_S = CONSTANTS.walkSpeed, JUMP_PX_S = CONSTANTS.jumpSpeed, GRAVITY_PX_S2 = CONSTANTS.gravityAcc, FALL_PX_S = CONSTANTS.fallSpeed;
     /** Deceleration of a walker with no key held on flat ground (walkDrag / shoe mass), px/s^2. */
     public static final double BRAKE_PX_S2 = CONSTANTS.walkDrag / new VecCtrl.Shoe().mass;
+    /** A key against his drift in the air slows him by 2 x floatDrag2 / shoe mass (CalcFloat), px/s^2. */
+    public static final double AIR_BRAKE_PX_S2 = 2 * CONSTANTS.floatDrag2 / new VecCtrl.Shoe().mass;
 
     // the whole-number constants come from Physics.img, the decimal ones (written with commas in the wz xml) keep the Constants defaults
     private static VecSpace.Constants constants() {

@@ -144,8 +144,13 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Merchants: 10% of FAIR and GREEDY bots (~8% of all) buy underpriced listings and relist above cost; 1:1 trades lowball at 0.65, open high at 1.10-1.25 of fair, 3 B> adverts: `shop/BotMerchant.java`.
 - Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).
 
+- A running jump to a rope standing off a floor's end: the client catches a rope in the air only falling, so when the planned takeoff would pass it still rising he takes off where his own speed and jump (`VecCtrlJump.justJump`) bring him past it halfway down (Ludi PQ stage 1's fourth rope, every map alike): `move/BotBody.ropeTake`.
+- On a jump to a floor he taps the key against his drift (the client's air brake, 2 x floatDrag2 / mass, `CalcFloat`) only while his flight would carry him off its far end (Henesys PQ's flower 0 block): `move/BotBody.airSteer`.
+- The PQ exit rooms (Ludi 922010000, Kerning 103000890, Henesys 910010300) have no portal out: their NPC is a ride in the travel graph (`life/BotTravel.RIDES`).
+
 ## Tests
 - `src/test/java/server/bot/shop/BotMarketSimTest.java` is the future-proof market simulation; run it after any price or trade change.
+- PQ sims report each stage's time and each bot's share of active time and its stand-stills of 15 s+ to `target/pq-report.txt` (`party/PqWatch.java`).
 
 ## Monitoring
 - `docs/work-plan/live-monitor-2026-12-10.md` does not exist in this tree.

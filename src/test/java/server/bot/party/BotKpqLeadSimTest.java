@@ -160,7 +160,7 @@ class BotKpqLeadSimTest {
                 b.bot.setEventInstance(eim);
             }
             party(s, List.of(s.self, b2, b3), lead);
-            boolean cleared = s.run(15 * 60_000, () -> props.containsKey(st.cleared()));
+            boolean cleared = PqWatch.run(s, "KPQ lead " + st, all, 15 * 60_000, () -> props.containsKey(st.cleared()));
             assertTrue(cleared, "no clear after " + wrong.get() + " wrong checks; props " + props + " lead at " + lead.bot.getPosition() + " mode " + lead.mode() + " " + s.tickErrors);
             assertTrue(wrong.get() < st.combos.size(), "a combo checked twice: " + wrong.get());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
@@ -202,7 +202,7 @@ class BotKpqLeadSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean cleared = s.run(20 * 60_000, () -> eim.getProperty("1stageclear") != null);
+            boolean cleared = PqWatch.run(s, "KPQ lead stage 1", all, 20 * 60_000, () -> eim.getProperty("1stageclear") != null);
             assertTrue(cleared, "no clear: leader passes " + lead.bot.getItemQuantity(BotKpq.PASS, false) + " at " + lead.bot.getPosition() + " mode " + lead.mode()
                     + " grid " + grid + why(s, all) + " " + s.tickErrors);
         }
@@ -250,7 +250,7 @@ class BotKpqLeadSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean cleared = s.run(25 * 60_000, () -> props.containsKey("5stageclear"));
+            boolean cleared = PqWatch.run(s, "KPQ lead stage 5", all, 25 * 60_000, () -> props.containsKey("5stageclear"));
             assertTrue(cleared, "no clear, kills " + s.live.kills + why(s, all) + " " + s.tickErrors);
         }
     }

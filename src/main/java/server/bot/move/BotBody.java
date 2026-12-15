@@ -389,8 +389,8 @@ public final class BotBody {
     private int viaSeg = -1; // the rope of a catch chain he last caught (index in via / 4), -1: none yet
     private boolean viaUp, roped; // roped: has hung on a rope since he left the floor
 
-    /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on; air steering is only what physics allows. */
-    int keys(BotNav.Edge e, BotNav.Plat from) {
+    /** Keys to hold this tick to cross `e`, from the platform `from` (may be null) he stands on, to `onto` (may be null); air steering is only what physics allows. */
+    int keys(BotNav.Edge e, BotNav.Plat from, BotNav.Plat onto) {
         int x = phys.xi(), y = phys.yi();
         int[] via = e.via();
         roped = phys.climbing() || roped && !phys.onGround();
@@ -426,12 +426,7 @@ public final class BotBody {
         }
         if (!phys.onGround()) {
             boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && (e.toY() < y || from != null && e.toY() >= from.y() && e.grabY() != Integer.MAX_VALUE) && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
-            int steer = Math.abs(air - x) > AIR_DEADBAND ? side(air - x) : 0;
-            double vx = phys.hspeedPxPerSec();
-            if (steer == LEFT && vx > 0 || steer == RIGHT && vx < 0) { // the opposite key turns him in mid-air: a player just lets go
-                steer = 0;
-            }
-            return (grab ? UP : 0) | steer;
+            return (grab ? UP : 0) | airSteer(air - x, e.kind() == BotNav.Kind.JUMP ? onto : null);
         }
         int d = e.x() - x;
         boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;
@@ -461,7 +456,8 @@ public final class BotBody {
             }
             default -> { // rope, ladder
                 if (e.grabX() != BotNav.Edge.NO_GRAB) {
-                    return jumpKeys(e.x(), e.grabX(), from, x, d, still);
+                    int take = ropeTake(e.x(), e.grabX(), from);
+                    return jumpKeys(take, e.grabX(), from, x, take - x, still);
                 }
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);
@@ -479,6 +475,33 @@ public final class BotBody {
                 return DOWN;
             }
         }
+    }
+
+    /** The client catches a rope in the air only falling: a running jump from where his own speed and jump (VecCtrlJump.justJump) top out just before it; only when the graph's takeoff would carry him past it still rising. */
+    private int ropeTake(int takeX, int ropeX, BotNav.Plat from) {
+        int dir = Integer.signum(ropeX - takeX);
+        double apex = BotPhysics.WALK_PX_S * Math.min(phys.speedStat(), 140) / 100 * BotPhysics.JUMP_PX_S * Math.max(80, Math.min(123, phys.jumpStat())) / 100 / BotPhysics.GRAVITY_PX_S2;
+        if (dir == 0 || from == null || (ropeX - takeX) * dir >= apex) {
+            return takeX;
+        }
+        int t = ropeX - dir * (int) (apex * 1.5); // he crosses it halfway down his fall: a takeoff a tick late or early still catches it
+        return from.x1() + ARRIVE <= t && t <= from.x2() - ARRIVE ? t : takeX;
+    }
+
+    /** In the air: toward the landing; the key against his drift (the client's air brake, CalcFloat) only while his flight would carry him off the far end of the floor he lands on. */
+    private int airSteer(int d, BotNav.Plat to) {
+        int steer = Math.abs(d) > AIR_DEADBAND ? side(d) : 0;
+        double vx = phys.hspeedPxPerSec(), vy = phys.vspeedPxPerSec();
+        if (to == null || vx == 0 || phys.yi() >= to.y()) {
+            return vx * d < 0 ? 0 : steer;
+        }
+        double g = BotPhysics.GRAVITY_PX_S2, t = (-vy + Math.sqrt(vy * vy + 2 * g * (to.y() - phys.y()))) / g; // time left until he falls to its height
+        double land = phys.x() + vx * t;
+        int far = vx > 0 ? to.x2() - AIR_DEADBAND : to.x1() + AIR_DEADBAND;
+        if (vx > 0 ? land > far : land < far) {
+            return side(vx > 0 ? -1 : 1);
+        }
+        return vx * d < 0 ? 0 : steer; // the opposite key turns him in mid-air: short of the far end a player just lets go
     }
 
     /** Walk toward a spot, letting go early enough that friction brings him to rest on it. */

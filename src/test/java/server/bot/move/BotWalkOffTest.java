@@ -33,7 +33,7 @@ class BotWalkOffTest {
         Foothold fh = map.getFootholds().findBelow(new Point(500, from.y() - 30));
         BotBody body = new BotBody(BotPhysics.forMap(map), 500, BotNav.footingY(fh, 500), 0);
         for (long t = 50; t <= 8000; t += 50) {
-            int keys = body.keys(e, from);
+            int keys = body.keys(e, from, null);
             assertEquals(0, keys & BotPhysics.JUMP, "jump pressed at " + body.phys.xi() + "," + body.phys.yi());
             body.advance(t, keys);
             if (body.phys.onGround() && nav.platformOf(body.phys, new Point(body.phys.xi(), body.phys.yi())) == LOWER) {

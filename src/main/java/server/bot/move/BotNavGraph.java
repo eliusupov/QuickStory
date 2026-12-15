@@ -305,7 +305,7 @@ public abstract class BotNavGraph {
             BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
             boolean left = false, ok = false, jumped = false;
             for (long t = run[1]; t <= carryMs; t += run[1]) {
-                int keys = b.keys(e, from);
+                int keys = b.keys(e, from, plats.get(e.to()));
                 jumped |= (keys & BotPhysics.JUMP) != 0;
                 b.advance(t, keys);
                 left |= b.busy();

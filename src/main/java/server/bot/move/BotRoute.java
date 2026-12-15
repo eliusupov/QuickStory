@@ -53,7 +53,7 @@ public final class BotRoute {
             plan = e;
             note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
-        return steer(body, plan, nav.plats.get(plan.from()));
+        return steer(body, plan, nav.plats.get(plan.from()), nav.plats.get(plan.to()));
     }
 
     private BotNav.Edge pick(BotNav nav, int from, int dest, int x) {
@@ -81,9 +81,9 @@ public final class BotRoute {
         return true;
     }
 
-    private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from) {
-        body.steer = () -> body.keys(e, from);
-        return body.keys(e, from);
+    private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from, BotNav.Plat to) {
+        body.steer = () -> body.keys(e, from, to);
+        return body.keys(e, from, to);
     }
 
     static final int ROPE_STALL_TICKS = 40; // behavior: this many ticks (2 s) on a rope without moving and he lets go
@@ -94,7 +94,7 @@ public final class BotRoute {
             flyFrom = server.bot.BotUptime.now();
         }
         flying = plan != null ? plan : flying;
-        int k = plan != null ? steer(body, plan, nav.plats.get(plan.from())) : body.phys.climbing() ? BotPhysics.UP : 0;
+        int k = plan != null ? steer(body, plan, nav.plats.get(plan.from()), nav.plats.get(plan.to())) : body.phys.climbing() ? BotPhysics.UP : 0;
         return unstall(body, k);
     }
 
@@ -153,7 +153,7 @@ public final class BotRoute {
         if (!stay) {
             return body.phys.onGround() ? -1 : 0;
         }
-        return body.keys(e, nav.plats.get(e.from()));
+        return body.keys(e, nav.plats.get(e.from()), nav.plats.get(e.to()));
     }
 
     /** Keys to climb to `spot` on a rope from platform `here`, or -1 when no rope leads there. */

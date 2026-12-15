@@ -1,0 +1,122 @@
+package server.bot.party;
+
+import server.bot.Bot;
+import server.bot.BotClock;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+/** Watches a PQ sim tick by tick: the stage's time, and per bot how long it worked (moved, swung, changed map) and its longest stand-still. */
+final class PqWatch {
+    static final Path OUT = Path.of("target", "pq-report.txt");
+    final String name;
+    final List<Bot> bots;
+    final long start = BotClock.now();
+    final Point[] last;
+    final int[] map;
+    final long[] still, stillFrom, longest, active;
+    final String[] longestAt, stillAt;
+    final StringBuilder spells = new StringBuilder();
+    long prev = BotClock.now();
+
+    PqWatch(String name, List<Bot> bots) {
+        this.name = name;
+        this.bots = bots;
+        int n = bots.size();
+        last = new Point[n];
+        map = new int[n];
+        still = new long[n];
+        stillFrom = new long[n];
+        longest = new long[n];
+        active = new long[n];
+        longestAt = new String[n];
+        stillAt = new String[n];
+        for (int i = 0; i < n; i++) {
+            last[i] = new Point(bots.get(i).bot.getPosition());
+            map[i] = bots.get(i).bot.getMapId();
+            stillFrom[i] = start;
+        }
+    }
+
+    /** Wraps a sim's stop condition: samples every bot each tick. */
+    BooleanSupplier until(BooleanSupplier done) {
+        return () -> {
+            long now = BotClock.now(), dt = now - prev;
+            prev = now;
+            for (int i = 0; i < bots.size(); i++) {
+                Bot b = bots.get(i);
+                Point p = b.bot.getPosition();
+                boolean busy = !p.equals(last[i]) || b.bot.getMapId() != map[i] || b.swingUntil > now;
+                last[i] = new Point(p);
+                map[i] = b.bot.getMapId();
+                if (busy) {
+                    active[i] += dt;
+                    spell(i, now);
+                    stillFrom[i] = now;
+                    stillAt[i] = null;
+                } else if (stillAt[i] == null) {
+                    stillAt[i] = b.bot.getMapId() + " " + p.x + "," + p.y + " " + b.mode() + " | mobs " + b.bot.getMap().getAllMonsters().stream().filter(server.life.Monster::isAlive).map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y).toList();
+                }
+                if (!busy && now - stillFrom[i] > longest[i]) {
+                    longest[i] = now - stillFrom[i];
+                    longestAt[i] = b.bot.getMapId() + " " + p.x + "," + p.y + " " + b.mode();
+                }
+            }
+            return done.getAsBoolean();
+        };
+    }
+
+    /** A stand-still of 15 s or more, in the report's timeline. */
+    private void spell(int i, long now) {
+        if (now - stillFrom[i] >= 15_000) {
+            spells.append(String.format("    %-10s still %5.1f-%5.1f s at %s%n", bots.get(i).bot.getName(), (stillFrom[i] - start) / 1000.0, (now - start) / 1000.0, stillAt[i]));
+        }
+    }
+
+    /** s.run under a watch; the report goes to target/pq-report.txt. */
+    static boolean run(server.bot.BotSim s, String name, List<Bot> bots, long maxMs, BooleanSupplier done) throws Exception {
+        PqWatch w = new PqWatch(name, bots);
+        boolean ok = s.run(maxMs, w.until(done));
+        w.report(ok);
+        return ok;
+    }
+
+    long ms() {
+        return BotClock.now() - start;
+    }
+
+    /** The longest stand-still of any bot, ms. */
+    long worstStill() {
+        long w = 0;
+        for (long l : longest) {
+            w = Math.max(w, l);
+        }
+        return w;
+    }
+
+    String report(boolean done) {
+        long t = Math.max(1, ms());
+        StringBuilder r = new StringBuilder(String.format("%s %s in %.1f s%n", name, done ? "done" : "NOT DONE", t / 1000.0));
+        for (int i = 0; i < bots.size(); i++) {
+            Bot b = bots.get(i);
+            r.append(String.format("  %-10s %-12s active %3d%%  longest still %5.1f s%s%n", b.bot.getName(), b.bot.getJob(), 100 * active[i] / t, longest[i] / 1000.0,
+                    longestAt[i] == null ? "" : " at " + longestAt[i]));
+        }
+        for (int i = 0; i < bots.size(); i++) {
+            spell(i, BotClock.now());
+        }
+        r.append(spells);
+        try {
+            Files.createDirectories(OUT.getParent());
+            Files.writeString(OUT, r, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return r.toString();
+    }
+}

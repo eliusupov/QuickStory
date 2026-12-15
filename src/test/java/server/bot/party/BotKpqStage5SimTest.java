@@ -75,7 +75,7 @@ class BotKpqStage5SimTest {
             int need = BotKpq.script().passes();
             long start = BotClock.now();
             // the spawn ledge has no way back up: the bots bring every pass as near as they get and wait; then he steps over to Cloto's side
-            boolean waiting = s.run(20 * 60_000, () -> bots.stream().mapToInt(b -> b.bot.getItemQuantity(BotKpq.PASS, false)).sum() >= need
+            boolean waiting = PqWatch.run(s, "KPQ stage 5 members", bots, 20 * 60_000, () -> bots.stream().mapToInt(b -> b.bot.getItemQuantity(BotKpq.PASS, false)).sum() >= need
                     && bots.stream().allMatch(b -> b.bot.getItemQuantity(BotKpq.PASS, false) == 0 || b.bot.getPosition().distance(lead.getPosition()) < 450 && b.body != null && b.body.phys.onGround()));
             System.out.println("KPQ stage 5 waiting by the ledge: " + waiting + " after " + (BotClock.now() - start) / 1000 + " s sim");
             if (waiting) {
