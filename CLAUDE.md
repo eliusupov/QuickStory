@@ -100,6 +100,7 @@ disagreeing status files were consolidated once already.
   minimal daily budget in `docs/work-plan/BOT-LLM-PLAYER-INTERACTION.md` section 9. A feature needs more, a new
   feature needs a budget, or an agent/test wants a live paid call: ask the owner first, with the amount. Tests never
   reach the paid API; only an explicitly run `eval` does, inside its own cap.
+- **Stopping the server:** always `powershell -ExecutionPolicy Bypass -File tools/stop-server/stop-server.ps1` (System.exit via an attach agent: the shutdown hook saves everyone, returns once the process is gone). Never Ctrl+C via AttachConsole: the console ignores it. Start only after it returns.
 - **Changesets and resources ship INSIDE the jar.** A restart without `./mvnw -o package` applies
   nothing. Verify a change landed in the **database**, not in the log.
 - **SELECT-only** on MySQL from agents (`cosmic`, root/root). Changes go through a new Liquibase
