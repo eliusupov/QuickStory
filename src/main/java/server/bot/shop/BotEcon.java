@@ -164,17 +164,27 @@ public final class BotEcon implements BotMarket {
         long t = total(bot, item);
         long lo = Math.round(BotPlan.LO * t), hi = Math.round(BotPlan.HI * t);
         BotOrders.Cat c = BotPlan.cat(item.getItemId());
+        long npc = Math.round(BotPrices.floor(item.getItemId()) * BotPlan.units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
         if (side == BotOrders.Side.SELL) {
-            long npc = Math.round(BotPrices.floor(item.getItemId()) * BotPlan.units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
             return new BotTrade.Band(lo, Math.max(lo, BotLearn.ask(bot.getId(), c, hi, hi, npc)));
         }
-        return new BotTrade.Band(BotLearn.bid(bot.getId(), c, lo, hi), hi);
+        return new BotTrade.Band(overNpc(BotLearn.bid(bot.getId(), c, lo, hi), hi, npc), hi);
+    }
+
+    /** A bid opens over what an NPC pays, as far as his limit goes: under it the seller just sells to the NPC. */
+    static long overNpc(long bid, long limit, long npc) {
+        return Math.max(bid, Math.min(limit, npc));
     }
 
     /** His own bid learned: the opening number moves with how his bids fared, never past his limit. */
     private static Want learned(Character bot, Want w) {
         BotOrders.Cat c = w.target().ids().isEmpty() ? w.target().cat() : BotPlan.cat(w.target().ids().iterator().next());
-        return new Want(w.target(), w.qty(), BotLearn.bid(bot.getId(), c, w.open(), w.limit()), w.limit());
+        long bid = BotLearn.bid(bot.getId(), c, w.open(), w.limit());
+        if (w.target().ids().size() == 1) {
+            int id = w.target().ids().iterator().next();
+            bid = overNpc(bid, w.limit(), Math.round(BotPrices.floor(id) * BotPlan.units(bot, id, Math.max(1, w.qty()))));
+        }
+        return new Want(w.target(), w.qty(), bid, w.limit());
     }
 
     @Override

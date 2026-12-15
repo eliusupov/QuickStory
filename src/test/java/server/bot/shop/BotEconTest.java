@@ -58,6 +58,10 @@ class BotEconTest {
         market((c, pr) -> {
             assertEquals(10_000, econ.wants(c).get(0).limit());
             assertEquals(new BotTrade.Band(800, 1_200), econ.price(c, new Item(SCROLL, (short) 0, (short) 1), BotOrders.Side.SELL));
+            pr.when(() -> BotPrices.floor(anyInt())).thenReturn(1_100L);
+            assertEquals(1_100, econ.price(c, new Item(SCROLL, (short) 0, (short) 1), BotOrders.Side.BUY).floor(), "a bid opens over what the NPC pays");
+            pr.when(() -> BotPrices.floor(anyInt())).thenReturn(5_000L);
+            assertEquals(1_200, econ.price(c, new Item(SCROLL, (short) 0, (short) 1), BotOrders.Side.BUY).floor(), "never past his limit");
         });
     }
 
