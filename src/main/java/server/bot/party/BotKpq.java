@@ -314,6 +314,9 @@ public final class BotKpq {
                         }
                     }
                     for (BotNav.Plat pl : nav.platformAt(g) < 0 ? List.<BotNav.Plat>of() : nav.near(nav.platformAt(g), g, LOBBY_PLATS)) {
+                        if (pl.x2() - pl.x1() < 2 * LOBBY_GAP_PX) { // a stair step (Eos Tower 101st floor): players wait on the floors, not on the steps up
+                            continue;
+                        }
                         for (int x = pl.x1() + LOBBY_GAP_PX / 2; x <= pl.x2(); x += LOBBY_GAP_PX) {
                             Point p = nav.groundNear(x, pl.y(), 10);
                             if (p != null) {

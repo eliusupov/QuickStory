@@ -53,4 +53,11 @@ class BotLpqRopeSimTest {
         String bad = legs(910010000, new int[][]{{-700, -207, -650, -562}, {-700, -207, -540, -447}, {-200, -87, 300, -393}, {0, 273, 0, -207}, {0, -207, 4, -690}, {-700, -207, 4, -690}, {300, -87, 4, -690}, {-600, 213, 4, -690}});
         assertTrue(bad.isEmpty(), bad);
     }
+
+    /** Eos Tower 101st floor (the Ludi PQ lobby): from the doors up to the sign. */
+    @Test
+    void climbsToTheLudiPqSign() throws Exception {
+        String bad = legs(221024500, new int[][]{{-206, 2001, 189, 1670}, {173, 2005, 189, 1670}, {-206, 2001, 41, 1714}, {-206, 2001, 89, 1792}, {200, 1670, 41, 1833}, {-150, 1787, 89, 1754}, {-206, 2001, -51, 1913}});
+        assertTrue(bad.isEmpty(), bad);
+    }
 }

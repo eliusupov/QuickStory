@@ -146,6 +146,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 - A running jump to a rope standing off a floor's end: the client catches a rope in the air only falling, so when the planned takeoff would pass it still rising he takes off where his own speed and jump (`VecCtrlJump.justJump`) bring him past it halfway down (Ludi PQ stage 1's fourth rope, every map alike): `move/BotBody.ropeTake`.
 - On a jump to a floor he taps the key against his drift (the client's air brake, 2 x floatDrag2 / mass, `CalcFloat`) only while his flight would carry him off its far end (Henesys PQ's flower 0 block): `move/BotBody.airSteer`.
+- PQ lobby waiting spots are on the floors near the sign, never on stair steps narrower than two spots (Eos Tower 101st floor): `party/BotKpq.candidates`.
 - The PQ exit rooms (Ludi 922010000, Kerning 103000890, Henesys 910010300) have no portal out: their NPC is a ride in the travel graph (`life/BotTravel.RIDES`).
 
 ## Tests
