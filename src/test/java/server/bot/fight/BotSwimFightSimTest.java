@@ -129,6 +129,18 @@ class BotSwimFightSimTest {
         }
     }
 
+    /** A stuck clock from the last map is not carried in: a party bot arriving here is not 'stuck for 2 minutes' at his first target. */
+    @Test
+    void theStuckClockStartsOverOnANewMap() throws Exception {
+        try (BotSim s = new BotSim(false, MAP, STARTS[1], STARTS[1], Job.FIGHTER, 40).live(5)) {
+            Monster m = s.mob(FISH, -513, 523);
+            long t0 = BotClock.now();
+            s.self.target.stuckSince = t0 - 116_000;
+            s.self.target.stuck(m.getObjectId(), s.bot.getPosition(), m.getPosition(), false, t0);
+            assertEquals(t0, s.self.target.stuckSince);
+        }
+    }
+
     @Test
     void aDropInTheWaterIsFoundAndTaken() throws Exception {
         try (BotSim s = new BotSim(false, MAP, STARTS[1], STARTS[1], Job.FIGHTER, 40).live(5)) {

@@ -44,6 +44,7 @@ public final class BotTarget {
     private int hurtId; // the mob his swings are on, and the lowest HP it showed
     private long hurtHp, hurtAt;
     private int lastPlatform;
+    private int progressMap;
     public final Map<Integer, Long> ignored = new ConcurrentHashMap<>();
 
     /** He gave up on this mob or drop for now (no way to it, no progress). */
@@ -193,7 +194,8 @@ public final class BotTarget {
             lastPlatform = plat;
             bestDist = dist;
             progressAt = now;
-            stuckSince = stuckSince == 0 ? now : stuckSince; // the first target: no 'stuck since the epoch'
+            stuckSince = stuckSince == 0 || b.bot.getMapId() != progressMap ? now : stuckSince; // the first target, or the first on this map: no 'stuck since' carried from the last map
+            progressMap = b.bot.getMapId();
         }
         if (acted || dist < bestDist - 5) {
             bestDist = Math.min(bestDist, dist);
