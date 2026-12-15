@@ -425,7 +425,9 @@ public final class BotBody {
             return up && phys.atTop() ? JUMP | phys.hopSide() : up ? UP : DOWN; // a rope holds him at its top: he hops off sideways
         }
         if (!phys.onGround()) {
-            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && (e.toY() < y || from != null && e.toY() >= from.y() && e.grabY() != Integer.MAX_VALUE) && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
+            int ropeX = e.grabX() != BotNav.Edge.NO_GRAB ? e.grabX() : e.x();
+            boolean own = e.via() != null || Math.abs(x - ropeX) <= Math.abs(phys.hspeedPxPerSec()) * MAX_CATCHUP_MS / 1000 + BotNavGraph.GRAB_X; // off his rope's top he lets go of UP: held, it catches the next rope he falls past
+            boolean grab = (e.kind() == BotNav.Kind.ROPE || e.kind() == BotNav.Kind.LADDER) && own && (e.toY() < y || from != null && e.toY() >= from.y() && e.grabY() != Integer.MAX_VALUE) && y <= e.grabY(); // the client grabs a rope in mid-air when UP is held beside it
             return (grab ? UP : 0) | airSteer(air - x, e.kind() == BotNav.Kind.JUMP ? onto : null);
         }
         int d = e.x() - x;
@@ -492,7 +494,10 @@ public final class BotBody {
     private int airSteer(int d, BotNav.Plat to) {
         int steer = Math.abs(d) > AIR_DEADBAND ? side(d) : 0;
         double vx = phys.hspeedPxPerSec(), vy = phys.vspeedPxPerSec();
-        if (to == null || vx == 0 || phys.yi() >= to.y()) {
+        if (to == null) {
+            return steer; // off a rope or a drop: he steers onto the landing spot, against his drift too
+        }
+        if (vx == 0 || phys.yi() >= to.y()) {
             return vx * d < 0 ? 0 : steer;
         }
         double g = BotPhysics.GRAVITY_PX_S2, t = (-vy + Math.sqrt(vy * vy + 2 * g * (to.y() - phys.y()))) / g; // time left until he falls to its height

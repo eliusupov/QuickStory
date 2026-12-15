@@ -212,7 +212,7 @@ class BotKpqTest {
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             Mockito.when(eim.gridCheck(Mockito.any())).thenAnswer(i -> grid.getOrDefault(i.<Character>getArgument(0).getId(), -1));
             Mockito.doAnswer(i -> grid.put(i.<Character>getArgument(0).getId(), i.<Integer>getArgument(1))).when(eim).gridInsert(Mockito.any(), Mockito.anyInt());
-            Mockito.when(eim.getPlayerCount()).thenReturn(3);
+            Mockito.when(eim.getPlayerCount()).thenReturn(2); // the leader and him: his pass is the whole count, so it goes down
             s.bot.setEventInstance(eim);
 
             assertTrue(s.run(20_000, () -> grid.containsKey(s.bot.getId())), "he asks Cloto for his question " + s.tickErrors);
@@ -246,9 +246,9 @@ class BotKpqTest {
             Character lead = leader(s, new Point(ground.x + 100, ground.y));
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
             s.bot.setEventInstance(eim);
-            s.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) 2));
+            s.bot.getInventory(InventoryType.ETC).addItem(new Item(BotKpq.PASS, (short) 0, (short) BotKpq.script().passes())); // the full count: passes go down together, not one by one
             assertTrue(s.run(30_000, () -> s.bot.getItemQuantity(BotKpq.PASS, false) == 0), "the passes go down " + s.tickErrors + " bot " + s.bot.getPosition() + " lead " + lead.getPosition() + " plat " + BotNav.of(s.map).platformAt(s.bot.getPosition()) + "/" + BotNav.of(s.map).platformAt(lead.getPosition()) + " body " + (s.self.body != null));
-            assertEquals(2, onFloor(s, BotKpq.PASS));
+            assertEquals(BotKpq.script().passes(), onFloor(s, BotKpq.PASS));
             assertTrue(Math.abs(floor(s, BotKpq.PASS).getPosition().x - lead.getPosition().x) <= 30);
         }
     }

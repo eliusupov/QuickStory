@@ -68,6 +68,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Every party quest (Kerning passes, Ludi passes and key, Henesys cakes): a bot keeps what he collects until the party holds the stage's full count (leader + dropped + the run's bots on the map), then they all bring it to the leader together, not one at a time (`party/BotKpq.gathered`); "give passes" still brings them at once.
 - In a party quest the chat brain's "Doing" is the bot's live quest task, not a farming line (`brain/BotBrain.prompt`).
 - "go do the pq" (a go with no map named) inside a run sends him back to his part of the stage, not "which map?" (`party/BotParty.go`). In party chat the party answers an order once: the same line from a second bot within 5 s is not said (`BotParty.say`).
+- A shop visit a player asked for owns the bot also on the tick his trip there ends: the town idling never sends him elsewhere then (`life/BotWorldTown.idleTown`).
 - A player's chat lines to a bot are gathered 3-10 s after the last one and read by the model as one message (`brain/BotBrain.answer`); the party rules still act at once.
 - In the PQ a following bot never warps after the leader into a Ludi side room (trap room, stage 4/5 rooms): he was warped back into the trap room 14 ms after climbing out while the player was still in it.
 - On the leader's map a following bot walks to him on his own feet (routes, jumps, ropes); the leader's movement packets are copied only on a map his body cannot walk (`BotFollow.replay`): a copied move put him where the leader was, floating across the map. Map changes still follow.
@@ -151,6 +152,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).
 
 - A running jump to a rope standing off a floor's end: the client catches a rope in the air only falling, so when the planned takeoff would pass it still rising he takes off where his own speed and jump (`VecCtrlJump.justJump`) bring him past it halfway down (Ludi PQ stage 1's fourth rope, every map alike): `move/BotBody.ropeTake`.
+- In the air on a rope edge he holds UP only beside that edge's own rope (or a planned chain of catches, `via`): off a rope's top, UP held would catch the next rope he falls past instead of the floor (Henesys Hunting Ground I, a beginner looped there for minutes): `move/BotBody.keys`. Off a rope or a drop he steers onto the landing spot, against his drift too.
 - On a jump to a floor he taps the key against his drift (the client's air brake, 2 x floatDrag2 / mass, `CalcFloat`) only while his flight would carry him off its far end (Henesys PQ's flower 0 block): `move/BotBody.airSteer`.
 - PQ lobby waiting spots are on the floors near the sign, never on stair steps narrower than two spots (Eos Tower 101st floor): `party/BotKpq.candidates`.
 - The PQ exit rooms (Ludi 922010000, Kerning 103000890, Henesys 910010300) have no portal out: their NPC is a ride in the travel graph (`life/BotTravel.RIDES`).

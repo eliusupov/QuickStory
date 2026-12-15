@@ -68,7 +68,10 @@ class BotBeginnerShopHoldSimTest {
                 if (m == solo.map() && stocked.add(m)) { // he arrived on his training map: its mobs spawn around him
                     int mob = BotTravelMap.node(m).mobs().iterator().next();
                     for (int i = 0; i < 6; i++) {
-                        s.bot.getMap().spawnMonsterOnGroundBelow(server.life.LifeFactory.getMonster(mob), new Point(s.bot.getPosition().x + (i - 3) * 20, s.bot.getPosition().y - 5));
+                        Point at = new Point(s.bot.getPosition().x + (i - 3) * 20, s.bot.getPosition().y - 5);
+                        if (s.bot.getMap().getFootholds().findBelow(new Point(at.x, at.y - 1)) != null) { // he may arrive near a ledge's end: no ground under some of the spots
+                            s.bot.getMap().spawnMonsterOnGroundBelow(server.life.LifeFactory.getMonster(mob), at);
+                        }
                     }
                     s.bot.getMap().getAllMonsters().forEach(s.live::add);
                 }

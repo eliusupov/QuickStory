@@ -250,7 +250,7 @@ public final class BotWorldTown {
     public static boolean idleTown(Bot b, MapleMap map, Point pos, long now) {
         Character c = b.bot;
         BotWorld.Res r = BotWorld.RES.get(c.getId());
-        if (r == null || !r.on) {
+        if (r == null || !r.on || r.visit != null) { // a shop visit owns him, also on the tick his trip there ends
             return false;
         }
         if (r.errandMap >= 0 && errand(b, r, c, map, pos, now)) {

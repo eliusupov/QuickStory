@@ -67,6 +67,7 @@ class BotSkillsTest {
         Mockito.when(chr.getCurrentMaxHp()).thenReturn(1000);
         Mockito.when(chr.getMp()).thenReturn(mp);
         Mockito.when(chr.getCurrentMaxMp()).thenReturn(441);
+        Mockito.when(chr.getBuffedValue(Mockito.any())).thenReturn(null); // no buff up, as the real one says (a mock's 0 reads as a Booster already on)
         return chr;
     }
 

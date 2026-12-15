@@ -39,7 +39,7 @@ public abstract class BotNavGraph {
     private static final int HOP_RISE = (int) (HOP_VY * HOP_VY / (2 * GRAVITY));
     private static final int HOP_DX = (int) (HOP_VX * 2 * HOP_VY / GRAVITY); // a hop back to its own height lands this far out
     private static final int HOP_FALL_MAX = 200; // highest hop above a floor the graph tries; the engine check keeps only the ones that land
-    private static final int GRAB_X = 10; // the client catches a rope within 10 px sideways (VecSpace.getLadderOrRope)
+    static final int GRAB_X = 10; // the client catches a rope within 10 px sideways (VecSpace.getLadderOrRope)
     private static final int STAND_IN = 3; // stands this far in from a floor end whose rope is a few px past it: coasting to a stop must not carry him off
     private static final int CLIMB_TICK_PX = 10; // a hop is pressed this far above a rope's foot: one 50 ms bot tick of climbing could step him off it first
 
