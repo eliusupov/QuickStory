@@ -336,9 +336,6 @@ final class BotBrowse {
             BotMerchant.bought(c, buy.it().getItem(), paid);
             BotEvents.emit(c, BotEvents.Kind.BUY, id, Math.max(1, buy.it().getItem().getQuantity()), (int) Math.min(paid, Integer.MAX_VALUE), 0);
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), id, BOUGHT, c.getClient().getChannel());
-            if (at instanceof PlayerShop s) { // bought cheap: he tells the owner what it goes for
-                say(c, s, buy.it().getItem(), buy.price(), BotPlan.cheapLine(ItemInformationProvider.getInstance().getName(buy.it().getItem().getItemId()), paid, BotPlan.worth(c, buy.it().getItem()), rng.nextInt(3)), now);
-            }
         }
         return true;
     }

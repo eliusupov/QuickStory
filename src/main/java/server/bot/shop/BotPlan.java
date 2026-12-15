@@ -269,19 +269,6 @@ public final class BotPlan {
         };
     }
 
-    /** A listing he bought at a deal's price (DEAL of its worth or less): one line telling the owner what it goes for; else null. */
-    public static String cheapLine(String name, long paid, long worth, int pick) {
-        if (name == null || name.isBlank() || worth <= 0 || paid <= 0 || paid > DEAL * worth) {
-            return null;
-        }
-        String w = BotTradeChat.fmt(BotTrade.roundDown(worth));
-        return switch (Math.floorMod(pick, 3)) {
-            case 0 -> "ty! " + name + " was cheap btw, goes for ~" + w;
-            case 1 -> "nice price on " + name + " lol, thats usually " + w;
-            default -> "ty, u could ask like " + w + " for " + name;
-        };
-    }
-
     /** The most he would pay for a listing, or why none. judge has no verdict above his limit, so a listing he does not take at its price is read at 95% down to 77% of it (what the price gates let through). */
     public static Cap limit(Character bot, Item item, int qty, long price, int sellerId, double tired) {
         if (price <= 0) {
