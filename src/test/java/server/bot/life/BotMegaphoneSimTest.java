@@ -49,7 +49,11 @@ class BotMegaphoneSimTest {
         Server srv = Server.getInstance();
         Mockito.when(srv.getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
         List<byte[]> heard = new ArrayList<>();
-        Mockito.doAnswer(i -> heard.add(((Packet) i.getArgument(1)).getBytes())).when(srv).broadcastMessage(Mockito.anyInt(), Mockito.any(Packet.class));
+        byte[] bye = tools.PacketCreator.byeAvatarMega().getBytes(); // an avatar megaphone's end 10 s later, not a megaphone
+        Mockito.doAnswer(i -> {
+            byte[] b = ((Packet) i.getArgument(1)).getBytes();
+            return java.util.Arrays.equals(b, bye) || heard.add(b);
+        }).when(srv).broadcastMessage(Mockito.anyInt(), Mockito.any(Packet.class));
         CashItemFactory.loadAllCashItems();
         BotSim.setField(s.bot, "cashshop", new CashShop(1, s.bot.getId(), 0));
         return heard;

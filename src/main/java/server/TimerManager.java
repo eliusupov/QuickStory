@@ -91,15 +91,124 @@ public class TimerManager implements TimerManagerMBean {
     }
 
     public ScheduledFuture<?> register(Runnable r, long repeatTime, long delay) {
+        if (simClock != null) {
+            return sim(r, delay, repeatTime);
+        }
         return ses.scheduleAtFixedRate(new LoggingSaveRunnable(r), delay, repeatTime, MILLISECONDS);
     }
 
     public ScheduledFuture<?> register(Runnable r, long repeatTime) {
-        return ses.scheduleAtFixedRate(new LoggingSaveRunnable(r), 0, repeatTime, MILLISECONDS);
+        return register(r, repeatTime, 0);
     }
 
     public ScheduledFuture<?> schedule(Runnable r, long delay) {
+        if (simClock != null) {
+            return sim(r, delay, 0);
+        }
         return ses.schedule(new LoggingSaveRunnable(r), delay, MILLISECONDS);
+    }
+
+    // ---- sims: tasks wait on the sim's clock and run from its thread, so a run replays the same under any machine load ----
+
+    private volatile java.util.function.LongSupplier simClock;
+    private final java.util.PriorityQueue<SimTask> simQueue = new java.util.PriorityQueue<>();
+    private long simSeq;
+
+    /** From now on new tasks wait on this clock until runDue; null: back to the real executor. Queued sim tasks are dropped either way. */
+    public synchronized void useSimClock(java.util.function.LongSupplier clock) {
+        simClock = clock;
+        simQueue.clear();
+    }
+
+    /** Runs, on the caller's thread and in due order, every sim task the sim clock has reached. */
+    public void runDue() {
+        java.util.function.LongSupplier clock = simClock;
+        if (clock == null) {
+            return;
+        }
+        long now = clock.getAsLong();
+        while (true) {
+            SimTask t;
+            synchronized (this) {
+                t = simQueue.peek();
+                if (t == null || t.due > now) {
+                    return;
+                }
+                simQueue.poll();
+            }
+            if (t.cancelled) {
+                continue;
+            }
+            t.r.run();
+            synchronized (this) {
+                if (t.period > 0 && !t.cancelled && simClock == clock) {
+                    t.due += t.period;
+                    t.seq = simSeq++;
+                    simQueue.add(t);
+                } else {
+                    t.done = true;
+                }
+            }
+        }
+    }
+
+    private synchronized ScheduledFuture<?> sim(Runnable r, long delay, long period) {
+        SimTask t = new SimTask(new LoggingSaveRunnable(r), simClock.getAsLong() + Math.max(0, delay), period, simSeq++);
+        simQueue.add(t);
+        return t;
+    }
+
+    private final class SimTask implements ScheduledFuture<Object> {
+        final Runnable r;
+        final long period;
+        long due, seq;
+        volatile boolean cancelled, done;
+
+        SimTask(Runnable r, long due, long period, long seq) {
+            this.r = r;
+            this.due = due;
+            this.period = period;
+            this.seq = seq;
+        }
+
+        @Override
+        public long getDelay(java.util.concurrent.TimeUnit unit) {
+            java.util.function.LongSupplier clock = simClock;
+            return unit.convert(due - (clock == null ? due : clock.getAsLong()), MILLISECONDS);
+        }
+
+        @Override
+        public int compareTo(java.util.concurrent.Delayed o) {
+            SimTask b = (SimTask) o;
+            return due != b.due ? Long.compare(due, b.due) : Long.compare(seq, b.seq);
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterrupt) {
+            boolean was = !cancelled && !done;
+            cancelled = true;
+            return was;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        @Override
+        public boolean isDone() {
+            return done || cancelled;
+        }
+
+        @Override
+        public Object get() {
+            return null;
+        }
+
+        @Override
+        public Object get(long timeout, java.util.concurrent.TimeUnit unit) {
+            return null;
+        }
     }
 
     public ScheduledFuture<?> scheduleAtTimestamp(Runnable r, long timestamp) {

@@ -101,6 +101,7 @@ public final class BotSim implements AutoCloseable {
 
     private BotSim(boolean warps, int mapId, Point botAt, Point ownerAt, Job job, int level, int[] skillsAndLevels) throws Exception {
         BotClock.useManual(System.currentTimeMillis());
+        TimerManager.getInstance().useSimClock(BotClock::now); // drops, reactors and map tasks keep the sim's time, not the machine's
         db = Mockito.mockStatic(DatabaseConnection.class, Mockito.withSettings().stubOnly());
         db.when(DatabaseConnection::getConnection).thenAnswer(i -> Mockito.mock(java.sql.Connection.class, Mockito.withSettings().stubOnly().defaultAnswer(Mockito.RETURNS_DEEP_STUBS))); // every query: no rows
         if (warps || job != null) { // levelUp needs a world; MapleMap.getReturnMap and friends go through Server -> World -> Channel -> map factory
@@ -353,6 +354,7 @@ public final class BotSim implements AutoCloseable {
             } else {
                 BotMobs.releaseAll(); // mobs stand still unless the scenario asks for live ones
             }
+            TimerManager.getInstance().runDue();
             for (Bot b : tickOrder()) {
                 try {
                     b.step();
@@ -512,6 +514,7 @@ public final class BotSim implements AutoCloseable {
             noShop.forEach(BotShopData.SHOPS::remove);
             Bot.rng = null;
         } finally {
+            TimerManager.getInstance().useSimClock(null);
             BotClock.useSystem();
             if (shops != null) {
                 shops.close();

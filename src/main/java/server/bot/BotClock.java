@@ -24,6 +24,7 @@ public final class BotClock {
 
     public static void advance(long ms) {
         t += ms;
+        server.TimerManager.getInstance().runDue(); // a sim's server timers (TimerManager.useSimClock) move with it
     }
 
     public static void useSystem() {
