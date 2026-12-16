@@ -186,7 +186,9 @@ public final class BotAsk {
                 e.sessions++;
                 e.last = ask;
             } else {
-                ask = Math.max(BotLearn.ask(charId, BotPlan.cat(id), Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale), floor), Math.round(fair * BotLearn.LO)); // the persona spread rides above the learned floor, never under it
+                boolean scarce = BotPrices.wanted(id) > 0 && !BotPrices.othersList(id, charId); // owner: wanted and nobody else sells it: it starts high, markdowns find the price
+                long base = scarce ? Math.max(Math.round(fair * factor(t, rng)), Math.round(env.high(it) * scale)) : Math.round(fair * factor(t, rng));
+                ask = Math.max(BotLearn.ask(charId, BotPlan.cat(id), base, Math.round(env.high(it) * scale), floor), Math.round(fair * BotLearn.LO)); // the persona spread rides above the learned floor, never under it
                 Seen s = SEEN.get(key(charId, id));
                 if (s != null && now - s.at < SEEN_MS) {
                     long theirs = Math.round(s.unit * scale);

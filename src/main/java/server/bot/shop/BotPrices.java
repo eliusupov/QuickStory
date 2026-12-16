@@ -211,6 +211,18 @@ public final class BotPrices {
         seen.computeIfAbsent(itemId, k -> new ConcurrentHashMap<>()).put(ownerId, src.now());
     }
 
+    /** Bots whose plan wants the item now (demand). */
+    static int wanted(int id) {
+        return wanters.getOrDefault(id, 0);
+    }
+
+    /** True when some stall other than this owner's listed the item lately (supply he competes with). */
+    static boolean othersList(int id, int ownerId) {
+        listed(id);
+        Map<Integer, Long> m = seen.get(id);
+        return m != null && m.keySet().stream().anyMatch(o -> o != ownerId);
+    }
+
     public static int listed(int id) {
         Map<Integer, Long> m = seen.get(id);
         if (m == null) {

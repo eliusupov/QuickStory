@@ -293,12 +293,14 @@ public final class BotLedger {
                 e.unsold = false;
                 e.had = -1;
             }
-            if (!sold && !unsold && had < 0 || sold && unsold) { // sold while more sat unsold: supply meets demand
+            // owner: scarcity lifts a price too: wanted by someone, nobody listing it, nothing sold or left unsold
+            boolean scarce = !sold && !unsold && had < 0 && BotPrices.wanted(m.getKey()) > 0 && BotPrices.listed(m.getKey()) == 0;
+            if (!sold && !unsold && had < 0 && !scarce || sold && unsold) { // sold while more sat unsold: supply meets demand
                 continue;
             }
             long[] l = src.limits(m.getKey());
             synchronized (e) {
-                long next = sold ? Math.round(Math.ceil(e.price * (1 + STEP))) : Math.max(Math.round(e.price * (1 - STEP)), had);
+                long next = sold || scarce ? Math.round(Math.ceil(e.price * (1 + STEP))) : Math.max(Math.round(e.price * (1 - STEP)), had);
                 e.price = Math.max(1, clamp(next, l));
                 e.updated = src.now();
             }

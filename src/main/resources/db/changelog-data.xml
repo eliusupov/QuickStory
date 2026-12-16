@@ -2478,4 +2478,8 @@
         <comment>Follow-up to 212: 15 items rarely listed in the hour before the removed ledger rule went live, still over 30% under their price before it.</comment>
         <sqlFile path="db/data/213-restore-market-prices-rare.sql"/>
     </changeSet>
+    <changeSet id="214" author="owner">
+        <comment>Owner: asks ratcheted down because only a quick sale lifted them (fixed in BotLearn.sold); 79% sat near the 0.48 floor. Same reset as 211.</comment>
+        <sql>UPDATE bot_learn SET ask = 1</sql>
+    </changeSet>
 </databaseChangeLog>
