@@ -195,6 +195,9 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Guards: no cursed scroll on his only weapon unless he has a spare or the money for another. A gain counts less when the slot's next shop piece is near (`HALF_HOURS`; careless bots skip this). A failed base is replaced by a clean copy when cheap (open-slot tie-break in `BotGear.pick`).
 - Owned scrolls no shop sells are priced at market (`BotScrolls.market`); a scroll is USE only when his plan uses it at 70% of market (`BotValue.KEEP_SHARE`), else the stall / NPC rules. Scroll wants rank by felt value per meso next to gear.
 - Not scored, so sold: defense, speed, jump and HP scrolls.
+- **Wealth scales the gain (2026-12-16, meso sink):** +100% damage is worth `5 x` the mesos still left in his scroll stake (`BotScrolls.means`), re-read after every planned buy. The old cap at 20M made every rich bot feel the same: they filled slots with 100k 100% scrolls and stopped. Now a 5M bot takes 100%s, a 13M one 60%s on the weapon, a 50M one 10%s (sim: 1.9M / 4.8M / 18.4M spent on a lv50 set). `5` is the owner's nami2 bound (BotGearTest).
+- **Clean slates:** a worn piece out of slots with failed ones takes a slate (owned, shop, or bought from players at market) when felt odds x what the slot back nets beat its price and the felt curse risk. Slates not held become market wants.
+- **Price spiral fix:** `BotLearn.sold` pulls a seller's ask multiplier back toward 1 on every sale (quick sales toward 1.11); before only quick sales did, so unsold markdowns ratcheted 79% of asks to the 0.48 floor.
 
 ## Mastery books (2026-12-14)
 

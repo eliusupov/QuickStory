@@ -131,9 +131,8 @@ public final class BotLearn {
 
     /** The stall sold the item: `listedUp` (BotUptime) is when its first ask went up, `sessions` how many asks it took. */
     static void sold(int botId, BotOrders.Cat c, long listedUp, int sessions) {
-        if (sessions <= 1 && BotUptime.now() - listedUp <= QUICK_MS) {
-            sample(botId, c, true, HI);
-        }
+        // owner: any sale pulls back toward the market (the ledger now carries its price); before, only a quick one did, so unsold markdowns ratcheted asks to LO
+        sample(botId, c, true, sessions <= 1 && BotUptime.now() - listedUp <= QUICK_MS ? HI : 1);
     }
 
     /** A haggled deal ended: the price decided it when it was agreed at once, or failed for the price. */

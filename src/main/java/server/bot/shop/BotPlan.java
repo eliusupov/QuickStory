@@ -643,8 +643,10 @@ public final class BotPlan {
             Map<Integer, Long> prices = scrollPrices();
             for (BotScrolls.Step s : scrollPlan(c, mobs(c), prices)) {
                 for (int id : s.white() ? new int[]{s.scroll(), ItemId.WHITE_SCROLL} : new int[]{s.scroll()}) {
-                    if (c.getItemQuantity(id, false) == 0 && prices.containsKey(id) && scrolls.add(id)) {
-                        long limit = Math.min(prices.get(id) - 1, hi(c, new Item(id, (short) 0, (short) 1)));
+                    boolean shop = prices.containsKey(id);
+                    if (c.getItemQuantity(id, false) == 0 && (shop || BotSlots.slate(id) != null) && scrolls.add(id)) {
+                        long hi = hi(c, new Item(id, (short) 0, (short) 1));
+                        long limit = shop ? Math.min(prices.get(id) - 1, hi) : hi;
                         out.add(new Ranked(want(id, limit), limit, limit <= 0 ? 0 : s.value() / limit, false, source(c, id)));
                     }
                 }

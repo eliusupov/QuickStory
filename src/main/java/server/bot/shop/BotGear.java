@@ -187,6 +187,11 @@ public final class BotGear {
             return new Piece(id, slot, stats.plus(gain), slots - 1, level + 1, value, price, chaosWorse, ref, Lift.NONE);
         }
 
+        /** The piece with this many free slots (a clean slate gave one back). */
+        Piece withSlots(int n) {
+            return new Piece(id, slot, stats, n, level, value, price, chaosWorse, ref, lift);
+        }
+
         /** The piece as it will be once its slots are scrolled: what he would end up wearing. */
         Piece ceiling() {
             return new Piece(id, slot, stats.plus(lift.gain()), 0, level, value, price, chaosWorse, ref, Lift.NONE);

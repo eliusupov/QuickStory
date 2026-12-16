@@ -882,6 +882,7 @@ public final class BotShop {
         Map<Integer, Long> prices = new HashMap<>();
         stock.forEach((id, st) -> prices.put(id, st.price()));
         List<BotScrolls.Step> steps = BotScrolls.plan(bot, mobs(bot), BotGear.dials(bot.getId()), prices);
+        steps.removeIf(s -> bot.getInventory(InventoryType.USE).findById(s.scroll()) == null && !stock.containsKey(s.scroll())); // a clean slate wanted from players waits for the market
         int n = left < 0 ? steps.size() : left;
         if (n == 0 || steps.isEmpty()) {
             return;
