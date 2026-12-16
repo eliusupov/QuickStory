@@ -624,7 +624,7 @@ public final class BotValue {
         if (!BotItems.exists(id)) { // NPC only: never a stall or an advert
             return Fate.SELL;
         }
-        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
+        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id) || cls == 301 && id == server.bot.life.BotChair.favourite(c)) { // the chair he sits on
             return Fate.KEEP;
         }
         if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it

@@ -9,7 +9,6 @@ import server.bot.BotRoster;
 import client.Character;
 import client.inventory.InventoryType;
 import client.inventory.manipulator.InventoryManipulator;
-import constants.id.ItemId;
 import net.opcodes.SendOpcode;
 import net.packet.Packet;
 import net.server.channel.handlers.CancelChairHandler;
@@ -23,15 +22,16 @@ public final class BotChair {
     private static final int REST_SIT_PCT = 60; // share of bots that sit down to heal; the rest stand
     private static final UseChairHandler USE = new UseChairHandler();
     private static final CancelChairHandler CANCEL = new CancelChairHandler();
-    private static int recoveryHp = -1;
+    private static final java.util.Map<Integer, Integer> RECOVERY = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Integer, java.awt.Point> SEAT = new java.util.concurrent.ConcurrentHashMap<>(); // where each seated bot sat down
 
     private BotChair() {
     }
 
     static void sit(Character c) {
-        if (c.getChair() < 0 && c.getInventory(InventoryType.SETUP).findById(ItemId.RELAXER) != null && caughtUp(c)) {
-            USE.handlePacket(BotPackets.in(BotActs.useChair(ItemId.RELAXER)), c.getClient());
+        int chair = favourite(c);
+        if (c.getChair() < 0 && chair != 0 && caughtUp(c)) {
+            USE.handlePacket(BotPackets.in(BotActs.useChair(chair)), c.getClient());
             SEAT.put(c.getId(), new java.awt.Point(c.getPosition()));
         }
     }
@@ -80,14 +80,29 @@ public final class BotChair {
         }
     }
 
-    /** HP a tick while he sits on the Relaxer (its recoveryHP in Item.wz, in place of the standing amount); 0 when he is not on it. */
+    /** His favourite chair: the one worth most on the market (an impulse buy over the Relaxer), 0 for none. */
+    public static int favourite(Character c) {
+        int best = 0;
+        long most = -1;
+        for (client.inventory.Item it : c.getInventory(InventoryType.SETUP).list()) {
+            int id = it.getItemId();
+            if (id / 10000 == 301) {
+                long v = server.bot.shop.BotPrices.fair(it);
+                if (v > most) {
+                    best = id;
+                    most = v;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** HP a tick while he sits on his chair (its recoveryHP in Item.wz, in place of the standing amount); 0 when he is not on one. */
     public static int recovery(Character c) {
-        if (c.getChair() != ItemId.RELAXER) {
+        int chair = c.getChair();
+        if (chair / 10000 != 301) {
             return 0;
         }
-        if (recoveryHp < 0) {
-            recoveryHp = DataTool.getInt("0" + ItemId.RELAXER + "/info/recoveryHP", DataProviderFactory.getDataProvider(WZFiles.ITEM).getData("Install/0301.img"), 0);
-        }
-        return recoveryHp;
+        return RECOVERY.computeIfAbsent(chair, id -> DataTool.getInt("0" + id + "/info/recoveryHP", DataProviderFactory.getDataProvider(WZFiles.ITEM).getData("Install/0301.img"), 0));
     }
 }

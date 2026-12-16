@@ -197,6 +197,8 @@ Owner: "Everyone loves scrolling, some more, some less." No fixed styles; each b
 - Not scored, so sold: defense, speed, jump and HP scrolls.
 - **Wealth scales the gain (2026-12-16, meso sink):** +100% damage is worth `5 x` the mesos still left in his scroll stake (`BotScrolls.means`), re-read after every planned buy. The old cap at 20M made every rich bot feel the same: they filled slots with 100k 100% scrolls and stopped. Now a 5M bot takes 100%s, a 13M one 60%s on the weapon, a 50M one 10%s (sim: 1.9M / 4.8M / 18.4M spent on a lv50 set). `5` is the owner's nami2 bound (BotGearTest).
 - **Clean slates:** a worn piece out of slots with failed ones takes a slate (owned, shop, or bought from players at market) when felt odds x what the slot back nets beat its price and the felt curse risk. Slates not held become market wants.
+- **Dynamic market (2026-12-16):** each 10-min ledger tick moves a price by `STEP x push`, push = the event's side over the whole market: up (a sale, or scarcity: wanted by a plan and nobody listing) `(wanted+1)/(wanted+listed+1)`, down (unsold, a buyer short of mesos) `(listed+1)/(wanted+listed+1)`. A lone seller of a wanted item starts at the market's high; markdowns find the price.
+- **Impulse buys:** a chair finer than his favourite, up to `seen x (1 + 0.2 love)` and at most `love x` today's allowance (richer, bigger allowance, more whims). He sits on his favourite chair (most valuable) in town and keeps it; its own WZ recoveryHP heals him.
 - **Price spiral fix:** `BotLearn.sold` pulls a seller's ask multiplier back toward 1 on every sale (quick sales toward 1.11); before only quick sales did, so unsold markdowns ratcheted 79% of asks to the 0.48 floor.
 
 ## Mastery books (2026-12-14)

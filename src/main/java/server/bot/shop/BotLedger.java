@@ -299,8 +299,12 @@ public final class BotLedger {
                 continue;
             }
             long[] l = src.limits(m.getKey());
+            // owner: the move is as big as the market is one-sided: buyers wanting it (plans) against stalls listing it, the event itself counting on its side
+            int id = m.getKey(), wanted = BotPrices.wanted(id), listed = BotPrices.listed(id);
+            boolean up = sold || scarce;
+            double push = up ? (wanted + 1.0) / (wanted + listed + 1.0) : (listed + 1.0) / (wanted + listed + 1.0);
             synchronized (e) {
-                long next = sold || scarce ? Math.round(Math.ceil(e.price * (1 + STEP))) : Math.max(Math.round(e.price * (1 - STEP)), had);
+                long next = up ? Math.round(Math.ceil(e.price * (1 + STEP * push))) : Math.max(Math.round(e.price * (1 - STEP * push)), had);
                 e.price = Math.max(1, clamp(next, l));
                 e.updated = src.now();
             }
