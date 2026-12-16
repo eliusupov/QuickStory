@@ -77,7 +77,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Sims: `BotLpqSimTest` runs every stage on the real maps and scripts, about 40 s in all.
 ## Population stream
 
-- Owner: at most 6700 living characters (BotCreate.LIVING_MAX); 250 new a day (DAILY_MAX) made steadily through the day while under it, 3 in 4 new accounts.
+- 500 new a day (BotCreate.DAILY_MAX) made steadily through the day, 3 in 4 new accounts: enough that the HPQ, KPQ and LPQ lobbies always hold a full party (math in BotCreate). At most 20,000 living (LIVING_MAX = DAILY_MAX x 40-day life), else the cap throttles the stream.
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 

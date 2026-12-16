@@ -35,8 +35,10 @@ import java.util.Set;
 
 /** The bots that live in the world ("residents"): at server start the missing ones are created (one account each, a level-1 gm-0 Beginner) and the playable ones are logged in. */
 public final class BotCreate {
-    static final int DAILY_MAX = 250; // owner: new characters (accounts and alts) a day, made steadily while under LIVING_MAX
-    static final int LIVING_MAX = 6700; // owner: characters of accounts that have not quit
+    // HPQ lobby (5 bots for a 6-party) needs ~64 online at 10-20 (15% lobby pick); a bot spends 207 online min there (bot_event, x1.5 EXP),
+    // so 64 x 1440 / 207 = 445 a day for a server up all day, +10% for early quitters and days off. Covers KPQ (57) and LPQ (161) too.
+    static final int DAILY_MAX = 500;
+    static final int LIVING_MAX = 20_000; // DAILY_MAX x BotLife.LIFE_DAYS: lower and the cap throttles DAILY_MAX to LIVING_MAX / 40 a day
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
     private static LocalDate day = LocalDate.MIN;
