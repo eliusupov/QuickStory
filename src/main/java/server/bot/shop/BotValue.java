@@ -624,7 +624,7 @@ public final class BotValue {
         if (!BotItems.exists(id)) { // NPC only: never a stall or an advert
             return Fate.SELL;
         }
-        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id) || cls == 301 && id == server.bot.life.BotChair.favourite(c)) { // the chair he sits on
+        if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
             return Fate.KEEP;
         }
         if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it
@@ -637,6 +637,9 @@ public final class BotValue {
         boolean special = ItemConstants.isChaosScroll(id) || id == ItemId.WHITE_SCROLL;
         if ((scroll && fitsWorn(c, id) || special) && plans(c, id)) {
             return Fate.USE;
+        }
+        if (BotDesire.keeps(c, item)) { // his chair, scrolls for later
+            return Fate.KEEP;
         }
         // potions and food (200-202), cures (2050), his ammo
         if (ItemConstants.isThrowingStar(id) && ammo(c) != 0 && id / 1000 == ammo(c) && spareStack(c, item)) {

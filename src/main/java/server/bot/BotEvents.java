@@ -110,6 +110,7 @@ public final class BotEvents {
 
     public static void emit(Character c, Kind k, int a, int b, int c2, int d, String txt) {
         BotMood.onEvent(c, k, a, c2);
+        server.bot.shop.BotDesire.onEvent(c, k, a, b, c2, d);
         server.bot.life.BotSocialLife.event(c, k, a, b, c2, d);
         if (!on || c == null || SIZE.get() >= QUEUE_MAX) {
             return;

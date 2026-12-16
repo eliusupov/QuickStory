@@ -339,24 +339,8 @@ public final class BotPlan {
         if (craft > 0 && price <= craft) {
             return new Verdict(Kind.USE, craft);
         }
-        long whim = impulseLimit(bot, id, seen, plan);
+        long whim = BotDesire.limit(BotDesire.use(bot, item, seen), BotDesire.appetite(bot, id), plan.allowance, plan.spendable); // owner: a whim, from one desire for every item
         return whim > 0 && price <= whim ? new Verdict(Kind.USE, whim) : Verdict.SKIP;
-    }
-
-    /**
-     * owner: an impulse buy: a chair finer than the one he sits on. Up to what it seems worth, more the more he loves spending (BotGear.Dials.love, up to HI x),
-     * and never past that share of today's allowance; the richer he is the bigger the allowance, so the more he indulges.
-     */
-    static long impulseLimit(Character c, int id, long seen, BotPlan plan) {
-        if (id / 10000 != 301 || c.getItemQuantity(id, false) > 0) {
-            return 0;
-        }
-        int fav = server.bot.life.BotChair.favourite(c);
-        if (fav != 0 && BotPrices.fair(new Item(fav, (short) 0, (short) 1)) >= seen) {
-            return 0;
-        }
-        double love = BotGear.dials(c.getId()).love();
-        return Math.min(Math.round(seen * (1 + (HI - 1) * love)), Math.round(love * plan.allowance));
     }
 
     /** Most he pays to use it, 0 when he has no use for it. */

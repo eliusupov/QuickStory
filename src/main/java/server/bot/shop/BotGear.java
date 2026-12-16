@@ -265,6 +265,17 @@ public final class BotGear {
         return 1 / (1 + BotPace.hoursTo(c, r.level()) / HALF_HOURS);
     }
 
+    /** How near the next shop piece for this slot is, as aheadShare counts it: 1 / (1 + hours to its level / HALF_HOURS); 0 when none is known. */
+    static double nextShare(Character c, int slot) {
+        int next = Integer.MAX_VALUE;
+        for (Cand k : cands(me(c, List.of()).line())) {
+            if (k.slot() == slot && k.level() > c.getLevel()) {
+                next = Math.min(next, k.level());
+            }
+        }
+        return next == Integer.MAX_VALUE ? 0 : 1 / (1 + BotPace.hoursTo(c, next) / HALF_HOURS);
+    }
+
     /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
     public static boolean genderFits(int itemId, int gender) {
         int type = itemId / 10000, g = itemId / 1000 % 10;
