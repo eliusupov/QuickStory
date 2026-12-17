@@ -51,7 +51,8 @@ class BotDaySimTest {
                 new Spec(Job.FP_WIZARD, 32), new Spec(Job.IL_WIZARD, 50), new Spec(Job.CLERIC, 40), new Spec(Job.HUNTER, 33), new Spec(Job.CROSSBOWMAN, 45),
                 new Spec(Job.ASSASSIN, 35), new Spec(Job.BANDIT, 50), new Spec(Job.BRAWLER, 35), new Spec(Job.GUNSLINGER, 40),
                 new Spec(Job.DAWNWARRIOR2, 35), new Spec(Job.DAWNWARRIOR3, 72), new Spec(Job.DAWNWARRIOR3, 110), new Spec(Job.BLAZEWIZARD2, 35), new Spec(Job.BLAZEWIZARD3, 72), new Spec(Job.BLAZEWIZARD3, 110), new Spec(Job.WINDARCHER2, 40),
-                new Spec(Job.WINDARCHER3, 72), new Spec(Job.WINDARCHER3, 110), new Spec(Job.NIGHTWALKER2, 40), new Spec(Job.NIGHTWALKER3, 72), new Spec(Job.NIGHTWALKER3, 110), new Spec(Job.THUNDERBREAKER2, 35), new Spec(Job.THUNDERBREAKER3, 72), new Spec(Job.THUNDERBREAKER3, 110))
+                new Spec(Job.WINDARCHER3, 72), new Spec(Job.WINDARCHER3, 110), new Spec(Job.NIGHTWALKER2, 40), new Spec(Job.NIGHTWALKER3, 72), new Spec(Job.NIGHTWALKER3, 110), new Spec(Job.THUNDERBREAKER2, 35), new Spec(Job.THUNDERBREAKER3, 72), new Spec(Job.THUNDERBREAKER3, 110),
+                new Spec(Job.ARAN2, 35), new Spec(Job.ARAN3, 72), new Spec(Job.ARAN4, 125), new Spec(Job.EVAN4, 45), new Spec(Job.EVAN7, 85), new Spec(Job.EVAN9, 125), new Spec(Job.EVAN10, 165))
                 .filter(sp -> only.matcher(sp.toString()).find());
     }
 
