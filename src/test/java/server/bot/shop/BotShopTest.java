@@ -122,6 +122,16 @@ class BotShopTest {
     }
 
     @Test
+    void aPartyQuestMemberNeverLeavesForAShop() {
+        BotShop shop = new BotShop(null);
+        Character bot = Mockito.mock(Character.class);
+        assertTrue(shop.start(bot, null, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
+        Mockito.when(bot.getEventInstance()).thenReturn(Mockito.mock(scripting.event.EventInstanceManager.class));
+        assertEquals(null, shop.tick(bot, null, 0));
+        assertFalse(shop.running(), "a run under way is dropped in any PQ");
+    }
+
+    @Test
     void onlyATownVisitScrolls() {
         assertTrue(BotShop.steps(true).contains(BotShop.Step.SCROLL));
         assertFalse(BotShop.steps(false).contains(BotShop.Step.SCROLL));
