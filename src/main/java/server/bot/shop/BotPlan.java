@@ -401,6 +401,14 @@ public final class BotPlan {
         return c.getCashShop() != null && c.getCashShop().getCash(server.CashShop.NX_CREDIT) > 0; // ponytail: any NX, not the permit's price
     }
 
+    static final Map<Integer, Long> WANTED = new ConcurrentHashMap<>();
+
+    /** Some bot's plan asked players for this equip within two rebuilds: no NPC sells it to him, so a spare copy belongs in a stall, not with an NPC. */
+    static boolean wanted(int itemId) {
+        Long at = WANTED.get(itemId);
+        return at != null && BotClock.now() - at <= 2 * REBUILD_MS;
+    }
+
     /** Bought to resell: kept for the stall. */
     static boolean flipping(Character c, int itemId) {
         return FLIPS.getOrDefault(c.getId(), Set.of()).contains(itemId);
@@ -674,6 +682,9 @@ public final class BotPlan {
             long cap = p.path().source() == BotGoal.Source.NPC ? Math.round(SHOP_CAP * p.piece().price()) : Long.MAX_VALUE;
             long limit = Math.min(Math.min((long) p.gain(), cap), hi(c, p.piece().ref()));
             if (limit > 0) {
+                if (p.path().source() != BotGoal.Source.NPC) {
+                    WANTED.put(p.piece().id(), BotClock.now());
+                }
                 out.add(new Ranked(want(p.piece().id(), limit), p.path().cost(), p.gain() / limit, false, p.path().source()));
             }
         }

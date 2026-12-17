@@ -665,7 +665,7 @@ public final class BotValue {
             int max = ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
             stall = ammoWorth(value(id), id, item.getQuantity(), max, ItemInformationProvider.getInstance().getUnitPrice(id)) >= VALUABLE_MIN;
         } else if (item instanceof Equip e) { // a roll above average for the class that wears it, or worth a stall as it is
-            stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || BotPrices.fair(item) >= VALUABLE_MIN;
+            stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || BotPrices.fair(item) >= VALUABLE_MIN || BotPlan.wanted(id);
         } else if (scroll) {
             stall = BotPrices.fair(item) * SCROLL_FAIR > ItemInformationProvider.getInstance().getPrice(id, 1) * SCROLL_NPC;
         } else {
