@@ -102,11 +102,10 @@ class JobAdvanceTest {
     }
 
     @Test
-    void questClassesAreRefused() {
+    void anExplorerJobIsNeverOfferedToAnotherFamily() {
         for (Job job : new Job[]{Job.NOBLESSE, Job.DAWNWARRIOR1, Job.LEGEND, Job.ARAN1, Job.EVAN, Job.EVAN1}) {
             Character chr = chr(job, 200);
-            String refusal = JobAdvance.advance(chr, Job.WARRIOR);
-            assertTrue(refusal.contains("quest"), job + ": " + refusal);
+            assertNotNull(JobAdvance.advance(chr, Job.WARRIOR), job.name());
             verify(chr, never()).changeJob(Job.WARRIOR);
         }
     }

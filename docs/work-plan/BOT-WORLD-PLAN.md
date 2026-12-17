@@ -71,9 +71,9 @@ minimum work and tests; no scale hardening).
 - Measure the cost of one fully simulated bot on the owner's PC (answers "how many can I run").
 
 ### 2. `@jobadvance`
-- Player command, also used by bots. Checks level and current job; Explorers only
-  (1st at 10, mage 8; 2nd at 30 with a branch choice; 3rd at 70; 4th at 120).
-- Cygnus, Aran and Evan stay quest-driven (confirmed in research): the command says so.
+- Player command, also used by bots. Checks level and current job (1st at 10, mage 8; 2nd at 30 with a branch choice; 3rd at 70; 4th at 120).
+- Cygnus (1000 -> 1x00 at 10, 1x10 at 30, 1x11 at 70, 1x12 at 120), Aran (2000 -> 2100/2110/2111/2112 at 10/30/70/120) and Evan (2001 -> 2200 at 10, then 2210-2218 at 20/30/40/50/60/80/100/120/160) take the step of the advance quest scripts with no quest: its medal, weapon and book items, `resetStats`, the Knight "too much SP" check, start+complete of the quest (`client/JobAdvance.java`).
+- `client/QuestGrants.java`: on every use and every advance it grants each Aran / Evan skill and SP quest reward (217xx skills, Evan 225xx SP into the growth's book) whose level and job the character meets, and starts+completes that quest so nothing is paid twice. Bots claim at login and each level-up (`BotSolo.job`).
 - Uses `Character.changeJob` (SP/AP/HP/MP bonuses are already there).
 
 ### 3. Classes (all Explorer branches)

@@ -11,6 +11,7 @@ import server.maps.MapleMap;
 import client.Character;
 import client.Job;
 import client.JobAdvance;
+import client.QuestGrants;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -88,6 +89,7 @@ public final class BotSolo {
     private int lastMap = -1;
     private long restUntil;
     private long jobAt;
+    private int claimedLevel;
     private List<Integer> plan;
     public volatile boolean off; // BotWorld has him in town: he does not train
 
@@ -693,6 +695,12 @@ public final class BotSolo {
             return;
         }
         jobAt = now + JOB_CHECK_MS;
+        if (c.getLevel() != claimedLevel) { // login, then each level-up: the Aran / Evan quest rewards of his level
+            claimedLevel = c.getLevel();
+            if (!QuestGrants.claim(c).isEmpty()) {
+                BotBuild.spend(c);
+            }
+        }
         if (JobAdvance.options(c).isEmpty()) {
             return;
         }
