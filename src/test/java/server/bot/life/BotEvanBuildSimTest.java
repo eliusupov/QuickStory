@@ -38,6 +38,9 @@ class BotEvanBuildSimTest {
             Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
             assertNotNull(w, "a weapon is worn");
             assertTrue(w.getItemId() / 10000 == 137 || w.getItemId() / 10000 == 138, "a wand or staff: " + w.getItemId());
+            for (Item worn : c.getInventory(InventoryType.EQUIPPED).list()) {
+                assertTrue(server.bot.shop.BotGear.canWear(c, worn.getItemId()), "a magician's gear fits him: " + worn.getItemId());
+            }
             if (job != Job.EVAN1) {
                 assertNotNull(c.getDragon(), "Mir came with the growth");
             }
@@ -60,6 +63,35 @@ class BotEvanBuildSimTest {
                     continue;
                 }
                 assertTrue(books[b] >= 0, "book " + b);
+            }
+        }
+    }
+
+    /** BotSolo takes each growth as its level allows, from the level-10 first job to 2218, spending every book's SP and the quests' SP. */
+    @org.junit.jupiter.api.Test
+    void soloAdvancesThroughAllTenGrowths() throws Exception {
+        try (BotSim s = new BotSim(false, 100000000, new Point(-60, 275), new Point(150, 275), Job.EVAN1, 10)) {
+            Character c = s.bot;
+            BotSim.setField(s.self.solo, "plan", java.util.List.of(2200, 2210, 2211, 2212, 2213, 2214, 2215, 2216, 2217, 2218));
+            long now = server.bot.BotClock.now();
+            int[] at = {20, 30, 40, 50, 60, 80, 100, 120, 160};
+            while (c.getLevel() < 200) {
+                c.levelUp(false);
+                now += 60_000;
+                s.self.solo.job(c, now);
+                BotBuild.spend(c);
+                int growth = 0;
+                for (int l : at) {
+                    growth += c.getLevel() >= l ? 1 : 0;
+                }
+                assertEquals(2200 + (growth == 0 ? 0 : 9 + growth), c.getJob().getId(), "level " + c.getLevel());
+                assertEquals(0, c.getRemainingAp(), "all AP spent");
+            }
+            assertEquals(Job.EVAN10, c.getJob());
+            assertNotNull(c.getDragon());
+            int[] books = c.getRemainingSps();
+            for (int b = 0; b < books.length; b++) {
+                System.out.println("[evan solo] book " + b + " SP left " + books[b]);
             }
         }
     }

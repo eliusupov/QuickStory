@@ -160,6 +160,17 @@ Rough total is 4-6 weeks of agent work. Aran plus the quest runner make up about
 - **Found:** Soul Rush (11101005) has a mana cost and nothing else in Skill.wz, so a Dawn Warrior spends 10 SP on a skill with no effect (it is in the guides; kept). Blaze Wizard gets 6 SP more at 1st job (`resetStats` counts from level 8, the quest needs 10): spent on Magic Armor.
 - **To go live:** when `JobAdvance` offers Cygnus, set `BotAttack.LIVE` to Explorer + Cygnus and update `BotFightTest.onlyExplorers...` (jobs 1000-1512 become playable). Sim `BotJobSkillsSimTest` (all 15 Cygnus jobs) passed 56/56 with a private advance and needs JobAdvance to run again.
 
+### Phase 3 status: Evan (live)
+
+- **B1 done:** `life/BotBuildEvan.java` (key 221, 10 stages 2200..2218, variants A/B/C of the guides, INT main / LUK sec with a lukless 25% variant, wand/staff gear); ids and max levels checked by `BotBuildTest`.
+- **B3 done:** `BotBuild.spend` skips a row while its book (`GameConstants.getSkillBook(skill/10000)`) has no SP and loops until no row can take a point; one pass per call, no extra cost for other jobs.
+- **R1-R3 done:** `MakeCharInfoValidator.evan(male)`, `BotCreate.create(..., EVAN)` with `EvanCreator`, plan `2200 2210..2218`; `BotSeed.place` -> `BotEvan.start` (level 10, first job through JobAdvance), then Henesys (never left on 900010000 / 100030xxx).
+- **E1 done:** `BotRoster.spawn` calls `createDragon()` for an Evan job 2200+ (the real login does the same, `PlayerLoggedinHandler:408`).
+- **E2 done, not verified against a recording:** `move/BotDragon.java` sends MOVE_DRAGON with the client's follow algorithm (CVecCtrlDragon, decoded from the v84 binary) on the bot's own movement sends only. No MOVE_DRAGON exists in `client-truth.log`; unverified: the packet tail after the fragments (pet has 9 unconfirmed zero bytes; none sent here), what the client does on a snap, the owner Y offset.
+- **E3 done:** `BotJobSkillsEvanSimTest` (all 10 growths: every buff cast, attacks used, pigs hurt). Critical Magic goes in as the crit word (prop, damage of its level; UNCONFIRMED in the client, the server ceiling reads the same damage). Dark element index 6 follows the client order (S I F L P H D, physical 0); the loader itself is not decoded. Maple Warrior (party) and Soul Stone (raises a dead party member) go through `BotAlly`. Not done: Recovery Aura (a mist, never cast).
+- **I2 done:** `BotShop.book` buys and reads Sly's four skill books (2280026-29) and the mastery books (2290140-52) for the last two growths, one per gear visit, lowest master level first (`BotBuild.bookSkills`), then spends. The 3 cash books are skipped. Magic Guard, Critical Magic and Magic Booster have no book in Item.wz: they stay at master level 5 (15 + 19 SP stay unspent).
+- **Tests:** `BotEvanBuildSimTest` (13: AP/SP/weapon/gear/dragon per growth, `BotSolo` 10 to 200), `BotEvanBookSimTest`, `BotJobSkillsEvanSimTest`, `BotDragonTest`, `BotEvanTest`, `BotMagicEvanTest`.
+
 ## 5. Risks
 
 - Aran's combo counter, chain steps and damage formula all depend on client behaviour nobody has decoded yet. If the counter is wrong, every combo skill is refused server-side.
