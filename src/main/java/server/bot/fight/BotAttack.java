@@ -32,6 +32,9 @@ public interface BotAttack {
     /** The family a weapon belongs to: wand / staff magic, bow / crossbow / claw / gun ranged, the rest melee; a mage casts whatever he holds (v84 magic needs no wand). */
     static BotAttack family(int jobId, int weaponId) {
         int t = weaponId / 10000;
+        if (BotAran.aran(jobId) && t == 144) {
+            return BotAran.INSTANCE;
+        }
         return jobId % 1000 / 100 == 2 || t == 137 || t == 138 ? BotMagic.INSTANCE : t == 145 || t == 146 || t == 147 || t == 149 ? BotRanged.INSTANCE : BotMelee.INSTANCE;
     }
 }

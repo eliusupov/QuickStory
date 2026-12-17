@@ -48,7 +48,7 @@ final class BotMelee implements BotAttack {
     static StatEffect attackEffect(Character chr, BotStyle style, Skill sk, int weaponId, Consumer<String> why) {
         int lv = chr.getSkillLevel(sk);
         boolean wields = BotRanged.wields(sk.getId(), BotFight.weaponType(weaponId));
-        StatEffect e = lv > 0 && wields && !style.excludes(chr, sk.getId()) && sk.getId() != ChiefBandit.MESO_EXPLOSION // its own pick: it needs mesos on the ground (BotMesoExplosion)
+        StatEffect e = lv > 0 && wields && !style.excludes(chr, sk.getId()) && BotAran.allows(chr, sk.getId()) && sk.getId() != ChiefBandit.MESO_EXPLOSION // its own pick: it needs mesos on the ground (BotMesoExplosion)
                 && (BotFight.melee(sk.getId()) || RUSH.contains(sk.getId()) || sk.getId() == ASSASSINATE) ? sk.getEffect(lv) : null; // Rush has no hit node
         if (e == null || e.getDamage() <= 0 || e.getAttackCount() <= 0 || !e.getStatups().isEmpty() || e.getHp() > 0) {
             return null;
@@ -142,6 +142,7 @@ final class BotMelee implements BotAttack {
             b.note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
             mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
         }
+        BotKeydown.Line aran = BotAran.aran(bot.getJob().getId()) ? BotAran.roll(bot, sw.skill(), pct, wid, att, mv.code(), false) : null;
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
             int gap = mob.getLevel() - bot.getLevel();
@@ -150,7 +151,7 @@ final class BotMelee implements BotAttack {
             double mult = BotFight.mult(wid, mv.code(), att.mult());
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+                damage[i] = aran != null ? aran.roll(mob, i, 0) : Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
                         ? BotFight.damage(att, mult, gap, pdd, pct, Bot.rng().nextInt(BotFight.ROLL), Bot.rng().nextInt(BotFight.ROLL)) : 0;
             }
             int n = mob.getStats().hitAnimations();
@@ -168,6 +169,9 @@ final class BotMelee implements BotAttack {
                 BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(),
                         BotMobs.kind(sw.skill(), wid, Bot.rng()), now);
             }
+        }
+        if (aran != null) {
+            BotAran.swung(b, sw.skill(), hits, now);
         }
         b.swingUntil = now + mv.totalMs();
         if (b.body != null && fx != null && fx.getLt() != null && RUSH.contains(sw.skill())) {

@@ -105,6 +105,7 @@ public final class BotMobs {
     }
 
     public static void tick(Character bot, long now) {
+        BotAran.tick(bot, now);
         Set<Monster> mine = byBot.get(bot);
         if (mine == null || mine.isEmpty()) {
             return;

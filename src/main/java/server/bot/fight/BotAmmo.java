@@ -26,7 +26,7 @@ public final class BotAmmo {
     }
 
     /** Skills RangedAttackHandler lets through with no projectile in the bag. */
-    static final Set<Integer> NO_PROJECTILE = Set.of(11101004, 15111007, 14101006, 4111004, 13101005);
+    static final Set<Integer> NO_PROJECTILE = Set.of(11101004, 15111007, 14101006, 4111004, 13101005, 21100004, 21110004, 21120006);
     private static final Set<Integer> NO_CONSUME = Set.of(11101004, 15111007, 14101006);
 
     private BotAmmo() {

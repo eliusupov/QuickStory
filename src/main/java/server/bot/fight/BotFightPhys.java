@@ -29,7 +29,7 @@ final class BotFightPhys {
      * swords 4.0 / 4.6, axes and BW 4.4 swing 3.2 stab (2H 4.8 / 3.4), spear and polearm 3.0 / 5.0 and 5.0 / 3.0, knuckle STR 4.8, thief dagger and claw LUK 3.6 + STR + DEX
      * (a dagger below a thief job is STR 4.0), bow DEX 3.4, crossbow and gun DEX 3.6, + STR, type 39 4.2 (job 500: 3.0). Ranged weapons on a non-shoot action fall back to
      * bow / crossbow DEX 3.4 scale 1/150, claw LUK 1.0 scale 1/150, gun DEX 1.0 scale 0.005; action 0x20 STR 1.0 scale 0.005. swing = a rush-style skill rolled a swing.
-     * Null when the client computes no damage (no weapon). Aran variants not ported.
+     * Null when the client computes no damage (no weapon). Aran: action codes 0x7a.. are not swings (polearm 3.0), Combo Critical in `Crit`; Combo Ability's attack is the caller's (BotAran).
      */
     static Formula formula(int wt, int job, int action, int skill, boolean swing) {
         boolean shoot = SHOOT.contains(action);
@@ -116,7 +116,10 @@ final class BotFightPhys {
      * Crit inputs: the weapon crit skill level (0 = not learned) with its Skill.wz `prop` (rate) and damage percent, the Sharp Eyes word (rate << 8 | 100 + damage %, 0 without it),
      * and Stun Mastery (5110000) on a stunned mob.
      */
-    record Crit(int level, int rate, int dmg, int sharpEyes, boolean stun, int stunRate, int stunDmg) {
+    record Crit(int level, int rate, int dmg, int sharpEyes, boolean stun, int stunRate, int stunDmg, boolean combo, int comboRate, int comboDmg) {
+        Crit(int level, int rate, int dmg, int sharpEyes, boolean stun, int stunRate, int stunDmg) {
+            this(level, rate, dmg, sharpEyes, stun, stunRate, stunDmg, false, 0, 0);
+        }
     }
 
     record Hit(int damage, boolean crit) {
@@ -195,7 +198,11 @@ final class BotFightPhys {
                 rate += Math.min(100, Math.max(0, crit.stunRate()));
                 dmg += crit.stunDmg();
             }
-            if (rate > 0 && dmg > 0 && (crit.level() > 0 || v != 0 || crit.stun()) && rolls.getAsInt() * BotFight.PERCENT_K < rate) {
+            if (crit.combo()) { // Combo Critical (0x7b2d04): after the stun term, +100 and its own damage
+                rate += crit.comboRate();
+                dmg += 100 + crit.comboDmg();
+            }
+            if (rate > 0 && dmg > 0 && (crit.level() > 0 || v != 0 || crit.stun() || crit.combo()) && rolls.getAsInt() * BotFight.PERCENT_K < rate) {
                 crited = true;
                 d = d + (dmg - 100) * 0.01 * base;
             }

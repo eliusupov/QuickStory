@@ -94,7 +94,7 @@ public final class BotBuff {
     }
 
     /** A burst a player casts when the mobs are on him, not on the way: Infinity (long cooldown), Enrage (spends the orbs), Shadow Stars (spends stars). */
-    private static final Set<Integer> COMBAT = Set.of(FPArchMage.INFINITY, ILArchMage.INFINITY, Bishop.INFINITY, Hero.ENRAGE, NightLord.SHADOW_STARS);
+    private static final Set<Integer> COMBAT = Set.of(FPArchMage.INFINITY, ILArchMage.INFINITY, Bishop.INFINITY, Hero.ENRAGE, NightLord.SHADOW_STARS, constants.skills.Aran.COMBO_DRAIN, constants.skills.Aran.COMBO_BARRIER);
     private static final int FIGHT_PX = 400; // mobs this close: he is fighting (behaviour)
 
     /** Whether a combat buff pays now: Enrage at full orbs (CloseRangeDamageHandler's cap), Shadow Stars with its stars to spare. */
@@ -105,6 +105,9 @@ public final class BotBuff {
             int adl = chr.getSkillLevel(adv), cl = chr.getSkillLevel(combo);
             StatEffect c = adl > 0 ? adv.getEffect(adl) : cl > 0 ? combo.getEffect(cl) : null;
             return orbs != null && c != null && orbs >= c.getX() + 1;
+        }
+        if (BotAran.comboNeeded(id) > 0) { // they spend the combo: the client lets them start at 30 / 200 hits (0x788dc6)
+            return BotAran.combo(chr) >= BotAran.comboNeeded(id);
         }
         if (id == NightLord.SHADOW_STARS) {
             int stars = 0;

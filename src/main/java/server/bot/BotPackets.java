@@ -131,6 +131,11 @@ public final class BotPackets {
         return o;
     }
 
+    /** ARAN_COMBO_COUNTER (0xA9): the v84 client sends it with no body (sender 0x99f346). */
+    public static OutPacket aranCombo() {
+        return new ByteBufOutPacket();
+    }
+
     /** Mob contact: damage-from -1. */
     public static OutPacket touch(int damage, int mobId, int oid, boolean knockedLeft) {
         return hurt(-1, damage, mobId, oid, knockedLeft);
