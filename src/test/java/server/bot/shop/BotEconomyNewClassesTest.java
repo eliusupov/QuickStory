@@ -69,7 +69,7 @@ class BotEconomyNewClassesTest {
             int best = 0, bestAtt = -1;
             for (int id : weaponIds(type)) {
                 Map<String, Integer> st = ii.getEquipStats(id);
-                if (st == null || st.get("cash") != 0 || st.get("reqLevel") > level || st.get("reqPOP") > 0 || st.get("reqJob") < 0 || bit != 0 && st.get("reqJob") != 0 && (st.get("reqJob") & bit) == 0
+                if (st == null || st.get("cash") != 0 || st.get("reqLevel") > level || st.get("reqPOP") > 0 || st.get("reqJob") < 0 || bit != 0 && bit != 0 && st.get("reqJob") != 0 && (st.get("reqJob") & bit) == 0
                         || st.get("reqSTR") > 250 || st.get("reqDEX") > 250 || st.get("reqINT") > 250 || st.get("reqLUK") > 250) {
                     continue;
                 }
@@ -294,6 +294,42 @@ class BotEconomyNewClassesTest {
             assertTrue(BotValue.rollQuality(rolled, c.getJob().getId()) > BotValue.rollQuality(plain, c.getJob().getId()), "a staff rolled above its base magic is worth more to him");
             Equip fighterSword = (Equip) ItemInformationProvider.getInstance().getEquipById(bestWeapon(130, 1, 120, false));
             assertNotEquals(BotValue.Fate.USE, BotValue.fate(c, fighterSword), "a sword is not his");
+        }
+    }
+
+    @Test
+    @Tag("sim")
+    void anEvanBuysAndWearsDragonEquipsForHisLevelAndNoOtherClassDoes() throws Exception {
+        BotSim.initOnce();
+        try (BotSim s = new BotSim(true, 100020000, new Point(0, 0), new Point(0, 0))) {
+            Mockito.when(net.server.Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Character c = become(s, Job.EVAN6, 1372000);
+            c.setLevel(55);
+            c.equipChanged();
+            int[] mask = {1942000, 1942001, 1942002};
+            assertEquals(-1000, BotGear.slotOf(1942000));
+            assertEquals(-1001, BotGear.slotOf(1952001));
+            assertEquals(-1002, BotGear.slotOf(1962002));
+            assertEquals(-1003, BotGear.slotOf(1972000));
+            Map<Integer, BotGear.Piece> pick = BotGear.best(c, BotGear.atLevel(55), Map.of(mask[1], 1_000L, mask[2], 1_000L));
+            assertTrue(pick.containsKey(-1000), "pick " + pick);
+            assertEquals(1942001, pick.get(-1000).id(), "level 55: the level 50 mask, never the level 120 one");
+            assertTrue(canWear(c, 1942001) && !canWear(c, 1942002));
+            for (Job other : new Job[]{Job.MAGICIAN, Job.FP_MAGE, Job.BLAZEWIZARD3, Job.ARAN3, Job.FIGHTER}) {
+                c.setJob(other);
+                c.setLevel(120);
+                c.equipChanged();
+                assertFalse(canWear(c, 1942002), other + " has no dragon");
+                assertTrue(BotGear.best(c, BotGear.atLevel(120), Map.of(1942002, 60_000L)).isEmpty(), other + " buys no dragon equip");
+            }
+            c.setJob(Job.EVAN6);
+            c.setLevel(55);
+            c.equipChanged();
+            for (int sc = 2040000; sc < 2050000; sc++) {
+                assertFalse(ItemInformationProvider.getInstance().getName(sc) != null && net.server.channel.handlers.ScrollHandler.canScroll(sc, 1942000), "v84 has no dragon scroll, yet " + sc + " fits");
+            }
+            Item spare = ItemInformationProvider.getInstance().getEquipById(1942000);
+            assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, spare), "a spare mask no stall lists goes to the market, not an NPC");
         }
     }
 }

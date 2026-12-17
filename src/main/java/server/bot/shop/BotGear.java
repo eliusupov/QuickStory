@@ -4,6 +4,8 @@ import client.Character;
 import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import constants.game.GameConstants;
+import constants.inventory.ItemConstants;
 import server.bot.fight.BotFight;
 import server.bot.fight.BotFightMagic;
 import server.bot.fight.BotHit;
@@ -231,7 +233,7 @@ public final class BotGear {
         boolean job = r.job() == 0 || (r.job() == -1 ? g == 0 : g >= 1 && g <= 5 && (r.job() & 1 << g - 1) != 0);
         Stats t = me.total();
         int worn = me.weaponId() / 10000, type = itemId / 10000;
-        return job && (type != 109 || BotBuild.shield(worn)) // the server takes a two-handed weapon off for a shield
+        return job && (!ItemConstants.isDragonItem(itemId) || GameConstants.isEvan(me.job())) && (type != 109 || BotBuild.shield(worn)) // the server takes a two-handed weapon off for a shield
                 && r.level() <= me.level() && r.str() <= t.str() && r.dex() <= t.dex() && r.intl() <= t.intl() && r.luk() <= t.luk()
                 && (r.pop() <= 0 || r.pop() <= me.fame());
     }
@@ -305,6 +307,9 @@ public final class BotGear {
 
     /** Worn slot an item id goes to (hat, top / overall, bottom, shoes, gloves, shield, cape, weapon), 0 for anything not scored. */
     static int slotOf(int itemId) {
+        if (ItemConstants.isDragonItem(itemId)) { // an Evan's dragon: mask, pendant, wings, tail
+            return ItemConstants.getDragonSlot(itemId);
+        }
         int t = itemId / 10000;
         return switch (t) {
             case 100 -> -1;

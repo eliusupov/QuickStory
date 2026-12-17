@@ -29,7 +29,8 @@ class BotWantedClawSimTest {
             c.gainMeso(50_000_000, false);
             Equip spare = (Equip) ItemInformationProvider.getInstance().getEquipById(MAPLE_CLAW);
             BotPlan.WANTED.remove(MAPLE_CLAW);
-            assertNotEquals(BotValue.Fate.KEEP, BotValue.fate(c, spare), "no one wants it: the NPC buys it at its price");
+            BotPrices.seen(c.getId() + 1, MAPLE_CLAW);
+            assertNotEquals(BotValue.Fate.KEEP, BotValue.fate(c, spare), "no one wants it and another stall lists it: the NPC buys it");
             BotPlan.WANTED.put(MAPLE_CLAW, BotClock.now());
             assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, spare));
         }

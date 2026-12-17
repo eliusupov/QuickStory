@@ -51,8 +51,6 @@ public final class BotValue {
     static final double W_SEC = 1;
     /** An equip is worth value x (1 + QUALITY_WEIGHT x quality). */
     static final double QUALITY_WEIGHT = 0.5;
-    /** An item worth at least this many mesos is kept to sell to players instead of an NPC. */
-    static final long VALUABLE_MIN = 50_000;
     /** A scroll goes to a stall while fair x SCROLL_FAIR beats the NPC's price x SCROLL_NPC. */
     static final double SCROLL_FAIR = 0.9;
     static final double SCROLL_NPC = 1.3;
@@ -573,7 +571,7 @@ public final class BotValue {
 
     /** Worth keeping to sell to players instead of an NPC. */
     static boolean valuable(int itemId) {
-        return ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId) || index().scrollShop().contains(itemId) || value(itemId) >= VALUABLE_MIN;
+        return ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId) || index().scrollShop().contains(itemId) || value(itemId) * BotAsk.CUT > BotPrices.floor(itemId);
     }
 
     /** owner: an owned scroll counts at this share of its market price when he decides to use it, full price when he buys: no buying back what he just sold. */
@@ -651,8 +649,8 @@ public final class BotValue {
         if (rare(item) && !(item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5)) { // owner: no shop and no drop (gachapon), only a stall or a trade
             return Fate.KEEP;
         }
-        if (ItemConstants.getInventoryType(id) == InventoryType.ETC) {
-            return ItemInformationProvider.getInstance().isQuestItem(id) ? Fate.KEEP : Fate.SELL;
+        if (ItemConstants.getInventoryType(id) == InventoryType.ETC && ItemInformationProvider.getInstance().isQuestItem(id)) {
+            return Fate.KEEP;
         }
         if (item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5) { // he wears it within BotGear.HALF_HOURS of play
             return Fate.USE;
@@ -663,15 +661,28 @@ public final class BotValue {
         boolean stall;
         if (BotShopData.kind(id) == BotShopData.Kind.AMMO) { // another class's ammo: worth a stall only as a real stack
             int max = ItemInformationProvider.getInstance().getSlotMax(c.getClient(), id);
-            stall = ammoWorth(value(id), id, item.getQuantity(), max, ItemInformationProvider.getInstance().getUnitPrice(id)) >= VALUABLE_MIN;
+            stall = ammoWorth(value(id), id, item.getQuantity(), max, ItemInformationProvider.getInstance().getUnitPrice(id)) * BotAsk.CUT > BotPrices.floor(id) * BotPlan.units(c, id, item.getQuantity());
         } else if (item instanceof Equip e) { // a roll above average for the class that wears it, or worth a stall as it is
-            stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || BotPrices.fair(item) >= VALUABLE_MIN || BotPlan.wanted(id);
+            stall = rollQuality(e, ownJob(id, c.getJob().getId())) > 0 || beatsNpc(item);
         } else if (scroll) {
             stall = BotPrices.fair(item) * SCROLL_FAIR > ItemInformationProvider.getInstance().getPrice(id, 1) * SCROLL_NPC;
         } else {
-            stall = valuable(id) || value(item, c.getJob().getId()) >= VALUABLE_MIN;
+            stall = valuable(id) || beatsNpc(item);
         }
         return stall && !(shortOfMesos(c) && npcPaysFair(c, item)) ? Fate.KEEP : Fate.SELL;
+    }
+
+    /**
+     * A stall beats the NPC when players would pay more: the market's price (ledger sales, unsold sessions) is a markdown above the floor nobody lists under, some plan wants it,
+     * or it is a drop-only equip or use item (not etc) nobody else is listing (no shop sells it, so a stall is the only way it reaches a player who needs it). An unsold stall ages to the NPC (BotAsk.MAX_SESSIONS).
+     */
+    static boolean beatsNpc(Item item) {
+        int id = item.getItemId();
+        long floor = BotPrices.floor(id);
+        if (BotPrices.fair(item) * BotAsk.CUT > floor || BotPlan.wanted(id) || BotPrices.wanted(id) > 0) {
+            return true;
+        }
+        return ItemConstants.getInventoryType(id) != InventoryType.ETC && shopPrice(id) <= 0 && floor > ItemInformationProvider.getInstance().getPrice(id, 1) && BotPrices.listed(id) == 0;
     }
 
     /** The NPC pays at least this share of what the market pays: under it a quick sale throws a prized item away (a chaos scroll for 100k that sells for millions). */

@@ -658,6 +658,9 @@ public final class BotTrade {
             }
             int rj = v.reqJob(id);
             int bit = server.bot.JobFamily.reqBit(asker.job());
+            if (constants.inventory.ItemConstants.isDragonItem(id) && !constants.game.GameConstants.isEvan(asker.job())) {
+                return false;
+            }
             return (rj == 0 || (rj & bit) != 0) && v.reqLevel(id) <= asker.level();
         }
     }

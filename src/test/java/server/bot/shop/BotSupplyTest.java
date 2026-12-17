@@ -54,10 +54,9 @@ class BotSupplyTest {
     }
 
     @Test
-    void strayOffClassAmmoIsWorthLessThanAStall() {
-        assertTrue(BotValue.ammoWorth(5000, 2070006, 1, 800, 0.8) < BotValue.VALUABLE_MIN);
-        assertTrue(BotValue.ammoWorth(5_000_000, 2070006, 800, 800, 0.8) >= BotValue.VALUABLE_MIN);
-        assertTrue(BotValue.ammoWorth(10, 2060000, 1, 1000, 0) < BotValue.VALUABLE_MIN);
+    void aShortStackOfStrayAmmoIsWorthLessThanAFullOne() {
+        assertTrue(BotValue.ammoWorth(5000, 2070006, 1, 800, 0.8) < BotValue.ammoWorth(5000, 2070006, 800, 800, 0.8));
+        assertEquals(10, BotValue.ammoWorth(10, 2060000, 1, 1000, 0));
     }
 
     @Test
