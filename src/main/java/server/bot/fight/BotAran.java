@@ -323,9 +323,10 @@ public final class BotAran implements BotAttack {
         int wid = w == null ? 0 : w.getItemId();
         int speed = b.attackSpeed(w);
         BotFight.Attacker att = BotFight.attacker(bot, wid, speed, 0, 0);
-        BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+        BotTiming.Move mv = sw.skill() == 0 ? BotTiming.aranBasic(wid, bot.getLevel(), speed, Bot.rng().nextDouble())
+                : BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
         if (mv.code() < 0) {
-            mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
+            mv = BotTiming.aranBasic(wid, bot.getLevel(), speed, Bot.rng().nextDouble());
         }
         int lines = BotRanged.lines(fx);
         BotKeydown.Line roll = roll(bot, sw.skill(), fx.getDamage(), wid, att, mv.code(), true);

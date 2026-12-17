@@ -120,6 +120,15 @@ public final class BotTiming {
         return compute(skillId, weaponId, charLevel, speed, prone, rnd);
     }
 
+    private static final String[] ARAN_BASIC = {"swingT2PoleArm", "swingP1PoleArm", "swingP2PoleArm"};
+
+    /** An Aran's plain attack: the client plays action 0x7a + rnd % 3 (0x98927a..0x9892f2), not the polearm family row. */
+    public static Move aranBasic(int weaponId, int charLevel, int speed, double rnd) {
+        String action = ARAN_BASIC[(int) (rnd * ARAN_BASIC.length)];
+        int[] t = timed(action, 0, (String) weapon(weaponId)[2], charLevel, speed);
+        return new Move(action, code(action), t[0], t[1]);
+    }
+
     static Move compute(int skillId, int weaponId, int charLevel, int speed, boolean prone, double rnd) {
         String action = skillId > 0 ? skillAction(skillId, rnd) : null;
         if (skillId == DOUBLE_STAB) {

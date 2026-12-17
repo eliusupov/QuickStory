@@ -113,4 +113,12 @@ class BotAranTest {
         assertEquals(16, BotAran.levelInt(21120001, 30, "mastery"));
         assertEquals(10, BotAran.levelInt(21120001, 30, "x"));
     }
+
+    @Test
+    void plainAttackPlaysTheThreePolearmStancesOfTheAranFunction() { // client 0x98927a..0x9892f2: action 0x7a + rnd % 3
+        assertEquals(0x7a, BotTiming.aranBasic(1442000, 30, 6, 0.0).code());
+        assertEquals(0x7b, BotTiming.aranBasic(1442000, 30, 6, 0.5).code());
+        assertEquals(0x7c, BotTiming.aranBasic(1442000, 30, 6, 0.99).code());
+        assertTrue(BotTiming.aranBasic(1442000, 30, 6, 0.0).totalMs() > 0);
+    }
 }
