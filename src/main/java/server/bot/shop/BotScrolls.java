@@ -97,6 +97,9 @@ final class BotScrolls {
         ids.addAll(mk.price().keySet());
         ids.remove(ItemId.WHITE_SCROLL);
         for (Piece p : order) {
+            if (BotGear.outgrown(p, me.level() + 15)) {
+                continue; // gear he drops within a few levels gets no scroll
+            }
             double soon = mk.soon().getOrDefault(p.slot(), 1.0);
             int failed = mk.failed().getOrDefault(p.slot(), 0);
             while (true) {

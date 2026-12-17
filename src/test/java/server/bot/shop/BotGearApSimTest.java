@@ -98,4 +98,19 @@ class BotGearApSimTest {
             assertTrue(pick.containsKey(-5) && pick.containsKey(-6) && pick.containsKey(-7), "a top, bottom and shoes of his level: " + pick.keySet());
         }
     }
+
+    private static BotGear.Piece real(int id, int slot, BotGear.Stats st) {
+        return new BotGear.Piece(id, slot, st, 0, 0, 0, 0, false, server.ItemInformationProvider.getInstance().getEquipById(id));
+    }
+
+    @Test
+    void outgrownStarterGearGivesWayToAPieceOfHisLevelEvenWithFewerStats() {
+        var mob = new BotGear.Mob(70, 20, 20, 0, 100, 100, 0);
+        var me = new BotGear.Me(410, 70, 0, 1472000, 10, 10, new BotGear.Stats(30, 80, 4, 127, 60, 0, 0, 0, 0, 0), List.of(mob));
+        var shorts = real(1060006, -6, new BotGear.Stats(0, 0, 0, 7, 0, 0, 0, 0, 0, 0)); // Brown Cotton Shorts, level 0, scrolled +7 LUK
+        var pants = real(1060083, -6, new BotGear.Stats(0, 0, 0, 0, 0, 0, 30, 0, 0, 0)); // a level 50 thief bottom
+        assertEquals(pants, BotGear.best(me, List.of(shorts), List.of(pants), 0).get(-6), "owner: no level 70 thief in starter shorts");
+        assertTrue(BotGear.outgrown(shorts, 70) && !BotGear.outgrown(pants, 70));
+        assertTrue(!BotGear.outgrown(real(1082002, -8, new BotGear.Stats(0, 0, 0, 0, 5, 0, 0, 0, 0, 0)), 70), "5 att Work Gloves stay: attack is attack");
+    }
 }
