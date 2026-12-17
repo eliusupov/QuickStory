@@ -68,4 +68,19 @@ class BotZonesTest {
         org.junit.jupiter.api.Assertions.assertEquals(3, BotWorld.quietest(java.util.Map.of(1, 5, 2, 4, 3, 1)));
         org.junit.jupiter.api.Assertions.assertEquals(1, BotWorld.quietest(java.util.Map.of(1, 0, 2, 0, 3, 0)));
     }
+
+    @Test
+    void aKnightOfCygnusHangsOutInEreveAndAnExplorerDoesNot() {
+        assertEquals(BotZones.EREVE, BotZones.home(1100));
+        assertEquals(BotZones.EREVE, BotZones.home(1000));
+        assertEquals(BotZones.RIEN, BotZones.home(2110));
+        assertEquals(0, BotZones.home(112));
+        Random r = new Random(5);
+        int ereve = 0;
+        for (int i = 0; i < 20_000; i++) {
+            ereve += BotLife.pickTown(40, BotZones.EREVE, Map.of(), r) == BotZones.EREVE ? 1 : 0;
+            assertTrue(BotLife.pickTown(40, 0, Map.of(), r) != BotZones.EREVE);
+        }
+        assertTrue(ereve > 1_000, "Ereve weighs like Henesys: " + ereve);
+    }
 }

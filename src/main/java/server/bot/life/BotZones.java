@@ -31,7 +31,7 @@ public final class BotZones {
         }
     }
 
-    static final int FREE_MARKET = 910000000, HENESYS = 100000000, ELLINIA = 101000000, PERION = 102000000, KERNING = 103000000, LITH = 104000000, SLEEPYWOOD = 105040300, NAUTILUS = 120000000, AMHERST = 1000000;
+    static final int FREE_MARKET = 910000000, HENESYS = 100000000, ELLINIA = 101000000, PERION = 102000000, KERNING = 103000000, LITH = 104000000, SLEEPYWOOD = 105040300, NAUTILUS = 120000000, AMHERST = 1000000, EREVE = 130000000, RIEN = 140000000;
 
     static final double STRAY = 0.05; // share of picks that ignore the level band: someone passing through, a high level back in a low town
     static final double OTHER = 0.3; // areas not in the table (Singapore, Zipangu, Ariant ...)
@@ -253,9 +253,25 @@ public final class BotZones {
         return z == null ? OTHER : fit(level, z);
     }
 
-    /** The towns a bot of this level may hang out in, with their weight. */
+    /** The home town of a Cygnus (Ereve) or Aran (Rien) job, else 0: he hangs out there like Explorers do in Henesys. */
+    static int home(int job) {
+        return switch (server.bot.JobFamily.of(job)) {
+            case CYGNUS -> EREVE;
+            case ARAN -> RIEN;
+            default -> 0;
+        };
+    }
+
     static List<double[]> towns(int level) {
+        return towns(level, 0);
+    }
+
+    /** The towns a bot of this level may hang out in, with their weight; `home` (a family's own town, 0 = none) counts like Henesys. */
+    static List<double[]> towns(int level, int home) {
         List<double[]> out = new ArrayList<>();
+        if (home != 0 && walkable(home)) {
+            out.add(new double[]{home, HOME_WEIGHT});
+        }
         out.add(new double[]{FREE_MARKET, FM_WEIGHT});
         out.add(new double[]{HENESYS, HOME_WEIGHT});
         out.add(new double[]{KERNING, HOME_WEIGHT});

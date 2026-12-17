@@ -143,6 +143,23 @@ Every agent is Sonnet. Medium handles mechanical items, high handles judgment; o
 
 Rough total is 4-6 weeks of agent work. Aran plus the quest runner make up about half of it.
 
+### Phase 2 status: Cygnus (code done; LIVE flip waits on JobAdvance)
+
+- **B1 done:** `life/BotBuildCygnus.java` (5 lines, variants, gear), merged into `BotBuild.LINES/VARIANTS/GEAR`; ids and max levels checked against Skill.wz by `BotBuildTest`. Sources as short comments in the file. Cygnus has no 4th job: 1x12 has no skills.
+- **B4 done, but not a repo or WZ rule:** nothing in Skill.wz or `AssignSPProcessor` gates Brandish, Advanced Combo, Barrage etc. The guides say save SP until 100/110, so rows carry an optional 3rd element (min level) and `BotBuild.nextSkill(..., level)` returns 0 until then.
+- **Q-4 changed by the owner:** bots advance through `JobAdvance` like Explorers (another agent adds the Cygnus part). `BotSolo.job` takes the beginner (0 or 1000) to the plan's first job, spends SP before a Knight advance (quests refuse SP left), `BotSeed.seed` does the same.
+- **R1 done:** `MakeCharInfoValidator.premium(male)`; `BotCreate.create(..., Family)` makes a Noblesse with `NoblesseCreator` (sim test with the mocked DB).
+- **R2 done (flow, not seed):** `BotCreate.family/path` (Explorer 820, Cygnus 90, Aran 45, Evan 45 per mille, a family not in `BotAttack.LIVE` falls back to Explorer) used by `newcomer` and `alt`. The 3,000-resident seed table stays Explorer: they already exist.
+- **R3 done:** `BotSeed.place` -> `BotCygnus.start` (level 10, first job via JobAdvance), warp from 130030000 to Ereve.
+- **R4 done:** `BotCreate.alt` picks a family by the mix and a line other than the main's.
+- **R5 done in phase 1** (per `JobFamily.line`). **R6:** server caps Cygnus at 120 (`Character.getMaxClassLevel`); no extra logic; they take the existing map caps.
+- **C2 done:** Rage 11101003, Meditation 12101000, Haste 14101003, Speed Infusion 15111005 (the Cygnus skills with a party reach in Skill.wz); Wind Archer has none.
+- **C3 not done, unverifiable from our data:** Thunder Breaker 1510 matches the `job%1000/10 == 51` Brawler accuracy/avoid case in `BotFight` (accidentally right or wrong; the client check is ambiguous for 15xx); Wind Archer / Night Walker spacing habits; Cygnus crit passives in the bot's crit roll.
+- **W1 done:** Ereve (Cygnus) and Rien (Aran) as a home hangout at Henesys weight (`BotZones.home`, `BotLife.pickTown(level, home, ...)`). No Ereve boat ride is wired in `BotTravel.RIDES` (that file belongs to another session): bots leave Ereve by `@goto`; check it live.
+- **W2 done in phase 1** (`BotKpq.jobName` via `asExplorer`; Teleport / Dark Sight ids).
+- **Found:** Soul Rush (11101005) has a mana cost and nothing else in Skill.wz, so a Dawn Warrior spends 10 SP on a skill with no effect (it is in the guides; kept). Blaze Wizard gets 6 SP more at 1st job (`resetStats` counts from level 8, the quest needs 10): spent on Magic Armor.
+- **To go live:** when `JobAdvance` offers Cygnus, set `BotAttack.LIVE` to Explorer + Cygnus and update `BotFightTest.onlyExplorers...` (jobs 1000-1512 become playable). Sim `BotJobSkillsSimTest` (all 15 Cygnus jobs) passed 56/56 with a private advance and needs JobAdvance to run again.
+
 ## 5. Risks
 
 - Aran's combo counter, chain steps and damage formula all depend on client behaviour nobody has decoded yet. If the counter is wrong, every combo skill is refused server-side.

@@ -1,6 +1,7 @@
 package server.bot.life;
 
 import server.bot.BotSim;
+import server.bot.JobFamily;
 import server.bot.brain.BotData;
 
 import client.Character;
@@ -203,5 +204,25 @@ class BotCreateTest {
         assertEquals(410, BotCreate.plan(BotCreate.FIRST_ROSTER).path()[1]);
         assertTrue(BotCreate.plan(BotCreate.FIRST_ROSTER + 1).path()[1] != BotCreate.plan(BotCreate.FIRST_ROSTER + 2).path()[1]
                 || BotCreate.plan(BotCreate.FIRST_ROSTER + 2).path()[1] != BotCreate.plan(BotCreate.FIRST_ROSTER + 3).path()[1], "lines interleave");
+    }
+
+    @Test
+    void aCygnusNewcomerIsALevel1NoblesseOnTheTutorialMapWithAGmZeroAccount(@TempDir java.nio.file.Path dir) throws Exception {
+        BotCreate.notes = dir;
+        Connection con = fakeDb(List.of());
+        try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class);
+             MockedStatic<Server> server = Mockito.mockStatic(Server.class)) {
+            db.when(DatabaseConnection::getConnection).thenReturn(con);
+            Server srv = Mockito.mock(Server.class);
+            server.when(Server::getInstance).thenReturn(srv);
+            BotCreate.create("botCygnus1", "Rowanleaf", 0, 1, JobFamily.Family.CYGNUS);
+            ArgumentCaptor<Character> made = ArgumentCaptor.forClass(Character.class);
+            Mockito.verify(srv).createCharacterEntry(made.capture());
+            Character c = made.getValue();
+            assertEquals(1000, c.getJob().getId());
+            assertEquals(1, c.getLevel());
+            assertEquals(130030000, c.getMapId());
+            assertEquals(1, count("UPDATE characters SET gm = 0 WHERE id = ?"));
+        }
     }
 }

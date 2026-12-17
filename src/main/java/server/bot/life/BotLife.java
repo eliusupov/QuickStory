@@ -326,7 +326,12 @@ public final class BotLife {
 
     /** A town for a bot of `level` to hang out in: by BotZones' weights among the towns that are not full. */
     static int pickTown(int level, Map<Integer, Integer> botsHere, Random r) {
-        List<double[]> towns = BotZones.towns(level);
+        return pickTown(level, 0, botsHere, r);
+    }
+
+    /** As above for a family with a town of its own (BotZones.home). */
+    static int pickTown(int level, int home, Map<Integer, Integer> botsHere, Random r) {
+        List<double[]> towns = BotZones.towns(level, home);
         if (r.nextDouble() < BotZones.STRAY) {
             List<double[]> free = towns.stream().filter(t -> open((int) t[0], botsHere)).toList();
             if (!free.isEmpty()) {

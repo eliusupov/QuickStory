@@ -7,7 +7,7 @@ import client.JobAdvance;
 /** A new Cygnus bot skips the Ereve tutorial like Maple Island (owner): level 10, his first job through JobAdvance, then Ereve. */
 final class BotCygnus {
     static final int NOBLESSE = 1000;
-    static final int EREVE = 130000000;
+    static final int EREVE = BotZones.EREVE;
     private static final int FIRST_JOB_LEVEL = 10; // Quest.wz Check.img lvmin of quests 20101-20104
 
     private BotCygnus() {

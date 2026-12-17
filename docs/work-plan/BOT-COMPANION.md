@@ -177,6 +177,13 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
    archer keeping distance). Keep them in one place per class.
 7. Tests: round-trip for its attack packets, build choice, skill choice; then owner playtest.
 
+## Cygnus bots (phase 2)
+
+- Tables in `life/BotBuildCygnus.java` (keys 111..151 = `BotBuild.key(job)`); a row `{skill, level, minLevel}` saves SP until the level.
+- New Cygnus bot: `BotCreate.create(.., CYGNUS)` makes a Noblesse (`NoblesseCreator`); `BotSeed.place` -> `BotCygnus.start` levels to 10, takes the first job through `JobAdvance`, and warps to Ereve. Later advances: `BotSolo.job`.
+- Class mix of new bots and alts: `BotCreate.family` (Explorer 82 / Cygnus 9 / Aran 4.5 / Evan 4.5 %); only families in `BotAttack.LIVE` are made.
+- Ereve is a home hangout for Cygnus (`BotZones.home`). Cygnus tops out at 120 (server cap).
+
 ## Farming (`BotFarm`)
 
 Default behavior; the owner's rule: he always walks toward mobs and tries to kill, idle only rarely. Camping only when told.

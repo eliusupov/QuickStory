@@ -156,11 +156,15 @@ public final class BotCreate {
 
     /** The owner's class mix for a new character; a family the bots cannot play yet falls back to Explorer. */
     static JobFamily.Family family(Random r) {
+        return family(r, BotAttack.LIVE);
+    }
+
+    static JobFamily.Family family(Random r, java.util.Set<JobFamily.Family> live) {
         int roll = r.nextInt(1000);
         JobFamily.Family f = roll < EXPLORER_PER_MILLE ? JobFamily.Family.EXPLORER
                 : roll < EXPLORER_PER_MILLE + CYGNUS_PER_MILLE ? JobFamily.Family.CYGNUS
                 : roll < EXPLORER_PER_MILLE + CYGNUS_PER_MILLE + ARAN_PER_MILLE ? JobFamily.Family.ARAN : JobFamily.Family.EVAN;
-        return BotAttack.LIVE.contains(f) ? f : JobFamily.Family.EXPLORER;
+        return live.contains(f) ? f : JobFamily.Family.EXPLORER;
     }
 
     /** A random class line of the family (not the one `avoidLine`, a JobFamily.line; 0 = any): {first job, 2nd, 3rd, 4th}. */

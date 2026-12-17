@@ -53,7 +53,7 @@ public final class BotWorldTown {
                 here.merge(oc.getMapId(), 1, Integer::sum);
             }
         }
-        return BotLife.pickTown(c.getLevel(), here, Bot.rng());
+        return BotLife.pickTown(c.getLevel(), BotZones.home(c.getJob().getId()), here, Bot.rng());
     }
 
     private static boolean fm(int mapId) {
