@@ -87,10 +87,10 @@ Sources are pre-Big Bang guides: AyumiLove wordpress 2008-2009, hidden-street.ne
 | E1 | Evan | Call `createDragon()` on bot login. The bot login path never creates the dragon, so a bot Evan has no Mir. | S |
 | E2 | Evan | `MOVE_DRAGON` sender so Mir follows the bot. Cosmetic; without it the dragon stands where it spawned. About +4.5% broadcast volume at a 4.5% Evan share. Optional (Q5). | M |
 | E3 | Evan | Sim tests and the `tier()` fix for 2210-2218. Check the shapes of Dragon Fury, Earthquake, Phantom Imprint, Blaze, Flame Wheel and Dark Fog. Evan crit 22140000 and the dark element are UNCONFIRMED in the client formula. | M |
-| A1 | Aran | `ARAN_COMBO_COUNTER` sender (v84 opcode 0xA9, empty body), one per landed attack. Nothing in the bot sends it today. The exact client rule is UNVERIFIED and comes from the v84 binary or a recording. | M |
-| A2 | Aran | Combo-gated picks. Combo Smash at 30 combo, Fenrir at 100, Tempest at 200. They go through the ranged path with no projectile, and the server resets combo to 0 after each. | M |
-| A3 | Aran | Chain steps: Double Swing to Triple Swing to Final Charge/Cross/Blow, and the hidden Full Swing / Over Swing Double and Triple ids. Which id the client sends after which is UNVERIFIED (client key-chain timing). | M |
-| A4 | Aran | Damage formula branch in `BotFightPhys` ("Aran variants not ported"): Combo Ability attack bonus, Combo Critical, the Final* multipliers. Needs a client-binary pass and a recorded-data test. | L |
+| A1 | Aran | `ARAN_COMBO_COUNTER` sender (v84 opcode 0xA9, empty body), one per landed attack. Nothing in the bot sends it today. The exact client rule is UNVERIFIED and comes from the v84 binary or a recording. | **DONE:** `BotAran`, rule decoded in bot-client-formulas.md K. | M |
+| A2 | Aran | Combo-gated picks. Combo Smash at 30 combo, Fenrir at 100, Tempest at 200. They go through the ranged path with no projectile, and the server resets combo to 0 after each. | **DONE:** `BotAran.comboSwing`, ranged path, K. | M |
+| A3 | Aran | Chain steps: Double Swing to Triple Swing to Final Charge/Cross/Blow, and the hidden Full Swing / Over Swing Double and Triple ids. Which id the client sends after which is UNVERIFIED (client key-chain timing). | **DONE** except the key-chain window, which the client does not hold (K). | M |
+| A4 | Aran | Damage formula branch in `BotFightPhys` ("Aran variants not ported"): Combo Ability attack bonus, Combo Critical, the Final* multipliers. Needs a client-binary pass and a recorded-data test. | **DONE:** Combo Ability and Combo Critical in `BotFightPhys.Crit` / `BotAran.roll`; DIS only (K). | L |
 | A5 | Aran | Polearm lock (weapon type 144), Body Pressure, Snow Charge versus other charges, sim plus packet round-trip tests. | M |
 | T1 | all | Extend `BotJobSkillsSimTest` (and the related tests) to every Cygnus, Aran and Evan job, with `SITUATIONAL` entries. | M |
 
