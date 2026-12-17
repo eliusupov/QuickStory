@@ -74,13 +74,18 @@ public final class BotValue {
                          Map<Integer, Double> mesosPerKill, double avgMesosPerKill, List<Drop> global) {
     }
 
-    private static Index index;
+    private static volatile Index index;
     private static Set<Integer> placed;
 
     private BotValue() {
     }
 
-    private static synchronized Index index() {
+    private static Index index() {
+        Index i = index;
+        return i != null ? i : build();
+    }
+
+    private static synchronized Index build() {
         if (index != null) {
             return index;
         }
@@ -196,10 +201,15 @@ public final class BotValue {
         return out;
     }
 
-    private static Map<Integer, Long> crafts;
+    private static volatile Map<Integer, Long> crafts;
 
     /** Cheapest crafting-NPC cost per item: the fee plus each material at its own value; a recipe with a material of unknown value is skipped. */
-    private static synchronized Map<Integer, Long> crafts() {
+    private static Map<Integer, Long> crafts() {
+        Map<Integer, Long> c = crafts;
+        return c != null ? c : buildCrafts();
+    }
+
+    private static synchronized Map<Integer, Long> buildCrafts() {
         if (crafts != null) {
             return crafts;
         }

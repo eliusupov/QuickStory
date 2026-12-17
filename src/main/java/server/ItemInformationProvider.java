@@ -337,14 +337,46 @@ public class ItemInformationProvider {
         log.info("Item data warmed for {} items", ids.size());
     }
 
+    private final java.util.Set<Integer> absentItems = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private Data getItemData(int itemId) {
+        if (absentItems.contains(itemId)) { // a miss reads a whole .img from disk; scans over id ranges repeat them
+            return null;
+        }
+        Data ret = findItemData(itemId);
+        if (ret == null) {
+            absentItems.add(itemId);
+        }
+        return ret;
+    }
+
+    // ponytail: the last few shared Item.wz images (0204.img holds every scroll); an id scan read the whole file per id. Grow if scans span more groups.
+    private final Map<String, Data> groupImages = java.util.Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Data> e) {
+            return size() > 8;
+        }
+    });
+
+    private Data groupImage(String path) {
+        Data d = groupImages.get(path);
+        if (d == null) {
+            d = itemData.getData(path);
+            if (d != null) {
+                groupImages.put(path, d);
+            }
+        }
+        return d;
+    }
+
+    private Data findItemData(int itemId) {
         Data ret = null;
         String idStr = "0" + itemId;
         DataDirectoryEntry root = itemData.getRoot();
         for (DataDirectoryEntry topDir : root.getSubdirectories()) {
             for (DataFileEntry iFile : topDir.getFiles()) {
                 if (iFile.getName().equals(idStr.substring(0, 4) + ".img")) {
-                    ret = itemData.getData(topDir.getName() + "/" + iFile.getName());
+                    ret = groupImage(topDir.getName() + "/" + iFile.getName());
                     if (ret == null) {
                         return null;
                     }

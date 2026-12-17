@@ -245,9 +245,15 @@ final class BotScrolls {
     }
 
     /** Scroll data from Item.wz, null for anything that is not a plain stat or chaos scroll with known odds. */
+    private static final Map<Integer, java.util.Optional<Scroll>> SCROLLS = new java.util.concurrent.ConcurrentHashMap<>();
+
     static Scroll scroll(int id) {
-        Map<String, Integer> m = id / 10000 == 204 && BotItems.exists(id) && !ItemConstants.isCleanSlate(id) && !ItemConstants.isModifierScroll(id)
-                ? ItemInformationProvider.getInstance().getEquipStats(id) : null;
+        return id / 10000 == 204 && BotItems.exists(id) ? SCROLLS.computeIfAbsent(id, k -> java.util.Optional.ofNullable(read(k))).orElse(null) : null;
+    }
+
+    /** Item.wz data only, so kept per id. */
+    private static Scroll read(int id) {
+        Map<String, Integer> m = !ItemConstants.isCleanSlate(id) && !ItemConstants.isModifierScroll(id) ? ItemInformationProvider.getInstance().getEquipStats(id) : null;
         if (m == null || m.get("success") == 0) {
             return null;
         }
