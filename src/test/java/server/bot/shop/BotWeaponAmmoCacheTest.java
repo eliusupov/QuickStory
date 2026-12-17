@@ -44,6 +44,17 @@ class BotWeaponAmmoCacheTest {
 
     @Test
     void weaponAndLowAmmoEqualTheUncachedPathAfterEveryRandomChange() {
+        try (MockedStatic<BotValue> value = Mockito.mockStatic(BotValue.class);
+             MockedStatic<BotPrices> prices = Mockito.mockStatic(BotPrices.class);
+             MockedStatic<BotPlan> plan = Mockito.mockStatic(BotPlan.class)) {
+            value.when(() -> BotValue.shopPrice(Mockito.anyInt())).thenReturn(-1);
+            prices.when(() -> BotPrices.fair(Mockito.any())).thenReturn(5000L);
+            plan.when(() -> BotPlan.allowanceNow(Mockito.any())).thenReturn(400_000L);
+            walk();
+        }
+    }
+
+    private static void walk() {
         Random rnd = new Random(2005);
         int low = 0, ok = 0, armed = 0;
         for (int round = 0; round < 40; round++) {

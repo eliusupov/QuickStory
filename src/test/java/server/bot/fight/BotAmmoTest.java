@@ -109,4 +109,51 @@ class BotAmmoTest {
         assertEquals(800, fresh.get(0).qty());
         assertEquals(HWABI, BotAmmo.plan(CLAW, 75, 5000, 600, List.of(), rows, INFO).get(0).itemId(), "level 70: the stronger star per meso (30 x 800 / 900)");
     }
+
+    private static final IntFunction<BotAmmo.Info> STARS = id -> new BotAmmo.Info(id == STAR ? 15 : id == ILBI ? 25 : 30, id == HWABI ? 70 : id == ILBI ? 50 : 0, 1000, 1);
+    private static final List<BotAmmo.Cand> MARKET = List.of(new BotAmmo.Cand(STAR, 15, 500), new BotAmmo.Cand(ILBI, 25, 2_300_000), new BotAmmo.Cand(HWABI, 30, 66_000_000));
+
+    @Test
+    void starTargetMovesWithMoneyInsideAndBelowTheBand() {
+        BotAmmo.Aim poor = BotAmmo.aim(3000, 600, MARKET, STARS);
+        BotAmmo.Aim mid = BotAmmo.aim(10_000, 600, MARKET, STARS);
+        BotAmmo.Aim comfy = BotAmmo.aim(5_000_000, 600, MARKET, STARS);
+        BotAmmo.Aim rich = BotAmmo.aim(60_000_000, 600, MARKET, STARS);
+        BotAmmo.Aim richest = BotAmmo.aim(300_000_000, 600, MARKET, STARS);
+        assertEquals(2, poor.sets(), "poor: under the band, cheap stars");
+        assertEquals(STAR, poor.itemId());
+        assertEquals(8, mid.sets(), "mid: the band's floor");
+        assertEquals(16, comfy.sets(), "cheap stars only: the band's top");
+        assertEquals(STAR, comfy.itemId());
+        assertEquals(ILBI, rich.itemId(), "rich: better stars whose 8 stacks he pays");
+        assertEquals(10, rich.sets());
+        assertEquals(ILBI, richest.itemId());
+        assertEquals(16, richest.sets());
+        assertNull(BotAmmo.aim(100, 600, MARKET, STARS), "cannot pay one stack");
+        assertEquals(1, BotAmmo.aim(600, 600, MARKET, STARS).sets(), "never under the restock floor");
+    }
+
+    @Test
+    void nightWalkerGetsTheSameRuleWithHisBiggerStacks() {
+        assertEquals(600, BotRanged.Spacing.of(1411).restockAtAmmo(), "a Night Walker restocks like an Assassin");
+        IntFunction<BotAmmo.Info> nw = id -> new BotAmmo.Info(15, 0, 1200, 1);
+        assertEquals(12, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw).sets());
+        assertEquals(8, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw).low());
+    }
+
+    @Test
+    void shopRunFillsTheAimNotAFixedFour() {
+        List<BotAmmo.Row> rows = List.of(new BotAmmo.Row(0, STAR, 500));
+        BotAmmo.Aim aim = new BotAmmo.Aim(STAR, 10, 800);
+        assertEquals(10, BotAmmo.plan(CLAW, 31, 100_000, 600, List.of(), rows, INFO, aim).stream().filter(st -> st.act() == BotAmmo.Act.BUY).count());
+        List<BotAmmo.Stack> six = List.of(new BotAmmo.Stack((short) 1, STAR, 800), new BotAmmo.Stack((short) 2, STAR, 800), new BotAmmo.Stack((short) 3, STAR, 800),
+                new BotAmmo.Stack((short) 4, STAR, 800), new BotAmmo.Stack((short) 5, STAR, 800), new BotAmmo.Stack((short) 6, STAR, 800));
+        assertEquals(4, BotAmmo.plan(CLAW, 31, 100_000, 600, six, rows, INFO, aim).size(), "six full stacks: four more");
+        assertEquals(0, BotAmmo.plan(CLAW, 31, 100_000, 600, six, rows, INFO, new BotAmmo.Aim(STAR, 6, 800)).size());
+    }
+
+    @Test
+    void restockFiresUnderTheBandNotOnlyWhenNearlyEmpty() {
+        assertTrue(new BotAmmo.Aim(STAR, 12, 800).low() == 8 && new BotAmmo.Aim(STAR, 4, 800).low() == 2 && new BotAmmo.Aim(STAR, 1, 800).low() == 1);
+    }
 }

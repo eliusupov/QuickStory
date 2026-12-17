@@ -160,6 +160,12 @@ public final class BotPlan {
         return allowance;
     }
 
+    /** What he can spend now without building a plan: the last plan's allowance, else his mesos over the reserve. */
+    static long allowanceNow(Character bot) {
+        Memo m = MEMO.get(bot.getId());
+        return m != null ? m.plan().allowance() : Math.max(0, bot.getMeso() - reserve(bot));
+    }
+
     /** He is saving for an item he cannot pay yet: mesos come first. */
     public boolean saving() {
         return target != null;

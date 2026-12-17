@@ -601,14 +601,55 @@ public final class BotShop {
 
     public static boolean lowAmmo(Character bot) {
         int wid = weaponId(bot);
-        return BotAttack.family(bot.getJob().getId(), wid) == BotRanged.INSTANCE
-                && BotAmmo.low(BotShopData.ammoCount(bot, wid, bot.getLevel()), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
+        if (BotAttack.family(bot.getJob().getId(), wid) != BotRanged.INSTANCE) {
+            return false;
+        }
+        int restockAt = BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo();
+        return BotAmmo.low(BotShopData.ammoCount(bot, wid, bot.getLevel()), restockAt) || underBand(bot, wid);
     }
 
     static boolean lowAmmoUncached(Character bot) {
         int wid = BotShopData.weaponIdUncached(bot);
         return BotAttack.family(bot.getJob().getId(), wid) == BotRanged.INSTANCE
-                && BotAmmo.low(BotAmmo.count(wid, bot.getLevel(), BotAmmo.bag(bot)), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo());
+                && (BotAmmo.low(BotAmmo.count(wid, bot.getLevel(), BotAmmo.bag(bot)), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo()) || underBand(bot, wid));
+    }
+
+    private record Aimed(long at, int level, int wid, BotAmmo.Aim aim) {
+    }
+
+    private static final Map<Integer, Aimed> AIMS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A claw user holds fewer stacks of stars than his money makes his floor (BotAmmo.aim) and has a slot for one more. */
+    private static boolean underBand(Character bot, int wid) {
+        if (wid / 10000 != 147) {
+            return false;
+        }
+        BotAmmo.Aim a = aim(bot, wid);
+        return a != null && bot.getInventory(InventoryType.USE).getNumFreeSlot() > 0 && BotShopData.ammoSets(bot, wid, bot.getLevel()) < a.low();
+    }
+
+    /** His star target, decided from his money at most once per plan rebuild (a new level or weapon decides again). Null: nothing he can pay. */
+    static BotAmmo.Aim aim(Character bot, int wid) {
+        long now = BotClock.now();
+        Aimed a = AIMS.get(bot.getId());
+        if (a == null || now - a.at() > BotPlan.REBUILD_MS || a.level() != bot.getLevel() || a.wid() != wid) {
+            a = new Aimed(now, bot.getLevel(), wid, BotAmmo.aim(BotPlan.allowanceNow(bot), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), starCands(bot, wid), BotAmmo.info(bot.getClient())));
+            AIMS.put(bot.getId(), a);
+        }
+        return a.aim();
+    }
+
+    /** Every star his claw and level take, at the shop's price per stack, else the market's. */
+    private static List<BotAmmo.Cand> starCands(Character bot, int wid) {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        List<BotAmmo.Cand> out = new ArrayList<>();
+        for (int id = 2070000; id < 2070100; id++) { // Item.wz throwing stars
+            if (BotAmmo.fits(wid, id, bot.getLevel()) && ii.getEquipStats(id) != null && ii.getWatkForProjectile(id) > 0 && ii.getEquipLevelReq(id) <= bot.getLevel()) {
+                long shop = BotValue.shopPrice(id);
+                out.add(new BotAmmo.Cand(id, ii.getWatkForProjectile(id), shop > 0 ? shop : BotPrices.fair(new Item(id, (short) 0, (short) 1))));
+            }
+        }
+        return out;
     }
 
     /** Sells the junk (never an upgrade he is about to wear), then buys what BotSupply.plan says for this shop (potions, ammo, shop gear). */
@@ -663,7 +704,8 @@ public final class BotShop {
         }
         BotStorage.withdraw(bot);
         if (BotAttack.family(bot.getJob().getId(), weaponId(bot)) == BotRanged.INSTANCE) {
-            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)));
+            BotAmmo.run(bot, shop, BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), (long) (bot.getMeso() * (1 - BUDGET)), aim(bot, weaponId(bot)));
+            AIMS.remove(bot.getId());
         }
         BotSupply.Needs needs = new BotSupply.Needs(bare ? List.of() : potions, ammo(bot, shop), gear, List.of(), List.of());
         for (BotSupply.Want w : BotSupply.plan(bot.getMeso(), needs).values().stream().flatMap(List::stream).toList()) {
@@ -799,7 +841,7 @@ public final class BotShop {
 
     /** Skill books (228xxxx: Maple Warrior from the 4th-job quest, a drop) already in his bag for a skill he has not mastered that far: read, as a player does. */
     private static void readOwnBooks(Character bot) {
-        if (bot.getJob().getId() % 10 != 2) {
+        if (bot.getJob().getId() % 10 != 2 && bot.getJob().getId() < 2217) {
             return;
         }
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
@@ -828,7 +870,7 @@ public final class BotShop {
             for (int i = 0; i < s.getItems().size(); i++) {
                 ShopItem it = s.getItems().get(i);
                 int cls = it.getItemId() / 10000;
-                Map<String, Integer> d = cls == 229 || cls == 228 && bot.getJob().getId() / 100 == 22 ? ii.getSkillStats(it.getItemId(), bot.getJob().getId()) : null; // Evan's four skill books are 228
+                Map<String, Integer> d = cls == 229 || cls == 562 || cls == 228 && bot.getJob().getId() / 100 == 22 ? ii.getSkillStats(it.getItemId(), bot.getJob().getId()) : null; // Evan's skill books are 228, three of his mastery books are cash (562)
                 if (d != null && d.get("skillid") == skill && d.get("masterLevel") > bot.getMasterLevel(sk) && d.get("masterLevel") < best
                         && d.get("reqSkillLevel") <= bot.getSkillLevel(sk) && it.getPrice() > 0) {
                     pick = i;
@@ -843,7 +885,8 @@ public final class BotShop {
             return;
         }
         int id = s.getItems().get(pick).getItemId();
-        if (bot.getInventory(InventoryType.USE).findById(id) == null && bot.getMeso() >= s.getItems().get(pick).getPrice()) {
+        InventoryType inv = id / 10000 == 562 ? InventoryType.CASH : InventoryType.USE;
+        if (bot.getInventory(inv).findById(id) == null && bot.getMeso() >= s.getItems().get(pick).getPrice()) {
             bot.setShop(s);
             long before = bot.getMeso();
             SHOP_PACKETS.handlePacket(BotPackets.in(BotActs.shopBuy((short) pick, id, (short) 1)), bot.getClient());
@@ -852,9 +895,13 @@ public final class BotShop {
                 BotEvents.emit(bot, BotEvents.Kind.BUY, id, 1, (int) (before - bot.getMeso()), 0);
             }
         }
-        Item book = bot.getInventory(InventoryType.USE).findById(id);
+        Item book = bot.getInventory(inv).findById(id);
         if (book != null) {
-            BOOK.handlePacket(BotPackets.in(BotActs.skillBook(tick(), book.getPosition(), id)), bot.getClient());
+            if (inv == InventoryType.CASH) {
+                server.bot.life.BotCashUse.book(bot, book);
+            } else {
+                BOOK.handlePacket(BotPackets.in(BotActs.skillBook(tick(), book.getPosition(), id)), bot.getClient());
+            }
             server.bot.life.BotBuild.spend(bot);
         }
     }

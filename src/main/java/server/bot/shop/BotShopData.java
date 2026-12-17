@@ -215,6 +215,20 @@ public final class BotShopData {
         return n;
     }
 
+    /** Full stacks of his weapon's stars he carries (each stack as a share of its own size), from the cached scan. */
+    static double ammoSets(Character bot, int wid, int level) {
+        Snap s = snap(bot);
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        double n = 0;
+        for (int i = 0; i < s.items.length; i++) {
+            int id = s.items[i].getItemId();
+            if (s.pos[i] >= 1 && s.pos[i] <= s.limit && BotAmmo.fits(wid, id, level)) {
+                n += (double) s.qty[i] / Math.max(1, ii.getSlotMax(bot.getClient(), id));
+            }
+        }
+        return n;
+    }
+
     static List<Use> scanUses(Character bot) {
         return scan(bot.getInventory(InventoryType.USE)).uses;
     }

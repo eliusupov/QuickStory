@@ -123,10 +123,10 @@ public final class BotAmmo {
     }
 
     /** Item.wz info of a projectile: attack (incPAD), required level, stack size, recharge price per piece. */
-    record Info(int pad, int reqLevel, int slotMax, double unit) {
+    public record Info(int pad, int reqLevel, int slotMax, double unit) {
     }
 
-    static IntFunction<Info> info(Client c) {
+    public static IntFunction<Info> info(Client c) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         return id -> {
             var stats = ii.getEquipStats(id);
@@ -143,8 +143,51 @@ public final class BotAmmo {
     record Step(Act act, short slot, int index, int itemId, int qty, long cost) {
     }
 
-    /** A thief or gunslinger carries this many full stacks of stars / bullets. */
+    /** A gunslinger carries this many full stacks of bullets. */
     static final int STAR_SETS = 4;
+    /** A claw user aims for BAND_MIN..BAND_MAX full stacks (sets) of stars, as many as his money keeps: the owner's band. */
+    static final int BAND_MIN = 8;
+    static final int BAND_MAX = 16;
+    /** Share of what he can spend that he holds as star stock. */
+    static final double STOCK_SHARE = 0.4;
+
+    /** A star he could carry, its price per full stack. */
+    public record Cand(int itemId, int pad, long price) {
+    }
+
+    /** The star and the number of full stacks he aims to carry; he restocks when he holds fewer than low() sets. */
+    public record Aim(int itemId, int sets, int slotMax) {
+        public int low() {
+            return sets >= BAND_MIN ? BAND_MIN : Math.max(1, sets / 2);
+        }
+    }
+
+    /**
+     * The best star whose BAND_MIN stacks his stock budget pays (strongest, then cheaper), else the best attack per meso he can pay one stack of;
+     * sets = what the budget buys of it, between the restock floor and BAND_MAX. Null when he can pay none.
+     */
+    public static Aim aim(long budget, int restockAt, List<Cand> cands, IntFunction<Info> info) {
+        long stock = (long) (budget * STOCK_SHARE);
+        Cand best = null;
+        for (Cand c : cands) {
+            if (c.price() > 0 && c.price() * BAND_MIN <= stock && (best == null || c.pad() > best.pad() || c.pad() == best.pad() && c.price() < best.price())) {
+                best = c;
+            }
+        }
+        for (Cand c : cands) {
+            if (best == null || best.price() * BAND_MIN > stock) {
+                if (c.price() > 0 && c.price() <= budget && (best == null || (double) c.pad() / c.price() > (double) best.pad() / best.price())) {
+                    best = c;
+                }
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        int slotMax = Math.max(1, info.apply(best.itemId()).slotMax());
+        int floor = restockAt / slotMax + 1;
+        return new Aim(best.itemId(), (int) Math.max(floor, Math.min(BAND_MAX, stock / best.price())), slotMax);
+    }
 
     /** How much to hold after a run: whole stacks, enough that `restockAt` is not already hit. */
     static int carry(int restockAt, int slotMax) {
@@ -157,9 +200,15 @@ public final class BotAmmo {
      * ties to the stronger, then cheaper. Arrows by the piece, stars and bullets as full stacks.
      */
     static List<Step> plan(int weaponId, int level, long mesos, int restockAt, List<Stack> bag, List<Row> rows, IntFunction<Info> info) {
+        return plan(weaponId, level, mesos, restockAt, bag, rows, info, null);
+    }
+
+    /** `aim`: how many stacks of stars he carries (null: what the rows alone and `mesos` give). */
+    static List<Step> plan(int weaponId, int level, long mesos, int restockAt, List<Stack> bag, List<Row> rows, IntFunction<Info> info, Aim aim) {
         List<Step> out = new ArrayList<>();
         long left = mesos;
         int have = count(weaponId, level, bag);
+        double haveSets = 0;
         List<Stack> own = new ArrayList<>(bag.stream().filter(s -> fits(weaponId, s.itemId(), level) && ItemConstants.isRechargeable(s.itemId())).toList());
         own.sort(Comparator.comparingInt((Stack s) -> info.apply(s.itemId()).pad()).reversed());
         for (Stack s : own) {
@@ -170,6 +219,9 @@ public final class BotAmmo {
                 out.add(new Step(Act.RECHARGE, s.slot(), -1, s.itemId(), missing, cost));
                 left -= cost;
                 have += missing;
+                haveSets += 1;
+            } else {
+                haveSets += (double) s.qty() / i.slotMax();
             }
         }
         Row best = null;
@@ -180,6 +232,16 @@ public final class BotAmmo {
             }
         }
         Info bi = best == null ? null : info.apply(best.itemId());
+        if (best != null && ItemConstants.isThrowingStar(best.itemId())) {
+            Aim a = aim != null ? aim : aim(mesos, restockAt, rows.stream().filter(r -> r.price() > 0 && fits(weaponId, r.itemId(), level) && info.apply(r.itemId()).reqLevel() <= level)
+                    .map(r -> new Cand(r.itemId(), info.apply(r.itemId()).pad(), r.price())).toList(), info);
+            int stacks = (int) Math.ceil((a == null ? 1 : a.sets()) - haveSets - 1e-9);
+            for (; stacks > 0 && best.price() <= left; stacks--) {
+                out.add(new Step(Act.BUY, (short) -1, best.index(), best.itemId(), bi.slotMax(), best.price()));
+                left -= best.price();
+            }
+            return out;
+        }
         int target = best == null ? 0 : ItemConstants.isRechargeable(best.itemId()) ? Math.max(carry(restockAt, bi.slotMax()), STAR_SETS * bi.slotMax()) : carry(restockAt, bi.slotMax());
         if (best == null || !own.isEmpty() && have >= target) {
             return out;
@@ -210,14 +272,14 @@ public final class BotAmmo {
     }
 
     /** Runs the plan against an open shop through the shop's own recharge / buy. */
-    public static void run(Character bot, Shop shop, int restockAt, long mesos) {
+    public static void run(Character bot, Shop shop, int restockAt, long mesos, Aim aim) {
         List<Row> rows = new ArrayList<>();
         List<ShopItem> items = shop.getItems();
         for (int i = 0; i < items.size(); i++) {
             rows.add(new Row(i, items.get(i).getItemId(), items.get(i).getPrice()));
         }
         Client c = bot.getClient();
-        for (Step s : plan(bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), bot.getLevel(), mesos, restockAt, bag(bot), rows, info(c))) {
+        for (Step s : plan(bot.getInventory(InventoryType.EQUIPPED).getItem((short) -11).getItemId(), bot.getLevel(), mesos, restockAt, bag(bot), rows, info(c), aim)) {
             if (s.act() == Act.RECHARGE) {
                 shop.recharge(c, s.slot());
             } else {
