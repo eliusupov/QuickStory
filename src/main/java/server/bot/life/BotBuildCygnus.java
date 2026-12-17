@@ -30,7 +30,7 @@ final class BotBuildCygnus {
 
     // AyumiLove 2008/10/31/maplestory-knights-of-cygnus-flame-wizard-skill-build-guide-oz/ (Magic Guard before Magic Armor: it requires it; resetStats gives a Blaze Wizard 6 SP more, spent on Magic Armor)
     private static final int[][] BW1 = {{12001003, 20}, {12001004, 20}, {12001001, 10}, {12001002, 1}, {12000000, 10}, {12001002, 10}};
-    private static final int[][] BW2 = {{12101006, 20}, {12101005, 20}, {12101004, 20}, {12101003, 20}, {12101002, 1}, {12101001, 20}, {12101000, 20}};
+    private static final int[][] BW2 = {{12101003, 1}, {12101006, 20}, {12101005, 20}, {12101004, 20}, {12101003, 20}, {12101002, 1}, {12101001, 20}, {12101000, 20}};
     private static final int[][] BW3_A = {{12111005, 30}, {12111006, 30}, {12110001, 20}, {12111004, 20}, {12110000, 11}, {12111002, 20}, {12111003, 20}};
     private static final int[][] BW3_B = {{12111006, 30}, {12111005, 30}, {12110001, 20}, {12111004, 20}, {12110000, 11}, {12111002, 20}, {12111003, 20}};
     private static final BotBuild.Branch BLAZE_WIZARD = new BotBuild.Branch(INT, LUK, 0, 3, new int[]{},

@@ -165,7 +165,13 @@ class BotKpqTest {
 
     @Test
     void botAcceptsARealPlayersInviteAndNeverLeads() throws Exception {
-        try (BotSim s = new BotSim(true, 103000000, new Point(0, 0), new Point(0, 0), Job.THIEF, 24)) {
+        for (Job job : new Job[]{Job.THIEF, Job.THUNDERBREAKER1, Job.NIGHTWALKER1, Job.BLAZEWIZARD1, Job.ARAN1, Job.EVAN2}) {
+            acceptsInvite(job);
+        }
+    }
+
+    private void acceptsInvite(Job job) throws Exception {
+        try (BotSim s = new BotSim(true, 103000000, new Point(0, 0), new Point(0, 0), job, 24)) {
             Character lead = s.player(7, new Point(10, 0));
             lead.setLevel(30);
             World w = Server.getInstance().getWorld(0);

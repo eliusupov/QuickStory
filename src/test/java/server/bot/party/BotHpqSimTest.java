@@ -55,17 +55,28 @@ class BotHpqSimTest {
 
     /** Four bots of every class under a real leader: they beat the bushes (each drops its seed, as reactordrops, every time here: the sim has no respawn) and plant all six. */
     @Test
-    @SuppressWarnings("unchecked")
     void theBotsBeatTheBushesAndPlantEverySeed() throws Exception {
-        try (BotSim s = new BotSim(false, BotHpq.STAGE, new Point(0, 210), new Point(0, 210), Job.WARRIOR, 22)) {
+        seeds(Job.WARRIOR, Job.MAGICIAN, Job.BOWMAN, Job.THIEF);
+    }
+
+    /** The same with Cygnus, Aran and Evan bots of the party's levels. */
+    @Test
+    void newClassBotsBeatTheBushesAndPlantEverySeed() throws Exception {
+        seeds(Job.THUNDERBREAKER1, Job.BLAZEWIZARD1, Job.ARAN1, Job.EVAN1);
+        seeds(Job.NIGHTWALKER1, Job.WINDARCHER1, Job.DAWNWARRIOR1, Job.WARRIOR);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void seeds(Job... jobs) throws Exception {
+        try (BotSim s = new BotSim(false, BotHpq.STAGE, new Point(0, 210), new Point(0, 210), jobs[0], 22)) {
             Map<Integer, List<ReactorDropEntry>> drops = (Map<Integer, List<ReactorDropEntry>>) drops();
             for (int i = 0; i < BotHpq.FLOWERS; i++) {
                 drops.put(BotHpq.BUSH + i, List.of(new ReactorDropEntry(BotHpq.SEED + i, 1, -1)));
             }
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now() + 10_000);
             Character lead = BotKpqTest.lead(s, new Point(0, 210));
-            List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(0, 210), Job.MAGICIAN, 20),
-                    s.addBot(55, "SimBowman", new Point(0, 210), Job.BOWMAN, 21), s.addBot(56, "SimThief", new Point(0, 210), Job.THIEF, 19));
+            List<Bot> bots = List.of(s.self, s.addBot(54, "SimMage", new Point(0, 210), jobs[1], 20),
+                    s.addBot(55, "SimBowman", new Point(0, 210), jobs[2], 21), s.addBot(56, "SimThief", new Point(0, 210), jobs[3], 19));
             List<Character> players = new ArrayList<>(List.of(lead));
             bots.forEach(b -> players.add(b.bot));
             EventInstanceManager eim = eim(s, new HashMap<>(Map.of("stage", "0")), lead, players);

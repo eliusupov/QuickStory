@@ -248,10 +248,14 @@ class BotLpqSimTest {
     /** Stage 4: the dark rooms; a mage takes a Shadow Eye room, a weapon a Dark Eye one; the six passes to the leader. */
     @Test
     void stageFourEveryRoomToTheRightJob() throws Exception {
+        stageFour(SIX);
+    }
+
+    static void stageFour(Job[] jobs) throws Exception {
         int stage = 922010400;
         Point st = spawn(stage);
-        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
-            List<Bot> bots = six(s, SIX, st);
+        try (BotSim s = new BotSim(true, stage, st, st, jobs[0], 38)) {
+            List<Bot> bots = six(s, jobs, st);
             Map<String, String> props = new HashMap<>(Map.of("statusStg4", "-1"));
             EventInstanceManager eim = party(s, null, bots, props);
             BotKpqTest.realDrops(9300008, 9300014);
@@ -281,10 +285,14 @@ class BotLpqSimTest {
     /** Stage 5: six rooms of boxes; room 1 a Teleport up, the ledge boxes a running jump, room 6 and the hall past the golems in Dark Sight; 24 passes. */
     @Test
     void stageFiveEveryRoomByItsWayIn() throws Exception {
+        stageFive(SIX);
+    }
+
+    static void stageFive(Job[] jobs) throws Exception {
         int stage = 922010500;
         Point st = spawn(stage);
-        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 38)) {
-            List<Bot> bots = six(s, SIX, st);
+        try (BotSim s = new BotSim(true, stage, st, st, jobs[0], 38)) {
+            List<Bot> bots = six(s, jobs, st);
             Map<String, String> props = new HashMap<>(Map.of("statusStg5", "-1"));
             EventInstanceManager eim = party(s, null, bots, props);
             boxDrops(BotLpq.BOX);
