@@ -1,6 +1,5 @@
 package server.bot.fight;
 
-import server.bot.BotCache;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
@@ -26,10 +25,6 @@ import net.server.channel.handlers.GrenadeEffectHandler;
 import net.server.channel.handlers.MagicDamageHandler;
 import net.server.channel.handlers.RangedAttackHandler;
 import net.server.channel.handlers.SkillEffectHandler;
-import provider.Data;
-import provider.DataProviderFactory;
-import provider.DataTool;
-import provider.wz.WZFiles;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotPackets;
@@ -265,23 +260,12 @@ final class BotKeydown {
         }
     }
 
-    /** Body hold after the key goes up: the keydownend animation when Skill.wz has one (Hurricane, Rapid Fire), else the attack animation. */
-    private static final java.util.Map<Integer, Integer> END = new java.util.concurrent.ConcurrentHashMap<>(); // skill -> keydownend ms, 0 = none
-
-    private static int endMs(int skillId, BotTiming.Move mv) {
-        int ms = BotCache.get(END, skillId, id -> {
-            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
-            Data end = job == null ? null : job.getChildByPath("skill/" + id + "/keydownend");
-            if (end == null) {
-                return 0;
-            }
-            int sum = 0;
-            for (Data f : end) {
-                sum += DataTool.getIntConvert("delay", f, 0);
-            }
-            return Math.max(sum, 1);
-        });
-        return ms == 0 ? mv.totalMs() : ms;
+    /**
+     * Body hold after the key goes up (0x99a1c8): a charged skill attacks on release, so its own attack animation plays out; Hurricane and Rapid Fire
+     * restart the body action they were shooting at speed 6 (0x99a25b -> 0x4556df) and it plays out. Skill.wz keydownend is the effect, not the body.
+     */
+    static int endMs(int skillId, BotTiming.Move mv) {
+        return VOLLEY.contains(skillId) ? BotTiming.totalMs(mv.action(), 6) : mv.totalMs();
     }
 
     /** Corkscrew Blow's lines for BotMelee: the same hit roll and damage as its swing (BotMelee.send), before the charge scaling that `send` adds. */

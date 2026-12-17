@@ -169,6 +169,19 @@ class BotTimingTest {
         assertEquals(-1, BotTiming.prepareCode(1001005)); // no prepare node
     }
 
+    @Test
+    void keyUpHoldFollowsTheClient() {
+        BotTiming.Move fast = BotTiming.move(3121004, 1452000, 100, 3, false, 0); // Hurricane: no Skill.wz action, the bow's shoot1
+        assertEquals("shoot1", fast.action());
+        assertEquals(810, BotKeydown.endMs(3121004, fast)); // released: the action restarts at speed 6 whatever the attack speed
+        assertEquals(810, BotKeydown.endMs(13111002, BotTiming.move(13111002, 1452000, 100, 9, false, 0)));
+        BotTiming.Move breath = BotTiming.move(22151001, 1372000, 100, 5, false, 0); // a charged skill attacks on release: its own animation at the attack speed
+        assertEquals(1260, breath.totalMs());
+        assertEquals(1260, BotKeydown.endMs(22151001, breath));
+        assertEquals(BotTiming.move(15101003, 1482000, 100, 5, false, 0).totalMs(), BotKeydown.endMs(15101003, BotTiming.move(15101003, 1482000, 100, 5, false, 0)));
+        assertEquals(480, BotTiming.totalMs("doublefire", 6));
+    }
+
     // {skill, action, wire code, then hit and total ms at attack speed 2, 5, 10}, computed from Character.wz 00002000.img with the client's rules (0x406b93, 0x4556df, 0x453dde, 0x98a567).
     private static final Object[][] NEW_CLASS = {
             {11101004, "blade", 115, 425, 750, 532, 930, 710, 1260},

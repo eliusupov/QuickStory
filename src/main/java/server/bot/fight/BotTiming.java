@@ -152,6 +152,11 @@ public final class BotTiming {
         return skillAction(skillId, 0) == null ? null : move(skillId, weaponId, charLevel, speed, false, 0);
     }
 
+    /** Ticked playing time of a body action at an attack speed, whatever skill started it. */
+    public static int totalMs(String action, int speed) {
+        return timed(action, 0, "", 0, speed)[1];
+    }
+
     /** The action code a keydown press carries: Skill.wz prepare/action through the client table (0x4ae28a, loader 0x77f8d7, written at 0x9a9f2c); -1 when absent or unknown ("dash"). */
     public static int prepareCode(int skillId) {
         return BotCache.get(PREPARE, skillId, id -> {
