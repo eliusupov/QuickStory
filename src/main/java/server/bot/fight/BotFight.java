@@ -83,18 +83,18 @@ public final class BotFight {
         return p <= 0 ? 0 : Math.max(0, Math.min(1, (1.3 * p - eva) / (0.6 * p)));
     }
 
-    /** Base accuracy by class, v84 client (C, 0x7a24ac): g = job/100%10; bowman/thief/pirate 0.6 DEX + 0.3 LUK, Brawler 0.9 DEX + 0.3 LUK, others 0.8 DEX + 0.5 LUK. */
+    /** Base accuracy by class, v84 client (C, 0x7a24ac): g = job % 1000 / 100; bowman/thief/pirate 0.6 DEX + 0.3 LUK, Brawler (raw job / 10 == 51, so not 15xx) 0.9 DEX + 0.3 LUK, others 0.8 DEX + 0.5 LUK. */
     public static int baseAccuracy(int job, int dex, int luk) {
         int g = job % 1000 / 100;
-        if (job % 1000 / 10 == 51) {
+        if (job / 10 == 51) {
             return (int) (dex * 0.9 + luk * 0.3);
         }
         return g >= 3 && g <= 5 ? (int) (dex * 0.6 + luk * 0.3) : (int) (dex * 0.8 + luk * 0.5);
     }
 
-    /** Base avoid by class, v84 client (C, 0x7a22cc): LUK/2 + DEX/4 (int division); Brawler line DEX x 1.5, Gunslinger line DEX/8 instead. */
+    /** Base avoid by class, v84 client (C, 0x7a22cc): LUK/2 + DEX/4 (int division); Brawler line (raw job / 10 == 51) DEX x 1.5, Gunslinger line (== 52) DEX/8 instead; Cygnus jobs never match (bot-client-formulas.md N). */
     public static int baseAvoid(int job, int dex, int luk) {
-        int line = job % 1000 / 10;
+        int line = job / 10;
         return luk / 2 + (line == 51 ? (int) (dex * 1.5) : line == 52 ? dex / 8 : dex / 4);
     }
 

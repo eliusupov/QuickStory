@@ -72,9 +72,10 @@ final class BotFightPhys {
         return Math.min(1999, Math.max(0, t));
     }
 
-    /** Client weapon crit skill: 3000001 bow / crossbow and 4100001 claw on a ranged attack, 15110000 knuckle. 0 for the rest. */
-    static int weaponCritSkill(int wt, boolean ranged) {
-        return (wt == 45 || wt == 46) && ranged ? 3000001 : wt == 47 && ranged ? 4100001 : wt == 48 ? 15110000 : 0;
+    /** Client weapon crit skill (0x7873cd): bow / crossbow 3000001 (13000000 for job / 1000 == 1) and claw 4100001 (14100001) on a ranged attack, knuckle 15110000 for any job. 0 for the rest. */
+    static int weaponCritSkill(int job, int wt, boolean ranged) {
+        boolean cygnus = job / 1000 == 1;
+        return (wt == 45 || wt == 46) && ranged ? (cygnus ? 13000000 : 3000001) : wt == 47 && ranged ? (cygnus ? 14100001 : 4100001) : wt == 48 ? 15110000 : 0;
     }
 
     /** Client element index of a weapon charge buff (Fire / Flame 2, Ice / Blizzard 1, Thunder / Lightning 3, Holy / Divine 5), 0 for any other skill. */

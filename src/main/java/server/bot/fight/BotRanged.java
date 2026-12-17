@@ -341,7 +341,7 @@ public final class BotRanged implements BotAttack {
         BotFightPhys.Striker st = new BotFightPhys.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
                 watk, att.step(), att.acc(), wid, used == null ? 0 : used.itemId());
         BotFightPhys.Move move = new BotFightPhys.Move(sw.skill(), mv.code(), true, fx == null ? 100 : fx.getDamage(), 0, 0, 0); // element 0: mob resist not mapped to the client's index
-        int critSkill = BotFightPhys.weaponCritSkill(BotFight.weaponType(wid), true);
+        int critSkill = BotFightPhys.weaponCritSkill(bot.getJob().getId(), BotFight.weaponType(wid), true);
         int critLv = critSkill == 0 ? 0 : bot.getSkillLevel(critSkill);
         BotFightPhys.Crit crit = new BotFightPhys.Crit(critLv, levelInt(critSkill, critLv, "prop"), levelInt(critSkill, critLv, "damage"),
                 bot.getBuffedValue(BuffStat.SHARP_EYES) == null ? 0 : bot.getBuffedValue(BuffStat.SHARP_EYES), false, 0, 0);

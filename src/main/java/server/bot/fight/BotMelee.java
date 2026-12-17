@@ -119,6 +119,27 @@ final class BotMelee implements BotAttack {
         }
     }
 
+    /** A knuckle swing with the weapon crit skill learned (Critical Punch 15110000, client 0x7873cd): the real physical formula with its crit roll; null otherwise (closed form). */
+    static BotKeydown.Line critPunch(Character bot, int skill, int pct, int wid, BotFight.Attacker att, int code) {
+        int cs = BotFightPhys.weaponCritSkill(bot.getJob().getId(), BotFight.weaponType(wid), false);
+        int cl = cs == 0 ? 0 : bot.getSkillLevel(cs);
+        if (cl <= 0) {
+            return null;
+        }
+        BotFightPhys.Striker st = new BotFightPhys.Striker(bot.getJob().getId(), bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
+                bot.getTotalWatk(), att.step(), att.acc(), wid, 0);
+        BotFightPhys.Move move = new BotFightPhys.Move(skill, code, false, pct, BotAran.levelInt(skill, bot.getSkillLevel(skill), "prop"), 0, 0);
+        Integer se = bot.getBuffedValue(BuffStat.SHARP_EYES);
+        BotFightPhys.Crit crit = new BotFightPhys.Crit(cl, BotAran.levelInt(cs, cl, "prop"), BotAran.levelInt(cs, cl, "damage"), se == null ? 0 : se, false, 0, 0);
+        boolean dark = bot.hasDisease(Disease.DARKNESS);
+        return (mob, line, charge) -> {
+            double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], mob.getLevel() - bot.getLevel());
+            BotFightPhys.PhysMob pm = new BotFightPhys.PhysMob(mob.getLevel(), mob.getStats().getPDDamage(), dark ? 0 : BotFight.mob(mob.getId())[0], new int[8]);
+            boolean lands = !dark || Bot.rng().nextDouble() < BotEngage.lineChance(true, chance);
+            return lands ? BotFightPhys.physLine(st, move, pm, null, crit, line, () -> Bot.rng().nextInt(BotFight.ROLL)).damage() : 0;
+        };
+    }
+
     /** One swing through the real close-range handler: per line a hit roll against the mob's avoid, else MISS (0). Holds the body for the swing's WZ duration. */
     @Override
     public void send(Bot b, Swing sw) {
@@ -143,6 +164,7 @@ final class BotMelee implements BotAttack {
             mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
         }
         BotKeydown.Line aran = BotAran.aran(bot.getJob().getId()) ? BotAran.roll(bot, sw.skill(), pct, wid, att, mv.code(), false) : null;
+        BotKeydown.Line punch = aran == null ? critPunch(bot, sw.skill(), pct, wid, att, mv.code()) : null;
         List<BotPackets.Hit> hits = new ArrayList<>();
         for (Monster mob : sw.mobs()) {
             int gap = mob.getLevel() - bot.getLevel();
@@ -151,7 +173,7 @@ final class BotMelee implements BotAttack {
             double mult = BotFight.mult(wid, mv.code(), att.mult());
             int[] damage = new int[lines];
             for (int i = 0; i < lines; i++) {
-                damage[i] = aran != null ? aran.roll(mob, i, 0) : Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
+                damage[i] = aran != null ? aran.roll(mob, i, 0) : punch != null ? punch.roll(mob, i, 0) : Bot.rng().nextDouble() < BotEngage.lineChance(bot.hasDisease(Disease.DARKNESS), chance)
                         ? BotFight.damage(att, mult, gap, pdd, pct, Bot.rng().nextInt(BotFight.ROLL), Bot.rng().nextInt(BotFight.ROLL)) : 0;
             }
             int n = mob.getStats().hitAnimations();

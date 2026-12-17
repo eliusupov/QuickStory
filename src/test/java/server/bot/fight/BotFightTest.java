@@ -326,8 +326,8 @@ class BotFightTest {
             assertEquals(r[7], h.damage(), java.util.Arrays.toString(r));
             assertEquals(r[8] == 1, h.crit(), java.util.Arrays.toString(r));
         }
-        assertEquals(3000001, BotFightPhys.weaponCritSkill(45, true));
-        assertEquals(0, BotFightPhys.weaponCritSkill(30, false));
+        assertEquals(3000001, BotFightPhys.weaponCritSkill(310, 45, true));
+        assertEquals(0, BotFightPhys.weaponCritSkill(110, 30, false));
     }
 
     /** Skill rows {client element index, mob state, skill %, damage}: bow skill 3001004; charge rows {charge skill, mob state, charge damage %, z, damage}: sword. */
