@@ -14,6 +14,7 @@ import java.awt.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -104,6 +105,19 @@ class BotAllyTest {
             assertEquals(RESURRECTION, BotAlly.pick(s.bot, r, now + r.resurrectReactMs()).skill());
             assertTrue(BotAlly.tick(s.self, now + r.resurrectReactMs()));
             assertTrue(ally.isAlive(), "server revived him");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void cygnusPartyBuffsAreThoseWithAPartyReachInSkillWz() {
+        assertEquals(java.util.List.of(11101003), BotAlly.Role.of(1110).partyBuffs());
+        assertEquals(java.util.List.of(11101003), BotAlly.Role.of(1111).partyBuffs());
+        assertEquals(java.util.List.of(12101000), BotAlly.Role.of(1211).partyBuffs());
+        assertEquals(java.util.List.of(14101003), BotAlly.Role.of(1410).partyBuffs());
+        assertEquals(java.util.List.of(15111005), BotAlly.Role.of(1511).partyBuffs());
+        assertTrue(BotAlly.Role.of(1311).partyBuffs().isEmpty() && BotAlly.Role.of(1100).partyBuffs().isEmpty());
+        for (int id : new int[]{11101003, 12101000, 14101003, 15111005}) {
+            assertNotNull(client.SkillFactory.getSkill(id).getEffect(1).getLt(), "skill " + id);
         }
     }
 }

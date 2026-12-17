@@ -68,6 +68,10 @@ public final class BotAlly {
                 case 42 -> buffs(20, 4201003, 4221000);
                 case 51 -> buffs(20, 5121000, 5121009);
                 case 52 -> buffs(20, 5221000);
+                case 111 -> buffs(20, 11101003);
+                case 121 -> buffs(20, 12101000);
+                case 141 -> buffs(20, 14101003);
+                case 151 -> buffs(20, 15111005);
                 default -> NONE;
             };
         }
