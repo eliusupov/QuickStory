@@ -212,3 +212,10 @@ Rough total is 4-6 weeks of agent work. Aran plus the quest runner make up about
 - **I5 DONE** (no extra code). **I4 not done** (dragon equips: still skipped).
 - **W4 DONE:** `BotWorld.minute` logs `bots online/roster: explorer a/b cygnus c/d aran e/f evan g/h` once a minute from the pass over `RES` it already makes (no new scan). The level histogram is not logged.
 - **Tests:** `BotEconomyNewClassesTest` (6: 2 pure, 4 sim; Cygnus lines, a Wind Archer shop run, Aran, Evan), `BotWorldCensusTest` (1).
+
+## Class and PQ sims (all new classes)
+
+- **Day sims:** `BotDaySimTest` has 22 new specs: Dawn Warrior, Blaze Wizard, Wind Archer, Night Walker, Thunder Breaker at 2nd and 3rd job (L35-40, L72, L110), Aran 2nd, 3rd and 4th job (L35, L72, L125), Evan growths L45, L85, L125, L165. All pass: no tick errors, no idle stretch, every class swings its job skills, potions restock. Evan at L85+ trains on lv48 Kerning mobs because its HP (3k at L125) fails `survives` on stronger maps.
+- **Progression sim:** `BotClassProgressSimTest` (7 lines, sim): a fresh Noblesse, Legend or Evan beginner is levelled to its final job through the real `BotClient` level-up and `BotSolo.job`; asserts the advance levels, AP all spent, SP per book (Evan quest SP from Quest.wz, leftover only where every skill waits for a mastery book), Aran quest skills at their level, and attacks with the new skills after each advance.
+- **PQ sims:** `BotNewClassPqSimTest` (lobby join of every line for Kerning/Henesys/Ludibrium, LPQ stages 4 and 5 with a mixed party, Night Walker Dark Sight golem room, Teleport rooms by Blaze Wizard and Evan, Aran and Thunder Breaker rooms), `BotKpqStage1NewClassesSimTest` (Cloto coupons, 4 mixed parties), `BotHpqSimTest.newClassBotsBeatTheBushesAndPlantEverySeed`, and `BotKpqTest` party invite accepted by each line.
+- **Gap found and fixed:** the Blaze Wizard 2nd-job table put Teleport 4th (60 SP in), so a BW of LPQ's levels (35-50) never had it and could not take the Teleport duty; `BW2` now opens with `{12101003, 1}` like the Explorer mages.
