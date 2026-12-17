@@ -132,6 +132,19 @@ class BotShopTest {
     }
 
     @Test
+    void inAPlayersPartyInAPqLobbyTownHeNeverLeavesForAShop() {
+        BotShop shop = new BotShop(null);
+        Character bot = Mockito.mock(Character.class), player = Mockito.mock(Character.class);
+        Mockito.when(player.getClient()).thenReturn(Mockito.mock(client.Client.class));
+        assertTrue(shop.start(bot, player, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
+        for (int town : new int[]{server.bot.party.BotKpq.kerning(), server.bot.party.BotHpq.LOBBY.town(), server.bot.party.BotLpq.LOBBY.town()}) {
+            Mockito.when(bot.getMapId()).thenReturn(town);
+            assertEquals(null, shop.tick(bot, player, 0), "owner: the party waits for nobody's potion run, map " + town);
+            assertFalse(shop.running());
+        }
+    }
+
+    @Test
     void onlyATownVisitScrolls() {
         assertTrue(BotShop.steps(true).contains(BotShop.Step.SCROLL));
         assertFalse(BotShop.steps(false).contains(BotShop.Step.SCROLL));

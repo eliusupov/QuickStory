@@ -52,6 +52,12 @@ class BotKpqPuzzleSimTest {
         solve(BotKpqPuzzle.BARRELS, 60);
     }
 
+    /** Live ticks under load run 100-130 ms (p95 in the tick-budget log). */
+    @Test
+    void theBotsFindTheBarrelsOnALiveLoadTick() throws Exception {
+        solve(BotKpqPuzzle.BARRELS, 120);
+    }
+
     /** Live: a bot kept missing the jump from the floor onto barrel 116 the same way, again and again. Here his first two tries are thrown back (a hit): each next try must be another kind of jump (running right, straight up, running left). */
     @Test
     void aBotThatMissesABarrelVariesHisApproach() throws Exception {
@@ -189,7 +195,31 @@ class BotKpqPuzzleSimTest {
             Set<String> tried = new HashSet<>();
             long[] stable = {0};
             int[][] last = {null};
-            boolean cleared = PqWatch.run(s, "KPQ puzzle " + st + " step " + stepMs, List.of(s.self, b2, b3), 600_000, () -> {
+            List<Bot> all = List.of(s.self, b2, b3);
+            for (int i = 0; i < 3; i++) {
+                server.bot.move.LiveRoutes.profile(all.get(i), new int[]{50, 90, 10}[i]); // live: casual, agile, cautious
+            }
+            BotNav nav = BotNav.of(s.map);
+            int[] aimed = {-1, -1, -1}, misses = new int[3], worst = new int[3];
+            boolean[] air = new boolean[3];
+            boolean cleared = PqWatch.run(s, "KPQ puzzle " + st + " step " + stepMs, all, 600_000, () -> {
+                for (int i = 0; i < 3; i++) { // owner: a barrel takes at most 3 jumps; a jump that lands off the platform it aimed at is a miss
+                    Bot b = all.get(i);
+                    var phys = b.body.phys;
+                    var plan = b.move.route.plan;
+                    if (!phys.onGround() && !air[i]) {
+                        air[i] = true;
+                        aimed[i] = plan == null ? -1 : plan.to();
+                    } else if (phys.onGround() && air[i]) {
+                        air[i] = false;
+                        int at = nav.platformOf(phys, b.bot.getPosition());
+                        if (aimed[i] >= 0 && at != aimed[i]) {
+                            worst[i] = Math.max(worst[i], ++misses[i]);
+                        } else if (aimed[i] >= 0) {
+                            misses[i] = 0;
+                        }
+                    }
+                }
                 List<Point> bots = new ArrayList<>();
                 for (Character c : party.subList(1, 4)) {
                     bots.add(c.getPosition());
@@ -211,6 +241,8 @@ class BotKpqPuzzleSimTest {
                 return false;
             });
             assertTrue(cleared, "no clear; tried " + tried);
+            System.out.println("KPQ " + st + " step " + stepMs + " worst misses in a row per bot " + Arrays.toString(worst));
+            assertTrue(Arrays.stream(worst).max().getAsInt() < 3, "owner: a platform takes at most 3 jumps; misses in a row " + Arrays.toString(worst));
             assertTrue(!st.rope || s.run(60_000, () -> party.subList(1, 4).stream().allMatch(c -> st.area(c.getPosition()) < 0)), "still on the ropes");
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }

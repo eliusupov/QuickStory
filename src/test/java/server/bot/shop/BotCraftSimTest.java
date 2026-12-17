@@ -71,4 +71,16 @@ class BotCraftSimTest {
             assertEquals(0, BotCraft.stock(bot));
         }
     }
+
+    /** Owner: a 5 attack glove tries for 8 and 10; the same sum stops him once his own is as good as any outcome. */
+    @Test
+    void aBotStrivesForABetterGloveAndStopsWhenHisOwnIsTheBest() {
+        Equip clean = (Equip) ItemInformationProvider.getInstance().getEquipById(GLOVES);
+        BotScrolls.Scroll sixty = new BotScrolls.Scroll(2040804, 60, 0, false, new BotGear.Stats(0, 0, 0, 0, 2, 0, 0, 0, 0, 0));
+        long perAttack = 4_000_000, spend = 40_000_000;
+        java.util.function.IntFunction<java.util.function.ToLongFunction<Equip>> wearing = own -> e -> Math.max(0, e.getWatk() - own) * perAttack;
+        assertTrue(BotCraft.evaluate(clean, sixty, 1_000_000, 50_000, spend, 0, 0, wearing.apply(5)) != null, "5 attack on: the 8 and 10 attack outcomes pay for the try");
+        assertEquals(null, BotCraft.evaluate(clean, sixty, 1_000_000, 50_000, spend, 0, 0, wearing.apply(10)), "10 attack on: no outcome is better, he stops");
+        assertEquals(null, BotCraft.evaluate(clean, sixty, 1_000_000, 50_000, 5_000_000, 0, 0, wearing.apply(5)), "a poor one does not gamble most of his money");
+    }
 }

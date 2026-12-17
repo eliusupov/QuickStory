@@ -165,7 +165,10 @@ class BotSkillsTest {
     @Test
     void buffsWaitForMpAboveThePotionLine() {
         List<String> why = new ArrayList<>();
-        assertNull(BotBuff.nextBuff(basher(1000, 120), BotStyle.DEFAULT, 0, id -> false, why::add)); // 441 * 30% = 132
+        Character low = basher(1000, 120); // 441 * 30% = 132
+        assertEquals(NIMBLE_FEET, BotBuff.nextBuff(low, BotStyle.DEFAULT, 0, id -> false, s -> { }).getId(), "owner: Nimble Feet (10 MP) does not wait for the line");
+        Mockito.when(low.hasBuffFromSourceid(NIMBLE_FEET)).thenReturn(true);
+        assertNull(BotBuff.nextBuff(low, BotStyle.DEFAULT, 0, id -> false, why::add));
         assertTrue(why.get(0).contains("potion line"));
     }
 

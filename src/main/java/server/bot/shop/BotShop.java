@@ -188,6 +188,9 @@ public final class BotShop {
         return out;
     }
 
+    static final int POTION_SHOP = 9000070; // the @potionshop command's shop (PotionShopCommand)
+    private boolean inPlace; // this run buys from the potion shop command where he stands
+
     /** The spot the bot should be at while on a run, or null when not on one. */
     public Point tick(Character bot, Character leader, long now) {
         if (runner != bot) {
@@ -197,13 +200,31 @@ public final class BotShop {
             errand = null;
             acts.clear();
         }
-        if (bot.getEventInstance() != null) { // a party quest member never leaves for a shop; he came stocked
+        int at = bot.getMapId();
+        boolean lobbyParty = leader != null && !(leader.getClient() instanceof server.bot.BotClient)
+                && (at == server.bot.party.BotKpq.kerning() || at == server.bot.party.BotHpq.LOBBY.town() || at == server.bot.party.BotLpq.LOBBY.town());
+        if (bot.getEventInstance() != null || lobbyParty) { // owner: in a party quest, or in its lobby in a player's party, he never leaves for a shop; out of potions he buys from the potion shop command where he stands
             asked = false;
             visit = false;
-            if (phase != 0) {
+            if (phase != 0 && !inPlace) {
                 finish();
             }
-            return null;
+            if (phase == 0) {
+                inPlace = false;
+                Shop potions = now < cooldownUntil || bot.getMeso() <= 0 ? null : ShopFactory.getInstance().getShop(POTION_SHOP);
+                List<Use> held = potions == null ? null : uses(bot);
+                if (potions == null || !affordable(count(held, Kind.HP), reserve(), count(held, Kind.MP), bot.getMeso(), BotShopData.best(bot, potions, Kind.HP), BotShopData.best(bot, potions, Kind.MP))) {
+                    return null;
+                }
+                cooldownUntil = now + COOLDOWN_MS;
+                inPlace = true;
+                if (!start(bot, leader, now, potions, new Point(bot.getPosition()), false)) {
+                    inPlace = false;
+                    return null;
+                }
+            }
+        } else {
+            inPlace = false;
         }
         if (phase == 0 && visit && bot.getMap().isTown()) {
             visit = false;
@@ -291,7 +312,7 @@ public final class BotShop {
                 acts.add(() -> book(bot));
                 acts.add(() -> rocks(bot));
             }
-            if (scrolls && BotCraft.craftsman(bot.getId())) {
+            if (scrolls) {
                 acts.add(() -> craft(bot));
             }
             phase = 3;
@@ -396,7 +417,7 @@ public final class BotShop {
 
     /** The map to travel to for the shop: 0 when he shops where he is (the NPC on his map, he walks to it; a leader's company; an unlocated shop), -1 when he was there lately. */
     private int tripTo(Character bot) {
-        if (!walksToNpc()) {
+        if (inPlace || !walksToNpc()) {
             return 0;
         }
         NPC npc = BotTravel.npc(bot, shop.getNpcId());
@@ -661,7 +682,7 @@ public final class BotShop {
         for (InventoryType t : new InventoryType[]{InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
             MERGE.handlePacket(BotPackets.in(BotActs.merge(tick(), t.getType())), bot.getClient());
         }
-        for (BotSupply.Sale s : BotSupply.sellList(bot)) {
+        for (BotSupply.Sale s : inPlace ? List.<BotSupply.Sale>of() : BotSupply.sellList(bot)) { // a potion buy inside a run sells nothing: the run's own items stay
             Item it = bot.getInventory(s.type()).getItem(s.slot());
             if (it != null && !(s.type() == InventoryType.EQUIP && upgrades.contains(s.slot()))) {
                 long before = bot.getMeso();
@@ -1042,11 +1063,15 @@ public final class BotShop {
             return;
         }
         Item own = bot.getInventory(InventoryType.EQUIP).findById(BotCraft.displaced(bot));
-        if (own != null) { // done, or the scroll is at another shop: his own piece back, the project waits in the bag
+        boolean done = p.getUpgradeSlots() == 0;
+        boolean back = own != null && (!done || BotGear.gain(bot, mobs(bot), (Equip) own) > 0); // done and the new one is the better: he keeps it on, his old piece is sold like any spare
+        if (back) { // or the scroll is at another shop: his own piece back, the project waits in the bag
             MOVE.handlePacket(BotPackets.in(BotActs.equip(tick(), own.getPosition(), slot, false)), bot.getClient());
         }
-        if (p.getUpgradeSlots() == 0) {
-            BotCraft.finished(bot, p);
+        if (done) {
+            if (back || own == null && BotCraft.craftsman(bot.getId())) {
+                BotCraft.finished(bot, p);
+            }
             BotCraft.release(bot);
         }
     }

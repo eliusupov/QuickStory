@@ -81,8 +81,20 @@ public final class BotRoute {
         return true;
     }
 
+    static final int NARROW_PX = (int) (2 * BotNavGraph.WALK_SPEED * 200 / 1000); // a floor one late tick (BotBody's 200 ms catch-up) of walking each way can carry him off: the barrels
+
     private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from, BotNav.Plat to) {
-        body.steer = () -> body.keys(e, from, to);
+        boolean narrow = e.kind() == BotNav.Kind.JUMP && e.via() == null && to != null && to.x2() - to.x1() <= NARROW_PX;
+        boolean[] flew = {!body.phys.onGround() && !body.phys.climbing()};
+        body.steer = () -> {
+            boolean air = !body.phys.onGround() && !body.phys.climbing();
+            if (narrow && flew[0] && body.phys.onGround() && body.phys.xi() >= to.x1() && body.phys.xi() <= to.x2()) { // landed inside a late tick: the hop is over, so he brakes against his momentum (a player taps the other way) and walks nowhere on its old keys
+                double vx = body.phys.hspeedPxPerSec();
+                return Math.abs(vx) < 1 ? 0 : vx > 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+            }
+            flew[0] |= air;
+            return body.keys(e, from, to);
+        };
         return body.keys(e, from, to);
     }
 
@@ -130,7 +142,7 @@ public final class BotRoute {
                 plan = null;
             }
         }
-        if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to()) && now - arrivedAt < THROWN_MS) { // thrown off right after the hop that brought him: that way is left alone a while too
+        if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to()) && now - arrivedAt < THROWN_MS) { // thrown off right after the hop that brought him: that way is left alone a while too // thrown off right after the hop that brought him: that way is left alone a while too
             if (who != null && failedOn != null) {
                 BotRouteLearn.record(failedOn.mapId, arrived, false, 0);
             }

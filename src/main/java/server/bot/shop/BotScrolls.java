@@ -97,8 +97,8 @@ final class BotScrolls {
         ids.addAll(mk.price().keySet());
         ids.remove(ItemId.WHITE_SCROLL);
         for (Piece p : order) {
-            if (BotGear.outgrown(p, me.level() + 15)) {
-                continue; // gear he drops within a few levels gets no scroll
+            if (BotGear.outgrown(p, me.level())) {
+                continue; // clean starter clothes are replaced first
             }
             double soon = mk.soon().getOrDefault(p.slot(), 1.0);
             int failed = mk.failed().getOrDefault(p.slot(), 0);
@@ -318,6 +318,15 @@ final class BotScrolls {
                     soon.put(p.slot(), Math.min(1, BotPace.hoursTo(c, next) / HALF_HOURS));
                 }
             }
+        }
+        try { // owner: no scroll on a piece while a better base is on sale to him (an overall with 5 STR over his starter top): he buys that first
+            BotGear.best(c, mobs, BotGoal.shopEquips(c)).forEach((slot, better) -> {
+                if (better.price() > 0) {
+                    soon.put(slot, 0.0);
+                }
+            });
+        } catch (RuntimeException e) {
+            // no channel (headless sim): no shop data
         }
         Market mk = new Market(owned, price, stake, YamlConfig.config.server.CHSCROLL_STAT_RANGE, BotScrolls::scroll, BotScrolls::scrollFits,
                 new java.util.HashSet<>(prices.keySet()), reWeapon(c, me, worn), soon, failed, BotSlots::slate);

@@ -976,7 +976,7 @@ public final class BotWorld {
         if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty()) && Bot.rng().nextInt(100) >= NOLIFE_IDLE_PCT) {
             a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop and idles in town only rarely; town to upgrade or trade (a want of his plan), shops and stalls as anyone
         }
-        boolean ready = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL && (skip || !b.shopper.lowOnSupplies()); // owner: a bot waiting for a PQ is stocked already; an invite never sends him shopping
+        boolean ready = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL && a != BotLife.Activity.FMSHOP; // a stall to open comes before a lobby
         BotKpq.Lobby kpq = ready ? BotKpq.wanted(c, Bot.rng()) : null;
         if (kpq == null && ready) {
             kpq = BotKpq.wanted(c, Bot.rng(), server.bot.party.BotHpq.LOBBY);
@@ -986,6 +986,7 @@ public final class BotWorld {
         }
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
+            b.shopper.restock(c); // owner: he stocks up as he takes his lobby spot, so an invite never sends him shopping
         }
         boolean fmLogin = r.act == null && a == BotLife.Activity.TRAIN && (c.getMapId() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(c.getMapId())) && !BotWorldTown.fmFull(c); // logged in inside the Free Market: his town for a while, as a player's would be, unless it is packed
         if (fmLogin) {

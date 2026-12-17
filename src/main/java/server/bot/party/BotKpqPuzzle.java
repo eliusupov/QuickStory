@@ -442,6 +442,7 @@ public final class BotKpqPuzzle {
         }
         int d = spot.x - pos.x;
         if (Math.abs(d) > BotBody.ARRIVE) {
+            body.steer = () -> Math.abs(spot.x - body.phys.xi()) > BotBody.ARRIVE ? body.approach(spot.x - body.phys.xi()) : 0; // a late tick (live 120 ms) walked him past his spot and off a barrel
             return body.approach(d);
         }
         return rope ? route.toSpot(nav, body, here, spot) : 0;

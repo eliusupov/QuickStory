@@ -296,6 +296,7 @@ class BotBrowseSimTest {
             s.self.lead(null);
             s.kit(4000, 1500, 100, 100);
             s.bot.setMapTransitionComplete();
+            s.bot.setLevel(60); // past every PQ band: a short lobby takes each fit bot before any other town visit
             s.bot.getInventory(InventoryType.CASH).addItem(new Item(5140000, (short) 0, (short) 1)); // worth a stall: FMSHOP comes up
             for (int id : new int[]{2070005, 2070006, 2070007}) {
                 s.bot.getInventory(InventoryType.USE).addItem(new Item(id, (short) 0, (short) 800));

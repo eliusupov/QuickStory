@@ -219,11 +219,11 @@ public final class BotGear {
         }
     }
 
-    /** owner: no level 46 hunter in starter shorts. Gear OUTGROWN levels under him with no attack on it is replaced like an empty slot (look) and never scrolled. */
+    /** owner: no level 46 hunter in starter shorts, but lower gear is fine once scrolled. Clean clothes OUTGROWN levels under him are replaced like an empty slot (look) before any scroll goes on. */
     static final int OUTGROWN = 30;
 
     static boolean outgrown(Piece p, int level) {
-        Req r = p.ref() == null || p.slot() == -11 || p.stats().watk() > 0 || p.stats().matk() > 0 ? null : Req.of(p.id()); // a weapon, attack gloves (5 att Work Gloves) stay
+        Req r = p.ref() == null || !LOOK_SLOTS.contains(p.slot()) || p.level() > 0 || p.stats().watk() > 0 || p.stats().matk() > 0 ? null : Req.of(p.id()); // clothes only: a medal, ring or weapon has no level to outgrow, attack gloves (5 att Work Gloves) stay
         return r != null && r.level() + OUTGROWN <= level;
     }
 
@@ -575,7 +575,7 @@ public final class BotGear {
             Piece pick = null;
             Score top = now;
             for (Piece o : offers) {
-                if (o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || outgrown(o, me.level())) { // a bottom would take the overall off
+                if (o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || on != null && outgrown(o, me.level())) { // a bottom would take the overall off
                     continue;
                 }
                 Score s = score(me.swap(displaced(worn, o), o));
@@ -594,7 +594,7 @@ public final class BotGear {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
                 for (Piece o : offers) {
-                    Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || outgrown(o, me.level()) ? null : score(me.swap(displaced(worn, o), o));
+                    Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || on != null && outgrown(o, me.level()) ? null : score(me.swap(displaced(worn, o), o));
                     if (s != null && better(s, now) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())
                             && s.damage() >= t.damage() - sv.tol * Math.abs(t.damage()) && s.taken() <= t.taken() + sv.tol * Math.abs(t.taken())) {
                         near.add(o);
@@ -604,7 +604,7 @@ public final class BotGear {
                 out.put(slot, chosen);
                 used.add(orig.get(chosen));
             } else if ((on == null || outgrown(on, me.level())) && !(slot == -6 && overall)) {
-                Piece look = look(me, worn, offers, mesos, seed, slot, on == null ? all : score(me.swap(on, on.stripped())), orig);
+                Piece look = look(me, worn, offers, mesos, seed, slot, on == null ? all : score(me.swap(on, on.stripped())), orig, on == null); // a bare slot takes any cheap piece; an outgrown one only a piece of his level
                 if (look != null) {
                     out.put(slot, look);
                 }
@@ -619,11 +619,11 @@ public final class BotGear {
     static final int LOOKS_SHARE = 10;
 
     /** For an empty slot: one of the three highest-level pieces that do him no harm and cost little, by his id; outside LOOK_SLOTS only one his scrolls will raise. */
-    private static Piece look(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, int slot, Score all, java.util.IdentityHashMap<Piece, Piece> orig) {
+    private static Piece look(Me me, List<Piece> worn, List<Piece> offers, long mesos, long seed, int slot, Score all, java.util.IdentityHashMap<Piece, Piece> orig, boolean bare) {
         List<Piece> ok = new ArrayList<>();
         for (Piece o : offers) {
             long price = orig.get(o).price();
-            if (o.slot() == slot && !outgrown(o, me.level()) && (LOOK_SLOTS.contains(slot) || !orig.get(o).lift().gain().equals(Stats.ZERO))
+            if (o.slot() == slot && (bare || !outgrown(o, me.level())) && (LOOK_SLOTS.contains(slot) || !orig.get(o).lift().gain().equals(Stats.ZERO))
                     && (price == 0 || price <= mesos / LOOKS_SHARE && !cheapskate(seed)) && !better(all, score(me.swap(displaced(worn, o), o)))) {
                 ok.add(o);
             }
@@ -878,6 +878,11 @@ public final class BotGear {
 
     /** What wearing e instead of what he wears now is worth to him in mesos (worth, both with their open slots scrolled, less e's scrolls); 0 when it is no upgrade or he cannot wear it. */
     static long gain(Character c, List<Mob> mobs, Equip e) {
+        return gain(c, mobs, e, 0);
+    }
+
+    /** As gain(); mesos > 0: weighed against what he can spend (worth's wealth scale), uncapped. */
+    static long gain(Character c, List<Mob> mobs, Equip e, long mesos) {
         Me me = me(c, mobs);
         List<Piece> offers = new ArrayList<>();
         offer(me, offers, e.getItemId(), e, 1, c.getGender());
@@ -903,7 +908,7 @@ public final class BotGear {
         }
         Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
         Score after = score(me.swap(displaced(worn, o), o));
-        return better(after, now) ? Math.max(0, Math.round(Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) - offers.get(0).lift().cost()) : 0;
+        return better(after, now) ? Math.max(0, Math.round(mesos > 0 ? worth(now, after, mesos) : Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) - offers.get(0).lift().cost()) : 0;
     }
 
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */

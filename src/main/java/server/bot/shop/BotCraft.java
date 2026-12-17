@@ -93,6 +93,14 @@ public final class BotCraft {
 
     /** The best number of hammers (0 to `hammers`) for this clean equip bought at `buy` and gambled on with the shop's scroll; null when none pays within the budget. */
     static Plan plan(Character c, int id, long buy, long spendable, int hammers) {
+        return plan(c, id, buy, spendable, hammers, null);
+    }
+
+    /**
+     * owner: everyone strives for a better piece (a 5 attack glove tries for 8, for 10). `keep`: what wearing an outcome instead of his own is worth to him; an
+     * outcome counts as the more of its sale and that, so the same sum says when to try again and when to stop.
+     */
+    static Plan plan(Character c, int id, long buy, long spendable, int hammers, java.util.function.ToLongFunction<Equip> keep) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         int tuc = BotScrolled.tuc(id);
         BotScrolled.Typical t = tuc > 0 && BotGear.slotOf(id) != 0 && BotGear.genderFits(id, c.getGender()) && BotGear.canWear(c, id)
@@ -100,22 +108,36 @@ public final class BotCraft {
         if (t == null || t.scroll() == null) {
             return null;
         }
-        return evaluate((Equip) ii.getEquipById(id), t.scroll(), t.price(), buy, spendable, hammers, Math.max(0, BotSlots.hammerMesos()));
+        return evaluate((Equip) ii.getEquipById(id), t.scroll(), t.price(), buy, spendable, hammers, Math.max(0, BotSlots.hammerMesos()), keep);
     }
 
     /** The plan for this clean equip: each hammer count from 0 to `hammers` priced through BotWorth, the hammer at `hammer` mesos. */
     static Plan evaluate(Equip clean, BotScrolls.Scroll scroll, long scrollPrice, long buy, long spendable, int hammers, long hammer) {
+        return evaluate(clean, scroll, scrollPrice, buy, spendable, hammers, hammer, null);
+    }
+
+    static Plan evaluate(Equip clean, BotScrolls.Scroll scroll, long scrollPrice, long buy, long spendable, int hammers, long hammer, java.util.function.ToLongFunction<Equip> keep) {
         int id = clean.getItemId();
         int tuc = BotScrolled.tuc(id);
         Plan best = null;
         for (int h = 0; h <= (BotSlots.hammerable(clean) ? hammers : 0); h++) {
             int n = tuc + h;
+            if (buy + n * scrollPrice > BUDGET * spendable) {
+                continue;
+            }
             long[] values = new long[n + 1];
+            boolean kept = false;
             for (int k = 0; k <= n; k++) {
-                values[k] = BotPrices.fair(outcome(clean, scroll, k, h));
+                Equip made = outcome(clean, scroll, k, h);
+                long mine = keep == null ? 0 : keep.applyAsLong(made);
+                values[k] = Math.max(BotPrices.fair(made), mine);
+                kept |= mine > 0;
+            }
+            if (keep != null && !kept) {
+                continue; // nothing he would wear himself: selling them is the craftsman's trade
             }
             long profit = profit(buy + h * hammer, n, scrollPrice, scroll.success(), values);
-            if (buy + n * scrollPrice <= BUDGET * spendable && profit > 0 && (best == null || profit > best.profit())) {
+            if (profit > 0 && (best == null || profit > best.profit())) {
                 best = new Plan(id, h, profit);
             }
         }
@@ -125,9 +147,11 @@ public final class BotCraft {
     /** The clean equip of the shop list (id -> price) he can wear and gamble on with the shop's scroll for the best expected profit; null when none pays. */
     static Plan choose(Character c, Map<Integer, Long> equips, long spendable) {
         int hammers = hammers(c);
+        java.util.List<BotGear.Mob> mobs = BotGear.atLevel(c.getLevel());
+        java.util.function.ToLongFunction<Equip> keep = craftsman(c.getId()) ? null : e -> BotGear.gain(c, mobs, e, spendable);
         Plan best = null;
         for (Map.Entry<Integer, Long> e : equips.entrySet()) {
-            Plan p = room(c, e.getKey()) ? plan(c, e.getKey(), e.getValue(), spendable, hammers) : null;
+            Plan p = room(c, e.getKey()) ? plan(c, e.getKey(), e.getValue(), spendable, hammers, keep) : null;
             if (p != null && (best == null || p.profit() > best.profit())) {
                 best = p;
             }
