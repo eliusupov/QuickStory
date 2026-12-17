@@ -43,7 +43,7 @@ public final class BotAran implements BotAttack {
     private static final int POLEARM = 44;
     /** Client timeout (0x983930..0x98395f): the combo resets once its last hit is over 3000 ms old. */
     static final long DECAY_MS = 3000;
-    /** Client action of an Aran basic swing: 0x7a + rnd % 3 (0x98927a..0x9892f2). */
+    /** Client action of an Aran basic swing: 0x7a + rnd % 3 (0x98927a..0x9892f2), all stabs to the formula; BotTiming still plays the weapon's family code. */
     static final int BASIC_ACTION = 0x7a;
 
     private BotAran() {
@@ -200,7 +200,7 @@ public final class BotAran implements BotAttack {
         BotFightPhys.Striker st = new BotFightPhys.Striker(job, bot.getLevel(), bot.getTotalStr(), bot.getTotalDex(), bot.getTotalInt(), bot.getTotalLuk(),
                 watk, m[0], BotFight.accuracy(bot, m[1]), wid, 0);
         int lv = bot.getSkillLevel(skill);
-        BotFightPhys.Move move = new BotFightPhys.Move(skill, code, ranged, pct, levelInt(skill, lv, "prop"), 0, 0);
+        BotFightPhys.Move move = new BotFightPhys.Move(skill, skill == 0 ? BASIC_ACTION : code, ranged, pct, levelInt(skill, lv, "prop"), 0, 0);
         int cid = criticalId(job);
         int cl = bot.getSkillLevel(cid);
         BotFightPhys.Crit crit = critical(new BotFightPhys.Crit(0, 0, 0, 0, false, 0, 0), tier, cl, levelInt(cid, cl, "x"), levelInt(cid, cl, "y"), levelInt(cid, cl, "damage"));
