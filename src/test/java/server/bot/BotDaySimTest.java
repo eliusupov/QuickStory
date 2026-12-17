@@ -49,7 +49,9 @@ class BotDaySimTest {
         Pattern only = Pattern.compile(System.getProperty("bot.day", ""), Pattern.CASE_INSENSITIVE);
         return Stream.of(new Spec(Job.BEGINNER, 4), new Spec(Job.BEGINNER, 9), new Spec(Job.FIGHTER, 45), new Spec(Job.PAGE, 38), new Spec(Job.SPEARMAN, 62),
                 new Spec(Job.FP_WIZARD, 32), new Spec(Job.IL_WIZARD, 50), new Spec(Job.CLERIC, 40), new Spec(Job.HUNTER, 33), new Spec(Job.CROSSBOWMAN, 45),
-                new Spec(Job.ASSASSIN, 35), new Spec(Job.BANDIT, 50), new Spec(Job.BRAWLER, 35), new Spec(Job.GUNSLINGER, 40))
+                new Spec(Job.ASSASSIN, 35), new Spec(Job.BANDIT, 50), new Spec(Job.BRAWLER, 35), new Spec(Job.GUNSLINGER, 40),
+                new Spec(Job.DAWNWARRIOR2, 35), new Spec(Job.DAWNWARRIOR3, 72), new Spec(Job.DAWNWARRIOR3, 110), new Spec(Job.BLAZEWIZARD2, 35), new Spec(Job.BLAZEWIZARD3, 72), new Spec(Job.BLAZEWIZARD3, 110), new Spec(Job.WINDARCHER2, 40),
+                new Spec(Job.WINDARCHER3, 72), new Spec(Job.WINDARCHER3, 110), new Spec(Job.NIGHTWALKER2, 40), new Spec(Job.NIGHTWALKER3, 72), new Spec(Job.NIGHTWALKER3, 110), new Spec(Job.THUNDERBREAKER2, 35), new Spec(Job.THUNDERBREAKER3, 72), new Spec(Job.THUNDERBREAKER3, 110))
                 .filter(sp -> only.matcher(sp.toString()).find());
     }
 
@@ -209,6 +211,9 @@ class BotDaySimTest {
                     b.getHp(), b.getCurrentMaxHp(), b.getMp(), b.getCurrentMaxMp(), b.isAlive()));
             out.append("autoban points ").append(autoban(b)).append(", banned ").append(b.isBanned()).append(", longest no-swing ").append(longestNoSwing[0] / 1000).append("s, idle stretches ").append(idles[0]).append('\n');
             events.forEach(e -> out.append("  ").append(e).append('\n'));
+            if (s.live.kills == 0 || longestNoSwing[0] > 60_000) {
+                out.append("  stalled at ").append(b.getPosition()).append(" wearing ").append(b.getInventory(InventoryType.EQUIPPED).list().stream().map(i -> i.getItemId()).toList()).append(", last decisions: ").append(pr.decisions()).append('\n');
+            }
             int e0 = b.getExp();
             b.gainExp(10, false, false);
             out.append("gainExp(10) moved exp ").append(e0).append("->").append(b.getExp()).append("; mobs here: ");
