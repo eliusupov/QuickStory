@@ -137,11 +137,11 @@ class BotFightTest {
     }
 
     @Test
-    void explorersCygnusAndEvanLogInUntilAranIsDone() {
-        for (int job : new int[]{0, 100, 112, 232, 322, 412, 522, 1000, 1100, 1512, 2001, 2200, 2218}) {
+    void everyFamilyLogsIn() {
+        for (int job : new int[]{0, 100, 112, 232, 322, 412, 522, 1000, 1100, 1512, 2000, 2100, 2112, 2001, 2200, 2218}) {
             assertTrue(BotAttack.playable(job), "" + job);
         }
-        for (int job : new int[]{-1, 600, 800, 900, 2000, 2112}) {
+        for (int job : new int[]{-1, 600, 800, 900}) {
             assertFalse(BotAttack.playable(job), "" + job);
         }
     }

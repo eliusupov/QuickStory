@@ -20,10 +20,10 @@ public interface BotAttack {
     /** Sends the swing the way the real client does and holds the body for its animation. */
     void send(Bot b, Swing sw);
 
-    /** Families a bot logs in as: Explorer, Cygnus and Evan; each new family is added when its combat and progression are done. */
-    java.util.Set<server.bot.JobFamily.Family> LIVE = java.util.Set.of(server.bot.JobFamily.Family.EXPLORER, server.bot.JobFamily.Family.CYGNUS, server.bot.JobFamily.Family.EVAN);
+    /** Families a bot logs in as: all of them (Explorer, Cygnus, Aran, Evan). */
+    java.util.Set<server.bot.JobFamily.Family> LIVE = java.util.EnumSet.allOf(server.bot.JobFamily.Family.class);
 
-    /** Jobs a bot can play today: Beginners, every Explorer, Cygnus and Evan line. */
+    /** Jobs a bot can play: Beginners and every Explorer, Cygnus, Aran and Evan line. */
     static boolean playable(int jobId) {
         server.bot.JobFamily.Family f = server.bot.JobFamily.of(jobId);
         return jobId >= 0 && LIVE.contains(f) && (f != server.bot.JobFamily.Family.EXPLORER || jobId < 600);
