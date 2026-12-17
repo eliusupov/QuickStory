@@ -21,7 +21,7 @@ class BotFairStarSimTest {
         BotSim.initOnce();
     }
 
-    /** A thief holding Wooden Top refuses Wolbi (worse) and takes Kumbi (better) at a price he can pay: fairStar is not what keeps him from Kumbi. */
+    /** A thief holding 8 stacks of Wooden Top refuses Wolbi (worse) and takes Kumbi (better) at a price he can pay: fairStar is not what keeps him from Kumbi. */
     @Test
     void aThiefWithAWoodenTopRefusesWolbiAndTakesKumbi() throws Exception {
         try (BotSim t = new BotSim(true, 100000000, new Point(0, 274), new Point(50, 274), Job.ASSASSIN, 50)) {
@@ -31,7 +31,10 @@ class BotFairStarSimTest {
                     thief.getInventory(InventoryType.USE).removeSlot(it.getPosition()); // the seeded kit's own stars
                 }
             }
-            thief.getInventory(InventoryType.USE).addItem(new Item(WOODEN_TOP, (short) 0, (short) 800));
+            short full = server.ItemInformationProvider.getInstance().getSlotMax(thief.getClient(), WOODEN_TOP); // Claw Mastery's bigger stack
+            for (int i = 0; i < 8; i++) { // the band's 8 full stacks: not short of stars, so only a better star is taken
+                thief.getInventory(InventoryType.USE).addItem(new Item(WOODEN_TOP, (short) 0, full));
+            }
             thief.gainMeso(5_000_000, false);
             BotPlan.stale(thief.getId());
             boolean wolbi = BotSupply.fairStar(thief, new Item(WOLBI, (short) 0, (short) 800), 1_000);

@@ -234,10 +234,7 @@ public final class BotAran implements BotAttack {
 
     /** Sends the counters whose damage has shown. */
     public static void tick(Character bot, long now) {
-        if (!aran(bot.getJob().getId())) {
-            return;
-        }
-        State s = STATE.get(bot.getId());
+        State s = STATE.get(bot.getId()); // only an Aran's swings put one here
         if (s == null || s.due.isEmpty()) {
             return;
         }
