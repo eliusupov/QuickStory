@@ -94,6 +94,8 @@ disagreeing status files were consolidated once already.
   if the task is missing, re-register it elevated with the full powershell.exe path. Not a server bug: don't restart.
 - **The repo is `D:\games\MapleStory\Server\Cosmic`**, branch `master`. The completed v84 migration
   worktree is historical; do not use it for new work.
+- **No worktrees, no repo copies, ever** (owner, 2026-12-17), unless he asks. One checkout, one branch per feature at most
+  (default `master`). Parallel agents share the checkout and use `-Dbuild.dir=target-<name>`.
 - **Work on `master`.** Never merge, rebase, push, or reset it without the owner asking in those words.
 - **Never launch a game client** — it rewrites a shared registry key.
 - **Paid LLM (Muse Ember, Meta Model API): no money is spent without the owner's yes.** Every LLM feature has a

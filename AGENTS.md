@@ -81,6 +81,8 @@ disagreeing status files were consolidated once already.
   controls the Hamachi redirect. This exception is limited to this task.
 - **The repo is `D:\games\MapleStory\Server\Cosmic`**, branch `master`. The completed v84 migration
   worktree is historical; do not use it for new work.
+- **No worktrees, no repo copies, ever** (owner, 2026-12-17), unless he asks. One checkout, one branch per feature at most
+  (default `master`). Parallel agents share the checkout and use `-Dbuild.dir=target-<name>`.
 - **Work on `master`.** Never merge, rebase, push, or reset it without the owner asking in those words.
 - **Never launch a game client** — it rewrites a shared registry key.
 - **Changesets and resources ship INSIDE the jar.** A restart without `./mvnw -o package` applies
