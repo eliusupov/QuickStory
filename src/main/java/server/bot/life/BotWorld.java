@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
+import server.bot.JobFamily;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
@@ -334,7 +335,9 @@ public final class BotWorld {
 
     private static void minute(long now, LocalDate today, List<Character> players, Map<Integer, Bot> bots) {
         BotDeal.sweep(now);
+        int[] online = new int[JobFamily.Family.values().length], roster = new int[online.length];
         for (Res r : RES.values()) {
+            roster[JobFamily.of(r.job).ordinal()]++;
             Bot b = bots.get(r.charId);
             if (!r.on || b == null) {
                 continue;
@@ -343,6 +346,7 @@ public final class BotWorld {
             if (c == null) {
                 continue;
             }
+            online[JobFamily.of(c.getJob().getId()).ordinal()]++;
             r.pace.gained(c.getLevel(), gained(r.lastLevel, r.lastExp, c.getLevel(), c.getExp()));
             r.lastLevel = c.getLevel();
             r.lastExp = c.getExp();
@@ -359,10 +363,20 @@ public final class BotWorld {
                 social(b, c, r, players, now);
             }
         }
+        log.info("{}", census(online, roster));
         rotate(LIVE, now, today, Bot.rng());
         server.bot.party.BotKpqLead.minute(now, Bot.rng());
         server.bot.party.BotHpqLead.minute(now, Bot.rng());
         server.bot.party.BotLpqLead.minute(now, Bot.rng());
+    }
+
+    /** "bots online/roster: explorer 3800/16000 cygnus ..." from the counts the minute pass already walks. */
+    static String census(int[] online, int[] roster) {
+        StringBuilder b = new StringBuilder("bots online/roster:");
+        for (JobFamily.Family f : JobFamily.Family.values()) {
+            b.append(' ').append(f.name().toLowerCase()).append(' ').append(online[f.ordinal()]).append('/').append(roster[f.ordinal()]);
+        }
+        return b.toString();
     }
 
     // ---- rotation ----

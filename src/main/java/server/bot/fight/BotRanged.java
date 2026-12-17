@@ -80,7 +80,7 @@ public final class BotRanged implements BotAttack {
 
         private static Spacing habits(int job) {
             Spacing d = DEFAULTS;
-            return switch (job) {
+            return switch (job % 1000) { // a Cygnus, Aran or Evan job keeps its Explorer counterpart's habits (1510 = 510, 2110 = 110)
                 case 300, 310, 311, 312 -> new Spacing(d.engageMaxFrac, 120, 0.8, 0.6, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.10, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
                 case 320, 321, 322 -> new Spacing(d.engageMaxFrac, 140, 0.8, 0.7, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.08, d.jumpAttackIfTargetAbovePx, d.rangedReachCapPx, 800);
                 case 400, 410, 411, 412 -> new Spacing(d.engageMaxFrac, 100, 0.8, 0.2, d.ledgeMinHeightPx, d.ledgeEdgeMarginPx, 0.35, 40, d.rangedReachCapPx, 600);

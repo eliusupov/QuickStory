@@ -287,7 +287,7 @@ public final class BotGear {
         if (type < 130 || type > 149 || g == 0) {
             return true;
         }
-        BotBuild.Gear own = job % 100 != 0 ? BotBuild.GEAR.get(job / 10) : null;
+        BotBuild.Gear own = BotBuild.GEAR.get(BotBuild.key(job));
         for (BotBuild.Gear gear : own != null ? List.of(own) : BotBuild.GEAR.values()) {
             if (own != null || gear.reqJob() == 1 << g - 1) {
                 for (int w : gear.weapons()) {
@@ -731,18 +731,18 @@ public final class BotGear {
 
     static int[] boosters(int type) {
         return switch (type) {
-            case 130, 140 -> new int[]{constants.skills.Fighter.SWORD_BOOSTER, constants.skills.Page.SWORD_BOOSTER};
+            case 130, 140 -> new int[]{constants.skills.Fighter.SWORD_BOOSTER, constants.skills.Page.SWORD_BOOSTER, constants.skills.DawnWarrior.SWORD_BOOSTER};
             case 131, 141 -> new int[]{constants.skills.Fighter.AXE_BOOSTER};
             case 132, 142 -> new int[]{constants.skills.Page.BW_BOOSTER};
             case 143 -> new int[]{constants.skills.Spearman.SPEAR_BOOSTER};
             case 144 -> new int[]{constants.skills.Spearman.POLEARM_BOOSTER, constants.skills.Aran.POLEARM_BOOSTER};
             case 133 -> new int[]{constants.skills.Bandit.DAGGER_BOOSTER};
-            case 147 -> new int[]{constants.skills.Assassin.CLAW_BOOSTER};
-            case 145 -> new int[]{constants.skills.Hunter.BOW_BOOSTER};
+            case 147 -> new int[]{constants.skills.Assassin.CLAW_BOOSTER, constants.skills.NightWalker.CLAW_BOOSTER};
+            case 145 -> new int[]{constants.skills.Hunter.BOW_BOOSTER, constants.skills.WindArcher.BOW_BOOSTER};
             case 146 -> new int[]{constants.skills.Crossbowman.CROSSBOW_BOOSTER};
-            case 148 -> new int[]{constants.skills.Brawler.KNUCKLER_BOOSTER};
+            case 148 -> new int[]{constants.skills.Brawler.KNUCKLER_BOOSTER, constants.skills.ThunderBreaker.KNUCKLER_BOOSTER};
             case 149 -> new int[]{constants.skills.Gunslinger.GUN_BOOSTER};
-            case 137, 138 -> new int[]{constants.skills.FPMage.SPELL_BOOSTER, constants.skills.ILMage.SPELL_BOOSTER};
+            case 137, 138 -> new int[]{constants.skills.FPMage.SPELL_BOOSTER, constants.skills.ILMage.SPELL_BOOSTER, constants.skills.BlazeWizard.SPELL_BOOSTER, constants.skills.Evan.MAGIC_BOOSTER};
             default -> new int[0];
         };
     }
