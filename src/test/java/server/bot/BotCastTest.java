@@ -49,4 +49,21 @@ class BotCastTest {
             assertTrue(counter[4] < 28, "SpecialMove same-timestamp count " + counter[4]);
         }
     }
+
+    @Test
+    void aWarriorKeepsNimbleFeetUp() throws Exception {
+        try (BotSim s = new BotSim(100020000, new Point(-60, 215), new Point(400, 215), 1002, 3)) {
+            s.kit(4000, 1500, 0, 0);
+            assertTrue(s.run(20_000, () -> s.bot.hasBuffFromSourceid(1002)), "Nimble Feet never cast: " + s.bot.getJob());
+        }
+    }
+
+    @Test
+    void nimbleFeetGoesUpEvenWithMpUnderThePotionLine() throws Exception {
+        try (BotSim s = new BotSim(100020000, new Point(-60, 215), new Point(400, 215), 1002, 3)) {
+            s.kit(4000, 100, 0, 0);
+            s.bot.updateHpMp(4000, 20); // a warrior who spent his MP on Power Strike: 10 MP pays for it
+            assertTrue(s.run(20_000, () -> s.bot.hasBuffFromSourceid(1002)), "owner: Nimble Feet unless Haste or more speed");
+        }
+    }
 }

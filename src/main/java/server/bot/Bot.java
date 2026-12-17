@@ -471,9 +471,6 @@ public final class Bot {
         circuit.follow = follow;
         engage.fighting = false;
         engage.returning = false;
-        if ((bot.getMapId() == BotKpq.kerning() || bot.getMapId() == server.bot.party.BotHpq.LOBBY.town() || bot.getMapId() == server.bot.party.BotLpq.LOBBY.town()) && bot.getEventInstance() == null && leader() != null && !(leader().getClient() instanceof BotClient)) {
-            shopper.restock(bot); // in the lobby with his party: stocked before the leader starts
-        }
     }
 
     public Item weapon() {

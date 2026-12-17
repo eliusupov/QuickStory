@@ -1,5 +1,8 @@
 package server.partyquest;
 
+import client.inventory.InventoryType;
+import client.inventory.Item;
+
 import client.Character;
 import scripting.AbstractPlayerInteraction;
 
@@ -56,9 +59,22 @@ public final class KerningPqReward {
         throw new IllegalStateException("pool does not sum to 10000");
     }
 
+    static final int CAPE_SCROLL = 2041012; // STR 100%, then 60%, 10%; INT, DEX, LUK in steps of 3
+
+    /** Owner: a rolled cape scroll is the one of his main stat, at the rate it rolled. */
+    static int forStat(int id, int stat) {
+        if (id < CAPE_SCROLL || id > CAPE_SCROLL + 11) {
+            return id;
+        }
+        int off = stat == LudiPqReward.INT ? 3 : stat == LudiPqReward.DEX ? 6 : stat == LudiPqReward.LUK ? 9 : 0;
+        return CAPE_SCROLL + off + (id - CAPE_SCROLL) % 3;
+    }
+
     /** False when his inventory has no room for what he rolled (Cloto asks him to make room). */
     public static boolean give(Character c) {
-        List<Integer> items = roll(ThreadLocalRandom.current());
+        Item w = c.getInventory(InventoryType.EQUIPPED).getItem((short) -11);
+        int stat = LudiPqReward.mainStat(c.getJob().getId(), w == null ? 0 : w.getItemId());
+        List<Integer> items = roll(ThreadLocalRandom.current()).stream().map(id -> forStat(id, stat)).collect(java.util.stream.Collectors.toList());
         AbstractPlayerInteraction api = c.getAbstractPlayerInteraction();
         if (!api.canHoldAll(new ArrayList<>(items))) {
             return false;

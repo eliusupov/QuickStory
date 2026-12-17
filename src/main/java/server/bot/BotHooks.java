@@ -82,10 +82,6 @@ public final class BotHooks {
         if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
             BotWorld.invitedBy(invited.getId(), lead.getId());
             BotReact.joined(invited, lead.getPlayer());
-            Bot b = BotRoster.BOTS.get(invited.getId());
-            if (b != null) {
-                b.shopper.restock(invited); // stocked before the party's quest
-            }
         }
     }
 

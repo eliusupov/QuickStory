@@ -976,11 +976,12 @@ public final class BotWorld {
         if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty()) && Bot.rng().nextInt(100) >= NOLIFE_IDLE_PCT) {
             a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop and idles in town only rarely; town to upgrade or trade (a want of his plan), shops and stalls as anyone
         }
-        BotKpq.Lobby kpq = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL ? BotKpq.wanted(c, Bot.rng()) : null;
-        if (kpq == null && a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL) {
+        boolean ready = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL && (skip || !b.shopper.lowOnSupplies()); // owner: a bot waiting for a PQ is stocked already; an invite never sends him shopping
+        BotKpq.Lobby kpq = ready ? BotKpq.wanted(c, Bot.rng()) : null;
+        if (kpq == null && ready) {
             kpq = BotKpq.wanted(c, Bot.rng(), server.bot.party.BotHpq.LOBBY);
         }
-        if (kpq == null && a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL) {
+        if (kpq == null && ready) {
             kpq = server.bot.party.BotLpq.wanted(c, Bot.rng());
         }
         if (kpq != null) {

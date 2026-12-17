@@ -49,4 +49,13 @@ class KerningPqRewardTest {
         assertTrue(Files.readString(Path.of("scripts", "npc", "9020001.js")).contains("Java.type('server.partyquest.KerningPqReward').give(cm.getPlayer())"));
         assertTrue(Files.readString(Path.of("scripts", "event", "KerningPQ.js")).contains("const maxLobbies = 6;"));
     }
+
+    @org.junit.jupiter.api.Test
+    void capeScrollsComeForHisMainStatAtTheRateRolled() {
+        assertEquals(2041021, KerningPqReward.forStat(2041012, LudiPqReward.LUK), "owner: a thief gets LUK");
+        assertEquals(2041016, KerningPqReward.forStat(2041022, LudiPqReward.INT), "60% stays 60%");
+        assertEquals(2041019, KerningPqReward.forStat(2041013, LudiPqReward.DEX));
+        assertEquals(2041012, KerningPqReward.forStat(2041018, LudiPqReward.STR));
+        assertEquals(1102053, KerningPqReward.forStat(1102053, LudiPqReward.LUK), "capes stay");
+    }
 }
