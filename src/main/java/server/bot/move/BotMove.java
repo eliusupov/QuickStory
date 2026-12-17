@@ -24,6 +24,7 @@ public final class BotMove {
     private final Bot b;
     public final BotRoute route;
     private final BotSwim.Pilot swim = new BotSwim.Pilot();
+    private final BotDragon mir = new BotDragon();
     private long navFail;
     private long clearWaitFrom;
     static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 8000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
@@ -94,6 +95,9 @@ public final class BotMove {
             map.movePlayer(b.bot, bodyAt);
         }
         broadcastMove(move);
+        if (move != null && b.bot.getDragon() != null) {
+            mir.follow(b.bot, at, server.bot.BotClock.now());
+        }
         if (b.body.phys.fellOut()) { // like the client: back to the map's return point
             b.via = BotEvents.Via.WARP.ordinal();
             b.bot.changeMap(map.getReturnMap());

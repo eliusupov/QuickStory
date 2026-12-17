@@ -144,6 +144,9 @@ public final class BotRoster {
                 chr.changeMap(own ? chr.getMap() : summoner.getMap(), own ? chr.getPosition() : summoner.getPosition());
                 b.keyMap = chr.getMapId();
                 chr.setMapTransitionComplete();
+                if (constants.game.GameConstants.hasSPTable(chr.getJob()) && chr.getJob().getId() != 2001) {
+                    chr.createDragon(); // PlayerLoggedinHandler: Mir with every Evan who has one
+                }
                 BotSeed.clean(chr);
                 BotSeed.redress(chr);
                 for (client.inventory.Item it : chr.getInventory(client.inventory.InventoryType.EQUIPPED).list()) {
