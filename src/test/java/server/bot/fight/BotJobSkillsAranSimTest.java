@@ -74,7 +74,7 @@ class BotJobSkillsAranSimTest {
             });
             Set<Integer> notCast = new TreeSet<>(casts);
             notCast.removeAll(used);
-            notCast.removeIf(id -> replaced(s, id, used) || id == 21121008); // Hero's Will: BotHeal casts it on a status no item cures
+            notCast.removeIf(id -> replaced(s, id, used) || id == 21121008 || id == 21120007); // Hero's Will: BotHeal casts it on a status no item cures; Combo Barrier needs 200 combo, which Fenrir spends at 100
             System.out.println("[aran " + job + "] attacks " + attacks + " casts " + casts + " used " + used + " not cast " + notCast);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
             assertEquals(Set.of(), notCast, job + ": buffs never cast");
