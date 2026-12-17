@@ -183,10 +183,15 @@ public final class BotKpq {
     public static Lobby wanted(Character c, Random rnd, Pq pq) {
         int level = c.getLevel();
         if (pq.members().size() >= pq.cap() || level < pq.minLevel() || level > pq.maxLevel() || phrase(c.getJob().getId(), level) == null
-                || rnd.nextInt(100) >= pq.pct() || blind(c, pq.mob()) || !pq.members().add(c.getId())) {
+                || !comes(pq.members().size(), pq.cap(), pq.pct(), rnd) || blind(c, pq.mob()) || !pq.members().add(c.getId())) {
             return null;
         }
         return new Lobby(c.getId(), pq);
+    }
+
+    /** Owner: a lobby always holds enough for its parties; under 3/4 of its cap every fit bot comes (a party that went in is replaced at once), above it the lobby chance. */
+    static boolean comes(int members, int cap, int pct, Random rnd) {
+        return members < cap * 3 / 4 || rnd.nextInt(100) < pct;
     }
 
     public static final class Lobby {

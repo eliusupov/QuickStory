@@ -565,4 +565,18 @@ class BotKpqTest {
         }
         return null;
     }
+
+    @Test
+    void aLobbyUnderThreeQuartersAlwaysTakesAFitBot() {
+        Random never = new Random(1) {
+            @Override
+            public int nextInt(int bound) {
+                return bound - 1; // the lobby chance never hits
+            }
+        };
+        assertTrue(BotKpq.comes(0, 12, 0, never), "an empty lobby fills");
+        assertTrue(BotKpq.comes(8, 12, 0, never), "under 9 of 12 every fit bot comes");
+        assertTrue(!BotKpq.comes(9, 12, 0, never), "above it only the lobby chance");
+        assertTrue(BotKpq.comes(9, 12, 100, never));
+    }
 }
