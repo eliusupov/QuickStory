@@ -278,6 +278,10 @@ final class BotKeydown {
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, 0);
         double mult = BotFight.mult(wid, mv.code(), att.mult());
         int pct = sw.fx() == null ? 100 : sw.fx().getDamage();
+        Line punch = BotMelee.critPunch(bot, sw.skill(), pct, wid, att, mv.code());
+        if (punch != null) {
+            return punch;
+        }
         return (mob, line, charge) -> {
             int gap = mob.getLevel() - bot.getLevel();
             double chance = BotFight.hitChance(att.acc(), BotFight.mob(mob.getId())[0], gap);
