@@ -61,6 +61,9 @@ final class BotSimBuild {
         if (id == 0) {
             return new int[0];
         }
+        if (id / 100 == 22) { // Evan: 2200, then one job per growth
+            return java.util.stream.IntStream.concat(java.util.stream.IntStream.of(2200), java.util.stream.IntStream.rangeClosed(2210, id)).toArray();
+        }
         if (id % 100 == 0) {
             return new int[]{id};
         }

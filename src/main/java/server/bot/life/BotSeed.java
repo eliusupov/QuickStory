@@ -67,6 +67,9 @@ public final class BotSeed {
         }
         server.bot.JobFamily.Family family = path.length > 0 ? server.bot.JobFamily.of(path[0]) : server.bot.JobFamily.Family.EXPLORER;
         boolean cygnus = family == server.bot.JobFamily.Family.CYGNUS, knight = cygnus || family == server.bot.JobFamily.Family.ARAN;
+        if (chr.getJob() == Job.BEGINNER && family == server.bot.JobFamily.Family.EVAN) {
+            chr.setJob(Job.EVAN);
+        }
         if (chr.getJob() == Job.BEGINNER && knight) {
             chr.setJob(cygnus ? Job.NOBLESSE : Job.LEGEND);
         }
@@ -116,6 +119,18 @@ public final class BotSeed {
             if (BotCygnus.tutorial(chr.getMapId())) {
                 MapleMap ereve = chr.getClient().getChannelServer().getMapFactory().getMap(BotCygnus.EREVE);
                 chr.changeMap(ereve, ereve.getRandomPlayerSpawnpoint());
+                chr.setMapTransitionComplete();
+            }
+            return;
+        }
+        if (chr.getJob().getId() == BotEvan.EVAN) {
+            String no = BotEvan.start(chr, firstJob);
+            if (no != null) {
+                Bot.log.info("[bot] {} stays an Evan: {}", chr.getName(), no);
+            }
+            if (BotEvan.tutorial(chr.getMapId())) {
+                MapleMap henesys = chr.getClient().getChannelServer().getMapFactory().getMap(BotEvan.HENESYS);
+                chr.changeMap(henesys, henesys.getRandomPlayerSpawnpoint());
                 chr.setMapTransitionComplete();
             }
             return;

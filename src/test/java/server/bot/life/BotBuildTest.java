@@ -54,7 +54,7 @@ class BotBuildTest {
             int id = j.getId();
             if (id >= 2200) {
                 for (int weapon : new int[]{0, 130, 142, 144, 145, 147, 148, 149}) {
-                    assertNull(BotBuild.branch(id, weapon), j.name() + " has no table until its phase");
+                    assertSame(BotBuild.LINES.get(221), BotBuild.branch(id, weapon), j.name() + " builds the Evan table");
                 }
             }
         }
@@ -265,7 +265,7 @@ class BotBuildTest {
                 Data level = job == null ? null : job.getChildByPath("skill/" + row[0] + "/level");
                 assertNotNull(level, "line " + line + " skill " + row[0] + " is not in Skill.wz");
                 assertTrue(row[1] > 0 && row[1] <= level.getChildren().size(), "line " + line + " skill " + row[0] + " target " + row[1]);
-                assertTrue(GameConstants.isInJobTree(row[0], line * 10 + 2), "line " + line + " skill " + row[0] + " is outside the job tree");
+                assertTrue(GameConstants.isInJobTree(row[0], line == 221 ? 2218 : line * 10 + 2), "line " + line + " skill " + row[0] + " is outside the job tree");
             });
         });
     }

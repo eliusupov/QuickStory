@@ -878,7 +878,7 @@ public final class BotBuild {
     public static List<Integer> bookSkills(Character chr) {
         List<Integer> out = new ArrayList<>();
         int job = chr.getJob().getId();
-        if (job % 10 != 2 || job / 100 == 22) {
+        if (job / 100 == 22 ? job < 2217 : job % 10 != 2) { // Evan: the last two growths have books
             return out;
         }
         for (int[] s : tableOf(chr)) {

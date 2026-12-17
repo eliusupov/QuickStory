@@ -797,8 +797,26 @@ public final class BotShop {
         return bot.getInventory(InventoryType.USE).findById(itemId) != null;
     }
 
+    /** Skill books (228xxxx: Maple Warrior from the 4th-job quest, a drop) already in his bag for a skill he has not mastered that far: read, as a player does. */
+    private static void readOwnBooks(Character bot) {
+        if (bot.getJob().getId() % 10 != 2) {
+            return;
+        }
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        for (Item it : new ArrayList<>(bot.getInventory(InventoryType.USE).list())) {
+            if (it.getItemId() / 10000 == 228) {
+                Map<String, Integer> d = ii.getSkillStats(it.getItemId(), bot.getJob().getId());
+                client.Skill sk = d == null || d.get("skillid") == 0 ? null : client.SkillFactory.getSkill(d.get("skillid"));
+                if (sk != null && d.get("masterLevel") > bot.getMasterLevel(sk) && d.get("reqSkillLevel") <= bot.getSkillLevel(sk)) {
+                    BOOK.handlePacket(BotPackets.in(BotActs.skillBook(tick(), it.getPosition(), it.getItemId())), bot.getClient());
+                }
+            }
+        }
+    }
+
     /** The mastery book his build wants next, bought at Sly the way @masteryshop opens it, and read; a failed read buys again next visit. */
     static void book(Character bot) {
+        readOwnBooks(bot);
         Shop s = ShopFactory.getInstance().getShop(BOOK_SHOP);
         if (s == null) {
             return;
@@ -809,7 +827,8 @@ public final class BotShop {
             client.Skill sk = client.SkillFactory.getSkill(skill);
             for (int i = 0; i < s.getItems().size(); i++) {
                 ShopItem it = s.getItems().get(i);
-                Map<String, Integer> d = it.getItemId() / 10000 == 229 ? ii.getSkillStats(it.getItemId(), bot.getJob().getId()) : null;
+                int cls = it.getItemId() / 10000;
+                Map<String, Integer> d = cls == 229 || cls == 228 && bot.getJob().getId() / 100 == 22 ? ii.getSkillStats(it.getItemId(), bot.getJob().getId()) : null; // Evan's four skill books are 228
                 if (d != null && d.get("skillid") == skill && d.get("masterLevel") > bot.getMasterLevel(sk) && d.get("masterLevel") < best
                         && d.get("reqSkillLevel") <= bot.getSkillLevel(sk) && it.getPrice() > 0) {
                     pick = i;
