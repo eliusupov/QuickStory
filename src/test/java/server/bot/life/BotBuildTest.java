@@ -74,7 +74,7 @@ class BotBuildTest {
     /** Cygnus SP: the points a Noblesse has at each advance level (resetStats at the 1st job; each level 3 SP from 11; 1 SP at each advance) never block the advance. */
     @Test
     void cygnusStageTablesSpendAtLeastTheSpTheJobAdvanceNeeds() {
-        int[] need = {61, 121, 151};
+        int[] need = {61, 121, 151}; // a Blaze Wizard has 6 more at 1st job: resetStats counts from level 8
         for (int line : new int[]{111, 121, 131, 141, 151}) {
             var b = BotBuild.LINES.get(line);
             for (int st = 0; st < 3; st++) {
@@ -85,7 +85,7 @@ class BotBuildTest {
                         level.put(r[0], r[1]);
                     }
                     int sum = level.values().stream().mapToInt(Integer::intValue).sum();
-                    assertTrue(sum >= need[st], "line " + line + " stage " + st + " spends " + sum + " < " + need[st]);
+                    assertTrue(sum >= need[st] + (st == 0 && line == 121 ? 6 : 0), "line " + line + " stage " + st + " spends " + sum + " < " + need[st]);
                 }
             }
         }

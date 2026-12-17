@@ -61,14 +61,21 @@ public final class BotSeed {
         for (int id : path) {
             next.add(Job.getById(id));
         }
-        BotBuild.Gear gear = BotBuild.GEAR.get(path.length > 1 ? path[1] / 10 : path.length == 1 ? path[0] / 100 * 10 + 1 : 0);
+        BotBuild.Gear gear = BotBuild.GEAR.get(path.length > 1 ? BotBuild.key(path[1]) : path.length == 1 ? BotBuild.lineKey(path[0]) : 0);
         if (gear == null) {
             gear = new BotBuild.Gear(0, new int[]{130, 131, 132}, 0); // a beginner: any class's one-handed weapon
+        }
+        boolean cygnus = path.length > 0 && server.bot.JobFamily.of(path[0]) == server.bot.JobFamily.Family.CYGNUS;
+        if (cygnus && chr.getJob() == Job.BEGINNER) {
+            chr.setJob(Job.NOBLESSE);
         }
         boolean first = true;
         while (chr.getLevel() < level) {
             chr.levelUp(false);
             if (!next.isEmpty() && JobAdvance.options(chr).contains(next.get(0))) {
+                if (cygnus) {
+                    BotBuild.spend(chr); // the job quests refuse a Knight with SP left
+                }
                 String refused = JobAdvance.advance(chr, next.remove(0));
                 if (refused != null) {
                     throw new IllegalStateException("seed advance refused: " + refused);
@@ -100,6 +107,18 @@ public final class BotSeed {
     }
 
     static void place(Character chr, int firstJob) {
+        if (chr.getJob().getId() == BotCygnus.NOBLESSE) {
+            String no = BotCygnus.start(chr, firstJob);
+            if (no != null) {
+                Bot.log.info("[bot] {} stays a Noblesse: {}", chr.getName(), no);
+            }
+            if (BotCygnus.tutorial(chr.getMapId())) {
+                MapleMap ereve = chr.getClient().getChannelServer().getMapFactory().getMap(BotCygnus.EREVE);
+                chr.changeMap(ereve, ereve.getRandomPlayerSpawnpoint());
+                chr.setMapTransitionComplete();
+            }
+            return;
+        }
         if (chr.getMapId() >= 100000000) {
             return;
         }

@@ -3,13 +3,16 @@ package server.bot.life;
 import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotRoster;
+import server.bot.JobFamily;
 import server.bot.brain.BotData;
+import server.bot.fight.BotAttack;
 
 import client.Character;
 import client.DefaultDates;
 import client.JobAdvance;
 import client.creator.MakeCharInfoValidator;
 import client.creator.novice.BeginnerCreator;
+import client.creator.novice.NoblesseCreator;
 import net.server.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -107,12 +110,10 @@ public final class BotCreate {
                 }
             }
             Random r = new Random();
-            int branch = server.bot.JobFamily.line(main.getJob().getId());
-            int[][] others = java.util.Arrays.stream(BRANCHES).filter(l -> server.bot.JobFamily.line(l[0]) != branch).toArray(int[][]::new);
-            int[] line = others[r.nextInt(others.length)];
-            int second = line[1 + r.nextInt(line.length - 1)];
-            int[] born = create(account, altName(main.getName(), r), WORLD, BotWorld.lessCrowded());
-            writePlan(born[0], new int[]{line[0], second, second + 1, second + 2});
+            JobFamily.Family family = family(r);
+            int[] path = path(r, family, JobFamily.line(main.getJob().getId()));
+            int[] born = create(account, altName(main.getName(), r), WORLD, BotWorld.lessCrowded(), family);
+            writePlan(born[0], path);
             try (Connection con = DatabaseConnection.getConnection();
                  PreparedStatement ps = con.prepareStatement("UPDATE characters SET meso = ? WHERE id = ?")) {
                 ps.setInt(1, give(main, r));
@@ -148,6 +149,29 @@ public final class BotCreate {
     private static final int MAX_LEVEL = 199; // seeds stay below the cap: reaching 200 broadcasts to the world and deploys a PlayerNPC, which only real play should do
     /** Per branch: first job, then its second-job lines (the 3rd and 4th job follow as +1, +2). */
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
+    /** Cygnus lines: Noblesse's first job and the 2nd-job one (3rd and 4th follow as +1, +2); every line is as likely as any other. */
+    private static final int[][] CYGNUS_BRANCHES = {{1100, 1110}, {1200, 1210}, {1300, 1310}, {1400, 1410}, {1500, 1510}};
+    // owner mix of the class family of a new character, per mille; Evan gets the rest
+    static final int EXPLORER_PER_MILLE = 820, CYGNUS_PER_MILLE = 90, ARAN_PER_MILLE = 45;
+
+    /** The owner's class mix for a new character; a family the bots cannot play yet falls back to Explorer. */
+    static JobFamily.Family family(Random r) {
+        int roll = r.nextInt(1000);
+        JobFamily.Family f = roll < EXPLORER_PER_MILLE ? JobFamily.Family.EXPLORER
+                : roll < EXPLORER_PER_MILLE + CYGNUS_PER_MILLE ? JobFamily.Family.CYGNUS
+                : roll < EXPLORER_PER_MILLE + CYGNUS_PER_MILLE + ARAN_PER_MILLE ? JobFamily.Family.ARAN : JobFamily.Family.EVAN;
+        return BotAttack.LIVE.contains(f) ? f : JobFamily.Family.EXPLORER;
+    }
+
+    /** A random class line of the family (not the one `avoidLine`, a JobFamily.line; 0 = any): {first job, 2nd, 3rd, 4th}. */
+    static int[] path(Random r, JobFamily.Family family, int avoidLine) {
+        int[][] lines = family == JobFamily.Family.CYGNUS ? CYGNUS_BRANCHES : BRANCHES;
+        int[][] open = java.util.Arrays.stream(lines).filter(l -> JobFamily.line(l[0]) != avoidLine).toArray(int[][]::new);
+        int[] line = open[r.nextInt(open.length)];
+        int second = line[1 + r.nextInt(line.length - 1)];
+        return new int[]{line[0], second, second + 1, second + 2};
+    }
+
     private static final int TIERS = 5; // beginner, 1st, 2nd, 3rd, 4th job
 
     /** What resident number `i` (0-based) is meant to become: a tier (0 = beginner .. 4 = 4th job), a level in it and the job ids from first job to 4th job. */
@@ -232,11 +256,11 @@ public final class BotCreate {
             n++;
         }
         Random r = new Random();
-        int[] line = BRANCHES[r.nextInt(BRANCHES.length)];
-        int second = line[1 + r.nextInt(line.length - 1)];
+        JobFamily.Family family = family(r);
+        int[] path = path(r, family, 0);
         String name = freshName();
-        int[] made = create(ACCOUNT + n, name, WORLD, BotWorld.lessCrowded());
-        writePlan(made[0], new int[]{line[0], second, second + 1, second + 2});
+        int[] made = create(ACCOUNT + n, name, WORLD, BotWorld.lessCrowded(), family);
+        writePlan(made[0], path);
         return made;
     }
 
@@ -348,7 +372,7 @@ public final class BotCreate {
             b.append(' ').append(j);
         }
         String notes = b.append('\n').toString();
-        BotData.notes(charId, BotBuild.permaRoll(charId) ? BotBuild.withPerma(notes, charId) : notes);
+        BotData.notes(charId, path[0] < 1000 && BotBuild.permaRoll(charId) ? BotBuild.withPerma(notes, charId) : notes);
     }
 
     private static int scalar(String sql, Object arg) throws SQLException {
@@ -379,6 +403,11 @@ public final class BotCreate {
     }
 
     static int[] create(String account, String name, int world, int channel) throws SQLException {
+        return create(account, name, world, channel, JobFamily.Family.EXPLORER);
+    }
+
+    /** As above; a Cygnus family makes a Noblesse with the real creator (BotSeed.place gives him his first job). */
+    static int[] create(String account, String name, int world, int channel, JobFamily.Family family) throws SQLException {
         int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
         if (accId < 0) {
             try (Connection con = DatabaseConnection.getConnection();
@@ -401,8 +430,11 @@ public final class BotCreate {
         Random r = new Random();
         boolean playerFemale = BotPersona.playerFemale(r);
         int gender = BotPersona.characterGender(playerFemale, r);
-        int[] l = MakeCharInfoValidator.explorer(gender == 0).randomLook(r);
-        int status = BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin(r.nextInt(100)), l[3], l[4], l[5], l[6], gender);
+        boolean noblesse = family == JobFamily.Family.CYGNUS;
+        int[] l = (noblesse ? MakeCharInfoValidator.premium(gender == 0) : MakeCharInfoValidator.explorer(gender == 0)).randomLook(r);
+        int skin = skin(r.nextInt(100));
+        int status = noblesse ? NoblesseCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender)
+                : BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender);
         if (status != 0) {
             throw new IllegalStateException("Character creation failed (" + status + ").");
         }

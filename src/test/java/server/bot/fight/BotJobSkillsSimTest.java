@@ -72,7 +72,13 @@ class BotJobSkillsSimTest {
             Map.entry(5221006, "Battleship: which skills the v84 client allows aboard is unconfirmed"), Map.entry(5221007, "Battleship Cannon: aboard only"),
             Map.entry(5221008, "Battleship Torpedo: aboard only"), Map.entry(5221003, "Aerial Strike: Battleship family, unconfirmed"),
             Map.entry(3101005, "Arrow Bomb: BotRanged.SKIP"), Map.entry(1311005, "Sacrifice: pays HP"),
-            Map.entry(2111003, "Poison Mist: a lingering poison cloud, a boss tool")));
+            Map.entry(2111003, "Poison Mist: a lingering poison cloud, a boss tool"),
+            Map.entry(11101005, "Soul Rush: Skill.wz gives it a mana cost only, no action, damage or effect"),
+            Map.entry(12101003, "Teleport: long walks"), Map.entry(14001003, "Dark Sight: Ludi PQ golem room, it hides him from the mobs he trains on"),
+            Map.entry(14001002, "Disorder: a debuff"), Map.entry(14111001, "Shadow Web: a debuff"), Map.entry(12101001, "Slow: a debuff"), Map.entry(12111002, "Seal: a debuff"),
+            Map.entry(14101004, "Flash Jump: long walks"), Map.entry(14100005, "Vanish: leaves Dark Sight for a hit, a boss tool"),
+            Map.entry(15001003, "Dash: a movement burst"), Map.entry(15111002, "Transformation: a morph"),
+            Map.entry(13101006, "Wind Walk: invisible to mobs, no use while training"), Map.entry(13111004, "Puppet: a decoy for bosses")));
 
     @BeforeAll
     static void init() {
@@ -84,20 +90,26 @@ class BotJobSkillsSimTest {
         return id == 0 ? 0 : id % 10 + 1;
     }
 
+    private static int level(Job job) {
+        return job.getId() >= 1000 ? new int[]{25, 60, 100}[tier(job)] : LEVEL[tier(job)]; // Cygnus stops at 120
+    }
+
     @ParameterizedTest
     @EnumSource(value = Job.class, names = {"WARRIOR", "FIGHTER", "CRUSADER", "HERO", "PAGE", "WHITEKNIGHT", "PALADIN", "SPEARMAN", "DRAGONKNIGHT", "DARKKNIGHT",
             "MAGICIAN", "FP_WIZARD", "FP_MAGE", "FP_ARCHMAGE", "IL_WIZARD", "IL_MAGE", "IL_ARCHMAGE", "CLERIC", "PRIEST", "BISHOP",
             "BOWMAN", "HUNTER", "RANGER", "BOWMASTER", "CROSSBOWMAN", "SNIPER", "MARKSMAN",
             "THIEF", "ASSASSIN", "HERMIT", "NIGHTLORD", "BANDIT", "CHIEFBANDIT", "SHADOWER",
-            "PIRATE", "BRAWLER", "MARAUDER", "BUCCANEER", "GUNSLINGER", "OUTLAW", "CORSAIR"})
+            "PIRATE", "BRAWLER", "MARAUDER", "BUCCANEER", "GUNSLINGER", "OUTLAW", "CORSAIR",
+            "DAWNWARRIOR1", "DAWNWARRIOR2", "DAWNWARRIOR3", "BLAZEWIZARD1", "BLAZEWIZARD2", "BLAZEWIZARD3", "WINDARCHER1", "WINDARCHER2", "WINDARCHER3",
+            "NIGHTWALKER1", "NIGHTWALKER2", "NIGHTWALKER3", "THUNDERBREAKER1", "THUNDERBREAKER2", "THUNDERBREAKER3"})
     void usesHisSkills(Job job) throws Exception {
-        try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, LEVEL[tier(job)])) {
+        try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, level(job))) {
             build(s, job);
             int wid = s.self.weapon().getItemId();
             Set<Integer> attacks = new TreeSet<>(), casts = new TreeSet<>(), notPickable = new TreeSet<>();
             for (Skill sk : new ArrayList<>(s.bot.getSkills().keySet())) {
                 int lv = s.bot.getSkillLevel(sk);
-                if (lv <= 0 || sk.getId() / 10000 == 0 || !active(sk.getId(), sk.getEffect(lv)) || SITUATIONAL.containsKey(sk.getId())) {
+                if (lv <= 0 || server.bot.JobFamily.beginner(sk.getId() / 10000) || !active(sk.getId(), sk.getEffect(lv)) || SITUATIONAL.containsKey(sk.getId())) {
                     continue;
                 }
                 StatEffect e = sk.getEffect(lv);

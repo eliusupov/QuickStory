@@ -4,6 +4,7 @@ import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotRoster;
+import server.bot.JobFamily;
 import server.bot.brain.BotData;
 import server.maps.MapleMap;
 
@@ -698,13 +699,17 @@ public final class BotSolo {
         if (plan == null) {
             plan = plan(c.getId());
         }
-        int i = job == 0 ? 0 : plan.indexOf(job) + 1;
-        if (i == 0 && job != 0 || i >= plan.size()) {
+        boolean beginner = JobFamily.beginner(job);
+        int i = beginner ? 0 : plan.indexOf(job) + 1;
+        if (i == 0 && !beginner || i >= plan.size()) {
             return;
         }
         Job target = Job.getById(plan.get(i));
         if (target == null || !JobAdvance.options(c).contains(target)) {
             return;
+        }
+        if (JobFamily.of(job) != JobFamily.Family.EXPLORER) {
+            BotBuild.spend(c); // the Knight quests refuse an advance with SP left
         }
         String no = JobAdvance.advance(c, target);
         if (no != null) {
