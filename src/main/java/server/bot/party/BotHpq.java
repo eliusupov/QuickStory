@@ -31,7 +31,7 @@ public final class BotHpq {
     static final int MIN_LEVEL = 10, MAX_LEVEL = 20; // HenesysPQ.js minLevel (no max); owner: the bots who wait for it are 10-20
     private static final int MOB = 9300083; // the stage's strongest mob (level 11)
     /** The Henesys Park lobby by Tory: a bot in the levels goes there 15% of his activities, 12 at a time. */
-    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("hpq", PARK, TORY, MOB, MIN_LEVEL, MAX_LEVEL, 15, 12, ConcurrentHashMap.newKeySet());
+    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("hpq", PARK, TORY, MOB, MIN_LEVEL, MAX_LEVEL, 15, 16, ConcurrentHashMap.newKeySet()); // owner: 3 parties of 4 always there (floor 12 of 16)
     // Behaviour constants, not game formulas:
     private static final int HIT_X = 40, HIT_Y = 30, PLANT_X = 10, PLANT_Y = 30, STOP_X = 5;
     private static final int SEED_NEAR_PX = 60; // a seed lying this near its flower is on its way in (the flower takes it 5 s after the drop)

@@ -60,7 +60,7 @@ public final class BotLpq {
     static final int DARK_SIGHT = 4001003, NW_DARK_SIGHT = 14001003;
     private static final int RATZ = 9300006; // stage 1 and 9's mob (Mob.wz)
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_PCT = 10, LOBBY_CAP = 12, BRANCH_SHARE = 4; // a lobby of 12; one branch fills at most a quarter of it (owner: varied jobs)
+    private static final int LOBBY_PCT = 10, LOBBY_CAP = 24, BRANCH_SHARE = 4; // owner: 2-3 parties of 6 always there (floor 18 of 24); one branch fills at most a quarter of it (owner: varied jobs)
     private static final int MARK_MESOS = 10; // MesoDropHandler: the least mesos a player can drop, the marker coin
     private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, EDGE = 6;
     private static final int GOLEM_NEAR_PX = 300; // Dark Sight before an invincible mob is this near
