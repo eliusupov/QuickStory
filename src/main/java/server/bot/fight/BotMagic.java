@@ -54,6 +54,7 @@ public final class BotMagic implements BotAttack {
     private static final int EVAN_MAGIC_MASTERY = 22170001;
     private static final Map<Integer, Boolean> SHAPE = new ConcurrentHashMap<>();
     private static final Map<Long, Integer> MASTERY = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> CRITICAL = new ConcurrentHashMap<>();
     private static final Map<Integer, int[]> RMA = new ConcurrentHashMap<>();
 
     /** The v84 client's spell with no lt/rb (TryDoingMagicAttack 0x99137f, 0x9922d2 / 0x992bf7, line search 0x68f578): from 50 to 300 px ahead,
@@ -215,7 +216,16 @@ public final class BotMagic implements BotAttack {
         int amp = ampSkill(c.getJob());
         int lv = amp == 0 ? 0 : c.getSkillLevel(amp);
         return new BotFightMagic.Caster(c.getLevel(), c.getTotalInt(), c.getTotalLuk(), c.getTotalMagic(), 0, lv > 0 ? SkillFactory.getSkill(amp).getEffect(lv).getY() : 100,
-                se == null ? 0 : se, rma(weaponId));
+                se == null ? critical(c) : se, rma(weaponId));
+    }
+
+    /** Evan's Critical Magic as the crit word of D4 (rate << 8 | damage), its Skill.wz prop and damage. UNCONFIRMED in the client; the server's own ceiling (AbstractDealDamageHandler) reads the same damage. */
+    private static int critical(Character c) {
+        int lv = c.getSkillLevel(Evan.CRITICAL_MAGIC);
+        return lv <= 0 ? 0 : BotCache.get(CRITICAL, lv, k -> {
+            Data node = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData("2214.img").getChildByPath("skill/" + Evan.CRITICAL_MAGIC + "/level/" + k);
+            return node == null ? 0 : DataTool.getIntConvert("prop", node, 0) << 8 | DataTool.getIntConvert("damage", node, 0);
+        });
     }
 
     /**

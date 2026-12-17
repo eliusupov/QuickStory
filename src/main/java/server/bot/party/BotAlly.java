@@ -6,6 +6,7 @@ import client.Disease;
 import client.Skill;
 import client.SkillFactory;
 import constants.skills.Bishop;
+import constants.skills.Evan;
 import constants.skills.Cleric;
 import constants.skills.Priest;
 import net.packet.ByteBufOutPacket;
@@ -72,6 +73,7 @@ public final class BotAlly {
                 case 121 -> buffs(20, 12101000);
                 case 141 -> buffs(20, 14101003);
                 case 151 -> buffs(20, 15111005);
+                case 221 -> new Role(List.of(22171000), 300, 200, true, 20, 0, 0, 0, 0, 1500); // Maple Warrior; Soul Stone raises a dead party member
                 default -> NONE;
             };
         }
@@ -81,7 +83,7 @@ public final class BotAlly {
         }
 
         boolean serves(int skillId) {
-            return partyBuffs.contains(skillId) || skillId == Cleric.HEAL || skillId == Priest.DISPEL || skillId == Bishop.RESURRECTION;
+            return partyBuffs.contains(skillId) || skillId == Cleric.HEAL || skillId == Priest.DISPEL || skillId == Bishop.RESURRECTION || skillId == Evan.SOUL_STONE;
         }
     }
 
@@ -140,7 +142,7 @@ public final class BotAlly {
         Character me = b.bot();
         Role r = me == null ? Role.NONE : Role.of(me.getJob().getId());
         if (!r.serves(skillId) || asker == me || !b.can(BotGate.Action.SKILL) || !me.isAlive() || me.getParty() == null || !me.getParty().equals(asker.getParty())
-                || asker.getMap() != me.getMap() || asker.isAlive() == (skillId == Bishop.RESURRECTION)) {
+                || asker.getMap() != me.getMap() || asker.isAlive() == (skillId == Bishop.RESURRECTION || skillId == Evan.SOUL_STONE)) {
             return false;
         }
         StatEffect e = effect(me, skillId, now);
@@ -168,14 +170,15 @@ public final class BotAlly {
     }
 
     private static Pick resurrect(Character me, Role r, List<Character> allies, long now) {
-        StatEffect e = effect(me, Bishop.RESURRECTION, now);
+        int rez = me.getSkillLevel(Evan.SOUL_STONE) > 0 ? Evan.SOUL_STONE : Bishop.RESURRECTION;
+        StatEffect e = effect(me, rez, now);
         Pick found = null;
         for (Character a : allies) {
             long k = key(me, a.getId());
             if (a.isAlive() || e == null || !inBox(me, e, a, r)) {
                 deadSeen.remove(k);
             } else if (ripe(deadSeen, k, now, r.resurrectReactMs()) && found == null && pays(me, e, false)) {
-                found = new Pick(Bishop.RESURRECTION, me.getSkillLevel(SkillFactory.getSkill(Bishop.RESURRECTION)));
+                found = new Pick(rez, me.getSkillLevel(SkillFactory.getSkill(rez)));
             }
         }
         return found;
