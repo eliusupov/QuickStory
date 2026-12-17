@@ -73,7 +73,7 @@ class BotJobSkillsEvanSimTest {
             Set<Integer> used = new TreeSet<>();
             s.run(600_000, () -> {
                 used.addAll(used(s));
-                return used.containsAll(casts) && used.stream().anyMatch(attacks::contains);
+                return used.containsAll(casts) && used.stream().anyMatch(attacks::contains) && pigs.stream().anyMatch(m -> m.getHp() < start.get(m)); // a swing can miss: wait for a hit
             });
             Set<Integer> notCast = new TreeSet<>(casts);
             notCast.removeAll(used);

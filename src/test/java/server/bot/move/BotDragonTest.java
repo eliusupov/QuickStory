@@ -43,6 +43,14 @@ class BotDragonTest {
         List<int[]> f = d.run(0, 0, new Point(1000, 500), 17, 4);
         assertEquals(1000, last(f)[1]);
         assertEquals(500, last(f)[2]);
+        assertArrayEquals(new int[]{4, 1000, 500, 0, 0, 0, 4, 0}, f.get(0), "the snap is a type 4 fragment of no duration at the owner (0x53b018(4))");
+        assertEquals(0, f.get(1)[0]);
+    }
+
+    @Test
+    void aPacketIsTheFirstStepCountThatQueuesFiveHundredMs() {
+        assertTrue((BotDragon.MAX_STEPS - 1) * BotDragon.STEP_MS < 500 && BotDragon.MAX_STEPS * BotDragon.STEP_MS >= 500, "CMovePath 0x6a1502 with the flag set");
+        assertEquals(510, BotDragon.SEND_MS);
     }
 
     @Test

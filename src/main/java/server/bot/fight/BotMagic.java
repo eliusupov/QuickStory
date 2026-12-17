@@ -219,7 +219,7 @@ public final class BotMagic implements BotAttack {
                 se == null ? critical(c) : se, rma(weaponId));
     }
 
-    /** Evan's Critical Magic as the crit word of D4 (rate << 8 | damage), its Skill.wz prop and damage. UNCONFIRMED in the client; the server's own ceiling (AbstractDealDamageHandler) reads the same damage. */
+    /** Evan's Critical Magic as D4's crit word (rate << 8 | damage): MDamage 0x7b5f8a adds the skill's prop (+0xf4) to the rate and damage - 100 (+0xd0) to the bonus for job 22xx / 2001. */
     private static int critical(Character c) {
         int lv = c.getSkillLevel(Evan.CRITICAL_MAGIC);
         return lv <= 0 ? 0 : BotCache.get(CRITICAL, lv, k -> {
@@ -257,7 +257,7 @@ public final class BotMagic implements BotAttack {
         });
     }
 
-    /** The client's element index (D4): 1 ice, 2 fire, 3 lightning, 4 poison, 5 holy, 0 none. UNCONFIRMED: 6 for dark (Evan), the client's index is not in D4. */
+    /** The client's element index (D4): 1 ice, 2 fire, 3 lightning, 4 poison, 5 holy, 0 none. 6 for dark (Evan): the same index space as the verified ones (8 slots, 0x4f2486), the char loader itself is not isolated in the image. */
     static int element(Element e) {
         return switch (e) {
             case ICE -> 1;
