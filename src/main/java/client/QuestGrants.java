@@ -4,11 +4,11 @@ import constants.game.GameConstants;
 import scripting.AbstractPlayerInteraction;
 
 /**
- * Aran and Evan quest rewards without the quests (owner): every skill and SP reward whose level and
+ * Aran, Evan and Cygnus 3rd-job quest rewards without the quests (owner): every skill and SP reward whose level and
  * job a character meets is granted once, and the quest is started and completed so it is never paid
  * twice and its NPC stops offering it. Rows are the skill / SP rewards of the quests; levels and
  * jobs are Quest.wz Check.img lvmin and job, skills and SP are Act.img (Evan 225xx, 22300) and the
- * quest scripts (Aran 21703, 21720, 21733, 21734, 21740, 21748; 21758 and 21500 are in Act.img).
+ * quest scripts (Aran 21703, 21720, 21733, 21734, 21740, 21748; 21758, 21500 and Cygnus 20601-20615 are in Act.img).
  * Mount, medal, dragon-equip, potion and tutorial rewards are left out.
  */
 public final class QuestGrants {
@@ -47,6 +47,12 @@ public final class QuestGrants {
             skill(21748, 54, 2110, 2112, 21100002, 0, 30),
             skill(21758, 70, 2111, 2112, 21110002, 0, 20),
             skill(21500, 200, 2112, 2112, 20001005, 1, 1),
+            skill(20601, 100, 1111, 1112, 11111004, 0, 20), skill(20602, 100, 1211, 1212, 12111004, 0, 20),
+            skill(20603, 100, 1311, 1312, 13111002, 0, 20), skill(20604, 100, 1411, 1412, 14111005, 0, 20),
+            skill(20605, 100, 1511, 1512, 15111004, 0, 20),
+            skill(20611, 110, 1111, 1112, 11110005, 0, 10), skill(20612, 110, 1211, 1212, 12111003, 0, 20),
+            skill(20613, 110, 1311, 1312, 13110003, 0, 20), skill(20614, 110, 1411, 1412, 14110004, 0, 20),
+            skill(20615, 110, 1511, 1512, 15111005, 0, 20),
             skill(22300, 200, 2218, 2218, 20011005, 1, 1),
             sp(22500, 10, 2200, 1), sp(22506, 12, 2200, 1), sp(22509, 13, 2200, 1), sp(22510, 13, 2200, 1),
             sp(22511, 14, 2200, 1), sp(22518, 16, 2200, 1), sp(22521, 18, 2200, 1),
@@ -70,7 +76,7 @@ public final class QuestGrants {
 
     public static void claim(Character chr, Granted out) {
         int job = chr.getJob().getId();
-        if (job < 2100 || job > 2218) {
+        if (job < 1111 || job > 2218) {
             return;
         }
         int level = chr.getLevel();

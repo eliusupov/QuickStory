@@ -298,7 +298,7 @@ class JobAdvanceNewClassesTest {
     void anEvanBeforeHisFirstJobAndAnExplorerClaimNothing() {
         assertTrue(QuestGrants.claim(at(Job.EVAN, 50)).isEmpty());
         assertTrue(QuestGrants.claim(at(Job.HERO, 120)).isEmpty());
-        assertTrue(QuestGrants.claim(at(Job.DAWNWARRIOR3, 120)).isEmpty());
+        assertTrue(QuestGrants.claim(at(Job.DAWNWARRIOR2, 120)).isEmpty());
         verify(pi, never()).forceCompleteQuest(anyInt());
         assertFalse(done.contains(21703));
     }
@@ -312,5 +312,23 @@ class JobAdvanceNewClassesTest {
         QuestGrants.claim(chr);
         verify(pi).teachSkill(20001005, (byte) 1, (byte) 1, -1L);
         assertNotNull(done);
+    }
+
+    @Test
+    void cygnusThirdJobSkillQuestsUnlockAtOneHundredAndOneHundredTen() {
+        Character chr = at(Job.NIGHTWALKER3, 99);
+        assertTrue(QuestGrants.claim(chr).isEmpty());
+        level = 100;
+        assertEquals(1, QuestGrants.claim(chr).skills);
+        verify(pi).teachSkill(14111005, (byte) 0, (byte) 20, -1L);
+        level = 110;
+        assertEquals(1, QuestGrants.claim(chr).skills);
+        verify(pi).teachSkill(14110004, (byte) 0, (byte) 20, -1L);
+        assertTrue(QuestGrants.claim(chr).isEmpty());
+        assertTrue(done.contains(20604) && done.contains(20614));
+
+        job = Job.DAWNWARRIOR2;
+        level = 120;
+        assertTrue(QuestGrants.claim(chr).isEmpty());
     }
 }
