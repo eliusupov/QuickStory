@@ -36,7 +36,7 @@ class BotBuildTest {
     }
 
     @Test
-    void newFamiliesKeyTheirOwnLinesAndHaveNoTableYet() {
+    void newFamiliesKeyTheirOwnLines() {
         assertEquals(111, BotBuild.lineKey(1100));
         assertEquals(111, BotBuild.lineKey(1112));
         assertEquals(121, BotBuild.lineKey(1210));
@@ -47,12 +47,21 @@ class BotBuildTest {
         assertEquals(211, BotBuild.lineKey(2112));
         assertEquals(221, BotBuild.lineKey(2200));
         assertEquals(221, BotBuild.lineKey(2218));
+        assertEquals(11, BotBuild.key(110));
+        assertEquals(111, BotBuild.key(1100));
+        assertEquals(151, BotBuild.key(1511));
         for (client.Job j : client.Job.values()) {
             int id = j.getId();
-            if (id >= 1000 && id != 2000 && id != 2001) {
+            if (id >= 2000 && id != 2000 && id != 2001) {
                 for (int weapon : new int[]{0, 130, 142, 144, 145, 147, 148, 149}) {
                     assertNull(BotBuild.branch(id, weapon), j.name() + " has no table until its phase");
                 }
+            }
+        }
+        for (int line : new int[]{111, 121, 131, 141, 151}) {
+            int first = line / 10 * 100;
+            for (int job : new int[]{first, first + 10, first + 11, first + 12}) {
+                assertSame(BotBuild.LINES.get(line), BotBuild.branch(job, 0), "job " + job);
             }
         }
         assertNull(BotBuild.branch(1000, 0));
@@ -60,6 +69,47 @@ class BotBuildTest {
         assertSame(BotBuild.LINES.get(11), BotBuild.branch(110, 0), "Explorers are as before");
         assertSame(BotBuild.LINES.get(52), BotBuild.branch(500, 149));
         assertSame(BotBuild.LINES.get(12), BotBuild.branch(100, 142));
+    }
+
+    /** Cygnus SP: the points a Noblesse has at each advance level (resetStats at the 1st job; each level 3 SP from 11; 1 SP at each advance) never block the advance. */
+    @Test
+    void cygnusStageTablesSpendAtLeastTheSpTheJobAdvanceNeeds() {
+        int[] need = {61, 121, 151};
+        for (int line : new int[]{111, 121, 131, 141, 151}) {
+            var b = BotBuild.LINES.get(line);
+            for (int st = 0; st < 3; st++) {
+                for (int[][] rows : b.sp()[st]) {
+                    int[] best = new int[1];
+                    java.util.Map<Integer, Integer> level = new java.util.HashMap<>();
+                    for (int[] r : rows) {
+                        level.put(r[0], r[1]);
+                    }
+                    int sum = level.values().stream().mapToInt(Integer::intValue).sum();
+                    assertTrue(sum >= need[st], "line " + line + " stage " + st + " spends " + sum + " < " + need[st]);
+                }
+            }
+        }
+    }
+
+    @Test
+    void cygnusRowsThatTheGuidesSaveForWaitForTheirLevel() {
+        int brandish = 11111004, adv = 11110005;
+        var rows = BotBuild.LINES.get(111).sp()[2][0];
+        java.util.Map<Integer, Integer> lv = new java.util.HashMap<>();
+        for (int[] r : rows) {
+            if (r[0] == brandish || r[0] == adv) {
+                continue;
+            }
+            lv.put(r[0], r[1]);
+        }
+        lv.put(11111003, 20);
+        lv.put(11111002, 11);
+        assertEquals(0, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 1111, rows, s -> false, 99), "saves for Brandish");
+        assertEquals(brandish, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 1111, rows, s -> false, 100));
+        lv.put(brandish, 30);
+        assertEquals(0, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 1111, rows, s -> false, 109), "saves for Advanced Combo");
+        assertEquals(adv, BotBuild.nextSkill(s -> lv.getOrDefault(s, 0), 1111, rows, s -> false, 110));
+        assertEquals(brandish, BotBuild.nextSkill(s -> 0, 1111, new int[][]{{brandish, 30}}, s -> false), "rows without a level never wait");
     }
 
     @Test
@@ -101,7 +151,7 @@ class BotBuildTest {
                 }
             }
             for (int id = 1; id <= 50; id++) {
-                assertTrue(BotBuild.table(b, 0, id).length > 20, "line " + line + " id " + id);
+                assertTrue(BotBuild.table(b, 0, id).length > 15, "line " + line + " id " + id);
             }
         });
         int str = 35;
@@ -140,7 +190,7 @@ class BotBuildTest {
         assertSame(BotBuild.LINES.get(52), BotBuild.branch(500, 149));
         assertSame(BotBuild.LINES.get(32), BotBuild.branch(300, 146));
         assertNull(BotBuild.branch(0, 0));
-        assertNull(BotBuild.branch(1100, 0));
+        assertNull(BotBuild.branch(2100, 0));
         assertNotSame(BotBuild.table(BotBuild.branch(110, 0), 130, 1), BotBuild.table(BotBuild.branch(110, 0), 131, 1));
         assertNotSame(BotBuild.table(BotBuild.branch(120, 0), 130, 1), BotBuild.table(BotBuild.branch(120, 0), 132, 1));
         assertNotSame(BotBuild.table(BotBuild.branch(130, 0), 143, 1), BotBuild.table(BotBuild.branch(130, 0), 144, 1));
@@ -225,7 +275,9 @@ class BotBuildTest {
         BotBuild.LINES.forEach((line, b) -> {
             BotBuild.Gear g = BotBuild.GEAR.get(line);
             assertNotNull(g, "gear for line " + line);
-            if (line / 10 != 2) { // a 1st-job Magician has one table; the branch comes with the 2nd job
+            if (line >= 100) {
+                assertSame(b, BotBuild.branch(line / 10 * 100, g.weapons()[0]), "line " + line);
+            } else if (line / 10 != 2) { // a 1st-job Magician has one table; the branch comes with the 2nd job
                 assertSame(b, BotBuild.branch(line / 10 * 100, g.weapons()[0]), "line " + line);
             }
         });

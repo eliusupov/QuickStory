@@ -749,7 +749,7 @@ public final class BotGear {
 
     /** Dexless, pure and lukless builds count their secondary stat for nothing; a low one counts it up to what the best shop piece of his band asks. */
     private static Sec sec(Character c, int line, int weaponId, Stats t) {
-        String name = BotBuild.variant(c.getId(), line / 10).name();
+        String name = BotBuild.variant(c.getId(), BotBuild.key(line)).name();
         BotBuild.Branch b = name.equals("standard") ? null : BotBuild.branch(line, weaponId / 10000);
         if (b == null) {
             return null;
