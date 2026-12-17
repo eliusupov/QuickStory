@@ -65,15 +65,16 @@ public final class BotSeed {
         if (gear == null) {
             gear = new BotBuild.Gear(0, new int[]{130, 131, 132}, 0); // a beginner: any class's one-handed weapon
         }
-        boolean cygnus = path.length > 0 && server.bot.JobFamily.of(path[0]) == server.bot.JobFamily.Family.CYGNUS;
-        if (cygnus && chr.getJob() == Job.BEGINNER) {
-            chr.setJob(Job.NOBLESSE);
+        server.bot.JobFamily.Family family = path.length > 0 ? server.bot.JobFamily.of(path[0]) : server.bot.JobFamily.Family.EXPLORER;
+        boolean cygnus = family == server.bot.JobFamily.Family.CYGNUS, knight = cygnus || family == server.bot.JobFamily.Family.ARAN;
+        if (chr.getJob() == Job.BEGINNER && knight) {
+            chr.setJob(cygnus ? Job.NOBLESSE : Job.LEGEND);
         }
         boolean first = true;
         while (chr.getLevel() < level) {
             chr.levelUp(false);
             if (!next.isEmpty() && JobAdvance.options(chr).contains(next.get(0))) {
-                if (cygnus) {
+                if (knight) {
                     BotBuild.spend(chr); // the job quests refuse a Knight with SP left
                 }
                 String refused = JobAdvance.advance(chr, next.remove(0));
@@ -115,6 +116,18 @@ public final class BotSeed {
             if (BotCygnus.tutorial(chr.getMapId())) {
                 MapleMap ereve = chr.getClient().getChannelServer().getMapFactory().getMap(BotCygnus.EREVE);
                 chr.changeMap(ereve, ereve.getRandomPlayerSpawnpoint());
+                chr.setMapTransitionComplete();
+            }
+            return;
+        }
+        if (chr.getJob().getId() == BotLegend.LEGEND) {
+            String no = BotLegend.start(chr, firstJob);
+            if (no != null) {
+                Bot.log.info("[bot] {} stays a Legend: {}", chr.getName(), no);
+            }
+            if (BotLegend.tutorial(chr.getMapId())) {
+                MapleMap rien = chr.getClient().getChannelServer().getMapFactory().getMap(BotLegend.RIEN);
+                chr.changeMap(rien, rien.getRandomPlayerSpawnpoint());
                 chr.setMapTransitionComplete();
             }
             return;

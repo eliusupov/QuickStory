@@ -1,0 +1,164 @@
+package server.bot.fight;
+
+import client.Job;
+import client.Skill;
+import client.SkillFactory;
+import client.inventory.InventoryType;
+import client.inventory.Item;
+import net.opcodes.SendOpcode;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+import server.StatEffect;
+import server.bot.BotSim;
+import server.bot.life.BotBuild;
+import server.bot.party.BotSummon;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * An Aran of each job, built as his SP table says and training on pigs: every buff and charge he levels gets cast (Body Pressure, Snow Charge, Polearm Booster,
+ * Maple Warrior ...). His attacks (combo, chains) belong to BotAran; here they are listed, not asserted.
+ */
+@Tag("sim")
+class BotJobSkillsAranSimTest {
+    private static final int PIG = 1210100;
+    private static final int[] LEVEL = {25, 60, 100, 150};
+
+    @BeforeAll
+    static void init() {
+        BotSim.initOnce();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.class, names = {"ARAN1", "ARAN2", "ARAN3", "ARAN4"})
+    void castsHisBuffs(Job job) throws Exception {
+        try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, LEVEL[job.getId() % 10 + (job.getId() % 100 == 0 ? 0 : 1)])) {
+            build(s, job);
+            int wid = s.self.weapon().getItemId();
+            assertEquals(144, wid / 10000, "a polearm");
+            Set<Integer> attacks = new TreeSet<>(), casts = new TreeSet<>();
+            for (Skill sk : new ArrayList<>(s.bot.getSkills().keySet())) {
+                int lv = s.bot.getSkillLevel(sk);
+                if (lv <= 0 || server.bot.JobFamily.beginner(sk.getId() / 10000) || !active(sk.getId(), sk.getEffect(lv))) {
+                    continue;
+                }
+                StatEffect e = sk.getEffect(lv);
+                if (!BotSummon.isSummon(sk.getId()) && pickable(s, sk, wid)) {
+                    attacks.add(sk.getId());
+                } else if (BotSummon.isSummon(sk.getId()) || !e.getStatups().isEmpty() || e.getDuration() > 0) {
+                    casts.add(sk.getId());
+                }
+            }
+            for (int x = 300; x <= 600; x += 50) {
+                s.mob(PIG, x, 215);
+            }
+            Set<Integer> used = new TreeSet<>();
+            s.run(600_000, () -> {
+                used.addAll(used(s));
+                return used.containsAll(casts);
+            });
+            Set<Integer> notCast = new TreeSet<>(casts);
+            notCast.removeAll(used);
+            notCast.removeIf(id -> replaced(s, id, used) || id == 21121008); // Hero's Will: BotHeal casts it on a status no item cures
+            System.out.println("[aran " + job + "] attacks " + attacks + " casts " + casts + " used " + used + " not cast " + notCast);
+            assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
+            assertEquals(Set.of(), notCast, job + ": buffs never cast");
+        }
+    }
+
+    /** His SP table spent to the end: every row's level, the 4th-job master levels as the books give them, a stack of Summoning Rocks when a skill uses them. */
+    private static void build(BotSim s, Job job) {
+        for (Item spare : new ArrayList<>(s.bot.getInventory(InventoryType.EQUIP).list())) {
+            s.bot.getInventory(InventoryType.EQUIP).removeSlot(spare.getPosition());
+        }
+        Map<Integer, Integer> built = new TreeMap<>();
+        for (int[] row : BotBuild.tableOf(s.bot)) {
+            if (row[0] / 10000 <= job.getId()) {
+                built.merge(row[0], row[1], Math::max);
+            }
+        }
+        built.forEach((id, lv) -> {
+            Skill sk = SkillFactory.getSkill(id);
+            s.bot.changeSkillLevel(sk, (byte) Math.min(lv, sk.getMaxLevel()), sk.getMaxLevel(), -1);
+        });
+        if (BotSummon.consumes(s.bot, 4006001)) {
+            s.bot.getInventory(InventoryType.ETC).addItem(new Item(4006001, (short) 0, (short) 100));
+        }
+    }
+
+    /** Every stat the buff gives came from a buff he did cast (BotBuff.covered: they replace each other). */
+    private static boolean replaced(BotSim s, int id, Set<Integer> used) {
+        Set<client.BuffStat> given = new java.util.HashSet<>();
+        for (int u : used) {
+            Skill sk = SkillFactory.getSkill(u);
+            if (sk != null && s.bot.getSkillLevel(sk) > 0) {
+                sk.getEffect(s.bot.getSkillLevel(sk)).getStatups().forEach(p -> given.add(p.getLeft()));
+            }
+        }
+        List<client.BuffStat> mine = SkillFactory.getSkill(id).getEffect(s.bot.getSkillLevel(id)).getStatups().stream().map(p -> p.getLeft()).toList();
+        return !mine.isEmpty() && given.containsAll(mine);
+    }
+
+    /** Skill.wz gives it an action (or a prepare / keydown) or it costs something to use: not a passive. */
+    private static boolean active(int id, StatEffect e) {
+        Data sk = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000)).getChildByPath("skill/" + id);
+        boolean moves = sk != null && (sk.getChildByPath("action") != null || sk.getChildByPath("prepare") != null || sk.getChildByPath("keydown") != null);
+        return moves || e.getMpCon() > 0 || e.getHpCon() > 0 || e.getMoneyCon() > 0 || DataTool.getInt("level/1/itemConNo", sk, 0) > 0;
+    }
+
+    /** One of the attack picks (melee, ranged, magic, or Meso Explosion's own) offers it with a full bar. */
+    private static boolean pickable(BotSim s, Skill sk, int wid) {
+        if (sk.getId() == constants.skills.ChiefBandit.MESO_EXPLOSION) {
+            return !s.self.style.excludes(s.bot, sk.getId());
+        }
+        s.bot.updateHpMp(s.bot.getCurrentMaxHp(), s.bot.getCurrentMaxMp());
+        return BotMelee.attackEffect(s.bot, s.self.style, sk, wid, w -> { }) != null
+                || BotRanged.attackEffect(s.bot, s.self.style, sk, BotFight.weaponType(wid), w -> { }) != null
+                || BotMagic.spell(s.bot, s.self.style, sk, w -> { }) != null;
+    }
+
+    /** Every skill the bot showed the map: attacks (close, ranged, magic), skill effects (buffs), keydown starts and summons. */
+    private static Set<Integer> used(BotSim s) {
+        Set<Integer> out = new TreeSet<>();
+        int close = SendOpcode.CLOSE_RANGE_ATTACK.getValue(), ranged = SendOpcode.RANGED_ATTACK.getValue(), magic = SendOpcode.MAGIC_ATTACK.getValue();
+        int effect = SendOpcode.SHOW_FOREIGN_EFFECT.getValue(), keydown = SendOpcode.SKILL_EFFECT.getValue(), summon = SendOpcode.SPAWN_SPECIAL_MAPOBJECT.getValue();
+        int me = s.bot.getId();
+        synchronized (s.ownerClient) {
+            for (byte[] p : s.ownerClient.got) {
+                int op = (p[0] & 0xFF) | (p[1] & 0xFF) << 8;
+                if (p.length < 11 || i32(p, 2) != me) {
+                    continue;
+                }
+                if (op == close || op == ranged || op == magic) {
+                    out.add((p[8] & 0xFF) > 0 ? i32(p, 9) : 0);
+                } else if (op == effect && p[6] == 1) {
+                    out.add(i32(p, 7));
+                } else if (op == keydown) {
+                    out.add(i32(p, 6));
+                } else if (op == summon) {
+                    out.add(i32(p, 10));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int i32(byte[] p, int at) {
+        return (p[at] & 0xFF) | (p[at + 1] & 0xFF) << 8 | (p[at + 2] & 0xFF) << 16 | (p[at + 3] & 0xFF) << 24;
+    }
+}

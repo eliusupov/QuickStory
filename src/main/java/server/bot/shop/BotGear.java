@@ -735,7 +735,7 @@ public final class BotGear {
             case 131, 141 -> new int[]{constants.skills.Fighter.AXE_BOOSTER};
             case 132, 142 -> new int[]{constants.skills.Page.BW_BOOSTER};
             case 143 -> new int[]{constants.skills.Spearman.SPEAR_BOOSTER};
-            case 144 -> new int[]{constants.skills.Spearman.POLEARM_BOOSTER};
+            case 144 -> new int[]{constants.skills.Spearman.POLEARM_BOOSTER, constants.skills.Aran.POLEARM_BOOSTER};
             case 133 -> new int[]{constants.skills.Bandit.DAGGER_BOOSTER};
             case 147 -> new int[]{constants.skills.Assassin.CLAW_BOOSTER};
             case 145 -> new int[]{constants.skills.Hunter.BOW_BOOSTER};

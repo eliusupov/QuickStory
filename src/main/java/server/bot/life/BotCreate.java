@@ -12,6 +12,8 @@ import client.DefaultDates;
 import client.JobAdvance;
 import client.creator.MakeCharInfoValidator;
 import client.creator.novice.BeginnerCreator;
+import client.creator.novice.EvanCreator;
+import client.creator.novice.LegendCreator;
 import client.creator.novice.NoblesseCreator;
 import net.server.Server;
 import org.slf4j.Logger;
@@ -151,6 +153,8 @@ public final class BotCreate {
     private static final int[][] BRANCHES = {{100, 110, 120, 130}, {200, 210, 220, 230}, {300, 310, 320}, {400, 410, 420}, {500, 510, 520}};
     /** Cygnus lines: Noblesse's first job and the 2nd-job one (3rd and 4th follow as +1, +2); every line is as likely as any other. */
     private static final int[][] CYGNUS_BRANCHES = {{1100, 1110}, {1200, 1210}, {1300, 1310}, {1400, 1410}, {1500, 1510}};
+    /** Aran: Legend's first job and the 2nd-job line (3rd and 4th follow as +1, +2). */
+    private static final int[][] ARAN_BRANCHES = {{2100, 2110}};
     // owner mix of the class family of a new character, per mille; Evan gets the rest
     static final int EXPLORER_PER_MILLE = 820, CYGNUS_PER_MILLE = 90, ARAN_PER_MILLE = 45;
 
@@ -169,8 +173,12 @@ public final class BotCreate {
 
     /** A random class line of the family (not the one `avoidLine`, a JobFamily.line; 0 = any): {first job, 2nd, 3rd, 4th}. */
     static int[] path(Random r, JobFamily.Family family, int avoidLine) {
-        int[][] lines = family == JobFamily.Family.CYGNUS ? CYGNUS_BRANCHES : BRANCHES;
+        if (family == JobFamily.Family.EVAN) {
+            return new int[]{2200, 2210, 2211, 2212, 2213, 2214, 2215, 2216, 2217, 2218};
+        }
+        int[][] lines = family == JobFamily.Family.CYGNUS ? CYGNUS_BRANCHES : family == JobFamily.Family.ARAN ? ARAN_BRANCHES : BRANCHES;
         int[][] open = java.util.Arrays.stream(lines).filter(l -> JobFamily.line(l[0]) != avoidLine).toArray(int[][]::new);
+        open = open.length == 0 ? lines : open;
         int[] line = open[r.nextInt(open.length)];
         int second = line[1 + r.nextInt(line.length - 1)];
         return new int[]{line[0], second, second + 1, second + 2};
@@ -410,7 +418,7 @@ public final class BotCreate {
         return create(account, name, world, channel, JobFamily.Family.EXPLORER);
     }
 
-    /** As above; a Cygnus family makes a Noblesse with the real creator (BotSeed.place gives him his first job). */
+    /** As above; a Cygnus family makes a Noblesse and Aran a Legend with the real creators (BotSeed.place gives him his first job). */
     static int[] create(String account, String name, int world, int channel, JobFamily.Family family) throws SQLException {
         int accId = scalar("SELECT id FROM accounts WHERE name = ?", account);
         if (accId < 0) {
@@ -434,10 +442,12 @@ public final class BotCreate {
         Random r = new Random();
         boolean playerFemale = BotPersona.playerFemale(r);
         int gender = BotPersona.characterGender(playerFemale, r);
-        boolean noblesse = family == JobFamily.Family.CYGNUS;
-        int[] l = (noblesse ? MakeCharInfoValidator.premium(gender == 0) : MakeCharInfoValidator.explorer(gender == 0)).randomLook(r);
+        boolean noblesse = family == JobFamily.Family.CYGNUS, legend = family == JobFamily.Family.ARAN, evan = family == JobFamily.Family.EVAN;
+        int[] l = (noblesse ? MakeCharInfoValidator.premium(gender == 0) : legend ? MakeCharInfoValidator.orient(gender == 0) : evan ? MakeCharInfoValidator.evan(gender == 0) : MakeCharInfoValidator.explorer(gender == 0)).randomLook(r);
         int skin = skin(r.nextInt(100));
         int status = noblesse ? NoblesseCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender)
+                : legend ? LegendCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender)
+                : evan ? EvanCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender)
                 : BeginnerCreator.createCharacter(bc, name, l[0], l[1], skin, l[3], l[4], l[5], l[6], gender);
         if (status != 0) {
             throw new IllegalStateException("Character creation failed (" + status + ").");

@@ -178,3 +178,15 @@ Rough total is 4-6 weeks of agent work. Aran plus the quest runner make up about
 6. **Aran fallback:** when a 217xx quest can't be done (mob on no map), may the bot be granted that quest's skill at its level? Or should `USE_FULL_ARAN_SKILLSET` be turned on, which affects real players too?
 7. **Names:** block "aran", "evan" and the Cygnus words in bot names, or allow them?
 8. **Client-binary pass for Aran:** OK to spend one Sonnet-high session decoding the combo counter, chain and formula from the v84 client before the Aran phase?
+
+## Aran (everything but the fight)
+
+- **B1 DONE:** `life/BotBuildAran.java` (key 211): STR main, DEX 80 (3:2), variants 60 / lowdex 30 (DEX 50) / dexless 10; SP rows 1st to 4th from AyumiLove and hidden-street 41172, 41448. Quest-only skills (Combo Ability, Polearm Booster / Mastery, Drain, Smash, Final Charge, Full Swing) are skipped until the quests grant them (`BotBuildAran.ungranted`, used by `spend` and `overspent`).
+- **R1 DONE:** `MakeCharInfoValidator.orient(male)` public; `BotCreate` creates Aran with the real `LegendCreator`.
+- **R2 DONE:** `BotCreate.ARAN_BRANCHES = {2100, 2110, 2111, 2112}`; an alt avoiding its only line keeps it.
+- **R3 DONE:** `life/BotLegend.java`: a Legend at 914xxxxxx levels to 10, advances through `JobAdvance`, warps to Rien (140000000). `BotSeed.place` calls it.
+- **I1 DONE:** gear key 211 = polearm (144) only; `BotGear.boosters(144)` has Aran Polearm Booster.
+- **I3 DONE:** the 16 Aran books are mastery books in Sly's shop (5M, master 20 or 30); the Explorer `BotShop.book` path buys them. `BotAranBookSimTest`.
+- **A5 DONE:** polearm lock = gear key 211. Body Pressure and Snow Charge are buffs the generic buff loop casts (both in `BotJobSkillsAranSimTest`); Snow Charge is Aran-only, so no charge replacement applies. Elemental charge damage is fight logic (BotAran).
+- **Tests:** `BotBuildAranTest` (6), `BotAranGearTest` (2), `BotAranBuildSimTest` (10 + 1 disabled), `BotAranBookSimTest` (2, sim), `BotJobSkillsAranSimTest` (4, sim).
+- **GAP:** `JobAdvance.FOURTH_JOB_SKILLS` has no 2112 entry, so 21120004-7, 21121000 and 21121008 stay master 0 (no SP, no book). Needs `teachSkill(skill, 0, 10)` for them (Hero's Will 5). Disabled test `fourthJobGivesEverySkill...` covers it. `QuestGrants` runs at advances only: a live 2nd-job Aran needs periodic claims at levels 22 / 31 / 37 / 45 / 54 / 70.

@@ -47,6 +47,14 @@ public class MakeCharInfoValidator {
         return male ? charMale : charFemale;
     }
 
+    public static MakeCharInfo orient(boolean male) {
+        return male ? orientCharMale : orientCharFemale;
+    }
+
+    public static MakeCharInfo evan(boolean male) {
+        return male ? evanCharMale : evanCharFemale;
+    }
+
     public static MakeCharInfo premium(boolean male) {
         return male ? premiumCharMale : premiumCharFemale;
     }

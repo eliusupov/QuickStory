@@ -52,7 +52,7 @@ class BotBuildTest {
         assertEquals(151, BotBuild.key(1511));
         for (client.Job j : client.Job.values()) {
             int id = j.getId();
-            if (id >= 2000 && id != 2000 && id != 2001) {
+            if (id >= 2200) {
                 for (int weapon : new int[]{0, 130, 142, 144, 145, 147, 148, 149}) {
                     assertNull(BotBuild.branch(id, weapon), j.name() + " has no table until its phase");
                 }
@@ -190,7 +190,7 @@ class BotBuildTest {
         assertSame(BotBuild.LINES.get(52), BotBuild.branch(500, 149));
         assertSame(BotBuild.LINES.get(32), BotBuild.branch(300, 146));
         assertNull(BotBuild.branch(0, 0));
-        assertNull(BotBuild.branch(2100, 0));
+        assertSame(BotBuild.LINES.get(211), BotBuild.branch(2100, 0));
         assertNotSame(BotBuild.table(BotBuild.branch(110, 0), 130, 1), BotBuild.table(BotBuild.branch(110, 0), 131, 1));
         assertNotSame(BotBuild.table(BotBuild.branch(120, 0), 130, 1), BotBuild.table(BotBuild.branch(120, 0), 132, 1));
         assertNotSame(BotBuild.table(BotBuild.branch(130, 0), 143, 1), BotBuild.table(BotBuild.branch(130, 0), 144, 1));

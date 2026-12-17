@@ -529,7 +529,7 @@ public final class BotBuild {
             Map.entry(21, MAGE_V), Map.entry(22, MAGE_V), Map.entry(23, MAGE_V),
             Map.entry(31, ARCHER_V), Map.entry(32, ARCHER_V),
             Map.entry(41, SIN_V), Map.entry(42, BANDIT_V),
-            Map.entry(51, PIRATE_V), Map.entry(52, PIRATE_V)), BotBuildCygnus.VARIANTS);
+            Map.entry(51, PIRATE_V), Map.entry(52, PIRATE_V)), BotBuildCygnus.VARIANTS, BotBuildAran.VARIANTS, BotBuildEvan.VARIANTS);
 
     /** The variant a character of that line gets: a fixed function of his id, with each variant's share of the ids. */
     public static Variant variantOf(int charId, int line) {
@@ -638,7 +638,7 @@ public final class BotBuild {
             Map.entry(21, FIRE_POISON), Map.entry(22, ICE_LIGHTNING), Map.entry(23, CLERIC),
             Map.entry(31, HUNTER), Map.entry(32, CROSSBOWMAN),
             Map.entry(41, ASSASSIN), Map.entry(42, BANDIT),
-            Map.entry(51, BRAWLER), Map.entry(52, GUNSLINGER)), BotBuildCygnus.LINES);
+            Map.entry(51, BRAWLER), Map.entry(52, GUNSLINGER)), BotBuildCygnus.LINES, BotBuildAran.LINES, BotBuildEvan.LINES);
 
     /**
      * What a character of the branch wears. reqJob = Character.wz `info/reqJob` bit of the class (1 warrior, 2 mage, 4 bowman, 8 thief, 16 pirate;
@@ -666,7 +666,7 @@ public final class BotBuild {
             Map.entry(41, new Gear(8, new int[]{147}, 2070)),
             Map.entry(42, new Gear(8, new int[]{133}, 0)),
             Map.entry(51, new Gear(16, new int[]{148}, 0)),
-            Map.entry(52, new Gear(16, new int[]{149}, 2330))), BotBuildCygnus.GEAR);
+            Map.entry(52, new Gear(16, new int[]{149}, 2330))), BotBuildCygnus.GEAR, BotBuildAran.GEAR, BotBuildEvan.GEAR);
 
     private BotBuild() {
     }
@@ -842,9 +842,10 @@ public final class BotBuild {
         if (job == 2001 || job / 100 == 22) { // Evan's SP books are per stage: moving points between them would strand them
             return;
         }
+        Set<Integer> ungranted = BotBuildAran.ungranted(chr, job);
         IntUnaryOperator cap = id -> {
             Skill sk = SkillFactory.getSkill(id);
-            return sk == null ? 0 : sk.isFourthJob() ? chr.getMasterLevel(sk) : sk.getMaxLevel();
+            return sk == null || ungranted.contains(id) ? 0 : sk.isFourthJob() ? chr.getMasterLevel(sk) : sk.getMaxLevel();
         };
         planned(chr::getSkillLevel, cap, job, table).forEach((id, want) -> {
             Skill sk = SkillFactory.getSkill(id);
@@ -927,16 +928,16 @@ public final class BotBuild {
         }
         int[][] table = table(b, type, chr.getId(), var);
         overspent(chr, table);
-        Set<Integer> stuck = new HashSet<>();
-        for (int sp = chr.getRemainingSp(); sp > 0; ) {
-            int skill = nextSkill(chr::getSkillLevel, job, table, stuck::contains, chr.getLevel());
+        Set<Integer> stuck = new HashSet<>(BotBuildAran.ungranted(chr, job));
+        while (true) { // an Evan growth's SP sits in its own book: a row is skipped while its book is empty
+            int[] books = chr.getRemainingSps();
+            int skill = nextSkill(chr::getSkillLevel, job, table, id -> stuck.contains(id) || books[GameConstants.getSkillBook(id / 10000)] <= 0, chr.getLevel());
             if (skill == 0) {
                 return;
             }
             int before = chr.getSkillLevel(skill);
             AssignSPProcessor.SPAssignAction(c, skill);
             if (chr.getSkillLevel(skill) > before) {
-                sp--;
                 BotEvents.emit(chr, BotEvents.Kind.SP, skill, chr.getSkillLevel(skill), 0, 0);
             } else {
                 stuck.add(skill);
