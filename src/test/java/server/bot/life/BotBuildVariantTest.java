@@ -149,6 +149,25 @@ class BotBuildVariantTest {
     }
 
     @Test
+    void beginnerPointsGoIntoTheFamilysOwnBeginnerBlock() {
+        client.SkillFactory.loadAllSkills();
+        int[] blocks = {0, 10000000, 20000000, 20010000};
+        for (int bl : blocks) {
+            try (var sp = org.mockito.Mockito.mockStatic(client.processor.stat.AssignSPProcessor.class)) {
+                client.Character c = beginner(12, 10, "plan: 0\nbuild: standard\n");
+                org.mockito.Mockito.when(c.getBeginnerSkillBlock()).thenReturn(bl);
+                org.mockito.Mockito.when(c.getClient()).thenReturn(org.mockito.Mockito.mock(client.Client.class));
+                org.mockito.Mockito.when(c.getInventory(client.inventory.InventoryType.EQUIPPED)).thenReturn(org.mockito.Mockito.mock(client.inventory.Inventory.class));
+                BotBuild.spend(c);
+                sp.verify(() -> client.processor.stat.AssignSPProcessor.SPAssignAction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(bl + 1002)));
+                sp.verify(() -> client.processor.stat.AssignSPProcessor.SPAssignAction(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(bl + 1000)));
+            } finally {
+                server.bot.brain.BotData.CACHE.clear();
+            }
+        }
+    }
+
+    @Test
     void permaBeginnersAreAboutOnePercentFixedAndNeverAdvance() {
         int n = 100_000, perma = 0, str = 0;
         for (int id = 1; id <= n; id++) {

@@ -76,6 +76,19 @@ class BotKpqTest {
     }
 
     @Test
+    void newFamiliesSpellTheirBranchsFirstJob() {
+        assertEquals("J > pq warrior 25", BotKpq.phrase(1110, 25), "Dawn Warrior");
+        assertEquals("J > pq mage 25", BotKpq.phrase(1211, 25), "Blaze Wizard");
+        assertEquals("J > pq archer 25", BotKpq.phrase(1300, 25), "Wind Archer");
+        assertEquals("J > pq thief 25", BotKpq.phrase(1412, 25), "Night Walker");
+        assertEquals("J > pq pirate 25", BotKpq.phrase(1510, 25), "Thunder Breaker");
+        assertEquals("J > pq warrior 25", BotKpq.phrase(2112, 25), "Aran");
+        assertEquals("J > pq mage 25", BotKpq.phrase(2218, 25), "Evan");
+        assertNull(BotKpq.phrase(1000, 22));
+        assertNull(BotKpq.phrase(2001, 22));
+    }
+
+    @Test
     void lobbyBotSaysItOnlyOnChannelOneInKerning() {
         int kerning = BotKpq.kerning();
         assertEquals(103000000, kerning);

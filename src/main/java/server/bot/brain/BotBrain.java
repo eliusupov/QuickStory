@@ -146,7 +146,7 @@ public final class BotBrain {
                 return;
             }
             BotRelation.meet(me.getId(), m.speaker());
-            BotMemory.seen(me.getId(), m.speaker().getId(), m.speaker().getName(), m.speaker().getLevel(), m.speaker().getJob().name(), me.getMap().getMapName());
+            BotMemory.seen(me.getId(), m.speaker().getId(), m.speaker().getName(), m.speaker().getLevel(), server.bot.JobFamily.display(m.speaker().getJob()), me.getMap().getMapName());
             BotMemory.heard(me.getId(), m.speaker().getId(), m.text());
             if (BotGate.closer(m.text())) {
                 boolean again = closerWho == m.speaker().getId() && m.at() - closerAt < CLOSER_MS;
@@ -494,7 +494,7 @@ public final class BotBrain {
 
     /** The persona block: name, level, job, and who he is and how he types (BotPersona via BotVoice). Static for a bot except the level; every voice trait comes from BotVoice so the line and the voice layer agree. */
     static String who(Character bot) {
-        return bot.getName() + ", a level " + bot.getLevel() + " " + bot.getJob().name() + ". " + BotVoice.describe(bot.getId());
+        return bot.getName() + ", a level " + bot.getLevel() + " " + server.bot.JobFamily.display(bot.getJob()) + ". " + BotVoice.describe(bot.getId());
     }
 
     private String prompt(Character bot, String line) throws Exception {
@@ -503,7 +503,7 @@ public final class BotBrain {
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
         String deal = from == null || !trade.isEmpty() ? "" : server.bot.shop.BotDeal.chatFacts(bot, from);
-        String known = from == null ? "" : "He is level " + from.getLevel() + " " + from.getJob().name() + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
+        String known = from == null ? "" : "He is level " + from.getLevel() + " " + server.bot.JobFamily.display(from.getJob()) + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
         int train = self.solo.map();
         String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
         String thread = from == null || from.getClient() instanceof BotClient ? "" : server.bot.shop.BotReply.context(bot, from);
@@ -513,7 +513,7 @@ public final class BotBrain {
         String who = who(bot);
         if (stranger && history.size() < FULL_AFTER_LINES) {
             labels = List.of();
-            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name() + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel()
+            StringBuilder f = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + server.bot.JobFamily.display(bot.getJob()) + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel()
                     + ". HP " + bot.getHp() * 100 / Math.max(1, bot.getCurrentMaxHp()) + "%. Doing: " + (self.mode().isEmpty() ? "farming" : self.mode()) + ".");
             if (train >= 0) {
                 f.append(" You train at ").append(bot.getClient().getChannelServer().getMapFactory().getMap(train).getMapName()).append('.');
@@ -574,7 +574,7 @@ public final class BotBrain {
                 }
             }
         }
-        StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + bot.getJob().name()
+        StringBuilder b = new StringBuilder("FACTS (the only true things about you): level " + bot.getLevel() + " " + server.bot.JobFamily.display(bot.getJob())
                 + ". Map " + where(bot) + ", channel " + bot.getClient().getChannel() + ". HP " + bot.getHp() + "/" + bot.getCurrentMaxHp()
                 + ", MP " + bot.getMp() + "/" + bot.getCurrentMaxMp() + ", mesos " + bot.getMeso() + ", potions HP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.HP)
                 + " MP x" + BotShopData.count(BotShopData.uses(bot), BotShopData.Kind.MP) + ", restock needed (under a full stack): " + (BotShop.worth(bot) ? "yes" : "no") + ". Mobs on the map: " + bot.getMap().getAllMonsters().stream().filter(Monster::isAlive).count() + ", bosses: " + bot.getMap().getAllMonsters().stream().filter(m -> m.isAlive() && m.isBoss()).count() + ". Doing: "

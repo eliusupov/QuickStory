@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -203,5 +204,17 @@ class BotTradeTest {
             assertEquals(Out.ACCEPT, talk.move(Move.offer(talk.ask)).kind(), "the seller meets his bid");
             assertEquals(Out.SMALLTALK, talk.move(Move.offer(1)).kind(), "done");
         }
+    }
+
+    @Test
+    void classWeaponsFollowTheBranchBitForEveryFamily() {
+        assertFalse(BotTrade.classWeapons(110).isEmpty());
+        assertEquals(BotTrade.classWeapons(110), BotTrade.classWeapons(1111), "Dawn Warrior asks for warrior weapons");
+        assertEquals(BotTrade.classWeapons(110), BotTrade.classWeapons(2112), "Aran too");
+        assertEquals(BotTrade.classWeapons(210), BotTrade.classWeapons(2200), "Evan wears mage gear");
+        assertEquals(BotTrade.classWeapons(410), BotTrade.classWeapons(1412));
+        assertTrue(BotTrade.classWeapons(0).isEmpty());
+        assertTrue(BotTrade.classWeapons(1000).isEmpty());
+        assertTrue(BotTrade.classWeapons(2001).isEmpty());
     }
 }

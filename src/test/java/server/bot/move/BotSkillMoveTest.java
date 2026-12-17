@@ -92,6 +92,37 @@ class BotSkillMoveTest {
     }
 
     @Test
+    void teleportRangeIsTheSkillWzRangeOfEachTeleport() {
+        for (int id : new int[]{2101002, 2201002, 2301001, 12101003}) {
+            for (int lv = 1; lv <= 20; lv++) {
+                assertEquals(BotSkillMove.teleportRange(lv), BotSkillMove.teleportRange(id, lv), id + " level " + lv);
+            }
+        }
+        for (int lv = 1; lv <= 20; lv++) {
+            assertEquals(130 + lv, BotSkillMove.teleportRange(22101001, lv), "Evan level " + lv);
+        }
+        assertTrue(java.util.stream.IntStream.of(BotSkillMove.TELEPORT).anyMatch(i -> i == 12101003) && java.util.stream.IntStream.of(BotSkillMove.TELEPORT).anyMatch(i -> i == 22101001));
+        assertTrue(java.util.stream.IntStream.of(BotSkillMove.HASTE).anyMatch(i -> i == 14101003));
+    }
+
+    @Test
+    void evanTeleportsItsOwnRange() throws Exception {
+        MapleMap map = BotMaps.real(HENESYS);
+        BotNav nav = BotNav.of(map);
+        BotNav.Plat p = widest(nav);
+        Character chr = caster(Job.EVAN2, 22101001, 10, map);
+        server.bot.BotClock.useManual(System.currentTimeMillis());
+        try {
+            BotBody body = new BotBody(BotPhysics.forMap(map), p.cx(), p.y(), 0);
+            assertEquals(140, BotSkillMove.teleportRange(chr));
+            assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 700, p.y()), 0));
+            assertEquals(p.cx() + 140, body.phys.xi());
+        } finally {
+            server.bot.BotClock.useSystem();
+        }
+    }
+
+    @Test
     void teleportGoesUpAndDownOntoTheNextPlatformWithinRange() throws Exception {
         BotNav nav = BotNav.of(BotMaps.real(221023700));
         int ups = 0, downs = 0;

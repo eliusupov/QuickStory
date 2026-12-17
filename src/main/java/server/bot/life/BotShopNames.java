@@ -240,7 +240,7 @@ public final class BotShopNames {
 
     private static String personal(Character c, Random rng) {
         String name = c.getName();
-        String job = c.getJob().name().replace('_', ' ').toLowerCase();
+        String job = server.bot.JobFamily.display(c.getJob()).replace('_', ' ').toLowerCase();
         job = job.substring(0, 1).toUpperCase() + job.substring(1);
         return switch (rng.nextInt(8)) {
             case 0 -> name + "'s stuff";

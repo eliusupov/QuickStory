@@ -26,8 +26,7 @@ public record BotStyle(double hopChance, int hopMinPx, int reactMinMs, int react
 
     /** Skills he never casts on his own: beginner skills (Recovery, Three Snails, ...) are for beginners, Nimble Feet is everyone's speed buff; plus the profile's own list. */
     boolean excludes(Character chr, int skillId) {
-        int base = skillId % 10_000_000;
         return excludedSkills.contains(skillId)
-                || base / 10_000 == 0 && base != 1002 && chr.getJob() != null && chr.getJob().getId() % 1000 != 0;
+                || server.bot.JobFamily.beginner(skillId / 10_000) && skillId % 10_000 != 1002 && chr.getJob() != null && !server.bot.JobFamily.beginner(chr.getJob().getId());
     }
 }

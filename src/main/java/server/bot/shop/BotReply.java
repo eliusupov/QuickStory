@@ -112,9 +112,9 @@ public final class BotReply {
         StringBuilder b = new StringBuilder();
         server.bot.Bot me = BotRoster.BOTS.get(bot.getId());
         String mode = me == null ? "" : me.mode();
-        b.append("YOU: ").append(bot.getName()).append(", lv ").append(bot.getLevel()).append(' ').append(bot.getJob().name()).append(". Map ").append(BotBrain.where(bot))
+        b.append("YOU: ").append(bot.getName()).append(", lv ").append(bot.getLevel()).append(' ').append(server.bot.JobFamily.display(bot.getJob())).append(". Map ").append(BotBrain.where(bot))
                 .append(", ch ").append(bot.getClient().getChannel()).append(". Doing: ").append(mode.isEmpty() ? "hunting here" : mode).append(". Mesos: ").append(BotMerchant.num(bot.getMeso())).append(".\n");
-        b.append("HIM: ").append(player.getName()).append(", lv ").append(player.getLevel()).append(' ').append(player.getJob().name()).append(", ").append(BotBrain.where(player))
+        b.append("HIM: ").append(player.getName()).append(", lv ").append(player.getLevel()).append(' ').append(server.bot.JobFamily.display(player.getJob())).append(", ").append(BotBrain.where(player))
                 .append(", ch ").append(player.getClient() == null ? 0 : player.getClient().getChannel()).append(player.getPlayerShop() != null ? ", has a shop open" : "").append(". ")
                 .append(BotRelation.get(bot.getId(), player.getId()).line(BotUptime.now())).append('\n');
         BotThread.Topic o = t.topic;

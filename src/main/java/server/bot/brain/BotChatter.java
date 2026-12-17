@@ -53,7 +53,7 @@ public final class BotChatter {
                 + "Use only the facts below, no numbers, never offer help, never ask how his day is, never mention being an AI or bot. Output only the line.\n"
                 + "You are " + BotBrain.who(me) + "\nFACTS: Map " + me.getMap().getMapName() + ", channel " + me.getClient().getChannel() + ". Doing: " + (b.mode().isEmpty() ? "hunting the mobs here" : b.mode())
                 + (b.solo.map() >= 0 ? ". You train at " + me.getClient().getChannelServer().getMapFactory().getMap(b.solo.map()).getMapName() : "")
-                + ". He is level " + player.getLevel() + " " + player.getJob().name() + ".\n";
+                + ". He is level " + player.getLevel() + " " + server.bot.JobFamily.display(player.getJob()) + ".\n";
         String key = me.getId() + "/" + player.getId();
         BotBrainLlm.gateway.submit(BotLlmGateway.Prio.DIRECT, key, DEADLINE_MS,
                 budget -> BotBrainLlm.withEffort(BotBrainLlm.TRADE_EFFORT, () -> BotBrainLlm.ask(system, "Say your line.", BotBrainLlm.FAST_TOKENS, budget)))

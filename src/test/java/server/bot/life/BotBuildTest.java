@@ -36,6 +36,33 @@ class BotBuildTest {
     }
 
     @Test
+    void newFamiliesKeyTheirOwnLinesAndHaveNoTableYet() {
+        assertEquals(111, BotBuild.lineKey(1100));
+        assertEquals(111, BotBuild.lineKey(1112));
+        assertEquals(121, BotBuild.lineKey(1210));
+        assertEquals(131, BotBuild.lineKey(1300));
+        assertEquals(141, BotBuild.lineKey(1411));
+        assertEquals(151, BotBuild.lineKey(1512));
+        assertEquals(211, BotBuild.lineKey(2100));
+        assertEquals(211, BotBuild.lineKey(2112));
+        assertEquals(221, BotBuild.lineKey(2200));
+        assertEquals(221, BotBuild.lineKey(2218));
+        for (client.Job j : client.Job.values()) {
+            int id = j.getId();
+            if (id >= 1000 && id != 2000 && id != 2001) {
+                for (int weapon : new int[]{0, 130, 142, 144, 145, 147, 148, 149}) {
+                    assertNull(BotBuild.branch(id, weapon), j.name() + " has no table until its phase");
+                }
+            }
+        }
+        assertNull(BotBuild.branch(1000, 0));
+        assertNull(BotBuild.branch(2001, 0));
+        assertSame(BotBuild.LINES.get(11), BotBuild.branch(110, 0), "Explorers are as before");
+        assertSame(BotBuild.LINES.get(52), BotBuild.branch(500, 149));
+        assertSame(BotBuild.LINES.get(12), BotBuild.branch(100, 142));
+    }
+
+    @Test
     void apFollowsAyumiLovesRuleOfEachClass() {
         var fighter = BotBuild.branch(110, 0);
         assertEquals(STR, BotBuild.nextAp(fighter, 35, 4, 30, 100));

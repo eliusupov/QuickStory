@@ -21,7 +21,7 @@ public final class BotPotion {
     }
 
     static int floorPct(int job) {
-        return job / 100 == 1 ? WARRIOR_FLOOR : OTHER_FLOOR;
+        return server.bot.JobFamily.branch(job) == 1 ? WARRIOR_FLOOR : OTHER_FLOOR;
     }
 
     /** Drink below this HP: the class floor, or two of the hardest hits (the one in flight plus the next), never above his max. */

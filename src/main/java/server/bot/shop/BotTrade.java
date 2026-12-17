@@ -657,16 +657,17 @@ public final class BotTrade {
                 return classWeapons(asker.job()).stream().anyMatch(w -> ScrollHandler.canScroll(id, w * 10000));
             }
             int rj = v.reqJob(id);
-            int bit = asker.job() >= 100 ? 1 << (asker.job() / 100 - 1) : 0;
+            int bit = server.bot.JobFamily.reqBit(asker.job());
             return (rj == 0 || (rj & bit) != 0) && v.reqLevel(id) <= asker.level();
         }
     }
 
     static List<Integer> classWeapons(int job) {
         List<Integer> out = new ArrayList<>();
-        if (job >= 100) {
+        int bit = server.bot.JobFamily.reqBit(job);
+        if (bit != 0) {
             for (BotBuild.Gear g : BotBuild.GEAR.values()) {
-                if (g.reqJob() == 1 << (job / 100 - 1)) {
+                if (g.reqJob() == bit) {
                     for (int w : g.weapons()) {
                         out.add(w);
                     }

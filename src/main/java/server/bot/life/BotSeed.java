@@ -107,12 +107,15 @@ public final class BotSeed {
             skipIsland(chr, firstJob);
         }
         int level = chr.getLevel();
-        int home = switch (firstJob / 100) {
+        int home = switch (server.bot.JobFamily.line(firstJob)) {
             case 1 -> 102000000;
             case 2 -> 101000000;
             case 3 -> 100000000;
             case 4 -> 103000000;
             case 5 -> 120000000;
+            case 11, 12, 13, 14, 15 -> 130000000;
+            case 21 -> 140000000;
+            case 22 -> 100000000;
             default -> 104000000;
         };
         int pick = level < 30 && Bot.rng().nextInt(10) < 6 ? home : BotLife.pickTown(level, Map.of(), Bot.rng());

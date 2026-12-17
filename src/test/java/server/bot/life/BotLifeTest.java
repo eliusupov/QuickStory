@@ -157,6 +157,24 @@ class BotLifeTest {
     }
 
     @Test
+    void everyClassLineGetsItsOwnNoLifer() {
+        List<int[]> rows = new java.util.ArrayList<>();
+        int[] jobs = {110, 1110, 1210, 1310, 1410, 1510, 2110, 2210};
+        for (int i = 0; i < jobs.length; i++) {
+            rows.add(new int[]{i + 1, i + 101, 50, jobs[i]});
+        }
+        rows.add(new int[]{50, 150, 99, 1000}); // Noblesse, Legend and Evan's first stage are beginners
+        rows.add(new int[]{51, 151, 99, 2000});
+        rows.add(new int[]{52, 152, 99, 2001});
+        try {
+            BotLife.pickNolifers(rows);
+            assertEquals(Set.of(1, 2, 3, 4, 5, 6, 7, 8), BotLife.nolifeAccs, "one per line, no beginner stage");
+        } finally {
+            BotLife.pickNolifers(List.of());
+        }
+    }
+
+    @Test
     void accountsQuitGraduallyAndSometimesTakeDaysOff() {
         LocalDate born = LocalDate.of(2026, 12, 12);
         int n = 4000, gone10 = 0, gone60 = 0, away = 0, back = 0;

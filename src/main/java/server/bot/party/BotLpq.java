@@ -57,7 +57,7 @@ public final class BotLpq {
     public static final int PASS = 4001022, KEY = 4001023, LURE = 4001156; // LudiPQ.js setEventExclusives; 4001156: the stage 7 Ratz drop, 2201002's item
     static final int BOX = 2202003, TRAP_BOX = 2200002, OCTO_BOX = 2201001, BONUS_BOX = 2202004; // scripts/reactor
     static final int MIN_LEVEL = 35, MAX_LEVEL = 50; // LudiPQ.js minLevel; owner: the bots who wait for it are the levels a run is made of
-    static final int DARK_SIGHT = 4001003;
+    static final int DARK_SIGHT = 4001003, NW_DARK_SIGHT = 14001003;
     private static final int RATZ = 9300006; // stage 1 and 9's mob (Mob.wz)
     // Behaviour constants, not game formulas:
     private static final int LOBBY_PCT = 10, LOBBY_CAP = 12, BRANCH_SHARE = 4; // a lobby of 12; one branch fills at most a quarter of it (owner: varied jobs)
@@ -144,7 +144,12 @@ public final class BotLpq {
     }
 
     static boolean darkSight(Character c) {
-        return c.getSkillLevel(DARK_SIGHT) > 0;
+        return darkSightId(c) != 0;
+    }
+
+    /** The Dark Sight he has (Rogue's or Night Walker's), 0 without. */
+    static int darkSightId(Character c) {
+        return c.getSkillLevel(DARK_SIGHT) > 0 ? DARK_SIGHT : c.getSkillLevel(NW_DARK_SIGHT) > 0 ? NW_DARK_SIGHT : 0;
     }
 
     /** Owner: the lobby's bots are of varied jobs so a player has a choice: one branch fills at most a quarter of it. */
@@ -532,7 +537,7 @@ public final class BotLpq {
         }
         for (Monster m : map.getAllMonsters()) {
             if (m.isAlive() && BotFight.mob(m.getId())[1] != 0 && m.getPosition().distance(pos) < GOLEM_NEAR_PX) {
-                b.buff.cast(DARK_SIGHT, now);
+                b.buff.cast(darkSightId(b.bot), now);
                 return;
             }
         }

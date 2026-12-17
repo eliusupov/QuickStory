@@ -2,6 +2,7 @@ package server.bot.life;
 
 import server.bot.shop.BotGear;
 import server.bot.BotEvents;
+import server.bot.JobFamily;
 import server.bot.brain.BotData;
 
 import client.Character;
@@ -620,7 +621,7 @@ public final class BotBuild {
         return "permastr".equals(build) ? STR : "permadex".equals(build) ? DEX : 0;
     }
 
-    /** Branch by 2nd-job line (job / 10). */
+    /** Branch by 2nd-job line (job / 10): Explorer 11..52, Cygnus 111..151, Aran 211, Evan 221; the new ones come with their tables. */
     public static final Map<Integer, Branch> LINES = Map.ofEntries(
             Map.entry(11, FIGHTER), Map.entry(12, PAGE), Map.entry(13, SPEARMAN),
             Map.entry(21, FIRE_POISON), Map.entry(22, ICE_LIGHTNING), Map.entry(23, CLERIC),
@@ -659,8 +660,16 @@ public final class BotBuild {
     private BotBuild() {
     }
 
-    /** The branch of an Explorer job (1st job: by the worn weapon type, item id / 10000), null for anyone else. */
+    /** The LINES / VARIANTS / GEAR key of a Cygnus, Aran or Evan job: each has one line per class, so a 1st job keys to it too (1100 -> 111, 2100 -> 211, 2200 -> 221). */
+    static int lineKey(int job) {
+        return job % 100 == 0 ? job / 100 * 10 + 1 : job / 10;
+    }
+
+    /** The branch of a job (Explorer 1st job: by the worn weapon type, item id / 10000), null for a beginner stage or a line with no table yet (the new families: keys 111..151, 211, 221). */
     public static Branch branch(int job, int weaponType) {
+        if (JobFamily.of(job) != JobFamily.Family.EXPLORER) {
+            return JobFamily.beginner(job) ? null : LINES.get(lineKey(job));
+        }
         if (job < 100 || job > 522) {
             return null;
         }
@@ -865,7 +874,8 @@ public final class BotBuild {
         int type = w == null ? 0 : w.getItemId() / 10000;
         int job = chr.getJob().getId();
         Client c = chr.getClient();
-        for (int[] s : new int[][]{{1002, 3}, {chr.getId() % 2 == 0 ? 1000 : 1001, 3}}) { // the 6 free beginner points: Nimble Feet, then Three Snails or Recovery
+        int block = chr.getBeginnerSkillBlock();
+        for (int[] s : new int[][]{{block + 1002, 3}, {block + (chr.getId() % 2 == 0 ? 1000 : 1001), 3}}) { // the 6 free beginner points: Nimble Feet, then Three Snails or Recovery
             while (SkillFactory.getSkill(s[0]) != null && chr.getSkillLevel(s[0]) < s[1] && chr.getLevel() > 1) {
                 int before = chr.getSkillLevel(s[0]);
                 AssignSPProcessor.SPAssignAction(c, s[0]);

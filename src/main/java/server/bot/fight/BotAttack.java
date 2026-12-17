@@ -20,9 +20,13 @@ public interface BotAttack {
     /** Sends the swing the way the real client does and holds the body for its animation. */
     void send(Bot b, Swing sw);
 
+    /** Families a bot logs in as: Explorer only; each new family is added when its combat and progression are done. */
+    java.util.Set<server.bot.JobFamily.Family> LIVE = java.util.Set.of(server.bot.JobFamily.Family.EXPLORER);
+
     /** Jobs a bot can play today: Beginners and every Explorer line (melee, ranged, magic families wired). */
     static boolean playable(int jobId) {
-        return jobId >= 0 && jobId < 600;
+        server.bot.JobFamily.Family f = server.bot.JobFamily.of(jobId);
+        return jobId >= 0 && LIVE.contains(f) && (f != server.bot.JobFamily.Family.EXPLORER || jobId < 600);
     }
 
     /** The family a weapon belongs to: wand / staff magic, bow / crossbow / claw / gun ranged, the rest melee; a mage casts whatever he holds (v84 magic needs no wand). */

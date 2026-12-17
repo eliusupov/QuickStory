@@ -2,7 +2,6 @@ package server.bot.shop;
 
 import constants.id.MapId;
 import client.Character;
-import client.Job;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -352,7 +351,7 @@ public final class BotShopData {
     private static final Map<BestKey, Optional<Option>> BEST = new ConcurrentHashMap<>(); // a shop's stock never changes; asked on every swing choice
 
     public static Option best(Character bot, Shop shop, Kind kind) {
-        if (kind == Kind.MP && bot.getJob() == Job.BEGINNER) { // his only MP cost is Three Snails (3 MP): his own pool covers it, no MP stock and no shop run waits on one
+        if (kind == Kind.MP && server.bot.JobFamily.beginner(bot.getJob().getId())) { // his only MP cost is Three Snails (3 MP): his own pool covers it, no MP stock and no shop run waits on one
             return null;
         }
         int max = kind == Kind.HP ? bot.getCurrentMaxHp() : bot.getCurrentMaxMp();

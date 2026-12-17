@@ -151,7 +151,8 @@ public final class BotKpq {
     }
 
     static String jobName(int job) {
-        return JOBS.get(job % 100 == 0 ? job : job - job % 10);
+        int j = server.bot.JobFamily.asExplorer(job);
+        return JOBS.get(j % 100 == 0 ? j : j - j % 10);
     }
 
     /** Whether he spends this town activity in the Kerning lobby: in the level range (mostly the low band), a few at a time. */

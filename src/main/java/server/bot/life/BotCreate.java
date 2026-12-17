@@ -107,8 +107,8 @@ public final class BotCreate {
                 }
             }
             Random r = new Random();
-            int branch = main.getJob().getId() / 100;
-            int[][] others = java.util.Arrays.stream(BRANCHES).filter(l -> l[0] / 100 != branch).toArray(int[][]::new);
+            int branch = server.bot.JobFamily.line(main.getJob().getId());
+            int[][] others = java.util.Arrays.stream(BRANCHES).filter(l -> server.bot.JobFamily.line(l[0]) != branch).toArray(int[][]::new);
             int[] line = others[r.nextInt(others.length)];
             int second = line[1 + r.nextInt(line.length - 1)];
             int[] born = create(account, altName(main.getName(), r), WORLD, BotWorld.lessCrowded());

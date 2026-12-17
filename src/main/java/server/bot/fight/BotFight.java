@@ -7,17 +7,22 @@ import client.inventory.Equip;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.WeaponType;
+import constants.skills.Aran;
 import constants.skills.Assassin;
 import constants.skills.Bandit;
 import constants.skills.Bowmaster;
 import constants.skills.Brawler;
 import constants.skills.Crossbowman;
+import constants.skills.DawnWarrior;
 import constants.skills.Fighter;
 import constants.skills.Gunslinger;
 import constants.skills.Hunter;
 import constants.skills.Marksman;
+import constants.skills.NightWalker;
 import constants.skills.Page;
 import constants.skills.Spearman;
+import constants.skills.ThunderBreaker;
+import constants.skills.WindArcher;
 import provider.Data;
 import provider.DataProvider;
 import provider.DataProviderFactory;
@@ -44,11 +49,11 @@ public final class BotFight {
     }
     private static final Map<Integer, Boolean> MELEE = new ConcurrentHashMap<>();
 
-    /** Timed Explorer skills a bot never casts as an upkeep buff. */
+    /** Timed Explorer and Cygnus skills a bot never casts as an upkeep buff. */
     static final Set<Integer> NOT_AUTO_BUFF = Set.of(
-            4001003, // Dark Sight: hides the bot from mobs it is meant to fight
-            5001005, // Dash: a movement burst, not an upkeep buff
-            5101007, 5111005, 5121003, // Oak Barrel, Transformation, Super Transformation: morphs that block normal attacks and skills
+            4001003, 14001003, // Dark Sight: hides the bot from mobs it is meant to fight
+            5001005, 15001003, // Dash: a movement burst, not an upkeep buff
+            5101007, 5111005, 5121003, 15111002, // Oak Barrel, Transformation, Super Transformation: morphs that block normal attacks and skills
             5221006, // Battleship: mount with its own HP, no normal attacks
             5221010, // Speed Infusion (1 s duration, 360 s cooldown): not a real upkeep buff
             4211005, // Meso Guard: pays mesos on every hit
@@ -263,16 +268,16 @@ public final class BotFight {
     /** Weapon-mastery skills by weapon item class, 4th-job expert skill first (Bow Expert, Marksman Boost: mastery 11+). Mage spells carry their own Skill.wz `mastery`. */
     static int[] masterySkillIds(int weaponId) {
         return switch (weaponId / 10000) {
-            case 130, 140 -> new int[]{Fighter.SWORD_MASTERY, Page.SWORD_MASTERY};
+            case 130, 140 -> new int[]{Fighter.SWORD_MASTERY, Page.SWORD_MASTERY, DawnWarrior.SWORD_MASTERY};
             case 131, 141 -> new int[]{Fighter.AXE_MASTERY};
             case 132, 142 -> new int[]{Page.BW_MASTERY};
             case 143 -> new int[]{Spearman.SPEAR_MASTERY};
-            case 144 -> new int[]{Spearman.POLEARM_MASTERY};
+            case 144 -> new int[]{Spearman.POLEARM_MASTERY, Aran.HIGH_MASTERY, Aran.POLEARM_MASTERY};
             case 133 -> new int[]{Bandit.DAGGER_MASTERY};
-            case 147 -> new int[]{Assassin.CLAW_MASTERY};
-            case 145 -> new int[]{Bowmaster.BOW_EXPERT, Hunter.BOW_MASTERY};
+            case 147 -> new int[]{Assassin.CLAW_MASTERY, NightWalker.CLAW_MASTERY};
+            case 145 -> new int[]{Bowmaster.BOW_EXPERT, Hunter.BOW_MASTERY, WindArcher.BOW_EXPERT, WindArcher.BOW_MASTERY};
             case 146 -> new int[]{Marksman.MARKSMAN_BOOST, Crossbowman.CROSSBOW_MASTERY};
-            case 148 -> new int[]{Brawler.KNUCKLER_MASTERY};
+            case 148 -> new int[]{Brawler.KNUCKLER_MASTERY, ThunderBreaker.KNUCKLER_MASTERY};
             case 149 -> new int[]{Gunslinger.GUN_MASTERY};
             default -> new int[0];
         };

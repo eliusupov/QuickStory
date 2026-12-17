@@ -22,6 +22,14 @@ class BotPotionTest {
     }
 
     @Test
+    void cygnusAndAranWarriorsShareTheWarriorFloor() {
+        assertEquals(400, BotPotion.hpLine(1110, 1000, 20), "Dawn Warrior");
+        assertEquals(400, BotPotion.hpLine(2112, 1000, 20), "Aran");
+        assertEquals(550, BotPotion.hpLine(1210, 1000, 20), "Blaze Wizard");
+        assertEquals(550, BotPotion.hpLine(2217, 1000, 20), "Evan");
+    }
+
+    @Test
     void hpLineIsTwoHardestHitsAndNeverAboveMax() {
         assertEquals(600, BotPotion.hpLine(WARRIOR, 1000, 300));
         assertEquals(1000, BotPotion.hpLine(MAGE, 1000, 900));

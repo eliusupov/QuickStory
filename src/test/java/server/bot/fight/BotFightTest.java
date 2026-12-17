@@ -122,6 +122,53 @@ class BotFightTest {
     }
 
     @Test
+    void cygnusAndAranMasteriesAndNoAutoBuffs() {
+        assertTrue(java.util.stream.IntStream.of(BotFight.masterySkillIds(1302000)).anyMatch(i -> i == 11100000), "Dawn Warrior Sword Mastery, 1h sword");
+        assertTrue(java.util.stream.IntStream.of(BotFight.masterySkillIds(1402000)).anyMatch(i -> i == 11100000), "2h sword");
+        assertEquals(13110003, BotFight.masterySkillIds(1452000)[2], "Bow Expert before Bow Mastery");
+        assertEquals(13100000, BotFight.masterySkillIds(1452000)[3]);
+        assertEquals(14100000, BotFight.masterySkillIds(1472000)[1]);
+        assertEquals(15100001, BotFight.masterySkillIds(1482000)[1]);
+        assertEquals(21120001, BotFight.masterySkillIds(1442000)[1], "High Mastery before Polearm Mastery");
+        assertEquals(21100000, BotFight.masterySkillIds(1442000)[2]);
+        for (int id : new int[]{14001003, 15001003, 15111002}) {
+            assertTrue(BotFight.NOT_AUTO_BUFF.contains(id), "" + id);
+        }
+    }
+
+    @Test
+    void onlyExplorersLogInUntilTheirFamilyIsDone() {
+        for (int job : new int[]{0, 100, 112, 232, 322, 412, 522}) {
+            assertTrue(BotAttack.playable(job), "" + job);
+        }
+        for (int job : new int[]{-1, 600, 800, 900, 1000, 1100, 1512, 2000, 2001, 2112, 2200, 2218}) {
+            assertFalse(BotAttack.playable(job), "" + job);
+        }
+    }
+
+    @Test
+    void beginnerSkillsOfEveryBlockStayOffButNimbleFeetIsEveryones() {
+        client.Character noblesse = org.mockito.Mockito.mock(client.Character.class);
+        client.Character evan = org.mockito.Mockito.mock(client.Character.class);
+        client.Character evan2 = org.mockito.Mockito.mock(client.Character.class);
+        client.Character hero = org.mockito.Mockito.mock(client.Character.class);
+        org.mockito.Mockito.when(noblesse.getJob()).thenReturn(client.Job.NOBLESSE);
+        org.mockito.Mockito.when(evan.getJob()).thenReturn(client.Job.EVAN);
+        org.mockito.Mockito.when(evan2.getJob()).thenReturn(client.Job.EVAN2);
+        org.mockito.Mockito.when(hero.getJob()).thenReturn(client.Job.HERO);
+        BotStyle s = BotStyle.of(hero);
+        assertFalse(s.excludes(hero, 1002), "Nimble Feet");
+        assertFalse(s.excludes(hero, 10001002));
+        assertFalse(s.excludes(hero, 20011002), "Evan's Nimble Feet");
+        assertTrue(s.excludes(hero, 1000) && s.excludes(hero, 1001) && s.excludes(hero, 10001000) && s.excludes(hero, 20001001));
+        assertTrue(s.excludes(evan2, 20011000) && s.excludes(evan2, 20011001), "Evan's Three Snails and Recovery");
+        assertFalse(s.excludes(hero, 1001004), "Power Strike");
+        assertFalse(s.excludes(evan2, 22111011), "his own job skills");
+        assertFalse(s.excludes(noblesse, 10001000), "a Noblesse casts his own");
+        assertFalse(s.excludes(evan, 20011000), "so does Evan's first stage");
+    }
+
+    @Test
     void minDamageAndReachBox() {
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) < 1000);
         assertTrue(BotFight.minDamage(1000, 4.0, 50, 10, 0.09) > 0);

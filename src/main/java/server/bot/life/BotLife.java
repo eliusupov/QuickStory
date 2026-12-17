@@ -214,7 +214,7 @@ public final class BotLife {
     static final double NOLIFE_SHARE = 0.02;
     static volatile Set<Integer> nolifeAccs = Set.of(), nolifeChars = Set.of();
 
-    /** rows: {account, character, level, job}; per class (warrior .. pirate, no Beginners), the best character of its top NOLIFE_SHARE of accounts (at least one), by level, then the older character. */
+    /** rows: {account, character, level, job}; per class line (Explorer, Cygnus, Aran, Evan; no beginner stages), the best character of its top NOLIFE_SHARE of accounts (at least one), by level, then the older character. */
     static void pickNolifers(List<int[]> rows) {
         Map<Integer, int[]> best = new java.util.HashMap<>(); // account -> its best character
         for (int[] x : rows) {
@@ -222,8 +222,8 @@ public final class BotLife {
         }
         Map<Integer, List<int[]>> byClass = new java.util.HashMap<>();
         for (int[] x : best.values()) {
-            if (x[3] >= 100) {
-                byClass.computeIfAbsent(x[3] / 100 % 10, k -> new ArrayList<>()).add(x);
+            if (!server.bot.JobFamily.beginner(x[3])) {
+                byClass.computeIfAbsent(server.bot.JobFamily.line(x[3]), k -> new ArrayList<>()).add(x);
             }
         }
         Set<Integer> accs = new java.util.HashSet<>(), chars = new java.util.HashSet<>();

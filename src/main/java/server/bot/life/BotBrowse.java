@@ -261,7 +261,7 @@ final class BotBrowse {
                 sb.append(" | ").append(ItemInformationProvider.getInstance().getName(it.getItem().getItemId())).append(" @").append(it.getPrice()).append(": ")
                         .append(buys.stream().anyMatch(b -> b.it() == it) ? "buys" : held.contains(it) ? "waits (just listed)" : cap == null ? "-" : cap.why() == BotPlan.Why.OK ? "worth " + cap.limit() + " to him" : cap.why().name().toLowerCase());
             }
-            SHOP_LOG.info("[shop] {} lv{} {} {}k mesos at {}'s shop{}", c.getName(), c.getLevel(), c.getJob().name().toLowerCase(), c.getMeso() / 1000, at instanceof PlayerShop s ? s.getOwner().getName() : seller, sb);
+            SHOP_LOG.info("[shop] {} lv{} {} {}k mesos at {}'s shop{}", c.getName(), c.getLevel(), server.bot.JobFamily.display(c.getJob()).toLowerCase(), c.getMeso() / 1000, at instanceof PlayerShop s ? s.getOwner().getName() : seller, sb);
         }
     }
 

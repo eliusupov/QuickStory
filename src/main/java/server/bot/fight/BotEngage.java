@@ -347,7 +347,7 @@ public final class BotEngage {
             jumping = false;
             return false;
         }
-        jumping = b.bot.getJob().getId() / 100 == 4;
+        jumping = server.bot.JobFamily.branch(b.bot.getJob().getId()) == 4;
         b.move.passKeys = left ? BotPhysics.LEFT : BotPhysics.RIGHT;
         b.move.airSwing = true;
         b.move.airBand = new double[]{0.7, 0.3, 0}[Bot.rng().nextInt(3)]; // owner: early, a quarter second in, or at the top

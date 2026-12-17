@@ -244,7 +244,7 @@ public final class BotParty {
                     say(by, chat, "k", o, 0, "started");
                 }
                 case WHERE -> say(by, chat, me.getMap() == by.getMap() ? "right here" : "in " + me.getMap().getMapName(), o, 0, "answered");
-                case LEVEL -> say(by, chat, "lvl " + me.getLevel() + " " + me.getJob().name().toLowerCase().replace('_', ' '), o, 0, "answered");
+                case LEVEL -> say(by, chat, "lvl " + me.getLevel() + " " + server.bot.JobFamily.display(me.getJob()).toLowerCase().replace('_', ' '), o, 0, "answered");
                 default -> {
                 }
             }

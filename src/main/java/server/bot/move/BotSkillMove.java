@@ -9,6 +9,11 @@ import server.bot.BotPackets;
 import server.bot.shop.BotPotion;
 import server.StatEffect;
 
+import provider.Data;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
+
 import java.awt.Point;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * impulse. Rush (1121006 / 1221007 / 1321003) is a close-range attack with a type 9 fragment: open, it needs BotMelee.
  */
 public final class BotSkillMove {
-    static final int[] TELEPORT = {2101002, 2201002, 2301001};
+    static final int[] TELEPORT = {2101002, 2201002, 2301001, 12101003, 22101001};
     static final int FLASH_JUMP = 4111006;
     static final int TELEPORT_MIN_LEG = 400; // bot-playstyles.md travel_skill_min_leg_px, first profile
     static final int FLASH_MIN_LEG = 250;
@@ -47,6 +52,17 @@ public final class BotSkillMove {
         return 130 + 2 * Math.max(0, level - 10);
     }
 
+    private static final Map<Long, Integer> RANGE = new ConcurrentHashMap<>();
+
+    /** Skill.wz `range` of the level; Evan's runs 131..150, the other Teleports 130 up to level 10, then +2 a level. */
+    static int teleportRange(int skillId, int level) {
+        return server.bot.BotCache.get(RANGE, skillId * 100L + level, k -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", skillId / 10000));
+            Data node = job == null ? null : job.getChildByPath("skill/" + skillId + "/level/" + level);
+            return node == null ? teleportRange(level) : DataTool.getIntConvert("range", node, teleportRange(level));
+        });
+    }
+
     /** Flash Jump's impulse in px/s (v84 0x9abb9c: 350 + 40 * (level / 4) sideways, 250 + 20 * (level / 4) up). */
     static int[] flashImpulse(int level, boolean right) {
         int q = level / 4;
@@ -59,7 +75,7 @@ public final class BotSkillMove {
         return nav == null || Math.abs(dx) < minLeg ? null : nav.groundNear(from.x + Integer.signum(dx) * range, from.y, GROUND_TOL);
     }
 
-    static final int[] HASTE = {4101004, 4201003}; // Assassin, Bandit: Skill.wz 410 / 420, a speed + jump buff
+    static final int[] HASTE = {4101004, 4201003, 14101003}; // Assassin, Bandit, Night Walker: Skill.wz 410 / 420 / 1410, a speed + jump buff
 
     /** Haste before a walk of `leg` px or more (the Teleport's minimum leg) when he has it and it is off. True when he cast it. */
     static boolean tryHaste(Character chr, int castMp, int leg) {
@@ -118,7 +134,7 @@ public final class BotSkillMove {
             return false;
         }
         int lv = chr.getSkillLevel(sk);
-        return land(chr, body, sk, lv, hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(lv), TELEPORT_MIN_LEG), castMp);
+        return land(chr, body, sk, lv, hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(sk.getId(), lv), TELEPORT_MIN_LEG), castMp);
     }
 
     /** Teleport with up or down held (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor under him within `range`. Only onto the platform `plan` leads to. */
@@ -128,7 +144,7 @@ public final class BotSkillMove {
         if (dest == null) {
             return false;
         }
-        int lv = chr.getSkillLevel(sk), range = teleportRange(lv), x = body.phys.xi(), y = body.phys.yi();
+        int lv = chr.getSkillLevel(sk), range = teleportRange(sk.getId(), lv), x = body.phys.xi(), y = body.phys.yi();
         Point to = updown(nav, x, y, dest, range);
         return to != null && nav.platformAt(to) == plan.to() && land(chr, body, sk, lv, to, castMp);
     }
@@ -141,14 +157,14 @@ public final class BotSkillMove {
             return false;
         }
         int lv = chr.getSkillLevel(sk);
-        Point to = updown(nav, body.phys.xi(), body.phys.yi(), d, teleportRange(lv));
+        Point to = updown(nav, body.phys.xi(), body.phys.yi(), d, teleportRange(sk.getId(), lv));
         return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
     }
 
     /** His Teleport's reach in px, 0 without it. */
     public static int teleportRange(Character chr) {
         Skill sk = learned(chr, TELEPORT);
-        return sk == null ? 0 : teleportRange(chr.getSkillLevel(sk));
+        return sk == null ? 0 : teleportRange(sk.getId(), chr.getSkillLevel(sk));
     }
 
     /** Where Teleport up from (x, y) lands on `dest` with this reach, or null. */

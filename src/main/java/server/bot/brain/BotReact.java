@@ -293,7 +293,7 @@ public final class BotReact {
         String line = greeting(bot.getId(), rel, BotMemory.has(bot.getId(), player.getId(), BotMemory.Kind.PARTY), BotUptime.now(), r);
         BotMemory.writer.execute(() -> { // the tick thread never waits on the database
             BotRelation.meet(bot.getId(), player);
-            BotMemory.seen(bot.getId(), player.getId(), player.getName(), player.getLevel(), player.getJob().name(), player.getMap().getMapName());
+            BotMemory.seen(bot.getId(), player.getId(), player.getName(), player.getLevel(), server.bot.JobFamily.display(player.getJob()), player.getMap().getMapName());
         });
         return line;
     }

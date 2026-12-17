@@ -38,10 +38,10 @@ Sizes: S = under a day, M = 1-3 days, L = 3+ days. UNVERIFIED = not yet confirme
 
 | # | item | size | notes |
 |---|---|---|---|
-| F1 | A `JobFamily` helper: Explorer 1-5, Cygnus 11-15, Aran 21, Evan 22, plus beginner stages 0/1000/2000/2001. It is the branch bit for reqJob (`job%1000/100`) and provides display names (Dawn Warrior, Blaze Wizard, Wind Archer, Night Walker, Thunder Breaker, Aran, Evan). | S | One place where every other site routes. |
-| F2 | Fix the job-arithmetic sites: `BotPotion.floorPct` (DW/Aran 55% to 40%), `BotTrade:660,669` (the class bit is `1<<10`/`1<<20`, so no offers match), `BotKpq.jobName` (null, so no PQ lobby ever), `BotLife.pickNolifers` (classes merged, plus a bogus class 0), `BotCreate.alt`, `BotSeed` home town, `BotEngage:350` (NW), `BotErrand:120` and `BotShopData:355` (Noblesse/Legend/Evan beginners), `BotStyle.excludes` (Evan 2001xxxx beginner skills get cast), and 8 chat sites printing raw `DAWNWARRIOR3`/`EVAN9`. | M | Full table: research-world sec. 9, research-combat sec. 6. One unit test per site. |
-| F3 | Turn `playable()` into a per-class switch, so each class goes live only when its combat and progression are done. | S | |
-| F4 | Make `BotBuild.branch/LINES/VARIANTS/GEAR` accept the keys 111/121/131/141/151, 211 and 221. Without this there is no AP/SP spending, no ammo (WA arrows, NW stars), wrong scroll and stat valuation for BW/Evan, and Aran buys any warrior weapon instead of a polearm. | M | Needs the build tables from 3.2. |
+| F1 | A `JobFamily` helper: Explorer 1-5, Cygnus 11-15, Aran 21, Evan 22, plus beginner stages 0/1000/2000/2001. It is the branch bit for reqJob (`job%1000/100`) and provides display names (Dawn Warrior, Blaze Wizard, Wind Archer, Night Walker, Thunder Breaker, Aran, Evan). | S | One place where every other site routes. **DONE (phase 1):** `server/bot/JobFamily.java` (family, beginner, line, branch, reqBit, asExplorer, display). |
+| F2 | Fix the job-arithmetic sites: `BotPotion.floorPct` (DW/Aran 55% to 40%), `BotTrade:660,669` (the class bit is `1<<10`/`1<<20`, so no offers match), `BotKpq.jobName` (null, so no PQ lobby ever), `BotLife.pickNolifers` (classes merged, plus a bogus class 0), `BotCreate.alt`, `BotSeed` home town, `BotEngage:350` (NW), `BotErrand:120` and `BotShopData:355` (Noblesse/Legend/Evan beginners), `BotStyle.excludes` (Evan 2001xxxx beginner skills get cast), and 8 chat sites printing raw `DAWNWARRIOR3`/`EVAN9`. | M | Full table: research-world sec. 9, research-combat sec. 6. One unit test per site. **DONE (phase 1):** routed through JobFamily: BotPotion.floorPct, BotTrade (bit + classWeapons), BotKpq.jobName, BotLife.pickNolifers, BotCreate.alt, BotSeed home town (Ereve / Rien / Henesys for Evan), BotEngage, BotShopData, BotStyle.excludes, 8 chat sites. BotErrand:120 left alone: the taxi script itself tests `getJobId() == 0`, so full fare for Noblesse/Legend/Evan is right. |
+| F3 | Turn `playable()` into a per-class switch, so each class goes live only when its combat and progression are done. | S | **DONE (phase 1):** `BotAttack.LIVE` = Explorer only; Cygnus, Aran, Evan stay off. |
+| F4 | Make `BotBuild.branch/LINES/VARIANTS/GEAR` accept the keys 111/121/131/141/151, 211 and 221. Without this there is no AP/SP spending, no ammo (WA arrows, NW stars), wrong scroll and stat valuation for BW/Evan, and Aran buys any warrior weapon instead of a polearm. | M | Needs the build tables from 3.2. **DONE (phase 1):** `BotBuild.branch` routes Cygnus/Aran/Evan jobs to keys 111..151, 211, 221 (`lineKey`); the tables are empty until phase 2, no job id crashes. |
 
 ### 3.1 Creation, rotation, population
 
@@ -72,7 +72,7 @@ Sources are pre-Big Bang guides: AyumiLove wordpress 2008-2009, hidden-street.ne
 | # | item | size |
 |---|---|---|
 | B1 | Branch tables (main/sec stat, AP offset rules, SP rows, variant shares) for the 7 classes, in the existing `Branch(...)` format, citing URLs. Cygnus gets extra AP (+2 for levels 11-17, +1 for 18-76, +7 at 2nd and 3rd job), so the Explorer AP offsets need Cygnus versions. | M |
-| B2 | Beginner SP loop: replace the hardcoded 1000/1001/1002 with `getBeginnerSkillBlock()` (10001000+, 20001000+, 20011000+). | S |
+| B2 | Beginner SP loop: replace the hardcoded 1000/1001/1002 with `getBeginnerSkillBlock()` (10001000+, 20001000+, 20011000+). **DONE (phase 1).** | S |
 | B3 | Evan per-book SP. `spend()` uses one SP counter, but Evan has 10 books (`GameConstants.getSkillBook`). It must spend per book, the book derived from the skill id. Confirm `getRemainingSp(int)` indexing. | M |
 | B4 | "Save SP until level" rows for the Cygnus level-100/110 unlocks: Brandish, Advanced Combo, Barrage, Speed Infusion, Hurricane, Bow Expert, Triple Throw, Venom. How the repo gates these is UNVERIFIED. | S |
 
@@ -80,10 +80,10 @@ Sources are pre-Big Bang guides: AyumiLove wordpress 2008-2009, hidden-street.ne
 
 | # | class | item | size |
 |---|---|---|---|
-| C1 | all | Add the mastery skill ids to `BotFight.masterySkillIds`: 11100000, 13100000, 13110003, 14100000, 15100001, 21100000, 21120001. Add `NOT_AUTO_BUFF` for Dark Sight 14001003, Dash 15001003, Transformation 15111002 and Vanish, so a bot doesn't vanish or morph mid-fight. | S |
+| C1 | all | Add the mastery skill ids to `BotFight.masterySkillIds`: 11100000, 13100000, 13110003, 14100000, 15100001, 21100000, 21120001. Add `NOT_AUTO_BUFF` for Dark Sight 14001003, Dash 15001003, Transformation 15111002 and Vanish, so a bot doesn't vanish or morph mid-fight. **DONE (phase 1):** masteries added; Vanish is an attack (needs Dark Sight on), not a buff, so it needs no entry. | S |
 | C2 | all | Ally roles (`BotAlly.Role.of`): Rage, Meditation, Haste 14101003, Speed Infusion, Evan Magic Shield / Magic Resistance / Recovery Aura, and the three Maple Warriors. | S-M |
 | C3 | Cygnus | Wind Archer and Night Walker spacing habits, taken from client or recorded data. Find out whether Thunder Breaker 1510 uses the Brawler accuracy case in the client. Cygnus crit passives in the bot's own crit roll. | M |
-| C4 | BW, Evan, NW | Add Teleport ids 12101003 and 22101001 to `BotSkillMove.TELEPORT` (movement and the LPQ Teleport duty). Accept Dark Sight 14001003 as the LPQ Dark Sight thief. Add Haste 14101003. | S |
+| C4 | BW, Evan, NW | Add Teleport ids 12101003 and 22101001 to `BotSkillMove.TELEPORT` (movement and the LPQ Teleport duty). Accept Dark Sight 14001003 as the LPQ Dark Sight thief. Add Haste 14101003. **DONE (phase 1):** Evan's Teleport range is 131..150 in Skill.wz (not the Explorer 130 flat to 10), so `BotSkillMove.teleportRange(skillId, level)` reads the WZ level node. | S |
 | E1 | Evan | Call `createDragon()` on bot login. The bot login path never creates the dragon, so a bot Evan has no Mir. | S |
 | E2 | Evan | `MOVE_DRAGON` sender so Mir follows the bot. Cosmetic; without it the dragon stands where it spawned. About +4.5% broadcast volume at a 4.5% Evan share. Optional (Q5). | M |
 | E3 | Evan | Sim tests and the `tier()` fix for 2210-2218. Check the shapes of Dragon Fury, Earthquake, Phantom Imprint, Blaze, Flame Wheel and Dark Fog. Evan crit 22140000 and the dark element are UNCONFIRMED in the client formula. | M |
