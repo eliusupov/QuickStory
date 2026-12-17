@@ -93,13 +93,13 @@ class BotAranBuildSimTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("JobAdvance FOURTH_JOB_SKILLS has no 2112 entry: Aran 4th-job skills stay master 0; enable once it teaches them")
-    void fourthJobGivesEverySkillOfHisTableAMasterLevelSoItsBookCanBeBought() throws Exception {
+    void onlyTheThreeSkillsTheWzGivesAMasterLevelHaveOneAtTheAdvance() throws Exception {
         try (BotSim s = new BotSim(false, 140010000, new Point(-60, 215), new Point(150, 215), Job.ARAN4, 120)) {
             for (int[] row : BotBuild.tableOf(s.bot)) {
                 Skill sk = SkillFactory.getSkill(row[0]);
                 if (row[0] / 10000 == 2112 && sk.isFourthJob()) {
-                    assertTrue(s.bot.getMasterLevel(sk) > 0, row[0] + " has no master level: no SP, no book");
+                    boolean wz = row[0] == 21120001 || row[0] == 21120002 || row[0] == 21121003;
+                    assertEquals(wz, s.bot.getMasterLevel(sk) > 0, row[0] + ": master level only where Skill.wz has masterLevel; the rest wait for a book");
                 }
             }
         }

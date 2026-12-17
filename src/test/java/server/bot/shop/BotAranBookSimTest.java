@@ -97,6 +97,29 @@ class BotAranBookSimTest {
         }
     }
 
+    @Test
+    void booksInHisBagAreReadAndTheirSkillsGetSp() throws Exception {
+        try (BotSim s = new BotSim(false, 140010000, new Point(250, 215), new Point(150, 215), Job.ARAN4, 120)) {
+            Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());
+            Character bot = s.bot;
+            int[][] skillOfBook = {{2280003, 21121000}, {2280013, 21120005}, {2280014, 21120004}, {2280015, 21120006}, {2280016, 21120007}, {2280002, 21121008}};
+            for (int[] b : skillOfBook) {
+                assertEquals(0, bot.getMasterLevel(SkillFactory.getSkill(b[1])), b[1] + " has no master level before its book");
+                if (bot.getInventory(InventoryType.USE).findById(b[0]) == null) { // the 4th-job advance already gave him 2280003
+                    bot.getInventory(InventoryType.USE).addItem(new Item(b[0], (short) 0, (short) 1));
+                }
+            }
+            Mockito.when(ShopFactory.getInstance().getShop(2080001)).thenReturn(null);
+            for (int i = 0; i < 5; i++) { // each book reads at 100%
+                BotShop.book(bot);
+            }
+            for (int[] b : skillOfBook) {
+                assertEquals(Math.min(10, SkillFactory.getSkill(b[1]).getMaxLevel()), bot.getMasterLevel(SkillFactory.getSkill(b[1])), b[1] + " after book " + b[0]);
+                assertEquals(null, bot.getInventory(InventoryType.USE).findById(b[0]), "book " + b[0] + " is used up");
+            }
+        }
+    }
+
     private static int masters(Character c, List<Integer> skills) {
         int n = 0;
         for (int id : skills) {
