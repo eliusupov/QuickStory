@@ -177,8 +177,6 @@ class BotEconomyNewClassesTest {
         assertEquals(List.of(MATK_SCROLL), scrollsFor(me(2218, bwWand), bwWand), "Evan 10: magic attack");
     }
 
-    // ---- Cygnus ----
-
     @Test
     @Tag("sim")
     void everyCygnusLineBuysWearsAndAmmosItsOwnKind() throws Exception {
