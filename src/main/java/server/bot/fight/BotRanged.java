@@ -49,8 +49,8 @@ public final class BotRanged implements BotAttack {
             Map.entry(15111006, 150), Map.entry(15111007, 60), Map.entry(21100004, 60), Map.entry(21110004, 60));
     /** Ball travel per px of distance and its fit to the recorded Arrow Blow rows (bow only, 49 rows, rms 2.8 ms; other weapons unconfirmed). */
     static final double TRAVEL_MS_PER_PX = 1.4866;
-    /** Ms the ball adds to the hit frame before it travels: 423 fitted minus the bow shoot1 hit frame 409 at speed 5 (same rows; unconfirmed beyond them). */
-    static final int BALL_LEAD_MS = 14;
+    /** Ms the ball adds to the hit frame before it travels: 0, the recorded bow (423 vs 421) and crossbow (623 vs 627) delays equal the client-scaled frames before the afterimage frame. */
+    static final int BALL_LEAD_MS = 0;
     /** Bytes 32..37 of every recorded ranged head (constant over 57 rows); meaning unknown (unconfirmed). */
     static final byte[] HEAD_UNKNOWN = {(byte) 0x92, (byte) 0xB3, (byte) 0xB2, 0x39, (byte) 0xBB, 0x09};
     private static final Map<Integer, Integer> HEAD_BYTE_41 = Map.of(22, 3, 23, 4, 86, 9); // by the action code, in every recorded row (v84 truth log: 2145 rows)

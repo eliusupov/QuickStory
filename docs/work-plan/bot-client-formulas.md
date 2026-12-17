@@ -393,3 +393,25 @@ The table at 0xb928e0 is CVecCtrlSummoned (Cygnus summons), not the mob. Walking
 | climb | 129-130 px/s at 130 % | 125 px/s at any speed | 3.0 x walkSpeed per 30 ms: 99 px/s at 100 %, 128.7 px/s at 130 % |
 | tick | 30 ms | 8 ms | 30 ms |
 | mob walk (Pig, speed sum 100) | not measured | ~62 px/s (force model) | 125 px/s (engine, `clamp(10..140, 100 + speed) x 0.01 x 125`); Snail 44 px/s |
+
+### L. Attack timing for Cygnus, Aran and Evan (`BotTiming`; DIS + Unicorn StringPool, v84 image, all VAs base 0x400000)
+
+All attack, buff and keydown skills of the three classes go through the same client path as the Explorers, so one formula covers them (`BotTimingTest.cygnusAranEvanSkillsTimeLikeTheClient` pins 46 skills at speeds 2, 5, 10).
+
+| what | client | VA |
+|---|---|---|
+| action table | 173 entries, stride 0x18, index = wire action code; names decoded with the StringPool (key 0xb51c0c, rotate by seed, `xor==0` keeps the key byte). `CODES` equals it entry for entry, including swingT2PoleArm 123 ... finalCharge 135, finalBlow 137, finalToss 138, magicmissile 139 ... Evan dragon codes 141-161 | init 0x4a8b24..0x4ab5d5, table 0xc45ae8 |
+| frame delays | body loader reads Character.wz 00002000.img: a missing `delay` is 150, a present 0 stays 0, a negative delay counts as its size; a composite (frames with an `action` child) | 0x406b93 |
+| speed scaling | every action but walk: `s = clamp(speed, 2, 10)`, each frame plays `(s + 10) * delay / 16` ms (integer divide per frame). The old `1.6 - s/10` was 0.75 vs 0.714 at speed 2, 1.1875 vs 1.4286 at 9, 1.25 vs 1.667 at 10 | 0x4556df, 0x45637f |
+| frame stepping | 30 ms tick: `remaining -= 30`; at <= 0 the next frame starts and its scaled delay is added to what is left over. A 0 ms frame still costs one tick. Total = tick count until the last frame ends | CAvatar::Update 0x453dde |
+| attack speed | `s = weapon attackSpeed; Double Stab (4001334) -2; + booster + Speed Infusion (both negative buff values); cap 10, floor 2` | 0x787373 (booster = CTS bit 11, Speed Infusion = two-state stat 4) |
+| action choice | a skill's Skill.wz `action` list, picked `list[rnd % count]` (Brandish 11111004 = brandish1 / brandish2); a skill without one uses the weapon family row | 0x78839e, 0x788423, rows 0xc34088 |
+| hit time | the client schedules the effect at `entry[+0x10] * scaledSum / rawSum` (negative-delay share of a composite, all but the last frame of a plain action) | 0x98a567 (melee), 0x98ee54 (shoot) |
+
+What the bots use for the hit: the scaled time before the first positive-delay frame of a composite, and before the afterimage's first frame for a plain action. The recorded bow and crossbow ball delays (`client-truth-ranged.log`, 302 rows) match that: bow shoot1 at speed 5 = 281 + 140 = 421 ms against a recorded 423, crossbow shoot2 = 627 against 623, so `BotRanged.BALL_LEAD_MS` is 0 (it was 14, fitted to the old 409 ms hit). The 0x98a567 effect time is a different number for a plain action (all but its last frame), so it is not used.
+
+Checked against `combat-truth.log` (grep only; it has no Cygnus, Aran or Evan rows): the lower quartile of consecutive same-skill attack gaps equals the tick total within one tick: Double Stab speed 2 600 ms (recorded p25 585-660), claw 4001344 speed 4 720 (719), speed 6 810 (792-835), bow 3001004 speed 5 750 (737), gun 5001003 speed 5 480 (490), sword 1001004 speed 4 720 (715-719), spear speed 5 750 (744-746). The old rate model was 5-8 % short on all of them.
+
+Changes for existing Explorer timing (the client proves the old numbers wrong): totals move +5 % at speed 2, +8 % at 4, +3 % at 5, +1 % at 6, -17 % at 9, -25 % at 10; Double Stab now swings two speed steps faster (a dagger 4 becomes 2); Speed Infusion (`Bot.attackSpeed`) counts; plain-action hits move by up to 12 ms.
+
+Unverified: the family row a basic attack picks for polearm (`info/attack` 2: the client row is {swingT2, swingP1, swingP2, stabT1, stabT2}, `FAMILY[2]` keeps its two stances); Evan prepare actions (`breathe_prepare`, `icebreathe_prepare`) and the keydown ends of Hurricane 13111002, Poison Bomb 14111006, Corkscrew 15101003 (the bots swing their weapon stance per keydown tick as for Explorer keydown skills); the unknown percent stat that 0x787373 interpolates toward 10 (bots have none).

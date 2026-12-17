@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Attack animation timing and action codes from the WZ data, the way the client derives them
- * (HeavenClient: BodyDrawInfo, Char.get_attackdelay, Player.get_integer_attackspeed).
+ * Attack animation timing and action codes from the WZ data, the way the v84 client derives them
+ * (bot-client-formulas.md section L: 0x406b93 body loader, 0x4556df frame scaling, 0x453dde 30 ms frame tick, 0x787373 attack speed).
  */
 public final class BotTiming {
     /** One swing: body action name, its wire code, ms until the hit frame, ms until the animation ends. */
@@ -35,14 +35,22 @@ public final class BotTiming {
             {"shot"},
     };
 
-    private record BodyKey(String action, int skillId, String after, int level10) {
-    }
-
     private record MoveKey(int skillId, int weaponId, int level10, int speed) {
     }
 
+    private record TimeKey(String action, int skillId, String after, int level10, int speed) {
+    }
+
+    /** A body action's frame delays as the client loads them (|delay|), and for a composite the first frame with a positive delay (the hit); -1 for a plain one. */
+    private record Frames(int[] delay, int composeHit) {
+    }
+
+    private static final int TICK = 30; // CAvatar::Update advances frames in 30 ms steps
+    private static final int DOUBLE_STAB = 4001334; // the client takes 2 off its attack speed
     private static final Map<MoveKey, Move> AT_ZERO = new ConcurrentHashMap<>();
-    private static final Map<BodyKey, int[]> BODY = new ConcurrentHashMap<>(); // action -> {hitMs, totalMs}
+    private static final Map<String, Frames> BODY = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> FIRST = new ConcurrentHashMap<>();
+    private static final Map<TimeKey, int[]> TIMED = new ConcurrentHashMap<>(); // action, speed -> {hitMs, totalMs}
     private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
     private static final List<String> CODES = List.of((
@@ -72,18 +80,23 @@ public final class BotTiming {
     private BotTiming() {
     }
 
-    /** The client's integer attack speed: weapon attackSpeed plus the booster (a negative value in the buff), never below 2. */
+    /** The client's integer attack speed (0x787373): weapon attackSpeed plus the booster and Speed Infusion (negative in the buff), 2..10. */
     public static int speed(int weaponSpeed, Integer booster) {
-        return Math.max(2, weaponSpeed - (booster == null ? 0 : Math.abs(booster)));
+        return speed(weaponSpeed, booster, null);
     }
 
-    /** Animation playback rate, speed 6 = 1.0x, 0.1 per step (v84 recordings: bow shoot1 800 ms and gun doublefire 550 ms at speed 5 repeat every ~730 and ~500 ms). */
+    public static int speed(int weaponSpeed, Integer booster, Integer infusion) {
+        int s = weaponSpeed - (booster == null ? 0 : Math.abs(booster)) - (infusion == null ? 0 : Math.abs(infusion));
+        return Math.max(2, Math.min(10, s));
+    }
+
+    /** Animation playback rate = 16 / (speed + 10): the client plays each frame in (speed + 10) / 16 of its WZ delay (0x45637f). */
     public static double rate(int speed) {
-        return 1.6 - speed / 10.0;
+        return 16.0 / (Math.max(2, Math.min(10, speed)) + 10);
     }
 
-    static int scale(int ms, int speed) {
-        return (int) (ms / rate(speed));
+    private static int frame(int delay, int speed) {
+        return (Math.max(2, Math.min(10, speed)) + 10) * delay / 16;
     }
 
     public static int weaponSpeed(int weaponId) {
@@ -100,7 +113,7 @@ public final class BotTiming {
      * stances (proneStab while lying down). `rnd` in [0,1) picks among alternatives.
      */
     public static Move move(int skillId, int weaponId, int charLevel, int speed, boolean prone, double rnd) {
-        if (rnd == 0 && !prone) { // the pick prices every option at rnd 0 each tick; the level only enters as level / 10
+        if (rnd == 0 && !prone) { // the pick prices every option at rnd 0 each tick
             return BotCache.get(AT_ZERO, new MoveKey(skillId, weaponId, charLevel / 10, speed), k -> compute(skillId, weaponId, charLevel, speed, false, 0));
         }
         return compute(skillId, weaponId, charLevel, speed, prone, rnd);
@@ -108,7 +121,9 @@ public final class BotTiming {
 
     static Move compute(int skillId, int weaponId, int charLevel, int speed, boolean prone, double rnd) {
         String action = skillId > 0 ? skillAction(skillId, rnd) : null;
-        String after = (String) weapon(weaponId)[2];
+        if (skillId == DOUBLE_STAB) {
+            speed = Math.max(2, speed - 2);
+        }
         if (action == null) {
             action = prone ? "proneStab" : regular(weaponId, rnd);
         }
@@ -118,8 +133,8 @@ public final class BotTiming {
         if (action.equals("shot")) {
             action = "handgun"; // the client sends code 93 but plays the gun shot as this composite action
         }
-        int[] t = body(action, skillId, after, charLevel);
-        return new Move(action, code, scale(t[0], speed), scale(t[1], speed));
+        int[] t = timed(action, skillId, (String) weapon(weaponId)[2], charLevel, speed);
+        return new Move(action, code, t[0], t[1]);
     }
 
     /** A buff cast plays its Skill.wz action when it has one; null when the skill has none (he keeps his stance). */
@@ -144,7 +159,6 @@ public final class BotTiming {
     }
 
     private static final java.util.Map<String, List<String>> STANCES = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<String, Integer> FIRST = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static List<String> afterimageStances(String after) {
         return BotCache.get(STANCES, after, BotTiming::readStances);
@@ -178,37 +192,55 @@ public final class BotTiming {
         return list.isEmpty() ? null : list.get((int) (rnd * list.size()));
     }
 
-    /** {hitMs, totalMs} at playback rate 1 for a body action; skills with their own afterimage override the weapon's. */
-    private static int[] body(String action, int skillId, String after, int charLevel) {
-        return BotCache.get(BODY, new BodyKey(action, skillId, after, charLevel / 10), k -> {
-            Data a = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img").getChildByPath(action);
-            if (a == null) {
-                return new int[]{0, 0};
+    /**
+     * {hitMs, totalMs} of a body action at an attack speed. Every frame plays (speed + 10) / 16 of its delay (0x45637f) and frames advance in
+     * 30 ms ticks (0x453dde), so the total is the tick count until the last frame ends. The hit is the scaled time before the first positive
+     * composite frame, or before the afterimage's first frame (the recorded bow ball delays pin that, not the 0x98a567 effect time).
+     */
+    private static int[] timed(String action, int skillId, String after, int charLevel, int speed) {
+        return BotCache.get(TIMED, new TimeKey(action, skillId, after, charLevel / 10, Math.max(2, Math.min(10, speed))), k -> {
+            int[] raw = frames(action).delay();
+            int hitFrame = frames(action).composeHit() >= 0 ? frames(action).composeHit() : firstFrame(skillId, after, action, charLevel);
+            int hit = 0;
+            for (int i = 0; i < Math.min(hitFrame, raw.length); i++) {
+                hit += frame(raw[i], k.speed());
             }
-            int total = 0;
+            int played = 0;
+            int left = raw.length == 0 ? 0 : frame(raw[0], k.speed());
+            for (int i = 0; raw.length > 0; ) {
+                played += TICK;
+                left -= TICK;
+                if (left <= 0) {
+                    if (++i >= raw.length) {
+                        break;
+                    }
+                    left += frame(raw[i], k.speed());
+                }
+            }
+            return new int[]{hit, played};
+        });
+    }
+
+    /** Body loader 0x406b93: a missing delay is 150 and a negative one counts by its size (a negative frame is before the hit of a composite). */
+    private static Frames frames(String action) {
+        return BotCache.get(BODY, action, k -> {
+            Data a = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img").getChildByPath(k);
+            List<Integer> delays = new ArrayList<>();
             int hit = -1;
-            int first = firstFrame(skillId, after, action, charLevel);
-            int i = 0;
-            for (Data f : a) {
+            boolean composite = false;
+            for (Data f : a == null ? List.<Data>of() : a) {
                 if (!f.getName().chars().allMatch(Character::isDigit)) {
                     continue;
                 }
-                int d = DataTool.getIntConvert("delay", f, 0);
-                if (f.getChildByPath("action") != null) { // composite: sign marks the hit frame, 0 means 100 and hits
-                    d = d == 0 ? 100 : d;
-                    if (hit < 0 && d > 0) {
-                        hit = total;
-                    }
-                    total += Math.abs(d);
-                } else {
-                    if (hit < 0 && i >= first) {
-                        hit = total;
-                    }
-                    total += d <= 0 ? 100 : d;
+                int d = DataTool.getIntConvert("delay", f, 150);
+                composite |= f.getChildByPath("action") != null;
+                if (hit < 0 && d >= 0) {
+                    hit = delays.size();
                 }
-                i++;
+                delays.add(Math.abs(d));
             }
-            return new int[]{hit < 0 ? total : hit, total};
+            int[] d = delays.stream().mapToInt(Integer::intValue).toArray();
+            return new Frames(d, composite ? (hit < 0 ? d.length : hit) : -1);
         });
     }
 

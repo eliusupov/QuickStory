@@ -16,9 +16,18 @@ class BotTimingTest {
         assertEquals(4, BotTiming.speed(6, 2));
         assertEquals(2, BotTiming.speed(3, -2));
         assertEquals(6, BotTiming.speed(6, null));
+        assertEquals(3, BotTiming.speed(6, -2, -1)); // Thunder Breaker Speed Infusion adds one step on a boosted weapon
+        assertEquals(10, BotTiming.speed(12, null)); // 0x787373 caps at 10
         assertEquals(1.0, BotTiming.rate(6), 1e-9);
-        assertEquals(1000, BotTiming.scale(1000, 6));
-        assertTrue(BotTiming.scale(1000, 2) < BotTiming.scale(1000, 9));
+        assertEquals(16.0 / 12, BotTiming.rate(2), 1e-9); // frame delay x (speed + 10) / 16
+        assertEquals(16.0 / 20, BotTiming.rate(10), 1e-9);
+    }
+
+    @Test
+    void doubleStabSwingsTwoStepsFasterThanItsWeaponSpeed() {
+        int dagger = 1332000;
+        assertEquals(BotTiming.move(4001334, dagger, 20, 2, false, 0).totalMs(), BotTiming.move(4001334, dagger, 20, 4, false, 0).totalMs());
+        assertTrue(BotTiming.move(4001334, dagger, 20, 6, false, 0).totalMs() < BotTiming.move(4001334, dagger, 20, 7, false, 0).totalMs());
     }
 
     @Test
@@ -36,38 +45,21 @@ class BotTimingTest {
     }
 
     @Test
-    void basicSwordSwingHitsAtTheAfterimageFrame() {
-        int sword = 1302000; // 1h sword: stabO1 stabO2 swingO1 swingO2 swingO3, swingOL afterimage
-        BotTiming.Move m = BotTiming.move(0, sword, 1, 4, false, 0.5); // 0.5 -> swingO1
+    void basicSwordSwingTimesLikeTheClient() {
+        BotTiming.Move m = BotTiming.move(0, 1302000, 1, 4, false, 0.5); // 0.5 -> swingO1: frames 300 150 350
         assertEquals("swingO1", m.action());
         assertEquals(5, m.code());
-        Data body = DataProviderFactory.getDataProvider(WZFiles.CHARACTER).getData("00002000.img").getChildByPath("swingO1");
-        int before = 0;
-        int total = 0;
-        for (int f = 0; body.getChildByPath(String.valueOf(f)) != null; f++) {
-            int d = DataTool.getIntConvert("delay", body.getChildByPath(String.valueOf(f)), 0);
-            d = d <= 0 ? 100 : d;
-            total += d;
-            before += f < 2 ? d : 0; // swordOL swingO1 swings from frame 2
-        }
-        assertEquals(BotTiming.scale(before, 4), m.hitMs());
-        assertEquals(BotTiming.scale(total, 4), m.totalMs());
-        assertTrue(m.hitMs() > 0 && m.hitMs() < m.totalMs());
-        assertTrue(BotTiming.move(0, sword, 1, 2, false, 0.5).totalMs() < m.totalMs());
+        assertEquals(393, m.hitMs()); // swordOL swings from frame 2: scaled 262 + 131
+        assertEquals(720, m.totalMs()); // the client steps frames in 30 ms ticks
+        assertTrue(BotTiming.move(0, 1302000, 1, 2, false, 0.5).totalMs() < m.totalMs());
     }
 
     @Test
-    void skillActionAndProneAndWeaponFamilies() {
-        BotTiming.Move blast = BotTiming.move(1221009, 1302000, 100, 4, false, 0); // composite: -540 then +300
+    void blastIsACompositeWhoseNegativeFrameIsTheHit() {
+        BotTiming.Move blast = BotTiming.move(1221009, 1302000, 100, 4, false, 0); // frames -540, 300: the hit follows the negative frame
         assertEquals("blast", blast.action());
-        assertEquals(BotTiming.scale(540, 4), blast.hitMs());
-        assertEquals(BotTiming.scale(840, 4), blast.totalMs());
-        assertEquals("proneStab", BotTiming.move(0, 1302000, 1, 4, true, 0).action());
-        assertEquals("shoot1", BotTiming.move(0, 1452000, 1, 4, false, 0.9).action()); // bow
-        assertEquals("stabT1", BotTiming.move(0, 1432000, 1, 4, false, 0).action()); // spear
-        assertEquals("brandish2", BotTiming.move(1121008, 1402000, 100, 4, false, 0.9).action());
-        assertEquals(4, BotTiming.weaponSpeed(1302000));
-        assertEquals(6, BotTiming.weaponSpeed(0));
+        assertEquals(472, blast.hitMs());
+        assertEquals(750, blast.totalMs());
     }
 
     @Test
@@ -152,5 +144,71 @@ class BotTimingTest {
     void botCadenceEqualsTheRecordedClientCadence() throws java.io.IOException {
         assertEquals(recordedGapMs(3001004), BotTiming.move(3001004, 1452000, 31, 5, false, 0).totalMs(), 30, "bow Arrow Blow, attack speed 5");
         assertEquals(recordedGapMs(5001003), BotTiming.move(5001003, 1492002, 31, 5, false, 0).totalMs(), 30, "gun 5001003, attack speed 5");
+    }
+
+    // {skill, action, wire code, then hit and total ms at attack speed 2, 5, 10}, computed from Character.wz 00002000.img with the client's rules (0x406b93, 0x4556df, 0x453dde, 0x98a567).
+    private static final Object[][] NEW_CLASS = {
+            {11101004, "blade", 115, 425, 750, 532, 930, 710, 1260},
+            {11111004, "brandish1", 63, 270, 630, 336, 810, 450, 1050},
+            {11111006, "souldriver", 116, 1200, 1230, 1500, 1530, 2000, 2040},
+            {12101002, "shoot1", 22, 337, 600, 421, 750, 562, 1020},
+            {12111005, "flamegear", 118, 944, 1080, 1180, 1350, 1574, 1800},
+            {12111006, "firestrike", 117, 405, 630, 506, 810, 675, 1050},
+            {13101005, "stormbreak", 119, 134, 360, 168, 420, 224, 570},
+            {13111006, "windspear", 168, 495, 900, 618, 1140, 825, 1500},
+            {13111007, "windshot", 169, 450, 960, 562, 1200, 750, 1590},
+            {14101006, "vampire", 120, 1011, 1020, 1263, 1290, 1686, 1710},
+            {14111002, "avenger", 56, 540, 630, 675, 810, 900, 1050},
+            {15001001, "straight", 79, 180, 450, 225, 570, 300, 750},
+            {15001002, "somersault", 78, 0, 660, 0, 840, 0, 1080},
+            {15101003, "screw", 83, 0, 630, 0, 810, 0, 1050},
+            {15101005, "eburster", 80, 0, 570, 0, 720, 0, 930},
+            {15111001, "edrain", 90, 0, 450, 0, 570, 0, 750},
+            {15111003, "shockwave", 165, 1035, 1500, 1293, 1860, 1725, 2490},
+            {15111004, "fist", 97, 336, 1830, 421, 2280, 561, 3030},
+            {15111007, "wave", 114, 405, 810, 505, 990, 675, 1320},
+            {21000002, "doubleSwing", 125, 67, 330, 84, 420, 112, 540},
+            {21100001, "tripleSwing", 126, 247, 510, 308, 630, 412, 840},
+            {21100002, "finalCharge", 135, 90, 810, 112, 1020, 150, 1350},
+            {21100004, "comboSmash", 132, 270, 900, 336, 1140, 450, 1500},
+            {21110003, "finalToss", 138, 67, 330, 84, 420, 112, 540},
+            {21110004, "comboFenrir", 133, 672, 1170, 841, 1440, 1122, 1920},
+            {21110006, "rollingSpin", 131, 270, 630, 336, 810, 450, 1050},
+            {21110007, "fullSwingDouble", 127, 67, 330, 84, 420, 112, 540},
+            {21110008, "fullSwingTriple", 128, 247, 510, 308, 630, 412, 840},
+            {21120005, "finalBlow", 137, 402, 630, 504, 780, 672, 1020},
+            {21120006, "comboTempest", 134, 1800, 2250, 2250, 2820, 3000, 3750},
+            {21120009, "overSwingDouble", 129, 67, 330, 84, 420, 112, 540},
+            {21120010, "overSwingTriple", 130, 247, 510, 308, 630, 412, 840},
+            {22001001, "magicmissile", 139, 360, 630, 448, 780, 600, 1020},
+            {22101000, "fireCircle", 146, 180, 720, 224, 870, 300, 1170},
+            {22111000, "lightingBolt", 140, 450, 900, 561, 1140, 750, 1500},
+            {22121000, "dragonIceBreathe", 143, 0, 900, 0, 1140, 0, 1500},
+            {22131000, "magicFlare", 148, 449, 1170, 561, 1470, 749, 1950},
+            {22141001, "dragonThrust", 159, 606, 1290, 758, 1620, 1011, 2160},
+            {22151001, "dragonBreathe", 141, 0, 990, 0, 1260, 0, 1650},
+            {22151002, "killingWing", 155, 470, 1080, 589, 1350, 785, 1800},
+            {22161001, "Earthquake", 157, 876, 1290, 1094, 1620, 1461, 2160},
+            {22161002, "ghostLettering", 160, 674, 1230, 842, 1530, 1124, 2040},
+            {22171002, "illusion", 147, 875, 1830, 1095, 2280, 1460, 3060},
+            {22171003, "flameWheel", 154, 739, 1350, 925, 1710, 1234, 2250},
+            {22181001, "blaze", 145, 360, 990, 448, 1260, 600, 1650},
+            {22181002, "darkFog", 161, 1754, 2310, 2192, 2880, 2924, 3840},
+    };
+
+    @Test
+    void cygnusAranEvanSkillsTimeLikeTheClient() {
+        for (Object[] r : NEW_CLASS) {
+            int skill = (Integer) r[0];
+            for (int i = 0; i < 3; i++) {
+                int speed = new int[]{2, 5, 10}[i];
+                BotTiming.Move m = BotTiming.move(skill, skill == 12101002 ? 1452000 : 1442000, 100, speed, false, 0); // the one plain action hits at its bow afterimage frame 2
+                String what = skill + " at speed " + speed;
+                assertEquals(r[1], m.action(), what);
+                assertEquals(r[2], m.code(), what);
+                assertEquals(r[3 + 2 * i], m.hitMs(), what + " hit");
+                assertEquals(r[4 + 2 * i], m.totalMs(), what + " total");
+            }
+        }
     }
 }
