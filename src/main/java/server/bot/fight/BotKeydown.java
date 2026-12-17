@@ -157,7 +157,7 @@ final class BotKeydown {
             b.note("skill", "no action data for skill " + sw.skill() + ", using the weapon stance");
             mv = BotTiming.move(0, wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());
         }
-        EFFECT.handlePacket(BotPackets.in(press(sw.skill(), bot.getSkillLevel(sw.skill()), mv.code(), sw.left(), speed)), bot.getClient());
+        EFFECT.handlePacket(BotPackets.in(press(sw.skill(), bot.getSkillLevel(sw.skill()), BotTiming.prepareCode(sw.skill()), sw.left(), speed)), bot.getClient());
         long now = BotClock.now();
         int end = endMs(sw.skill(), mv);
         BotTiming.Move move = mv;

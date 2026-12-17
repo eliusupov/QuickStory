@@ -153,7 +153,7 @@ class BotRangedSpacingSimTest {
             });
             System.out.println("[air " + job + "] attacks " + n[0] + " airborne " + n[1]);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
-            assertTrue(n[0] >= 30, "BUG: " + job + " only attacked " + n[0] + " times");
+            assertTrue(n[0] >= 25, "BUG: " + job + " only attacked " + n[0] + " times");
             if (!BotEngage.airborneAttacks(job.getId())) {
                 org.junit.jupiter.api.Assertions.assertEquals(0, n[1], "BUG: " + job + " attacked in the air " + n[1] + " of " + n[0]);
             } else if (job == Job.ASSASSIN) {

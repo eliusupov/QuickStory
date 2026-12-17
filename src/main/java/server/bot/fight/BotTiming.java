@@ -21,11 +21,11 @@ public final class BotTiming {
     public record Move(String action, int code, int hitMs, int totalMs) {
     }
 
-    // Stances per weapon info/attack family; the v84 client plays only the codes of its own per-family tables (0x7887b9 rows at 0xc34088 / 0xc34238), the rest of a remote swing is dropped.
+    // Stances per weapon info/attack family; the v84 client plays only the codes of its own per-family tables (0x7887b9 / 0x7888dc: melee rows at 0xc34088, ranged rows at 0xc34238; the F rows are final attacks), the rest of a remote swing is dropped.
     private static final String[][] FAMILY = {
             null,
             {"stabO1", "stabO2", "swingO1", "swingO2", "swingO3"},
-            {"stabT1", "swingP1"},
+            {"swingT2", "swingP1", "swingP2", "stabT1", "stabT2"}, // spear and polearm: the client row 0xc340b8 in its order
             {"shoot1"},
             {"shoot2"},
             {"stabO1", "stabO2", "swingT1", "swingT2", "swingT3"},
@@ -52,6 +52,7 @@ public final class BotTiming {
     private static final Map<String, Integer> FIRST = new ConcurrentHashMap<>();
     private static final Map<TimeKey, int[]> TIMED = new ConcurrentHashMap<>(); // action, speed -> {hitMs, totalMs}
     private static final Map<Integer, List<String>> ACTIONS = new ConcurrentHashMap<>(); // skill id -> Skill.wz action names (empty: none)
+    private static final Map<Integer, Integer> PREPARE = new ConcurrentHashMap<>();
     private static final Map<Integer, Object[]> WEAPONS = new ConcurrentHashMap<>(); // {speed, family, afterimage}
     private static final List<String> CODES = List.of((
             "walk1 walk2 stand1 stand2 alert swingO1 swingO2 swingO3 swingOF swingT1 swingT2 swingT3 swingTF swingP1 swingP2 swingPF "
@@ -140,6 +141,15 @@ public final class BotTiming {
     /** A buff cast plays its Skill.wz action when it has one; null when the skill has none (he keeps his stance). */
     public static Move cast(int skillId, int weaponId, int charLevel, int speed) {
         return skillAction(skillId, 0) == null ? null : move(skillId, weaponId, charLevel, speed, false, 0);
+    }
+
+    /** The action code a keydown press carries: Skill.wz prepare/action through the client table (0x4ae28a, loader 0x77f8d7, written at 0x9a9f2c); -1 when absent or unknown ("dash"). */
+    public static int prepareCode(int skillId) {
+        return BotCache.get(PREPARE, skillId, id -> {
+            Data job = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(String.format("%03d.img", id / 10000));
+            String name = job == null ? null : DataTool.getString(job.getChildByPath("skill/" + id + "/prepare/action"), null);
+            return name == null ? -1 : code(name);
+        });
     }
 
     private static String regular(int weaponId, double rnd) {

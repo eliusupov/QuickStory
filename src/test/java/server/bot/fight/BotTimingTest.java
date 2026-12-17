@@ -146,6 +146,29 @@ class BotTimingTest {
         assertEquals(recordedGapMs(5001003), BotTiming.move(5001003, 1492002, 31, 5, false, 0).totalMs(), 30, "gun 5001003, attack speed 5");
     }
 
+    @Test
+    void aranPolearmAndSpearPlayExactlyTheClientRowOfFamilyTwo() {
+        for (int weapon : new int[]{1442000, 1432000}) { // both info/attack 2 -> row 0xc340b8 = {10, 13, 14, 19, 20}
+            java.util.Set<Integer> codes = new java.util.TreeSet<>();
+            for (int i = 0; i < 100; i++) {
+                codes.add(BotTiming.move(0, weapon, 100, 6, false, i / 100.0).code());
+            }
+            assertEquals(java.util.Set.of(10, 13, 14, 19, 20), codes, "weapon " + weapon);
+        }
+    }
+
+    @Test
+    void keydownPressCarriesThePrepareActionCode() {
+        assertEquals(142, BotTiming.prepareCode(22151001)); // Evan Fire Breath: breathe_prepare
+        assertEquals(144, BotTiming.prepareCode(22121000)); // Ice Breath: icebreathe_prepare
+        assertEquals(22, BotTiming.prepareCode(13111002)); // Wind Archer Hurricane: shoot1, like 3121004
+        assertEquals(22, BotTiming.prepareCode(3121004));
+        assertEquals(-1, BotTiming.prepareCode(15101003)); // Thunder Breaker Corkscrew: "dash", not in the 173 entry table
+        assertEquals(-1, BotTiming.prepareCode(14111006)); // Poison Bomb
+        assertEquals(-1, BotTiming.prepareCode(5101004)); // the Explorer Corkscrew has the same data
+        assertEquals(-1, BotTiming.prepareCode(1001005)); // no prepare node
+    }
+
     // {skill, action, wire code, then hit and total ms at attack speed 2, 5, 10}, computed from Character.wz 00002000.img with the client's rules (0x406b93, 0x4556df, 0x453dde, 0x98a567).
     private static final Object[][] NEW_CLASS = {
             {11101004, "blade", 115, 425, 750, 532, 930, 710, 1260},
