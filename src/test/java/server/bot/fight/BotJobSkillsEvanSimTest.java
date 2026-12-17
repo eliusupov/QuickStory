@@ -73,11 +73,14 @@ class BotJobSkillsEvanSimTest {
             Set<Integer> used = new TreeSet<>();
             s.run(600_000, () -> {
                 used.addAll(used(s));
+                if (!s.bot.getMap().getMapObjectsInRange(new Point(0, 0), Double.POSITIVE_INFINITY, List.of(server.maps.MapObjectType.MIST)).isEmpty()) {
+                    used.add(22161003); // a mist has no foreign effect packet: it stands on the map
+                }
                 return used.containsAll(casts) && used.stream().anyMatch(attacks::contains) && pigs.stream().anyMatch(m -> m.getHp() < start.get(m)); // a swing can miss: wait for a hit
             });
             Set<Integer> notCast = new TreeSet<>(casts);
             notCast.removeAll(used);
-            notCast.removeIf(id -> replaced(s, id, used) || id == 22171004 || id == 22181003 || id == 22161003); // Hero's Will: BotHeal casts it on a status no item cures; Soul Stone: BotAlly on a dead party member; Recovery Aura is not cast yet
+            notCast.removeIf(id -> replaced(s, id, used) || id == 22171004 || id == 22181003); // Hero's Will: BotHeal casts it on a status no item cures; Soul Stone: BotAlly on a dead party member
             System.out.println("[evan " + job + "] attacks " + attacks + " casts " + casts + " used " + used + " not cast " + notCast);
             assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw: " + s.tickErrors);
             assertTrue(pigs.stream().anyMatch(m -> m.getHp() < start.get(m)), job + " hurt no pig");

@@ -3,6 +3,7 @@ package server.bot.fight;
 import client.Character;
 import client.Skill;
 import constants.skills.Bishop;
+import constants.skills.Evan;
 import constants.skills.FPArchMage;
 import constants.skills.Hero;
 import constants.skills.ILArchMage;
@@ -66,7 +67,7 @@ public final class BotBuff {
         o.writeInt(sk.getId());
         o.writeByte(lv);
         BotCast.send(b.bot, o, now);
-        boolean up = b.bot.hasBuffFromSourceid(sk.getId());
+        boolean up = sk.getId() == Evan.RECOVERY_AURA || b.bot.hasBuffFromSourceid(sk.getId());
         b.stats.skill(sk.getId(), sk.getEffect(lv).getMpCon(), 0);
         Bot.log.info("[bot] buff: cast skill {} lv{}{}", sk.getId(), lv, up ? " ok" : " had no effect, retry in 30s"); // every cast, never deduplicated
         if (!up) {
@@ -125,8 +126,9 @@ public final class BotBuff {
         for (Skill sk : new ArrayList<>(chr.getSkills().keySet())) {
             int lv = chr.getSkillLevel(sk);
             StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
-            if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || e.getStatups().isEmpty() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
-                    || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId()) || covered(chr, e) || !BotSummon.hasReagent(chr, sk.getId(), lv)
+            boolean aura = sk.getId() == Evan.RECOVERY_AURA; // a mist that gives MP back to him and his party: cast on its cooldown while MP is missing
+            if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || !aura && e.getStatups().isEmpty() || aura && chr.getMp() >= chr.getCurrentMaxMp() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
+                    || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId()) || !aura && covered(chr, e) || !BotSummon.hasReagent(chr, sk.getId(), lv)
                     || COMBAT.contains(sk.getId()) && (!fighting || !burstReady(chr, sk.getId(), e))
                     || chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;

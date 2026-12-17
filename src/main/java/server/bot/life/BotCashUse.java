@@ -71,6 +71,13 @@ public final class BotCashUse {
         return e.getVicious() > before;
     }
 
+    /** A cash mastery book (562xxxx) he holds, read through the same handler a player's click reaches; the handler's 3 s gap since his last cash item decides, a refused read tries again next visit. */
+    public static void book(Character c, Item book) {
+        if (ready(c)) {
+            USE_CASH.handlePacket(BotPackets.in(BotActs.cashItem(book.getPosition(), book.getItemId())), c.getClient());
+        }
+    }
+
     /** One Scissors of Karma on an item (the handler's packet: inventory type and slot); true when it can now be traded once. */
     public static boolean karma(Character c, Item item) {
         Item s = ready(c) ? stock(c, KARMA) : null;

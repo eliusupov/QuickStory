@@ -186,11 +186,11 @@ Debug: `[bot]` INFO lines in `logs/cosmic-log.log` explain decisions.
 
 ## Evan bots (phase 3)
 
-- Tables in `life/BotBuildEvan.java` (key 221); each growth has its own SP book, so `BotBuild.spend` skips a row whose book is empty. Magic Guard / Critical Magic / Magic Booster stay at master 5 (no book exists); Flame Wheel, Magic Mastery, Dark Fog and Soul Stone need Sly's skill books.
+- Tables in `life/BotBuildEvan.java` (key 221); each growth has its own SP book, so `BotBuild.spend` skips a row whose book is empty. Magic Guard / Critical Magic / Magic Booster reach master 20 / 15 / 15 through Sly's cash books; Flame Wheel, Magic Mastery, Dark Fog and Soul Stone need Sly's skill books.
 - New Evan bot: `BotCreate.create(.., EVAN)` (`EvanCreator`); `BotSeed.place` -> `BotEvan.start` levels to 10, takes 2200 through `JobAdvance`, moves to Henesys. Later growths: `BotSolo.job` (quest SP through `QuestGrants`). Plan in the notes: `plan: 2200 2210 .. 2218`.
 - Mir: `BotRoster.spawn` creates the dragon; `move/BotDragon` follows the bot with the client's own rules (CVecCtrlDragon: 30 ms steps, 5 px offset, 7 px a step, 17 steps a packet) on the bot's movement sends only (no timer; none when he stands). Unverified: the packet tail, a snap, the Y offset.
-- Books: `BotShop.book` (gear visit) buys the skill / mastery books his table wants (5M each, lowest master level first).
-- Combat: Critical Magic = crit word of its WZ level (unconfirmed), Maple Warrior and Soul Stone via `BotAlly`; breaths are `BotKeydown`. Recovery Aura is not cast.
+- Books: `BotShop.book` (gear visit) buys the skill / mastery books his table wants (5M each, lowest master level first), plus the 3 cash mastery books (562xxxx), read via `BotCashUse.book` (`UseCashItemHandler`). Maple Warrior has no Evan book: master 10.
+- Combat: Critical Magic = crit word of its WZ level (unconfirmed), Maple Warrior and Soul Stone via `BotAlly`; breaths are `BotKeydown`. Recovery Aura (a mist, no statups) is cast by `BotBuff.nextBuff` on its cooldown while MP is missing.
 
 ## Farming (`BotFarm`)
 
