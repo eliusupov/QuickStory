@@ -519,4 +519,16 @@
       </imgdir>
     </imgdir>
   </imgdir>
+  <imgdir name="120">
+    <imgdir name="level">
+      <imgdir name="1">
+        <int name="mpCon" value="5"/>
+        <int name="interval" value="10"/>
+        <int name="time" value="30"/>
+        <int name="prop" value="50"/>
+        <vector name="lt" x="-300" y="-120"/>
+        <vector name="rb" x="300" y="120"/>
+      </imgdir>
+    </imgdir>
+  </imgdir>
 </imgdir>
