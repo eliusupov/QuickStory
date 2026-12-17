@@ -105,9 +105,7 @@ class BotScrollDialsSimTest {
             long stake = d.stake(200_000L * (1 + id % 200)); // players differ in money too
             List<BotScrolls.Step> clean = BotScrolls.plan(assassin(), List.of(claw(7, 0, 5_000, 0, Lift.NONE)), market(price, stake, 0), d);
             List<BotScrolls.Step> good = BotScrolls.plan(assassin(), List.of(claw(4, 6, 6_000_000, 0, Lift.NONE)), market(price, stake, 0), d);
-            if (first(clean) != null) {
-                picks.merge(first(clean), 1, Integer::sum);
-            }
+            clean.forEach(st -> picks.merge(st.scroll(), 1, Integer::sum)); // every slot's pick: a careful bot opens with a cheap 60% on a 5k claw, then a 100%
             cursedClean += cursed.contains(first(clean)) ? 1 : 0;
             cursedGood += cursed.contains(first(good)) ? 1 : 0;
             whiteClean += !clean.isEmpty() && clean.get(0).white() ? 1 : 0;
