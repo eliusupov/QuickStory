@@ -478,6 +478,11 @@ public final class Bot {
     }
 
     /** One INFO line per change of a decision topic (mode, target, skill, buff, route), prefix [bot], for reading the owner's report from the log. */
+    /** Every topic's last note, for a test's failure message. */
+    public String notes() {
+        return notes.toString();
+    }
+
     public void note(String topic, String msg) {
         if (!msg.equals(notes.put(topic, msg))) {
             log.info("[bot] {}: {}", topic, msg);

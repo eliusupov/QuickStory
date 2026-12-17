@@ -142,7 +142,7 @@ class BotLpqSimTest {
             w.append("\n ").append(b.bot.getName()).append(" ").append(b.bot.getJob()).append(" lv").append(b.bot.getLevel()).append(" map ").append(b.bot.getMapId())
                     .append(" at ").append(b.bot.getPosition()).append(" plat ").append(BotNav.of(b.bot.getMap()) == null ? -1 : BotNav.of(b.bot.getMap()).platformAt(b.bot.getPosition()))
                     .append(" passes ").append(b.bot.getItemQuantity(BotLpq.PASS, false)).append(" hp ").append(b.bot.getHp()).append('/').append(b.bot.getCurrentMaxHp())
-                    .append(" mode ").append(b.mode()).append(" noWay ").append(b.move.noWay);
+                    .append(" mode ").append(b.mode()).append(" noWay ").append(b.move.noWay).append(" pots ").append(b.bot.getItemQuantity(2000002, false)).append("/").append(b.bot.getItemQuantity(2000003, false)).append(" notes ").append(b.notes());
         }
         s.tickErrors.stream().limit(1).forEach(e -> e.printStackTrace(System.out));
         return w + " " + s.tickErrors;

@@ -64,6 +64,11 @@ class BotBeginnerShopHoldSimTest {
             int lvl0 = s.bot.getLevel();
             BotSolo solo = s.self.solo;
             assertTrue(s.run(900_000, () -> {
+                try {
+                    BotSolo.awaitChoices(); // his map choice is made off-thread: on a busy machine sim time must not outrun it
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
                 int m = s.bot.getMapId();
                 if (m == solo.map() && stocked.add(m)) { // he arrived on his training map: its mobs spawn around him
                     int mob = BotTravelMap.node(m).mobs().iterator().next();

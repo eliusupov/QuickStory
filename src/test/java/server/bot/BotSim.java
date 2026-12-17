@@ -11,6 +11,7 @@ import net.opcodes.SendOpcode;
 import net.packet.Packet;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import server.bot.life.BotSolo;
 import server.bot.fight.BotMobs;
 import server.bot.move.BotNav;
 import server.bot.shop.BotShopData;
