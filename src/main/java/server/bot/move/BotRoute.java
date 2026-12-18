@@ -142,7 +142,7 @@ public final class BotRoute {
                 plan = null;
             }
         }
-        if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to()) && now - arrivedAt < THROWN_MS) { // thrown off right after the hop that brought him: that way is left alone a while too // thrown off right after the hop that brought him: that way is left alone a while too
+        if (arrived != null && on != arrived.to() && (flying == null || flying.from() == arrived.to() && on != flying.to()) && now - arrivedAt < THROWN_MS) { // thrown off (knocked, slid) right after the hop that brought him: that way is left alone a while too; taking the next hop on purpose is no miss
             if (who != null && failedOn != null) {
                 BotRouteLearn.record(failedOn.mapId, arrived, false, 0);
             }

@@ -427,4 +427,21 @@ class BotBodyTest {
         assertTrue(b.phys.climbing() && b.phys.xi() == x);
         assertNull(b.advance(t + 50, 0), "no type 2 fragment either");
     }
+
+    /** A good hop followed at once by the next planned hop is no miss: only being thrown off (no hop of his own, or one that missed) marks it. */
+    @Test
+    void takingTheNextHopOnPurposeDoesNotMarkTheLastOneMissed() throws Exception {
+        BotNav.Edge a = new BotNav.Edge(1, 2, BotNav.Kind.JUMP, 0, 0, 0), b = new BotNav.Edge(2, 3, BotNav.Kind.JUMP, 0, 0, 0);
+        BotRoute r = new BotRoute();
+        server.bot.BotSim.setField(r, "flying", a);
+        r.landed(2);
+        server.bot.BotSim.setField(r, "flying", b);
+        r.landed(3);
+        java.lang.reflect.Field f = BotRoute.class.getDeclaredField("failed");
+        f.setAccessible(true);
+        assertTrue(((java.util.Map<?, ?>) f.get(r)).isEmpty(), "both hops landed where they meant to: " + f.get(r));
+        server.bot.BotSim.setField(r, "flying", null);
+        r.landed(1); // knocked off platform 3 at once
+        assertTrue(((java.util.Map<?, ?>) f.get(r)).containsKey(b), "thrown off right after the hop: that one counts as missed");
+    }
 }
