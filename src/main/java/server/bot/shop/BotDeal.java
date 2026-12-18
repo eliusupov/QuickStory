@@ -808,14 +808,32 @@ public final class BotDeal {
     /** He invites the player to trade (what a client sends: create, then invite), once out of mob reach. */
     public static void offer(Character bot, Character player) {
         Long failed = FAILED.get(key(bot, player));
-        if (!free(bot) || player.getTrade() != null || failed != null && BotClock.now() - failed < NO_REINVITE_MS) {
+        if (!free(bot) || DEALS.containsKey(bot.getId()) || player.getTrade() != null || failed != null && BotClock.now() - failed < NO_REINVITE_MS) {
             return;
         }
         Deal d = newDeal(bot, player, Origin.BOT);
+        Line own = ownOffer(d);
+        if (own == null) {
+            DEALS.remove(bot.getId(), d);
+            return;
+        }
         synchronized (d) {
+            d.s.role = Role.SELLER;
+            d.s.lines.add(own);
             d.s.chan = d.s.outChan = BotTalk.Chan.MAP;
             feed(d, Event.text(BotClock.now(), Intent.INVITE_ME, Slots.NONE, BotTalk.Chan.MAP));
         }
+    }
+
+    /** The first thing he would sell this player (what `offers` counted), as a line; null = nothing, so no invite. */
+    private static Line ownOffer(Deal d) {
+        for (BotTrade.Priced p : talk(d.bot, d.player).move(BotTrade.Move.of(BotTrade.In.WANT_OFFERS)).items()) {
+            Line l = heldLine(d, Set.of(p.item().getItemId()), null, 0);
+            if (l != null) {
+                return l;
+            }
+        }
+        return null;
     }
 
     /** Agreed in whispers: go trade. He checks his side first; a "no" is said, not dealt. */
@@ -843,7 +861,7 @@ public final class BotDeal {
 
     /** Feature B's bot-to-bot deal, two bots on one map; no text. Watched by a real player: paced like a person (safety, steps apart); else instant. */
     public static boolean between(Character botA, Character botB, Terms termsOfA) {
-        if (botA == botB || botA.getMap() != botB.getMap() || !free(botA) || !free(botB)) {
+        if (botA == botB || botA.getMap() != botB.getMap() || !free(botA) || !free(botB) || DEALS.containsKey(botA.getId()) || DEALS.containsKey(botB.getId())) {
             return false;
         }
         Terms tb = new Terms(termsOfA.side() == BotOrders.Side.SELL ? BotOrders.Side.BUY : BotOrders.Side.SELL, termsOfA.itemId(), termsOfA.qty(), termsOfA.price());
@@ -892,9 +910,13 @@ public final class BotDeal {
         return p.getTrade() != null || p.getPlayerShop() != null || p.getHiredMerchant() != null;
     }
 
-    /** May start a deal now. */
+    /** May start a deal now: no window, and no deal being set up or agreed (a chat haggle left idle, or a cancelled window, does not hold him). */
     public static boolean free(Character bot) {
-        return busyKey(bot) == null && bot.getTrade() == null;
+        return why(bot, false) == null && bot.getTrade() == null;
+    }
+
+    private static boolean live(Deal d) {
+        return d.pending || d.s.place == Place.WINDOW || d.s.phase.compareTo(Phase.AGREED) >= 0;
     }
 
     /** Ticks every deal and ends the ones nobody is talking in. */
@@ -1061,6 +1083,10 @@ public final class BotDeal {
 
     /** Why he cannot trade now, for the ad log and the router (pq, boss, dead, low hp, shopping, deal, trade); null = nothing. */
     static String why(Character bot) {
+        return why(bot, true);
+    }
+
+    private static String why(Character bot, boolean idleDeal) {
         if (bot.getEventInstance() != null) {
             return "pq";
         }
@@ -1078,7 +1104,8 @@ public final class BotDeal {
         if (b != null && b.shopper.running()) {
             return "shopping";
         }
-        return DEALS.containsKey(bot.getId()) ? "deal" : t != null && t.isFullTrade() ? "trade" : null;
+        Deal d = DEALS.get(bot.getId());
+        return d != null && (idleDeal || live(d)) ? "deal" : t != null && t.isFullTrade() ? "trade" : null;
     }
 
     private static String busyKey(Character bot) {

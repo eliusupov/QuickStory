@@ -1120,4 +1120,21 @@ class BotDealFsmTest {
         assertEquals(2, s.lines.get(0).qty);
         assertTrue(count(a, ActType.SAY) > 0, "he names a price for both");
     }
+
+    /** his own offer: the window opens with the pitch in it, and "what do you need?" gets it again, never the empty-window ask */
+    @Test
+    void aTradeTheBotOpenedPitchesItsItemAtOnceAndRestatesItWhenAsked() {
+        Session s = sell(Place.INVITED);
+        s.origin = BotDealFsm.Origin.BOT;
+        s.onlyLine = null;
+        List<Act> open = ev(s, Kind.WINDOW_OPEN);
+        assertTrue(said(open, SayKey.LIST) && said(open, SayKey.QUOTE), "item and price on the way in");
+        assertEquals(1, count(open, ActType.PUT_ITEM));
+        Slots needs = new Slots(null, 0, false, 0, false, false, false, false, 0, BotOrders.Side.SELL, null);
+        List<Act> again = text(s, Intent.ASK_WHAT, needs, Chan.TRADE);
+        assertTrue(said(again, SayKey.MY_NUMBER) && said(again, SayKey.LIST), "the same offer again");
+        assertFalse(said(again, SayKey.ASK_WHAT));
+        assertTrue(said(text(s, Intent.UNCLEAR, Slots.NONE, Chan.TRADE), SayKey.MY_NUMBER), "'you traded me' / '?'");
+        assertFalse(said(tick(s, BotDealFsm.ASK_WHAT_MS), SayKey.ASK_WHAT), "no 'buying or selling' in his own offer");
+    }
 }

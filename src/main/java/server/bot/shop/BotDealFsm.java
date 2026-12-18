@@ -433,6 +433,11 @@ public final class BotDealFsm {
             return;
         }
         Intent in = e.intent() == null ? Intent.UNCLEAR : e.intent();
+        if (offering(s) && s.hisLast == 0 && s.hisItems.isEmpty()
+                && (in == Intent.ASK_WHAT || in == Intent.CHITCHAT || in == Intent.UNCLEAR || in == Intent.INVITE_ME && s.place == Place.WINDOW)) {
+            pitch(s, ch, out);
+            return;
+        }
         switch (in) {
             case CANCEL -> {
                 sayOnce(s, out, SayKey.K_BYE, ch);
@@ -529,6 +534,18 @@ public final class BotDealFsm {
         if (subject && sells(s) && !s.reserved) {
             s.reserved = true;
             s.reservedUntil = s.now + RESERVE_MS;
+        }
+    }
+
+    /** The bot opened this trade with an item of his own to sell: he says what it is and the price, and answers a player who asks why he is there with the same. */
+    private static boolean offering(Session s) {
+        return s.origin == Origin.BOT && sells(s) && !s.lines.isEmpty() && (s.phase == Phase.CONTACT || s.phase == Phase.HAGGLE);
+    }
+
+    private static void pitch(Session s, BotTalk.Chan ch, List<Act> out) {
+        if (freeze(s, ch, out)) {
+            say(s, out, SayKey.LIST, ch, "item", itemName(s));
+            price(s, Slots.NONE, ch, out);
         }
     }
 
@@ -1220,6 +1237,9 @@ public final class BotDealFsm {
         clearWindow(s);
         switch (s.phase) {
             case CONTACT -> {
+                if (offering(s)) {
+                    pitch(s, bot(s), out);
+                }
                 if (s.lines.isEmpty() && s.role == Role.SELLER && s.adLine != null) {
                     s.lines.add(s.adLine);
                     if (!freeze(s, bot(s), out)) {

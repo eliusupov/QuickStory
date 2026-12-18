@@ -269,6 +269,23 @@ class BotDealTest {
     }
 
     @Test
+    void freeAgainOnceHeClosesAnUnagreedWindowAndNoInviteWithNothingToOffer() throws Exception {
+        try (BotSim s = town()) {
+            Character bot = s.bot, me = me(s);
+            BotDeal.offer(bot, me);
+            assertNull(me.getTrade(), "nothing to sell him: no invite");
+            assertTrue(BotDeal.free(bot));
+            send(me, BotActs.tradeCreate());
+            send(me, BotActs.tradeInvite(bot.getId()));
+            assertTrue(bot.getTrade().isFullTrade());
+            assertFalse(BotDeal.free(bot), "window open");
+            send(me, BotActs.miniRoomExit());
+            assertNull(bot.getTrade());
+            assertTrue(BotDeal.free(bot), "cancelled with nothing agreed: no lingering session");
+        }
+    }
+
+    @Test
     void notFreeWhenLowWithNoPotionsDeadOrInPq() throws Exception {
         try (BotSim s = town()) {
             s.kit(4000, 1500, 0, 0);
