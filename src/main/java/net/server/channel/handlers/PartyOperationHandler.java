@@ -122,7 +122,7 @@ public final class PartyOperationHandler extends AbstractPacketHandler {
                         c.sendPacket(PacketCreator.partyStatusMessage(16));
                     }
                 } else {
-                    c.sendPacket(PacketCreator.partyStatusMessage(36));
+                    c.sendPacket(PacketCreator.partyStatusMessage(19));
                 }
                 break;
             }

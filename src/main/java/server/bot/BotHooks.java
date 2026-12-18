@@ -64,7 +64,7 @@ public final class BotHooks {
 
     /** Accepts a party invite from anyone, whatever the levels (the owner leads bots of every level), unless he is in a party quest or a trade. */
     public static void acceptPartyInvite(Character invited, int partyId) {
-        if (invited.getEventInstance() != null || !server.bot.shop.BotDeal.free(invited)) { // in a party quest or a trade: he says no, and why
+        if (invited.getEventInstance() != null || invited.getTrade() != null) { // in a party quest or a trade: he says no, and why
             InviteCoordinator.InviteResult res = InviteCoordinator.answerInvite(InviteType.PARTY, invited.getId(), partyId, false);
             if (res.from != null) {
                 res.from.sendPacket(tools.PacketCreator.partyStatusMessage(23, invited.getName()));
@@ -195,6 +195,12 @@ public final class BotHooks {
         List<Order> posted = chat == BotBrain.Chat.MAP && !inSession ? server.bot.shop.BotTradeChat.board(speaker, text) : List.of();
         boolean asked = false;
         for (Bot b : new ArrayList<>(to)) { // party orders, then the trade router (3.1): an open session, a trade intent, QUEUE
+            if (b.bot != null && server.bot.brain.BotWhy.answer(b.bot.getId(), speaker.getId(), text, false) != null) { // he asks why the bot started this: the brain answers
+                b.brain.onChat(speaker, text, chat);
+                to.remove(b);
+                asked = true;
+                continue;
+            }
             if (server.bot.party.BotParty.heard(b, speaker, text, chat) || server.bot.shop.BotTradeChat.heard(b, speaker, text, chat, named.contains(b) || target != null, posted)) {
                 BotWorld.answered(b.bot.getId(), speaker.getId());
                 to.remove(b);

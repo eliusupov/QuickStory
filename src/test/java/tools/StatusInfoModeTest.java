@@ -81,12 +81,14 @@ class StatusInfoModeTest {
     // ------------------------------------------------------------------ PARTY_OPERATION (OnPartyResult)
 
     /**
-     * v84 {@code CWvsContext::OnPartyResult} @0xA89CF3 (v84_mem.bin): 0x28 @0xA8A91A reads Decode1 idx,
-     * Decode4 town, Decode4 target, Decode2 x, Decode2 y into the per-member door record; 0x26 is Decode4 x3.
+     * v84 inserted 3 modes into OnPartyResult's door cluster: v83 localhome.exe modes 0x23/0x24/0x25
+     * (@0xa3ec92 Decode4x3, @0xa3f19d Decode1+Str, @0xa3ecd5 Decode1+Decode4+Decode4+Decode2+Decode2)
+     * map instruction-for-instruction to v84 ida_export {@code CWvsContext::OnPartyResult} @0xa89cf3
+     * modes 0x26/0x27/0x28. The town-portal send uses 0x23, so it is 0x26 on v84. See ticket 36 s6.
      */
     @Test
-    void partyPortalUsesTheV84DoorMode() {
-        assertMode(0x28,
+    void partyPortalDoorModeShiftsByThreeOnV84() {
+        assertMode(0x26,
                 PacketCreator.partyPortal(100000000, 100000001, new java.awt.Point(0, 0)),
                 "party town-portal door update");
     }
@@ -98,7 +100,6 @@ class StatusInfoModeTest {
      */
     @Test
     void partyStatusCodesFollowTheV84Switch() {
-        assertEquals(0x24, PacketCreator.partyStatusMessage(36).getBytes()[2] & 0xFF);
         for (int v83Code : new int[]{21, 22, 23}) {
             assertMode(5, PacketCreator.partyStatusMessage(v83Code, "x"), "inviter notice " + v83Code);
         }
