@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * A real player's "join pq" in a PQ lobby town (Kerning City, Eos Tower 100th floor, Henesys Park): a lobby bot leads a quick party of lobby
  * bots, invites him, asks "ready?" and on his yes takes the party in (BotKpqLead, BotLpqLead, BotHpqLead, as their bot runs). Any other party
- * call there still makes him the leader (BotRecruit).
+ * call there ("R > pq", "lfm", "invite me") still makes him the leader (BotRecruit).
  */
 public final class BotPqJoin {
     static final long ACCEPT_MS = BotRecruit.WAIT_MS; // behaviour: an invite he never takes ends it after this
@@ -22,6 +22,9 @@ public final class BotPqJoin {
     static final long SETUP_MS = ACCEPT_MS + READY_MS; // a join run's form takes this much longer than a bot run's
 
     static final Pattern JOIN = Pattern.compile("(?i)^(?!.*\\b(?:my|guild|family|alliance)\\b).*(?:\\bj+o+i+n+\\w*|\\bjion\\b|\\blet me in\\b|\\btake me\\b|\\bcount me in\\b|\\bcan i come\\b)");
+    // Maple slang: "J > pq" / "want pq" / "lf pq" / "pq?" join; "R >", "lfm", "need 2 more", "inv me", "who wants" recruit; "S >" / "B >" trade
+    static final Pattern WANT = Pattern.compile("(?i)^(?!.*(?:\\b(?:my|guild|family|alliance|who|anyone|anybody|any ?1|someone|somebody|lfm|recruit\\w*|more|inv|invite|wts|wtb|wtt|sell\\w*|buy\\w*)\\b|\\b[rsb]\\s*>|\\b(?:lf|need|looking for)\\s+\\d))"
+            + ".*(?:\\bj\\s*>.*\\b(?:[a-z]?pq|party)\\b|\\b(?:want|wanna|wana|need|lf|lfg|looking for)\\b[^.?!]*\\b[a-z]?pq\\b|\\b(?:lf|lfg|looking for)\\s+(?:a |any )?(?:party|pt)\\b|^\\W*[a-z]?pq\\s*\\?+\\W*$)");
     private static final String NOT = "\\b(?:not|no|nah|nope|wait|sec|brb|later|hold on|afk)\\b";
     static final Pattern NOT_READY = Pattern.compile("(?i)" + NOT);
     static final Pattern READY = Pattern.compile("(?i)^(?!.*" + NOT + ").*\\b(?:ready|rdy|r|go+|gogo|start|yes|yea|yeah|ya|y|yep|yup|ok|okay|k|kk|sure|lets|let'?s)\\b");
@@ -58,7 +61,7 @@ public final class BotPqJoin {
                 return true;
             }
         }
-        if (chat != BotBrain.Chat.MAP && chat != BotBrain.Chat.WHISPER || !JOIN.matcher(text).find()) {
+        if (chat != BotBrain.Chat.MAP && chat != BotBrain.Chat.WHISPER || !(JOIN.matcher(text).find() || speaker.getParty() == null && WANT.matcher(text).find())) {
             return false;
         }
         int town = speaker.getMapId();
@@ -84,7 +87,7 @@ public final class BotPqJoin {
         return true;
     }
 
-    private static Wait waiting(int playerId) {
+    static Wait waiting(int playerId) {
         Wait w = BotKpqLead.waiting(playerId);
         w = w != null ? w : BotLpqLead.waiting(playerId);
         return w != null ? w : BotHpqLead.waiting(playerId);

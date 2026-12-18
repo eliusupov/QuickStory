@@ -91,8 +91,14 @@ class BotPqJoinTest {
         for (String t : new String[]{"join pq", "join kpq", "can i join", "JOIN PQ", "joinpq", "jooin?", "can i join ur pq", "let me in", "take me pls", "joining"}) {
             assertTrue(BotPqJoin.JOIN.matcher(t).find(), t);
         }
-        for (String t : new String[]{"join my party", "lf pq", "who wants pq", "join my guild", "hi", "invite me"}) {
+        for (String t : new String[]{"join my party", "who wants pq", "join my guild", "hi", "invite me"}) {
             assertFalse(BotPqJoin.JOIN.matcher(t).find(), t);
+        }
+        for (String t : new String[]{"I want pq", "want kpq", "J > pq", "j>pq", "J> kpq!!", "lf pq", "looking for pq", "looking for party", "need pq", "pq?", "lfg kpq"}) {
+            assertTrue(BotPqJoin.WANT.matcher(t).find(), t);
+        }
+        for (String t : new String[]{"R > pq", "r>kpq", "lfm kpq", "recruiting pq", "need 2 more for pq", "lf 2 pq", "inv me pq", "my party needs pq", "who wants pq", "S> pq cloak", "B > pq scroll", "hi", "pq"}) {
+            assertFalse(BotPqJoin.WANT.matcher(t).find(), t);
         }
         for (String t : new String[]{"ready", "rdy", "r", "yes", "ok", "go", "gogo", "lets go", "let's go", "im ready", "k", "y", "start"}) {
             assertTrue(BotPqJoin.READY.matcher(t).find(), t);
@@ -239,6 +245,8 @@ class BotPqJoinTest {
             assertTrue(BotPqJoin.heard(me, "join pq", BotBrain.Chat.MAP));
             assertNull(BotKpqLead.joined(), "nobody in the lobby: no run");
             assertFalse(BotPqJoin.heard(me, "join my party", BotBrain.Chat.MAP), "not a join: BotRecruit's");
+            assertFalse(BotPqJoin.heard(me, "R > pq", BotBrain.Chat.MAP), "he recruits: BotRecruit's");
+            assertTrue(BotPqJoin.heard(me, "J > pq", BotBrain.Chat.MAP), "J> is a join, nobody in the lobby: no run");
         }
     }
 }

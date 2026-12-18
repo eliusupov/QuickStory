@@ -128,7 +128,7 @@ public final class BotParty {
 
     /** True = taken, the brain never sees the line. */
     public static boolean heard(Bot b, Character speaker, String text, BotBrain.Chat chat) {
-        if (!mine(b, speaker)) {
+        if (!mine(b, speaker) || BotPqJoin.waiting(speaker.getId()) != null) { // a join run's bots take no orders until it is in
             return false;
         }
         Req r = read(text);
@@ -141,7 +141,7 @@ public final class BotParty {
 
     /** The model reads a party-sounding line the rules left; none, slow or down: the brain gets it. True = taken (the brain is told by us). */
     public static boolean fallback(Bot b, Character speaker, String text, BotBrain.Chat chat, Runnable brain) {
-        if (!mine(b, speaker) || !PARTYISH.matcher(text.toLowerCase()).find()) {
+        if (!mine(b, speaker) || BotPqJoin.waiting(speaker.getId()) != null || !PARTYISH.matcher(text.toLowerCase()).find()) {
             return false;
         }
         pool.execute(() -> {
