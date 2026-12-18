@@ -201,6 +201,7 @@ Suite: **2130 passed, 0 failed.**
   Follow-up from the live v84 memory dump: `JOIN` remains mode `0x0F`; `CHANGE_LEADER` is mode `0x1E`
   and reads `Decode4 + Decode1` at `0xA8A7BA`. `PacketCreator.updateParty` now writes `0x1E` instead
   of the unhandled v83 mode `0x1B`.
+  Correction from the same dump (`OnPartyResult` @`0xA89CF3`): TOWN_PORTAL is `0x28` (Decode1+Decode4+Decode4+Decode2+Decode2 @`0xA8A91A`), not `0x26` (Decode4x3); v84 status codes: 9/16 already joined, 10, 13, 17, 21 "You have invited", 28, 31-33, 35, 36 "Unable to find the character"; v83 21/22/23 (blocking/busy/denied) have no v84 case and now go out as pink text.
 - **`getShowItemGain`'s `writeShort(0)`** is mode 0 followed by a zero pad. Mode 0 is unshifted, so
   it is out of scope here, but whether the v84 mode-0 arm reads that second byte the same way was
   not checked. **UNPROVEN.**

@@ -4081,14 +4081,13 @@ public class PacketCreator {
     }
 
     /**
-     * 10: A beginner can't create a party. 1/5/6/11/14/19: Your request for a
-     * party didn't work due to an unexpected error. 12: Quit as leader of the
-     * party. 13: You have yet to join a party.
-     * 16: Already have joined a party. 17: The party you're trying to join is
-     * already in full capacity. 19: Unable to find the requested character in
-     * this channel. 25: Cannot kick another user in this map. 28/29: Leadership
-     * can only be given to a party member in the vicinity. 30: Change leadership
-     * only on same channel.
+     * v84 OnPartyResult (0xA89CF3) message codes; any other code shows "Your request for a party didn't
+     * work due to an unexpected error".
+     * 9/16: Already have joined a party. 10: A beginner can't create a party. 13: You have yet to join
+     * a party. 17: The party you're trying to join is already in full capacity. 28: Cannot kick another
+     * user in this map. 31: Leadership can only be given to a party member in the vicinity. 32: Unable
+     * to hand over the leadership post. 33: Change leadership only on same channel. 35: A GM can't
+     * create a party. 36: Unable to find the character.
      *
      * @param message
      * @return
@@ -4100,14 +4099,23 @@ public class PacketCreator {
     }
 
     /**
-     * 21: Player is blocking any party invitations, 22: Player is taking care of
-     * another invitation, 23: Player have denied request to the party.
+     * 21: "You have invited '%s' to your party" (v84 client). The v83 inviter notices 21 (blocking
+     * invitations), 22 (taking care of another invitation) and 23 (denied) have no v84 case, so they go
+     * out as pink text.
      *
      * @param message
      * @param charname
      * @return
      */
     public static Packet partyStatusMessage(int message, String charname) {
+        switch (message) {
+            case 21:
+                return serverNotice(5, charname + " is currently blocking any party invitations.");
+            case 22:
+                return serverNotice(5, charname + " is taking care of another invitation.");
+            case 23:
+                return serverNotice(5, charname + " have denied request to the party.");
+        }
         final OutPacket p = OutPacket.create(SendOpcode.PARTY_OPERATION);
         p.writeByte(message);
         p.writeString(charname);
@@ -4225,11 +4233,9 @@ public class PacketCreator {
 
     public static Packet partyPortal(int townId, int targetId, Point position) {
         final OutPacket p = OutPacket.create(SendOpcode.PARTY_OPERATION);
-        // v84 inserted 3 modes into OnPartyResult's door cluster, shifting 0x23/0x24/0x25 -> 0x26/0x27/0x28.
-        // Proven by decode-shape match in both images: v83 localhome.exe mode 0x23 @0xa3ec92 (Decode4 x3,
-        // stores town/target) == v84 ida_export OnPartyResult @0xa89cf3 mode 0x26; the position-bearing
-        // sibling 0x25 @0xa3ecd5 == v84 0x28. This town-portal send uses 0x23 -> 0x26 on v84. Ticket 36.
-        p.writeShort(0x26);
+        // v84 OnPartyResult @0xa89cf3: 0x28 reads Decode1 idx, Decode4 town, Decode4 target, Decode2 x, Decode2 y
+        // into the 16-byte per-member door record at this+0x2ff2 (0xa8a91a); 0x26 is Decode4 x3 (member migration).
+        p.writeShort(0x28);
         p.writeInt(townId);
         p.writeInt(targetId);
         p.writePos(position);
