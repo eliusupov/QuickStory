@@ -380,13 +380,15 @@ public final class BotLedger {
         return pairs.add(itemId + ":" + cp);
     }
 
+    /** Bots log in over the first minutes after a start: a median read then (a few hundred mesos) would cap every scrolled copy for a whole tick. */
+    static final long MEDIAN_MS = 60_000;
     private static volatile long medianAt;
     private static volatile long median = Long.MAX_VALUE;
 
-    /** What the median bot has; refreshed every 10 minutes, no cap while fewer than 10 bots are on. */
+    /** What the median bot has; refreshed every minute, no cap while fewer than 10 bots are on. */
     public static long median() {
         long now = System.currentTimeMillis();
-        if (medianAt == 0 || now - medianAt > TICK_MS) {
+        if (medianAt == 0 || now - medianAt > MEDIAN_MS) {
             List<Long> m = new ArrayList<>();
             for (server.bot.Bot b : BotRoster.bots()) {
                 m.add((long) b.bot().getMeso());
