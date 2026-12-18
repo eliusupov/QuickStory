@@ -2,6 +2,8 @@ package server.bot.shop;
 
 import client.Character;
 import client.Client;
+import client.inventory.Equip;
+import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
@@ -19,17 +21,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The estimated market price band of every tradeable item, for the client's item tooltip (tools/price-tooltip): the whole table when a character logs in,
  * then only the entries whose shown text changed, every REFRESH_MS. A client without the hook drops the unknown opcode.
+ * The equips a player holds are priced per copy (rolls, scrolls, luck: BotWorth's instance price) and sent keyed by a hash of the stats the client sees.
  */
 public final class PriceTooltip {
-    private static final Logger log = LoggerFactory.getLogger(PriceTooltip.class);
+    private static final Logger log = LoggerFactory.getLogger("server.PriceTooltip"); // server.bot logs only warnings
     /** Opcode only the edits/price-tooltip.dll client hook reads. */
     public static final short OP = 0x7FFD;
+    /** Per-copy prices of the equips a player holds: the whole set each time it changes, replacing the last. */
+    public static final short OP_COPY = 0x7FFC;
     private static final long REFRESH_MS = 5 * 60_000;
+    private static final long SCAN_MS = 5_000;
     /** Entries per packet: a client packet holds at most 64 KB (an entry is at most 4 + 2 + 15 bytes). */
     private static final int CHUNK = 2500;
     private static final long[] DIV = {1_000_000_000L, 1_000_000L, 1_000L};
@@ -40,20 +47,28 @@ public final class PriceTooltip {
     private static volatile int version;
     /** Table version each online character has: a character that missed a delta (channel change) gets the whole table again. */
     private static final Map<Integer, Integer> sent = new ConcurrentHashMap<>();
+    /** Copy keys last sent per character, and each copy key's band; both cleared on a table refresh. */
+    private static final Map<Integer, Set<Integer>> held = new ConcurrentHashMap<>();
+    private static final Map<Integer, String> copies = new ConcurrentHashMap<>();
 
     private PriceTooltip() {
     }
 
     public static void start() {
         Thread t = new Thread(() -> {
+            long next = 0;
             while (true) {
                 try {
-                    refresh();
+                    if (System.currentTimeMillis() >= next) {
+                        refresh();
+                        next = System.currentTimeMillis() + REFRESH_MS;
+                    }
+                    scan();
                 } catch (RuntimeException e) {
                     log.warn("Price tooltip refresh failed: {}", e.toString());
                 }
                 try {
-                    Thread.sleep(REFRESH_MS);
+                    Thread.sleep(SCAN_MS);
                 } catch (InterruptedException e) {
                     return;
                 }
@@ -69,6 +84,7 @@ public final class PriceTooltip {
         if (BotTalk.bot(chr)) {
             return;
         }
+        held.remove(chr.getId()); // the next scan sends his copies
         int v = version;
         if (!newcomer && Objects.equals(sent.get(chr.getId()), v)) {
             return;
@@ -94,6 +110,8 @@ public final class PriceTooltip {
         });
         table = now;
         full = packets(now);
+        copies.clear();
+        held.clear();
         if (delta.isEmpty()) {
             return;
         }
@@ -110,6 +128,65 @@ public final class PriceTooltip {
         if (old.isEmpty()) {
             log.info("Price tooltip: {} items priced in {} ms", now.size(), System.currentTimeMillis() - t0);
         }
+    }
+
+    /** Each logged-in player's held equips: sent again only when the set of copies changed (picked up, scrolled, sold) or prices were refreshed. */
+    static void scan() {
+        for (World w : Server.getInstance().getWorlds()) {
+            for (Character chr : w.getPlayerStorage().getAllCharacters()) {
+                if (BotTalk.bot(chr) || !sent.containsKey(chr.getId())) {
+                    continue;
+                }
+                List<Item> items = new ArrayList<>();
+                try {
+                    items.addAll(chr.getInventory(InventoryType.EQUIPPED).list());
+                    items.addAll(chr.getInventory(InventoryType.EQUIP).list());
+                } catch (java.util.ConcurrentModificationException e) {
+                    continue; // list() is a live view: changed while copied, the next scan gets it
+                }
+                Map<Integer, String> m = new HashMap<>();
+                for (Item it : items) {
+                    if (it instanceof Equip e) {
+                        int k = key(e);
+                        String s = copies.computeIfAbsent(k, x -> copyBand(e));
+                        if (!s.isEmpty()) {
+                            m.put(k, s);
+                        }
+                    }
+                }
+                if (!m.keySet().equals(held.get(chr.getId()))) {
+                    held.put(chr.getId(), m.keySet());
+                    chr.sendPacket(packet(OP_COPY, new ArrayList<>(m.entrySet())));
+                }
+            }
+        }
+    }
+
+    private static String copyBand(Equip e) {
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        if (e.isUntradeable() || ii.isCash(e.getItemId()) || ii.isUntradeableRestricted(e.getItemId())) {
+            return "";
+        }
+        try {
+            long[] u = BotWorth.unit(e);
+            return u[2] > 0 ? band(Math.max(0, u[1]), u[2]) : "";
+        } catch (RuntimeException ex) {
+            return "";
+        }
+    }
+
+    /** FNV-1a over what the client's GW_ItemSlotEquip holds, in its order (tools/price-tooltip computes the same); never 0. */
+    static int key(Equip e) {
+        return key(e.getItemId(), e.getUpgradeSlots() & 0xFF, e.getLevel() & 0xFF, e.getStr(), e.getDex(), e.getInt(), e.getLuk(), e.getHp(), e.getMp(),
+                e.getWatk(), e.getMatk(), e.getWdef(), e.getMdef(), e.getAcc(), e.getAvoid(), e.getHands(), e.getSpeed(), e.getJump());
+    }
+
+    static int key(int... v) {
+        int h = 0x811C9DC5;
+        for (int x : v) {
+            h = (h ^ x) * 0x01000193;
+        }
+        return h == 0 ? 1 : h;
     }
 
     static Map<Integer, String> compute() {
@@ -136,18 +213,21 @@ public final class PriceTooltip {
         List<Packet> out = new ArrayList<>();
         List<Map.Entry<Integer, String>> e = new ArrayList<>(m.entrySet());
         for (int i = 0; i < e.size(); i += CHUNK) {
-            OutPacket p = new ByteBufOutPacket();
-            p.writeShort(OP);
-            int n = Math.min(CHUNK, e.size() - i);
-            p.writeShort(n);
-            for (int j = i; j < i + n; j++) {
-                p.writeInt(e.get(j).getKey());
-                p.writeString(e.get(j).getValue());
-            }
-            byte[] b = p.getBytes();
-            out.add(b::clone); // the encoder encrypts in place
+            out.add(packet(OP, e.subList(i, Math.min(e.size(), i + CHUNK))));
         }
         return out;
+    }
+
+    private static Packet packet(short op, List<Map.Entry<Integer, String>> e) {
+        OutPacket p = new ByteBufOutPacket();
+        p.writeShort(op);
+        p.writeShort(e.size());
+        for (Map.Entry<Integer, String> x : e) {
+            p.writeInt(x.getKey());
+            p.writeString(x.getValue());
+        }
+        byte[] b = p.getBytes();
+        return b::clone; // the encoder encrypts in place
     }
 
     /** "50k-100k"; one number when both ends read the same. */
