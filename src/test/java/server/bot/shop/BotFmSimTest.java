@@ -213,6 +213,12 @@ class BotFmSimTest {
             s.bot.gainMeso(150_000 - s.bot.getMeso(), false);
             assertTrue(BotScrolls.plan(s.bot, mobs, BotGear.Dials.MID, prices).isEmpty(), "50k over the reserve buys no 100k scroll");
             s.bot.gainMeso(20_000_000, false);
+            server.bot.Bot.rng = new java.util.Random() { // the roll takes the last option that pays
+                @Override
+                public double nextDouble() {
+                    return 0.9999;
+                }
+            };
             assertTrue(!BotScrolls.plan(s.bot, mobs, BotGear.Dials.MID, prices).isEmpty(), "a rich bot does");
         }
     }

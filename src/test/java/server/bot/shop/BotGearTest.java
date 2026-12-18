@@ -1,5 +1,7 @@
 package server.bot.shop;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,6 +18,21 @@ class BotGearTest {
     private static final int CHAOS = 2049100;
     private static final int CLAW_ATT_100 = 2044700;
     private static final int DARK_GLOVE = 2040808;
+
+    @BeforeEach
+    void rollsTheTopOption() { // the scroll roll takes the last option whenever it pays at all: these tests ask what pays, not what the dice give
+        server.bot.Bot.rng = new java.util.Random() {
+            @Override
+            public double nextDouble() {
+                return 0.9999;
+            }
+        };
+    }
+
+    @AfterEach
+    void unseed() {
+        server.bot.Bot.rng = null;
+    }
 
     private static BotGear.Stats s(int luk, int watk, int wdef) {
         return new BotGear.Stats(0, 0, 0, luk, watk, 0, wdef, 0, 0, 0);
@@ -174,5 +191,42 @@ class BotGearTest {
         var then = spearman.swap(piece(1442004, -11, s(0, 47, 0), 0, 0), piece(1432004, -11, s(0, 72, 0), 0, 0));
         assertEquals(0, then.step(), "no spear mastery");
         assertEquals(0, then.total().acc(), "nor its accuracy");
+    }
+
+    /** owner: same job, same level, same claw: bots do not all choose the same, the rich scroll more, and the far-sighted keep their 60% scrolls for the next claw. */
+    @Test
+    void botsInTheSameSpotChooseDifferentlyAndWealthAndSightShiftIt() {
+        var me = thief();
+        int s60 = 2044701;
+        IntFunction<BotScrolls.Scroll> info = id -> id == CLAW_ATT_100 ? new BotScrolls.Scroll(id, 100, 0, false, s(0, 1, 0)) : id == s60 ? new BotScrolls.Scroll(id, 60, 0, false, s(0, 2, 0)) : null;
+        var claw = piece(me.weaponId(), -11, s(0, 20, 0), 7, 50_000);
+        var next = piece(me.weaponId(), -11, s(0, 27, 0), 7, 300_000);
+        var span = Map.of(-11, new BotGear.Span(8, 8, next, 40, 100)); // the next claw is 8 hours of play away and lasts 40
+        long[] wealth = {5_000_000, 20_000_000, 200_000_000};
+        double[] scrolling = new double[3], nearNow = new double[1], farNow = new double[1];
+        int[] near = new int[1], far = new int[1];
+        for (int w = 0; w < 3; w++) {
+            java.util.Map<String, Integer> seen = new java.util.TreeMap<>();
+            for (int id = 1; id <= 300; id++) {
+                server.bot.Bot.rng = new java.util.Random(id);
+                var d = BotGear.dials(id);
+                var mk = new BotScrolls.Market(Map.of(s60, 3), Map.of(CLAW_ATT_100, 350_000L, s60, 1_000_000L), wealth[w], 5, info, (sc, eq) -> true, java.util.Set.of(CLAW_ATT_100), 0, span);
+                var plan = BotScrolls.plan(me, List.of(claw), mk, d).stream().map(BotScrolls.Step::scroll).toList();
+                long sure = plan.stream().filter(x -> x == CLAW_ATT_100).count(), gamble = plan.size() - sure;
+                seen.merge((gamble > 0 ? "60% now" : "60% kept") + (sure > 0 ? " + 100%" : ""), 1, Integer::sum);
+                scrolling[w] += plan.size() / 300.0;
+                if (w == 1 && d.sight() < 0.5) {
+                    near[0]++;
+                    nearNow[0] += gamble;
+                } else if (w == 1 && d.sight() > 2) {
+                    far[0]++;
+                    farNow[0] += gamble;
+                }
+            }
+            System.out.println("gear spread, " + wealth[w] + " mesos: " + seen);
+            assertTrue(seen.size() > 1, "one choice for all at " + wealth[w] + ": " + seen);
+        }
+        assertTrue(scrolling[0] < scrolling[1] && scrolling[1] < scrolling[2], "scrolls per bot by wealth " + java.util.Arrays.toString(scrolling));
+        assertTrue(nearNow[0] / near[0] > farNow[0] / far[0], "60% used now: short-sighted " + nearNow[0] / near[0] + ", far-sighted " + farNow[0] / far[0]);
     }
 }

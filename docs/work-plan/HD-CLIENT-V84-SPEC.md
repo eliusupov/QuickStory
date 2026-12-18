@@ -127,3 +127,9 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
   0-meso items are sold too), sells whole stacks and answers with one shop result.
 - Source and addresses: `tools/item-lock-sellall/`. Install by copying `item-lock-sellall.dll` into the
   client's `edits\`. A client without it never sends these packets.
+
+## Equip tooltip roll ranges (equip-range-tooltip.dll, 2026-12-18)
+
+- Each equip stat line in the item tooltip ends with the fresh-drop roll range, e.g. `WEAPON ATTACK : 55 (50-60)`, the bracket in the tooltip's regular (non-bold) white font.
+- Range is `ItemInformationProvider.getRandStat` on the WZ base value b: `r = min(ceil(b*0.1), cap)` (cap 10 for HP/MP/W.DEF/M.DEF, else 5), `b-r ~ b+r`. Shown when b != 0 and r > 0, also for a scrolled value outside it. Client-only: the base comes from the client's own Character.wz.
+- Source and addresses: `tools/equip-range-tooltip/` (build.cmd). Install by copying `equip-range-tooltip.dll` into the client's `edits\`.

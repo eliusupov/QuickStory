@@ -6,6 +6,7 @@ import client.inventory.InventoryType;
 import client.inventory.Item;
 import constants.game.GameConstants;
 import constants.inventory.ItemConstants;
+import server.bot.BotClock;
 import server.bot.fight.BotFight;
 import server.bot.fight.BotFightMagic;
 import server.bot.fight.BotHit;
@@ -17,12 +18,15 @@ import server.life.Monster;
 import server.life.MonsterStats;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Gear choice by what a swap does to his real numbers (damage per attack on the mobs he fights, then damage taken), and the scroll policy.
@@ -34,10 +38,19 @@ public final class BotGear {
     static final long MESOS_PER_FULL_DAMAGE = 20_000_000;
     /** How much a relative cut of damage taken counts next to the same relative damage gain. */
     static final double SURVIVAL_WEIGHT = 0.25;
-    /** owner: everyone loves scrolling, some more, some less. Two dials fixed by his id. nerve: how bold (felt odds, how much a loss hurts); love: how much a gain
-     * pleases him and how much of his money one scroll session may take. */
-    public record Dials(double nerve, double love) {
+    /** owner: everyone loves scrolling, some more, some less. Three dials fixed by his id. nerve: how bold (felt odds, how much a loss hurts); love: how much a gain
+     * pleases him and how much of his money one scroll session may take; sight: how far ahead he looks, 1 = HALF_HOURS (a quarter to four times that). */
+    public record Dials(double nerve, double love, double sight) {
         static final Dials CAREFUL = new Dials(0.25, 0.5), MID = new Dials(0.5, 0.5), BOLD = new Dials(0.9, 0.9);
+
+        Dials(double nerve, double love) {
+            this(nerve, love, 1);
+        }
+
+        /** Hours he looks ahead now: being rich or struggling to kill pushes toward acting now. */
+        double hours(long mesos, double struggle) {
+            return HALF_HOURS * sight / ((1 + struggle) * (1 + Math.min(1, Math.max(0, mesos) / (double) MESOS_PER_FULL_DAMAGE)));
+        }
 
         /** The chance as he feels it: bold, a 10% feels like 25%; careful, a 60% feels like 49%. */
         double felt(double p) {
@@ -68,7 +81,8 @@ public final class BotGear {
         };
         double n = Math.floorMod(id * 0xD6E8FEB86659FD93L >>> 19, 1000L) / 999.0;
         double l = Math.floorMod(id * 0xA0761D6478BD642FL >>> 21, 1000L) / 999.0;
-        return new Dials(lo + 0.5 * n, l);
+        double f = Math.floorMod(id * 0xE7037ED1A0B428DBL >>> 20, 1000L) / 999.0;
+        return new Dials(lo + 0.5 * n, l, Math.pow(4, 2 * f - 1));
     }
 
     private BotGear() {
@@ -91,18 +105,26 @@ public final class BotGear {
         }
     }
 
-    /** A mob he fights: level, PDD, MDD, avoid, accuracy, PAD, MAD. */
-    record Mob(int level, int pdd, int mdd, int avoid, int acc, int pad, int mad) {
+    /** A mob he fights: level, PDD, MDD, avoid, accuracy, PAD, MAD, HP. */
+    record Mob(int level, int pdd, int mdd, int avoid, int acc, int pad, int mad, int hp) {
+        Mob(int level, int pdd, int mdd, int avoid, int acc, int pad, int mad) {
+            this(level, pdd, mdd, avoid, acc, pad, mad, 0);
+        }
+
         static Mob of(int mobId) {
             Monster m = LifeFactory.getMonster(mobId);
             MonsterStats s = m.getStats();
-            return new Mob(m.getLevel(), s.getPDDamage(), s.getMDDamage(), BotFight.mob(mobId)[0], BotHit.acc(mobId), s.getPADamage(), s.getMADamage());
+            return new Mob(m.getLevel(), s.getPDDamage(), s.getMDDamage(), BotFight.mob(mobId)[0], BotHit.acc(mobId), s.getPADamage(), s.getMADamage(), s.getHp());
         }
     }
 
     /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), the mobs he fights, and the job whose weapon types he wears (BotBuild.lineJob). */
     record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec,
-              java.util.function.IntFunction<int[]> mastery) { // weapon id -> {mastery step, accuracy} of his own mastery skill for its type; null keeps the worn one's
+              java.util.function.IntFunction<int[]> mastery, Horizon hz) { // mastery: weapon id -> {mastery step, accuracy} of his own mastery skill for its type, null keeps the worn one's; hz: null = he looks no further than now
+        Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec, java.util.function.IntFunction<int[]> mastery) {
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, sec, mastery, null);
+        }
+
         Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec) {
             this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, sec, null);
         }
@@ -121,7 +143,7 @@ public final class BotGear {
         }
 
         Me withTotal(Stats t) {
-            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec, mastery);
+            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec, mastery, hz);
         }
 
         /** Whether gear and scrolls that raise his secondary stat are worth anything to him now. */
@@ -154,7 +176,7 @@ public final class BotGear {
                 s = now[0];
                 t = t.plus(new Stats(0, 0, 0, 0, 0, 0, 0, 0, now[1] - was[1], 0));
             }
-            return new Me(job, level, fame, w, s, stdPdd, t, mobs, line, id, sec, mastery);
+            return new Me(job, level, fame, w, s, stdPdd, t, mobs, line, id, sec, mastery, hz);
         }
     }
 
@@ -267,8 +289,7 @@ public final class BotGear {
         Item worn = c.getInventory(InventoryType.EQUIPPED).getItem((short) slot);
         Req wr = worn == null ? null : Req.of(worn.getItemId());
         Me me = me(c, List.of());
-        Me then = new Me(me.job(), r.level(), me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec(), me.mastery());
-        if (wr != null && wr.level() >= r.level() || !canWear(then, r, itemId)) {
+        if (wr != null && wr.level() >= r.level() || !canWear(at(me, r.level()), r, itemId)) {
             return 0;
         }
         for (Item it : c.getInventory(InventoryType.EQUIP)) {
@@ -280,15 +301,16 @@ public final class BotGear {
         return 1 / (1 + BotPace.hoursTo(c, r.level()) / HALF_HOURS);
     }
 
-    /** How near the next shop piece for this slot is, as aheadShare counts it: 1 / (1 + hours to its level / HALF_HOURS); 0 when none is known. */
+    /** What a scroll held for this slot's next piece is worth to him now, as a share of using it today (Span.hold); 0 when no piece that beats his is in reach. */
     static double nextShare(Character c, int slot) {
-        int next = Integer.MAX_VALUE;
-        for (Cand k : cands(me(c, List.of()).line())) {
-            if (k.slot() == slot && k.level() > c.getLevel()) {
-                next = Math.min(next, k.level());
-            }
-        }
-        return next == Integer.MAX_VALUE ? 0 : 1 / (1 + BotPace.hoursTo(c, next) / HALF_HOURS);
+        Me me = me(c, BotPlan.mobs(c));
+        Span sp = spans(c, me).get(slot);
+        return sp == null || sp.next() == null ? 0 : sp.hold(dials(c.getId()).hours(c.getMeso(), struggle(me)));
+    }
+
+    /** Him at another level: what he can wear then. */
+    static Me at(Me me, int level) {
+        return new Me(me.job(), level, me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec(), me.mastery(), me.hz());
     }
 
     /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
@@ -341,6 +363,233 @@ public final class BotGear {
             case 110 -> -9;
             default -> t >= 130 && t <= 149 ? -11 : 0;
         };
+    }
+
+    // ---- how long he enjoys a piece ----
+
+    /** A piece he may reach later, by his job and weapon branch: stock of a shop he reaches or a mob's drop. */
+    record Reach(int id, int slot, int level, Stats stats, Req req) {
+    }
+
+    /** Reachable pieces per slot, by level, and the highest level among them. */
+    record Pool(Map<Integer, List<Reach>> bySlot, int top) {
+        static final Pool NONE = new Pool(Map.of(), 0);
+    }
+
+    private static final Map<Integer, Pool> POOLS = new ConcurrentHashMap<>();
+
+    /** Read once per line. A later piece that an earlier one of its type matches on every stat and asks no more for can never be the first to beat anything, so it is left out. */
+    static Pool reach(int line) {
+        Pool have = POOLS.get(line);
+        if (have != null) {
+            return have;
+        }
+        Map<Integer, List<Reach>> by = new HashMap<>();
+        try {
+            ItemInformationProvider ii = ItemInformationProvider.getInstance();
+            Set<Integer> ids = new TreeSet<>(BotValue.shopPrices().keySet());
+            ids.addAll(BotValue.dropped());
+            int g = line / 100 % 10;
+            for (int id : ids) {
+                int slot = slotOf(id);
+                Req r = slot == 0 || id / 1000000 != 1 || !BotItems.exists(id) || ii.isCash(id) ? null : Req.of(id);
+                if (r != null && (r.job() == 0 || (r.job() == -1 ? g == 0 : g >= 1 && g <= 5 && (r.job() & 1 << g - 1) != 0)) && weaponFits(line, id / 10000)) {
+                    by.computeIfAbsent(slot, k -> new ArrayList<>()).add(new Reach(id, slot, r.level(), Stats.of((Equip) ii.getEquipById(id)), r));
+                }
+            }
+        } catch (RuntimeException e) {
+            return Pool.NONE; // no database (headless): no shop data
+        }
+        int top = 0;
+        Map<Integer, List<Reach>> out = new HashMap<>();
+        for (Map.Entry<Integer, List<Reach>> en : by.entrySet()) {
+            List<Reach> kept = new ArrayList<>();
+            en.getValue().stream().sorted(java.util.Comparator.comparingInt(Reach::level).thenComparingInt(Reach::id)).forEach(c -> {
+                if (kept.stream().noneMatch(k -> matches(k, c))) {
+                    kept.add(c);
+                }
+            });
+            out.put(en.getKey(), List.copyOf(kept));
+            top = Math.max(top, kept.get(kept.size() - 1).level());
+        }
+        Pool pool = new Pool(out, top);
+        POOLS.put(line, pool);
+        return pool;
+    }
+
+    private static boolean matches(Reach k, Reach c) {
+        Stats a = k.stats(), b = c.stats();
+        int kg = k.id() / 10000 < 109 ? k.id() / 1000 % 10 : 2, cg = c.id() / 10000 < 109 ? c.id() / 1000 % 10 : 2;
+        return k.id() / 10000 == c.id() / 10000 && (kg == 2 || kg == cg) && a.str() >= b.str() && a.dex() >= b.dex() && a.intl() >= b.intl() && a.luk() >= b.luk()
+                && a.watk() >= b.watk() && a.matk() >= b.matk() && a.acc() >= b.acc() && a.avoid() >= b.avoid()
+                && k.req().str() <= c.req().str() && k.req().dex() <= c.req().dex() && k.req().intl() <= c.req().intl() && k.req().luk() <= c.req().luk() && k.req().pop() <= c.req().pop();
+    }
+
+    /**
+     * owner: he keeps a piece until something he can reach beats its number, so how long he enjoys a gain is read off the damage, never set per slot or item. Hours are play
+     * hours (BotPace); a hour counts exp(-t / h) of one, h = what he looks ahead (Dials.hours).
+     */
+    record Horizon(Character c, Pool pool) {
+        /** Hours of play to a level; infinite while the pace is unknown. */
+        double hours(int level) {
+            return BotPace.hoursTo(c, level);
+        }
+
+        /** Hours to the last piece anything reaches, the longest a piece can last; infinite when there is nothing to look at (then he looks no further). */
+        double cap() {
+            double h = pool.top() > 0 ? hours(pool.top()) : 0;
+            return h > 0 ? h : Double.POSITIVE_INFINITY;
+        }
+
+        /** The first piece above level `from` he can reach that beats `p` (worn, in `with`) in its slot; null when none does. */
+        Reach beater(Me with, List<Piece> worn, Piece p, int from) {
+            List<Reach> l = pool.bySlot().get(p.slot() == RING_SLOTS[1] || p.slot() == RING_SLOTS[2] || p.slot() == RING_SLOTS[3] ? RING_SLOTS[0] : p.slot());
+            Score now = l == null ? null : score(with);
+            for (Reach r : l == null ? List.<Reach>of() : l) {
+                if (r.level() > from && genderFits(r.id(), c.getGender()) && canWear(at(with, r.level()), r.req(), r.id())) {
+                    Piece n = new Piece(r.id(), p.slot(), r.stats(), 0, 0, 0, 0, false, null);
+                    if (better(score(with.swap(displaced(worn, n), n)), now)) {
+                        return r;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /** The share of a gain on `p` (worn, in `with`) he enjoys before something beats it; 1 when he cannot look ahead. */
+        double share(Me with, List<Piece> worn, Piece p, double h) {
+            double cap = cap();
+            if (Double.isInfinite(cap)) {
+                return 1;
+            }
+            Reach b = beater(with, worn, p, with.level());
+            return lasting(h, 0, b == null ? cap : Math.min(cap, hours(b.level())), cap);
+        }
+
+        /** `p` is worn: how long it lasts, and the piece that ends it with how long that one lasts in turn. Null when he cannot look ahead. */
+        Span span(Me me, List<Piece> worn, Piece p) {
+            double cap = cap();
+            if (Double.isInfinite(cap)) {
+                return null;
+            }
+            Reach b = beater(me, worn, p, me.level());
+            if (b == null) {
+                return new Span(cap, 0, null, 0, cap);
+            }
+            double wait = Math.min(cap, hours(b.level()));
+            long shop = BotValue.shopPrice(b.id());
+            Piece n = new Piece(b.id(), p.slot(), b.stats(), BotScrolled.tuc(b.id()), 0, shop > 0 ? shop : BotValue.value(b.id()), 0, false, null);
+            Reach after = beater(me.swap(displaced(worn, n), n), with(worn, n), n, b.level());
+            return new Span(wait, wait, n, Math.max(0, (after == null ? cap : Math.min(cap, hours(after.level()))) - wait), cap);
+        }
+    }
+
+    /** How long he keeps a worn piece (life), the piece that ends it and when he gets it (until), how long that one lasts (nextLife); hours of play. */
+    record Span(double life, double until, Piece next, double nextLife, double cap) {
+        /** A better base is on sale to him: nothing is scrolled on this piece. */
+        static final Span BLOCKED = new Span(0, 0, null, 0, 1);
+
+        /** Share of a gain on this piece he enjoys, 1 = all there is to enjoy. */
+        double use(double h) {
+            return lasting(h, 0, life, cap);
+        }
+
+        /** The same for a gain put on the next piece when he gets it. */
+        double hold(double h) {
+            return lasting(h, until, nextLife, cap);
+        }
+    }
+
+    /** What an hour at t counts: exp(-t / h). The share of all the hours up to `cap` that fall between wait and wait + life. */
+    static double lasting(double h, double wait, double life, double cap) {
+        return Math.min(1, (Math.exp(-wait / h) - Math.exp(-(wait + life) / h)) / (1 - Math.exp(-cap / h)));
+    }
+
+    /** 0 = mobs fall in one hit, toward 1 = many hits to kill one: 1 - 1/hits, hits = his average mob's HP over his damage per attack. */
+    static double struggle(Me me) {
+        double dmg = damage(me), hp = me.mobs().stream().mapToInt(Mob::hp).average().orElse(0);
+        return dmg <= 0 || hp <= dmg ? 0 : 1 - dmg / hp;
+    }
+
+    /** The share of a gain from `o` worn he enjoys (Horizon.share); 1 when he looks no further than now. */
+    static double share(Me me, List<Piece> worn, Piece o, Dials d, long mesos) {
+        if (me.hz() == null) {
+            return 1;
+        }
+        Me with = me.swap(displaced(worn, o), o);
+        return me.hz().share(with, with(worn, o), o, d.hours(mesos, struggle(with)));
+    }
+
+    /** What he wears with `in` on: what it displaces is gone. */
+    static List<Piece> with(List<Piece> worn, Piece in) {
+        List<Piece> out = new ArrayList<>(worn);
+        out.removeAll(displaced(worn, in));
+        out.add(in);
+        return out;
+    }
+
+    private record Spans(Me me, long at, Map<Integer, Span> by) {
+    }
+
+    private static final Map<Integer, Spans> SPANS = new ConcurrentHashMap<>();
+
+    /** Per worn slot, how long its piece lasts (Horizon.span); kept for a minute while nothing about him changes. Empty when he cannot look ahead. */
+    static Map<Integer, Span> spans(Character c, Me me) {
+        if (me.hz() == null) {
+            return Map.of();
+        }
+        Spans have = SPANS.get(me.id());
+        long now = BotClock.now();
+        if (have != null && now - have.at() < SPAN_MS && have.me().equals(me)) {
+            return have.by();
+        }
+        List<Piece> worn = new ArrayList<>();
+        for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
+            worn.add(piece((Equip) it, it.getPosition(), me, 0, false));
+        }
+        Map<Integer, Span> by = new HashMap<>();
+        for (Piece p : worn) {
+            Span sp = me.hz().span(me, worn, p);
+            if (sp != null) {
+                by.put(p.slot(), sp);
+            }
+        }
+        SPANS.put(me.id(), new Spans(me, now, by));
+        return by;
+    }
+
+    private static final long SPAN_MS = 60_000;
+
+    /** The roll's draw for a piece or a project, from his id, the slot and ten minutes of play (BotPlan.REBUILD_MS), not Bot.rng(): the shop trip that rolled "buy" must roll it again when he gets there. */
+    static double draw(long seed, int key) {
+        long x = seed * 0x9E3779B97F4A7C15L ^ key * 0xC2B2AE3D27D4EB4FL ^ BotClock.now() / BotPlan.REBUILD_MS * 0xA0761D6478BD642FL;
+        x = (x ^ x >>> 33) * 0xFF51AFD7ED558CCDL;
+        return ((x ^ x >>> 33) >>> 11) * 0x1.0p-53;
+    }
+
+    /** owner: the pick is rolled, not the maximum: chance is the square of the score (benefit over cost); saving carries the weight 1. u in 0..1; the index rolled, -1 = he saves. */
+    static int roll(double u, boolean save, double... score) {
+        double total = save ? 1 : 0;
+        for (double s : score) {
+            total += weight(s);
+        }
+        double r = u * total;
+        if (save && r < 1) {
+            return -1;
+        }
+        r -= save ? 1 : 0;
+        for (int i = 0; i < score.length; i++) {
+            r -= weight(score[i]);
+            if (r < 0) {
+                return i;
+            }
+        }
+        return score.length - 1;
+    }
+
+    private static double weight(double score) {
+        double s = Double.isNaN(score) ? 0 : Math.min(1e6, Math.max(0, score));
+        return s * s;
     }
 
     // ---- score ----
@@ -567,6 +816,7 @@ public final class BotGear {
         Set<Integer> slots = new TreeSet<>();
         offers.forEach(o -> slots.add(o.slot()));
         double k = cheapskate(seed) ? STINGY : 1;
+        Dials dl = seed == 0 ? new Dials(0.5, 0.5) : dials((int) seed);
         for (int slot : slots) {
             Piece on = worn.stream().filter(w -> w.slot() == slot).findFirst().orElse(null);
             boolean overall = worn.stream().anyMatch(w -> w.slot() == -5 && w.id() / 10000 == 105);
@@ -581,7 +831,7 @@ public final class BotGear {
                 Score s = score(me.swap(displaced(worn, o), o));
                 Piece held = pick != null ? pick : on;
                 boolean fresh = !better(top, s) && held != null && o.slots() > held.slots(); // as good as it is, more slots open: a clean copy wins
-                if ((better(s, top) || fresh) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())) {
+                if ((better(s, top) || fresh) && (o.price() == 0 || k * worth(now, s, mesos) * share(me, worn, o, dl, mesos) > o.price())) {
                     pick = o;
                     top = s;
                 }
@@ -593,14 +843,22 @@ public final class BotGear {
             if (pick != null) {
                 Score t = top;
                 List<Piece> near = new ArrayList<>();
+                List<Double> score = new ArrayList<>();
                 for (Piece o : offers) {
                     Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || on != null && outgrown(o, me.level()) ? null : score(me.swap(displaced(worn, o), o));
-                    if (s != null && better(s, now) && (o.price() == 0 || k * worth(now, s, mesos) > o.price())
+                    double gain = s == null || !better(s, now) ? -1 : k * worth(now, s, mesos) * (o.price() == 0 ? 1 : share(me, worn, o, dl, mesos));
+                    if (gain >= 0 && (o.price() == 0 || gain > o.price())
                             && s.damage() >= t.damage() - sv.tol * Math.abs(t.damage()) && s.taken() <= t.taken() + sv.tol * Math.abs(t.taken())) {
                         near.add(o);
+                        score.add(gain / Math.max(1, o.price() > 0 ? o.price() : o.value()));
                     }
                 }
-                Piece chosen = near.size() > 1 ? near.get(new java.util.Random((seed * 31 + slot) * 0x9E3779B97F4A7C15L).nextInt(near.size())) : pick;
+                int at = near.isEmpty() ? -2 : sv == Savvy.PERFECT ? score.indexOf(java.util.Collections.max(score)) // a perfect player takes the best
+                        : roll(draw(seed, slot), near.stream().allMatch(o -> o.price() > 0), score.stream().mapToDouble(Double::doubleValue).toArray());
+                if (at == -1) {
+                    continue; // saves
+                }
+                Piece chosen = at < 0 || near.size() < 2 ? pick : near.get(at);
                 out.put(slot, chosen);
                 used.add(orig.get(chosen));
             } else if ((on == null || outgrown(on, me.level())) && !(slot == -6 && overall)) {
@@ -720,7 +978,7 @@ public final class BotGear {
         Stats t = new Stats(c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(), c.getTotalMagic(), wdef, mdef,
                 BotFight.accuracy(c, m[1]) - BotFight.baseAccuracy(job, c.getTotalDex(), c.getTotalLuk()), avoid);
         int line = BotBuild.lineJob(c);
-        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t), new Skills(c));
+        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t), new Skills(c), new Horizon(c, reach(line)));
     }
 
     /** His own type skills; equal for the same him, so a memo keyed on Me still matches. */
@@ -908,7 +1166,8 @@ public final class BotGear {
         }
         Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
         Score after = score(me.swap(displaced(worn, o), o));
-        return better(after, now) ? Math.max(0, Math.round(mesos > 0 ? worth(now, after, mesos) : Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE)) - offers.get(0).lift().cost()) : 0;
+        double worth = mesos > 0 ? worth(now, after, mesos) : Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE);
+        return better(after, now) ? Math.max(0, Math.round(worth * share(me, worn, o, dials(c.getId()), mesos)) - offers.get(0).lift().cost()) : 0;
     }
 
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */

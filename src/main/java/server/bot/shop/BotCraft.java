@@ -82,8 +82,8 @@ public final class BotCraft {
         return buy + slots * scrollPrice <= BUDGET * spendable && profit(buy, slots, scrollPrice, success, values) > 0;
     }
 
-    /** A project: the equip, the hammers to put in first (each +1 slot, paid in NX, counted at their mesos cost) and the expected profit. */
-    record Plan(int id, int hammers, long profit) {
+    /** A project: the equip, the hammers to put in first (each +1 slot, paid in NX, counted at their mesos cost), the expected profit and what it costs. */
+    record Plan(int id, int hammers, long profit, long cost) {
     }
 
     /** Hammers he can put in: what he holds and his spare NX buy, when the market knows what one costs. */
@@ -138,25 +138,26 @@ public final class BotCraft {
             }
             long profit = profit(buy + h * hammer, n, scrollPrice, scroll.success(), values);
             if (profit > 0 && (best == null || profit > best.profit())) {
-                best = new Plan(id, h, profit);
+                best = new Plan(id, h, profit, buy + h * hammer + n * scrollPrice);
             }
         }
         return best;
     }
 
-    /** The clean equip of the shop list (id -> price) he can wear and gamble on with the shop's scroll for the best expected profit; null when none pays. */
+    /** The clean equip of the shop list (id -> price) he can wear and gamble on with the shop's scroll, rolled by what each returns per meso (BotGear.roll, saving the alternative); null when none pays or he saves. */
     static Plan choose(Character c, Map<Integer, Long> equips, long spendable) {
         int hammers = hammers(c);
         java.util.List<BotGear.Mob> mobs = BotGear.atLevel(c.getLevel());
         java.util.function.ToLongFunction<Equip> keep = craftsman(c.getId()) ? null : e -> BotGear.gain(c, mobs, e, spendable);
-        Plan best = null;
-        for (Map.Entry<Integer, Long> e : equips.entrySet()) {
+        java.util.List<Plan> plans = new java.util.ArrayList<>();
+        for (Map.Entry<Integer, Long> e : new java.util.TreeMap<>(equips).entrySet()) {
             Plan p = room(c, e.getKey()) ? plan(c, e.getKey(), e.getValue(), spendable, hammers, keep) : null;
-            if (p != null && (best == null || p.profit() > best.profit())) {
-                best = p;
+            if (p != null) {
+                plans.add(p);
             }
         }
-        return best;
+        int at = BotGear.roll(BotGear.draw(c.getId(), 0), true, plans.stream().mapToDouble(p -> (double) (p.profit() + p.cost()) / Math.max(1, p.cost())).toArray());
+        return at < 0 ? null : plans.get(at);
     }
 
     static int pick(Character c, Map<Integer, Long> equips, long spendable) {

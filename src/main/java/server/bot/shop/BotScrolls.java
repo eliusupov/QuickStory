@@ -9,9 +9,11 @@ import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import net.server.channel.handlers.ScrollHandler;
 import server.ItemInformationProvider;
+import server.bot.Bot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,17 +44,17 @@ final class BotScrolls {
     /**
      * What he can use: scrolls owned (id -> count), prices (id -> mesos; shop stock, and the market value of an owned scroll no shop sells: what using it gives up),
      * his stake, the server's chaos stat range, scroll data, fit test (scroll id, equip id); shop = what he can buy; reWeapon = mesos he must keep to buy another weapon
-     * he can wear (0: he has a spare); soon = per slot, the share of a gain he still enjoys before that slot's next piece (missing: all of it).
+     * he can wear (0: he has a spare); span = per slot, how long its piece lasts and what comes after it (BotGear.Span; missing: he looks no further than now).
      */
     record Market(Map<Integer, Integer> owned, Map<Integer, Long> price, long mesos, int chaosRange, IntFunction<Scroll> info, BiPredicate<Integer, Integer> fits,
-                  Set<Integer> shop, long reWeapon, Map<Integer, Double> soon, Map<Integer, Integer> failed, IntFunction<BotSlots.Slate> slates) {
+                  Set<Integer> shop, long reWeapon, Map<Integer, Span> span, Map<Integer, Integer> failed, IntFunction<BotSlots.Slate> slates) {
         Market(Map<Integer, Integer> owned, Map<Integer, Long> price, long mesos, int chaosRange, IntFunction<Scroll> info, BiPredicate<Integer, Integer> fits) {
             this(owned, price, mesos, chaosRange, info, fits, price.keySet(), 0, Map.of());
         }
 
         Market(Map<Integer, Integer> owned, Map<Integer, Long> price, long mesos, int chaosRange, IntFunction<Scroll> info, BiPredicate<Integer, Integer> fits,
-               Set<Integer> shop, long reWeapon, Map<Integer, Double> soon) {
-            this(owned, price, mesos, chaosRange, info, fits, shop, reWeapon, soon, Map.of(), id -> null);
+               Set<Integer> shop, long reWeapon, Map<Integer, Span> span) {
+            this(owned, price, mesos, chaosRange, info, fits, shop, reWeapon, span, Map.of(), id -> null);
         }
     }
 
@@ -76,16 +78,33 @@ final class BotScrolls {
     /** owner's nami2 case (BotGearTest: 700k must not buy 100k scrolls for a 5k claw) caps it under ~5.7; at 5 a 13M bot takes 60% scrolls, a 50M one 10% (sim). */
     static final double SCROLL_WEALTH_X = 5;
 
-    /** One choice on one piece: the scroll (0 none), white scroll on top, its felt value. */
-    private record Choice(int id, boolean white, double value) {
-        static final Choice NONE = new Choice(0, false, 0);
+    /** One choice on one piece: the scroll (0 none), white scroll on top, its felt value; hold: keep the scroll for the piece that comes next. */
+    private record Choice(int id, boolean white, double value, boolean hold) {
+        static final Choice NONE = new Choice(0, false, 0, false);
+
+        Choice(int id, boolean white, double value) {
+            this(id, white, value, false);
+        }
+    }
+
+    /** One scroll on one piece as he feels it: what it is worth to him (g) against what it costs and risks (k), both in mesos. */
+    private record Opt(int id, boolean white, double g, double k) {
+        double value() {
+            return g - k;
+        }
+
+        double score() {
+            return g / Math.max(k, 1e-9);
+        }
     }
 
     /**
-     * Ordered scrolls to use on worn items: weapon, gloves, then the rest. Per free slot, the best felt value first (BotGear.Dials): felt chance x gain weight x
-     * gain in mesos (means), minus price, minus felt failure x loss weight x (curse chance x the item's value + the slot, unless a white scroll keeps it), assuming
-     * each one succeeds. A slot's worth is what a safe 100% scroll would net there. Chaos (owned only, weapon / glove, attack above 0) as +-half its range. A piece
-     * out of slots with failed ones (mk.failed) takes a clean slate when its odds times what the slot back would net beat its price and the felt risk.
+     * Ordered scrolls to use on worn items: weapon, gloves, then the rest. Per free slot his options are each scroll he could use now, each scroll he owns held for the
+     * piece that comes next, and saving; each scores felt chance x gain weight x gain in mesos x how long he enjoys it (BotGear.Span) over what it costs: its price (an owned
+     * one at its market value), felt failure x loss weight x (curse chance x the item's value + the slot, unless a white scroll keeps it), more the more slots on the piece
+     * already failed. The pick is rolled (BotGear.roll), assuming each one succeeds. A slot's worth is what a safe 100% scroll would net there. Chaos (owned only,
+     * weapon / glove, attack above 0) as +-half its range. A piece out of slots with failed ones (mk.failed) takes a clean slate when its odds times what the slot back would
+     * net beat its price and the felt risk.
      */
     static List<Step> plan(Me me, List<Piece> worn, Market mk, Dials d) {
         List<Step> out = new ArrayList<>();
@@ -100,17 +119,19 @@ final class BotScrolls {
             if (BotGear.outgrown(p, me.level())) {
                 continue; // clean starter clothes are replaced first
             }
-            double soon = mk.soon().getOrDefault(p.slot(), 1.0);
+            Span span = mk.span().get(p.slot());
             int failed = mk.failed().getOrDefault(p.slot(), 0);
+            Set<Integer> held = new HashSet<>();
             while (true) {
-                double means = means(mesos) * soon;
+                double means = means(mesos);
+                double h = span == null ? 1 : d.hours(mesos, struggle(me));
                 int slate = 0;
                 Choice c;
                 if (p.slots() > 0) {
-                    c = choose(me, p, mk, d, owned, mesos, ids, means);
+                    c = choose(me, p, mk, d, owned, mesos, ids, held, means, span, h, failed, true);
                 } else if (failed > 0) {
                     Piece back = p.withSlots(1);
-                    double slotNet = choose(me, back, mk, d, owned, mesos, ids, means).value();
+                    double slotNet = choose(me, back, mk, d, owned, mesos, ids, held, means, span, h, 0, false).value();
                     c = slate(mk, owned, mesos, p, d, slotNet);
                     slate = c.id();
                 } else {
@@ -118,6 +139,10 @@ final class BotScrolls {
                 }
                 if (c.id() == 0) {
                     break;
+                }
+                if (c.hold()) {
+                    held.add(c.id());
+                    continue;
                 }
                 int use = c.id();
                 if (owned.getOrDefault(use, 0) > 0) {
@@ -146,8 +171,41 @@ final class BotScrolls {
         return out;
     }
 
-    /** The best scroll for the piece's next free slot as he feels it, chaos when no plain one pays. */
-    private static Choice choose(Me me, Piece p, Market mk, Dials d, Map<Integer, Integer> owned, long mesos, Set<Integer> ids, double means) {
+    /** The scroll for the piece's next free slot: rolled among what is worth using now and what is worth keeping for its next piece (no roll: the best now), chaos when no plain one pays. */
+    private static Choice choose(Me me, Piece p, Market mk, Dials d, Map<Integer, Integer> owned, long mesos, Set<Integer> ids, Set<Integer> held, double means, Span span,
+                                 double h, int failed, boolean roll) {
+        Set<Integer> avail = new TreeSet<>(ids);
+        avail.removeAll(held);
+        List<Opt> now = options(me, p, mk, d, owned, mesos, avail, means * (span == null ? 1 : span.use(h)), failed).stream().filter(o -> o.value() > 0).toList();
+        List<Opt> later = List.of();
+        if (roll && span != null && span.next() != null) {
+            avail.removeIf(id -> owned.getOrDefault(id, 0) == 0);
+            later = options(me.swap(p, span.next()), span.next(), mk, d, owned, mesos, avail, means * span.hold(h), failed).stream().filter(o -> o.value() > 0).toList();
+        }
+        if (now.isEmpty()) {
+            int chaos = chaosFor(mk, owned, p, me, d, means);
+            if (chaos != 0) {
+                return new Choice(chaos, false, chaosValue(mk, p, me, d, means, chaos));
+            }
+        }
+        if (!roll) {
+            Opt best = now.stream().max(java.util.Comparator.comparingDouble(Opt::value)).orElse(null);
+            return best == null ? Choice.NONE : new Choice(best.id(), best.white(), best.value());
+        }
+        double[] score = new double[now.size() + later.size()];
+        for (int i = 0; i < score.length; i++) {
+            score[i] = (i < now.size() ? now.get(i) : later.get(i - now.size())).score();
+        }
+        int at = BotGear.roll(Bot.rng().nextDouble(), true, score);
+        if (at < 0) {
+            return Choice.NONE;
+        }
+        Opt o = at < now.size() ? now.get(at) : later.get(at - now.size());
+        return new Choice(o.id(), o.white(), o.value(), at >= now.size());
+    }
+
+    /** Every scroll he could put on this piece's next slot with what it is worth and costs him. */
+    private static List<Opt> options(Me me, Piece p, Market mk, Dials d, Map<Integer, Integer> owned, long mesos, Set<Integer> ids, double means, int failed) {
         Score now = score(me);
         double slotWorth = 0;
         for (int id : ids) {
@@ -156,7 +214,7 @@ final class BotScrolls {
                 slotWorth = Math.max(slotWorth, means * worth(now, score(me, p, p.scrolled(s.gain()))) - mk.price().getOrDefault(id, 0L));
             }
         }
-        Choice best = Choice.NONE;
+        List<Opt> out = new ArrayList<>();
         for (int id : ids) {
             Scroll s = usable(mk, owned, mesos, id, p);
             if (s == null) {
@@ -168,23 +226,16 @@ final class BotScrolls {
                 continue; // owner: never blow up his only weapon with no money for another
             }
             double f = d.felt(s.success() / 100.0);
-            double v = f * d.gainW() * means * worth(now, score(me, p, p.scrolled(s.gain()))) - cost - (1 - f) * d.lossW() * s.cursed() / 100.0 * p.value();
-            double plain = v - (1 - f) * d.lossW() * Math.min(slotWorth, p.value());
+            double lose = (1 - f) * d.lossW() * (1 + failed);
+            double gain = f * d.gainW() * means * worth(now, score(me, p, p.scrolled(s.gain())));
+            double curse = lose * s.cursed() / 100.0 * p.value();
+            double slot = lose * Math.min(slotWorth, p.value());
             long wp = mk.price().getOrDefault(ItemId.WHITE_SCROLL, 0L);
             boolean haveWhite = owned.getOrDefault(ItemId.WHITE_SCROLL, 0) > 0;
-            boolean white = s.success() < 100 && (haveWhite || mk.shop().contains(ItemId.WHITE_SCROLL) && cash + wp <= mesos) && v - wp > plain;
-            double val = white ? v - wp : plain;
-            if (val > best.value()) {
-                best = new Choice(id, white, val);
-            }
+            boolean white = s.success() < 100 && (haveWhite || mk.shop().contains(ItemId.WHITE_SCROLL) && cash + wp <= mesos) && slot > wp;
+            out.add(new Opt(id, white, gain, cost + curse + (white ? wp : slot)));
         }
-        if (best.id() == 0) {
-            int chaos = chaosFor(mk, owned, p, me, d, means);
-            if (chaos != 0) {
-                best = new Choice(chaos, false, chaosValue(mk, p, me, d, means, chaos));
-            }
-        }
-        return best;
+        return out;
     }
 
     /** owner: the clean slate (owned, or for sale within his mesos) that nets most: felt odds x what the slot back nets - its price - felt failure x loss weight x curse x the item. */
@@ -305,31 +356,21 @@ final class BotScrolls {
             }
         }
         long stake = d.stake(Math.max(0, c.getMeso() - BotPlan.reserve(c)));
-        Map<Integer, Double> soon = new HashMap<>();
+        Map<Integer, Span> span = new HashMap<>();
         if (savvy(c.getId()) != Savvy.CARELESS) { // careless: scrolls what he drops next level, his mistake
-            for (Piece p : worn) {
-                int next = Integer.MAX_VALUE;
-                for (Cand k : cands(me.line())) {
-                    if (k.slot() == p.slot() && k.level() > c.getLevel()) {
-                        next = Math.min(next, k.level());
-                    }
-                }
-                if (next != Integer.MAX_VALUE) {
-                    soon.put(p.slot(), Math.min(1, BotPace.hoursTo(c, next) / HALF_HOURS));
-                }
-            }
+            span.putAll(BotGear.spans(c, me));
         }
         try { // owner: no scroll on a piece while a better base is on sale to him (an overall with 5 STR over his starter top): he buys that first
             BotGear.best(c, mobs, BotGoal.shopEquips(c)).forEach((slot, better) -> {
                 if (better.price() > 0) {
-                    soon.put(slot, 0.0);
+                    span.put(slot, Span.BLOCKED);
                 }
             });
         } catch (RuntimeException e) {
             // no channel (headless sim): no shop data
         }
         Market mk = new Market(owned, price, stake, YamlConfig.config.server.CHSCROLL_STAT_RANGE, BotScrolls::scroll, BotScrolls::scrollFits,
-                new java.util.HashSet<>(prices.keySet()), reWeapon(c, me, worn), soon, failed, BotSlots::slate);
+                new java.util.HashSet<>(prices.keySet()), reWeapon(c, me, worn), span, failed, BotSlots::slate);
         return plan(me, worn, mk, d);
     }
 

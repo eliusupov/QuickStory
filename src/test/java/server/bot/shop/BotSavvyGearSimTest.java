@@ -53,8 +53,8 @@ class BotSavvyGearSimTest {
         return new BotGear.Me(410, 35, 0, CLAW, 0, BotHit.standardPdd(410, 35), new Stats(4, 25, 4, 170, 30, 0, 0, 0, 0, 0), BotGear.atLevel(35));
     }
 
-    /** A player who is no cheapskate. */
-    private static final int PLAIN = java.util.stream.IntStream.range(1, 100).filter(i -> !BotGear.cheapskate(i)).findFirst().orElseThrow();
+    /** A perfect player who is no cheapskate (a normal one rolls between buying and saving). */
+    private static final int PLAIN = java.util.stream.IntStream.range(1, 1000).filter(i -> !BotGear.cheapskate(i) && BotGear.savvy(i) == BotGear.Savvy.PERFECT).findFirst().orElseThrow();
 
     private static Piece bandana() {
         return new Piece(BANDANA, -1, Stats.of((Equip) ItemInformationProvider.getInstance().getEquipById(BANDANA)), 0, 0, 0, 0, false, null);
