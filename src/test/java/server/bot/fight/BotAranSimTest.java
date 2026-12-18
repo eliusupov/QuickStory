@@ -51,7 +51,7 @@ class BotAranSimTest {
             assertTrue(top[0] >= 100 && used.contains(BotAran.COMBO_FENRIR), "the combo builds from landed lines to Fenrir: " + top[0] + " " + used);
             assertTrue(used.stream().anyMatch(BotAran::triple), "a Triple Swing: " + used);
             assertTrue(used.stream().anyMatch(BotAran::finisher), "a finisher after it: " + used);
-            assertTrue(used.contains(BotAran.OVER_DOUBLE) && !used.contains(BotAran.DOUBLE_SWING) && !used.contains(BotAran.FULL_DOUBLE), "Over Swing replaces Double Swing: " + used);
+            assertTrue((used.contains(BotAran.OVER_DOUBLE) || used.contains(BotAran.OVER_TRIPLE)) && used.stream().noneMatch(x -> x == BotAran.DOUBLE_SWING || x == BotAran.TRIPLE_SWING || x == BotAran.FULL_DOUBLE || x == BotAran.FULL_TRIPLE), "Over Swing replaces Double and Triple Swing: " + used);
         }
     }
 

@@ -99,6 +99,17 @@ public final class BotAran implements BotAttack {
         return skill == TRIPLE_SWING || skill == FULL_TRIPLE || skill == OVER_TRIPLE || skill == BEGINNER_TRIPLE;
     }
 
+    /** The strongest finisher he has, as damage % times its hits; 0 with none. */
+    static int finisherDamage(Character c) {
+        int best = 0;
+        for (int id : new int[]{FINAL_CHARGE, FINAL_TOSS, FINAL_BLOW, BEGINNER_FINAL_BLOW}) {
+            int lv = c.getSkillLevel(id);
+            server.StatEffect e = lv > 0 ? client.SkillFactory.getSkill(id).getEffect(lv) : null;
+            best = e == null ? best : Math.max(best, e.getDamage() * Math.max(1, e.getAttackCount()));
+        }
+        return best;
+    }
+
     static boolean finisher(int skill) {
         return skill == FINAL_CHARGE || skill == FINAL_TOSS || skill == FINAL_BLOW || skill == BEGINNER_FINAL_BLOW;
     }

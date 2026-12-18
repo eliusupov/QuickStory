@@ -91,7 +91,8 @@ final class BotMelee implements BotAttack {
                 Point rb = e.getLt() != null ? e.getRb() : new Point(wp[3], wp[4]);
                 hit = inBox.apply(BotFight.box(pos, left, lt, rb), Math.max(1, e.getMobCount()));
                 swings.add(new Swing(ids.get(i), e, hit, left));
-                cands.add(BotFight.cand(a, hit, ids.get(i), e.getDamage(), e.getAttackCount(), e.getMpCon(), e.getHpCon()));
+                int pct = e.getDamage() + (BotAran.triple(ids.get(i)) ? BotAran.finisherDamage(chr) / e.getAttackCount() : 0); // a Triple Swing also opens the finisher: its hits count with it
+                cands.add(BotFight.cand(a, hit, ids.get(i), pct, e.getAttackCount(), e.getMpCon(), e.getHpCon()));
             }
             BotMesoExplosion.Meso meso = skills ? BotMesoExplosion.meso(chr, style, pos, left, a, inBox, skipNote) : null;
             if (meso != null) {
