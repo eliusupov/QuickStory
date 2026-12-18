@@ -222,7 +222,11 @@ public final class BotRecruit {
     public static void joined(Character joiner) {
         Party p = joiner.getParty();
         Character lead = p == null || p.getLeader() == null ? null : p.getLeader().getPlayer();
-        if (lead == null || joiner.getClient() instanceof BotClient || !(lead.getClient() instanceof BotClient) || !BotRoster.BOTS.containsKey(lead.getId())) {
+        Bot b = lead == null ? null : BotRoster.BOTS.get(lead.getId());
+        if (b == null || joiner.getClient() instanceof BotClient || !(lead.getClient() instanceof BotClient)) {
+            return;
+        }
+        if (BotKpqLead.leads(b) || BotLpqLead.leads(b) || BotHpqLead.leads(b)) { // he asked to join a bot's PQ run: the bot keeps leading
             return;
         }
         joiner.getWorldServer().updateParty(p.getId(), PartyOperation.CHANGE_LEADER, p.getMemberById(joiner.getId()));

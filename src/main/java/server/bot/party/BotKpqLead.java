@@ -47,18 +47,24 @@ public final class BotKpqLead {
         final int leader;
         final List<Integer> members;
         final long startedAt;
+        final BotPqJoin.Wait join; // a real player's "join pq" run, else null
         volatile boolean done, entered;
         boolean released, invited, asked;
         long stepAt, readySince, bonusAt, allInAt, gatherAt;
 
         Lead(List<Integer> party, long now) {
+            this(party, now, null);
+        }
+
+        Lead(List<Integer> party, long now, BotPqJoin.Wait join) {
             this.leader = party.get(0);
             this.members = List.copyOf(party);
             this.startedAt = now;
+            this.join = join;
         }
     }
 
-    private static volatile Lead active;
+    private static volatile Lead active, joined; // the bot run; a real player's join run
     private static long nextAt; // the minute thread's
 
     private BotKpqLead() {
@@ -67,11 +73,58 @@ public final class BotKpqLead {
     /** Tests. */
     static void reset() {
         active = null;
+        joined = null;
         nextAt = 0;
     }
 
     static Lead active() {
         return active;
+    }
+
+    static Lead joined() {
+        return joined;
+    }
+
+    /** The run this bot leads, if any. */
+    private static Lead of(Character c) {
+        Lead l = active;
+        if (l != null && !l.done && c != null && l.leader == c.getId()) {
+            return l;
+        }
+        l = joined;
+        return l != null && !l.done && c != null && l.leader == c.getId() ? l : null;
+    }
+
+    private static boolean taken(int id) {
+        Lead a = active, j = joined;
+        return a != null && !a.done && a.members.contains(id) || j != null && !j.done && j.members.contains(id);
+    }
+
+    /** A real player's "join pq" in Kerning City: lobby bots of his channel make a run that takes him (BotPqJoin). Why not in his words, "" = his run is on, null = started. */
+    static String join(Character p, Random rnd) {
+        Lead j = joined;
+        if (j != null && !j.done) {
+            if (j.join.player.getId() != p.getId()) {
+                return "full rn, try in a bit";
+            }
+            j.join.reinvite = p.getParty() == null;
+            return "";
+        }
+        String why = BotPqJoin.why(p, BotKpq.script().minLevel(), "kpq");
+        if (why != null) {
+            return why;
+        }
+        List<Integer> party = pick(rnd, BotKpq.script().maxPlayers() - 1, p.getClient().getChannel());
+        if (party == null) {
+            return "not enough ppl for kpq rn";
+        }
+        joined = new Lead(party, server.bot.BotClock.now(), new BotPqJoin.Wait(p));
+        return null;
+    }
+
+    static BotPqJoin.Wait waiting(int playerId) {
+        Lead j = joined;
+        return j != null && !j.done && !j.entered && j.join.player.getId() == playerId ? j.join : null;
     }
 
     /** Tests: this party's run, formed already. */
@@ -84,12 +137,18 @@ public final class BotKpqLead {
 
     /** He leads the bot run now: the life director leaves him alone. */
     public static boolean leads(Bot b) {
-        Lead l = active;
-        return l != null && !l.done && b.bot != null && l.leader == b.bot.getId();
+        return of(b.bot) != null;
     }
 
     /** Once a minute: a run that is over (or ran too long) is cleared; the next starts GAP_MS after the last one began. */
     public static void minute(long now, Random rnd) {
+        Lead j = joined;
+        if (j != null && (j.done || now - j.startedAt >= (j.entered ? RUN_MS : FORM_MS) + BotPqJoin.SETUP_MS)) {
+            if (!j.done) {
+                breakUp(j);
+            }
+            joined = null;
+        }
         Lead l = active;
         if (l != null) {
             if (!l.done && now - l.startedAt < RUN_MS) {
@@ -119,11 +178,15 @@ public final class BotKpqLead {
 
     /** A full party of lobby bots on one channel, the leader first; null when no channel has enough. */
     static List<Integer> pick(Random rnd) {
-        int size = BotKpq.script().maxPlayers();
+        return pick(rnd, BotKpq.script().maxPlayers(), -1);
+    }
+
+    /** channel -1 = any. */
+    static List<Integer> pick(Random rnd, int size, int channel) {
         Map<Integer, List<Integer>> byChannel = new HashMap<>();
         for (int id : BotKpq.lobby()) {
             Bot b = BotRoster.BOTS.get(id);
-            if (b != null && fit(b)) {
+            if (b != null && fit(b) && !taken(id) && (channel < 0 || b.bot.getClient().getChannel() == channel)) {
                 byChannel.computeIfAbsent(b.bot.getClient().getChannel(), k -> new ArrayList<>()).add(id);
             }
         }
@@ -146,9 +209,9 @@ public final class BotKpqLead {
 
     /** The leader's tick: true while the run has him this tick. */
     public static boolean tick(Bot b, MapleMap map, Point pos, long now) {
-        Lead l = active;
         Character c = b.bot;
-        if (l == null || l.done || c == null || l.leader != c.getId()) {
+        Lead l = of(c);
+        if (l == null) {
             return false;
         }
         if (!l.released) {
@@ -171,7 +234,7 @@ public final class BotKpqLead {
 
     private static boolean form(Lead l, Bot b, MapleMap map, Point pos, long now) {
         Character c = b.bot;
-        if (now - l.startedAt > FORM_MS || map.getId() != BotKpq.kerning()) {
+        if (map.getId() != BotKpq.kerning()) {
             return end(l, c);
         }
         if (!l.invited) {
@@ -186,7 +249,16 @@ public final class BotKpqLead {
                     Party.joinParty(m.bot, partyId, true);
                 }
             }
-            return c.getParty().getMembers().size() >= BotKpq.script().minPlayers() || end(l, c);
+            return c.getParty().getMembers().size() >= BotKpq.script().minPlayers() - (l.join == null ? 0 : 1) || end(l, c);
+        }
+        if (l.join != null) {
+            int s = BotPqJoin.step(l.join, b, now);
+            if (s != BotPqJoin.GO) {
+                return s == BotPqJoin.WAIT || end(l, c);
+            }
+        }
+        if (now - (l.join == null ? l.startedAt : l.join.readyAt) > FORM_MS) {
+            return end(l, c);
         }
         if (dialog(c, BotKpq.LAKELIS)) { // "I want to participate in the party quest."
             step(l, c, 0, now);
