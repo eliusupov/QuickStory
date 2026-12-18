@@ -36,7 +36,7 @@ public final class PriceTooltip {
     /** Per-copy prices of the equips a player holds: the whole set each time it changes, replacing the last. */
     public static final short OP_COPY = 0x7FFC;
     private static final long REFRESH_MS = 5 * 60_000;
-    private static final long SCAN_MS = 5_000;
+    private static final long SCAN_MS = 1_000;
     /** Entries per packet: a client packet holds at most 64 KB (an entry is at most 4 + 2 + 15 bytes). */
     private static final int CHUNK = 2500;
     private static final long[] DIV = {1_000_000_000L, 1_000_000L, 1_000L};
@@ -50,30 +50,37 @@ public final class PriceTooltip {
     /** Copy keys last sent per character, and each copy key's band; both cleared on a table refresh. */
     private static final Map<Integer, Set<Integer>> held = new ConcurrentHashMap<>();
     private static final Map<Integer, String> copies = new ConcurrentHashMap<>();
+    /** A login wakes the copy scan at once. */
+    private static final java.util.concurrent.Semaphore wake = new java.util.concurrent.Semaphore(0);
 
     private PriceTooltip() {
     }
 
+    /** Two threads: the table refresh takes seconds, the held-copy scan must not wait behind it. */
     public static void start() {
+        daemon("price-tooltip", PriceTooltip::refresh, () -> Thread.sleep(REFRESH_MS));
+        daemon("price-copies", PriceTooltip::scan, () -> wake.tryAcquire(SCAN_MS, java.util.concurrent.TimeUnit.MILLISECONDS));
+    }
+
+    private interface Wait {
+        void run() throws InterruptedException;
+    }
+
+    private static void daemon(String name, Runnable work, Wait wait) {
         Thread t = new Thread(() -> {
-            long next = 0;
             while (true) {
                 try {
-                    if (System.currentTimeMillis() >= next) {
-                        refresh();
-                        next = System.currentTimeMillis() + REFRESH_MS;
-                    }
-                    scan();
+                    work.run();
                 } catch (RuntimeException e) {
-                    log.warn("Price tooltip refresh failed: {}", e.toString());
+                    log.warn("{} failed: {}", name, e.toString());
                 }
                 try {
-                    Thread.sleep(SCAN_MS);
+                    wait.run();
                 } catch (InterruptedException e) {
                     return;
                 }
             }
-        }, "price-tooltip");
+        }, name);
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
@@ -84,13 +91,13 @@ public final class PriceTooltip {
         if (BotTalk.bot(chr)) {
             return;
         }
-        held.remove(chr.getId()); // the next scan sends his copies
+        held.remove(chr.getId());
         int v = version;
-        if (!newcomer && Objects.equals(sent.get(chr.getId()), v)) {
-            return;
+        if (newcomer || !Objects.equals(sent.get(chr.getId()), v)) {
+            full.forEach(c::sendPacket);
+            sent.put(chr.getId(), v);
         }
-        full.forEach(c::sendPacket);
-        sent.put(chr.getId(), v);
+        wake.release(); // his copies follow the table at once
     }
 
     static void refresh() {
@@ -118,10 +125,11 @@ public final class PriceTooltip {
         int v = ++version;
         List<Packet> d = packets(delta);
         for (World w : Server.getInstance().getWorlds()) {
-            for (Character chr : w.getPlayerStorage().getAllCharacters()) {
-                if (!BotTalk.bot(chr) && sent.containsKey(chr.getId())) {
+            for (int id : sent.keySet()) {
+                Character chr = w.getPlayerStorage().getCharacterById(id);
+                if (chr != null) {
                     d.forEach(chr::sendPacket);
-                    sent.put(chr.getId(), v);
+                    sent.put(id, v);
                 }
             }
         }
@@ -130,11 +138,13 @@ public final class PriceTooltip {
         }
     }
 
-    /** Each logged-in player's held equips: sent again only when the set of copies changed (picked up, scrolled, sold) or prices were refreshed. */
+    /** Each logged-in player's held equips, every second and at login: sent again only when the set of copies changed (picked up, scrolled, sold) or prices were refreshed. */
     static void scan() {
+        wake.drainPermits();
         for (World w : Server.getInstance().getWorlds()) {
-            for (Character chr : w.getPlayerStorage().getAllCharacters()) {
-                if (BotTalk.bot(chr) || !sent.containsKey(chr.getId())) {
+            for (int id : sent.keySet()) { // players only: never a walk over the thousands of bots
+                Character chr = w.getPlayerStorage().getCharacterById(id);
+                if (chr == null) {
                     continue;
                 }
                 List<Item> items = new ArrayList<>();
