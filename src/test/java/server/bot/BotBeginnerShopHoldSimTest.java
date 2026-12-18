@@ -81,7 +81,7 @@ class BotBeginnerShopHoldSimTest {
                     s.bot.getMap().getAllMonsters().forEach(s.live::add);
                 }
                 return s.bot.getLevel() > lvl0 || s.bot.getExp() > exp0;
-            }), "no exp: map " + s.bot.getMapId() + ", choice " + solo.map() + ", mode " + s.self.mode());
+            }), "no exp: map " + s.bot.getMapId() + ", choice " + solo.map() + ", mode " + s.self.mode() + " at " + s.bot.getPosition() + " notes " + s.self.notes());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
         BotShopData.SHOPS.clear();

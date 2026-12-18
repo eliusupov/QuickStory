@@ -206,7 +206,13 @@ public final class BotEngage {
     /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
         boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
-        if (brace(map, pos, loot != null && (grab || mob == null) ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
+        boolean toLoot = loot != null && (grab || mob == null);
+        if (toLoot && loot.getObjectId() != bracedLoot) {
+            bracedLoot = loot.getObjectId();
+            bracedSince = now;
+        }
+        boolean fedUp = toLoot && now - bracedSince > BRACE_LOOT_MS; // a mob by the drop: the brace and the walk to it pulled him back and forth for good (LPQ stage 3), so after a while he just takes it
+        if (!fedUp && brace(map, pos, toLoot ? loot.getPosition() : mob != null ? mob.getPosition() : pos, now)) {
             b.backstep = false; // else the step back and the brace pull him back and forth, and neither lets him shoot
             b.target.stuck(mob != null ? mob.getObjectId() : loot != null ? loot.getObjectId() : 0, pos, pos, true, now);
             return;
@@ -292,6 +298,10 @@ public final class BotEngage {
         }
         b.target.stuck(id, pos, goal, acted, now);
     }
+
+    private static final long BRACE_LOOT_MS = 3000; // behaviour
+    private int bracedLoot;
+    private long bracedSince;
 
     /** A hit from a mob near him would throw him off his platform (on his way elsewhere: below his goal, from where he must climb again): he walks toward its middle, through the mob if it stands there, so the knockback throws him inward. On his way, the invincibility after a hit carries him past the mobs. */
     private boolean brace(MapleMap map, Point pos, Point goal, long now) {

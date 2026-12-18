@@ -147,8 +147,10 @@ public final class BotHeal {
             hit = BotPotion.strongestHit(threats, phys ? b.hurt.defense(false) : 0, mag ? b.hurt.defense(true) : 0, BotHit.standardPdd(job, b.bot.getLevel()), b.hurt.body());
         }
         BotPotion.Taken g = guard == null ? new BotPotion.Taken(hit, 0) : BotPotion.guarded(hit, guard, mp);
-        boolean needHp = hp < BotPotion.hpLine(job, maxHp, g.hp());
-        boolean needMp = mp < Math.min(maxMp, BotPotion.mpLine(b.castMp, maxMp) + g.mp());
+        int hpLine = BotPotion.hpLine(job, maxHp, g.hp());
+        int mpLine = Math.min(maxMp, Math.max(BotPotion.mpLine(b.castMp, maxMp), maxMp * BotBuff.MP_FLOOR_PCT / 100) + g.mp()); // the MP his buffs wait for (BotBuff): at Alishar MP sat at the next cast's cost, no buff came back and the party died
+        boolean needHp = hp < hpLine;
+        boolean needMp = mp < mpLine;
         if (!needHp && !needMp) {
             return;
         }
@@ -163,6 +165,11 @@ public final class BotHeal {
             }
         }
         BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - hp, maxMp - mp);
+        if (c != null && needHp && needMp && (c.hp() == 0 || c.mp() == 0)) { // low on both with no potion for both: the one he is shorter of against its line, HP when under half of his
+            boolean hpFirst = hp * 2 < hpLine || (long) hp * mpLine <= (long) mp * hpLine;
+            BotPotion.Cand one = BotPotion.pick(have, hpFirst, !hpFirst, maxHp - hp, maxMp - mp);
+            c = one != null ? one : c;
+        }
         if (c == null && now - b.outAt > 60_000) {
             b.outAt = now;
             BotEvents.emit(b.bot, BotEvents.Kind.OUT, needHp ? 0 : 1, 0, 0, 0);
@@ -173,7 +180,7 @@ public final class BotHeal {
             b.rest.drunk += c.hp() > 0 ? 1 : 0;
             b.stats.mpPots += c.mp() > 0 ? 1 : 0;
             b.shopper.drank(c.hp(), c.mp());
-            drinkAt = now + BotPotion.cooldownMs(Bot.rng());
+            drinkAt = now + BotPotion.cooldownMs(Bot.rng()) / (hp * 2 < hpLine ? 3 : 1); // under half his line he mashes the key: one 300 HP potion a second lost to Alishar's 650 every 1.5 s
         }
     }
 

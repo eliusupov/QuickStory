@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** Damage he takes: mob touches and attacks, hazards, the invincibility window, death and respawn. */
 public final class BotHurt {
+    private final java.util.ArrayDeque<Integer> lastHits = new java.util.ArrayDeque<>(); // the damage of his last hits, for the note his death leaves
     private static final int INVINCIBLE_MS = 1500; // SetDamaged 0x9973cc: push 0x5dc after a hit with damage, -0x5dc after a miss
     private static final int DEATH_MS = 2000; // he lies this long before pressing OK on the death dialog
     private static final TakeDamageHandler HURT = new TakeDamageHandler();
@@ -52,6 +53,7 @@ public final class BotHurt {
     public void dead(long now) {
         if (deadAt == 0) {
             deadAt = now;
+            b.note("death", "by mob " + lastHitBy + " at " + b.bot.getPosition().x + "," + b.bot.getPosition().y + ", mp " + b.bot.getMp() + "/" + b.bot.getCurrentMaxMp() + ", max hp " + b.bot.getCurrentMaxHp() + ", ill " + b.bot.getDiseasesSize() + ", last hits " + lastHits);
             BotEvents.emit(b.bot, BotEvents.Kind.DEATH, lastHitBy, b.bot.getCurrentMaxHp(), BotStats.pots(b.bot) >> 16, BotStats.pots(b.bot) & 0xffff);
             BotMobs.releaseAll(b.bot);
             b.solo.died(now);
@@ -151,6 +153,10 @@ public final class BotHurt {
                 : BotPackets.mobAttack(hit.attack(), damage, by.getId(), by.getObjectId(), knockedLeft);
         HURT.handlePacket(BotPackets.in(p), b.bot.getClient());
         lastHitBy = by.getId();
+        lastHits.addLast(damage);
+        if (lastHits.size() > 8) {
+            lastHits.removeFirst();
+        }
         hitByOid = by.getObjectId();
         hitAt = BotClock.now();
         if (!miss) {

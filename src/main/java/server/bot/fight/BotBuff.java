@@ -33,6 +33,9 @@ public final class BotBuff {
         this.b = b;
     }
 
+    /** A buff waits until his MP after it stays over this share of his max; BotHeal drinks MP up to it. */
+    public static final int MP_FLOOR_PCT = 30;
+
     public static boolean low(int cur, int max, int pct) {
         return cur * 100L < (long) max * pct;
     }
@@ -128,13 +131,14 @@ public final class BotBuff {
             StatEffect e = lv > 0 ? sk.getEffect(lv) : null;
             boolean aura = sk.getId() == Evan.RECOVERY_AURA; // a mist that gives MP back to him and his party: cast on its cooldown while MP is missing
             boolean nimble = sk.getId() % 10_000 == 1002 && server.bot.JobFamily.beginner(sk.getId() / 10_000); // owner: Nimble Feet (10 MP) whenever it is off, unless Haste or more speed is up (covered)
+            nimble |= e != null && e.getStatups().stream().anyMatch(p -> p.getLeft() == client.BuffStat.MAGIC_GUARD); // Magic Guard is a mage's life: at a boss his MP never climbs back over the line, and without it he died at Alishar
             if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || !aura && e.getStatups().isEmpty() || aura && chr.getMp() >= chr.getCurrentMaxMp() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
                     || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId()) || !aura && covered(chr, e) || !BotSummon.hasReagent(chr, sk.getId(), lv)
                     || COMBAT.contains(sk.getId()) && (!fighting || !burstReady(chr, sk.getId(), e))
                     || chr.getMp() < e.getMpCon() || !nimble && chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;
             }
-            if (!nimble && low(chr.getMp() - e.getMpCon(), chr.getCurrentMaxMp(), 30) || e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 50)) {
+            if (!nimble && low(chr.getMp() - e.getMpCon(), chr.getCurrentMaxMp(), MP_FLOOR_PCT) || e.getHpCon() > 0 && low(chr.getHp() - e.getHpCon(), chr.getCurrentMaxHp(), 50)) {
                 why.accept("buff " + sk.getId() + " waits: no MP/HP above the potion line");
                 continue;
             }
