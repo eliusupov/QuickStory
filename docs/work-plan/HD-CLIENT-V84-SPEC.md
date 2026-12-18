@@ -133,3 +133,7 @@ Evidence and byte-compares: `docs/work-plan/HD-ASSET-METHOD-FINDINGS.md`.
 - Each equip stat line in the item tooltip ends with the fresh-drop roll range, e.g. `WEAPON ATTACK : 55 (50-60)`, the bracket in the tooltip's regular (non-bold) white font.
 - Range is `ItemInformationProvider.getRandStat` on the WZ base value b: `r = min(ceil(b*0.1), cap)` (cap 10 for HP/MP/W.DEF/M.DEF, else 5), `b-r ~ b+r`. Shown when b != 0 and r > 0, also for a scrolled value outside it. Client-only: the base comes from the client's own Character.wz.
 - Source and addresses: `tools/equip-range-tooltip/` (build.cmd). Install by copying `equip-range-tooltip.dll` into the client's `edits\`.
+## Item tooltip market price (price-tooltip.dll, 2026-12-18)
+- Every tradeable item's tooltip ends with its estimated market price band, e.g. `MARKET PRICE : 50k-100k` (equips, a line after the hammer line) or `Market price: 1m-1.5m` (use/setup/etc, last line of the description). Cash, quest and untradeable items show none.
+- Server `server.bot.shop.PriceTooltip`: BotWorth's clean low..high per id, opcode 0x7FFD; the whole table on login, then only entries whose text changed, every 5 minutes. The client keeps it in memory: a hover is one hash lookup.
+- Source and addresses: `tools/price-tooltip/` (build.cmd). Install by copying `price-tooltip.dll` into the client's `edits\`.

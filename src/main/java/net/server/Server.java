@@ -969,6 +969,7 @@ public class Server {
 
         server.bot.brain.BotBrainLlm.start();
         server.bot.BotWarm.start();
+        server.bot.shop.PriceTooltip.start();
         server.bot.life.BotCreate.startResidents();
     }
 

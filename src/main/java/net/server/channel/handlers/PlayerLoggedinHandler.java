@@ -38,6 +38,7 @@ import client.inventory.Item;
 import client.inventory.Pet;
 import client.keybind.KeyBinding;
 import config.YamlConfig;
+import server.bot.shop.PriceTooltip;
 import constants.game.GameConstants;
 import net.AbstractPacketHandler;
 import net.packet.InPacket;
@@ -457,6 +458,7 @@ public final class PlayerLoggedinHandler extends AbstractPacketHandler {
             if (newcomer) {
                 player.setLoginTime(System.currentTimeMillis());
             }
+            PriceTooltip.login(c, player, newcomer);
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
