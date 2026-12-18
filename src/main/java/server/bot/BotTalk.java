@@ -125,10 +125,13 @@ public final class BotTalk {
         if (k == Kind.SAY && from != null && to != null && bot(from) != bot(to)) {
             server.bot.shop.BotThread.said(bot(from) ? from : to, bot(from) ? to : from, chan, bot(from), txt.get());
         }
+        boolean fb = bot(from), tb = bot(to);
+        if (fb && to != null && !tb) {
+            server.bot.brain.BotWhy.emitted(from, to, k, note, txt);
+        }
         if (!on || from == null || SIZE.get() >= QUEUE_MAX) {
             return;
         }
-        boolean fb = bot(from), tb = bot(to);
         if (!fb && !tb && !(to == null && k == Kind.SAY && chan != Chan.TRADE) || fb && (to == null || tb) && !k.compact) {
             return;
         }

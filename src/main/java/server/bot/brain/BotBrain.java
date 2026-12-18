@@ -87,7 +87,8 @@ public final class BotBrain {
         if (from.getClient() instanceof BotClient) {
             return; // only real players reach the model; bots talk in templates
         }
-        if (self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from) && !server.bot.shop.BotTradeChat.talk(self.bot(), from, text, chat)) {
+        boolean why = self.bot() != null && BotWhy.answer(self.bot().getId(), from.getId(), text, false) != null; // he asks why the bot started this: the deal has no answer
+        if (!why && self.bot() != null && server.bot.shop.BotDeal.hasSession(self.bot(), from) && !server.bot.shop.BotTradeChat.talk(self.bot(), from, text, chat)) {
             return; // a deal is open with him: the session has every trade line (talk goes on to the model)
         }
         answer(from, text, chat);
@@ -159,6 +160,12 @@ public final class BotBrain {
             } else {
                 closerWho = 0;
             }
+            String why = BotWhy.answer(me.getId(), m.speaker().getId(), m.text(), false);
+            if (why != null) {
+                remember("him: " + m.text());
+                reply(why, m.at(), "rule: why");
+                return;
+            }
             BotGate.Reading gate = BotGate.read(m.text(), BotRelation.get(me.getId(), m.speaker().getId()).known(), java.util.concurrent.ThreadLocalRandom.current());
             if (!gate.needsModel()) { // an exact greeting, thanks or brb: scripted, no model
                 remember("him: " + m.text());
@@ -208,6 +215,12 @@ public final class BotBrain {
 
     /** The model is down, slow or broken: a short pool line in a direct chat, silence in ambient map chat. Never an error text. */
     private void fallback(Message m) {
+        Character me = self.bot();
+        String why = me == null || m.speaker() == null ? null : BotWhy.answer(me.getId(), m.speaker().getId(), m.text(), true);
+        if (why != null) {
+            reply(why, m.at(), "rule: why");
+            return;
+        }
         if (m.via() != Chat.MAP || self.leader() == m.speaker()) {
             reply(UNSURE[java.util.concurrent.ThreadLocalRandom.current().nextInt(UNSURE.length)], m.at(), "pool: model down or unusable");
         }
@@ -503,7 +516,7 @@ public final class BotBrain {
         Deque<String> history = new ArrayDeque<>(from == null ? List.of() : BotConvo.lines(bot.getId(), from.getId()));
         String trade = from == null ? "" : server.bot.shop.BotDeal.tradeFacts(bot, from);
         String deal = from == null || !trade.isEmpty() ? "" : server.bot.shop.BotDeal.chatFacts(bot, from);
-        String known = from == null ? "" : "He is level " + from.getLevel() + " " + server.bot.JobFamily.display(from.getJob()) + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now());
+        String known = from == null ? "" : "He is level " + from.getLevel() + " " + server.bot.JobFamily.display(from.getJob()) + ". " + BotRelation.get(bot.getId(), from.getId()).line(BotUptime.now()) + BotWhy.fact(bot.getId(), from.getId());
         int train = self.solo.map();
         String memory = from == null ? "" : BotMemory.recall(bot.getId(), from.getId(), line);
         String thread = from == null || from.getClient() instanceof BotClient ? "" : server.bot.shop.BotReply.context(bot, from);
