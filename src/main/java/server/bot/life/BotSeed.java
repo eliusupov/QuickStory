@@ -183,16 +183,10 @@ public final class BotSeed {
     public static void clean(Character chr) {
         Map<Integer, Integer> sold = shopStock();
         Set<Integer> bad = new HashSet<>();
-        try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement("SELECT DISTINCT itemid FROM shopitems WHERE itemid NOT IN (SELECT itemid FROM drop_data)");
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                if (!sold.containsKey(rs.getInt(1))) {
-                    bad.add(rs.getInt(1));
-                }
+        for (int id : shopOnly()) {
+            if (!sold.containsKey(id)) {
+                bad.add(id);
             }
-        } catch (SQLException e) {
-            throw new IllegalStateException(e);
         }
         boolean worn = false;
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIPPED, InventoryType.EQUIP, InventoryType.USE}) {
@@ -207,6 +201,27 @@ public final class BotSeed {
         if (worn) {
             chr.equipChanged(); // no re-dressing: gear comes from drops and real purchases
         }
+    }
+
+    private static volatile List<Integer> shopOnly;
+
+    /** Items some shop sells and no mob drops: read once (shop and drop tables change only with a changeSet and a restart); spawn calls it before the roster lock. */
+    public static List<Integer> shopOnly() {
+        List<Integer> ids = shopOnly;
+        if (ids == null) {
+            List<Integer> read = new ArrayList<>();
+            try (Connection con = DatabaseConnection.getConnection();
+                 PreparedStatement ps = con.prepareStatement("SELECT DISTINCT itemid FROM shopitems WHERE itemid NOT IN (SELECT itemid FROM drop_data)");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    read.add(rs.getInt(1));
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+            shopOnly = ids = List.copyOf(read);
+        }
+        return ids;
     }
 
     /** His own weapon type first (from his id: 1H / 2H sword or axe, wand or staff, ...), then the branch's others; at 1st job only types that lead to the branch. */

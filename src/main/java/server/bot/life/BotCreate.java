@@ -245,8 +245,8 @@ public final class BotCreate {
                     Character chr = BotRoster.character(r[0]);
                     synchronized (Bot.class) { // no tick while he is set up
                         BotSeed.place(chr, plan.path()[0]);
-                        chr.saveCharToDB();
                     }
+                    chr.saveCharToDB(); // a DB save never under the roster lock
                     BotRoster.despawn(r[0]);
                 }
                 BotWorld.start();

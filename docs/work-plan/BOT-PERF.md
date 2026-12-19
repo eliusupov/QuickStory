@@ -171,3 +171,9 @@ Landed, same-result: `MapleMap.monsters()` (read-only monster list kept until a 
 Measured: process CPU by cycle time 3.9 to 3.4 of 16 cores (one 90 s window each, so about +-0.3); tick p95 5-6 ms, mean 4, worst 27-29. No ERROR lines after the restart.
 
 Skipped as not provably identical: `BotMobs.tick` / `drive` lookups (set order feeds the shared rng), `BotWorld.tick` and `BotMegaphone.tick` (one lookup per tick, needs a per-bot field), `movePlayer` visibility reads (shared with real players). Flaky on the previous build too, not from this work: `BotBeginnerShopHoldSimTest` (3 of 8 runs fail).
+
+## Freezes (2026-12-20, live, 4,550 bots)
+
+- Every start: `BotPace.load` read 200k LEVEL rows of `bot_event` (8.8 GB, 132M rows) on the first bot tick that asked, 11-43 s (perf schema: 68 runs, max 42.8 s), and every bot asking waited on it: the first tick line's `max 20-43 s`. Now read on its own thread; until it is in, the pace is unknown (`hoursTo` infinite, a level-up is not merged).
+- `Bot.class` (the roster lock every beat takes) was held over DB work: `Bot.stop` -> `forceDisconnect` (a full character save) and `spawn` -> `BotSeed.clean` (a shop/drop query, ~250 ms). Live dumps caught `tickAll` BLOCKED behind both; a MySQL write stall (INSERTs up to 26-35 s recorded) froze every bot that long. Now the save runs after the lock, the query is read once before it, and `BotCreate` saves a new resident after the lock.
+- Whole-server 26 s silence 2026-12-18 07:24: ad-hoc `bot_event` scans (48 s, 105 s; up to 17 min other days) starved MySQL. Do not scan `bot_event` on the live DB while the server runs.

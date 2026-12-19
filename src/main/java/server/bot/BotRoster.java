@@ -120,6 +120,7 @@ public final class BotRoster {
             Server.getInstance().loadAccountCharacters(bc);
             loaded = Character.loadCharFromDB(charId, bc, true); // the DB reads stay outside the tick lock
             server.bot.brain.BotData.warm(charId); // his first notes / life read happens here, not in a tick under the lock
+            server.bot.life.BotSeed.shopOnly(); // BotSeed.clean's table read, likewise
         } catch (Exception e) {
             return "Bot spawn failed: " + e;
         }
@@ -308,11 +309,12 @@ public final class BotRoster {
     /** `wait`: return only when every map's job is done (sims); live ticks never wait on a slow map. */
     static void tickAll(boolean wait) {
         List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
+        Bot[] all;
         synchronized (Bot.class) {
             long start = System.nanoTime();
             long[] worst = {0};
             Bot[] slow = {null};
-            Bot[] all = all();
+            all = all();
             Map<Integer, List<Bot>> byMap = new java.util.HashMap<>();
             for (Bot b : all) {
                 Character c = b.bot;
@@ -385,14 +387,14 @@ public final class BotRoster {
                     }
                 }
             }
-            for (Bot b : all) {
-                if (b.quit && b.ticking.compareAndSet(false, true)) {
-                    b.stop();
-                }
-            }
             if (System.currentTimeMillis() - overAt > 60_000) {
                 overAt = System.currentTimeMillis();
                 TICKS.report(all.length, POOL_THREADS, slow[0] == null ? null : slow[0].bot, worst[0], byMap);
+            }
+        }
+        for (Bot b : all) { // a stop saves him to the DB: after the roster lock
+            if (b.quit && b.ticking.compareAndSet(false, true)) {
+                b.stop();
             }
         }
     }

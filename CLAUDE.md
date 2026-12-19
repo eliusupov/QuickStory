@@ -105,6 +105,7 @@ disagreeing status files were consolidated once already.
 - **Stopping the server:** always `powershell -ExecutionPolicy Bypass -File tools/stop-server/stop-server.ps1` (System.exit via an attach agent: the shutdown hook saves everyone, returns once the process is gone). Never Ctrl+C via AttachConsole: the console ignores it. Start only after it returns.
 - **Changesets and resources ship INSIDE the jar.** A restart without `./mvnw -o package` applies
   nothing. Verify a change landed in the **database**, not in the log.
+- **No ad-hoc scans of `bot_event` (8.8 GB) on the live DB while the server runs:** a 2-17 min scan starves MySQL and freezes the server (2026-12-18 07:24). Use the `id`/`char_id,at`/`kind` indexes with a LIMIT, or ask.
 - **SELECT-only** on MySQL from agents (`cosmic`, root/root). Changes go through a new Liquibase
   changeSet. Never edit an applied changeSet.
 - Never `git add -A`, never a bare `git stash` or `git reset`. Explicit pathspecs only.

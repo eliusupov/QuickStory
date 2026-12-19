@@ -121,8 +121,9 @@ public final class Bot {
 
     /** Safe to call any time, any number of times: state is reset first, so a failing disconnect cannot leave a half-dead bot behind. */
     void stop() {
+        Character b;
         synchronized (Bot.class) {
-            Character b = bot;
+            b = bot;
             BotRoster.remove(this);
             if (b != null) {
                 BotEvents.emit(b, BotEvents.Kind.LOGOUT, 0, 0, 0, 0);
@@ -150,17 +151,17 @@ public final class Bot {
             hurt.swipes.clear();
             hurt.deadAt = 0;
             hurt.invincibleUntil = 0;
-            if (b != null) {
+        }
+        if (b != null) { // the disconnect saves him to the DB: outside the roster lock, or a slow save stops every bot's tick
+            try {
+                b.getClient().forceDisconnect();
+            } catch (RuntimeException e) {
+                log.error("Bot disconnect failed, removing him by hand", e);
                 try {
-                    b.getClient().forceDisconnect();
-                } catch (RuntimeException e) {
-                    log.error("Bot disconnect failed, removing him by hand", e);
-                    try {
-                        b.getMap().removePlayer(b);
-                        b.getClient().getWorldServer().removePlayer(b);
-                    } catch (RuntimeException e2) {
-                        log.error("Bot removal failed", e2);
-                    }
+                    b.getMap().removePlayer(b);
+                    b.getClient().getWorldServer().removePlayer(b);
+                } catch (RuntimeException e2) {
+                    log.error("Bot removal failed", e2);
                 }
             }
         }
