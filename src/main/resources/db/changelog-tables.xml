@@ -361,5 +361,9 @@
         </createTable>
         <sql>INSERT INTO bot_redress (char_id) SELECT c.id FROM characters c JOIN accounts a ON a.id = c.accountid WHERE a.name LIKE 'bot%' AND c.createdate &gt;= '2026-12-12' AND c.createdate &lt; '2026-12-13'</sql>
     </changeSet>
+    <changeSet id="bot-event-kind-cover-1" author="bots">
+        <comment>BotPace reads the newest LEVEL rows (kind, b, char_id, a by id): 250k row lookups, 11-43 s; covered by the index they are an index range read. Same prefix (kind) for every other reader.</comment>
+        <sql>ALTER TABLE bot_event DROP INDEX idx_bot_event_kind, ADD INDEX idx_bot_event_kind (kind, id, b, char_id, a), ALGORITHM=INPLACE, LOCK=NONE</sql>
+    </changeSet>
 
 </databaseChangeLog>

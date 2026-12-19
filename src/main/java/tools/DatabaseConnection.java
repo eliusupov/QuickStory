@@ -70,6 +70,8 @@ public class DatabaseConnection {
         config.addDataSourceProperty("prepStmtCacheSize", 25);
         config.addDataSourceProperty("prepStmtCacheSqlLimit", 2048);
         config.addDataSourceProperty("rewriteBatchedStatements", true); // a batch of INSERT rows goes as one multi-row statement
+        config.addDataSourceProperty("useLocalSessionState", true); // no SELECT @@transaction_read_only round trip per statement (18M of them a week)
+        config.setConnectionInitSql("SET SESSION sql_log_bin = 0"); // nothing reads the binary log (75 GB in 30 days); writing it was most of a save's COMMIT
 
         return config;
     }
