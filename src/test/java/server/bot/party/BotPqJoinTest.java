@@ -88,10 +88,10 @@ class BotPqJoinTest {
 
     @Test
     void joinLinesAndReadyLines() {
-        for (String t : new String[]{"join pq", "join kpq", "can i join", "JOIN PQ", "joinpq", "jooin?", "can i join ur pq", "let me in", "take me pls", "joining"}) {
+        for (String t : new String[]{"join pq", "join kpq", "can i join", "JOIN PQ", "joinpq", "jooin?", "can i join ur pq", "let me in", "take me pls", "joining", "add me to pq", "add me kpq pls"}) {
             assertTrue(BotPqJoin.JOIN.matcher(t).find(), t);
         }
-        for (String t : new String[]{"join my party", "who wants pq", "join my guild", "hi", "invite me"}) {
+        for (String t : new String[]{"join my party", "who wants pq", "join my guild", "hi", "invite me", "add me"}) {
             assertFalse(BotPqJoin.JOIN.matcher(t).find(), t);
         }
         for (String t : new String[]{"I want pq", "want kpq", "J > pq", "j>pq", "J> kpq!!", "lf pq", "looking for pq", "looking for party", "need pq", "pq?", "lfg kpq"}) {

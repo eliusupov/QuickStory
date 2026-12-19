@@ -21,7 +21,7 @@ public final class BotPqJoin {
     static final long ASK_MS = 45_000;                 // behaviour: "ready?" again this often
     static final long SETUP_MS = ACCEPT_MS + READY_MS; // a join run's form takes this much longer than a bot run's
 
-    static final Pattern JOIN = Pattern.compile("(?i)^(?!.*\\b(?:my|guild|family|alliance)\\b).*(?:\\bj+o+i+n+\\w*|\\bjion\\b|\\blet me in\\b|\\btake me\\b|\\bcount me in\\b|\\bcan i come\\b)");
+    static final Pattern JOIN = Pattern.compile("(?i)^(?!.*\\b(?:my|guild|family|alliance)\\b).*(?:\\bj+o+i+n+\\w*|\\bjion\\b|\\blet me in\\b|\\btake me\\b|\\bcount me in\\b|\\bcan i come\\b|\\badd me\\b[^.?!]*\\b[a-z]?pq\\b)");
     // Maple slang: "J > pq" / "want pq" / "lf pq" / "pq?" join; "R >", "lfm", "need 2 more", "inv me", "who wants" recruit; "S >" / "B >" trade
     static final Pattern WANT = Pattern.compile("(?i)^(?!.*(?:\\b(?:my|guild|family|alliance|who|anyone|anybody|any ?1|someone|somebody|lfm|recruit\\w*|more|inv|invite|wts|wtb|wtt|sell\\w*|buy\\w*)\\b|\\b[rsb]\\s*>|\\b(?:lf|need|looking for)\\s+\\d))"
             + ".*(?:\\bj\\s*>.*\\b(?:[a-z]?pq|party)\\b|\\b(?:want|wanna|wana|need|lf|lfg|looking for)\\b[^.?!]*\\b[a-z]?pq\\b|\\b(?:lf|lfg|looking for)\\s+(?:a |any )?(?:party|pt)\\b|^\\W*[a-z]?pq\\s*\\?+\\W*$)");
