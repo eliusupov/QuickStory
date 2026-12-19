@@ -937,6 +937,9 @@ public final class BotWorld {
             }
             return false;
         }
+        if (b.travel.dest() == map.getId()) {
+            b.travel.cancel(); // arrived: only BotTrip clears a trip, and a town activity returns before it
+        }
         if (r.stallDue) {
             r.stallDue = false;
             int open = BotStall.channel();
