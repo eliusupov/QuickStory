@@ -340,24 +340,31 @@ public final class BotNav extends BotNavGraph {
 
     private final Map<Integer, Map<Integer, Edge>> reachCache = new java.util.concurrent.ConcurrentHashMap<>(); // the graph never changes after construction
 
+    private final Map<Long, Map<Integer, Edge>> reachNeed = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Read-only: shared by every caller. */
     public Map<Integer, Edge> bfs(int from) {
         return reachCache.computeIfAbsent(from, f -> bfs(graph, f));
     }
 
-    /** Edge used to first reach each platform (from itself is absent). */
-    public static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from) {
-        return bfs(g, from, java.util.Set.of());
+    /** bfs over the edges a body that needs these levels can take (usable). */
+    private Map<Integer, Edge> bfs(int from, int need) {
+        return reachNeed.computeIfAbsent((long) from << 8 | need, k -> bfs(graph, from, e -> !usable(e, need)));
     }
 
-    private static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from, java.util.Set<Edge> avoid) {
+    /** Edge used to first reach each platform (from itself is absent). */
+    public static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from) {
+        return bfs(g, from, e -> false);
+    }
+
+    private static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from, java.util.function.Predicate<Edge> avoid) {
         Map<Integer, Edge> prev = new HashMap<>();
         ArrayDeque<Integer> q = new ArrayDeque<>();
         q.add(from);
         while (!q.isEmpty()) {
             int p = q.poll();
             for (Edge e : g.getOrDefault(p, List.of())) {
-                if (e.to() != from && !prev.containsKey(e.to()) && !avoid.contains(e)) {
+                if (e.to() != from && !prev.containsKey(e.to()) && !avoid.test(e)) {
                     prev.put(e.to(), e);
                     q.add(e.to());
                 }
@@ -390,16 +397,19 @@ public final class BotNav extends BotNavGraph {
         return n;
     }
 
-    /** Next move on the way from `from` to `to` without the edges in `avoid`: after a miss another way across (a straight-up jump for a running one, the other side), else the takeoff nearest to x. Once every hop onto that platform missed, the route goes round by another. */
-    Edge step(int from, int to, int x, java.util.Set<Edge> avoid) {
-        List<Edge> route = path(avoid.isEmpty() ? bfs(from) : bfs(graph, from, avoid), from, to);
+    /** Next move on the way from `from` to `to` without the edges in `avoid`: after a miss another way across (a straight-up jump for a running one, the other side), else the takeoff nearest to x. Once every hop onto that platform missed, the route goes round by another. A body that needs these levels (need) takes only the jumps that land at its stats; with none such the way is open to every edge. */
+    Edge step(int from, int to, int x, java.util.Set<Edge> avoid, int need) {
+        List<Edge> route = path(avoid.isEmpty() ? bfs(from, need) : bfs(graph, from, e -> avoid.contains(e) || !usable(e, need)), from, to);
+        if (route == null && need != 0) {
+            return step(from, to, x, avoid, 0);
+        }
         if (route == null || route.isEmpty()) {
             return null;
         }
         int next = route.get(0).to();
         Edge best = null;
         for (Edge e : graph.get(from)) {
-            if (e.to() == next && !avoid.contains(e) && (best == null || alike(e, avoid) < alike(best, avoid)
+            if (e.to() == next && !avoid.contains(e) && usable(e, need) && (best == null || alike(e, avoid) < alike(best, avoid)
                     || alike(e, avoid) == alike(best, avoid) && Math.abs(e.x() - x) < Math.abs(best.x() - x))) {
                 best = e;
             }
@@ -408,8 +418,11 @@ public final class BotNav extends BotNavGraph {
     }
 
     /** As step, along this bot's own cheapest route (BotPath) instead of the fewest hops. */
-    Edge step(BotPath.Profile who, int from, int to, int x, java.util.Set<Edge> avoid) {
-        List<Edge> route = BotPath.route(this, who, from, to, x, avoid);
+    Edge step(BotPath.Profile who, int from, int to, int x, java.util.Set<Edge> avoid, int need) {
+        List<Edge> route = BotPath.route(this, who, from, to, x, avoid, need);
+        if (route == null && need != 0) {
+            return step(who, from, to, x, avoid, 0);
+        }
         return route == null || route.isEmpty() ? null : route.get(0);
     }
 }

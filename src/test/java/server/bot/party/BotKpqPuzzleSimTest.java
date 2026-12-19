@@ -38,34 +38,64 @@ class BotKpqPuzzleSimTest {
 
     @Test
     void theBotsFindTheRopesAndLeaveThemAfterTheClear() throws Exception {
-        solve(BotKpqPuzzle.ROPES, BotSim.STEP_MS);
+        solve(BotKpqPuzzle.ROPES, BotSim.STEP_MS, 0, 0);
     }
 
     @Test
     void theBotsFindThePlatforms() throws Exception {
-        solve(BotKpqPuzzle.PLATFORMS, BotSim.STEP_MS);
+        solve(BotKpqPuzzle.PLATFORMS, BotSim.STEP_MS, 0, 0);
     }
 
     /** At the coarse tick of a loaded server (live rounds logged 18 to 618 ms) a bot used to walk off a barrel at a takeoff on its end, forever. */
     @Test
     void theBotsFindTheBarrelsOnACoarseTick() throws Exception {
-        solve(BotKpqPuzzle.BARRELS, 60);
+        solve(BotKpqPuzzle.BARRELS, 60, 0, 0);
+    }
+
+    /** Nimble Feet 3 (Skill.wz 0001002: speed +20) is up for 12 s of every 60: the jumps are planned for the speed he has. */
+    @Test
+    void theBotsFindTheBarrelsAtNimbleFeetSpeed() throws Exception {
+        solve(BotKpqPuzzle.BARRELS, 60, 20, 0);
+    }
+
+    /** Speed gear (130 / 110) sits between two of the levels the graph checks the jumps at. */
+    @Test
+    void theBotsFindTheBarrelsInSpeedGear() throws Exception {
+        solve(BotKpqPuzzle.BARRELS, 120, 30, 10);
     }
 
     /** Live ticks under load run 100-130 ms (p95 in the tick-budget log). */
     @Test
     void theBotsFindTheBarrelsOnALiveLoadTick() throws Exception {
-        solve(BotKpqPuzzle.BARRELS, 120);
+        solve(BotKpqPuzzle.BARRELS, 120, 0, 0);
     }
 
     /** Live: a bot kept missing the jump from the floor onto barrel 116 the same way, again and again. Here his first two tries are thrown back (a hit): each next try must be another kind of jump (running right, straight up, running left). */
     @Test
     void aBotThatMissesABarrelVariesHisApproach() throws Exception {
+        misses(false);
+    }
+
+    /** In his speed gear (130 / 123 from the shop's shoes) only some jumps land on a barrel: each try is another jump, the ones that land first. */
+    @Test
+    void aBotInSpeedGearThatMissesABarrelTriesAnotherJumpEachTime() throws Exception {
+        misses(true);
+    }
+
+    private static void misses(boolean gear) throws Exception {
         Stage st = BotKpqPuzzle.BARRELS;
         Point door = BotMaps.portal(st.map, "st00");
         try (BotSim s = new BotSim(false, st.map, new Point(800, -75), new Point(door), client.Job.MAGICIAN, 24)) {
             Bot b2 = s.addBot(54, "SimBot2", new Point(929, -130), client.Job.THIEF, 21);
             Bot b3 = s.addBot(55, "SimBot3", new Point(999, -130), client.Job.BOWMAN, 22);
+            if (!gear) { // the three kinds of jump land at the base stats, 100 / 100
+                for (Character c : List.of(s.bot, b2.bot, b3.bot)) {
+                    for (client.inventory.Item it : c.getInventory(client.inventory.InventoryType.EQUIPPED)) {
+                        ((client.inventory.Equip) it).setSpeed((short) 0);
+                        ((client.inventory.Equip) it).setJump((short) 0);
+                    }
+                }
+            }
             Character leader = s.player(60, new Point(door));
             List<Character> party = List.of(leader, s.bot, b2.bot, b3.bot);
             EventInstanceManager eim = Mockito.mock(EventInstanceManager.class);
@@ -90,7 +120,11 @@ class BotKpqPuzzleSimTest {
                 return Arrays.equals(st.placement(party.subList(1, 4).stream().map(Character::getPosition).toList()), st.combos.get(st.combos.size() - 1)) && phys.onGround(); // the first try: barrels 1-3
             });
             assertTrue(on, "not on barrel 116 after " + tries + ": " + s.self.bot.getPosition());
-            assertEquals(3, tries.stream().map(e -> Integer.signum(e.landX() - e.x())).distinct().count(), "the same kind of jump again: " + tries);
+            if (gear) {
+                assertTrue(tries.size() >= 2 && tries.stream().distinct().count() == tries.size(), "the same jump again: " + tries);
+            } else {
+                assertEquals(3, tries.stream().map(e -> Integer.signum(e.landX() - e.x())).distinct().count(), "the same kind of jump again: " + tries);
+            }
         }
     }
 
@@ -173,7 +207,19 @@ class BotKpqPuzzleSimTest {
         }
     }
 
-    private static void solve(Stage st, int stepMs) throws Exception {
+    private static void shoes(Character c, int speed, int jump) {
+        if (speed + jump > 0) {
+            client.inventory.Equip e = (client.inventory.Equip) server.ItemInformationProvider.getInstance().getEquipById(1072001);
+            e.setPosition((short) -7);
+            e.setSpeed((short) speed);
+            e.setJump((short) jump);
+            c.getInventory(client.inventory.InventoryType.EQUIPPED).addItemFromDB(e);
+            c.equipChanged();
+        }
+    }
+
+    /** speed / jump: what the bots' shoes add to the client's 100 / 100. */
+    private static void solve(Stage st, int stepMs, int speed, int jump) throws Exception {
         Point door = BotMaps.portal(st.map, "st00");
         int[] answer = st.combos.get(st.combos.size() - 1);
         try (BotSim s = new BotSim(st.map, new Point(door), new Point(door))) {
@@ -181,6 +227,9 @@ class BotKpqPuzzleSimTest {
             s.kit(4000, 1500, 0, 0);
             Bot b2 = s.addBot(54, "SimBot2", new Point(door));
             Bot b3 = s.addBot(55, "SimBot3", new Point(door));
+            for (Character c : List.of(s.bot, b2.bot, b3.bot)) {
+                shoes(c, speed, jump);
+            }
             Character leader = s.player(60, new Point(door));
             List<Character> party = List.of(leader, s.bot, b2.bot, b3.bot);
             Map<String, String> props = new HashMap<>();
@@ -202,7 +251,7 @@ class BotKpqPuzzleSimTest {
             BotNav nav = BotNav.of(s.map);
             int[] aimed = {-1, -1, -1}, misses = new int[3], worst = new int[3];
             boolean[] air = new boolean[3];
-            boolean cleared = PqWatch.run(s, "KPQ puzzle " + st + " step " + stepMs, all, 600_000, () -> {
+            boolean cleared = PqWatch.run(s, "KPQ puzzle " + st + " step " + stepMs + " speed +" + speed + " jump +" + jump, all, 600_000, () -> {
                 for (int i = 0; i < 3; i++) { // owner: a barrel takes at most 3 jumps; a jump that lands off the platform it aimed at is a miss
                     Bot b = all.get(i);
                     var phys = b.body.phys;
@@ -241,7 +290,7 @@ class BotKpqPuzzleSimTest {
                 return false;
             });
             assertTrue(cleared, "no clear; tried " + tried);
-            System.out.println("KPQ " + st + " step " + stepMs + " worst misses in a row per bot " + Arrays.toString(worst));
+            System.out.println("KPQ " + st + " step " + stepMs + " speed +" + speed + " jump +" + jump + " worst misses in a row per bot " + Arrays.toString(worst));
             assertTrue(Arrays.stream(worst).max().getAsInt() < 3, "owner: a platform takes at most 3 jumps; misses in a row " + Arrays.toString(worst));
             assertTrue(!st.rope || s.run(60_000, () -> party.subList(1, 4).stream().allMatch(c -> st.area(c.getPosition()) < 0)), "still on the ropes");
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());

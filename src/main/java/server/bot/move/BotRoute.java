@@ -40,7 +40,8 @@ public final class BotRoute {
         }
         long now = server.bot.BotClock.now();
         failed.values().removeIf(at -> now - at >= FAILED_MS);
-        BotNav.Edge e = plan != null && who != null && plan.from() == from && planDest == dest && !failed.containsKey(plan) ? plan : pick(nav, from, dest, x);
+        int need = BotNavGraph.need(body.phys);
+        BotNav.Edge e = plan != null && who != null && plan.from() == from && planDest == dest && !failed.containsKey(plan) && nav.usable(plan, need) ? plan : pick(nav, from, dest, x, need);
         if (e == null) {
             return -1;
         }
@@ -49,18 +50,18 @@ public final class BotRoute {
             plan = null;
             return toward(nav, body, from, dest, x);
         }
-        if (plan == null || plan.from() != e.from() || plan.to() != e.to()) {
+        if (plan == null || plan.from() != e.from() || plan.to() != e.to() || !nav.usable(plan, need)) {
             plan = e;
             note.accept("route", e.kind() + " platform " + e.from() + " -> " + e.to() + " at x " + e.x());
         }
         return steer(body, plan, nav.plats.get(plan.from()), nav.plats.get(plan.to()));
     }
 
-    private BotNav.Edge pick(BotNav nav, int from, int dest, int x) {
-        BotNav.Edge e = who == null ? nav.step(from, dest, x, failed.keySet()) : nav.step(who, from, dest, x, failed.keySet());
+    private BotNav.Edge pick(BotNav nav, int from, int dest, int x, int need) {
+        BotNav.Edge e = who == null ? nav.step(from, dest, x, failed.keySet(), need) : nav.step(who, from, dest, x, failed.keySet(), need);
         if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
             failed.clear();
-            e = who == null ? nav.step(from, dest, x, failed.keySet()) : nav.step(who, from, dest, x, failed.keySet());
+            e = who == null ? nav.step(from, dest, x, failed.keySet(), need) : nav.step(who, from, dest, x, failed.keySet(), need);
         }
         return e;
     }

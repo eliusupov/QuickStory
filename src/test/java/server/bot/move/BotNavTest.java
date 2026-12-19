@@ -8,6 +8,7 @@ import java.awt.Point;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -25,6 +26,12 @@ class BotNavTest {
         assertEquals(List.of(), BotNav.path(BotNav.bfs(g, 1), 1, 1));
         assertNull(BotNav.path(BotNav.bfs(g, 4), 4, 1));
         assertTrue(BotNav.airtime(70) < BotNav.airtime(10));
+    }
+
+    /** The stats a jump is checked at: no buff, Nimble Feet 3 (Skill.wz 0001002 level 3 speed 20), the client's caps. */
+    @Test
+    void jumpsAreCheckedAtTheStatsABotRunsAt() {
+        assertArrayEquals(new int[][]{{100, 100}, {120, 100}, {140, 123}}, BotNavGraph.LEVELS);
     }
 
     @Test

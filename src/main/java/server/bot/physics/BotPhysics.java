@@ -211,6 +211,7 @@ public final class BotPhysics {
     private final Field f;
     private final User u;
     private boolean facingRight = true, hurt;
+    public static final int MAX_SPEED_STAT = 140, MAX_JUMP_STAT = 123; // the client's caps
     private int acc, prevInput, input, speedStat = 100, jumpStat = 100;
     private long clockMs;
 
@@ -274,8 +275,8 @@ public final class BotPhysics {
 
     /** Speed / jump stat in percent (100 = base; client caps 140 / 123). Slow debuffs and mounts just change these. */
     public void setStats(int speed, int jump) {
-        speedStat = Math.max(0, Math.min(140, speed));
-        jumpStat = Math.max(0, Math.min(123, jump));
+        speedStat = Math.max(0, Math.min(MAX_SPEED_STAT, speed));
+        jumpStat = Math.max(0, Math.min(MAX_JUMP_STAT, jump));
         VecCtrlUser.applyStats(u.ownShoe, speedStat, jumpStat);
     }
 

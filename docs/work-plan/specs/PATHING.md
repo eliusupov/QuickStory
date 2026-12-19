@@ -4,6 +4,7 @@ Owner: "most bots take the same path to the same place; I want multiple ways, or
 
 ## Rules
 - Every route is made of graph edges that passed BotNavGraph's engine check. Variety only chooses among valid edges; no new physics.
+- A jump is checked at three stat levels (BotNavGraph.LEVELS): 100 / 100, Nimble Feet 3 (Skill.wz 0001002 level 3: speed +20) and the client's caps 140 / 123; `fits` keeps the levels each edge lands at. A body's `phys.speedStat()/jumpStat()` picks the levels just under and over it and BotPath / BotNav.step / BotRoute take only the jumps that land at both (every edge when none does); a ledge too narrow for the base takeoffs also keeps the takeoffs that land at a higher level, only onto a ledge the base stats already reach. Graph build cost: about 1.8x (14 maps: 3.4 s -> 6.3 s, once per map in the background).
 - Edge cost = (walk to the takeoff + hop time) x bot factor x learning penalty. Walk / jump / fall / climb times come from the client physics (BotPhysics, Physics.img); no other time is invented.
 - Bot factor in [1, 1 + TOL]: seeded per-bot noise (50%) plus the style's dislike of the hop kind (50%). Hence the route a bot takes is never more than TOL (25%) slower than the fastest by the model. This replaces explicit k-shortest enumeration with the same result: a seeded pick among the routes within tolerance.
 - Style from persona.risk: AGILE (jump, drop, shortcuts), CAUTIOUS (ropes, stairs), CASUAL (neutral costs; sometimes turns at a stop).

@@ -99,6 +99,11 @@ public final class BotPath {
 
     /** The cheapest route for this bot from platform `from` (standing at x) to `to`, without the edges in `avoid`; null when none. */
     static List<BotNav.Edge> route(BotNav nav, Profile p, int from, int to, int x, Set<BotNav.Edge> avoid) {
+        return route(nav, p, from, to, x, avoid, 0);
+    }
+
+    /** `need`: the levels a body's stats ask of a jump (BotNavGraph.need); 0 takes every edge. */
+    static List<BotNav.Edge> route(BotNav nav, Profile p, int from, int to, int x, Set<BotNav.Edge> avoid, int need) {
         Map<Integer, Double> dist = new HashMap<>();
         Map<Integer, Integer> at = new HashMap<>();
         Map<Integer, BotNav.Edge> prev = new HashMap<>();
@@ -117,7 +122,7 @@ public final class BotPath {
                 break;
             }
             for (BotNav.Edge e : nav.graph.getOrDefault(plat, List.of())) {
-                if (avoid.contains(e) || e.to() == from) {
+                if (avoid.contains(e) || e.to() == from || !nav.usable(e, need)) {
                     continue;
                 }
                 double walk = Math.abs(at.get(plat) - e.x()) * 1000 / BotNavGraph.WALK_SPEED;

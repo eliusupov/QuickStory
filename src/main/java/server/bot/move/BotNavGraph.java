@@ -28,6 +28,8 @@ public abstract class BotNavGraph {
     private static final int WALK_OFF_RUN = 150; // the walk-off check starts this far in from the end: at walking speed when it leaves
     private static final int[] RUN_OFFSETS = {-310, -190, -110, -37, 0, 37, 110, 190, 310}; // where the engine check starts, from the takeoff (uneven, so bumpy floors vary the phase)
     static final long CARRY_MS = 8000;
+    /** The (speed, jump) stats a jump is checked at: a bot with no buff, with Nimble Feet 3 (Skill.wz 0001002 level 3: speed +20), and at the client's caps. A body between two is served by the edges that land at both. */
+    static final int[][] LEVELS = {{100, 100}, {100 + DataTool.getIntConvert("skill/0001002/level/3/speed", DataProviderFactory.getDataProvider(WZFiles.SKILL).getData("000.img"), 0), 100}, {BotPhysics.MAX_SPEED_STAT, BotPhysics.MAX_JUMP_STAT}};
     /** One climb step is CLIMB_BASE x LADDER_SPEED per 30 ms tick (VecCtrlUser.climbStep with a neutral shoe). */
     static final double CLIMB_PX_S = VecCtrlUser.CLIMB_BASE * VecCtrlUser.LADDER_SPEED * 1000 / BotPhysics.TICK_MS;
     private static final int SETTLE_MS = 800;
@@ -90,6 +92,7 @@ public abstract class BotNavGraph {
     final Map<Integer, Integer> platformOf = new HashMap<>(); // foothold id -> platform id
     private final Map<Integer, List<Foothold>> floorsOf = new HashMap<>(); // platform id -> its floors, in floorList order
     final Map<Integer, List<Edge>> graph = new HashMap<>();
+    private final Map<Edge, Integer> fits = new java.util.concurrent.ConcurrentHashMap<>(); // JUMP edge -> bit per LEVELS entry it lands at; a jump onto a narrow ledge can land at Nimble Feet's speed only
     private final java.util.Set<Edge> simulated = new java.util.HashSet<>(); // walk-off falls found by addWalkOffs
     public final Map<Integer, Plat> plats = new HashMap<>();
     final List<int[]> ropes = new ArrayList<>(); // {x, y1, y2, ladder}
@@ -254,24 +257,76 @@ public abstract class BotNavGraph {
         return out;
     }
 
-    /** Drops the edges the engine does not take a body across: every check run must land on the target platform. A jump onto a ledge too narrow for that keeps the takeoffs where most runs land, if at least half of them do (he tries again from the floor below). */
+    /** Drops the edges the engine does not take a body across: every check run must land on the target platform. A jump onto a ledge too narrow for that keeps the takeoffs where most runs land, if at least half of them do (he tries again from the floor below). A jump is checked at every level of LEVELS (`fits`): on a narrow ledge each level keeps its own best takeoffs, which only add ways to a ledge the base stats already reach. */
     private void keepCarried(List<Edge> es) {
         es.removeIf(e -> !plats.containsKey(e.to()));
-        Map<Edge, Integer> landed = new HashMap<>();
-        Map<Integer, Integer> best = new HashMap<>();
+        Map<Edge, int[]> landed = new HashMap<>();
+        List<Map<Integer, Integer>> best = new ArrayList<>();
+        for (int l = 0; l < LEVELS.length; l++) {
+            best.add(new HashMap<>());
+        }
         for (Edge e : es) {
             if (e.kind() != Kind.PORTAL) {
-                int n = carried(e);
+                int[] n = new int[LEVELS.length];
+                n[0] = carried(e, 0);
+                for (int l = 1; l < n.length && e.kind() == Kind.JUMP && (hitOrMiss(e) || n[0] >= runsNeeded(e)); l++) {
+                    n[l] = carried(e, l);
+                }
                 landed.put(e, n);
                 if (hitOrMiss(e)) {
-                    best.merge(e.to(), n, Math::max);
+                    for (int l = 0; l < n.length; l++) {
+                        best.get(l).merge(e.to(), n[l], Math::max);
+                    }
                 }
             }
         }
-        es.removeIf(e -> e.kind() != Kind.PORTAL && (hitOrMiss(e) ? landed.get(e) < RUN_OFFSETS.length || landed.get(e) < best.get(e.to()) : landed.get(e) < (simulated.contains(e) ? RUN_OFFSETS.length : 2 * RUN_OFFSETS.length)));
+        java.util.Set<Integer> reached = new java.util.HashSet<>(); // targets some edge reaches at the base stats
+        es.stream().filter(e -> e.kind() == Kind.PORTAL || lands(e, landed.get(e), 0, best)).forEach(e -> reached.add(e.to()));
+        es.removeIf(e -> {
+            if (e.kind() == Kind.PORTAL) {
+                return false;
+            }
+            int mask = 0;
+            for (int l = 0; l < LEVELS.length; l++) {
+                mask |= lands(e, landed.get(e), l, best) ? 1 << l : 0;
+            }
+            boolean keep = (mask & 1) != 0 || e.kind() == Kind.JUMP && hitOrMiss(e) && mask != 0 && reached.contains(e.to());
+            if (keep && e.kind() == Kind.JUMP) {
+                fits.put(e, mask);
+            }
+            return !keep;
+        });
         java.util.Set<Integer> walked = new java.util.HashSet<>();
         es.stream().filter(BotNavGraph::walkOff).forEach(d -> walked.add(d.to()));
         es.removeIf(e -> e.kind() == Kind.JUMP && walked.contains(e.to()) && e.toY() > takeoffY(e)); // a fall he walks into needs no jump
+    }
+
+    /** Check runs of `e` that must land at one level: every one, or (a hit-or-miss ledge) at least half and as many as its best takeoff. */
+    private int runsNeeded(Edge e) {
+        return simulated.contains(e) ? RUN_OFFSETS.length : 2 * RUN_OFFSETS.length;
+    }
+
+    private boolean lands(Edge e, int[] n, int level, List<Map<Integer, Integer>> best) {
+        return hitOrMiss(e) ? n[level] >= RUN_OFFSETS.length && n[level] >= best.get(level).get(e.to()) : n[level] >= runsNeeded(e);
+    }
+
+    /** The levels (bits of LEVELS) a body with these stats needs an edge to land at: the ones just under and just over its stats. */
+    static int need(BotPhysics phys) {
+        int lo = 0, hi = -1;
+        for (int i = 0; i < LEVELS.length; i++) {
+            if (LEVELS[i][0] <= phys.speedStat() && LEVELS[i][1] <= phys.jumpStat()) {
+                lo = i;
+            }
+            if (hi < 0 && LEVELS[i][0] >= phys.speedStat() && LEVELS[i][1] >= phys.jumpStat()) {
+                hi = i;
+            }
+        }
+        return 1 << lo | (hi < 0 ? 0 : 1 << hi);
+    }
+
+    /** Whether a body that needs these levels (0: any edge) can take `e`; only jumps depend on the body's stats. */
+    boolean usable(Edge e, int need) {
+        return e.kind() != Kind.JUMP || (fits.getOrDefault(e, (1 << LEVELS.length) - 1) & need) == need;
     }
 
     private int takeoffY(Edge e) {
@@ -288,8 +343,8 @@ public abstract class BotNavGraph {
         return e.kind() == Kind.JUMP && narrow(e.to());
     }
 
-    /** How many of the check runs end on the target platform. */
-    int carried(Edge e) {
+    /** How many of the check runs end on the target platform, for a body at LEVELS[level]. */
+    int carried(Edge e, int level) {
         Plat from = plats.get(e.from());
         Foothold at = floorAt(e.from(), e.x(), e.kind() == Kind.JUMP || e.kind() == Kind.DROP ? e.toY() : from.y()); // stacked floors of one platform: the takeoff is the one nearest its target
         int refY = at == null ? from.y() : footingY(at, e.x());
@@ -303,6 +358,9 @@ public abstract class BotNavGraph {
                 continue;
             }
             BotBody b = new BotBody(field, sx, footingY(f, sx), 0);
+            if (level > 0) {
+                b.phys.setStats(LEVELS[level][0], LEVELS[level][1]);
+            }
             boolean left = false, ok = false, jumped = false;
             for (long t = run[1]; t <= carryMs; t += run[1]) {
                 int keys = b.keys(e, from, plats.get(e.to()));
