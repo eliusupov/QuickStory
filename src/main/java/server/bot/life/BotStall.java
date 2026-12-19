@@ -150,10 +150,16 @@ final class BotStall {
         Rectangle area = map.getMapArea();
         Portal door = map.getPortal(DOOR);
         Point from = door != null ? door.getPosition() : new Point(area.x, area.y + area.height);
+        List<Point> taken = new ArrayList<>(); // this room's bot stalls, read once: not every resident per candidate point
+        for (BotWorld.Res r : BotWorld.RES.values()) {
+            if (r.on && r.stall != null && r.stall.room == map) {
+                taken.add(r.stall.spot);
+            }
+        }
         Point best = null;
         for (int x = area.x; x <= area.x + area.width; x += SPOT_STEP_PX) {
             for (Point p = map.getPointBelow(new Point(x, area.y)); p != null; p = map.getPointBelow(new Point(x, p.y + 1))) {
-                if ((best == null || p.distanceSq(from) < best.distanceSq(from)) && free(map, p)) {
+                if ((best == null || p.distanceSq(from) < best.distanceSq(from)) && free(map, p, taken)) {
                     best = p;
                 }
             }
@@ -161,14 +167,14 @@ final class BotStall {
         return best;
     }
 
-    private static boolean free(MapleMap map, Point p) {
+    private static boolean free(MapleMap map, Point p, List<Point> taken) {
         for (MapObject o : map.getMapObjectsInRange(p, CLAIM_RANGE_SQ, List.of(MapObjectType.HIRED_MERCHANT, MapObjectType.PLAYER))) {
             if (!(o instanceof Character mc) || mc.getPlayerShop() != null && mc.getPlayerShop().isOwner(mc)) {
                 return false;
             }
         }
-        for (BotWorld.Res r : BotWorld.RES.values()) {
-            if (r.on && r.stall != null && r.stall.room == map && r.stall.spot.distanceSq(p) <= CLAIM_RANGE_SQ) {
+        for (Point t : taken) {
+            if (t.distanceSq(p) <= CLAIM_RANGE_SQ) {
                 return false;
             }
         }
