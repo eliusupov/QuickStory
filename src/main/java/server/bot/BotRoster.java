@@ -119,6 +119,9 @@ public final class BotRoster {
             bc.setAccID(accountId);
             Server.getInstance().loadAccountCharacters(bc);
             loaded = Character.loadCharFromDB(charId, bc, true); // the DB reads stay outside the tick lock
+            if (loaded == null) {
+                return "Bot spawn failed: character " + charId + " did not load";
+            }
             server.bot.brain.BotData.warm(charId); // his first notes / life read happens here, not in a tick under the lock
             server.bot.life.BotSeed.shopOnly(); // BotSeed.clean's table read, likewise
         } catch (Exception e) {

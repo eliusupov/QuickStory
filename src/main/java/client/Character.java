@@ -7202,7 +7202,11 @@ public class Character extends AbstractCharacterObject {
 
                     if (channelserver) {
                         MapManager mapManager = client.getChannelServer().getMapFactory();
-                        ret.map = mapManager.getMap(ret.mapid);
+                        try {
+                            ret.map = mapManager.getMap(ret.mapid);
+                        } catch (java.util.NoSuchElementException e) { // saved on a map this tree has no image for (999999999): Henesys, as for a null map
+                            ret.map = null;
+                        }
 
                         if (ret.map == null) {
                             ret.map = mapManager.getMap(MapId.HENESYS);
