@@ -87,7 +87,7 @@ public enum ItemFactory {
         // thanks Arufonsu, MedicOP, BHB for pointing a "synchronized" bottleneck here
 
         if (value != 6) {
-            saveItemsCommon(items, id, con);
+            saveRows(rows(items), id, con);
         } else {
             saveItemsMerchant(items, bundlesList, id, con);
         }
@@ -197,7 +197,34 @@ public enum ItemFactory {
         return items;
     }
 
-    private void saveItemsCommon(List<Pair<Item, InventoryType>> items, int id, Connection con) throws SQLException {
+    /** One item as it is written: inventoryitems' columns after the owner ids, then inventoryequipment's after its key (null: not an equip). Read once, so a save writes and fingerprints the same values. */
+    public record Row(Object[] item, int[] equip) {
+        public Object[] all() {
+            Object[] out = java.util.Arrays.copyOf(item, item.length + (equip == null ? 0 : equip.length));
+            for (int i = 0; equip != null && i < equip.length; i++) {
+                out[item.length + i] = equip[i];
+            }
+            return out;
+        }
+    }
+
+    public static List<Row> rows(List<Pair<Item, InventoryType>> items) {
+        List<Row> out = new ArrayList<>(items.size());
+        for (Pair<Item, InventoryType> pair : items) {
+            Item item = pair.getLeft();
+            Object[] r = {item.getItemId(), (int) pair.getRight().getType(), (int) item.getPosition(), (int) item.getQuantity(), item.getOwner(), item.getPetId(), (int) item.getFlag(), item.getExpiration(), item.getGiftFrom()};
+            int[] e = null;
+            if (isEquip(pair.getRight())) {
+                Equip eq = (Equip) item;
+                e = new int[]{eq.getUpgradeSlots(), eq.getLevel(), eq.getStr(), eq.getDex(), eq.getInt(), eq.getLuk(), eq.getHp(), eq.getMp(), eq.getWatk(), eq.getMatk(), eq.getWdef(), eq.getMdef(),
+                        eq.getAcc(), eq.getAvoid(), eq.getHands(), eq.getSpeed(), eq.getJump(), 0, eq.getVicious(), eq.getItemLevel(), eq.getItemExp(), eq.getRingId()};
+            }
+            out.add(new Row(r, e));
+        }
+        return out;
+    }
+
+    public void saveRows(List<Row> items, int id, Connection con) throws SQLException {
         Lock lock = locks[id % lockCount];
         lock.lock();
         try {
@@ -228,56 +255,37 @@ public enum ItemFactory {
         return mit.equals(InventoryType.EQUIP) || mit.equals(InventoryType.EQUIPPED);
     }
 
-    private void bindItem(PreparedStatement psItem, Pair<Item, InventoryType> pair, int id) throws SQLException {
-        Item item = pair.getLeft();
+    private void bindItem(PreparedStatement psItem, Row row, int id) throws SQLException {
+        Object[] r = row.item();
         psItem.setInt(1, value);
         psItem.setString(2, account ? null : String.valueOf(id));
         psItem.setString(3, account ? String.valueOf(id) : null);
-        psItem.setInt(4, item.getItemId());
-        psItem.setInt(5, pair.getRight().getType());
-        psItem.setInt(6, item.getPosition());
-        psItem.setInt(7, item.getQuantity());
-        psItem.setString(8, item.getOwner());
-        psItem.setInt(9, item.getPetId());      // thanks Daddy Egg for alerting a case of unique petid constraint breach getting raised
-        psItem.setInt(10, item.getFlag());
-        psItem.setLong(11, item.getExpiration());
-        psItem.setString(12, item.getGiftFrom());
+        psItem.setInt(4, (Integer) r[0]);
+        psItem.setInt(5, (Integer) r[1]);
+        psItem.setInt(6, (Integer) r[2]);
+        psItem.setInt(7, (Integer) r[3]);
+        psItem.setString(8, (String) r[4]);
+        psItem.setInt(9, (Integer) r[5]);      // thanks Daddy Egg for alerting a case of unique petid constraint breach getting raised
+        psItem.setInt(10, (Integer) r[6]);
+        psItem.setLong(11, (Long) r[7]);
+        psItem.setString(12, (String) r[8]);
     }
 
-    private static void bindEquip(PreparedStatement psEquip, int itemKey, Equip equip) throws SQLException {
+    private static void bindEquip(PreparedStatement psEquip, int itemKey, int[] equip) throws SQLException {
         psEquip.setInt(1, itemKey);
-        psEquip.setInt(2, equip.getUpgradeSlots());
-        psEquip.setInt(3, equip.getLevel());
-        psEquip.setInt(4, equip.getStr());
-        psEquip.setInt(5, equip.getDex());
-        psEquip.setInt(6, equip.getInt());
-        psEquip.setInt(7, equip.getLuk());
-        psEquip.setInt(8, equip.getHp());
-        psEquip.setInt(9, equip.getMp());
-        psEquip.setInt(10, equip.getWatk());
-        psEquip.setInt(11, equip.getMatk());
-        psEquip.setInt(12, equip.getWdef());
-        psEquip.setInt(13, equip.getMdef());
-        psEquip.setInt(14, equip.getAcc());
-        psEquip.setInt(15, equip.getAvoid());
-        psEquip.setInt(16, equip.getHands());
-        psEquip.setInt(17, equip.getSpeed());
-        psEquip.setInt(18, equip.getJump());
-        psEquip.setInt(19, 0);
-        psEquip.setInt(20, equip.getVicious());
-        psEquip.setInt(21, equip.getItemLevel());
-        psEquip.setInt(22, equip.getItemExp());
-        psEquip.setInt(23, equip.getRingId());
+        for (int i = 0; i < equip.length; i++) {
+            psEquip.setInt(i + 2, equip[i]);
+        }
     }
 
     private static final String INSERT_ITEM = "INSERT INTO `inventoryitems` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String INSERT_EQUIP = "INSERT INTO `inventoryequipment` VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     /** False when the generated keys cannot be trusted to match the rows; the caller then redoes the insert row by row. */
-    private boolean insertBatched(List<Pair<Item, InventoryType>> items, int id, Connection con) throws SQLException {
+    private boolean insertBatched(List<Row> items, int id, Connection con) throws SQLException {
         List<Integer> keys;
         try (PreparedStatement psItem = con.prepareStatement(INSERT_ITEM, Statement.RETURN_GENERATED_KEYS)) {
-            for (Pair<Item, InventoryType> pair : items) {
+            for (Row pair : items) {
                 bindItem(psItem, pair, id);
                 psItem.addBatch();
             }
@@ -291,9 +299,9 @@ public enum ItemFactory {
         try (PreparedStatement psEquip = con.prepareStatement(INSERT_EQUIP)) {
             boolean any = false;
             for (int i = 0; i < items.size(); i++) {
-                Pair<Item, InventoryType> pair = items.get(i);
-                if (isEquip(pair.getRight())) {
-                    bindEquip(psEquip, keys.get(i), (Equip) pair.getLeft());
+                Row pair = items.get(i);
+                if (pair.equip() != null) {
+                    bindEquip(psEquip, keys.get(i), pair.equip());
                     psEquip.addBatch();
                     any = true;
                 }
@@ -320,19 +328,19 @@ public enum ItemFactory {
         return keys.size() == rows ? keys : null;
     }
 
-    private void insertOneByOne(List<Pair<Item, InventoryType>> items, int id, Connection con) throws SQLException {
+    private void insertOneByOne(List<Row> items, int id, Connection con) throws SQLException {
         try (PreparedStatement psItem = con.prepareStatement(INSERT_ITEM, Statement.RETURN_GENERATED_KEYS)) {
-            for (Pair<Item, InventoryType> pair : items) {
+            for (Row pair : items) {
                 bindItem(psItem, pair, id);
                 psItem.executeUpdate();
 
-                if (isEquip(pair.getRight())) {
+                if (pair.equip() != null) {
                     try (PreparedStatement psEquip = con.prepareStatement(INSERT_EQUIP);
                          ResultSet rs = psItem.getGeneratedKeys()) {
                         if (!rs.next()) {
                             throw new RuntimeException("Inserting item failed.");
                         }
-                        bindEquip(psEquip, rs.getInt(1), (Equip) pair.getLeft());
+                        bindEquip(psEquip, rs.getInt(1), pair.equip());
                         psEquip.executeUpdate();
                     }
                 }

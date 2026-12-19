@@ -28,9 +28,11 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -268,22 +270,35 @@ public final class MonsterBook {
     }
 
     public void saveCards(Connection con, int chrId) throws SQLException {
+        saveCards(con, chrId, rows());
+    }
+
+    /** Each card as it is written: {cardid, level, isGainedMainStatBuff}, read once under the lock. */
+    public List<Object[]> rows() {
+        lock.lock();
+        try {
+            List<Object[]> out = new ArrayList<>(cards.size());
+            for (Map.Entry<Integer, Integer> cardAndLevel : cards.entrySet()) {
+                out.add(new Object[]{cardAndLevel.getKey(), cardAndLevel.getValue(), isGainedMainStatBuffs.getOrDefault(cardAndLevel.getKey(), false) ? 1 : 0});
+            }
+            return out;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public static void saveCards(Connection con, int chrId, List<Object[]> rows) throws SQLException {
         final String query = """
                 INSERT INTO monsterbook (charid, cardid, level, isGainedMainStatBuff)
                 VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE level = VALUES(level), isGainedMainStatBuff = VALUES(isGainedMainStatBuff)
                 """;
         try (final PreparedStatement ps = con.prepareStatement(query)) {
-            for (Map.Entry<Integer, Integer> cardAndLevel : cards.entrySet()) {
-                final int card = cardAndLevel.getKey();
-                final int level = cardAndLevel.getValue();
-                boolean isGainedMainStatBuff = isGainedMainStatBuffs.getOrDefault(card, false);
-                // insert
+            for (Object[] r : rows) {
                 ps.setInt(1, chrId);
-                ps.setInt(2, card);
-                ps.setInt(3, level);
-                ps.setInt(4, isGainedMainStatBuff ? 1 : 0);
-
+                ps.setInt(2, (Integer) r[0]);
+                ps.setInt(3, (Integer) r[1]);
+                ps.setInt(4, (Integer) r[2]);
                 ps.addBatch();
             }
             ps.executeBatch();

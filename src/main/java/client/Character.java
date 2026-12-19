@@ -8540,6 +8540,39 @@ public class Character extends AbstractCharacterObject {
         }
     }
     //ItemFactory saveItems and monsterbook.saveCards are the most time consuming here.
+    private final Map<String, byte[]> savedRows = new java.util.HashMap<>(); // section -> MD5 of the rows the last committed save wrote
+
+    /** True when `rows` differ from what the last committed save wrote for `section` (write them); `next` gets their MD5, kept only when this save commits. A section whose rows are the same is not deleted and re-inserted. */
+    private boolean rowsChanged(String section, List<Object[]> rows, Map<String, byte[]> next) {
+        byte[] d;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+            java.io.DataOutputStream out = new java.io.DataOutputStream(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), md));
+            for (Object[] r : rows) {
+                out.writeInt(r.length);
+                for (Object v : r) {
+                    if (v == null) {
+                        out.writeByte(0);
+                    } else if (v instanceof Number n) {
+                        out.writeByte(1);
+                        out.writeLong(n.longValue());
+                    } else {
+                        out.writeByte(2);
+                        out.writeUTF(v.toString());
+                    }
+                }
+            }
+            d = md.digest();
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException e) {
+            d = new byte[0]; // never equal to a digest: written now and again next time
+        }
+        if (d.length > 0 && Arrays.equals(d, savedRows.get(section))) {
+            return false;
+        }
+        next.put(section, d);
+        return true;
+    }
+
     public synchronized void saveCharToDB(boolean notAutosave) {
         if (!loggedIn) {
             return;
@@ -8553,6 +8586,7 @@ public class Character extends AbstractCharacterObject {
         try (Connection con = DatabaseConnection.getConnection()) {
             con.setAutoCommit(false);
             con.setTransactionIsolation(Connection.TRANSACTION_READ_UNCOMMITTED);
+            Map<String, byte[]> written = new java.util.HashMap<>();
 
             try {
                 try (PreparedStatement ps = con.prepareStatement("UPDATE characters SET level = ?, fame = ?, str = ?, dex = ?, luk = ?, `int` = ?, exp = ?, gachaexp = ?, hp = ?, mp = ?, maxhp = ?, maxmp = ?, sp = ?, ap = ?, gm = ?, skincolor = ?, gender = ?, job = ?, hair = ?, face = ?, map = ?, meso = ?, hpMpUsed = ?, spawnpoint = ?, party = ?, buddyCapacity = ?, messengerid = ?, messengerposition = ?, mountlevel = ?, mountexp = ?, mounttiredness= ?, equipslots = ?, useslots = ?, setupslots = ?, etcslots = ?,  monsterbookcover = ?, vanquisherStage = ?, dojoPoints = ?, lastDojoStage = ?, finishedDojoTutorial = ?, vanquisherKills = ?, matchcardwins = ?, matchcardlosses = ?, matchcardties = ?, omokwins = ?, omoklosses = ?, omokties = ?, dataString = ?, fquest = ?, jailexpire = ?, partnerId = ?, marriageItemId = ?, lastExpGainTime = ?, ariantPoints = ?, partySearch = ? WHERE id = ?", Statement.RETURN_GENERATED_KEYS)) {
@@ -8647,7 +8681,10 @@ public class Character extends AbstractCharacterObject {
                         ps.setInt(i + 31, getSlots(i));
                     }
 
-                    monsterbook.saveCards(con, id);
+                    List<Object[]> cardRows = monsterbook.rows();
+                    if (rowsChanged("monsterbook", cardRows, written)) {
+                        MonsterBook.saveCards(con, id, cardRows);
+                    }
 
                     ps.setInt(36, bookCover);
                     ps.setInt(37, vanquisherStage);
@@ -8710,18 +8747,22 @@ public class Character extends AbstractCharacterObject {
                 }
 
                 // Key config
-                deleteWhereCharacterId(con, "DELETE FROM keymap WHERE characterid = ?");
-                try (PreparedStatement psKey = con.prepareStatement("INSERT INTO keymap (characterid, `key`, `type`, `action`) VALUES (?, ?, ?, ?)")) {
-                    psKey.setInt(1, id);
-
-                    Set<Entry<Integer, KeyBinding>> keybindingItems = Collections.unmodifiableSet(keymap.entrySet());
-                    for (Entry<Integer, KeyBinding> keybinding : keybindingItems) {
-                        psKey.setInt(2, keybinding.getKey());
-                        psKey.setInt(3, keybinding.getValue().getType());
-                        psKey.setInt(4, keybinding.getValue().getAction());
-                        psKey.addBatch();
+                List<Object[]> keyRows = new ArrayList<>();
+                for (Entry<Integer, KeyBinding> keybinding : keymap.entrySet()) {
+                    keyRows.add(new Object[]{keybinding.getKey(), keybinding.getValue().getType(), keybinding.getValue().getAction()});
+                }
+                if (rowsChanged("keymap", keyRows, written)) {
+                    deleteWhereCharacterId(con, "DELETE FROM keymap WHERE characterid = ?");
+                    try (PreparedStatement psKey = con.prepareStatement("INSERT INTO keymap (characterid, `key`, `type`, `action`) VALUES (?, ?, ?, ?)")) {
+                        psKey.setInt(1, id);
+                        for (Object[] r : keyRows) {
+                            psKey.setInt(2, (Integer) r[0]);
+                            psKey.setInt(3, (Integer) r[1]);
+                            psKey.setInt(4, (Integer) r[2]);
+                            psKey.addBatch();
+                        }
+                        psKey.executeBatch();
                     }
-                    psKey.executeBatch();
                 }
 
                 // No quickslots, or no change.
@@ -8738,22 +8779,28 @@ public class Character extends AbstractCharacterObject {
                 }
 
                 // Skill macros
-                deleteWhereCharacterId(con, "DELETE FROM skillmacros WHERE characterid = ?");
-                try (PreparedStatement psMacro = con.prepareStatement("INSERT INTO skillmacros (characterid, skill1, skill2, skill3, name, shout, position) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
-                    psMacro.setInt(1, getId());
-                    for (int i = 0; i < 5; i++) {
-                        SkillMacro macro = skillMacros[i];
-                        if (macro != null) {
-                            psMacro.setInt(2, macro.getSkill1());
-                            psMacro.setInt(3, macro.getSkill2());
-                            psMacro.setInt(4, macro.getSkill3());
-                            psMacro.setString(5, macro.getName());
-                            psMacro.setInt(6, macro.getShout());
-                            psMacro.setInt(7, i);
+                List<Object[]> macroRows = new ArrayList<>();
+                for (int i = 0; i < 5; i++) {
+                    SkillMacro macro = skillMacros[i];
+                    if (macro != null) {
+                        macroRows.add(new Object[]{macro.getSkill1(), macro.getSkill2(), macro.getSkill3(), macro.getName(), macro.getShout(), i});
+                    }
+                }
+                if (rowsChanged("skillmacros", macroRows, written)) {
+                    deleteWhereCharacterId(con, "DELETE FROM skillmacros WHERE characterid = ?");
+                    try (PreparedStatement psMacro = con.prepareStatement("INSERT INTO skillmacros (characterid, skill1, skill2, skill3, name, shout, position) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                        psMacro.setInt(1, getId());
+                        for (Object[] r : macroRows) {
+                            psMacro.setInt(2, (Integer) r[0]);
+                            psMacro.setInt(3, (Integer) r[1]);
+                            psMacro.setInt(4, (Integer) r[2]);
+                            psMacro.setString(5, (String) r[3]);
+                            psMacro.setInt(6, (Integer) r[4]);
+                            psMacro.setInt(7, (Integer) r[5]);
                             psMacro.addBatch();
                         }
+                        psMacro.executeBatch();
                     }
-                    psMacro.executeBatch();
                 }
 
                 List<Pair<Item, InventoryType>> itemsWithType = new ArrayList<>();
@@ -8764,34 +8811,54 @@ public class Character extends AbstractCharacterObject {
                 }
 
                 // Items
-                ItemFactory.INVENTORY.saveItems(itemsWithType, id, con);
+                List<ItemFactory.Row> itemRows = ItemFactory.rows(itemsWithType);
+                List<Object[]> itemPrint = new ArrayList<>(itemRows.size());
+                for (ItemFactory.Row r : itemRows) {
+                    itemPrint.add(r.all());
+                }
+                if (rowsChanged("items", itemPrint, written)) {
+                    ItemFactory.INVENTORY.saveRows(itemRows, id, con);
+                }
 
                 // Skills
-                try (PreparedStatement psSkill = con.prepareStatement("INSERT INTO skills (characterid, skillid, skilllevel, masterlevel, expiration) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE skilllevel = VALUES(skilllevel), masterlevel = VALUES(masterlevel), expiration = VALUES(expiration)")) {
-                    psSkill.setInt(1, id);
-                    for (Entry<Skill, SkillEntry> skill : skills.entrySet()) {
-                        psSkill.setInt(2, skill.getKey().getId());
-                        psSkill.setInt(3, skill.getValue().skillevel);
-                        psSkill.setInt(4, skill.getValue().masterlevel);
-                        psSkill.setLong(5, skill.getValue().expiration);
-                        psSkill.addBatch();
+                List<Object[]> skillRows = new ArrayList<>();
+                for (Entry<Skill, SkillEntry> skill : skills.entrySet()) {
+                    skillRows.add(new Object[]{skill.getKey().getId(), (int) skill.getValue().skillevel, skill.getValue().masterlevel, skill.getValue().expiration});
+                }
+                if (rowsChanged("skills", skillRows, written)) {
+                    try (PreparedStatement psSkill = con.prepareStatement("INSERT INTO skills (characterid, skillid, skilllevel, masterlevel, expiration) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE skilllevel = VALUES(skilllevel), masterlevel = VALUES(masterlevel), expiration = VALUES(expiration)")) {
+                        psSkill.setInt(1, id);
+                        for (Object[] r : skillRows) {
+                            psSkill.setInt(2, (Integer) r[0]);
+                            psSkill.setInt(3, (Integer) r[1]);
+                            psSkill.setInt(4, (Integer) r[2]);
+                            psSkill.setLong(5, (Long) r[3]);
+                            psSkill.addBatch();
+                        }
+                        psSkill.executeBatch();
                     }
-                    psSkill.executeBatch();
                 }
 
                 // Saved locations
-                deleteWhereCharacterId(con, "DELETE FROM savedlocations WHERE characterid = ?");
-                try (PreparedStatement psLoc = con.prepareStatement("INSERT INTO savedlocations (characterid, `locationtype`, `map`, `portal`) VALUES (?, ?, ?, ?)")) {
-                    psLoc.setInt(1, id);
-                    for (SavedLocationType savedLocationType : SavedLocationType.values()) {
-                        if (savedLocations[savedLocationType.ordinal()] != null) {
-                            psLoc.setString(2, savedLocationType.name());
-                            psLoc.setInt(3, savedLocations[savedLocationType.ordinal()].getMapId());
-                            psLoc.setInt(4, savedLocations[savedLocationType.ordinal()].getPortal());
+                List<Object[]> locRows = new ArrayList<>();
+                for (SavedLocationType savedLocationType : SavedLocationType.values()) {
+                    SavedLocation loc = savedLocations[savedLocationType.ordinal()];
+                    if (loc != null) {
+                        locRows.add(new Object[]{savedLocationType.name(), loc.getMapId(), loc.getPortal()});
+                    }
+                }
+                if (rowsChanged("savedlocations", locRows, written)) {
+                    deleteWhereCharacterId(con, "DELETE FROM savedlocations WHERE characterid = ?");
+                    try (PreparedStatement psLoc = con.prepareStatement("INSERT INTO savedlocations (characterid, `locationtype`, `map`, `portal`) VALUES (?, ?, ?, ?)")) {
+                        psLoc.setInt(1, id);
+                        for (Object[] r : locRows) {
+                            psLoc.setString(2, (String) r[0]);
+                            psLoc.setInt(3, (Integer) r[1]);
+                            psLoc.setInt(4, (Integer) r[2]);
                             psLoc.addBatch();
                         }
+                        psLoc.executeBatch();
                     }
-                    psLoc.executeBatch();
                 }
 
                 deleteWhereCharacterId(con, "DELETE FROM trocklocations WHERE characterid = ?");
@@ -8862,45 +8929,53 @@ public class Character extends AbstractCharacterObject {
                     psEvent.executeBatch();
                 }
 
+                // Quests and medals: each quest's row (6 values), then its progress (mob, text) and medal (map) rows
+                List<Object[]> questRows = new ArrayList<>();
+                for (QuestStatus qs : getQuests()) {
+                    questRows.add(new Object[]{(int) qs.getQuest().getId(), qs.getStatus().getId(), (int) (qs.getCompletionTime() / 1000), qs.getExpirationTime(), qs.getForfeited(), qs.getCompleted()});
+                    for (Entry<Integer, String> pr : new ArrayList<>(qs.getProgress().entrySet())) {
+                        questRows.add(new Object[]{pr.getKey(), pr.getValue()});
+                    }
+                    for (Integer medal : new ArrayList<>(qs.getMedalMaps())) {
+                        questRows.add(new Object[]{medal});
+                    }
+                }
+                if (rowsChanged("quests", questRows, written)) {
                 deleteQuestProgressWhereCharacterId(con, id);
-
-                // Quests and medals
                 try (PreparedStatement psStatus = con.prepareStatement("INSERT INTO queststatus (`queststatusid`, `characterid`, `quest`, `status`, `time`, `expires`, `forfeited`, `completed`) VALUES (DEFAULT, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
                      PreparedStatement psProgress = con.prepareStatement("INSERT INTO questprogress VALUES (DEFAULT, ?, ?, ?, ?)");
                      PreparedStatement psMedal = con.prepareStatement("INSERT INTO medalmaps VALUES (DEFAULT, ?, ?, ?)")) {
                     psStatus.setInt(1, id);
-
-                    for (QuestStatus qs : getQuests()) {
-                        psStatus.setInt(2, qs.getQuest().getId());
-                        psStatus.setInt(3, qs.getStatus().getId());
-                        psStatus.setInt(4, (int) (qs.getCompletionTime() / 1000));
-                        psStatus.setLong(5, qs.getExpirationTime());
-                        psStatus.setInt(6, qs.getForfeited());
-                        psStatus.setInt(7, qs.getCompleted());
-                        psStatus.executeUpdate();
-
-                        final int statusId;
-                        try (ResultSet rs = psStatus.getGeneratedKeys()) {
-                            rs.next();
-                            statusId = rs.getInt(1);
-                        }
-                        for (int mob : qs.getProgress().keySet()) {
+                    int statusId = 0;
+                    for (Object[] r : questRows) {
+                        if (r.length == 6) {
+                            psStatus.setInt(2, (Integer) r[0]);
+                            psStatus.setInt(3, (Integer) r[1]);
+                            psStatus.setInt(4, (Integer) r[2]);
+                            psStatus.setLong(5, (Long) r[3]);
+                            psStatus.setInt(6, (Integer) r[4]);
+                            psStatus.setInt(7, (Integer) r[5]);
+                            psStatus.executeUpdate();
+                            try (ResultSet rs = psStatus.getGeneratedKeys()) {
+                                rs.next();
+                                statusId = rs.getInt(1);
+                            }
+                        } else if (r.length == 2) {
                             psProgress.setInt(1, id);
                             psProgress.setInt(2, statusId);
-                            psProgress.setInt(3, mob);
-                            psProgress.setString(4, qs.getProgress(mob));
+                            psProgress.setInt(3, (Integer) r[0]);
+                            psProgress.setString(4, (String) r[1]);
                             psProgress.addBatch();
-                        }
-
-                        for (int i = 0; i < qs.getMedalMaps().size(); i++) {
+                        } else {
                             psMedal.setInt(1, id);
                             psMedal.setInt(2, statusId);
-                            psMedal.setInt(3, qs.getMedalMaps().get(i));
+                            psMedal.setInt(3, (Integer) r[0]);
                             psMedal.addBatch();
                         }
                     }
                     psProgress.executeBatch();
                     psMedal.executeBatch();
+                }
                 }
 
                 FamilyEntry familyEntry = getFamilyEntry(); //save family rep
@@ -8933,6 +9008,7 @@ public class Character extends AbstractCharacterObject {
                 }
 
                 con.commit();
+                savedRows.putAll(written);
             } catch (Exception e) {
                 con.rollback();
                 throw e;
