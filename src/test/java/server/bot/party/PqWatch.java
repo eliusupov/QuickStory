@@ -37,6 +37,7 @@ final class PqWatch {
         longestAt = new String[n];
         stillAt = new String[n];
         for (int i = 0; i < n; i++) {
+            server.bot.BotSim.nimbleFeet(bots.get(i).bot);
             last[i] = new Point(bots.get(i).bot.getPosition());
             map[i] = bots.get(i).bot.getMapId();
             stillFrom[i] = start;

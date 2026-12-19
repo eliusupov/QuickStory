@@ -241,6 +241,14 @@ public final class BotSim implements AutoCloseable {
         BotHooks.onPlayerMove(owner, d);
     }
 
+    /** Nimble Feet 3, the level live bots get from their free beginner points (BotBuild.spend); BotBuff casts it on its own cycle. */
+    public static void nimbleFeet(Character ch) {
+        Skill sk = SkillFactory.getSkill(ch.getBeginnerSkillBlock() + 1002);
+        if (ch.getSkillLevel(sk) < 3) {
+            ch.changeSkillLevel(sk, (byte) 3, 3, -1);
+        }
+    }
+
     private Character fighter(CapClient c, int id, String name, int... skillsAndLevels) throws Exception {
         Character ch = Character.getDefault(c);
         setField(ch, "id", id);
