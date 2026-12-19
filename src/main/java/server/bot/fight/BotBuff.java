@@ -135,6 +135,7 @@ public final class BotBuff {
             if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || !aura && e.getStatups().isEmpty() || aura && chr.getMp() >= chr.getCurrentMaxMp() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
                     || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId()) || !aura && covered(chr, e) || !BotSummon.hasReagent(chr, sk.getId(), lv)
                     || COMBAT.contains(sk.getId()) && (!fighting || !burstReady(chr, sk.getId(), e))
+                    || chr.getMap() != null && chr.getMap().isTown() && e.getStatups().stream().anyMatch(p -> p.getLeft() == client.BuffStat.SPEED) // owner: no Nimble Feet or Haste in towns and the Free Market
                     || chr.getMp() < e.getMpCon() || !nimble && chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;
             }

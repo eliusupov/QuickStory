@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -160,6 +161,19 @@ class BotSkillsTest {
         assertEquals(Set.of(NIMBLE_FEET, IRON_BODY, SWORD_BOOSTER), Set.copyOf(order), order.toString());
         Mockito.when(chr.hasBuffFromSourceid(NIMBLE_FEET)).thenReturn(false); // expired: recast
         assertEquals(NIMBLE_FEET, BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, id -> false, s -> { }).getId());
+    }
+
+    @Test
+    void noSpeedBuffInATown() {
+        Character chr = basher(1000, 441);
+        server.maps.MapleMap town = Mockito.mock(server.maps.MapleMap.class);
+        Mockito.when(town.isTown()).thenReturn(true);
+        Mockito.when(chr.getMap()).thenReturn(town);
+        Skill sk;
+        while ((sk = BotBuff.nextBuff(chr, BotStyle.DEFAULT, 0, id -> false, s -> { })) != null) {
+            assertNotEquals(NIMBLE_FEET, sk.getId(), "owner: no Nimble Feet in towns and the Free Market");
+            Mockito.when(chr.hasBuffFromSourceid(sk.getId())).thenReturn(true);
+        }
     }
 
     @Test

@@ -95,7 +95,7 @@ public final class BotSkillMove {
     }
 
     static boolean hasFlashJump(Character chr) {
-        return learned(chr, FLASH_JUMP) != null;
+        return learned(chr, FLASH_JUMP) != null && (chr.getMap() == null || !chr.getMap().isTown());
     }
 
     private static Skill learned(Character chr, int... ids) {
@@ -115,7 +115,7 @@ public final class BotSkillMove {
     /** Casts through the real handler; true when MP was spent. */
     private static boolean send(Character chr, Skill sk, int lv) {
         long now = server.bot.BotClock.now();
-        if (now - refusedAt.getOrDefault(chr.getId(), 0L) < REFUSED_MS || !server.bot.BotCast.ready(chr, now)) {
+        if (chr.getMap() != null && chr.getMap().isTown() || now - refusedAt.getOrDefault(chr.getId(), 0L) < REFUSED_MS || !server.bot.BotCast.ready(chr, now)) { // owner: no Teleport, Flash Jump or Haste in towns and the Free Market, so a player can catch him
             return false;
         }
         int mp = chr.getMp();

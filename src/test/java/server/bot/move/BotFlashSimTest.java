@@ -22,7 +22,7 @@ class BotFlashSimTest {
 
     @Test
     void longLegGetsFlashJumps() throws Exception {
-        int map = 100000000;
+        int map = 104040000; // a field: no Flash Jump in towns
         BotNav nav = BotNav.of(BotMaps.real(map));
         BotNav.Plat p = nav.plats.values().stream().max(Comparator.comparingInt(q -> q.x2() - q.x1())).get();
         try (BotSim s = new BotSim(map, new Point(p.x1() + 40, p.y()), new Point(p.x2() - 40, p.y()), 4111006, 20)) {

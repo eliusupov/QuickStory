@@ -86,6 +86,13 @@ class BotSkillMoveTest {
         assertFalse(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0), "the client refuses a Teleport within 600 ms of the last landing");
         server.bot.BotClock.advance(300);
         assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0));
+        MapleMap town = Mockito.mock(MapleMap.class); // BotMaps.real carries no town flag
+        Mockito.when(town.isTown()).thenReturn(true);
+        Mockito.doReturn(town).when(chr).getMap();
+        server.bot.BotClock.advance(5000);
+        int at = body.phys.xi();
+        assertFalse(BotSkillMove.tryTeleport(chr, body, nav, new Point(at - 700, p.y()), 0), "owner: no Teleport in towns");
+        assertEquals(at, body.phys.xi());
         } finally {
             server.bot.BotClock.useSystem();
         }
