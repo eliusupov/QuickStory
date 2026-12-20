@@ -245,6 +245,9 @@ public final class BotPet {
     private boolean fetch(Character c, Pet pet, long now) {
         Point p = at(c, pet);
         tried.values().removeIf(t -> t <= now);
+        if (c.getMap().getDroppedItemCount() == 0) { // no drop on the map: nothing to scan its objects for
+            return false;
+        }
         MapItem m = nextLoot(c, p, c.getMap().getMapObjectsInRange(p, 170.0 * 170.0, List.of(MapObjectType.ITEM)), it -> tried.containsKey(it.getObjectId()));
         if (m == null) {
             return false;
