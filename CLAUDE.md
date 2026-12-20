@@ -17,7 +17,7 @@ low-blast-radius, and needs no research or design judgment.
 Everything else defaults to **owner's task → ledger → `/implement` → done.** Spec, tickets and
 independent `/code-review` remain opt-in. Implement agents commit their work; requested reviewers
 commit their fixes; the orchestrator commits only the ledger for this normal workflow. Every row
-names an Opus tier.
+names its agent.
 
 Never classify DB/schema/Liquibase, client/WZ/binary writes, packets/protocol/buff masks,
 auth/security, concurrency/persistence, dependency/build/architecture, destructive or human-gated
@@ -123,7 +123,7 @@ disagreeing status files were consolidated once already.
   structured reports. This is what keeps its context small.
 - **Decide from the data.** The owner: *"None of them need my judgment."* Exhaust the v84 carve, the
   client binary, our tree, the database, `git log` and dated sources before asking anything.
-- **Agents run on Sonnet** (owner, 2026-12-11): `gp-sonnet-medium` for mechanical work, `gp-sonnet-high` for judgment. A stronger model only with the owner's yes (Fable low effort is pre-approved for rare hard planning or review).
+- **Agent model and effort are picked per task** (owner, 2026-12-20): the cheapest `gp-*` agent that does the job solidly.
 - **Answer the owner very short.** Bullets, no preamble, `**tldr:**` at the end. *"i cant read so
   much."* Decisions go as a short list with your pick in bold. Detail only if he asks.
 - **Write short too.** Ledger cells and docs get the finding, not the transcript. One or two lines.

@@ -77,7 +77,7 @@ The ledger carries an `agent` column. Effort decides the tier; nobody defaults t
 | any code review | `gp-opus-high` | adversarial work is never cheap |
 | research / decoding | `gp-opus-xhigh` | rare. Binary and jump-table work only |
 
-**Opus only. Never Sonnet on this project.**
+**The table is a starting point: pick model and effort per task** (Sonnet `gp-sonnet-*` agents included).
 
 ---
 
