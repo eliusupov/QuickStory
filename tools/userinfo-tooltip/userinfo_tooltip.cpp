@@ -15,12 +15,13 @@
 //            Wishlist window's own handler 0x934FB5 is the model: rows 0x28 apart from y 0x20,
 //            scroll bar at this+0x74 (+0x38 position), screen origin from vfuncs +0x2C/+0x30
 //   0x91A417 CUIToolTip ctor, 0x91CA58 hide, 0x92C450 show item (x, y, item, ctx, 0,0,0,0)
+//   0xB8FB1C the Item List window's third vtable, scalar deleting destructor 0x935DA4
 //   0x48729A tooltip context ctor (0x2C bytes); the inventory sets +0x10 = 1
 #include <windows.h>
 
 namespace {
 const unsigned short OP = 0x7FFE;
-const DWORD PROCESS_PACKET = 0x49B502, VT_MOUSE = 0xB8FB2C;
+const DWORD PROCESS_PACKET = 0x49B502, VT_MOUSE = 0xB8FB2C, VT_DELETE = 0xB8FB1C, DELETE_FN = 0x935DA4;
 
 typedef unsigned char(__thiscall* Decode1_t)(void*);
 typedef int(__thiscall* Decode4_t)(void*);
@@ -30,6 +31,7 @@ typedef void(__thiscall* Ctor_t)(void*);
 typedef void(__thiscall* Show_t)(void*, int, int, void*, void*, int, int, int, int);
 typedef int(__thiscall* Abs_t)(void*);
 typedef void(__fastcall* Process_t)(void*, void*, void*);
+typedef void*(__thiscall* Delete_t)(void*, int);
 
 const Decode1_t Decode1 = (Decode1_t)0x4066C9;
 const Decode4_t Decode4 = (Decode4_t)0x4066FF;
@@ -115,6 +117,12 @@ int __fastcall onMouseMove(void* self, void*, int x, int y) {
     return 0;
 }
 
+// closing the window deletes it without another mouse move, so the tooltip would stay up
+void* __fastcall onDelete(void* self, void*, int flags) {
+    hide();
+    return ((Delete_t)DELETE_FN)(self, flags);
+}
+
 bool same(DWORD at, const unsigned char* want, int n) {
     return memcmp((void*)at, want, n) == 0;
 }
@@ -134,7 +142,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
     }
     DisableThreadLibraryCalls(h);
     static const unsigned char prologue[5] = {0xB8, 0x30, 0xE9, 0xAC, 0x00}; // mov eax, 0xACE930
-    if (!same(PROCESS_PACKET, prologue, 5) || *(DWORD*)VT_MOUSE != 0x424F3A) {
+    if (!same(PROCESS_PACKET, prologue, 5) || *(DWORD*)VT_MOUSE != 0x424F3A || *(DWORD*)VT_DELETE != DELETE_FN) {
         return TRUE; // not the v84 client this was read from: leave it alone
     }
     DWORD old;
@@ -147,5 +155,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
     put(PROCESS_PACKET, jmp, 5);
     DWORD fn = (DWORD)&onMouseMove;
     put(VT_MOUSE, &fn, 4);
+    fn = (DWORD)&onDelete;
+    put(VT_DELETE, &fn, 4);
     return TRUE;
 }
