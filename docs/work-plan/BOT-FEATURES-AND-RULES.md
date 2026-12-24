@@ -32,7 +32,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 ## Rates
 - Mob exp share 1.25 (every kill at x1.5 the base rate, as it was before Dec 10; never under 1x; quests and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.
 - Quest exp: 1x under level 40, 2x from 40, 3x from 70: `GameConstants.getQuestExpRateForLevel`.
-- Drops (`MapleMap.dropMultiplier`, normal / boss): equips 1 / 0.1, scrolls 4 / 0.4 (Chaos 60% unchanged), stars and bullets 3 / 0.3, mastery books 2 / 0.5, cards 5 / 1, ETC 1.5 (0.015 with !toggleetc off, never in an event), mesos 1.2 / 0.12, arrows 0.
+- Drops (`MapleMap.dropMultiplier`, normal / boss): equips 1.25 / 0.125, scrolls 4 / 0.4 (Chaos 60% unchanged), stars and bullets 3 / 0.3, mastery books 2 / 0.5, cards 5 / 1, ETC 1.5 (0.015 with !toggleetc off, never in an event), mesos 1.2 / 0.12, arrows 0.
 
 ## Free Market
 - Stalls fill channel 1 first, then 2.. when full; room 1 first (rooms 910000001-022); spots outward from the door `out00`, 8 px grid, tight; a shop opens only standing on the spot's foothold, never on a rope or in the air; claim on arrival, online claims only: `life/BotStall.java`.

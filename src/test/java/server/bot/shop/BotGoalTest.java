@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BotGoalTest {
     static final int WORN = 1472001, SMALL = 1472002, BIG = 1472003, DROPPED = 1472004;
+    static final long PERFECT = 0; // seed 0 takes the best: any other bot rolls buy or save anew every ten minutes of the real clock
 
     static BotGear.Me thief(int level) {
         var mob = new BotGear.Mob(70, 20, 20, 0, 100, 100, 0);
@@ -83,7 +84,7 @@ class BotGoalTest {
         long price = (long) (g / 2);
         var k = costs(Map.of(SMALL, price), Map.of(), Map.of(), Map.of());
         var cand = new BotGoal.Cand(claw(SMALL, 24, price), BotGoal.cheapest(k, SMALL));
-        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand), 10 * price, 1);
+        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand), 10 * price, PERFECT);
         assertEquals(1, picks.size());
         assertEquals(BotGoal.Source.NPC, picks.get(0).path().source());
         BotPlan plan = new BotPlan(10 * price, 0, List.of(ranked(picks.get(0))));
@@ -92,7 +93,7 @@ class BotGoalTest {
 
         var cheaper = costs(Map.of(SMALL, price), Map.of(SMALL, price / 2), Map.of(), Map.of());
         var cand2 = new BotGoal.Cand(claw(SMALL, 24, price / 2), BotGoal.cheapest(cheaper, SMALL));
-        BotPlan plan2 = new BotPlan(10 * price, 0, List.of(ranked(BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand2), 10 * price, 1).get(0))));
+        BotPlan plan2 = new BotPlan(10 * price, 0, List.of(ranked(BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand2), 10 * price, PERFECT).get(0))));
         assertEquals(List.of(SMALL), ids(plan2.wants()), "a market price under the NPC's is asked for");
         assertEquals(List.of(), plan2.npcBuys());
     }
@@ -105,7 +106,7 @@ class BotGoalTest {
         assertTrue(big > spendable && big <= 10 * spendable);
         var k = costs(Map.of(SMALL, small), Map.of(BIG, big), Map.of(), Map.of());
         List<BotGoal.Cand> cands = List.of(new BotGoal.Cand(claw(SMALL, 24, small), BotGoal.cheapest(k, SMALL)), new BotGoal.Cand(claw(BIG, 40, big), BotGoal.cheapest(k, BIG)));
-        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), cands, spendable, 1);
+        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), cands, spendable, PERFECT);
         assertEquals(List.of(BIG, SMALL), picks.stream().map(p -> p.piece().id()).toList(), "the goal, then the substitute within his mesos");
         BotPlan plan = new BotPlan(spendable, 0, picks.stream().map(BotGoalTest::ranked).toList());
         assertEquals(List.of(SMALL), plan.npcBuys(), "the substitute is bought now");
@@ -119,7 +120,7 @@ class BotGoalTest {
         long cost = (long) (gain(me, claw(DROPPED, 40, 0)) / 2);
         var k = costs(Map.of(), Map.of(), Map.of(), Map.of(DROPPED, cost));
         var cand = new BotGoal.Cand(claw(DROPPED, 40, cost), BotGoal.cheapest(k, DROPPED));
-        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand), 0, 1);
+        List<BotGoal.Pick> picks = BotGoal.picks(me, List.of(WORN_PIECE), List.of(cand), 0, PERFECT);
         assertEquals(1, picks.size(), "no mesos, still a goal");
         assertEquals(BotGoal.Source.DROP, picks.get(0).path().source());
         BotPlan plan = new BotPlan(0, 0, List.of(ranked(picks.get(0))));
@@ -144,8 +145,8 @@ class BotGoalTest {
         List<BotGoal.Cand> cands = List.of(new BotGoal.Cand(claw(SMALL, 24, small), BotGoal.cheapest(k, SMALL)), new BotGoal.Cand(claw(BIG, 40, big), BotGoal.cheapest(k, BIG)));
         BotGear.Me me = thief(70);
         long broke = 2 * small, rich = 4 * big;
-        BotPlan before = new BotPlan(broke, 0, BotGoal.picks(me, List.of(WORN_PIECE), cands, broke, 1).stream().map(BotGoalTest::ranked).toList());
-        BotPlan after = new BotPlan(rich, 0, BotGoal.picks(me, List.of(WORN_PIECE), cands, rich, 1).stream().map(BotGoalTest::ranked).toList());
+        BotPlan before = new BotPlan(broke, 0, BotGoal.picks(me, List.of(WORN_PIECE), cands, broke, PERFECT).stream().map(BotGoalTest::ranked).toList());
+        BotPlan after = new BotPlan(rich, 0, BotGoal.picks(me, List.of(WORN_PIECE), cands, rich, PERFECT).stream().map(BotGoalTest::ranked).toList());
         assertEquals(broke / 2, before.allowance(), "saving");
         assertEquals(rich, after.allowance(), "the goal is affordable: nothing to save for");
         assertEquals(List.of(BIG), ids(before.wants()));
