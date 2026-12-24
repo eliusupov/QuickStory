@@ -2486,4 +2486,13 @@
         <comment>Owner: Tulcus's 100% scrolls 100k -> 350k. The 88 rows at 100k in shop 1052104 are exactly the 100% scrolls (Item.wz success 100, checked); no other tier changes.</comment>
         <sql>UPDATE shopitems SET price = 350000 WHERE shopid = 1052104 AND price = 100000</sql>
     </changeSet>
+    <changeSet id="216" author="owner">
+        <comment>Owner: reset the bots; they start again under the 5x buffs, the new meso rates and scrolls priced at what players pay.</comment>
+        <sqlFile path="db/wipe-bots.sql"/>
+        <sql>DELETE FROM bot_memory</sql>
+        <sql>DELETE FROM bot_learn</sql>
+        <sql>DELETE FROM bot_player</sql>
+        <sql>DELETE FROM bot_price</sql>
+        <sql>DELETE FROM bot_talk</sql>
+    </changeSet>
 </databaseChangeLog>
