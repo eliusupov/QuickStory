@@ -8,7 +8,7 @@ public class WorldConfig {
     public int channels = 1;
     public int exp_rate = 1;
     public int meso_rate = 1;
-    public int drop_rate = 1;
+    public float drop_rate = 1;
     public int boss_drop_rate = 1;
     public int quest_rate = 1;
     public int travel_rate = 1;

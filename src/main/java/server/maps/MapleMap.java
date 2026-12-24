@@ -795,7 +795,7 @@ public class MapleMap {
 
         // mesos drop rate
         if (itemId == 0) {
-            adjustedChanceMultiplier = boss ? 0.12f : 1.2f;
+            adjustedChanceMultiplier = 1f;
         }
         return adjustedChanceMultiplier;
     }
@@ -806,7 +806,7 @@ public class MapleMap {
     }
 
     // real rate
-    private byte dropItemsFromMonsterOnMap(List<MonsterDropEntry> dropEntry, Point pos, byte index, int chRate,
+    private byte dropItemsFromMonsterOnMap(List<MonsterDropEntry> dropEntry, Point pos, byte index, float chRate,
                                            byte droptype, int mobpos, Character chr, Monster mob, short delay) {
         if (dropEntry.isEmpty()) {
             return index;
@@ -863,14 +863,14 @@ public class MapleMap {
     }
 
     private byte dropGlobalItemsFromMonsterOnMap(List<MonsterGlobalDropEntry> globalEntry, Point pos, byte d,
-                                                 int chRate, byte droptype, int mobpos, Character chr, Monster mob, short delay) {
+                                                 float chRate, byte droptype, int mobpos, Character chr, Monster mob, short delay) {
         Collections.shuffle(globalEntry);
 
         Item idrop;
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
 
         for (final MonsterGlobalDropEntry de : globalEntry) {
-            if (Randomizer.nextInt(999999) < (long) de.chance * chRate) {
+            if (Randomizer.nextInt(999999) < (double) de.chance * chRate) {
                 if (droptype == 3) {
                     pos.x = mobpos + (d % 2 == 0 ? (40 * (d + 1) / 2) : -(40 * (d / 2)));
                 } else {
@@ -898,7 +898,7 @@ public class MapleMap {
 
         final byte droptype = (byte) (mob.getStats().isExplosiveReward() ? 3 : mob.getStats().isFfaLoot() ? 2 : partyDrop(chr) ? 1 : 0);
         final int mobpos = mob.getPosition().x;
-        int chRate = !mob.isBoss() ? chr.getDropRate() : chr.getBossDropRate();
+        float chRate = !mob.isBoss() ? chr.getDropRate() : chr.getBossDropRate();
         Point pos = new Point(0, mob.getPosition().y);
 
         MonsterStatusEffect stati = mob.getStati(MonsterStatus.SHOWDOWN);
@@ -3624,7 +3624,7 @@ public class MapleMap {
 
         private final byte droptype;
         private final int mobpos;
-        private final int chRate;
+        private final float chRate;
         private final Point pos;
         private final short delay;
         private final List<MonsterDropEntry> dropEntry;
@@ -3634,7 +3634,7 @@ public class MapleMap {
         private final Character chr;
         private final Monster mob;
 
-        protected MobLootEntry(byte droptype, int mobpos, int chRate, Point pos, short delay,
+        protected MobLootEntry(byte droptype, int mobpos, float chRate, Point pos, short delay,
                                List<MonsterDropEntry> dropEntry, List<MonsterDropEntry> visibleQuestEntry,
                                List<MonsterDropEntry> otherQuestEntry, List<MonsterGlobalDropEntry> globalEntry,
                                Character chr, Monster mob) {

@@ -320,6 +320,9 @@ public class StatEffect {
         }
     }
 
+    private static final int PLAYER_BUFF_TIME = 5; // owner: player buffs last 5 times their WZ time
+    private static final int NO_TIME_LIMIT = 2_100_000_000; // the WZ time of mounts and chairs, in ms
+
     private static StatEffect loadFromData(Data source, int sourceid, boolean skill, boolean overTime) {
         StatEffect ret = new StatEffect();
         ret.duration = DataTool.getIntConvert("time", source, -1);
@@ -538,7 +541,7 @@ public class StatEffect {
                     // ret.jump = (short) (ret.speed);
                     ret.speed = (short) (10 * Integer.parseInt(source.getName()));
                     ret.cooldown = 0;
-                    ret.duration = 340000;
+                    ret.duration = 120000; // 10 minutes after PLAYER_BUFF_TIME
                 }
             }
 
@@ -953,7 +956,21 @@ public class StatEffect {
         ret.monsterStatus = monsterStatus;
         statups.trimToSize();
         ret.statups = statups;
+        if (ret.isTimedPlayerBuff()) {
+            ret.duration *= PLAYER_BUFF_TIME;
+        }
         return ret;
+    }
+
+    /** A buff with a time limit that a player casts on himself or his party; not mounts or chairs (no limit), summons, doors, mists or monster debuffs. */
+    private boolean isTimedPlayerBuff() {
+        return skill && duration > 0 && duration < NO_TIME_LIMIT && getSummonMovementType() == null && !isMysticDoor()
+                && (overTime && !statups.isEmpty() || isCygnusFA() || isSoulStone() || sourceid == Marauder.ENERGY_CHARGE);
+    }
+
+    /** How long a landed hit keeps this buff's debuff on the monster: the skill's own time, without PLAYER_BUFF_TIME. */
+    public int getDebuffDuration() {
+        return isTimedPlayerBuff() ? duration / PLAYER_BUFF_TIME : duration;
     }
 
     /**
@@ -1359,7 +1376,7 @@ public class StatEffect {
         long leftDuration = (starttime + localDuration) - Server.getInstance().getCurrentTime();
         if (leftDuration > 0) {
             if (isDash() || isInfusion()) {
-                target.sendPacket(PacketCreator.givePirateBuff(activeStats, (skill ? sourceid : -sourceid), (int) leftDuration));
+                target.sendPacket(PacketCreator.givePirateBuff(activeStats, (skill ? sourceid : -sourceid), (int) (leftDuration / 1000)));
             } else {
                 target.sendPacket(PacketCreator.giveBuff((skill ? sourceid : -sourceid), (int) leftDuration, activeStats));
             }

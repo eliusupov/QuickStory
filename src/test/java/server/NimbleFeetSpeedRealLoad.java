@@ -28,7 +28,7 @@ class NimbleFeetSpeedRealLoad {
                         .findFirst().orElseThrow().getRight();
                 assertEquals(10 * level, speed, skillId + " level " + level);
                 assertEquals(expectedMp[level - 1], effect.getMpCon());
-                assertEquals(340000, effect.getDuration());
+                assertEquals(600000, effect.getDuration());
                 assertEquals(0, effect.getCooldown());
                 assertEquals(1, effect.getStatups().size(), "Only SPEED is buffed");
             }

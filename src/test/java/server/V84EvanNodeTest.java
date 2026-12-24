@@ -389,7 +389,7 @@ class V84EvanNodeTest {
                 Evan.POWER_EXPLOSION, true);
 
         assertAll(
-                () -> assertEquals(30_000, meteo.getDuration(), "time"),
+                () -> assertEquals(150_000, meteo.getDuration(), "time"),
                 () -> assertEquals(200, meteo.getX(), "x"),
                 () -> assertEquals(200, meteo.getDamage(), "server damage ceiling"),
                 () -> assertEquals(List.of(BuffStat.BERSERK_FURY), meteo.getStatups().stream().map(Pair::getLeft).toList(),

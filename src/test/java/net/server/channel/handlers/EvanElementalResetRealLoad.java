@@ -29,10 +29,10 @@ class EvanElementalResetRealLoad {
 
         assertAll(
                 () -> assertEquals(5, levelOne.getX()),
-                () -> assertEquals(110_000, levelOne.getDuration()),
+                () -> assertEquals(550_000, levelOne.getDuration()),
                 () -> assertEquals(50, levelTen.getX()),
                 () -> assertEquals(100, levelTwenty.getX()),
-                () -> assertEquals(300_000, levelTwenty.getDuration()),
+                () -> assertEquals(1_500_000, levelTwenty.getDuration()),
                 () -> assertTrue(levelTwenty.getStatups().stream().anyMatch(s -> s.getLeft() == BuffStat.ELEMENTAL_RESET && s.getRight() == 100)),
                 () -> assertEquals(1.5, AbstractDealDamageHandler.elementalWeaknessDamageCeilingMultiplier(null)),
                 () -> assertEquals(1.475, AbstractDealDamageHandler.elementalWeaknessDamageCeilingMultiplier(levelOne.getX())),

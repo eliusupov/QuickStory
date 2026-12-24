@@ -25,10 +25,10 @@ class EvanSlowRealLoad {
         StatEffect levelFifteen = slow.getEffect(15);
 
         assertAll(
-                () -> assertEquals(60_000, levelOne.getDuration(), "level 1 buff time"),
+                () -> assertEquals(300_000, levelOne.getDuration(), "level 1 buff time"),
                 () -> assertEquals(-12, levelOne.getX(), "level 1 speed"),
                 () -> assertEquals(4_000, AbstractDealDamageHandler.evanSlowDebuffDuration(levelOne), "level 1 slow duration"),
-                () -> assertEquals(150_000, levelFifteen.getDuration(), "level 15 buff time"),
+                () -> assertEquals(750_000, levelFifteen.getDuration(), "level 15 buff time"),
                 () -> assertEquals(-40, levelFifteen.getX(), "level 15 speed"),
                 () -> assertEquals(12_000, AbstractDealDamageHandler.evanSlowDebuffDuration(levelFifteen), "level 15 slow duration")
         );

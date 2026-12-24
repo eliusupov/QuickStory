@@ -264,10 +264,10 @@ class BotSkillsTest {
         assertTrue(chr.hasBuffFromSourceid(1001) && chr.skillIsCooling(1001));
         long first = server.getCurrentTime();
 
-        while (server.getCurrentTime() - first < 31_000) { // the 30 s buff is over, the 120 s cooldown is not
+        while (server.getCurrentTime() - first < 31_000) {
             server.updateCurrentTime();
         }
-        chr.expireBuffs();
+        chr.cancelEffect(recovery.getEffect(2), false, -1); // the buff is off, the 120 s cooldown is not over
         chr.expireCooldowns();
         fullMp(chr);
         assertTrue(!chr.hasBuffFromSourceid(1001), "buff ended");

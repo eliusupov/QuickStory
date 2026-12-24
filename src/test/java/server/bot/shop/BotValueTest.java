@@ -46,8 +46,8 @@ class BotValueTest {
         assertEquals(0.5f, MapleMap.dropMultiplier(2290000, true, true));
         assertEquals(5f, MapleMap.dropMultiplier(2380000, false, false), "monster card (ETC id): card rule overrides etc");
         assertEquals(1f, MapleMap.dropMultiplier(2380000, true, true));
-        assertEquals(1.2f, MapleMap.dropMultiplier(0, false, true));
-        assertEquals(0.12f, MapleMap.dropMultiplier(0, true, true));
+        assertEquals(1f, MapleMap.dropMultiplier(0, false, true));
+        assertEquals(1f, MapleMap.dropMultiplier(0, true, true));
         assertEquals(0f, MapleMap.dropMultiplier(constants.inventory.ItemConstants.ITEMS_TO_FILTER_OUT.iterator().next(), false, true));
     }
 

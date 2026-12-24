@@ -21,7 +21,7 @@ class CharacterRateCouponTest {
         expRate.setFloat(player, 8f);
         Field dropRate = Character.class.getDeclaredField("dropRate");
         dropRate.setAccessible(true);
-        dropRate.setInt(player, 8);
+        dropRate.setFloat(player, 8f);
 
         Field activeCoupons = Character.class.getDeclaredField("activeCoupons");
         activeCoupons.setAccessible(true);
@@ -40,6 +40,6 @@ class CharacterRateCouponTest {
         activate.invoke(player);
 
         assertEquals(16f, player.getExpRate());
-        assertEquals(16, player.getDropRate());
+        assertEquals(16f, player.getDropRate());
     }
 }

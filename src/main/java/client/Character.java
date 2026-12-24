@@ -225,7 +225,8 @@ public class Character extends AbstractCharacterObject {
     private int possibleReports = 10;
     private int ariantPoints, dojoPoints, vanquisherStage, dojoStage, dojoEnergy, vanquisherKills;
     private float expRate = 1.0f;
-    private int mesoRate = 1, dropRate = 1, expCoupon = 1, mesoCoupon = 1, dropCoupon = 1;
+    private float dropRate = 1.0f;
+    private int mesoRate = 1, expCoupon = 1, mesoCoupon = 1, dropCoupon = 1;
     private int omokwins, omokties, omoklosses, matchcardwins, matchcardties, matchcardlosses;
     private int owlSearch;
     private long lastfametime, lastUsedCashItem, lastExpression = 0, lastHealed, lastDeathtime, jailExpiration = -1;
@@ -5080,7 +5081,7 @@ public class Character extends AbstractCharacterObject {
         return expRate / (expCoupon * getWorldServer().getExpRate());
     }
 
-    public int getDropRate() {
+    public float getDropRate() {
         return dropRate;
     }
 
@@ -5088,11 +5089,11 @@ public class Character extends AbstractCharacterObject {
         return dropCoupon;
     }
 
-    public int getRawDropRate() {
+    public float getRawDropRate() {
         return dropRate / (dropCoupon * getWorldServer().getDropRate());
     }
 
-    public int getBossDropRate() {
+    public float getBossDropRate() {
         World w = getWorldServer();
         return (dropRate / w.getDropRate()) * w.getBossDropRate();
     }
@@ -6179,7 +6180,7 @@ public class Character extends AbstractCharacterObject {
             sendPacket(PacketCreator.showOwnBuffEffect(energycharge.getId(), 2));
             getMap().broadcastPacket(this, PacketCreator.showBuffEffect(id, energycharge.getId(), 2));
             getMap().broadcastPacket(this, PacketCreator.giveForeignPirateBuff(id, energycharge.getId(),
-                    ceffect.getDuration(), stat));
+                    ceffect.getDuration() / 1000, stat));
         }
         if (energybar >= 10000 && energybar < 11000) {
             energybar = 15000;

@@ -30,7 +30,7 @@ class GlobalDropCouponTest {
     @Test
     void doubleDropCouponAlsoAffectsGlobalMonsterDrops() throws Exception {
         Character player = mock(Character.class);
-        when(player.getDropRate()).thenReturn(2);
+        when(player.getDropRate()).thenReturn(2f);
         Monster monster = mock(Monster.class);
         Point position = new Point();
         MonsterGlobalDropEntry entry = new MonsterGlobalDropEntry(0, 4, -1, 1, 1, (short) 0);
@@ -39,7 +39,7 @@ class GlobalDropCouponTest {
             random.when(() -> Randomizer.nextInt(999999)).thenReturn(5);
 
             Method drop = MapleMap.class.getDeclaredMethod("dropGlobalItemsFromMonsterOnMap",
-                    List.class, Point.class, byte.class, int.class, byte.class, int.class,
+                    List.class, Point.class, byte.class, float.class, byte.class, int.class,
                     Character.class, Monster.class, short.class);
             drop.setAccessible(true);
             drop.invoke(mock(MapleMap.class), List.of(entry), position, (byte) 2, 1, (byte) 0,

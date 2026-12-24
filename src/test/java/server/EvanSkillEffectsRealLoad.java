@@ -50,7 +50,7 @@ class EvanSkillEffectsRealLoad {
         return 0;
     }
 
-    /** 22181000, Evan's capstone. Level 30 is mad 50, pdd 100, mdd 100 for 60s on a 120s cooldown. */
+    /** 22181000, Evan's capstone. Level 30 is mad 50, pdd 100, mdd 100 for 300s (5 x WZ) on a 120s cooldown. */
     @Test
     void blessingOfTheOnyxRaisesAttackAndDefence() {
         StatEffect onyx = SkillFactory.getSkill(Evan.BLESSING_OF_THE_ONYX).getEffect(30);
@@ -59,7 +59,7 @@ class EvanSkillEffectsRealLoad {
                 () -> assertEquals(50, statup(Evan.BLESSING_OF_THE_ONYX, 30, BuffStat.MATK), "mad"),
                 () -> assertEquals(100, statup(Evan.BLESSING_OF_THE_ONYX, 30, BuffStat.WDEF), "pdd"),
                 () -> assertEquals(100, statup(Evan.BLESSING_OF_THE_ONYX, 30, BuffStat.MDEF), "mdd"),
-                () -> assertEquals(60000, onyx.getDuration(), "time"),
+                () -> assertEquals(300000, onyx.getDuration(), "time"),
                 () -> assertEquals(120, onyx.getCooldown(), "cooltime")
         );
     }
@@ -71,7 +71,7 @@ class EvanSkillEffectsRealLoad {
                 () -> assertFalse(soulStone.isResurrection(), "22181003 must not use the immediate resurrection path"),
                 () -> assertEquals(50, soulStone.getX(), "revives at 50%"),
                 () -> assertEquals(2, soulStone.getY(), "two party members"),
-                () -> assertEquals(300000, soulStone.getDuration(), "300 seconds"),
+                () -> assertEquals(1500000, soulStone.getDuration(), "1500 seconds"),
                 () -> assertEquals(0, SkillFactory.getSkill(Bishop.RESURRECTION).getEffect(10).getX(),
                         "Resurrection has no x, so it still revives at full"),
                 () -> assertTrue(SkillFactory.getSkill(Bishop.RESURRECTION).getEffect(10).isResurrection(),
