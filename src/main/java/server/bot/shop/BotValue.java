@@ -625,6 +625,13 @@ public final class BotValue {
         return 0;
     }
 
+    private static final Set<Integer> USEFUL_ETC = Set.of(ItemId.MAGIC_ROCK, 4006001); // the only ETC items a skill uses up (itemCon in Skill.wz): Magic Rock, Summoning Rock
+
+    /** owner: nobody needs the other ETC items here: no stall, no advert, no bot buys them; a shop visit sells them to the NPC. */
+    static boolean junkEtc(int id) {
+        return ItemConstants.getInventoryType(id) == InventoryType.ETC && !USEFUL_ETC.contains(id);
+    }
+
     /** USE (fits his own gear), KEEP (valuable), SELL. */
     public static Fate fate(Character c, Item item) {
         int id = item.getItemId();
@@ -634,6 +641,9 @@ public final class BotValue {
         }
         if (id == ItemId.RELAXER || ItemInformationProvider.getInstance().isPartyQuestItem(id)) {
             return Fate.KEEP;
+        }
+        if (junkEtc(id)) {
+            return ItemInformationProvider.getInstance().isQuestItem(id) ? Fate.KEEP : Fate.SELL;
         }
         if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it
             return Fate.SELL;
@@ -657,9 +667,6 @@ public final class BotValue {
             return Fate.USE;
         }
         if (rare(item) && !(item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5)) { // owner: no shop and no drop (gachapon), only a stall or a trade
-            return Fate.KEEP;
-        }
-        if (ItemConstants.getInventoryType(id) == InventoryType.ETC && ItemInformationProvider.getInstance().isQuestItem(id)) {
             return Fate.KEEP;
         }
         if (item instanceof Equip && BotGear.aheadShare(c, id) >= 0.5) { // he wears it within BotGear.HALF_HOURS of play

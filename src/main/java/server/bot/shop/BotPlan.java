@@ -384,7 +384,7 @@ public final class BotPlan {
     /** A steal he resells: FAIR or GREEDY trader, a permit or NX, under FLIP_MAX held, a quarter of spendable, and he has to notice it. A merchant needs no permit, holds more, notices more and pays more, within his stock budget. */
     static long flipLimit(Character c, int id, long seen, long price, BotPlan plan) {
         boolean merchant = BotMerchant.is(c.getId());
-        if (BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !(merchant || permit(c)) || price > FLIP_SHARE * plan.spendable
+        if (BotValue.junkEtc(id) || BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !(merchant || permit(c)) || price > FLIP_SHARE * plan.spendable
                 || merchant && !BotMerchant.room(c, price)) {
             return 0;
         }
@@ -432,7 +432,7 @@ public final class BotPlan {
     /** An item offered that no order of his names, priced through BotWorth: the larger of its use toward his goals and its resale at a ledger-backed margin, within what he can spend. null = it cannot serve what he wants. */
     static BotMarket.Interest offered(Character bot, Item item, int qty) {
         int id = item.getItemId();
-        if (!tradeable(item)) {
+        if (!tradeable(item) || BotValue.junkEtc(id)) {
             return null;
         }
         BotWorth.Quote q = BotWorth.quote(item instanceof Equip ? item : BotEcon.item(id, qty), bot);
@@ -445,7 +445,7 @@ public final class BotPlan {
         return new BotMarket.Interest(BotOrders.Side.BUY, item, id, qty, Math.min(BotMerchant.bid(value), limit), limit);
     }
 
-    static boolean tradeable(Item item) {
+    public static boolean tradeable(Item item) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         int id = item.getItemId();
         return !item.isUntradeable() && !ii.isCash(id) && !ii.isQuestItem(id) && !ii.isPartyQuestItem(id);
@@ -525,6 +525,23 @@ public final class BotPlan {
         return new HashMap<>(b.out);
     }
 
+    private record Players(Map<Integer, Integer> src, long at, Map<Integer, Long> out) {
+    }
+
+    private static volatile Players players;
+
+    /** The store's scroll prices with players' price where they sell for less: a plan at the store's price alone never asks players for what they sell at a quarter of it. Shared by all bots, a minute old at most. */
+    private static Map<Integer, Long> playerPrices(Map<Integer, Long> store) {
+        Map<Integer, Integer> src = BotValue.shopPrices();
+        Players p = players;
+        if (p == null || p.src != src || BotClock.now() - p.at > STEP_MEMO_MS || BotClock.now() < p.at) {
+            Map<Integer, Long> out = new HashMap<>(store);
+            out.replaceAll(BotScrolls::cost);
+            players = p = new Players(src, BotClock.now(), out);
+        }
+        return new HashMap<>(p.out);
+    }
+
     private static List<BotScrolls.Step> scrollPlan(Character c, List<BotGear.Mob> mobs, Map<Integer, Long> prices) {
         return BotScrolls.plan(c, mobs, BotGear.dials(c.getId()), prices);
     }
@@ -548,6 +565,7 @@ public final class BotPlan {
 
     static void reset() {
         STEP_MEMO.clear();
+        players = null;
     }
 
     /** Steps the scroll plan spends on scroll id when it costs unit: the same plan for the same him, so kept until anything BotScrolls.plan reads about him changes. */
@@ -576,7 +594,7 @@ public final class BotPlan {
         Key k = new Key(id, unit);
         Long steps = m.steps.get(k);
         if (steps == null) {
-            Map<Integer, Long> prices = scrollPrices();
+            Map<Integer, Long> prices = playerPrices(scrollPrices());
             prices.merge(id, unit, Math::min);
             steps = scrollPlan(c, mobs, prices).stream().filter(s -> s.scroll() == id || s.white() && id == ItemId.WHITE_SCROLL).count();
             if (m.steps.size() >= STEP_MEMO_MAX) {
@@ -656,7 +674,7 @@ public final class BotPlan {
         Set<Integer> scrolls = new HashSet<>();
         try {
             Map<Integer, Long> prices = scrollPrices();
-            for (BotScrolls.Step s : scrollPlan(c, mobs(c), prices)) {
+            for (BotScrolls.Step s : scrollPlan(c, mobs(c), playerPrices(prices))) {
                 for (int id : s.white() ? new int[]{s.scroll(), ItemId.WHITE_SCROLL} : new int[]{s.scroll()}) {
                     boolean shop = prices.containsKey(id);
                     if (c.getItemQuantity(id, false) == 0 && (shop || BotSlots.slate(id) != null) && scrolls.add(id)) {

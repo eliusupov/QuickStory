@@ -110,7 +110,7 @@ public interface BotMarket {
             List<Item> out = new ArrayList<>();
             for (InventoryType t : BAGS) {
                 for (Item it : bot.getInventory(t)) {
-                    if (!ii.isUnmerchable(it.getItemId()) && !ii.isDropRestricted(it.getItemId()) && BotValue.fate(bot, it) == BotValue.Fate.KEEP) {
+                    if (!ii.isUnmerchable(it.getItemId()) && !ii.isDropRestricted(it.getItemId()) && BotValue.fate(bot, it) == BotValue.Fate.KEEP && !BotValue.junkEtc(it.getItemId())) {
                         out.add(it);
                     }
                 }

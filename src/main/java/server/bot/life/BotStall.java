@@ -11,6 +11,7 @@ import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.brain.BotBrain;
 import server.bot.shop.BotAsk;
+import server.bot.shop.BotPlan;
 import server.bot.shop.BotTrade;
 import server.bot.shop.BotValue;
 import server.CashShop;
@@ -68,13 +69,11 @@ final class BotStall {
     /** Kept valuables he can put in a shop, the most valuable first, at most one shop's worth. */
     static List<Item> spare(Character c, BotTrade.Values v) {
         int job = c.getJob().getId();
-        ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Item> out = new ArrayList<>();
         for (InventoryType t : TYPES) {
             for (Item it : c.getInventory(t)) {
                 int id = it.getItemId();
-                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isCash(id)
-                        && !ii.isQuestItem(id) && !ii.isPartyQuestItem(id) && !BotAsk.npc(c.getId(), id)) {
+                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it) && !BotAsk.npc(c.getId(), id)) {
                     out.add(it);
                 }
             }

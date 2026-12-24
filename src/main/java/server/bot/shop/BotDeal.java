@@ -2749,7 +2749,11 @@ public final class BotDeal {
                     continue;
                 }
                 switch (BotValue.fate(bot, it)) {
-                    case KEEP -> keep.add(it);
+                    case KEEP -> {
+                        if (!BotValue.junkEtc(it.getItemId())) {
+                            keep.add(it);
+                        }
+                    }
                     case SELL -> stock.add(it);
                     default -> {
                     }

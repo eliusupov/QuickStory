@@ -17,13 +17,14 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A spare goes to a stall or an NPC by what the market does, not by a fixed price. */
 @Tag("sim")
 class BotDynamicFateSimTest {
-    private static final int MAPLE_CLAW = 1472030, LOLICO_ARMOR = 1040015, SNAIL_SHELL = 4000000;
+    private static final int MAPLE_CLAW = 1472030, LOLICO_ARMOR = 1040015, SNAIL_SHELL = 4000000, SUMMONING_ROCK = 4006001;
 
     @AfterEach
     void clean() {
@@ -68,14 +69,20 @@ class BotDynamicFateSimTest {
     }
 
     @Test
-    void aJunkEtcIsSoldUntilSomeoneWantsIt() throws Exception {
+    void aJunkEtcIsNeverForSaleEvenWhenAPlanWantsIt() throws Exception {
         inSim(c -> {
             Item shells = new Item(SNAIL_SHELL, (short) 0, (short) 100);
             assertEquals(BotValue.Fate.SELL, BotValue.fate(c, shells));
             BotPrices.want(c.getId() + 1, Set.of(SNAIL_SHELL));
-            assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, shells), "a plan names it: a stall serves him");
-            BotPrices.want(c.getId() + 1, Set.of());
-            assertEquals(BotValue.Fate.SELL, BotValue.fate(c, shells), "the want is gone");
+            assertEquals(BotValue.Fate.SELL, BotValue.fate(c, shells), "junk goes to the NPC");
+            assertNull(BotPlan.offered(c, shells, 100), "no bot buys it");
+            Item rocks = new Item(SUMMONING_ROCK, (short) 0, (short) 10);
+            BotPrices.want(c.getId() + 1, Set.of(SUMMONING_ROCK));
+            assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, rocks), "skills use it up: a stall serves him");
+            c.getInventory(client.inventory.InventoryType.ETC).addItem(shells);
+            c.getInventory(client.inventory.InventoryType.ETC).addItem(rocks);
+            List<Integer> sale = BotEcon.forSale(c).stream().map(Item::getItemId).toList();
+            assertTrue(sale.contains(SUMMONING_ROCK) && !sale.contains(SNAIL_SHELL), sale.toString());
             return null;
         });
     }
@@ -83,13 +90,13 @@ class BotDynamicFateSimTest {
     @Test
     void aMarketPriceAboveTheNpcMarkdownRoutesToAStallWithoutAnyPlan() throws Exception {
         inSim(c -> {
-            Item shells = new Item(SNAIL_SHELL, (short) 0, (short) 100);
+            Item rocks = new Item(SUMMONING_ROCK, (short) 0, (short) 100);
             for (int i = 0; i < 40; i++) {
-                BotPrices.close(shells, 100, 3000, c.getId() + 1 + i, "stall");
+                BotPrices.close(rocks, 100, 300_000, c.getId() + 1 + i, "stall");
             }
             BotLedger.tick();
-            assertTrue(BotPrices.fair(shells) * BotAsk.CUT > BotPrices.floor(SNAIL_SHELL), "ledger price " + BotPrices.fair(shells));
-            assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, shells));
+            assertTrue(BotPrices.fair(rocks) * BotAsk.CUT > BotPrices.floor(SUMMONING_ROCK), "ledger price " + BotPrices.fair(rocks));
+            assertEquals(BotValue.Fate.KEEP, BotValue.fate(c, rocks));
             return null;
         });
     }

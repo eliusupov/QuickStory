@@ -166,20 +166,21 @@ class BotPlanTest {
 
     @Test
     void flipOnlyThroughItsGate() {
-        int item = 4000000; // snail shell: no use to him
+        int item = 4006001; // Summoning Rock: no use to him
         int id = 1000;
         while (BotTrade.trader(id) == BotTrade.Trader.GENEROUS || new Random(id * 0x9E3779B97F4A7C15L + item).nextDouble() >= BotPlan.FLIP_SEEN) {
             id++;
         }
         int fid = id;
         market(() -> {
-            Item snail = new Item(item, (short) 1, (short) 1);
-            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, false), snail, 1, 1_000, 0), "no permit");
-            BotPlan.Verdict v = BotPlan.judge(bot(fid, 1, 10_000_000, true), snail, 1, 1_000, 0);
+            Item rock = new Item(item, (short) 1, (short) 1);
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), new Item(4000000, (short) 1, (short) 1), 1, 1_000, 0), "junk ETC: nobody buys a snail shell from him");
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, false), rock, 1, 1_000, 0), "no permit");
+            BotPlan.Verdict v = BotPlan.judge(bot(fid, 1, 10_000_000, true), rock, 1, 1_000, 0);
             assertEquals(BotPlan.Kind.FLIP, v.kind());
             assertTrue(v.limit() <= Math.round(0.6 * 0.8 * 70_000));
-            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), snail, 1, 40_000, 0), "not a steal");
-            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 3_000, true), snail, 1, 1_000, 0), "over a quarter of spendable");
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), rock, 1, 40_000, 0), "not a steal");
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 3_000, true), rock, 1, 1_000, 0), "over a quarter of spendable");
         });
     }
 }

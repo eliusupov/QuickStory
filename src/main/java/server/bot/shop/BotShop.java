@@ -967,7 +967,11 @@ public final class BotShop {
     private void scroll(Character bot, int left) {
         Map<Integer, Stock> stock = scrollStock();
         Map<Integer, Long> prices = new HashMap<>();
-        stock.forEach((id, st) -> prices.put(id, st.price()));
+        stock.forEach((id, st) -> {
+            if (bot.getItemQuantity(id, false) > 0 || BotPrices.listed(id) == 0 || BotScrolls.cost(id, st.price()) >= st.price()) { // a player's stall sells it for less: bought there (BotPlan's wants), not here
+                prices.put(id, st.price());
+            }
+        });
         List<BotScrolls.Step> steps = BotScrolls.plan(bot, mobs(bot), BotGear.dials(bot.getId()), prices);
         steps.removeIf(s -> bot.getInventory(InventoryType.USE).findById(s.scroll()) == null && !stock.containsKey(s.scroll())); // a clean slate wanted from players waits for the market
         int n = left < 0 ? steps.size() : left;
@@ -1045,6 +1049,7 @@ public final class BotShop {
         Map<Integer, Stock> stock = scrollStock();
         Map<Integer, Long> prices = new HashMap<>();
         stock.forEach((id, st) -> prices.put(id, st.price()));
+        prices.replaceAll((id, store) -> bot.getItemQuantity(id, false) > 0 ? Math.min(store, BotScrolls.market(id)) : store);
         BotScrolled.Typical t = BotScrolled.gamble(p.getItemId(), BotValue.ownJob(p.getItemId(), bot.getJob().getId()));
         BotCraft.Use use = p.getUpgradeSlots() > 0 ? BotCraft.next(p, t, prices) : null;
         BotSlots.Slate slate = p.getUpgradeSlots() == 0 ? BotCraft.slate(bot, p, prices) : null;

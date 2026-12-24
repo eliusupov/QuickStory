@@ -132,11 +132,10 @@ public final class BotEcon implements BotMarket {
 
     /** The valuables he keeps to sell, most valuable first, at most a shop's worth. */
     static List<Item> forSale(Character bot) {
-        ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Item> keep = new ArrayList<>();
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
             for (Item it : bot.getInventory(t)) {
-                if (BotValue.fate(bot, it) == BotValue.Fate.KEEP && !it.isUntradeable() && !ii.isCash(it.getItemId())) {
+                if (BotValue.fate(bot, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it)) {
                     keep.add(it);
                 }
             }

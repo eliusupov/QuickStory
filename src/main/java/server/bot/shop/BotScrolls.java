@@ -346,7 +346,7 @@ final class BotScrolls {
         }
         Map<Integer, Long> price = new HashMap<>(prices);
         for (int id : owned.keySet()) {
-            price.computeIfAbsent(id, BotScrolls::market);
+            price.merge(id, market(id), Math::min); // using his own gives up what players pay for it, not the store's price
         }
         if (!failed.isEmpty()) {
             for (int id : new int[]{ItemId.CLEAN_SLATE_1, ItemId.CLEAN_SLATE_3, ItemId.CLEAN_SLATE_5, ItemId.CLEAN_SLATE_20}) {
@@ -378,6 +378,12 @@ final class BotScrolls {
     static long market(int id) {
         BotWorth.Quote q = BotWorth.quote(new Item(id, (short) 0, (short) 1), null);
         return q != null && q.basis() == BotWorth.Basis.TRADES ? q.low() : BotValue.value(id);
+    }
+
+    /** What he can get it for: players' price when it trades under the store's, else the store's. */
+    static long cost(int id, long store) {
+        BotWorth.Quote q = BotWorth.quote(new Item(id, (short) 0, (short) 1), null);
+        return q != null && q.basis() == BotWorth.Basis.TRADES ? Math.min(store, q.low()) : store;
     }
 
     /** Mesos he must keep to buy another weapon he can wear: 0 with a spare in his bag (or no weapon on), the cheapest one the shops he reaches sell, else everything. */
