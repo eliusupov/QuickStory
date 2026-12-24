@@ -732,18 +732,18 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 2.0f;
+            adjustedChanceMultiplier = 1.0f;
             if (boss) {
-                adjustedChanceMultiplier = 0.2f;
+                adjustedChanceMultiplier = 0.1f;
             }
         }
 
         // etc drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.ETC) {
             if (etcDropEnabled) {
-                adjustedChanceMultiplier = 2f;
+                adjustedChanceMultiplier = 1.5f;
             } else {
-                adjustedChanceMultiplier = 0.0f;
+                adjustedChanceMultiplier = 0.015f;
             }
         }
 
@@ -781,7 +781,7 @@ public class MapleMap {
 
         // monster card drop rate
         if (ItemConstants.isMonsterCard(itemId)) {
-            adjustedChanceMultiplier = 6.0f;
+            adjustedChanceMultiplier = 5.0f;
 
             if (boss) {
                 adjustedChanceMultiplier = 1.0f;
@@ -795,7 +795,7 @@ public class MapleMap {
 
         // mesos drop rate
         if (itemId == 0) {
-            adjustedChanceMultiplier = boss ? 0.15f : 1.5f;
+            adjustedChanceMultiplier = boss ? 0.12f : 1.2f;
         }
         return adjustedChanceMultiplier;
     }
