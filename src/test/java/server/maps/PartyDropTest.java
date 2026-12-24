@@ -48,4 +48,13 @@ class PartyDropTest {
         shared.setDropTime(server.bot.BotClock.now());
         assertTrue(shared.canBePickedBy(friend));
     }
+
+    @Test
+    void theEtcToggleNeverStopsPartyQuestPasses() {
+        Character off = chr(Mockito.mock(Client.class), true, true); // isEtcDropEnabled() is false on the mock
+        MapleMap map = Mockito.mock(MapleMap.class, Mockito.CALLS_REAL_METHODS);
+        assertFalse(map.etcDrops(off), "outside an event the toggle holds");
+        map.setEventInstance(Mockito.mock(EventInstanceManager.class));
+        assertTrue(map.etcDrops(off));
+    }
 }

@@ -800,6 +800,11 @@ public class MapleMap {
         return adjustedChanceMultiplier;
     }
 
+    /** The killer's !toggleetc never applies in an event: the party cannot clear a PQ without its passes. */
+    boolean etcDrops(Character killer) {
+        return event != null || killer.isEtcDropEnabled();
+    }
+
     // real rate
     private byte dropItemsFromMonsterOnMap(List<MonsterDropEntry> dropEntry, Point pos, byte index, int chRate,
                                            byte droptype, int mobpos, Character chr, Monster mob, short delay) {
@@ -815,7 +820,7 @@ public class MapleMap {
         for (final MonsterDropEntry de : dropEntry) {
             float cardRate = chr.getCardRate(de.itemId);
 
-            float adjustedChanceMultiplier = dropMultiplier(de.itemId, mob.isBoss(), chr.isEtcDropEnabled());
+            float adjustedChanceMultiplier = dropMultiplier(de.itemId, mob.isBoss(), etcDrops(chr));
 
             int modifiedChance = (int) (de.chance * adjustedChanceMultiplier);
             
