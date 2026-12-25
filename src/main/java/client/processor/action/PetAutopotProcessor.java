@@ -27,168 +27,99 @@ import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
-import config.YamlConfig;
 import server.ItemInformationProvider;
 import server.StatEffect;
+import server.TimerManager;
 import tools.PacketCreator;
 
-import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * @author Ronan - multi-pot consumption feature
- */
+/** The pet drinks one potion, waits, and drinks another only if HP/MP is still under the player's line. */
 public class PetAutopotProcessor {
+    static final long NEXT_POTION_MS = 1200; // a bit under the 1.5 s of invincibility after a hit
 
-    private static class AutopotAction {
+    private record Drink(int chrId, int itemId) {
+    }
 
-        private final Client c;
-        private short slot;
-        private final int itemId;
+    private static final Set<Drink> waiting = ConcurrentHashMap.newKeySet();
 
-        private Item toUse;
-        private List<Item> toUseList;
+    /** The client asks once, at the hit or cast that took HP/MP under the line set in its options. It never sends that line, so it is learned from the HP/MP at each request. */
+    public static void clientRequest(Client c, short slot, int itemId) {
+        Character chr = c.getPlayer();
+        StatEffect stat = ItemInformationProvider.getInstance().getItemEffect(itemId);
+        boolean raisesHp = stat != null && (stat.getHp() > 0 || stat.getHpRate() > 0.0);
+        boolean raisesMp = stat != null && (stat.getMp() > 0 || stat.getMpRate() > 0.0);
+        if (!raisesHp && !raisesMp || waiting.contains(new Drink(chr.getId(), itemId))) {
+            c.sendPacket(PacketCreator.enableActions());
+            return;
+        }
 
-        private boolean hasHpGain, hasMpGain;
-        private int maxHp, maxMp, curHp, curMp;
-        private double incHp, incMp;
+        boolean forHp = raisesHp && (!raisesMp || ratio(chr, true) <= ratio(chr, false));
+        if (forHp) {
+            chr.setAutopotHpAlert(Math.max(ratio(chr, true), 0.95f * chr.getAutopotHpAlert()));
+        } else {
+            chr.setAutopotMpAlert(Math.max(ratio(chr, false), 0.95f * chr.getAutopotMpAlert()));
+        }
+        runAutopotAction(c, slot, itemId, forHp);
+    }
 
-        private boolean cursorOnNextAvailablePot(Character chr) {
-            if (toUseList == null) {
-                toUseList = chr.getInventory(InventoryType.USE).linkedListById(itemId);
-            }
-
-            toUse = null;
-            while (!toUseList.isEmpty()) {
-                Item it = toUseList.remove(0);
-
-                if (it.getQuantity() > 0) {
-                    toUse = it;
-                    slot = it.getPosition();
-
-                    return true;
-                }
-            }
-
+    /** @return whether a potion was drunk */
+    public static boolean runAutopotAction(Client c, short slot, int itemId, boolean forHp) {
+        Character chr = c.getPlayer();
+        Drink drink = new Drink(chr.getId(), itemId);
+        if (!chr.isAlive() || !waiting.add(drink)) {
+            c.sendPacket(PacketCreator.enableActions());
             return false;
         }
 
-        public AutopotAction(Client c, short slot, int itemId) {
-            this.c = c;
-            this.slot = slot;
-            this.itemId = itemId;
+        boolean drank = false;
+        try {
+            drank = drinkOne(c, chr, slot, itemId);
+        } finally {
+            if (drank) {
+                TimerManager.getInstance().schedule(() -> drinkAgain(c, drink, forHp), NEXT_POTION_MS);
+            } else {
+                waiting.remove(drink);
+            }
         }
+        return drank;
+    }
 
-        public void run() {
-            Client c = this.c;
-            Character chr = c.getPlayer();
-            if (!chr.isAlive()) {
+    private static void drinkAgain(Client c, Drink drink, boolean forHp) {
+        waiting.remove(drink);
+        Character chr = c.getPlayer();
+        if (chr == null || chr.getId() != drink.chrId() || chr.isAwayFromWorld() || !chr.isAlive()) {
+            return;
+        }
+        if (ratio(chr, forHp) < (forHp ? chr.getAutopotHpAlert() : chr.getAutopotMpAlert())) {
+            Item next = chr.getInventory(InventoryType.USE).findById(drink.itemId());
+            if (next != null) {
+                runAutopotAction(c, next.getPosition(), drink.itemId(), forHp);
+            }
+        }
+    }
+
+    private static boolean drinkOne(Client c, Character chr, short slot, int itemId) {
+        Inventory useInv = chr.getInventory(InventoryType.USE);
+        useInv.lockInventory();
+        try {
+            Item toUse = useInv.getItem(slot);
+            if (toUse == null || toUse.getItemId() != itemId || toUse.getQuantity() <= 0) {
                 c.sendPacket(PacketCreator.enableActions());
-                return;
+                return false;
             }
-
-            int useCount = 0, qtyCount = 0;
-            StatEffect stat = null;
-
-            maxHp = chr.getCurrentMaxHp();
-            maxMp = chr.getCurrentMaxMp();
-
-            curHp = chr.getHp();
-            curMp = chr.getMp();
-
-            Inventory useInv = chr.getInventory(InventoryType.USE);
-            useInv.lockInventory();
-            try {
-                toUse = useInv.getItem(slot);
-                if (toUse != null) {
-                    if (toUse.getItemId() != itemId) {
-                        c.sendPacket(PacketCreator.enableActions());
-                        return;
-                    }
-
-                    toUseList = null;
-
-                    // from now on, toUse becomes the "cursor" for the current pot being used
-                    if (toUse.getQuantity() <= 0) {
-                        if (!cursorOnNextAvailablePot(chr)) {
-                            c.sendPacket(PacketCreator.enableActions());
-                            return;
-                        }
-                    }
-
-                    stat = ItemInformationProvider.getInstance().getItemEffect(toUse.getItemId());
-                    hasHpGain = stat.getHp() > 0 || stat.getHpRate() > 0.0;
-                    hasMpGain = stat.getMp() > 0 || stat.getMpRate() > 0.0;
-
-                    incHp = stat.getHp();
-                    if (incHp <= 0 && hasHpGain) {
-                        incHp = Math.ceil(maxHp * stat.getHpRate());
-                    }
-
-                    incMp = stat.getMp();
-                    if (incMp <= 0 && hasMpGain) {
-                        incMp = Math.ceil(maxMp * stat.getMpRate());
-                    }
-
-                    if (YamlConfig.config.server.USE_COMPULSORY_AUTOPOT) {
-                        if (hasHpGain) {
-                            double hpRatio = (YamlConfig.config.server.PET_AUTOHP_RATIO * maxHp) - curHp;
-                            if (hpRatio > 0.0) {
-                                qtyCount = (int) Math.ceil(hpRatio / incHp);
-                            }
-                        }
-
-                        if (hasMpGain) {
-                            double mpRatio = ((YamlConfig.config.server.PET_AUTOMP_RATIO * maxMp) - curMp);
-                            if (mpRatio > 0.0) {
-                                qtyCount = Math.max(qtyCount, (int) Math.ceil(mpRatio / incMp));
-                            }
-                        }
-
-                        if (qtyCount < 0) { // thanks Flint, Kevs for noticing an issue where negative counts were getting achieved
-                            qtyCount = 0;
-                        }
-                    } else {
-                        qtyCount = 1;   // non-compulsory autopot concept thanks to marcuswoon
-                    }
-
-                    while (true) {
-                        short qtyToUse = (short) Math.min(qtyCount, toUse.getQuantity());
-                        InventoryManipulator.removeFromSlot(c, InventoryType.USE, slot, qtyToUse, false);
-
-                        curHp += (incHp * qtyToUse);
-                        curMp += (incMp * qtyToUse);
-
-                        useCount += qtyToUse;
-                        qtyCount -= qtyToUse;
-
-                        if (toUse.getQuantity() == 0 && qtyCount > 0) {
-                            // depleted out the current slot, fetch for more
-
-                            if (!cursorOnNextAvailablePot(chr)) {
-                                break;    // no more pots available
-                            }
-                        } else {
-                            break;    // gracefully finished it's job, quit the loop
-                        }
-                    }
-                }
-            } finally {
-                useInv.unlockInventory();
-            }
-
-            if (stat != null) {
-                for (int i = 0; i < useCount; i++) {
-                    stat.applyTo(chr);
-                }
-            }
-
-            chr.sendPacket(PacketCreator.enableActions());
+            InventoryManipulator.removeFromSlot(c, InventoryType.USE, slot, (short) 1, false);
+        } finally {
+            useInv.unlockInventory();
         }
+
+        ItemInformationProvider.getInstance().getItemEffect(itemId).applyTo(chr);
+        c.sendPacket(PacketCreator.enableActions());
+        return true;
     }
 
-    public static void runAutopotAction(Client c, short slot, int itemid) {
-        AutopotAction action = new AutopotAction(c, slot, itemid);
-        action.run();
+    private static float ratio(Character chr, boolean hp) {
+        return hp ? (float) chr.getHp() / chr.getCurrentMaxHp() : (float) chr.getMp() / chr.getCurrentMaxMp();
     }
-
 }

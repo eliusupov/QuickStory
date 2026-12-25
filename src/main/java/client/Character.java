@@ -9372,8 +9372,9 @@ public class Character extends AbstractCharacterObject {
                 if (((float) this.getHp()) / this.getCurrentMaxHp() <= autohpAlert) { // try within user settings... thanks Lame, Optimist, Stealth2800
                     Item autohpItem = this.getInventory(InventoryType.USE).findById(autohpItemid);
                     if (autohpItem != null) {
-                        this.setAutopotHpAlert(0.9f * autohpAlert);
-                        PetAutopotProcessor.runAutopotAction(client, autohpItem.getPosition(), autohpItemid);
+                        if (PetAutopotProcessor.runAutopotAction(client, autohpItem.getPosition(), autohpItemid, true)) {
+                            this.setAutopotHpAlert(0.95f * autohpAlert);
+                        }
                     }
                 }
             }
@@ -9387,8 +9388,9 @@ public class Character extends AbstractCharacterObject {
                 if (((float) this.getMp()) / this.getCurrentMaxMp() <= autompAlert) {
                     Item autompItem = this.getInventory(InventoryType.USE).findById(autompItemid);
                     if (autompItem != null) {
-                        this.setAutopotMpAlert(0.9f * autompAlert); // autoMP would stick to using pots at every depletion in some cases... thanks Rohenn
-                        PetAutopotProcessor.runAutopotAction(client, autompItem.getPosition(), autompItemid);
+                        if (PetAutopotProcessor.runAutopotAction(client, autompItem.getPosition(), autompItemid, false)) {
+                            this.setAutopotMpAlert(0.95f * autompAlert); // autoMP would stick to using pots at every depletion in some cases... thanks Rohenn
+                        }
                     }
                 }
             }
