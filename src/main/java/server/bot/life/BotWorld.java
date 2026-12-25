@@ -5,19 +5,16 @@ import constants.game.ExpTable;
 import constants.game.GameConstants;
 import constants.id.MapId;
 import net.server.Server;
-import net.server.channel.handlers.CancelChairHandler;
 import net.server.world.Party;
 import net.server.world.World;
 import net.server.world.PartyCharacter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.bot.Bot;
-import server.bot.BotActs;
 import server.bot.BotClient;
 import server.bot.JobFamily;
 import server.bot.BotClock;
 import server.bot.BotEvents;
-import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
 import server.bot.brain.BotData;
@@ -87,7 +84,6 @@ public final class BotWorld {
     static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
     private static final BotSocial SOCIAL = new BotSocial();
     private static final Map<Integer, Set<Integer>> INVITERS = new ConcurrentHashMap<>();
-    private static final CancelChairHandler CHAIR = new CancelChairHandler();
     private static volatile ScheduledFuture<?> task;
     private static long minuteAt;
     private static Set<Integer> playerIds = new HashSet<>();
@@ -1064,7 +1060,7 @@ public final class BotWorld {
     static void end(Bot b, Res r, Character c) {
         b.shopper.gearVisit(false);
         if (c.getChair() >= 0) {
-            CHAIR.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
+            BotChair.stand(c);
         }
         if (r.stallDue || r.stall != null && !r.stall.open) {
             BotStall.fail(c, "left before it opened");

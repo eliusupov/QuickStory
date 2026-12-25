@@ -262,6 +262,8 @@ public final class Bot {
 
     private long expiredAt;
 
+    public long chairGoneAt; // when the viewers have seen him off his chair
+
     public int steps; // counts his steps: a cache of what the other bots do holds for one
 
     void step() {
@@ -365,7 +367,7 @@ public final class Bot {
     }
 
     public boolean can(BotGate.Action a) {
-        return BotGate.can(a, bot::hasDisease);
+        return BotGate.can(a, bot::hasDisease) && !(a == BotGate.Action.ATTACK && BotChair.holds(this));
     }
 
     private void think(MapleMap map, Point pos, long now) {

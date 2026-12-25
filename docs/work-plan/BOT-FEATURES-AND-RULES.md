@@ -143,6 +143,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Bots pick the best-damage skill; ties only within 3%: `fight/`.
 - Bots in a party quest never shop; they stock up before it and keep PQ items.
 - A seated bot stands up before any move off his seat, whatever moved him: `life/BotChair.java`.
+- showChair only names the chair; the viewer's client draws or drops it when a type 11 movement fragment plays (v84 0x9c0375), so a bot sends one each time he sits or stands, and swings only once the viewers have played it: `BotChair.changed` / `holds`.
 - Minigames (owner: they played too well): 20% of his omok moves he does not look at the other side's threats, and a Match Cards card he remembers slips his mind 20% of the time: `life/BotMiniGame.MISS_PCT`.
 - A beginner (no job branch) takes any weapon he can use, e.g. a snowboard over his first axe; later jobs keep the type they wield: `shop/BotGear.java`.
 - The trip's 60 s still clock counts only steps the trip owned, so a deal or a stay no longer fires a false STUCK warp: `life/BotTrip.watch`.

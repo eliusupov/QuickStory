@@ -7794,6 +7794,7 @@ public class Character extends AbstractCharacterObject {
             }
 
             getMap().broadcastMessage(this, PacketCreator.showChair(this.getId(), 0), false);
+            server.bot.life.BotChair.changed(this, chairid);
         }
 
         sendPacket(PacketCreator.cancelChair(-1));
@@ -7805,6 +7806,7 @@ public class Character extends AbstractCharacterObject {
                 if (chair.get() < 0) {
                     setChair(itemId);
                     getMap().broadcastMessage(this, PacketCreator.showChair(this.getId(), itemId), false);
+                    server.bot.life.BotChair.changed(this, itemId);
                 }
                 sendPacket(PacketCreator.enableActions());
             } else if (itemId >= 0) {    // sit on map chair

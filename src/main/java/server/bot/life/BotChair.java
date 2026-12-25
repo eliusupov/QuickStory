@@ -3,8 +3,11 @@ package server.bot.life;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClient;
+import server.bot.BotClock;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
+import server.bot.move.BotBody;
+import server.bot.physics.BotPhysics;
 
 import client.Character;
 import client.inventory.InventoryType;
@@ -16,6 +19,7 @@ import net.server.channel.handlers.UseChairHandler;
 import provider.DataProviderFactory;
 import provider.DataTool;
 import provider.wz.WZFiles;
+import tools.PacketCreator;
 
 /** A bot that owns a Relaxer sits on it: bots sit on it through the real chair handlers and stand up the real way. */
 public final class BotChair {
@@ -32,7 +36,6 @@ public final class BotChair {
         int chair = favourite(c);
         if (c.getChair() < 0 && chair != 0 && caughtUp(c)) {
             USE.handlePacket(BotPackets.in(BotActs.useChair(chair)), c.getClient());
-            SEAT.put(c.getId(), new java.awt.Point(c.getPosition()));
         }
     }
 
@@ -40,6 +43,37 @@ public final class BotChair {
         if (c.getChair() >= 0) {
             CANCEL.handlePacket(BotPackets.in(BotActs.cancelChair(-1)), c.getClient());
         }
+    }
+
+    /** showChair only tells the viewers which chair: their client (v84 0x9c0375) draws it, or takes it away, when his movement plays a type 11 fragment. A real client sends one at both changes, in the old stance, before the first fragment in the new one. */
+    public static void changed(Character c, int chair) {
+        if (chair < 1000000 || !(c.getClient() instanceof BotClient)) {
+            return;
+        }
+        boolean sat = c.getChair() >= 0;
+        java.awt.Point at = sat ? new java.awt.Point(c.getPosition()) : SEAT.remove(c.getId());
+        if (sat) {
+            SEAT.put(c.getId(), at);
+        } else if (at == null) {
+            at = c.getPosition();
+        }
+        server.maps.Foothold floor = c.getMap().getFootholds() == null ? null : c.getMap().getFootholds().findBelow(new java.awt.Point(at.x, at.y - 3));
+        int fh = floor == null ? 0 : floor.getId(), left = c.getStance() & 1, sit = 20 + left, up = 4 + left;
+        byte[] move = BotBody.encode(java.util.List.of(new int[]{11, at.x, at.y, 0, 0, fh, sat ? up : sit, 0, 0},
+                new int[]{0, at.x, at.y, 0, 0, fh, sat ? sit : up, BotPhysics.TICK_MS, 0}));
+        c.getMap().broadcastMessage(c, PacketCreator.movePlayer(c.getId(), BotPackets.in(move), move.length), false);
+        Bot b = BotRoster.BOTS.get(c.getId());
+        if (b != null && !sat) {
+            b.chairGoneAt = BotClock.now() + BotBody.QUEUE_MS;
+        }
+    }
+
+    /** He may not swing yet: still seated (he stands now), or the viewers' queue has not played his standing up. */
+    public static boolean holds(Bot b) {
+        if (b.bot.getChair() >= 1000000) {
+            stand(b.bot);
+        }
+        return BotClock.now() < b.chairGoneAt;
     }
 
     /** A swing, cast or hit a bot sits through is a stance away from sit: the client stands him first, so the viewers' chair goes before it (MapleMap calls this ahead of every broadcast he is the source of). */
