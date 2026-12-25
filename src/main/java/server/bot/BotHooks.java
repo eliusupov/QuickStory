@@ -80,7 +80,6 @@ public final class BotHooks {
         BotEvents.emit(invited, BotEvents.Kind.PARTY, 1, lead == null ? 0 : lead.getId(), 0, 0);
         BotTalk.emit(invited, lead == null ? null : lead.getPlayer(), BotTalk.Kind.PARTY_ANSWER, BotTalk.Chan.PARTY, 1, 0, 0, "joined the party", "bots accept every invite");
         if (lead != null && lead.getPlayer() != null && !(lead.getPlayer().getClient() instanceof BotClient)) {
-            BotWorld.invitedBy(invited.getId(), lead.getId());
             BotReact.joined(invited, lead.getPlayer());
         }
     }
@@ -227,7 +226,6 @@ public final class BotHooks {
                 BotMood.onChat(c, text, BotMood.TO_ME_PCT);
                 BotWorld.answered(c.getId(), speaker.getId());
             }
-            b.strangers.told.add(speaker.getId());
             if (BotAlly.ask(b, speaker, text) && !server.bot.party.BotParty.mine(b, speaker)) {
                 server.bot.party.BotRecruit.needParty(b, speaker, chat);
                 continue;

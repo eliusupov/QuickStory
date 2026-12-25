@@ -28,7 +28,7 @@ final class BotLlmShared {
                 + "farm_map (farm the whole map: loop over all its platforms; also what you do by default), "
                 + "go (args.dir = up|down|left|right|top|bottom: walk to the nearest platform that way, or the highest / lowest one, then carry on farming the map), "
                 + "go_platform (args.p = P number from Platforms), go_to_map (args.map = map name or number exactly as he said it), "
-                + "leave (told to go away / get lost / not here: you leave this map and anyone's party and play on your own), "
+                + "leave (told to go away / get lost / not here: you leave this map and anyone's party and play on your own; when he only wants your spot or mobs it is say: you already keep off where he fights and stay on the map), "
                 + "free (released: you're free / you can go now / do your thing / that's all / dismissed), "
                 + "give_item (args.item = item name or id from your inventory, args.qty), restock (he asks about your potions or being ready: answer from FACTS, and go buy if restock needed is yes), remember (args.note = lesson to save), "
                 + "invite_party (you invite him to your party: he asks to join, inv me, pt?), accept_party (you join the party he invited you to), leave_party (you leave your party), add_buddy (you add him as a buddy), "

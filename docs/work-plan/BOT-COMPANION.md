@@ -153,7 +153,7 @@ Folders: `server.bot` core | `fight` | `move` | `physics` | `life` | `shop` | `p
 - `brain/BotBrain.java` - owner chat to an LLM action; memory
 - `brain/BotBrainLlm.java` - prompt, HTTP call, answer parsing
 - `brain/BotSocial.java` - greeting and ask-party rules
-- `brain/BotStrangers.java` - shy/avoid/told, "go away"
+- `brain/BotStrangers.java` - real players around him, avoided maps, "go away"
 - `brain/BotData.java` - notes and life state storage
 
 ### Tests (`src/test/java/server/bot/`)
@@ -309,7 +309,7 @@ perfect), 108 learn/decide via LLM.
 
 ## Living world: 1000 residents (state 2026-12-08)
 
-Owner goals: a world nobody can tell from real players. 1000 resident bots online, every class and sub-job, random weapon types; they loot, equip, scroll, pot, shop, trade, chat (LLM), party, roam, log in and out. Bots play freely: no gravitation to the owner; they skip a real player's map unless invited (30 min avoid after leaving it).
+Owner goals: a world nobody can tell from real players. 1000 resident bots online, every class and sub-job, random weapon types; they loot, equip, scroll, pot, shop, trade, chat (LLM), party, roam, log in and out. Bots play freely: no gravitation to the owner; they share a real player's map and yield the spot, not the map; only "go away" sends one off it (30 min).
 
 - **Run the server** from a copy, never the built jar (a rebuild under a running server breaks class loading): `./mvnw -o -q package -DskipTests`, `cp target/Cosmic.jar target/Cosmic-live.jar`, `java -Xmx8g -Dwz-path=wz -jar target/Cosmic-live.jar`. Maven goes through the shared lock script when several agents build (`moneymvn.sh`, 4 slots). Don't restart while the owner plays.
 - **Residents** (`BotCreate`, `BotWorld`): accounts `bot1`..`bot1000`, one character each, logged in at 100/min, ONLINE_MAX 1000. On 2026-12-08 the owner had all of them restarted from zero once (marker `bots/.fresh-start-1`; DB backup at `Server/cosmic-before-fresh-bots.sql.gz`). A new resident is a level-1 Beginner with 50,000 meso (`START_MESO`), a planned job path (`Plan`), placed in a Victoria town by job (`BotSeed.place`), with a player-style name (`nameIdea`) and about 70% light skin (`skin`, `reskin`). `BotSeed.seed` (seed to a level) is no longer used for residents; owner: gear and meso must be earned in play.

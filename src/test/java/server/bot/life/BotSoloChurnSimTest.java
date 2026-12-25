@@ -55,7 +55,7 @@ class BotSoloChurnSimTest {
         BotTravel.Fighter fighter = BotTrainingSpreadTest.fighter(LEVEL);
         Map<Integer, Integer> drawn = new HashMap<>();
         for (int i = 0; i < 300; i++) {
-            drawn.merge(BotSolo.choose(HOME, LEVEL, fighter, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L), 1, Integer::sum);
+            drawn.merge(BotSolo.choose(HOME, LEVEL, fighter, true, Set.of(), Map.of(), i * 31L), 1, Integer::sum);
         }
         Set<Integer> maps = drawn.entrySet().stream().sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed()).limit(15).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()); // a crowd the size of a few maps
         int capacity = maps.stream().filter(m -> m > 0).mapToInt(BotZones::capOf).sum();

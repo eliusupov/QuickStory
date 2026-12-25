@@ -43,7 +43,7 @@ public class BotSpreadFanOutTest {
         server.bot.Bot.rng = new java.util.Random(town);
         for (int i = 0; i < n; i++) {
             int l = lo + i % (hi - lo + 1);
-            int m = BotSolo.choose(town, l, BotTrainingSpreadTest.fighter(l), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            int m = BotSolo.choose(town, l, BotTrainingSpreadTest.fighter(l), true, Set.of(), load, i * 31L);
             if (m < 0) {
                 none++;
                 continue;
@@ -112,13 +112,13 @@ public class BotSpreadFanOutTest {
         Map<Integer, Integer> all = new HashMap<>();
         BotTravelMap.reach(220000000, true, true).keySet().forEach(m -> all.put(m, BotZones.capOf(m))); // every map in reach is full ...
         all.put(here, 1);
-        assertEquals(here, BotSolo.choose(220000000, level, f, true, Set.of(), Set.of(), Set.of(), all, 1L, here), "one other: stays");
+        assertEquals(here, BotSolo.choose(220000000, level, f, true, Set.of(), all, 1L, here), "one other: stays");
         all.put(here, 2);
         List<Integer> maps = BotTravelMap.reach(220000000, true, true).keySet().stream().filter(m -> m != here && BotSolo.suits(m, level, f, f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / BotSolo.CLASSIC_HITS))).toList();
         int near = maps.stream().filter(m -> m / 1000 == 220010).findFirst().orElseThrow();
         all.put(near, 1);
-        assertEquals(here, BotSolo.choose(220000000, level, f, true, Set.of(), Set.of(), Set.of(), all, 1L, here), "two others here, one there: no gain, stays");
+        assertEquals(here, BotSolo.choose(220000000, level, f, true, Set.of(), all, 1L, here), "two others here, one there: no gain, stays");
         all.put(near, 0);
-        assertEquals(near, BotSolo.choose(220000000, level, f, true, Set.of(), Set.of(), Set.of(), all, 1L, here), "two others here, none there: moves");
+        assertEquals(near, BotSolo.choose(220000000, level, f, true, Set.of(), all, 1L, here), "two others here, none there: moves");
     }
 }

@@ -145,7 +145,7 @@ class BotSoloTest {
     void residentsWithNobodyAroundScatterOverTheBestMaps() {
         java.util.Set<Integer> picked = new java.util.HashSet<>();
         for (int i = 0; i < 60; i++) {
-            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Set.of(), Set.of(), Map.of()));
+            picked.add(BotSolo.choose(100000000, 40, WARRIOR, false, Set.of(), Map.of()));
         }
         assertTrue(picked.size() >= 3, "picked " + picked);
     }
@@ -160,7 +160,7 @@ class BotSoloTest {
         Bot.rng = new java.util.Random(5);
         try {
             for (int i = 0; i < 400; i++) {
-                int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                int m = BotSolo.choose(100000000, level, f, true, Set.of(), load, i * 31L);
                 picksA += m == a ? 1 : 0;
                 picksB += m == b ? 1 : 0;
             }
@@ -169,7 +169,7 @@ class BotSoloTest {
         }
         assertTrue(picksB > 3 * picksA, "crowded " + picksA + " empty " + picksB);
         for (int i = 0; i < 20; i++) {
-            assertTrue(BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), Map.of(a, BotZones.capOf(a)), i * 31L, a) != a, "stayed on a map over its cap");
+            assertTrue(BotSolo.choose(100000000, level, f, true, Set.of(), Map.of(a, BotZones.capOf(a)), i * 31L, a) != a, "stayed on a map over its cap");
         }
     }
 
@@ -331,7 +331,7 @@ class BotSoloTest {
             }
         }
         assertTrue(load.size() > 20, "his band: " + load.size() + " maps");
-        BotSolo.Settle r = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1, 2), ch -> load, ch -> Set.<Integer>of(), true, true);
+        BotSolo.Settle r = BotSolo.settle(from, level, f, false, Set.<Integer>of(), 1L, -1, null, 0, 1, List.of(1, 2), ch -> load, true, true);
         assertTrue(r.map() >= 0 && !load.containsKey(r.map()), "picked " + r.map());
     }
 
@@ -356,9 +356,9 @@ class BotSoloTest {
         try {
             for (long taste = 1; taste <= 40; taste++) { // a weighted draw: the bands overlap, so one pick each can land either way; each pair draws the same number
                 server.bot.Bot.rng = new java.util.Random(taste);
-                BotSolo.Settle u = BotSolo.settle(from, level, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+                BotSolo.Settle u = BotSolo.settle(from, level, f, false, Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), true, true);
                 server.bot.Bot.rng = new java.util.Random(taste);
-                BotSolo.Settle b = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), ch -> Set.<Integer>of(), true, true);
+                BotSolo.Settle b = BotSolo.settle(from, level - BotSolo.BROKE_EASIER, f, false, Set.<Integer>of(), taste, -1, null, 0, 1, List.of(1), ch -> Map.of(), true, true);
                 assertTrue(u.map() >= 0 && b.map() >= 0);
                 usual += BotZones.mean(u.map());
                 broke += BotZones.mean(b.map());

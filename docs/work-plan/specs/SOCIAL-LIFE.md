@@ -23,7 +23,7 @@ Entry points: `BotSocialLife.start()` (20 s sweep on the timer), `BotSocialLife.
 ## I2 real players first (`BotPartyYield`)
 - AC1 a real player says "open to party?" / "can i join" / "any room" to a bot of a full (6) bot-only party: the lowest-tie member (lowest relation, never the leader, never one with a real friend) leaves the party with a graceful line, and the leader invites the player.
 - AC2 a party of fewer than 6 only invites. A party with a real member is untouched.
-- AC3 field boss or map: a bot camping a boss on the map where a real player arrives or asks ("can i have this boss", "boss?") yields: says "go ahead" and walks off (`BotPartyYield.yieldTo`, flag read by the camp code through `BotPartyYield.yielding`).
+- AC3 spot, map or field boss: a bot asked for it by a real player ("can i have this spot", "boss?") says "go ahead" and hunts elsewhere on the same map (`BotPartyYield`, `BotTarget.yieldSpot`).
 
 ## I3 emotional moments (`BotMoment`)
 - Moments: scroll boom on a valuable item, a 10% success, a rare drop (equip pick-up with high value), a level-up, a death.

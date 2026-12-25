@@ -9,7 +9,6 @@ import server.bot.BotClock;
 import server.bot.BotRoster;
 import server.bot.brain.BotBrain;
 import server.bot.party.BotRecruit;
-import server.life.Monster;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,14 +20,15 @@ import java.util.regex.Pattern;
 
 /**
  * Real players first (I2). A real player asks a full bot party "open to party?" / "can i join": its member with the weakest ties leaves gracefully and the leader invites him.
- * A bot camping a map or a field boss gives it up to a real player who asks for it, or who is already hitting the boss: the map goes on his avoid list, which BotSolo already obeys.
+ * A real player who asks for the spot, the map or its boss gets it: the bot drops his mob and spot and hunts elsewhere on the same map.
  */
 public final class BotPartyYield {
     // behaviour, not game data
     static final int FULL = 6;
-    static final long YIELD_MS = 30 * 60_000L, KICK_GAP_MS = 5 * 60_000L;
+    static final long KICK_GAP_MS = 5 * 60_000L;
 
     private static final Pattern OPEN = Pattern.compile("(?i)\\b(?:open (?:to|for) (?:party|pt|a party)|party open|open party|(?:can|could|may) (?:i|we) (?:join|get in|pt|party)|any (?:room|slot|space|spot)s?|room for (?:1|one|me)|(?:need|have|got) (?:1|one) (?:more|slot)|let me join|can i join)\\b");
+    private static final Pattern SPOT = Pattern.compile("(?i)\\b(?:can|could|may) i (?:have|take|get) (?:this|the|that|ur|your) (?:map|spot)\\b|\\bmind if i (?:take|have)\\b|\\bis (?:this|the) (?:map|spot) (?:taken|free)\\b");
     private static final Pattern BOSS = Pattern.compile("(?i)\\b(?:can|could|may) i (?:have|take|get|do|kill|hit) (?:this|the|that) (?:boss|map|spot)\\b|\\b(?:boss|map|spot)\\s*\\?|\\bmind if i (?:take|kill|hit|have)\\b|\\bis (?:this|the) (?:boss|map) (?:taken|free)\\b");
 
     /** One member of a party as the choice sees him. */
@@ -45,7 +45,7 @@ public final class BotPartyYield {
     }
 
     static boolean bossAsk(String text) {
-        return BOSS.matcher(text).find();
+        return BOSS.matcher(text).find() || SPOT.matcher(text).find();
     }
 
     /** Who leaves a full party: never the leader, the one with the fewest ties to the others, then the lower level, then the lower id; -1 when there is no one. */
@@ -60,16 +60,11 @@ public final class BotPartyYield {
             BotPersona.Archetype.GRINDER, new String[]{"k, gtg train solo", "np, gl"});
     private static final String[] LEAVE_ANY = {"np, gl", "ok np, have fun", "k gl"};
     private static final String[] INVITE = {"sure, inv sent", "yea sending inv", "ok come in, inv sent"};
-    private static final String[] GO_AHEAD = {"go ahead", "its urs, ill find another", "np take it", "k all yours"};
+    private static final String[] GO_AHEAD = {"go ahead", "its urs, ill go over there", "np take it", "k all yours"};
 
     static String leaveLine(int botId, Random r) {
         String[] pool = LEAVE.getOrDefault(BotPersona.of(botId).type(), LEAVE_ANY);
         return BotSocialLife.pick(pool, r);
-    }
-
-    /** The map goes on the bot's avoid list: BotSolo walks him off it. */
-    static void giveUp(Map<Integer, Long> avoid, int map, long now) {
-        avoid.merge(map, now + YIELD_MS, Math::max);
     }
 
     /** A full party of bots only (leader a bot too) near the speaker; null when the bot is not in one. */
@@ -94,7 +89,7 @@ public final class BotPartyYield {
             return partyRoom(speaker, text, chat, named);
         }
         if (chat == BotBrain.Chat.MAP && bossAsk(text)) {
-            return bossAsked(speaker, chat, named);
+            return bossAsked(speaker, text, chat, named);
         }
         return false;
     }
@@ -133,39 +128,18 @@ public final class BotPartyYield {
         return true;
     }
 
-    private static boolean bossAsked(Character speaker, BotBrain.Chat chat, List<Bot> named) {
+    private static boolean bossAsked(Character speaker, String text, BotBrain.Chat chat, List<Bot> named) {
         Bot b = BotSocialLife.nearest(speaker, named);
-        if (b == null || b.bot() == null || BotSocialLife.inParty(b.bot(), speaker) || !camping(b.bot())) {
+        if (b == null || b.bot() == null || BotSocialLife.inParty(b.bot(), speaker) || !SPOT.matcher(text).find() && !camping(b.bot())) {
             return false;
         }
-        giveUp(b.avoid, b.bot().getMapId(), BotClock.now());
-        BotSocialLife.say(b.bot(), speaker, chat, BotSocialLife.pick(GO_AHEAD, Bot.rng()), "yielded the map to a real player");
+        b.target.yieldSpot();
+        BotSocialLife.say(b.bot(), speaker, chat, BotSocialLife.pick(GO_AHEAD, Bot.rng()), "yielded the spot to a real player");
         return true;
     }
 
     /** The bot is holding a boss map: a live boss is on it. */
     private static boolean camping(Character bot) {
         return bot.getMap().getAllMonsters().stream().anyMatch(m -> m.isBoss() && m.isAlive());
-    }
-
-    /** Sweep: a real player already hitting a field boss here has it; every other bot on the map leaves it to him, once. */
-    static void bossFirst(Character p, List<Bot> here) {
-        long now = BotClock.now();
-        boolean his = false;
-        for (Monster m : p.getMap().getAllMonsters()) {
-            his |= m.isBoss() && m.isAlive() && m.damageTaken().getOrDefault(p.getId(), 0L) > 0;
-        }
-        if (!his) {
-            return;
-        }
-        for (Bot b : here) {
-            Character c = b.bot();
-            if (c != null && !BotSocialLife.inParty(c, p) && b.avoid.getOrDefault(c.getMapId(), 0L) <= now) {
-                giveUp(b.avoid, c.getMapId(), now);
-                if (Bot.rng().nextInt(100) < 40) {
-                    BotSocialLife.talk.map(c, p, BotSocialLife.pick(GO_AHEAD, Bot.rng()));
-                }
-            }
-        }
     }
 }

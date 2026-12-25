@@ -3,9 +3,7 @@ package server.bot.life;
 import org.junit.jupiter.api.Test;
 import server.bot.life.BotPartyYield.Member;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,11 +45,10 @@ class BotPartyYieldTest {
     }
 
     @Test
-    void givingUpAMapPutsItOnTheAvoidListForHalfAnHour() {
-        Map<Integer, Long> avoid = new HashMap<>();
-        BotPartyYield.giveUp(avoid, 240040611, 1_000);
-        assertEquals(1_000 + BotPartyYield.YIELD_MS, avoid.get(240040611));
-        BotPartyYield.giveUp(avoid, 240040611, 500);
-        assertEquals(1_000 + BotPartyYield.YIELD_MS, avoid.get(240040611), "never shortened");
+    void askingForTheSpotIsReadAndASmallQuestionIsNot() {
+        for (String t : new String[]{"can i have this spot", "can i take ur map pls", "mind if i take this", "is this spot taken?"}) {
+            assertTrue(BotPartyYield.bossAsk(t), t);
+        }
+        assertFalse(BotPartyYield.bossAsk("whats a good spot for lvl 40"));
     }
 }

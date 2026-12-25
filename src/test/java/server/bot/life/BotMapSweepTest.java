@@ -92,7 +92,7 @@ class BotMapSweepTest {
             Map<Integer, Integer> load = new HashMap<>();
             for (int i = 0; i < 600; i++) {
                 int level = 25 + i % 31;
-                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), Set.of(), Set.of(), load, (i + run * 7919L) * 31L);
+                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), load, (i + run * 7919L) * 31L);
                 if (m >= 0) {
                     load.merge(m, 1, Integer::sum);
                     picks.merge(m, 1, Integer::sum);
@@ -134,7 +134,7 @@ class BotMapSweepTest {
             int bots = BotHotspotTest.BOTS_PER_MAP * reachable.size();
             for (int i = 0; i < bots; i++) {
                 int level = from + i % 5;
-                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), load, i * 31L);
                 if (m >= 0) {
                     load.merge(m, 1, Integer::sum);
                     picked.add(m);
@@ -160,7 +160,7 @@ class BotMapSweepTest {
         int bots = 770;
         for (int i = 0; i < bots; i++) {
             int level = levelOf(i, bots);
-            int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), load, i * 31L);
             if (m >= 0) {
                 load.merge(m, 1, Integer::sum);
             }
@@ -176,9 +176,9 @@ class BotMapSweepTest {
         assertTrue(BotTravel.rideLevel(BotTravelMap.route(HOME, mine, true)) == 50);
         Map<Integer, Integer> under = new HashMap<>(), over = new HashMap<>(), load = new HashMap<>();
         for (int i = 0; i < 300; i++) {
-            int m = BotSolo.choose(HOME, 45, BotTrainingSpreadTest.fighter(45), true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L);
+            int m = BotSolo.choose(HOME, 45, BotTrainingSpreadTest.fighter(45), true, Set.of(), Map.of(), i * 31L);
             under.merge(m / 1000, 1, Integer::sum);
-            int n = BotSolo.choose(HOME, 58, BotTrainingSpreadTest.fighter(58), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            int n = BotSolo.choose(HOME, 58, BotTrainingSpreadTest.fighter(58), true, Set.of(), load, i * 31L);
             over.merge(n / 1000, 1, Integer::sum);
             load.merge(n, 1, Integer::sum); // the near maps fill, so the next bots go further
         }

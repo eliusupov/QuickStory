@@ -83,7 +83,6 @@ public final class BotWorld {
 
     static final Map<Integer, Res> RES = new ConcurrentHashMap<>();
     private static final BotSocial SOCIAL = new BotSocial();
-    private static final Map<Integer, Set<Integer>> INVITERS = new ConcurrentHashMap<>();
     private static volatile ScheduledFuture<?> task;
     private static long minuteAt;
     private static Set<Integer> playerIds = new HashSet<>();
@@ -243,32 +242,6 @@ public final class BotWorld {
         for (Character c : w == null ? List.<Character>of() : w.getPlayerStorage().getAllCharacters()) {
             if (!(c.getClient() instanceof BotClient) && c.isLoggedin()) {
                 out.add(c);
-            }
-        }
-        return out;
-    }
-
-    /** A real player who partied him or called him over: his map counts as an invitation (etiquette allows fighting there). */
-    public static void invitedBy(int botId, int playerId) {
-        INVITERS.computeIfAbsent(botId, k -> ConcurrentHashMap.newKeySet()).add(playerId);
-    }
-
-    static Set<Integer> invitedMaps(int botId) {
-        Set<Integer> out = new HashSet<>();
-        Set<Integer> who = INVITERS.getOrDefault(botId, Set.of());
-        for (Character c : players()) {
-            if (who.contains(c.getId())) {
-                out.add(c.getMapId());
-            }
-        }
-        return out;
-    }
-
-    static Set<Integer> playerMaps(int channel) {
-        Set<Integer> out = new HashSet<>();
-        for (Character c : players()) {
-            if (c.getClient().getChannel() == channel) {
-                out.add(c.getMapId());
             }
         }
         return out;

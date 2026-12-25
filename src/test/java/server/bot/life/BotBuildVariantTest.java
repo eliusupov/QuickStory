@@ -109,7 +109,7 @@ class BotBuildVariantTest {
     }
 
     private static double pickedScore(BotTravel.Fighter f, int level) {
-        int m = BotSolo.choose(100000000, level, f, true, Set.of(), Set.of(), Set.of(), new HashMap<>(), 1L);
+        int m = BotSolo.choose(100000000, level, f, true, Set.of(), new HashMap<>(), 1L);
         assertTrue(m >= 0, "no map at level " + level);
         return BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob);
     }
@@ -213,7 +213,7 @@ class BotBuildVariantTest {
             int str = 4 + ap * 4 / 5, dex = 4 + ap / 5;
             BotFight.Attacker a = new BotFight.Attacker(str, dex, 4.0, 17, 3, BotFight.baseAccuracy(0, dex, 4), level, 1302000, 6, 0, 0);
             BotTravel.Fighter f = new BotTravel.Fighter(a, 50 + 12 * level, 0, 0, base.standardPdd(), base.body());
-            int m = BotSolo.choose(100000000, level, f, false, Set.of(), Set.of(), Set.of(), new HashMap<>(), 1L);
+            int m = BotSolo.choose(100000000, level, f, false, Set.of(), new HashMap<>(), 1L);
             assertTrue(m >= 100000000 && m < 200000000 || level > 20, "level " + level + " picked " + m);
             assertTrue(BotTravelMap.score(BotTravelMap.node(m), f, BotTravelMap::mob) > 0 || level == 1 || level > 10, "level " + level + " picked " + m + " he cannot hit"); // from 20 on he may only find maps whose mobs he survives
         }
@@ -234,7 +234,7 @@ class BotBuildVariantTest {
         assertTrue(skip.contains(104000000) && skip.stream().anyMatch(m -> m / 100_000_000 != 1));
         for (int level : new int[]{20, 30}) {
             BotTravel.Fighter g = BotTrainingSpreadTest.fighter(level);
-            int m = BotSolo.choose(100000000, level, g, true, skip, Set.of(), Set.of(), new HashMap<>(), 1L);
+            int m = BotSolo.choose(100000000, level, g, true, skip, new HashMap<>(), 1L);
             assertTrue(m < 0 || m / 100_000_000 == 1, "level " + level + " left Victoria for " + m);
         }
     }

@@ -28,6 +28,7 @@ public final class BotCamp {
     MapleMap spotOn; // the map where he camps `spot`; null spot while he roams
     BotFarm.Spot spot;
     private long noSpotUntil;
+    private long yieldAt;
     Point spotBack; // the way back to it when he is off it and nothing is left to fight
 
     public BotCamp(Bot b) {
@@ -45,17 +46,15 @@ public final class BotCamp {
         return BotClock.now() >= noSpotUntil && BotFarm.crowded(mates.size(), BotZones.capOf(map.getId()));
     }
 
-    /** He camps a stretch nobody else holds and kills what spawns and walks in; with nothing in reach he goes back to it. No free stretch: he tries the map on another channel, then another map, and roams until then. */
-    Monster camp(BotNav nav, MapleMap map, List<Bot> mates, Point pos, int here, Map<Integer, BotNav.Edge> reach, Map<Integer, List<Monster>> byPlatform) {
+    /** He camps a stretch nobody else holds (`his`: the spots of real players, which he moves off when nothing is left for him there) and kills what spawns and walks in; with nothing in reach he goes back to it. No free stretch: he tries the map on another channel, then another map, and roams until then. */
+    Monster camp(BotNav nav, MapleMap map, List<Bot> mates, List<BotFarm.Spot> his, Point pos, int here, Map<Integer, BotNav.Edge> reach, Map<Integer, List<Monster>> byPlatform) {
         if (spotOn != map || spot == null || spot.plat() != here && !reach.containsKey(spot.plat())) {
-            List<BotFarm.Spot> taken = new ArrayList<>();
-            for (Bot o : mates) {
-                if (o != b && o.camp.spotOn == map && o.camp.spot != null) {
-                    taken.add(o.camp.spot);
-                }
-            }
+            List<BotFarm.Spot> taken = taken(map, mates);
             spotOn = map;
-            spot = BotFarm.free(nav, map, here, reach, taken, mates.size());
+            spot = apart(nav, map, mates, his, here, reach, taken);
+            if (spot == null) { // a player never costs him the map
+                spot = BotFarm.free(nav, map, here, reach, taken, mates.size());
+            }
             if (spot == null) {
                 noSpotUntil = BotClock.now() + NO_SPOT_MS;
                 b.solo.crowded(BotClock.now());
@@ -68,11 +67,36 @@ public final class BotCamp {
         if (mob == null && here != plat) { // what is under his feet on the way
             mob = BotTarget.nearest(b.style, byPlatform.getOrDefault(here, List.of()), pos, b.target.targetId);
         }
+        if (mob == null && BotClock.now() >= yieldAt && his.stream().anyMatch(spot::overlaps)) {
+            yieldAt = BotClock.now() + NO_SPOT_MS;
+            BotFarm.Spot other = apart(nav, map, mates, his, here, reach, taken(map, mates));
+            if (other != null) {
+                spot = other;
+                plat = spot.plat();
+            }
+        }
         if (mob == null && (here != plat || pos.x < spot.x1() || pos.x > spot.x2())) {
             Point to = nav.groundNear((spot.x1() + spot.x2()) / 2, nav.plats.get(plat).y(), 80);
             spotBack = to != null ? to : nav.plats.get(plat).centre();
         }
         return b.target.keep(mob);
+    }
+
+    private List<BotFarm.Spot> taken(MapleMap map, List<Bot> mates) {
+        List<BotFarm.Spot> taken = new ArrayList<>();
+        for (Bot o : mates) {
+            if (o != b && o.camp.spotOn == map && o.camp.spot != null) {
+                taken.add(o.camp.spot);
+            }
+        }
+        return taken;
+    }
+
+    /** A free stretch clear of every real player's spot, or null. */
+    private static BotFarm.Spot apart(BotNav nav, MapleMap map, List<Bot> mates, List<BotFarm.Spot> his, int here, Map<Integer, BotNav.Edge> reach, List<BotFarm.Spot> taken) {
+        List<BotFarm.Spot> all = new ArrayList<>(taken);
+        all.addAll(his);
+        return BotFarm.free(nav, map, here, reach, all, mates.size());
     }
 
     /** The nearest mob platform no other party member holds or stands on (shared when all are taken); now and then another free one when the map has room. */

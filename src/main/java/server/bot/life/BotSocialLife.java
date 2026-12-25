@@ -181,7 +181,6 @@ public final class BotSocialLife {
                 run(plan(pw, near, known, LIVE, Bot.rng()), byId, p);
                 opener(p, here);
                 formParty(pw, near, byId, p);
-                BotPartyYield.bossFirst(p, here);
             }
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(BotSocialLife.class).debug("social sweep: {}", e.toString());

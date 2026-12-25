@@ -8,7 +8,6 @@ import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotTalk;
-import server.bot.life.BotWorld;
 import server.maps.MapleMap;
 
 import java.util.ArrayList;
@@ -16,57 +15,35 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Real players around him: shy on arrival, told to leave, avoided maps, called over. */
+/** Real players around him: told to leave, avoided maps, called over. */
 public final class BotStrangers {
-    private static final int SHY_IDLE_MS = 5000; // behaviour: arriving among strangers he waits this long, then moves on
     private static final long AVOID_MS = 1_800_000; // behaviour: a map he was told to leave (or found crowded) is skipped this long
 
     private final Bot b;
     private final Map<Integer, Integer> avoidBy = new ConcurrentHashMap<>(); // map id -> player who told him to leave it
-    public final java.util.Set<Integer> told = ConcurrentHashMap.newKeySet(); // real players who instructed him since he reached this map
     public int arrivedMap;
-    private long arrivedAt;
-    private boolean shyHere; // he arrived among real players who had not asked for him
 
     public BotStrangers(Bot b) {
         this.b = b;
-    }
-
-    /** Solo among strangers for SHY_IDLE_MS: this map is dropped, BotSolo picks another. */
-    public void shyIdle(MapleMap map, Character lead, long now) {
-        if (shyHere && lead == null && !b.travel.active() && now - arrivedAt >= SHY_IDLE_MS && shy(map, lead)) {
-            avoidMap(map, 0, now); // solo among strangers: BotSolo picks another map
-        }
     }
 
     public void arrive(MapleMap map, long now) {
         BotEvents.emit(b.bot, BotEvents.Kind.MAP, arrivedMap, b.via, 0, 0);
         b.via = BotEvents.Via.PORTAL.ordinal();
         arrivedMap = map.getId();
-        arrivedAt = now;
-        told.clear();
         b.camp.partyPlat = -1;
-        shyHere = !around(map, true).isEmpty();
     }
 
-    /** Real players (not bots) on the map who are not his leader or party: with `consent` false also those who instructed him. */
-    public List<Character> around(MapleMap map, boolean consent) {
+    /** Real players (not bots) on the map who are not his leader or party: he yields the spot they stand on, not the map. */
+    public List<Character> around(MapleMap map) {
         Character lead = b.leader();
         List<Character> out = new ArrayList<>();
         for (Character p : map.getAllPlayers()) {
-            if (p != b.bot && !(p.getClient() instanceof BotClient) && p != lead && !b.bot.isPartyMember(p) && !(consent && told.contains(p.getId()))) {
+            if (p != b.bot && !(p.getClient() instanceof BotClient) && p != lead && !b.bot.isPartyMember(p)) {
                 out.add(p);
             }
         }
         return out;
-    }
-
-    /** He arrived among real players who have not asked for him, and they are still there: he does not fight (his leader on the map is who he plays for). */
-    public boolean shy(MapleMap map, Character lead) {
-        if (shyHere && around(map, true).isEmpty()) {
-            shyHere = false;
-        }
-        return shyHere && !(lead != null && lead.getMap() == map);
     }
 
     private void avoidMap(MapleMap map, int by, long now) {
@@ -74,7 +51,6 @@ public final class BotStrangers {
         if (by != 0) {
             avoidBy.put(map.getId(), by);
         }
-        shyHere = false;
     }
 
     public void pruneAvoid(long now) {
@@ -106,9 +82,6 @@ public final class BotStrangers {
             if (speaker != null && b.ownLeader() == speaker) {
                 b.lead(null);
             }
-            if (speaker != null) {
-                told.remove(speaker.getId());
-            }
             b.farmSpot = null;
             b.stay = false;
         }
@@ -117,9 +90,6 @@ public final class BotStrangers {
     /** The gm-2 warp-to-player command's function, no gm check: he appears on the speaker's map. */
     void bringTo(Character speaker) {
         synchronized (Bot.class) {
-            if (b.bot != null) {
-                BotWorld.invitedBy(b.bot.getId(), speaker.getId());
-            }
             if (b.bot != null && speaker.getMap() != b.bot.getMap() && ReachCommand.reach(b.bot, speaker)) {
                 b.bot.setMapTransitionComplete();
             }

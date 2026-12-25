@@ -30,7 +30,7 @@ public final class BotSwimFight {
     /** True while it owns the tick: a swim map he farms, with a mob or a drop to go for. */
     public boolean tick(MapleMap map, Point pos, long now, Character lead, boolean sameMap) {
         boolean here = sameMap || b.farmSpot != null || lead == null;
-        if (b.body == null || !here || now < b.target.followUntil || b.solo.passing(map) || b.strangers.shy(map, lead)
+        if (b.body == null || !here || now < b.target.followUntil || b.solo.passing(map)
                 || !(b.farm || b.farmSpot != null || now - b.ownerHitAt < BotEngage.IDLE_MS)) {
             return false;
         }

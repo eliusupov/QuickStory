@@ -44,7 +44,7 @@ class BotHotspotTest {
             int bots = BOTS_PER_MAP * band.size();
             for (int i = 0; i < bots; i++) {
                 int level = from + i % 5;
-                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                int m = BotSolo.choose(HOME, level, BotTrainingSpreadTest.fighter(level), true, Set.of(), load, i * 31L);
                 if (m >= 0) {
                     load.merge(m, 1, Integer::sum);
                     placed++;

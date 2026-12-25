@@ -99,7 +99,7 @@ public final class BotEngage {
     public void tick(MapleMap map, Point pos, long now, Character lead, boolean sameMap) {
         boolean here = sameMap || b.farmSpot != null || lead == null;
         boolean ready = BotNav.of(map) != null && now >= b.target.followUntil;
-        boolean recent = ready && here && (b.farm || b.farmSpot != null || now - b.ownerHitAt < IDLE_MS) && !b.strangers.shy(map, lead);
+        boolean recent = ready && here && (b.farm || b.farmSpot != null || now - b.ownerHitAt < IDLE_MS);
         if (recent && BotTarget.awayFromSpot(BotNav.of(map), pos, b.farmSpot)) {
             b.note("mode", "travel to farm spot");
             if (b.move.go(map, pos, b.farmSpot, b.style.followDist())) {

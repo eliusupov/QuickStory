@@ -60,8 +60,8 @@ class BotSoloProgressTest {
         double best = best();
         int paying = 0;
         for (int i = 0; i < 200; i++) {
-            int stay = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, low);
-            int fresh = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1);
+            int stay = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Map.of(), i * 31L, low);
+            int fresh = BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Map.of(), i * 31L, -1);
             assertNotEquals(low, stay);
             for (int m : new int[]{stay, fresh}) {
                 assertTrue(BotZones.notTooEasy(LEVEL, m, 0), "map " + m + " is too easy for his level"); // above his band is his too when he kills its mobs (owner)
@@ -79,12 +79,12 @@ class BotSoloProgressTest {
         java.util.function.IntFunction<int[]> cardsOf = m -> m == low || m == other ? card : new int[0];
         boolean[] out = new boolean[1];
         BotBook.Goal missing = new BotBook.Goal(Map.of(2380000, BotBook.FULL - 1), cardsOf, out);
-        assertEquals(low, BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), 1, low, missing));
+        assertEquals(low, BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Map.of(), 1, low, missing));
         assertTrue(out[0], "outleveled, but kept for its cards");
         BotBook.Goal full = new BotBook.Goal(Map.of(2380000, BotBook.FULL), cardsOf, out);
-        assertNotEquals(low, BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), 1, low, full));
+        assertNotEquals(low, BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Map.of(), 1, low, full));
         for (int i = 0; i < 20; i++) { // a fresh pick goes to a fitting map that still misses cards
-            List<Integer> picks = List.of(BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, missing));
+            List<Integer> picks = List.of(BotSolo.choose(HOME, LEVEL, F, true, Set.of(), Map.of(), i * 31L, -1, missing));
             assertEquals(other, picks.get(0));
         }
     }

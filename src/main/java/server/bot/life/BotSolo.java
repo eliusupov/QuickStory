@@ -250,7 +250,6 @@ public final class BotSolo {
             int from = c.getMapId();
             boolean boat = BotTravel.sails(c);
             int ch = c.getClient().getChannel();
-            Set<Integer> invited = BotWorld.invitedMaps(c.getId());
             pendingLevel = c.getLevel();
             int level = poor ? Math.max(1, c.getLevel() - BROKE_EASIER) : c.getLevel();
             int current = leave || broke ? -1 : choice;
@@ -267,10 +266,10 @@ public final class BotSolo {
                 int slack = wide;
                 wide = 0;
                 boolean makesDo = true; // owner: every bot makes do with a map off his band before town
-                Settle r = settle(from, level, f, boat, home ? offVictoria(from, boat, skip) : skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load, BotWorld::playerMaps,
+                Settle r = settle(from, level, f, boat, home ? offVictoria(from, boat, skip) : skip, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load,
                         now >= hopAt, makesDo, market); // counted here, one choice at a time, so each sees the claims of those before it
                 if (home && r.map() < 0) { // nothing left in Victoria: anywhere
-                    r = settle(from, level, f, boat, skip, invited, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load, BotWorld::playerMaps,
+                    r = settle(from, level, f, boat, skip, b.bot.getId() * 31L, current, goal, slack, ch, BotWorld.channels(), load,
                             now >= hopAt, makesDo, market);
                 }
                 int m = r.map();
@@ -304,30 +303,30 @@ public final class BotSolo {
      * His choice on channel `ch` and, when his band is full there, what a player does next: the same maps on another channel, else (if he is the kind to
      * make do) a map STRETCH levels off his band here, else the same on another channel. Nothing: he does something else in town.
      */
-    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int current, BotBook.Goal goal, int slack,
-                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, boolean look, boolean makeDo) {
-        return settle(from, level, f, boat, skip, invited, taste, current, goal, slack, ch, channels, load, players, look, makeDo, null);
+    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, long taste, int current, BotBook.Goal goal, int slack,
+                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, boolean look, boolean makeDo) {
+        return settle(from, level, f, boat, skip, taste, current, goal, slack, ch, channels, load, look, makeDo, null);
     }
 
-    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int current, BotBook.Goal goal, int slack,
-                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, boolean look, boolean makeDo, BotMapMarket.Market market) {
-        int m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, current, goal, slack, market);
+    static Settle settle(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, long taste, int current, BotBook.Goal goal, int slack,
+                         int ch, List<Integer> channels, IntFunction<Map<Integer, Integer>> load, boolean look, boolean makeDo, BotMapMarket.Market market) {
+        int m = choose(from, level, f, boat, skip, load.apply(ch), taste, current, goal, slack, market);
         if (m >= 0 || !look) {
             return new Settle(m, 0, 0, false);
         }
-        int hop = elsewhere(from, level, f, boat, skip, invited, taste, ch, channels, load, players, 0);
+        int hop = elsewhere(from, level, f, boat, skip, taste, ch, channels, load, 0);
         if (hop > 0 || !makeDo) {
             return new Settle(-1, hop, 0, true);
         }
-        m = choose(from, level, f, boat, skip, players.apply(ch), invited, load.apply(ch), taste, -1, null, STRETCH, market);
-        hop = m < 0 ? elsewhere(from, level, f, boat, skip, invited, taste, ch, channels, load, players, STRETCH) : 0;
+        m = choose(from, level, f, boat, skip, load.apply(ch), taste, -1, null, STRETCH, market);
+        hop = m < 0 ? elsewhere(from, level, f, boat, skip, taste, ch, channels, load, STRETCH) : 0;
         return new Settle(m, hop, hop > 0 ? STRETCH : 0, true);
     }
 
-    private static int elsewhere(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> invited, long taste, int ch, List<Integer> channels,
-                                 IntFunction<Map<Integer, Integer>> load, IntFunction<Set<Integer>> players, int slack) {
+    private static int elsewhere(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, long taste, int ch, List<Integer> channels,
+                                 IntFunction<Map<Integer, Integer>> load, int slack) {
         for (int o : channels) {
-            if (o != ch && choose(from, level, f, boat, skip, players.apply(o), invited, load.apply(o), taste, -1, null, slack) >= 0) {
+            if (o != ch && choose(from, level, f, boat, skip, load.apply(o), taste, -1, null, slack) >= 0) {
                 return o;
             }
         }
@@ -355,9 +354,9 @@ public final class BotSolo {
         }
     }
 
-    /** Maps he keeps out of on the way: a real player's and the ones he was sent away from. */
+    /** Maps he keeps out of on the way: the ones he was sent away from. */
     private Set<Integer> blocked(long now) {
-        Set<Integer> out = new HashSet<>(BotWorld.playerMaps(b.bot.getClient().getChannel()));
+        Set<Integer> out = new HashSet<>();
         b.avoid.forEach((m, until) -> {
             if (until > now) {
                 out.add(m);
@@ -382,12 +381,12 @@ public final class BotSolo {
         leave(now);
     }
 
-    /** The channel with the fewest bots on `map`, below its cap and below this one's, with no real player on it; 0 for none. */
+    /** The channel with the fewest bots on `map`, below its cap and below this one's; 0 for none. */
     private static int roomier(int map, int ch, IntFunction<Map<Integer, Integer>> load) {
         int here = load.apply(ch).getOrDefault(map, 0), best = 0, fewest = Math.min(here, BotZones.capOf(map));
         for (int o : BotWorld.channels()) {
             int n = o == ch ? here : load.apply(o).getOrDefault(map, 0);
-            if (o != ch && n < fewest && !BotWorld.playerMaps(o).contains(map)) {
+            if (o != ch && n < fewest) {
                 best = o;
                 fewest = n;
             }
@@ -498,45 +497,45 @@ public final class BotSolo {
     }
 
     /** The map, with the route's maps parsed too so the tick thread never meets a cold one. `load` is the bots per training map. */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, 0);
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load) {
+        return choose(from, level, f, boat, skip, load, 0);
     }
 
     /** `taste` is his own seed: it nudges the weight of every map the same way each time, so bots of one level and class do not all choose alike. */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load, long taste) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, -1);
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load, long taste) {
+        return choose(from, level, f, boat, skip, load, taste, -1);
     }
 
     /** `load` counts the other bots per map; `current` is the map he trains on now (-1 for none): he keeps it while it suits, is worth STAY_SHARE of the best and has room for him (else he moves if a fitting map has room). */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load,
                       long taste, int current) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, null);
+        return choose(from, level, f, boat, skip, load, taste, current, null);
     }
 
     /**
      * `book` is his Monster Book goal (null for none). A map is outleveled when it is worth less than STAY_SHARE of the best (exp per swing); he keeps his own only
      * while it still misses cards (BotBook.GIVE_UP_MS is BotSolo's clock) and draws such a map less the less it pays. Among the maps worth the floor he draws one that misses cards first.
      */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, book, 0);
+        return choose(from, level, f, boat, skip, load, taste, current, book, 0);
     }
 
     /** `slack` widens the band of the maps he may pick (BotZones.fits). */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book, int slack) {
-        return choose(from, level, f, boat, skip, playerMaps, invited, load, taste, current, book, slack, null);
+        return choose(from, level, f, boat, skip, load, taste, current, book, slack, null);
     }
 
     /**
      * `market` (null for exp alone) adds what a map's drops pay at ledger prices: worth = (1 - w) x exp share of the best + w x drop mesos share of the best, per swing,
      * w by persona (BotMapMarket.weight). Maps that drop an item of his plan that no NPC sells are drawn first (a farm goal), within the same caps and room.
      */
-    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Set<Integer> playerMaps, Set<Integer> invited, Map<Integer, Integer> load,
+    public static int choose(int from, int level, BotTravel.Fighter f, boolean boat, Set<Integer> skip, Map<Integer, Integer> load,
                       long taste, int current, BotBook.Goal book, int slack, BotMapMarket.Market market) {
         BotTravel.Fighter tough = f.withMaxHp(f.maxHp() * BotTravel.SURVIVE_HITS / CLASSIC_HITS);
         List<Integer> open = BotTravelMap.reach(from, boat, true).entrySet().stream().filter(e -> BotTravel.rideLevel(e.getValue()) <= level).map(Map.Entry::getKey)
-                .filter(m -> !skip.contains(m) && (!playerMaps.contains(m) || invited.contains(m)) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && (suits(m, level, f, tough, slack) || camps(m, f, market)))
+                .filter(m -> !skip.contains(m) && BotZones.trainable(m, BotTravelMap.node(m).mobs()) && (suits(m, level, f, tough, slack) || camps(m, f, market)))
                 .toList();
         OPEN.set(open.size());
         Map<Integer, double[]> raw = new HashMap<>(); // exp and drop mesos per swing of one spawn: a big map is not worth more per bot
@@ -557,7 +556,7 @@ public final class BotSolo {
         double[] cur = current < 0 ? new double[2] : raw.containsKey(current) ? raw.get(current) : perSwing(current, f, market); // not in `open` once his level is past its band
         double here = market == null ? cur[0] : BotMapMarket.worth(cur[0], cur[1], bestExp, bestDrop, market.weight()) * market.learned().applyAsDouble(current);
         boolean outleveled = current >= 0 && here < STAY_SHARE * best;
-        boolean allowed = current >= 0 && !skip.contains(current) && (!playerMaps.contains(current) || invited.contains(current));
+        boolean allowed = current >= 0 && !skip.contains(current);
         boolean stays = allowed && here > 0 && (BotZones.fits(level, current) && !outleveled || book != null && book.missing(current) > 0);
         if (book != null) {
             book.outleveled()[0] = outleveled;

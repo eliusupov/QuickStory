@@ -34,7 +34,7 @@ public class BotTrainingSpreadTest {
         int none = 0;
         for (int i = 0; i < 300; i++) {
             int level = levels[i % levels.length];
-            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load);
+            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), load);
             if (m < 0) {
                 none++;
                 continue;
@@ -53,7 +53,7 @@ public class BotTrainingSpreadTest {
         Map<Integer, Integer> load = new HashMap<>();
         int none = 0;
         for (int i = 0; i < 1000; i++) {
-            int m = BotSolo.choose(100000000, 1, fighter(1), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+            int m = BotSolo.choose(100000000, 1, fighter(1), true, Set.of(), load, i * 31L);
             if (m < 0) {
                 none++;
             } else {
@@ -76,7 +76,7 @@ public class BotTrainingSpreadTest {
             int none = 0;
             for (int i = 0; i < 1000; i++) {
                 int level = band[0] + i % (band[1] - band[0] + 1);
-                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 31L);
+                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), load, i * 31L);
                 if (m < 0) {
                     none++;
                 } else {
@@ -124,7 +124,7 @@ public class BotTrainingSpreadTest {
                 for (int c = 1; c < channels; c++) {
                     ch = total[c] < total[ch] ? c : ch;
                 }
-                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load.get(ch), id * 31L);
+                int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), load.get(ch), id * 31L);
                 if (m < 0) {
                     none++;
                 } else {
@@ -155,7 +155,7 @@ public class BotTrainingSpreadTest {
     void aBotPastTheBandOfHisMapLeavesIt() {
         BotTravel.Fighter f = fighter(30);
         for (int i = 0; i < 20; i++) {
-            assertTrue(BotSolo.choose(100000000, 30, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, 104040000) != 104040000, "kept a map of the lower band");
+            assertTrue(BotSolo.choose(100000000, 30, f, true, Set.of(), Map.of(), i * 31L, 104040000) != 104040000, "kept a map of the lower band");
         }
     }
 
@@ -166,7 +166,7 @@ public class BotTrainingSpreadTest {
         int victoria = 0, picked = 0;
         for (int i = 0; i < 100; i++) {
             int level = levels[i % levels.length];
-            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load);
+            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), load);
             if (m >= 0) {
                 load.merge(m, 1, Integer::sum);
                 picked++;
@@ -187,7 +187,7 @@ public class BotTrainingSpreadTest {
                 .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         int walked = 0;
         for (int i = 0; i < 60; i++) {
-            int m = BotSolo.choose(full, 5, fighter(5), false, Set.of(full), Set.of(), Set.of(), load);
+            int m = BotSolo.choose(full, 5, fighter(5), false, Set.of(full), load);
             assertTrue(m >= 0 && m != full, "picked " + m);
             load.merge(m, 1, Integer::sum);
             walked += near.contains(m) ? 1 : 0;
@@ -221,7 +221,7 @@ public class BotTrainingSpreadTest {
         Map<Integer, Integer> load = new HashMap<>();
         for (int i = 0; i < 200; i++) {
             int level = 1 + i % 15;
-            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), Set.of(), Set.of(), load, i * 17L);
+            int m = BotSolo.choose(100000000, level, fighter(level), true, Set.of(), load, i * 17L);
             assertTrue(m >= 100_000_000, "level " + level + " picked " + m);
         }
     }
@@ -234,9 +234,9 @@ public class BotTrainingSpreadTest {
                 .filter(m -> BotZones.trainable(m, BotTravelMap.node(m).mobs()) && BotSolo.suits(m, 21, f, tough)).findFirst().orElse(-1);
         assertTrue(best > 0, "a best map");
         for (int i = 0; i < 20; i++) {
-            assertEquals(best, BotSolo.choose(100000000, 21, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, best));
+            assertEquals(best, BotSolo.choose(100000000, 21, f, true, Set.of(), Map.of(), i * 31L, best));
         }
-        assertTrue(BotSolo.choose(100000000, 21, f, true, Set.of(best), Set.of(), Set.of(), Map.of(), 1, best) != best, "an avoided map is left");
+        assertTrue(BotSolo.choose(100000000, 21, f, true, Set.of(best), Map.of(), 1, best) != best, "an avoided map is left");
     }
 
     @Test

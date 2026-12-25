@@ -220,7 +220,14 @@ public final class BotTarget {
         }
     }
 
-    /** Dry for minutes (BotDry): the mob and platform he works on are dropped, so the next pick is another. */
+    private volatile boolean asked;
+
+    /** A player asked for his spot: his next pick is elsewhere on the map. Called from the chat thread. */
+    public void yieldSpot() {
+        asked = true;
+    }
+
+    /** Dry for minutes (BotDry), or a player asked for the spot: the mob and platform he works on are dropped, so the next pick is another. */
     void replan(long now) {
         if (targetId != 0) {
             ignored.put(targetId, now + IGNORE_MS);
@@ -233,6 +240,10 @@ public final class BotTarget {
 
     /** Nearest mob on the platform to farm: sticks to one until it is empty, then the busiest reachable one. */
     Monster target(MapleMap map, Point pos) {
+        if (asked) {
+            asked = false;
+            replan(BotClock.now());
+        }
         boolean circuitSteers = b.circuit.active();
         b.circuit.off();
         BotNav nav = BotNav.of(map);
@@ -250,17 +261,19 @@ public final class BotTarget {
             noMobAt = 0;
             return null;
         }
+        List<BotFarm.Spot> his = new ArrayList<>(); // half a screen each way of a real player is that player's spot; the rest of the map is not
+        for (Character p : b.strangers.around(map)) {
+            Point at = p.getPosition();
+            his.add(new BotFarm.Spot(nav.platformAt(at), at.x - BotFarm.SECTION_PX / 2, at.x + BotFarm.SECTION_PX / 2, 0));
+        }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
         List<Monster> all = monsters(map);
         for (int i = 0; i < all.size(); i++) {
             Monster m = all.get(i);
             int p = farmable(m) && canHit(acc, m) && snap.bodyAboveFloor(i, nav) <= REACH_UP_PX ? platAt(i, nav) : -1; // a flyer over a void is on no floor he can reach it from
-            if (p == here || reach.containsKey(p)) {
+            if ((p == here || reach.containsKey(p)) && !within(his, p, m.posX())) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
             }
-        }
-        for (Character p : b.strangers.around(map, false)) { // keeps off the platform another player stands on
-            byPlatform.remove(nav.platformAt(p.getPosition()));
         }
         if (b.farmSpot == null && b.leader() == null && !b.stay) {
             long now = BotClock.now();
@@ -284,7 +297,7 @@ public final class BotTarget {
         if (b.leader() == null && !b.circuit.follow && !b.circuit.ordered()) {
             List<Bot> mates = b.camp.mates(map);
             if (b.camp.crowded(map, mates)) {
-                Monster m = b.camp.camp(nav, map, mates, pos, here, reach, byPlatform);
+                Monster m = b.camp.camp(nav, map, mates, his, pos, here, reach, byPlatform);
                 if (b.camp.spot != null) {
                     return m;
                 }
@@ -310,6 +323,15 @@ public final class BotTarget {
             }
         }
         return keep(nearest(b.style, byPlatform.getOrDefault(farmPlatform, List.of()), pos, targetId));
+    }
+
+    private static boolean within(List<BotFarm.Spot> spots, int plat, int x) {
+        for (BotFarm.Spot s : spots) {
+            if (s.plat() == plat && x >= s.x1() && x <= s.x2()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Why he found no mob (for the IDLE event, once per idle stretch): his camp spot, then the map's live mobs by what ruled them out. */

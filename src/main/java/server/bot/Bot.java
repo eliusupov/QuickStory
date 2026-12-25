@@ -132,7 +132,6 @@ public final class Bot {
             bot = null;
             lead(null);
             travel.cancel();
-            strangers.told.clear();
             engage.fighting = false;
             engage.returning = false;
             stay = false;
@@ -449,7 +448,6 @@ public final class Bot {
         if (move.inMotion()) {
             return;
         }
-        strangers.shyIdle(map, lead, now);
         if (trip.tick(map, pos, now)) {
             return;
         }

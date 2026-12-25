@@ -67,7 +67,7 @@ class BotMapMarketTest {
         assertEquals(item, BotMapMarket.target(MUSHMOM_MAP, goal));
         Map<Integer, Integer> load = new HashMap<>();
         for (int i = 0; i < 30; i++) {
-            int m = BotSolo.choose(HOME, LEVEL, F30, true, Set.of(), Set.of(), Set.of(), load, i * 31L, -1, null, 0, goal);
+            int m = BotSolo.choose(HOME, LEVEL, F30, true, Set.of(), load, i * 31L, -1, null, 0, goal);
             assertTrue(m >= 0);
             assertEquals(item, BotMapMarket.target(m, goal), "bot " + i + " went to map " + m + ", which does not drop it");
             load.merge(m, 1, Integer::sum);
@@ -82,19 +82,19 @@ class BotMapMarketTest {
         var f = F30;
         Map<Integer, Integer> base = new HashMap<>();
         for (int i = 0; i < 600; i++) {
-            base.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L), 1, Integer::sum);
+            base.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Map.of(), i * 31L), 1, Integer::sum);
         }
         int x = base.entrySet().stream().min(Map.Entry.comparingByValue()).get().getKey();
         Map<Integer, Integer> hot = new HashMap<>();
         BotMapMarket.Market market = new BotMapMarket.Market(0.6, (m, mob) -> m == x ? 1e7 : 0, mob -> 0);
         for (int i = 0; i < 600; i++) {
-            hot.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, market), 1, Integer::sum);
+            hot.merge(BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Map.of(), i * 31L, -1, null, 0, market), 1, Integer::sum);
         }
         assertTrue(hot.getOrDefault(x, 0) > 1.1 * base.get(x), "map " + x + " drawn " + base.get(x) + " -> " + hot.getOrDefault(x, 0));
         assertTrue(hot.getOrDefault(x, 0) < 600 / 2, "some bots, not all: " + hot.get(x));
         Map<Integer, Integer> load = new HashMap<>();
         for (int i = 0; i < 300; i++) {
-            int m = BotSolo.choose(HOME, LEVEL, f, true, Set.of(), Set.of(), Set.of(), load, i * 31L, -1, null, 0, market);
+            int m = BotSolo.choose(HOME, LEVEL, f, true, Set.of(), load, i * 31L, -1, null, 0, market);
             if (m >= 0) {
                 load.merge(m, 1, Integer::sum);
             }
@@ -116,9 +116,9 @@ class BotMapMarketTest {
         Bot.rng = new Random(3);
         int strong = 0, weak = 0, idle = 0;
         for (int i = 0; i < 300; i++) {
-            strong += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;
-            idle += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L) == MUSHMOM_MAP ? 1 : 0;
-            weak += BotSolo.choose(HOME, 45, WEAK, true, Set.of(), Set.of(), Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;
+            strong += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;
+            idle += BotSolo.choose(HOME, BOSS_LEVEL, STRONG, true, Set.of(), Map.of(), i * 31L) == MUSHMOM_MAP ? 1 : 0;
+            weak += BotSolo.choose(HOME, 45, WEAK, true, Set.of(), Map.of(), i * 31L, -1, null, 0, near) == MUSHMOM_MAP ? 1 : 0;
         }
         assertTrue(strong > 3 * idle && strong > 0, "strong " + strong + " vs without the market " + idle);
         assertEquals(0, weak, "a bot that cannot take the boss never goes to its map");

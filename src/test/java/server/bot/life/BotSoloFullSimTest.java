@@ -32,11 +32,11 @@ class BotSoloFullSimTest {
             int ch = CHANNELS.get(rnd.nextInt(CHANNELS.size()));
             BotTravel.Fighter f = BotTrainingSpreadTest.fighter(level);
             boolean want = makeDo && rnd.nextDouble() < 0.7;
-            BotSolo.Settle r = BotSolo.settle(HOME, level, f, true, Set.of(), Set.of(), i * 31L, -1, null, 0, ch, CHANNELS, load::get, c -> Set.of(), true, want);
+            BotSolo.Settle r = BotSolo.settle(HOME, level, f, true, Set.of(), i * 31L, -1, null, 0, ch, CHANNELS, load::get, true, want);
             boolean hop = r.hop() > 0;
             if (hop) {
                 ch = r.hop();
-                r = BotSolo.settle(HOME, level, f, true, Set.of(), Set.of(), i * 31L, -1, null, r.wide(), ch, CHANNELS, load::get, c -> Set.of(), false, false);
+                r = BotSolo.settle(HOME, level, f, true, Set.of(), i * 31L, -1, null, r.wide(), ch, CHANNELS, load::get, false, false);
             }
             if (r.map() < 0) {
                 idle++;
