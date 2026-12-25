@@ -3834,12 +3834,14 @@ public class MapleMap {
         System.out.println("----------------------------------");
         */
 
-        if (YamlConfig.config.server.USE_ENABLE_FULL_RESPAWN) {
-            return (monsterSpawn.size() - spawnedMonstersOnMap.get());
-        }
+        double rate = YamlConfig.config.server.USE_ENABLE_FULL_RESPAWN ? 1.0 : getCurrentSpawnRate(numPlayers);
+        boolean quest = getEventInstance() != null || mapid / 1_000_000 == 980; // party quests and Monster Carnival stay at full density
+        return mobCap(monsterSpawn.size(), rate, quest ? 1.0 : YamlConfig.config.server.MOB_DENSITY) - spawnedMonstersOnMap.get();
+    }
 
-        int maxNumShouldSpawn = (int) Math.ceil(getCurrentSpawnRate(numPlayers) * monsterSpawn.size());
-        return maxNumShouldSpawn - spawnedMonstersOnMap.get();
+    /** Mobs a map is refilled to; at least one while it has a spawn point, never more than its spawn points. */
+    static int mobCap(int spawnPoints, double rate, double density) {
+        return Math.min(spawnPoints, Math.max(1, (int) Math.ceil(rate * density * spawnPoints)));
     }
 
     public void respawn() {

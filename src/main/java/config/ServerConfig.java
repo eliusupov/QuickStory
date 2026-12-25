@@ -20,6 +20,7 @@ public class ServerConfig {
     public int CHANNEL_LOCKS;
 
     public long RESPAWN_INTERVAL;
+    public double MOB_DENSITY = 1.0;
     public long PURGING_INTERVAL;
     public long RANKING_INTERVAL;
     public long COUPON_INTERVAL;

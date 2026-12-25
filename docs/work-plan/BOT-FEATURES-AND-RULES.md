@@ -96,7 +96,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - A bot leaving a map takes the drops on his way before any new mob (`BotEngage.lootOnTrip`).
 - Prized drops (equips, scrolls, stars, NX cards) beat the fight at once; an NX card needs no bag room.
 - `BotLootShareSimTest`: 91-100% of his drops taken within 15 s (was 75-100%; shooters and mages were the ones leaving loot).
-- Mob density: `RESPAWN_INTERVAL` in config.yaml (15 s, was 10), for the whole server; `USE_ENABLE_FULL_RESPAWN` fills every spawn point.
+- Mob density: `MOB_DENSITY` in config.yaml (0.75; 1.0 = normal), for every hunting map (`MapleMap.mobCap`); timed bosses and party quest respawns ignore it. Respawn stays 10 s.
 
 ## Weapon choice
 
