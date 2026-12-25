@@ -236,7 +236,7 @@ public class Character extends AbstractCharacterObject {
     private boolean hidden, equipchanged = true, berserk, hasMerchant, hasSandboxItem = false, whiteChat = false, canRecvPartySearchInvite = true;
     private boolean equippedMesoMagnet = false, equippedItemPouch = false, equippedPetItemIgnore = false;
     private boolean usedSafetyCharm = false;
-    private float autopotHpAlert, autopotMpAlert;
+    private final PetAutopotProcessor.Line autopotHpLine = new PetAutopotProcessor.Line(), autopotMpLine = new PetAutopotProcessor.Line();
     private int linkedLevel = 0;
     private String linkedName = null;
     private boolean finishedDojoTutorial;
@@ -9367,32 +9367,14 @@ public class Character extends AbstractCharacterObject {
         if (hpchange < 0) {
             KeyBinding autohpPot = this.getKeymap().get(91);
             if (autohpPot != null) {
-                int autohpItemid = autohpPot.getAction();
-                float autohpAlert = this.getAutopotHpAlert();
-                if (((float) this.getHp()) / this.getCurrentMaxHp() <= autohpAlert) { // try within user settings... thanks Lame, Optimist, Stealth2800
-                    Item autohpItem = this.getInventory(InventoryType.USE).findById(autohpItemid);
-                    if (autohpItem != null) {
-                        if (PetAutopotProcessor.runAutopotAction(client, autohpItem.getPosition(), autohpItemid, true)) {
-                            this.setAutopotHpAlert(0.95f * autohpAlert);
-                        }
-                    }
-                }
+                PetAutopotProcessor.fill(client, autohpPot.getAction(), true);
             }
         }
 
         if (mpchange < 0) {
             KeyBinding autompPot = this.getKeymap().get(92);
             if (autompPot != null) {
-                int autompItemid = autompPot.getAction();
-                float autompAlert = this.getAutopotMpAlert();
-                if (((float) this.getMp()) / this.getCurrentMaxMp() <= autompAlert) {
-                    Item autompItem = this.getInventory(InventoryType.USE).findById(autompItemid);
-                    if (autompItem != null) {
-                        if (PetAutopotProcessor.runAutopotAction(client, autompItem.getPosition(), autompItemid, false)) {
-                            this.setAutopotMpAlert(0.95f * autompAlert); // autoMP would stick to using pots at every depletion in some cases... thanks Rohenn
-                        }
-                    }
-                }
+                PetAutopotProcessor.fill(client, autompPot.getAction(), false);
             }
         }
 
@@ -10627,20 +10609,8 @@ public class Character extends AbstractCharacterObject {
         this.dragon = dragon;
     }
 
-    public void setAutopotHpAlert(float hpPortion) {
-        autopotHpAlert = hpPortion;
-    }
-
-    public float getAutopotHpAlert() {
-        return autopotHpAlert;
-    }
-
-    public void setAutopotMpAlert(float mpPortion) {
-        autopotMpAlert = mpPortion;
-    }
-
-    public float getAutopotMpAlert() {
-        return autopotMpAlert;
+    public PetAutopotProcessor.Line getAutopotLine(boolean hp) {
+        return hp ? autopotHpLine : autopotMpLine;
     }
 
     public long getJailExpirationTimeLeft() {

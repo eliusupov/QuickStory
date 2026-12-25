@@ -29,97 +29,72 @@ import client.inventory.Item;
 import client.inventory.manipulator.InventoryManipulator;
 import server.ItemInformationProvider;
 import server.StatEffect;
-import server.TimerManager;
+import server.bot.BotClock;
 import tools.PacketCreator;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-
-/** The pet drinks one potion, waits, and drinks another only if HP/MP is still under the player's line. */
+/** The pet drinks until HP/MP is back over the player's line, and not one potion more. */
 public class PetAutopotProcessor {
-    static final long NEXT_POTION_MS = 1200; // a bit under the 1.5 s of invincibility after a hit
+    private static final int STEP = 5; // the client's HP/MP warning slider moves in 5% steps, and it asks when HP/MP drops under it
+    private static final int FIRST_LINE = 30;
+    private static final long SAME_HIT_MS = 1000; // the client's request for a hit the server already answered
 
-    private record Drink(int chrId, int itemId) {
+    /** The line in % of max HP or MP. The client never sends it, so it is learned from its requests; 0 = it never asked. */
+    public static final class Line {
+        private int percent;
+        private long drankAt;
     }
 
-    private static final Set<Drink> waiting = ConcurrentHashMap.newKeySet();
-
-    /** The client asks once, at the hit or cast that took HP/MP under the line set in its options. It never sends that line, so it is learned from the HP/MP at each request. */
+    /** The client asks once, at the hit or cast that took HP/MP under the line. */
     public static void clientRequest(Client c, short slot, int itemId) {
         Character chr = c.getPlayer();
         StatEffect stat = ItemInformationProvider.getInstance().getItemEffect(itemId);
         boolean raisesHp = stat != null && (stat.getHp() > 0 || stat.getHpRate() > 0.0);
         boolean raisesMp = stat != null && (stat.getMp() > 0 || stat.getMpRate() > 0.0);
-        if (!raisesHp && !raisesMp || waiting.contains(new Drink(chr.getId(), itemId))) {
-            c.sendPacket(PacketCreator.enableActions());
-            return;
-        }
-
-        boolean forHp = raisesHp && (!raisesMp || ratio(chr, true) <= ratio(chr, false));
-        if (forHp) {
-            chr.setAutopotHpAlert(Math.max(ratio(chr, true), 0.95f * chr.getAutopotHpAlert()));
-        } else {
-            chr.setAutopotMpAlert(Math.max(ratio(chr, false), 0.95f * chr.getAutopotMpAlert()));
-        }
-        runAutopotAction(c, slot, itemId, forHp);
-    }
-
-    /** @return whether a potion was drunk */
-    public static boolean runAutopotAction(Client c, short slot, int itemId, boolean forHp) {
-        Character chr = c.getPlayer();
-        Drink drink = new Drink(chr.getId(), itemId);
-        if (!chr.isAlive() || !waiting.add(drink)) {
-            c.sendPacket(PacketCreator.enableActions());
-            return false;
-        }
-
-        boolean drank = false;
-        try {
-            drank = drinkOne(c, chr, slot, itemId);
-        } finally {
-            if (drank) {
-                TimerManager.getInstance().schedule(() -> drinkAgain(c, drink, forHp), NEXT_POTION_MS);
-            } else {
-                waiting.remove(drink);
+        Item item = chr.getInventory(InventoryType.USE).getItem(slot);
+        if (chr.isAlive() && (raisesHp || raisesMp) && item != null && item.getItemId() == itemId) {
+            boolean hp = raisesHp && (!raisesMp || percent(chr, true) <= percent(chr, false));
+            Line line = chr.getAutopotLine(hp);
+            if (BotClock.now() - line.drankAt >= SAME_HIT_MS) {
+                int atLeast = (percent(chr, hp) / STEP + 1) * STEP;
+                line.percent = Math.max(line.percent, line.percent == 0 ? Math.max(FIRST_LINE, atLeast) : Math.min(atLeast, line.percent + STEP));
+                if (percent(chr, hp) >= line.percent) {
+                    drinkOne(c, chr, itemId, hp);
+                }
             }
+            fill(c, itemId, hp);
         }
-        return drank;
+        c.sendPacket(PacketCreator.enableActions());
     }
 
-    private static void drinkAgain(Client c, Drink drink, boolean forHp) {
-        waiting.remove(drink);
+    /** Drinks at once until the line is reached or the potions run out; nothing before the client's first request. */
+    public static void fill(Client c, int itemId, boolean hp) {
         Character chr = c.getPlayer();
-        if (chr == null || chr.getId() != drink.chrId() || chr.isAwayFromWorld() || !chr.isAlive()) {
-            return;
-        }
-        if (ratio(chr, forHp) < (forHp ? chr.getAutopotHpAlert() : chr.getAutopotMpAlert())) {
-            Item next = chr.getInventory(InventoryType.USE).findById(drink.itemId());
-            if (next != null) {
-                runAutopotAction(c, next.getPosition(), drink.itemId(), forHp);
+        while (chr.isAlive() && percent(chr, hp) < chr.getAutopotLine(hp).percent) {
+            int before = hp ? chr.getHp() : chr.getMp();
+            if (!drinkOne(c, chr, itemId, hp) || (hp ? chr.getHp() : chr.getMp()) <= before) {
+                return;
             }
         }
     }
 
-    private static boolean drinkOne(Client c, Character chr, short slot, int itemId) {
+    private static boolean drinkOne(Client c, Character chr, int itemId, boolean hp) {
         Inventory useInv = chr.getInventory(InventoryType.USE);
         useInv.lockInventory();
         try {
-            Item toUse = useInv.getItem(slot);
-            if (toUse == null || toUse.getItemId() != itemId || toUse.getQuantity() <= 0) {
-                c.sendPacket(PacketCreator.enableActions());
+            Item toUse = useInv.findById(itemId);
+            if (toUse == null || toUse.getQuantity() <= 0) {
                 return false;
             }
-            InventoryManipulator.removeFromSlot(c, InventoryType.USE, slot, (short) 1, false);
+            InventoryManipulator.removeFromSlot(c, InventoryType.USE, toUse.getPosition(), (short) 1, false);
         } finally {
             useInv.unlockInventory();
         }
-
+        chr.getAutopotLine(hp).drankAt = BotClock.now();
         ItemInformationProvider.getInstance().getItemEffect(itemId).applyTo(chr);
-        c.sendPacket(PacketCreator.enableActions());
         return true;
     }
 
-    private static float ratio(Character chr, boolean hp) {
-        return hp ? (float) chr.getHp() / chr.getCurrentMaxHp() : (float) chr.getMp() / chr.getCurrentMaxMp();
+    private static int percent(Character chr, boolean hp) {
+        return hp ? chr.getHp() * 100 / chr.getCurrentMaxHp() : chr.getMp() * 100 / Math.max(1, chr.getCurrentMaxMp());
     }
 }
