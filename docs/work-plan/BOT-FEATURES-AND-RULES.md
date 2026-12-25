@@ -90,6 +90,14 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Owner: an assassin's jump throw comes early in the jump, a quarter second in, or at its top (one of three per jump); a shot at a mob on a ledge above waits for the top. His movement is sent before the throw, so viewers see it from the air.
 - Owner: a bot's pet takes a pile at the pace of a real pet: after each pick-up it waits a gap drawn from the recorded ones (client-truth.log PET_LOOT, median ~66 ms, up to ~1.1 s), not 30 ms. Player pets are untouched.
 
+## Loot
+
+- Owner: fight a while, loot it all, fight again; strive to leave nothing on the ground. Once drops have lain 5.3 s (`BotLoot.round`) he finishes his mob and takes every drop before the next one. Party quests keep their own loot rules.
+- A bot leaving a map takes the drops on his way before any new mob (`BotEngage.lootOnTrip`).
+- Prized drops (equips, scrolls, stars, NX cards) beat the fight at once; an NX card needs no bag room.
+- `BotLootShareSimTest`: 91-100% of his drops taken within 15 s (was 75-100%; shooters and mages were the ones leaving loot).
+- Mob density: `RESPAWN_INTERVAL` in config.yaml (15 s, was 10), for the whole server; `USE_ENABLE_FULL_RESPAWN` fills every spawn point.
+
 ## Weapon choice
 
 - Owner: a bot wears the weapon that does the most damage a second among the types his branch's skills use (BotBuild.GEAR: Spearman spear/polearm incl. Frozen Tuna and snowboards, Fighter sword/axe, Page sword/blunt, mages wand/staff, ...); no lock to the type he wields.

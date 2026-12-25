@@ -2,6 +2,7 @@ package server.bot.fight;
 
 import client.Character;
 import client.inventory.manipulator.InventoryManipulator;
+import constants.id.ItemId;
 import server.bot.Bot;
 import server.bot.BotClient;
 import server.bot.BotClock;
@@ -30,6 +31,8 @@ public final class BotLoot {
     int lootId;
     boolean lootMode;
     private long lootModeAt;
+    private long lyingSince; // drops he may take have lain here since, 0 for none
+    private boolean round;
 
     public BotLoot(Bot b) {
         this.b = b;
@@ -74,6 +77,23 @@ public final class BotLoot {
             lootModeAt = now;
         }
         return lootMode;
+    }
+
+    /** Fight a while, then loot it all, then fight again: once drops have lain LOOT_LATE_MS he finishes his mob and takes every one before the next mob. */
+    boolean round(MapItem loot, long now, boolean halfKilled) {
+        if (loot == null) {
+            lyingSince = 0;
+            round = false;
+        } else if (lyingSince == 0) {
+            lyingSince = now;
+        } else if (!round) {
+            round = now - lyingSince >= LOOT_LATE_MS && !halfKilled;
+        }
+        return round;
+    }
+
+    boolean inRound() {
+        return round;
     }
 
     /** Mobs first: loot waits while a mob is near, unless it lies on the way to that mob (a player loots in passing and when clear). A pile he already walks to is dropped only once a mob is really close (no flicker at the line). */
@@ -141,10 +161,10 @@ public final class BotLoot {
         return it.isFFADrop() && (owner == null || owner.getPosition().distance(it.getPosition()) > BotHooks.SCREEN_W);
     }
 
-    /** Equips, scrolls and throwing stars. */
+    /** Equips, scrolls, throwing stars and NX cards. */
     static boolean prized(MapItem it) {
         int t = it.getItemId() / 10_000;
-        return it.getMeso() == 0 && (t / 100 == 1 || t == 204 || t == 207);
+        return it.getMeso() == 0 && (t / 100 == 1 || t == 204 || t == 207 || ItemId.isNxCard(it.getItemId()));
     }
 
     /** A prized drop within a screen that he would take now: a trip that can wait waits for it. */
@@ -191,7 +211,7 @@ public final class BotLoot {
                 if (it.canBePickedBy(b.bot) && !belongsToPlayer(map, b.bot, it, snap, i)
                         && b.bot.needQuestItem(it.getQuest(), it.getItemId()) // a quest drop he does not need is hidden from him: the pick-up refuses it
                         && (it.getOwnerId() <= 0 || it.getOwnerId() == b.bot.getId() || b.bot.isPartyMember(it.getOwnerId()) || abandoned(map, it, snap, i))
-                        && (it.getMeso() > 0 || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
+                        && (it.getMeso() > 0 || ItemId.isNxCard(it.getItemId()) || InventoryManipulator.checkSpace(b.bot.getClient(), it.getItemId(), it.getItem().getQuantity(), "") && !BotSupply.junk(b.bot, it.getItem()))) {
                     best = it;
                     bestCost = cost;
                 }

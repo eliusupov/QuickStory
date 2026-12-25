@@ -171,7 +171,7 @@ server:
   CHANNEL_LOAD: 100 #Max players per channel (limit actually used to calculate the World server capacity).
   CHANNEL_LOCKS: 20 #Total number of structure management locks each channel has.
 
-  RESPAWN_INTERVAL: 10000 #10 seconds, 10000.
+  RESPAWN_INTERVAL: 15000 #Mob density: how often killed mobs come back. Higher = fewer mobs. Was 10000 (10 seconds).
   PURGING_INTERVAL: 300000 #5 minutes, 300000.
   RANKING_INTERVAL: 3600000 #60 minutes, 3600000.
   COUPON_INTERVAL: 1800000 #30 minutes; shortest quartered coupon window is 30 minutes.

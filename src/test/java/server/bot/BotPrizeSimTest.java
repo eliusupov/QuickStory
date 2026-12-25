@@ -19,12 +19,12 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A scroll, an equip or a throwing star on the floor beats the fight: taken within 5 s of the drop with mobs around, but never at the price of dropping under the potion line. */
+/** A scroll, an equip, a throwing star or an NX card on the floor beats the fight: taken within 5 s of the drop with mobs around, but never at the price of dropping under the potion line. */
 @Tag("sim")
 class BotPrizeSimTest {
     private static final int MAP = 104040000;
     private static final long WITHIN_MS = 5000;
-    private static final int SCROLL = 2040002, EQUIP = 1302000, STAR = 2070000;
+    private static final int SCROLL = 2040002, EQUIP = 1302000, STAR = 2070000, NX_CARD = 4031865;
 
     @BeforeAll
     static void init() {
@@ -71,7 +71,7 @@ class BotPrizeSimTest {
     void prizeIsTakenWithin5sWhileMobsAreAround() throws Exception {
         StringBuilder out = new StringBuilder();
         for (long seed = 1; seed <= 3; seed++) {
-            for (int id : new int[]{SCROLL, EQUIP, STAR}) {
+            for (int id : new int[]{SCROLL, EQUIP, STAR, NX_CARD}) {
                 for (int dx : new int[]{-160, 160}) {
                     try (BotSim s = hunt(seed)) {
                         assertTrue(mobNear(s, 250), "setup: no mob near him");

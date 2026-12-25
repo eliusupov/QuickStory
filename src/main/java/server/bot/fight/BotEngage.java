@@ -107,7 +107,7 @@ public final class BotEngage {
             }
         }
         Monster mob = recent ? b.target.target(map, pos) : null;
-        MapItem loot = recent && (fighting || now - lastFightAt < BotLoot.LOOT_SWEEP_MS) ? b.loot.nearestLoot(map, pos, mob == null || BotTarget.awayFrom(map, pos, mob) || b.camp.spot != null && Math.abs(mob.getPosition().x - pos.x) > b.style.lootWaitsPx() && BotNav.of(map).platformAt(pos) == b.camp.spot.plat()) : null;
+        MapItem loot = recent && (fighting || now - lastFightAt < BotLoot.LOOT_SWEEP_MS) ? b.loot.nearestLoot(map, pos, mob == null || b.loot.inRound() || BotTarget.awayFrom(map, pos, mob) || b.camp.spot != null && Math.abs(mob.getPosition().x - pos.x) > b.style.lootWaitsPx() && BotNav.of(map).platformAt(pos) == b.camp.spot.plat()) : null;
         if (recent && b.farmSpot == null && mob == null && loot == null && (b.circuit.active() || b.camp.spotBack != null)) { // circuit: nothing to fight here yet
             Point trip = b.circuit.active() ? b.circuit.travel() : b.camp.spotBack;
             BotAttack.Swing onTheWay = trip == null || b.circuit.leaving() ? null : swing(map, pos, null);
@@ -130,7 +130,7 @@ public final class BotEngage {
             lastFightAt = now;
             b.note("mode", "fight");
             b.follow.queue.removeIf(m -> m.data() != null); // owner's walking is not replayed after a fight
-            fight(map, pos, now, mob, loot);
+            fight(map, pos, now, mob, loot, b.loot.round(loot, now, halfKilled(map)));
             return;
         }
         if (fighting) {
@@ -193,17 +193,23 @@ public final class BotEngage {
         fight(map, pos, now, mob, loot, false);
     }
 
-    /** A trip passes a drop on his platform: he takes it (and swings at what stands in reach) before he walks on. */
+    /** A trip passes a drop on his platform: he takes it before he walks on, mobs in reach or not: a new kill is new loot. */
     public boolean lootOnTrip(MapleMap map, Point pos, long now) {
         MapItem loot = BotNav.of(map) == null ? null : b.loot.nearestLoot(map, pos, false);
         if (loot == null) {
             return false;
         }
-        fight(map, pos, now, null, loot);
+        fight(map, pos, now, null, loot, true);
         return true;
     }
 
-    /** needed: the loot is what his task needs (a PQ coupon), picked up before the mobs in reach like a prized drop. */
+    /** The mob he is on is hurt and alive: he finishes it before he turns to the loot. */
+    private boolean halfKilled(MapleMap map) {
+        Monster m = map.getMonsterByOid(engaged);
+        return m != null && m.isAlive() && m.getHp() < m.getMaxHp();
+    }
+
+    /** needed: the loot comes before the mobs in reach like a prized drop: what his task needs (a PQ coupon), or his loot round. */
     public void fight(MapleMap map, Point pos, long now, Monster mob, MapItem loot, boolean needed) {
         boolean grab = loot != null && (needed || BotLoot.prized(loot)) && b.bot.getHp() >= BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0); // a scroll, equip or star beats the fight unless he is in danger
         boolean toLoot = loot != null && (grab || mob == null);
