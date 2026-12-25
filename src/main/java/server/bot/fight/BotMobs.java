@@ -23,14 +23,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * The controlling client for mobs the bot leads aggro on: in v84 only the attacker's own client knocks a mob back and
  * reports it (MOVE_LIFE), and the bot has none. Such a mob has no player controller (Monster.botDriven); this class walks it
  * and broadcasts MOVE_MONSTER the way a controller's reports arrive: one 14-byte type-0 fragment per ~90 ms of movement
- * (one for a still stretch), a report once the path is >= 1110 ms (client-truth.log median; CMovePath flush >= 1000 ms,
- * VA 0x6a1502). Ground mobs move with VecCtrlMob (the client CVecCtrlMob: 90 ms walk steps, knockback in 30 ms chunks of the
+ * (one for a still stretch), the path at least 1000 ms ahead (CMovePath flush, 0x6a1502). Ground mobs move with VecCtrlMob (the client CVecCtrlMob: 90 ms walk steps, knockback in 30 ms chunks of the
  * impulse function 0xa0340c); flying mobs keep a straight-line chase. Knockback: bot-client-formulas.md G.
  */
 public final class BotMobs {
     static final int STEP_MS = 30;
     static final int FRAG_MS = 90;
-    static final int REPORT_MS = 1110;
+    static final int REPORT_MS = 1000; // CMovePath flush, 0x6a1502
     static final int KB_VX = 130; // 0x681d41
     static final int KB_PARAM = 40000;
     static final int KB2_VX = 300; // kind 2, 0x681c61
@@ -41,8 +40,10 @@ public final class BotMobs {
     static final int SPEED_MAX = 140;
     static final int HIT_STATE_MS = 1000; // 0x681a50
     static final int KB_MIN_ANIM_MS = 90; // 0x681bcb
-    static final int STAND = 2; // action ids: stance byte = action << 1 | facing left (stand 4/5 = Cosmic's spawn stance; move is inferred)
-    static final int MOVE = 3;
+    static final int MOVE = 1; // stance byte = raw action << 1 | facing left; raw 1 plays "move", 2 "stand", 3 "jump", 6 "fly" (0x67ac66 over the name table 0xc45980)
+    static final int STAND = 2;
+    static final int FLY = 6;
+    static final int HIT1 = 6; // activity byte only: a one-time action over the path
     static final int ATTACK1 = 12; // MOVE_LIFE raw activity 24..41 (MoveLifeHandler)
 
     private static final Map<Monster, BotMobDrive> driven = new ConcurrentHashMap<>();
@@ -63,12 +64,9 @@ public final class BotMobs {
         }
     }
 
-    /** The mob has another controller (or none) now: the path the client has not been told yet goes out first, so the new controller starts from where it last saw the mob. */
+    /** The mob has another controller (or none) now; it stands where the clients see it, they play the path in step with the server. */
     public static void release(Monster m) {
-        BotMobDrive d = driven.remove(m);
-        if (d != null && d.server && m.isAlive() && m.getMap() != null) {
-            d.settle();
-        }
+        driven.remove(m);
     }
 
     /** Every bot gone: all driven mobs go back to a real controller. */
@@ -167,8 +165,8 @@ public final class BotMobs {
     }
 
     /** Flyers have no engine: the same speed factor on the walk speed, px/s. */
-    static double flyPxS(Monster m) {
-        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, speedSum(m))) * 0.01 * BotPhysics.WALK_PX_S;
+    static double pxS(int speedSum) {
+        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, speedSum)) * 0.01 * BotPhysics.WALK_PX_S;
     }
 
     /** Mob.wz info/skill/N/action of the entry that is this skill (the animation skill<action>). */

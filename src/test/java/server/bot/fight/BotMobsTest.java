@@ -1,6 +1,8 @@
 package server.bot.fight;
 
 import client.Character;
+import client.status.MonsterStatus;
+import client.status.MonsterStatusEffect;
 import net.opcodes.SendOpcode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import server.bot.physics.VecCtrlMob;
 import server.life.Monster;
 
 import java.awt.Point;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import server.life.LifeFactory;
@@ -153,10 +156,9 @@ class BotMobsTest {
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
             Monster m = led(s, mob, 40, 215);
             BotMobs.hit(m, 6, s.bot.getPosition().x, pushed - 1, 1, BotClock.now());
-            assertEquals(0, BotMobs.drive(m).kbMs);
             assertEquals(0, BotMobs.drive(m).hitUntil);
             BotMobs.hit(m, 6, s.bot.getPosition().x, pushed, 1, BotClock.now());
-            assertTrue(BotMobs.drive(m).kbMs > 0);
+            assertTrue(BotMobs.drive(m).hitUntil > 0);
         }
     }
 
@@ -170,7 +172,7 @@ class BotMobsTest {
             Monster m = led(s, boss, 40, 215);
             assertTrue(m.isBotDriven());
             BotMobs.hit(m, 6, s.bot.getPosition().x, pushed - 1, 1, BotClock.now());
-            assertEquals(0, BotMobs.drive(m).kbMs);
+            assertEquals(0, BotMobs.drive(m).hitUntil);
         }
     }
 
@@ -195,9 +197,10 @@ class BotMobsTest {
         assertEquals(1, BotMobs.kind(0, 1452000, never));
         try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
             Monster m = led(s, PIG, 40, 215);
+            s.ownerClient.got.clear();
             BotMobs.hit(m, 6, s.bot.getPosition().x, 1000, 2, BotClock.now());
-            assertEquals(BotMobs.KB2_VX, BotMobs.drive(m).kbV);
-            assertEquals(BotMobs.KB2_PARAM, BotMobs.drive(m).kbParam);
+            double lost = BotMobs.KB2_PARAM / 100.0 * BotMobs.FRAG_MS / 1000;
+            assertEquals(BotMobs.KB2_VX - lost, frags(moves(s).get(0)).get(0)[3], 1.0, "the first 90 ms of the harder throw");
         }
     }
 
@@ -209,7 +212,7 @@ class BotMobsTest {
         Monster bat = LifeFactory.getMonster(2300100); // flySpeed 5, no speed
         assertTrue(BotMobs.flies(bat));
         assertEquals(105, BotMobs.speedSum(bat));
-        assertEquals(1.05 * BotPhysics.WALK_PX_S, BotMobs.flyPxS(bat), 1e-9);
+        assertEquals(1.05 * BotPhysics.WALK_PX_S, BotMobs.pxS(BotMobs.speedSum(bat)), 1e-9);
         VecCtrlMob vc = new VecCtrlMob(BotPhysics.Field.of(new int[][]{{1, -500, 0, 500, 0, 0, 0}}, new int[0][], false, 1.0, null).space);
         vc.setSpeed(500, true);
         assertEquals(1.4, vc.shoe.walkSpeed, 1e-9);
@@ -248,7 +251,7 @@ class BotMobsTest {
             ticks(s, 20);
             Point to = m.getPosition();
             double flown = from.distance(to);
-            assertEquals(20 * BotMobs.STEP_MS / 1000.0 * BotMobs.flyPxS(m), flown, 2.0);
+            assertEquals(20 * BotMobs.STEP_MS / 1000.0 * BotMobs.pxS(BotMobs.speedSum(m)), flown, 2.0);
             assertTrue(to.x < from.x && to.y > from.y, "toward the bot, down and left: " + from + " -> " + to);
         }
     }
@@ -260,7 +263,8 @@ class BotMobsTest {
             try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
                 Monster m = led(s, 3400003, 40, 215);
                 ticks(s, 2);
-                int action = m.getStance() >> 1;
+                List<byte[]> sent = moves(s);
+                int action = sent.stream().mapToInt(p -> p[8] >> 1).filter(a -> a >= BotMobs.ATTACK1).findFirst().orElse(-1);
                 assertTrue(action == BotMobs.ATTACK1 || action == BotMobs.ATTACK1 + 1, "attack, got action " + action);
                 seen[action - BotMobs.ATTACK1] = true;
             }
@@ -276,11 +280,12 @@ class BotMobsTest {
             int cast = -1;
             for (int i = 0; i < 90 * 1000 / BotMobs.STEP_MS && cast < 0; i++) {
                 ticks(s, 1);
-                if (m.getStance() >> 1 == 1 + BotMobs.SKILL_ACTION) {
+                if (moves(s).stream().anyMatch(p -> p[8] >> 1 == 1 + BotMobs.SKILL_ACTION)) {
                     cast = i;
                 }
             }
-            assertTrue(cast >= BotMobs.REPORT_MS / BotMobs.STEP_MS - 2, "the skill comes with a report's answer, not at once: step " + cast);
+            assertTrue(cast >= 0, "the skill goes off");
+            assertFalse(moves(s).get(0)[8] >> 1 == 1 + BotMobs.SKILL_ACTION, "only after a report, as its answer");
         }
     }
 
@@ -314,7 +319,6 @@ class BotMobsTest {
                 ticks(s, 4);
                 int knocked = m.getPosition().x;
                 ticks(s, 3 * BotMobs.REPORT_MS / BotMobs.STEP_MS);
-                List<byte[]> all = toPlayer(real);
                 if (damage < pushed) {
                     assertTrue(now.stream().noneMatch(BotMobsTest::hitReport), "no hit state below pushed");
                     assertEquals(0, BotMobs.drive(m).hitUntil);
@@ -325,82 +329,156 @@ class BotMobsTest {
                 assertEquals(0, r[7], "skillPossible false, like a report with nibbles 0x11");
                 assertTrue(hitReport(r), "activity 12 or 13, got " + (r[8] & 0xFF));
                 assertTrue(knocked > x0, "knocked away from the bot");
-                boolean slid = false;
-                for (byte[] p : all) {
-                    for (int i = 0; i < p[25]; i++) {
-                        int at = 26 + 14 * i;
-                        slid |= (p[at + 11] & 0xFF) >> 1 == 6 && (p[at + 5] != 0 || p[at + 6] != 0);
-                    }
+                int thrown = 0, ms = 0;
+                for (int[] f : frags(r)) {
+                    thrown += ms < m.getStats().getAnimationTime("hit1") && f[3] > 0 ? 1 : 0;
+                    ms += f[6];
                 }
-                assertTrue(slid, "a hit-stance fragment carries the knockback velocity");
+                assertTrue(thrown > 0, "the hit report carries the whole knockback");
+                assertTrue(ms >= BotMobs.REPORT_MS, "and the walk after it: " + ms);
             }
         }
     }
 
-    /** The end of the last MOVE_MONSTER the client got: where it last saw the mob (fragment y is the mob y + 2). */
-    private static Point told(Character player, Point none) {
-        List<byte[]> all = toPlayer(player);
-        if (all.isEmpty()) {
-            return none;
+    /** The fragments of a MOVE_MONSTER: x, y (server's), stance, vx, vy, foothold, ms. */
+    private static List<int[]> frags(byte[] p) {
+        List<int[]> out = new ArrayList<>();
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(p).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < p[25]; i++) {
+            int at = 26 + 14 * i;
+            out.add(new int[]{b.getShort(at + 1), b.getShort(at + 3) - 2, b.get(at + 11), b.getShort(at + 5), b.getShort(at + 7), b.getShort(at + 9), b.getShort(at + 12)});
         }
-        byte[] p = all.get(all.size() - 1);
-        int at = 26 + 14 * (p[25] - 1);
-        return new Point((short) ((p[at + 1] & 0xFF) | p[at + 2] << 8), (short) ((p[at + 3] & 0xFF) | p[at + 4] << 8) - 2);
+        return out;
     }
 
-    private static Monster walker(BotSim s, Character real, int x) throws Exception {
-        Monster m = s.mob(PIG, x, 215);
-        m.aggroSwitchController(real, false);
-        m.aggroMonsterDamage(s.bot, 10);
-        BotMobs.tick(s.bot, BotClock.now());
-        BotMobDrive d = BotMobs.drive(m);
-        d.walking = true;
-        d.until = Long.MAX_VALUE;
-        return m;
+    /** The other player's client (0x6822a2, 0x6a1e3d): a report with activity -1 is played after the ones before it, one with an action at once from where the mob is drawn. */
+    private static final class Viewer {
+        final Character player;
+        final java.util.ArrayDeque<double[]> path = new java.util.ArrayDeque<>(); // x, y, stance per 30 ms
+        double x, y, endX, endY;
+        int stance, read, dry;
+
+        Viewer(Character player, Monster m) {
+            this.player = player;
+            x = endX = m.getPosition().x;
+            y = endY = m.getPosition().y;
+            stance = m.getStance();
+            read = toPlayer(player).size();
+        }
+
+        void step() {
+            List<byte[]> all = toPlayer(player);
+            for (; read < all.size(); read++) {
+                byte[] p = all.get(read);
+                if (p[8] >= 0) {
+                    path.clear();
+                    endX = x;
+                    endY = y;
+                }
+                for (int[] f : frags(p)) {
+                    int n = Math.max(1, Math.round(f[6] / 30f));
+                    for (int i = 1; i <= n; i++) {
+                        path.add(new double[]{endX + (f[0] - endX) * i / n, endY + (f[1] - endY) * i / n, f[2]});
+                    }
+                    endX = f[0];
+                    endY = f[1];
+                }
+            }
+            double[] s = path.poll();
+            if (s == null) {
+                dry++;
+                return;
+            }
+            x = s[0];
+            y = s[1];
+            stance = (int) s[2];
+        }
     }
 
     @Test
-    void controlLeavingTheBotStartsWhereTheClientLastSawTheMob() throws Exception {
-        int[] phases = {5, 12, 20, 28, 35};
-        int worst = 0, left = 0;
-        for (int phase : phases) {
+    void aViewerSeesTheMobWhereTheServerHasItAndNeverSlidingFrozen() throws Exception {
+        for (int id : new int[]{PIG, 2300100}) {
             try (BotSim s = new BotSim(true, MAP, new Point(-300, 215), new Point(150, 215))) {
                 Character real = s.player(2, new Point(150, 215));
-                Monster m = walker(s, real, 40);
-                ticks(s, 3 * BotMobs.REPORT_MS / BotMobs.STEP_MS + phase);
-                Point seen = told(real, m.getPosition());
-                int gap = Math.abs(m.getPosition().x - seen.x);
+                boolean bat = id != PIG;
+                Monster m = s.mob(id, 150, 215);
+                m.aggroSwitchController(real, false);
+                m.aggroMonsterDamage(s.bot, 10);
+                ticks(s, 1); // sets his clock
+                Viewer v = new Viewer(real, m);
+                int moved = 0;
+                for (int i = 0; i < 400; i++) {
+                    if (i % 77 == 50) {
+                        BotMobs.hit(m, 6, s.bot.getPosition().x, 100000, 1, BotClock.now());
+                    }
+                    double x = v.x, y = v.y;
+                    ticks(s, 1);
+                    v.step();
+                    assertEquals(0, v.dry, "step " + i + ": a report always arrives before the last one is played");
+                    assertEquals(m.getPosition().x, v.x, 1.5, "step " + i);
+                    assertEquals(m.getPosition().y, v.y, 1.5, "step " + i);
+                    int act = v.stance >> 1;
+                    assertTrue(bat ? act == BotMobs.FLY : act == BotMobs.MOVE || act == BotMobs.STAND, "a picture the mob has, not a frozen one: " + act);
+                    if (act == BotMobs.MOVE) {
+                        moved++;
+                        assertTrue(Math.hypot(v.x - x, v.y - y) > 0 || i == 0, "step " + i + ": walks on the spot");
+                    }
+                }
+                assertTrue(bat || moved > 100, "walked " + moved);
                 m.aggroMonsterDamage(real, 1);
                 assertSame(real, m.getController());
-                Point after = told(real, m.getPosition());
-                System.out.println("handover bot->real phase " + phase + " ticks: client saw x " + seen.x + ", server x " + m.getPosition().x + ", gap " + gap + " px, after " + Math.abs(m.getPosition().x - after.x) + " px");
-                worst = Math.max(worst, gap);
-                left = Math.max(left, Math.abs(m.getPosition().x - after.x));
+                assertEquals(v.x, m.getPosition().x, 1.5, "a new controller takes it over where he sees it");
             }
         }
-        System.out.println("handover bot->real worst gap before the handover " + worst + " px, left after " + left + " px");
-        assertEquals(0, left, "the client's last path ends where the server has the mob");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<MonsterStatus, MonsterStatusEffect> stati(Monster m) throws Exception {
+        java.lang.reflect.Field f = Monster.class.getDeclaredField("stati");
+        f.setAccessible(true);
+        return (java.util.Map<MonsterStatus, MonsterStatusEffect>) f.get(m);
     }
 
     @Test
-    void botAttackGapToWhatTheClientWasToldStaysWithinOneReportLikeARealController() throws Exception {
-        try (BotSim s = new BotSim(true, MAP, new Point(-300, 215), new Point(150, 215))) {
-            Character real = s.player(2, new Point(150, 215));
-            Monster m = walker(s, real, 40);
-            double sum = 0;
-            int max = 0, n = 0;
-            for (int i = 0; i < 6 * BotMobs.REPORT_MS / BotMobs.STEP_MS; i++) {
-                ticks(s, 1);
-                if (i < BotMobs.REPORT_MS / BotMobs.STEP_MS) {
-                    continue;
+    void aStunnedFrozenOrWebbedMobStopsAtOnceAndDoesNotAttack() throws Exception {
+        for (MonsterStatus held : List.of(MonsterStatus.STUN, MonsterStatus.FREEZE, MonsterStatus.SHADOW_WEB)) {
+            try (BotSim s = new BotSim(true, MAP, new Point(-300, 215), new Point(150, 215))) {
+                Character real = s.player(2, new Point(150, 215));
+                Monster m = s.mob(PIG, 150, 215);
+                m.aggroMonsterDamage(s.bot, 10);
+                Viewer v = new Viewer(real, m);
+                for (int i = 0; i < 20; i++) {
+                    ticks(s, 1);
+                    v.step();
                 }
-                int gap = Math.abs(m.getPosition().x - told(real, m.getPosition()).x);
-                sum += gap;
-                max = Math.max(max, gap);
-                n++;
+                java.util.Map<MonsterStatus, MonsterStatusEffect> stati = stati(m);
+                stati.put(held, new MonsterStatusEffect(java.util.Map.of(held, 1), null, null, false));
+                ticks(s, 1);
+                v.step();
+                double x = v.x;
+                for (int i = 0; i < 60; i++) {
+                    ticks(s, 1);
+                    v.step();
+                    assertEquals(x, v.x, 1, held + " step " + i);
+                    assertEquals(BotMobs.STAND, v.stance >> 1);
+                }
+                stati.remove(held);
+                BotMobs.drive(m).walking = true;
+                BotMobs.drive(m).until = Long.MAX_VALUE;
+                for (int i = 0; i < 60; i++) {
+                    ticks(s, 1);
+                    v.step();
+                }
+                assertTrue(Math.abs(v.x - x) > 10, "walks on when it is over");
             }
-            System.out.println("attack gap (server vs last told) mean " + Math.round(sum / n) + " px, max " + max + " px over " + n + " samples");
-            assertTrue(max <= BotPhysics.WALK_PX_S * BotMobs.REPORT_MS / 1000.0 + 15);
+            try (BotSim s = new BotSim(true, MAP, new Point(-60, 215), new Point(150, 215))) {
+                Monster m = s.mob(3400003, 40, 215); // attacks him within two steps, see mobPicksRandomly...
+                stati(m).put(held, new MonsterStatusEffect(java.util.Map.of(held, 1), null, null, false));
+                m.aggroMonsterDamage(s.bot, 10);
+                ticks(s, 60);
+                assertFalse(moves(s).isEmpty());
+                assertTrue(moves(s).stream().allMatch(p -> p[8] >> 1 < BotMobs.ATTACK1), "no attack while " + held);
+            }
         }
     }
 }

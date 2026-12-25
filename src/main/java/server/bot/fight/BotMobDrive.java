@@ -1,6 +1,8 @@
 package server.bot.fight;
 
 import client.Character;
+import client.status.MonsterStatus;
+import client.status.MonsterStatusEffect;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
 import server.bot.Bot;
@@ -17,18 +19,31 @@ import server.life.MobSkillId;
 import server.life.MobSkillType;
 import server.life.Monster;
 import server.life.MonsterInformationProvider;
-import server.maps.Foothold;
 import tools.PacketCreator;
 import tools.Pair;
 
 import java.awt.Point;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import static server.bot.fight.BotMobs.*;
 
-/** One mob driven server-side: server = false is the owner's client standing in (BotSim): it only wanders and sends nothing. */
+/**
+ * One mob driven server-side: server = false is the owner's client standing in (BotSim): it only wanders and sends nothing.
+ * Like the client's controller (0x6818c3) it reports the path ahead of time and then walks it, so a viewer sees the mob where the server has it.
+ */
 public final class BotMobDrive {
+    private static final Set<MonsterStatus> HELD = EnumSet.of(MonsterStatus.STUN, MonsterStatus.FREEZE, MonsterStatus.SHADOW_WEB); // 0xa03ef4, 0xa05a9e, 0x6806be
+    private static final Set<MonsterStatus> NO_ATTACK = EnumSet.of(MonsterStatus.SEAL); // 0x6806e2
+    private static final Set<MonsterStatus> NO_SKILL = EnumSet.of(MonsterStatus.SEAL, MonsterStatus.DOOM); // 0x684b7f, 0x684b8c
+
+    /** Where the mob is at the end of one 30 ms step of the reported path. */
+    private record Step(double x, double y, int stance, VecSpace.Fh fh) {
+    }
+
     final Monster mob;
     final boolean server;
     Character by; // the bot that leads it
@@ -36,36 +51,32 @@ public final class BotMobDrive {
     double fy;
     public long clock;
     long acc = -1;
-    long attackUntil;
-    long animUntil;
+    long busyUntil; // an attack, skill or hit animation runs
+    boolean attacking;
     long hitUntil;
     long ballAt = Long.MIN_VALUE / 2;
     MobSkill next;
     int nextAction;
-    int kbParam = KB_PARAM;
-    int hitAction;
-    double kbV; // px/s, signed
-    long kbMs;
     int dir;
     boolean walking;
     long until;
     boolean left;
-    int stance;
+    boolean held;
     final List<byte[]> frags = new ArrayList<>();
+    final ArrayDeque<Step> ahead = new ArrayDeque<>();
+    double px; // end of the planned path
+    double py;
     int pathMs;
-    int segMs;
-    int segStance = -1;
-    boolean segMoving;
-    double segVx;
     Point pathStart;
     VecCtrlMob vc;
-    int engMs, lastMoving;
+    VecSpace.Fh fh;
+    int seen;
 
     public BotMobDrive(Monster m, boolean server) {
         this.mob = m;
         this.server = server;
-        fx = m.getPosition().x;
-        fy = m.getPosition().y;
+        fx = px = m.getPosition().x;
+        fy = py = m.getPosition().y;
         left = m.isFacingLeft();
         pathStart = new Point(m.getPosition());
         dir = Bot.rng().nextBoolean() ? 1 : -1;
@@ -78,8 +89,8 @@ public final class BotMobDrive {
             if (under != null) {
                 vc = new VecCtrlMob(field.space);
                 vc.ability = 1;
-                vc.setSpeed(speedSum(m), m.getStats().isMobile());
                 vc.setActive(true, (int) fx, cy[0], 0, 0, 0, under);
+                fh = under;
             }
         }
     }
@@ -99,64 +110,145 @@ public final class BotMobDrive {
     }
 
     private void step(Character bot, long t) {
-        boolean attacking = t < attackUntil;
-        boolean knocked = !attacking && kbMs > 0;
-        boolean hurt = !attacking && t < animUntil;
-        int moving = 0;
-        if (knocked) {
-            moving = knock();
-        } else {
-            if (!attacking && !hurt) {
-                moving = think(bot, t);
-                attacking = t < attackUntil; // an attack that just began keeps its stance
-            }
-            moving = run(attacking || hurt ? 0 : moving);
-        }
-        int action = attacking ? stance >> 1 : hurt || knocked ? hitAction : moving != 0 ? MOVE : STAND;
-        stance = action << 1 | (left ? 1 : 0);
-        mob.setStance(stance);
-        if (!server || attacking) {
-            return;
-        }
-        double vx = vc != null ? vc.apVx : knocked ? kbV : moving * flyPxS(mob);
-        if (segMs > 0 && (stance != segStance || segMoving && segMs >= FRAG_MS)) {
-            boolean hitEnded = isHit(segStance) && !isHit(stance);
-            emit();
-            if (hitEnded) {
-                flush(-1);
+        boolean foe = server && bot.isAlive();
+        if (server && held != mob.isBuffedAny(HELD)) {
+            held = !held;
+            if (held && t >= busyUntil && mob.getStats().hitAnimations() > 0) { // stops where he stands, not at the end of the path he was on
+                restart();
+                walkOn(bot, foe, t);
+                report(HIT1 << 1 | (left ? 1 : 0), 0, 0);
             }
         }
-        segStance = stance;
-        segMoving = moving != 0 || knocked;
-        segVx = vx;
-        segMs += STEP_MS;
-        pathMs += STEP_MS;
-        if (pathMs >= REPORT_MS) {
-            emit();
-            flush(-1);
+        if (foe && !held && t >= busyUntil) {
+            act(bot, t);
+        }
+        if (ahead.size() * STEP_MS <= FRAG_MS) { // the next report leaves while the last fragment plays
+            walkOn(bot, foe, t + ahead.size() * STEP_MS);
+            report(-1, 0, 0);
+        }
+        play();
+    }
+
+    /** One 30 ms step of the reported path. */
+    private void play() {
+        Step s = ahead.remove();
+        fx = s.x;
+        fy = s.y;
+        fh = s.fh;
+        mob.setStance(s.stance);
+        Point to = new Point((int) Math.round(fx), (int) Math.round(fy));
+        if (!to.equals(mob.getPosition())) {
+            if (++seen % (FRAG_MS / STEP_MS) == 0) {
+                mob.getMap().moveMonster(mob, to);
+            } else {
+                mob.setPosition(to);
+            }
         }
     }
 
-    /** Decides this step: attack if the bot is in range, else chase him on his platform / wander. Returns the walk direction (0 = standing). */
-    private int think(Character bot, long t) {
+    /** Drops the rest of the path: what comes next starts where the mob stands now. */
+    private void restart() {
+        ahead.clear();
+        frags.clear();
+        pathMs = 0;
+        px = fx;
+        py = fy;
+        pathStart = new Point(mob.getPosition());
+        left = (mob.getStance() & 1) == 1;
+        if (vc != null) {
+            vc.setActive(true, (int) Math.round(fx), (int) Math.round(fy) + 1, 0, 0, 0, fh);
+        }
+    }
+
+    /** Walks or stands on until the report is full (CMovePath flush, 0x6a1502). */
+    private void walkOn(Character bot, boolean foe, long t) {
         Point bp = bot.getPosition();
-        if (server && bot.isAlive()) {
-            left = bp.x < fx;
-            mob.setStance(STAND << 1 | (left ? 1 : 0));
-            if (next != null && cast(bot, t) || attack(bp, t)) {
-                return 0;
+        MonsterStatusEffect buff = mob.getStati(MonsterStatus.SPEED);
+        int speed = speedSum(mob) + (buff == null ? 0 : buff.getStati().getOrDefault(MonsterStatus.SPEED, 0)); // [mob+0x228] + [mob+0x224], 0x67a2a2
+        if (vc != null) {
+            vc.setSpeed(speed, mob.getStats().isMobile());
+        }
+        int still = 0;
+        while (pathMs + still < REPORT_MS) {
+            int go = think(bp, foe, t + pathMs + still);
+            double x = px, y = py, vx = 0, vy = 0;
+            if (vc != null) {
+                vc.step(go, false);
+                x = vc.apX;
+                y = vc.apY - 1;
+                vx = vc.apVx;
+                vy = vc.apVy;
+                if (go != 0 && vx == 0) { // an edge or wall stopped it
+                    go = 0;
+                    dir = -dir;
+                }
+            } else if (go != 0 && isFlying()) {
+                double dx = bp.x - px, dy = bp.y - 25 - py, len = Math.hypot(dx, dy);
+                double s = Math.min(len, pxS(speed) * FRAG_MS / 1000.0);
+                if (len >= 1) {
+                    x = px + dx / len * s;
+                    y = py + dy / len * s;
+                }
+                vx = (x - px) * 1000 / FRAG_MS;
+                vy = (y - py) * 1000 / FRAG_MS;
             }
-            if (BotHit.touching(mob, bp.x, bp.y) != null) {
+            if (go == 0 && x == px && y == py) {
+                still += FRAG_MS;
+                continue;
+            }
+            if (still > 0) {
+                add(px, py, 0, 0, still, false);
+                still = 0;
+            }
+            add(x, y, vx, vy, FRAG_MS, go != 0);
+        }
+        if (still > 0) {
+            add(px, py, 0, 0, still, false);
+        }
+    }
+
+    /** One fragment of the path. It carries the move action, never the hit or attack (0x67ac66: raw 1 move, 2 stand, 6 fly; anything the mob lacks is one frozen frame). */
+    private void add(double x, double y, double vx, double vy, int ms, boolean walks) {
+        int stance = (isFlying() ? FLY : walks ? MOVE : STAND) << 1 | (left ? 1 : 0);
+        VecSpace.Fh on = vc == null ? null : vc.pfh;
+        int n = Math.max(1, Math.round(ms / (float) STEP_MS));
+        for (int i = 1; i <= n; i++) {
+            ahead.add(new Step(px + (x - px) * i / n, py + (y - py) * i / n, stance, on));
+        }
+        px = x;
+        py = y;
+        pathMs += ms;
+        if (!server) {
+            return;
+        }
+        OutPacket o = new ByteBufOutPacket();
+        o.writeByte(0);
+        o.writeShort((int) Math.round(x));
+        o.writeShort((int) Math.round(y) + 2);
+        o.writeShort((int) Math.round(vx));
+        o.writeShort((int) Math.round(vy));
+        o.writeShort(on == null ? 0 : on.sn);
+        o.writeByte(stance);
+        o.writeShort(ms);
+        frags.add(o.getBytes());
+    }
+
+    /** Decides one step of the path: chase him on his platform, else wander. Returns the walk direction (0 = standing). */
+    private int think(Point bp, boolean foe, long t) {
+        if (held) {
+            return 0;
+        }
+        if (foe) {
+            left = bp.x < px;
+            if (BotHit.touching(mob.getId(), new Point((int) Math.round(px), (int) Math.round(py)), left, mob.getPADamage(), bp.x, bp.y) != null) {
                 return 0;
             }
         }
         if (!mob.getStats().isMobile()) {
             return 0;
         }
-        if (server && bot.isAlive() && chases(bp)) {
-            dir = bp.x < fx ? -1 : 1;
-            left = dir < 0;
-            return isFlying() ? fly(dir * flyPxS(mob) * STEP_MS / 1000.0, bp) : dir;
+        if (foe && chases(bp)) {
+            return dir = left ? -1 : 1;
         }
         if (t >= until) {
             walking = !walking;
@@ -169,26 +261,20 @@ public final class BotMobDrive {
             return 0;
         }
         left = dir < 0;
-        return isFlying() ? fly(dir * flyPxS(mob) * STEP_MS / 1000.0, bp) : dir;
+        return dir;
     }
 
-    /** Ground mobs: the engine walks one 90 ms step per three 30 ms ticks; the walk direction in effect (0 = standing or blocked). */
-    private int run(int moving) {
-        if (vc == null) {
-            return moving;
+    /** The pending skill, else an attack that reaches him. */
+    private void act(Character bot, long t) {
+        if (next != null && !mob.isBuffedAny(NO_SKILL) && cast(bot, t) || mob.isBuffedAny(NO_ATTACK)) {
+            return;
         }
-        engMs += STEP_MS;
-        if (engMs >= VecCtrlMob.STEP_MS) {
-            engMs = 0;
-            vc.step(moving, false);
-            put(vc.apX, vc.apY - 1);
-            lastMoving = moving;
-            if (moving != 0 && vc.apVx == 0) { // an edge or wall stopped it
-                lastMoving = 0;
-                dir = -dir;
-            }
+        Point bp = bot.getPosition();
+        int stance = mob.getStance();
+        mob.setStance(stance & ~1 | (bp.x < fx ? 1 : 0)); // an attack faces him
+        if (!attack(bot, bp, t)) {
+            mob.setStance(stance);
         }
-        return moving == 0 ? 0 : lastMoving;
     }
 
     /** Ground mobs chase when the bot stands on their platform; flying mobs always. */
@@ -198,7 +284,7 @@ public final class BotMobDrive {
         }
         BotNav nav = BotNav.of(mob.getMap());
         int p = nav == null ? -1 : nav.platformAt(bp);
-        return p >= 0 && p == nav.platformAt(mob.getPosition());
+        return p >= 0 && p == nav.platformAt(new Point((int) Math.round(px), (int) Math.round(py)));
     }
 
     private boolean isFlying() {
@@ -206,7 +292,7 @@ public final class BotMobDrive {
     }
 
     /** The client's chooser (0x680655): every attack whose range holds the bot and whose mp cost is covered (types 3 and 4 only every 2.5 s) is a candidate, one is picked at random and goes off now. */
-    private boolean attack(Point bp, long t) {
+    private boolean attack(Character bot, Point bp, long t) {
         int id = mob.getId();
         List<Integer> ok = new ArrayList<>();
         for (int i = 0; i < BotHit.attackCount(id); i++) {
@@ -224,7 +310,7 @@ public final class BotMobDrive {
         if (BotHit.type(id, i) >= 3) {
             ballAt = t;
         }
-        perform(ATTACK1 + i, mob.getStats().getAnimationTime("attack" + (i + 1)), t, 0, 0);
+        perform(bot, ATTACK1 + i, mob.getStats().getAnimationTime("attack" + (i + 1)), t, 0, 0);
         BotHooks.onMobAttack(mob, i);
         return true;
     }
@@ -237,7 +323,7 @@ public final class BotMobDrive {
             return false;
         }
         int ms = mob.getStats().getAnimationTime("skill" + nextAction);
-        perform(nextAction + SKILL_ACTION, ms, t, s.getId().type().getId(), s.getId().level());
+        perform(bot, nextAction + SKILL_ACTION, ms, t, s.getId().type().getId(), s.getId().level());
         MonsterInformationProvider mi = MonsterInformationProvider.getInstance();
         int anim = mi.getMobSkillAnimationTime(s);
         List<Character> banish = new ArrayList<>();
@@ -264,131 +350,73 @@ public final class BotMobDrive {
         }
     }
 
-    private void perform(int action, int ms, long t, int skillId, int skillLv) {
-        attackUntil = t + ms;
-        stance = action << 1 | (left ? 1 : 0);
-        mob.setStance(stance);
-        if (segMs > 0) {
-            emit();
-        }
-        if (!frags.isEmpty()) {
-            flush(-1, 0, 0);
-        }
-        segStance = stance;
-        segMs = ms;
-        segVx = 0;
-        emit();
-        flush(stance, skillId, skillLv);
-    }
-
-    /** One 30 ms step of a flyer toward the bot. */
-    private int fly(double dx, Point bp) {
-        double dy = bp.y - 25 - fy;
-        double len = Math.hypot(bp.x - fx, dy);
-        if (len < 1) {
-            return 0;
-        }
-        double s = Math.abs(dx) / len;
-        put(fx + (bp.x - fx) * s, fy + dy * s);
-        return dx < 0 ? -1 : 1;
-    }
-
-    private void put(double x, double y) {
-        fx = x;
-        fy = y;
-        Point to = new Point((int) Math.round(x), (int) Math.round(y));
-        if (!to.equals(mob.getPosition())) {
-            mob.getMap().moveMonster(mob, to);
-        }
+    /** The action's own animation is the report's activity byte; the path stands still under it and then walks on (0x681d99). */
+    private void perform(Character bot, int action, int ms, long t, int skillId, int skillLv) {
+        restart();
+        busyUntil = t + ms;
+        attacking = true;
+        add(px, py, 0, 0, ms, false);
+        int activity = action << 1 | (left ? 1 : 0);
+        walkOn(bot, true, t);
+        report(activity, skillId, skillLv);
     }
 
     synchronized void hit(int action, int attackerX, int damage, int kind, long t) {
-        if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < 6 || action > 8 || t < hitUntil || t < attackUntil) {
+        if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < HIT1 || action > HIT1 + 2 || t < hitUntil || attacking && t < busyUntil) {
             return;
         }
-        int anim = mob.getStats().getAnimationTime("hit" + (action - 5));
+        int anim = mob.getStats().getAnimationTime("hit" + (action - HIT1 + 1));
         hitUntil = t + Math.max(HIT_STATE_MS, anim);
-        animUntil = t + anim;
-        hitAction = action;
+        busyUntil = t + anim;
+        attacking = false;
+        restart();
+        held = mob.isBuffedAny(HELD);
+        int activity = action << 1 | (left ? 1 : 0);
         if (anim >= KB_MIN_ANIM_MS) {
-            int vx = kind == 2 ? KB2_VX : KB_VX;
-            kbParam = kind == 2 ? KB2_PARAM : KB_PARAM;
-            kbV = mob.getPosition().x >= attackerX ? vx : -vx;
-            kbMs = anim;
-            if (vc != null) {
-                vc.knockbackStart((int) kbV, 0);
-                engMs = 0;
-            }
+            knock((mob.getPosition().x >= attackerX ? 1 : -1) * (kind == 2 ? KB2_VX : KB_VX), kind == 2 ? KB2_PARAM : KB_PARAM, anim);
         }
-        if (segMs > 0) {
-            emit();
+        if (pathMs < anim) {
+            add(px, py, 0, 0, anim - pathMs, false);
         }
-        if (server) { // the hit report (0x6818c3) goes out at once, its activity byte the hit stance
-            stance = action << 1 | (left ? 1 : 0);
-            mob.setStance(stance);
-            segStance = stance;
-            segMs = STEP_MS;
-            emit();
-            flush(stance);
-        }
+        walkOn(by, by.isAlive(), t);
+        report(activity, 0, 0);
     }
 
-    private static boolean isHit(int stance) {
-        return stance >> 1 >= 6 && stance >> 1 <= 8;
-    }
-
-    /** One 30 ms chunk of the impulse (the engine's for ground mobs; a flyer decays and slides straight). */
-    private int knock() {
-        kbMs -= STEP_MS;
+    /** The whole impulse at once, in 30 ms chunks (0xa0340c; the engine's for ground mobs, a flyer decays and slides straight). */
+    private void knock(int vx, int param, int ms) {
         if (vc != null) {
-            vc.knockbackChunk(STEP_MS, kbParam);
-            put(vc.apX, vc.apY - 1);
-            if (vc.rpV == 0) {
-                kbMs = 0;
+            vc.knockbackStart(vx, 0);
+        } else if (!isFlying()) {
+            return;
+        }
+        double v = vx;
+        for (int rem = ms; rem > 0 && v != 0; ) {
+            double x = px;
+            int frag = 0;
+            while (frag < FRAG_MS && rem > 0 && v != 0) {
+                int dt = Math.min(rem, STEP_MS);
+                rem -= dt;
+                frag += dt;
+                if (vc != null) {
+                    vc.knockbackChunk(dt, param);
+                    v = vc.rpV;
+                } else {
+                    double nv = Math.signum(vx) * Math.max(0, Math.abs(v) - param / 100.0 * dt / 1000.0);
+                    x += (v + nv) * dt * 0.0005;
+                    v = nv;
+                }
             }
-            return 0;
+            if (vc != null) {
+                add(vc.apX, vc.apY - 1, vc.apVx, vc.apVy, frag, false);
+            } else {
+                add(x, py, v, 0, frag, false);
+            }
         }
-        double v = Math.abs(kbV);
-        double nv = Math.max(0, v - kbParam / 100.0 * STEP_MS / 1000.0);
-        if (isFlying()) {
-            put(fx + Math.signum(kbV) * (v + nv) * STEP_MS * 0.0005, fy);
-        }
-        kbV = Math.signum(kbV) * nv;
-        if (nv == 0) {
-            kbMs = 0;
-        }
-        return 0;
     }
 
-    synchronized void settle() {
-        if (segMs > 0) {
-            emit();
-        }
-        flush(-1);
-    }
-
-    private void emit() {
-        Point p = mob.getPosition();
-        Foothold f = mob.getMap().getFootholds().findBelow(new Point(p.x, p.y - 3));
-        OutPacket o = new ByteBufOutPacket();
-        o.writeByte(0);
-        o.writeShort(p.x);
-        o.writeShort(p.y + 2);
-        o.writeShort((int) Math.round(segVx));
-        o.writeShort(0);
-        o.writeShort(f == null || isFlying() ? 0 : f.getId());
-        o.writeByte(segStance);
-        o.writeShort(segMs);
-        frags.add(o.getBytes());
-        segMs = 0;
-    }
-
-    private void flush(int activity) {
-        flush(activity, 0, 0);
-    }
-
-    private void flush(int activity, int skillId, int skillLv) {
-        if (frags.isEmpty()) {
+    private void report(int activity, int skillId, int skillLv) {
+        pathMs = 0;
+        if (!server) {
             return;
         }
         OutPacket o = new ByteBufOutPacket();
@@ -396,9 +424,8 @@ public final class BotMobDrive {
         frags.forEach(o::writeBytes);
         byte[] body = o.getBytes();
         frags.clear();
-        pathMs = 0;
         Point at = pathStart;
-        pathStart = new Point(mob.getPosition());
+        pathStart = new Point((int) Math.round(px), (int) Math.round(py));
         mob.getMap().broadcastMessage(PacketCreator.moveMonster(mob.getObjectId(), false, activity, skillId, skillLv, 0, at,
                 BotPackets.in(raw(body)), body.length), mob.getPosition());
         if (skillId == 0) {

@@ -1547,6 +1547,15 @@ public class Monster extends AbstractLoadedLife {
         }
     }
 
+    public boolean isBuffedAny(Set<MonsterStatus> any) {
+        statiLock.lock();
+        try {
+            return !stati.isEmpty() && !Collections.disjoint(stati.keySet(), any);
+        } finally {
+            statiLock.unlock();
+        }
+    }
+
     public void setFake(boolean fake) {
         monsterLock.lock();
         try {

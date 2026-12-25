@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("sim")
 class BotLootShareSimTest {
     private static final long RUN_MS = 120_000, OWNED_MS = 15_000;
+    private static final int SEEDS = 10; // two runs swing by 10% on their own
 
     @BeforeAll
     static void init() {
@@ -31,7 +32,7 @@ class BotLootShareSimTest {
     void takesTheDropsOfHisKills(Job job, int level, int map, int leaves) throws Exception {
         int due = 0, taken = 0, kills = 0;
         long litter = 0, steps = 0;
-        for (long seed = 1; seed <= 2; seed++) {
+        for (long seed = 1; seed <= SEEDS; seed++) {
             try (BotSim s = BotEval.hunt(new BotEval.Case("loot share", new BotEval.Spec(job, level, map), map, seed))) {
                 s.self.lead(null);
                 BotSim.setField(s.self.solo, "off", leaves == 0);
@@ -67,7 +68,7 @@ class BotLootShareSimTest {
                 assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw " + s.tickErrors);
             }
         }
-        System.out.printf("[loot] %s %d leaves %d: kills/min %.1f, taken in 15 s %d/%d = %.0f%%, lying > 5 s %.1f%n", job, map, leaves, kills / 4.0, taken, due, 100.0 * taken / Math.max(1, due), (double) litter / steps);
+        System.out.printf("[loot] %s %d leaves %d: kills/min %.1f, taken in 15 s %d/%d = %.0f%%, lying > 5 s %.1f%n", job, map, leaves, kills * 60_000.0 / (SEEDS * RUN_MS), taken, due, 100.0 * taken / Math.max(1, due), (double) litter / steps);
         assertTrue(due == 0 || taken >= 0.85 * due, "BUG: he left loot on the ground: took " + taken + " of " + due);
     }
 }
