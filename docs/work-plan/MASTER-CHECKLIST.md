@@ -116,7 +116,7 @@ Cheap and explainable: each bot keeps outcome stats for its own choices (EWMA / 
 - [~] G2 megaphones (dadd3c8de, reviewed; final suite pending): for fun (gz, drama, jokes) and for selling high-end items (godly, 7/7 or 9/9 60%, 10%/30% successes, GM/white scrolled); scripted, LLM only to answer the player
 - [~] G2b (dadd3c8de: Megaphone, Super, Item, Triple; Heart/Skull/Cheap have no v84 commodity or handler) all megaphone types the v84 data has (map megaphone, super megaphone, item megaphone showing the item, and others like triple or heart/skull if present), bought legitimately and used by persona and purpose
 - [ ] G7 inventory management: keep, NPC or store by value and plan; bag never jammed; storage for later sales and gear (B8)
-- [ ] G3 map/KS etiquette: "cc plz", map claims, KS drama, sharing a map
+- [ ] G3 map/KS etiquette (no "cc", owner): map claims, KS drama, sharing a map
 - [ ] G4 begging both ways: noob bots ask for help, mesos or directions; the player can beg bots (e.g. for Steelies) and some give, by persona
 - [ ] G5 scrolled/godly value from rarity and production cost (scroll prices / success-path probability) → sent to the trade lead
 - [ ] G6 cash-shop outfits: believable, nostalgic NX looks per persona/age/wealth (audit what bots wear now, fix clutter); the outfit is part of how the bot feels real

@@ -45,19 +45,11 @@ class BotSocialSimTest {
         Who eli30 = SocialFixture.who(9000, "Eli", 30, MAP, 0, true);
         assertEquals(1, BotSocialLife.gz(eli30, List.of(SocialFixture.who(vet, "Buddy", 50, FAR, 0, true)), env, SocialFixture.YES).size());
 
-        // 3. a crowded map: a bot asks for a channel change
-        env.now += BotSocialLife.CROWD_GAP_MS;
-        List<Who> crowd = new ArrayList<>(List.of(SocialFixture.who(vet, "Vet", 60, MAP, 40, true)));
-        for (int i = 0; i < 3; i++) {
-            crowd.add(SocialFixture.who(500 + i, "X" + i, 50, MAP, 60, true));
-        }
-        assertTrue(BotSocialLife.plan(eli, crowd, List.of(), env, SocialFixture.YES).stream().anyMatch(a -> a.why().equals("crowd etiquette")));
-
-        // 4. a noob asks him for help
+        // 3. a noob asks him for help
         assertTrue(BotSocialLife.plan(eli, List.of(SocialFixture.who(social, "Newbie", 10, MAP, 40, true)), List.of(), env, SocialFixture.YES).stream()
                 .anyMatch(a -> a.why().equals("noob asks")));
 
-        // 5. he begs a rich generous bot for 1k and a trade with the mesos follows, from the bot's own purse
+        // 4. he begs a rich generous bot for 1k and a trade with the mesos follows, from the bot's own purse
         int[] purse = {50_000};
         String line = BotCharity.act(vet, 9000, new Rel(true, true, false, 3), "1k plz", new BotCharity.Hands() {
             public int mesos() {

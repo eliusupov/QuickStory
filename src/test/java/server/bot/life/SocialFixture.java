@@ -12,7 +12,6 @@ import java.util.Random;
 /** Stubs for the social-life tests: a world with a clock, relations and memories, and a Random that always says yes. */
 final class SocialFixture implements Env {
     long now = 1_000_000_000L;
-    int cap = 3;
     final Map<Long, Rel> rels = new HashMap<>();
     final Map<Long, List<String>> mems = new HashMap<>();
 
@@ -36,10 +35,6 @@ final class SocialFixture implements Env {
 
     public List<String> memories(int bot, int player) {
         return mems.getOrDefault(BotSocialLife.key(bot, player), List.of());
-    }
-
-    public int cap(int map) {
-        return cap;
     }
 
     public String mapName(int map) {

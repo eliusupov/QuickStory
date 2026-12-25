@@ -1,6 +1,9 @@
 package server.bot.brain;
 
 import client.Character;
+import provider.DataProviderFactory;
+import provider.DataTool;
+import provider.wz.WZFiles;
 import server.bot.BotClient;
 import server.bot.BotClock;
 import server.bot.BotTalk;
@@ -14,6 +17,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** How a bot types: a stable per-bot persona applied to every outgoing line (LLM or template), a typing delay, and a filter for what a 2005 player would never say. No LLM here. */
 public final class BotVoice {
@@ -60,6 +64,22 @@ public final class BotVoice {
             + "how can i|\\bassist|my pleasure|great question|sure thing|hope (?:you|this)|day going|have a (?:great|nice|wonderful) day|\\bas an ai\\b|[—–]).*");
     private static final Pattern LEAK = Pattern.compile("(?is).*(brain offline|something broke|did not get that|\\bexception\\b|stack ?trace|\\bnull\\b|\\bhttp \\d{3}\\b|"
             + "\\bjson\\b|java\\.|lm studio|language model|\\bllm\\b|[{}]).*");
+
+    /** Swearing, the client's own curse list (it shows those as ***) and "cc" (owner: bots never say it). */
+    private static final Pattern BANNED = banned();
+
+    private static Pattern banned() {
+        String curses = "";
+        try {
+            curses = DataProviderFactory.getDataProvider(WZFiles.ETC).getData("Curse.img").getChildren().stream().map(d -> DataTool.getString(d, "").strip())
+                    .filter(w -> !w.isEmpty() && !w.equalsIgnoreCase("blow")) // Savage Blow
+                    .map(Pattern::quote).collect(Collectors.joining("|", "|\\b(?:", ")\\b"));
+        } catch (RuntimeException e) {
+            log.warn("no Curse.img: only the built-in swear words are blocked", e);
+        }
+        return Pattern.compile("(?i)\\bcc(?:'?s|'?ing|'?ed|'?d)?\\d*\\b|\\b(?:wtf\\w*|stfu|gtfo|ffs|omfg|bs|ass(?:es)?|(?:bad|kick|dumb|jack|lame)ass\\w*|dayum|dammit|crap\\w*|piss\\w*)\\b"
+                + "|\\b(?:the|da|oh|as|to) hell\\b|\\bhell (?:yeah|no|of a)\\b|fu+c?k|sh[i1!]t|b[i1]tch|damn|balls\\b|\\b[a-z]{1,2}\\*+[a-z]*" + curses);
+    }
 
     private BotVoice() {
     }
@@ -192,7 +212,7 @@ public final class BotVoice {
 
     /** True for a model line a 2005 player would not write: assistant register, dashes, a long sentence, or machine words. Use before sending model text. */
     public static boolean rejects(String line) {
-        if (line == null || ASSISTANT.matcher(line).matches() || LEAK.matcher(line).matches()) {
+        if (line == null || ASSISTANT.matcher(line).matches() || leaks(line)) {
             return true;
         }
         for (String sentence : line.split("[.!?]+")) {
@@ -205,7 +225,11 @@ public final class BotVoice {
 
     /** True for text that must never be shown in chat whoever wrote it. */
     static boolean leaks(String line) {
-        return LEAK.matcher(line).matches();
+        return LEAK.matcher(line).matches() || swears(line);
+    }
+
+    public static boolean swears(String line) {
+        return BANNED.matcher(line).find();
     }
 
     /** The one way out for a bot line: styled, delayed by typing time, never an error. spentMs: time already used since the player's line. */

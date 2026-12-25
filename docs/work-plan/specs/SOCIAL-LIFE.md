@@ -11,7 +11,7 @@ Entry points: `BotSocialLife.start()` (20 s sweep on the timer), `BotSocialLife.
 - AC3 nothing for a scammer, nobody when no real player is online. No LLM.
 
 ## G3 etiquette (`BotSocialLife`)
-- AC1 crowded map (bots on it >= `BotZones.capOf`) with a real player on it: one bot (grinder/joker/vet types first) says "cc plz" style lines, per map once per 10 min.
+- AC1 removed by the owner: bots never say "cc" or ask players to change channel.
 - AC2 KS drama: the line a robbed bot says is persona flavoured and escalates with how often he did it (`ksLine`); the KS is remembered (BotRelation KS note, existing).
 - AC3 never KS a real player: EXISTING (`BotTarget.farmable` skips mobs damaged by anyone outside own party; `BotEngage` emits KS). Not changed.
 
@@ -47,4 +47,4 @@ Entry points: `BotSocialLife.start()` (20 s sweep on the timer), `BotSocialLife.
 - AC4 the nearest bot on screen (or the named one) answers, in persona; a shy bot may not know ("idk sry").
 
 ## Sim (`BotSocialSimTest`)
-One scripted player meets bots through: a known bot whispers, he levels (gz), a crowd says cc plz, he begs 1k, a noob begs him, he asks to join a full party, a scroll booms in earshot (one LLM stub call), a stranger has heard of him, he asks where to train and how to reach a town.
+One scripted player meets bots through: a known bot whispers, he levels (gz), he begs 1k, a noob begs him, he asks to join a full party, a scroll booms in earshot (one LLM stub call), a stranger has heard of him, he asks where to train and how to reach a town.

@@ -59,7 +59,7 @@ public final class BotTradeChat {
     static final long BACKOFF_MS = 2 * 60 * 60_000L; // BotSocial.BACKOFF_MS
     static final int LIST_MAX = 3;
     static final double SNIPE = 0.75;                // a quarter under fair is a steal
-    private static final String[] LATE = {"aw", "too slow", "damn"};
+    private static final String[] LATE = {"aw", "too slow", "argh"};
     private static final Pattern TAKE = Pattern.compile("\\b(?:buy|take|want|need|get|taking|buying)\\b.*\\b(?:that|it|this|one)\\b|\\bill buy\\b");
 
     private static final class Pick {

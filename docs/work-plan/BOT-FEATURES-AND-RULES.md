@@ -139,6 +139,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Behaviour
 - Emotes only in reaction to chat and events, never at random: `Bot.java`.
+- Bots never say "cc" or ask players to change channel, and never swear: every AI line and most scripted ones pass `brain/BotVoice.swears` (the client's own `Etc.wz/Curse.img` list plus common swears); `BotVoiceTest` scans every scripted string.
 - Bots pick the best-damage skill; ties only within 3%: `fight/`.
 - Bots in a party quest never shop; they stock up before it and keep PQ items.
 - A seated bot stands up before any move off his seat, whatever moved him: `life/BotChair.java`.

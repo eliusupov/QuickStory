@@ -23,14 +23,14 @@ import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The social life around real players, all scripted (SOCIAL-LIFE.md): buddies who remember him (G1), crowd etiquette and kill-steal drama (G3), noobs who beg
+ * The social life around real players, all scripted (SOCIAL-LIFE.md): buddies who remember him (G1), kill-steal drama (G3), noobs who beg
  * him (G4), and the one entry for his chat lines (guide, begging, party room). Planning is pure (`plan`), the sweep only builds snapshots and runs the acts.
  */
 public final class BotSocialLife {
     // behaviour, not game data
-    static final long SWEEP_MS = 20_000, G1_PLAYER_GAP_MS = 15 * 60_000L, G1_PAIR_GAP_MS = 2 * 3_600_000L, CROWD_GAP_MS = 10 * 60_000L, ASK_PLAYER_GAP_MS = 20 * 60_000L,
+    static final long SWEEP_MS = 20_000, G1_PLAYER_GAP_MS = 15 * 60_000L, G1_PAIR_GAP_MS = 2 * 3_600_000L, ASK_PLAYER_GAP_MS = 20 * 60_000L,
             ASK_PAIR_GAP_MS = 2 * 3_600_000L, GZ_PAIR_GAP_MS = 10 * 60_000L;
-    static final int G1_SWEEP_PCT = 8, CROWD_PCT = 25, ASK_PCT = 10, NOOB_LEVEL = 20, GZ_MAX = 2, MILESTONE = 10;
+    static final int G1_SWEEP_PCT = 8, ASK_PCT = 10, NOOB_LEVEL = 20, GZ_MAX = 2, MILESTONE = 10;
 
     /** A real player or a bot as the planner sees it. */
     record Who(int id, String name, int level, int map, int x, int y, boolean free) {
@@ -53,8 +53,6 @@ public final class BotSocialLife {
         Rel rel(int bot, int player);
 
         List<String> memories(int bot, int player);
-
-        int cap(int map);
 
         String mapName(int map);
 
@@ -80,7 +78,6 @@ public final class BotSocialLife {
 
     private static final Map<Integer, Long> PLAYER_GAP = new ConcurrentHashMap<>();
     private static final Map<Long, Long> PAIR_GAP = new ConcurrentHashMap<>();
-    private static final Map<Integer, Long> MAP_GAP = new ConcurrentHashMap<>();
 
     private BotSocialLife() {
     }
@@ -90,7 +87,6 @@ public final class BotSocialLife {
         PLAYER_GAP.clear();
         PAIR_GAP.clear();
         OPEN_GAP.clear();
-        MAP_GAP.clear();
         BotRep.clear();
         BotCharity.clear();
         BotCircles.clear();
@@ -119,10 +115,6 @@ public final class BotSocialLife {
 
         public List<String> memories(int bot, int player) {
             return BotMemory.active(bot, player).stream().map(m -> m.kind().name() + ":" + m.text()).toList();
-        }
-
-        public int cap(int map) {
-            return BotZones.capOf(map);
         }
 
         public String mapName(int map) {
@@ -248,13 +240,12 @@ public final class BotSocialLife {
         }
     }
 
-    /** Everything one sweep may do for one player: at most one G1 whisper, one crowd line, one noob ask, one circle chat, one stranger line. */
+    /** Everything one sweep may do for one player: at most one G1 whisper, one noob ask, one circle chat, one stranger line. */
     static List<Act> plan(Who p, List<Who> near, List<Who> known, Env env, Random r) {
         long now = env.now();
         List<Act> out = new ArrayList<>();
         List<Who> screen = near.stream().filter(w -> w.id() != p.id() && w.near(p)).toList();
         g1(p, known, env, r, now, out);
-        crowd(p, near, screen, env, r, now, out);
         ask(p, screen, env, r, now, out);
         BotCircles.chat(p, screen, r, now, out);
         BotRep.stranger(p, screen, env, r, now, out);
@@ -364,36 +355,6 @@ public final class BotSocialLife {
     static String gzLine(Who p, Random r) {
         String g = pick(GZ, r);
         return g.contains("%d") ? String.format(g, p.level()) : g.contains("%s") ? String.format(g, p.name()) : g;
-    }
-
-    private static final Map<BotPersona.Archetype, String[]> CC = Map.of(
-            BotPersona.Archetype.GRINDER, new String[]{"cc plz", "too many ppl cc", "cc?"},
-            BotPersona.Archetype.JOKER, new String[]{"this map is full lol cc", "cc plz im not sharing", "ppl everywhere, cc"},
-            BotPersona.Archetype.VET, new String[]{"crowded, try another ch", "full here, cc if u can", "cc plz, no mobs left"},
-            BotPersona.Archetype.CHILL, new String[]{"so crowded, cc?", "cc anyone"},
-            BotPersona.Archetype.SOCIAL, new String[]{"wow crowded, cc?", "cc plz anyone"});
-
-    private static void crowd(Who p, List<Who> near, List<Who> screen, Env env, Random r, long now, List<Act> out) {
-        long bots = near.stream().filter(w -> w.id() != p.id()).count();
-        Long last = MAP_GAP.get(p.map());
-        if (screen.isEmpty() || bots < Math.max(2, env.cap(p.map())) || last != null && now - last < CROWD_GAP_MS || r.nextInt(100) >= CROWD_PCT) {
-            return;
-        }
-        Who pick = null;
-        for (Who w : screen) {
-            String[] pool = CC.get(BotPersona.of(w.id()).type());
-            if (w.free() && pool != null && (pick == null || r.nextBoolean())) {
-                pick = w;
-            }
-        }
-        if (pick != null) {
-            MAP_GAP.put(p.map(), now);
-            out.add(new Act(pick.id(), p.id(), false, ccLine(pick.id(), r), "crowd etiquette"));
-        }
-    }
-
-    static String ccLine(int bot, Random r) {
-        return pick(CC.get(BotPersona.of(bot).type()), r);
     }
 
     private static final String[] ASK_MESO = {"can i have 1k pls", "any spare mesos? lost all my money", "plz 5k, need pots", "pls give me some mesos"};

@@ -62,6 +62,35 @@ class BotVoiceTest {
         }
     }
 
+    /** Every scripted line too: any string in the bots' code that the filter would star out fails here, except names and patterns that are never said. */
+    @Test
+    void neverSwearsAndNeverSaysCc() throws Exception {
+        for (String bad : List.of("cc plz", "CC?", "this map is full lol cc", "cc3", "im ccing", "cc'd", "wtf", "oh damn", "bullshit", "f*** it", "dumbass", "what the hell", "ur a FAG")) {
+            assertTrue(BotVoice.rejects(bad) && BotVoice.leaks(bad), bad);
+        }
+        for (String good : List.of("savage blow", "come ch3", "im on ch 12", "accept", "nice class", "pass me the glass", "hello", "grape juice", "2*3", "lmao ok", "success")) {
+            assertFalse(BotVoice.swears(good), good);
+        }
+        java.util.regex.Pattern literal = java.util.regex.Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+        List<String> said = new java.util.ArrayList<>();
+        try (var files = java.nio.file.Files.walk(java.nio.file.Path.of("src/main"))) {
+            for (var f : files.filter(x -> x.toString().replace('\\', '/').contains("server/bot/") && x.toString().endsWith(".java") || x.toString().endsWith("-lines.tsv")).toList()) {
+                for (String l : java.nio.file.Files.readAllLines(f)) {
+                    if (l.contains("Pattern.compile(") || l.contains(".matches(")) {
+                        continue;
+                    }
+                    if (f.toString().endsWith(".tsv")) {
+                        said.add(l.substring(l.lastIndexOf('\t') + 1));
+                    }
+                    literal.matcher(l).results().forEach(m -> said.add(m.group(1)));
+                }
+            }
+        }
+        assertTrue(said.size() > 3000, "lines read: " + said.size());
+        assertEquals(List.of(), said.stream().filter(x -> x.length() <= 90 && !x.matches(".*[\\\\|^].*") && !List.of("cc", "he lowballs").contains(x)) // patterns, prompts, parser words, a memory note
+                .filter(BotVoice::swears).toList());
+    }
+
     @Test
     void filterRejectsTheAssistantRegister() {
         for (String bad : List.of("Hey there! How's your day going?", "Need anything?", "I'd be happy to help", "Certainly, one moment", "sure thing - coming",

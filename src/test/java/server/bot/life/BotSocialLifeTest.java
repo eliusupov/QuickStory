@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** G1 buddies who remember, gz on a level, G3 crowd manners and kill-steal drama, G4 noobs who beg. */
+/** G1 buddies who remember, gz on a level, G3 kill-steal drama, G4 noobs who beg. */
 class BotSocialLifeTest {
     private static final int MAP = 100000000, FAR = 101000000;
     private SocialFixture env;
@@ -90,27 +90,6 @@ class BotSocialLifeTest {
         };
         assertTrue(BotSocialLife.gz(p31, List.of(SocialFixture.who(201, "B", 40, FAR, 0, true)), env, skip).isEmpty());
         assertFalse(BotSocialLife.gz(p31, List.of(SocialFixture.who(201, "B", 40, FAR, 0, true)), env, SocialFixture.YES).isEmpty());
-    }
-
-    @Test
-    void aCrowdedMapMakesOneBotAskForAChannelChangeOnceInTenMinutes() {
-        int vet = SocialFixture.idOf(BotPersona.Archetype.VET, 0);
-        List<Who> near = new ArrayList<>(List.of(SocialFixture.who(vet, "Vet", 60, MAP, 50, true)));
-        for (int i = 0; i < 4; i++) {
-            near.add(SocialFixture.who(300 + i, "X" + i, 50, MAP, 80, true));
-        }
-        List<Act> acts = plan(near, List.of());
-        assertTrue(acts.stream().anyMatch(a -> a.why().equals("crowd etiquette") && !a.whisper() && a.line().contains("cc")), acts.toString());
-        env.now += 60_000;
-        assertTrue(plan(near, List.of()).stream().noneMatch(a -> a.why().equals("crowd etiquette")), "once per ten minutes");
-    }
-
-    @Test
-    void noCrowdNoComplaint() {
-        env.cap = 12;
-        int vet = SocialFixture.idOf(BotPersona.Archetype.VET, 0);
-        assertTrue(plan(List.of(SocialFixture.who(vet, "Vet", 60, MAP, 50, true), SocialFixture.who(300, "X", 50, MAP, 80, true)), List.of()).stream()
-                .noneMatch(a -> a.why().equals("crowd etiquette")));
     }
 
     @Test

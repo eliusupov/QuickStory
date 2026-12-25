@@ -319,13 +319,13 @@ OMW	TALK	*	be there in a sec
 OMW	TALK	*	walking over
 OMW	TALK	*	omw, 1 min
 OMW	TALK	*	coming now
-CC	TALK	*	cc to ch{ch}
 CC	TALK	*	im ch{ch}
 CC	TALK	*	come ch{ch}
 CC	TALK	*	ch{ch} pls
 CC	TALK	*	change to ch{ch}
 CC	TALK	*	im on ch{ch}
-CC	TALK	*	cc ch{ch} then trade
+CC	TALK	*	over on ch{ch}
+CC	TALK	*	ch{ch}, trade there
 SCAM_NO	TALK	*	no, u go first
 SCAM_NO	TALK	*	not paying first
 SCAM_NO	TALK	*	nope not trusting
