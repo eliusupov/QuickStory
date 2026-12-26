@@ -144,7 +144,7 @@ public final class BotCreate {
             {{400, 410, 411, 412}, {200}}, {{200, 230, 231, 232}, {130}}, {{300, 310, 311, 312}, {110}},
             {{100, 130, 131, 132}, {100}}, {{100, 110, 111, 112}, {80}}, {{400, 420, 421, 422}, {80}}};
     static final int SPREAD = 2000; // the first ones spread over every branch; the rest of the first roster are Night Lords (owner)
-    static final int ONLINE_MAX = 5000; // owner; the perf check (BOT-PERF.md) put 3000 at about 4.6 of 16 cores, beat p95 near 10 ms of 16
+    static final int ONLINE_MAX = 2500; // owner; the perf check (BOT-PERF.md) put 3000 at about 4.6 of 16 cores, beat p95 near 10 ms of 16
     static final String ACCOUNT = "bot"; // resident accounts are bot1 .. bot2000; account names are never shown to players
     static Path notes = Path.of("bots"); // old notes / life files here are imported into bot_data
     static final int WORLD = 0;

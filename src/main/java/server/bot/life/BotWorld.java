@@ -75,7 +75,7 @@ public final class BotWorld {
     private static final int LOGINS_PER_MINUTE = 500; // owner: residents come online in batches of 500
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
-    private static final int FILL_PER_MINUTE = 20, FILL_TO = 4300; // owner: 1000 at once over the 3300 there were, the rest trickle in
+    private static final int FILL_PER_MINUTE = 20, FILL_TO = 2150; // goes with ONLINE_MAX: below this many living bots newcomers come at once, the rest trickle in
     private static final int LOGOUTS_PER_MINUTE = 40, PENDING_ALTS_MAX = 3, ALT_LEVEL = 30;
     private static final long KEEP_MAX_MS = 6 * 60 * MINUTE_MS, BREAK_MIN_MIN = 30, BREAK_MAX_MIN = 60;
     private static final long LEASH_QUIET_MS = 5 * MINUTE_MS, NO_CREATE_MS = 10 * MINUTE_MS, FAIL_HOLD_MS = 10 * MINUTE_MS, ALT_WAIT_MS = 30 * MINUTE_MS;
@@ -319,6 +319,7 @@ public final class BotWorld {
             r.pace.gained(c.getLevel(), gained(r.lastLevel, r.lastExp, c.getLevel(), c.getExp()));
             r.lastLevel = c.getLevel();
             r.lastExp = c.getExp();
+            r.job = c.getJob().getId();
             Party party = c.getParty();
             if (party != null) {
                 for (PartyCharacter pc : party.getMembers()) {
@@ -524,13 +525,14 @@ public final class BotWorld {
                 busy.add(r.accId);
             }
         }
-        Set<Integer> spare = new HashSet<>(); // accounts that could send an under-budget character to replace an over-budget one
+        Map<Integer, Set<Integer>> spare = new HashMap<>(); // job -> accounts that could send an under-budget character to replace an over-budget one
         for (Res r : RES.values()) {
             if (!r.on && !busy.contains(r.accId) && now >= r.holdUntil && BotAttack.playable(r.job) && played.get(r.accId) < budget.get(r.accId) && !absent(r, today)) {
-                spare.add(r.accId);
+                spare.computeIfAbsent(r.job, j -> new HashSet<>()).add(r.accId);
             }
         }
-        int underFree = spare.size();
+        Map<Integer, Integer> underFree = new HashMap<>();
+        spare.forEach((job, accs) -> underFree.put(job, accs.size()));
         List<Res> due = new ArrayList<>();
         for (Res r : on) {
             if (p.leashed(r)) {
@@ -550,10 +552,12 @@ public final class BotWorld {
             if (out >= LOGOUTS_PER_MINUTE) {
                 break;
             }
-            if (over && underFree <= 0 || p.busy(r)) { // over budget alone leaves only while an under-budget one can take his place
+            if (over && underFree.getOrDefault(r.job, 0) <= 0 || p.busy(r)) { // over budget alone leaves only while an under-budget one can take his place
                 continue;
             }
-            underFree -= over ? 1 : 0;
+            if (over) {
+                underFree.merge(r.job, -1, Integer::sum);
+            }
             boolean alt = pendingAlts > 0 && BotCreate.quotaLeft(madeToday) > 0 && r.charId == main.get(r.accId) && lowest.get(r.accId) >= ALT_LEVEL
                     && (BotLife.habit(r.accId).ordinal() >= BotLife.Habit.HARDCORE.ordinal() || now - pendingSince >= ALT_WAIT_MS); // owner: a no-lifer opens a new character too
             r.pace.offAt = now;
@@ -644,22 +648,31 @@ public final class BotWorld {
                 weights.put(r.charId, w);
             }
         }
-        Map<Integer, Res> byId = new HashMap<>();
-        Map<Integer, Double> drawn = new HashMap<>();
+        Map<Integer, List<Res>> byJob = new HashMap<>();
         for (Res r : best.values()) {
-            byId.put(r.charId, r);
-            drawn.put(r.charId, weights.get(r.charId));
+            byJob.computeIfAbsent(r.job, j -> new ArrayList<>()).add(r);
         }
-        for (int id : BotLife.logins(drawn, need - picks.size(), rng)) {
-            picks.add(byId.remove(id));
-        }
-        List<Res> rest = new ArrayList<>(byId.values()); // too few with weight: the least overspent fill the gap
-        rest.sort(Comparator.comparingInt((Res r) -> played.get(r.accId) - budget.get(r.accId)));
+        Map<Integer, Integer> here = new HashMap<>();
+        RES.values().stream().filter(r -> r.on).forEach(r -> here.merge(r.job, 1, Integer::sum));
+        picks.forEach(r -> here.merge(r.job, 1, Integer::sum));
         int short_ = Math.max(0, need - picks.size());
-        int over = short_ - Math.min(short_, rest.size());
-        for (Res r : rest.subList(0, Math.min(short_, rest.size()))) {
-            picks.add(r);
-            over += played.get(r.accId) >= budget.get(r.accId) ? 1 : 0;
+        Map<Integer, Integer> seats = seats(here, byJob, short_);
+        int over = short_ - seats.values().stream().mapToInt(n -> n).sum();
+        for (Map.Entry<Integer, Integer> e : seats.entrySet()) {
+            Map<Integer, Res> byId = new HashMap<>();
+            Map<Integer, Double> drawn = new HashMap<>();
+            for (Res r : byJob.get(e.getKey())) {
+                byId.put(r.charId, r);
+                drawn.put(r.charId, weights.get(r.charId));
+            }
+            List<Integer> in = BotLife.logins(drawn, e.getValue(), rng);
+            in.forEach(id -> picks.add(byId.remove(id)));
+            List<Res> rest = new ArrayList<>(byId.values()); // too few with weight: the least overspent fill the gap
+            rest.sort(Comparator.comparingInt((Res r) -> played.get(r.accId) - budget.get(r.accId)));
+            for (Res r : rest.subList(0, e.getValue() - in.size())) {
+                picks.add(r);
+                over += played.get(r.accId) >= budget.get(r.accId) ? 1 : 0;
+            }
         }
         for (Res r : picks) {
             enter(p, r, now, rng);
@@ -682,6 +695,22 @@ public final class BotWorld {
                 pendingAlts++;
             }
         }
+    }
+
+    /** How many of each job log in now, so the jobs online keep the shares they have among everyone who could be (owner). here: online by job. */
+    private static Map<Integer, Integer> seats(Map<Integer, Integer> here, Map<Integer, List<Res>> offline, int need) {
+        double all = here.values().stream().mapToInt(n -> n).sum() + offline.values().stream().mapToInt(List::size).sum();
+        Map<Integer, Double> room = new HashMap<>();
+        offline.forEach((job, l) -> room.put(job, BotCreate.ONLINE_MAX * (here.getOrDefault(job, 0) + l.size()) / all - here.getOrDefault(job, 0)));
+        Map<Integer, Integer> out = new HashMap<>();
+        for (int i = 0; i < need && !room.isEmpty(); i++) {
+            int job = Collections.max(room.entrySet(), Map.Entry.comparingByValue()).getKey();
+            room.merge(job, -1.0, Double::sum);
+            if (out.merge(job, 1, Integer::sum) == offline.get(job).size()) {
+                room.remove(job);
+            }
+        }
+        return out;
     }
 
     /** Logs him in and starts his session. */

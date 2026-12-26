@@ -137,7 +137,7 @@ class BotWorldRotationTest {
                 boolean overSafe = false;
                 for (BotWorld.Res r : BotWorld.RES.values()) {
                     boolean over = played.get(r.accId) >= BotLife.budgetMin(r.accId, today);
-                    if (r.on && over && r.keepers.isEmpty() && !f.leashedAt(r, f.now) && !f.busyAt(r, f.now) && f.now - r.leashedAt >= 5 * MIN) {
+                    if (r.on && r.onSince != f.now && over && r.keepers.isEmpty() && !f.leashedAt(r, f.now) && !f.busyAt(r, f.now) && f.now - r.leashedAt >= 5 * MIN) {
                         overSafe = true;
                     }
                     if (!r.on && !online.containsKey(r.accId) && !over && r.pace.offAt != f.now && r.holdUntil <= f.now && r.charId < f.bornAt(f.now) && !BotWorld.absent(r, today)) {
@@ -159,6 +159,37 @@ class BotWorldRotationTest {
         assertTrue(f.maxGap <= 48 * HOUR, "longest offline before a login: " + f.maxGap / HOUR + " h");
         assertTrue(f.firstCreateAt - t0 >= 10 * MIN);
         assertTrue(f.created > 0, "a shortfall should have made characters");
+    }
+
+    @Test
+    void jobsOnlineKeepTheirShareOfTheRoster() {
+        Random rng = new Random(5);
+        int[] jobs = {100, 100, 110, 110, 110, 110, 200, 200, 210, 210, 410, 410, 410, 410, 410, 410, 410, 2110, 1310, 0};
+        int pool = BotCreate.ONLINE_MAX * 7 / 4;
+        for (int i = 0; i < pool; i++) {
+            int job = jobs[i % jobs.length];
+            add(i + 1, job % 100 == 0 ? 10 + rng.nextInt(20) : 30 + rng.nextInt(40)).job = job;
+        }
+        Fake f = new Fake();
+        LocalDate today = LocalDate.of(2031, 1, 1);
+        long start = 1_800_000_000_000L;
+        BotWorld.RES.values().forEach(r -> r.pace.offAt = start); // a restart: everyone left just now
+        BotWorld.boot(start, today, BotCreate.DAILY_MAX);
+        for (int m = 1; m <= 6 * 60; m++) {
+            f.now = start + m * MIN;
+            BotWorld.rotate(f, f.now, today, rng);
+            if (m <= BotCreate.ONLINE_MAX / 500 + 1) {
+                continue;
+            }
+            Map<Integer, Integer> on = new HashMap<>(), all = new HashMap<>();
+            BotWorld.RES.values().forEach(r -> {
+                all.merge(r.job, 1, Integer::sum);
+                on.merge(r.job, r.on ? 1 : 0, Integer::sum);
+            });
+            int minute = m;
+            assertEquals(BotCreate.ONLINE_MAX, on.values().stream().mapToInt(n -> n).sum(), "online at minute " + m);
+            all.forEach((job, n) -> assertEquals((double) n / BotWorld.RES.size(), (double) on.get(job) / BotCreate.ONLINE_MAX, 0.02, "job " + job + " at minute " + minute));
+        }
     }
 
     @Test

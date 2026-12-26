@@ -3,7 +3,7 @@
 One line per decided rule, with the number and the file that owns it. Paths are under `src/main/java/server/bot/` unless noted. Details live in the plan docs next to this file; if a plan contradicts this page, the code wins and this page follows the code.
 
 ## Population
-- Up to 5000 online at all times (flat, no daily wave), on 5 channels: `ONLINE_MAX`, `life/BotCreate.java`. Under 4300 living bots the world makes 20 newcomers a minute outside the daily quota (`BotWorld.FILL_TO`); past that the rest arrive with the daily stream. Fill 500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
+- Up to 2500 online at all times (flat, no daily wave), on 5 channels: `ONLINE_MAX`, `life/BotCreate.java`. Each job keeps the share online that it has among all bots who could log in: `BotWorld.seats`. Under 2150 living bots the world makes 20 newcomers a minute outside the daily quota (`BotWorld.FILL_TO`); past that the rest arrive with the daily stream. Fill 500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
 - To scale: change those two numbers and `channels` in `config.yaml` (now 5 for Scania), then wipe.
 - Every account (player or bot) has 12 character slots and a 96-slot storage: changeSet in `src/main/resources/db/changelog-tables.xml`.
 - Play budget per day by habit: casual 60-120 min, regular 180-240, hardcore 300-360, fresh pick each day in 15 min steps; offline 36 h = logged in first: `life/BotLife.java`.
