@@ -30,3 +30,6 @@ database/docker-pg-db-data
 # built client edits (rebuild with each folder's build.cmd)
 tools/item-lock-sellall/*.dll
 tools/userinfo-tooltip/*.dll
+tools/equip-range-tooltip/*.dll
+tools/price-tooltip/*.dll
+tools/*/*.obj
