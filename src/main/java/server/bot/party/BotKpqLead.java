@@ -280,6 +280,7 @@ public final class BotKpqLead {
             return false;
         }
         BotKpq.arrived(b.kpq, map.getId());
+        b.kpq.hunt = false;
         if (stage == last + 1) {
             return bonus(l, b, eim, map, pos, now);
         }
@@ -293,7 +294,7 @@ public final class BotKpqLead {
         return stage == 1 ? passes(b, map, pos, now, eim.getPlayerCount() - 1) : puzzle(l, b, eim, map, pos, now, stage);
     }
 
-    /** Stages 1 and 5: he waits by Cloto, picks up the passes the party drops at his feet, and hands them in once he has enough. */
+    /** Stages 1 and 5: he hunts with the party (owner) until it holds the passes, then waits by Cloto, picks up those dropped for him and hands them in. */
     private static boolean passes(Bot b, MapleMap map, Point pos, long now, int need) {
         Character c = b.bot;
         if (c.getItemQuantity(BotKpq.PASS, false) >= need) {
@@ -302,6 +303,9 @@ public final class BotKpqLead {
         MapItem pass = dropped(b, map, pos);
         if (pass != null) {
             b.engage.fight(map, pos, now, null, pass, true);
+            return true;
+        }
+        if (!BotKpq.gathered(b, c, map, BotKpq.PASS, need) && BotKpq.hunt(b, b.kpq, map, pos, now, id -> id == BotKpq.PASS, false)) { // his kills' coupons lie for the others
             return true;
         }
         return byCloto(b, map, pos);

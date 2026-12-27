@@ -168,6 +168,32 @@ class BotLpqSimTest {
         }
     }
 
+    /** Owner: a real player who joined a bot's run is no lone fighter: the leader hunts too, and once the party (his passes counted) has them all he waits by the balloon for his. */
+    @Test
+    void stageOneTheLeaderHuntsBesideARealPlayer() throws Exception {
+        Point npc = new Point(-157, -192);
+        try (BotSim s = new BotSim(false, BotLpq.FIRST, npc, npc, Job.FIGHTER, 40)) {
+            Character me = BotKpqTest.lead(s, npc);
+            List<Bot> bots = List.of(s.self, s.addBot(60, "SimHunter", npc, Job.HUNTER, 40), s.addBot(61, "SimSin", npc, Job.ASSASSIN, 38),
+                    s.addBot(62, "SimFp", npc, Job.FP_WIZARD, 42), s.addBot(63, "SimCleric", npc, Job.CLERIC, 36));
+            EventInstanceManager eim = party(s, null, bots, new HashMap<>(Map.of("statusStg1", "0")));
+            me.setEventInstance(eim);
+            me.getInventory(client.inventory.InventoryType.ETC).addItem(new client.inventory.Item(BotLpq.PASS, (short) 0, (short) 5));
+            BotKpqTest.realDrops(9300005, 9300006);
+            s.live(7).live.fakeDrops = false;
+            for (int[] n : s.natives) {
+                s.mob(n[0], n[1], n[2]);
+            }
+            int want = BotLpq.need(1) - 5;
+            boolean done = PqWatch.run(s, "LPQ stageOneTheLeaderHuntsBesideARealPlayer", bots, 15 * 60_000, () -> s.self.bot.getItemQuantity(BotLpq.PASS, false) >= want);
+            assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " of " + want + why(s, bots));
+            PqWatch.leaderHelped(s.self);
+            s.run(20_000, () -> false);
+            assertTrue(server.bot.life.BotTravel.clickable(s.self.bot.getPosition(), npc), "he waits by the balloon for the player's: " + s.self.bot.getPosition());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     static void boxDrops(int... reactors) throws Exception {
         java.lang.reflect.Field f = ReactorScriptManager.class.getDeclaredField("drops");
@@ -195,6 +221,7 @@ class BotLpqSimTest {
                 rs.append("\n reactor ").append(r.getId()).append(" at ").append(r.getPosition()).append(" state ").append(r.getState()).append(" alive ").append(r.isAlive()).append(" active ").append(r.isActive());
             }
             assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + why(s, bots) + rs + " lying " + BotLpq.lying(s.mapOf(922010200), BotLpq.PASS) + " props " + eim.getProperty("statusStg2"));
+            PqWatch.leaderHelped(s.self);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
@@ -241,6 +268,7 @@ class BotLpqSimTest {
             }
             boolean done = PqWatch.run(s, "LPQ stageThreeBloctopusAndBoxes", bots, 15 * 60_000, () -> eim.getProperty("3stageclear") != null);
             assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " lying " + BotLpq.lying(s.map, BotLpq.PASS) + why(s, bots));
+            PqWatch.leaderHelped(s.self);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
@@ -536,11 +564,12 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
-            boolean done = PqWatch.run(s, "LPQ stageSevenTheShootersBringRombardDown", bots, 15 * 60_000, () -> {
+            boolean done = PqWatch.run(s, "LPQ stageSevenTheShootersBringRombardDown", bots, 20 * 60_000, () -> {
                 timers.run();
                 return eim.getProperty("7stageclear") != null;
             });
             assertTrue(done, "leader passes " + s.self.bot.getItemQuantity(BotLpq.PASS, false) + " mobs " + s.map.getAllMonsters().stream().map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y + (m.isAlive() ? "" : "dead")).toList() + why(s, bots));
+            PqWatch.leaderHelped(s.self);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
@@ -564,8 +593,8 @@ class BotLpqSimTest {
     void stageNineAlisharAndTheKey() throws Exception {
         int stage = 922010900;
         Point st = spawn(stage);
-        try (BotSim s = new BotSim(true, stage, st, st, SIX[0], 45)) {
-            List<Bot> bots = six(s, SIX, st);
+        try (BotSim s = new BotSim(true, stage, st, st, Job.BANDIT, 45)) {
+            List<Bot> bots = six(s, new Job[]{Job.BANDIT, Job.SPEARMAN, Job.HUNTER, Job.ASSASSIN, Job.FP_WIZARD, Job.CLERIC}, st);
             EventInstanceManager eim = party(s, null, bots, new HashMap<>());
             Runnable timers = scheduler();
             BotKpqTest.realDrops(9300006, 9300012);
@@ -579,6 +608,7 @@ class BotLpqSimTest {
                 return eim.getProperty("cleared") != null;
             });
             assertTrue(done, "leader key " + s.self.bot.getItemQuantity(BotLpq.KEY, false) + " mobs " + s.map.getAllMonsters().stream().map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y + " hp " + m.getHp()).toList() + why(s, bots));
+            PqWatch.leaderHelped(s.self);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }

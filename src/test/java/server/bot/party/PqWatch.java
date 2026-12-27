@@ -19,7 +19,8 @@ final class PqWatch {
     final long start = BotClock.now();
     final Point[] last;
     final int[] map;
-    final long[] still, stillFrom, longest, active;
+    final long[] still, stillFrom, longest, active, swing;
+    private static PqWatch latest;
     final String[] longestAt, stillAt;
     final StringBuilder spells = new StringBuilder();
     long prev = BotClock.now();
@@ -34,6 +35,7 @@ final class PqWatch {
         stillFrom = new long[n];
         longest = new long[n];
         active = new long[n];
+        swing = new long[n];
         longestAt = new String[n];
         stillAt = new String[n];
         for (int i = 0; i < n; i++) {
@@ -53,6 +55,7 @@ final class PqWatch {
                 Bot b = bots.get(i);
                 Point p = b.bot.getPosition();
                 boolean busy = !p.equals(last[i]) || b.bot.getMapId() != map[i] || b.swingUntil > now;
+                swing[i] += b.swingUntil > now ? dt : 0;
                 last[i] = new Point(p);
                 map[i] = b.bot.getMapId();
                 if (busy) {
@@ -81,10 +84,29 @@ final class PqWatch {
 
     /** s.run under a watch; the report goes to target/pq-report.txt. */
     static boolean run(server.bot.BotSim s, String name, List<Bot> bots, long maxMs, BooleanSupplier done) throws Exception {
-        PqWatch w = new PqWatch(name, bots);
+        PqWatch w = latest = new PqWatch(name, bots);
         boolean ok = s.run(maxMs, w.until(done));
         w.report(ok);
         return ok;
+    }
+
+    /** Seconds this bot swung or cast in the last run, and the most any other bot did. */
+    static long[] fought(Bot b) {
+        long mine = 0, best = 0;
+        for (int i = 0; i < latest.bots.size(); i++) {
+            if (latest.bots.get(i) == b) {
+                mine = latest.swing[i];
+            } else {
+                best = Math.max(best, latest.swing[i]);
+            }
+        }
+        return new long[]{mine / 1000, best / 1000};
+    }
+
+    /** Owner: a bot that leads fights like the others, he does not stand and watch. */
+    static void leaderHelped(Bot lead) {
+        long[] f = fought(lead);
+        org.junit.jupiter.api.Assertions.assertTrue(f[0] * 5 >= f[1], latest.name + ": the leader fought " + f[0] + " s, the busiest member " + f[1] + " s");
     }
 
     long ms() {
@@ -105,7 +127,7 @@ final class PqWatch {
         StringBuilder r = new StringBuilder(String.format("%s %s in %.1f s%n", name, done ? "done" : "NOT DONE", t / 1000.0));
         for (int i = 0; i < bots.size(); i++) {
             Bot b = bots.get(i);
-            r.append(String.format("  %-10s %-12s active %3d%%  longest still %5.1f s%s%n", b.bot.getName(), b.bot.getJob(), 100 * active[i] / t, longest[i] / 1000.0,
+            r.append(String.format("  %-10s %-12s active %3d%% swing %4d s  longest still %5.1f s%s%n", b.bot.getName(), b.bot.getJob(), 100 * active[i] / t, swing[i] / 1000, longest[i] / 1000.0,
                     longestAt[i] == null ? "" : " at " + longestAt[i]));
         }
         for (int i = 0; i < bots.size(); i++) {

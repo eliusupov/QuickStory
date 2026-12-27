@@ -479,7 +479,7 @@ public final class BotKpq {
     }
 
     /**
-     * The party has `need` of the item here: the leader's, what lies dropped, what the run's bots on the map hold. Bots hand them over all
+     * The party has `need` of the item here: the leader's, what lies dropped, what the run's others on the map hold. Bots hand them over all
      * together once it does, not one at a time as each is found (the leader's "give passes" still brings them at once).
      */
     static boolean gathered(Bot b, Character lead, MapleMap map, int item, int need) {
@@ -489,9 +489,9 @@ public final class BotKpq {
                 n += it.getItem().getQuantity();
             }
         }
-        for (Bot o : server.bot.BotRoster.on(map)) {
-            if (o.bot != null && o.bot != lead && o.bot.getEventInstance() != null && o.bot.getEventInstance() == b.bot.getEventInstance()) {
-                n += o.bot.getItemQuantity(item, false);
+        for (Character p : map.getAllPlayers()) {
+            if (p != lead && p.getEventInstance() != null && p.getEventInstance() == b.bot.getEventInstance()) {
+                n += p.getItemQuantity(item, false);
             }
         }
         return n >= need;

@@ -16,6 +16,7 @@ import server.bot.life.BotTravel;
 import server.bot.move.BotBody;
 import server.bot.move.BotNav;
 import server.bot.physics.BotPhysics;
+import server.bot.shop.BotPotion;
 import server.life.Monster;
 import server.life.NPC;
 import server.maps.MapItem;
@@ -223,14 +224,24 @@ public final class BotLpq {
         }
         boolean withLead = lead != null && lead.getMap() == map;
         return switch (st) {
-            case 1 -> bring(b, lead, map, pos, now, PASS, need(1), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false));
-            case 2 -> bring(b, lead, map, pos, now, PASS, need(2), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true)
-                    || boxes(b, map, pos, now, r -> r == BOX) || boxes(b, map, pos, now, r -> r == TRAP_BOX)); // the trap box last: it sends the whole map into its room
-            case 3 -> bring(b, lead, map, pos, now, PASS, need(3), () -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true) || boxes(b, map, pos, now, r -> r == OCTO_BOX));
+            case 1, 2, 3, 7 -> bring(b, lead, map, pos, now, PASS, need(st), () -> gather(b, map, pos, now, st));
             case 4, 5 -> rooms(b, eim, lead, map, pos, now, st);
-            case 7 -> bring(b, lead, map, pos, now, PASS, need(7), () -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false));
             case 9 -> withLead && (lead.getItemQuantity(KEY, false) > 0 || lying(map, KEY) > 0) ? false
-                    : bring(b, lead, map, pos, now, KEY, 1, () -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == KEY, true));
+                    : bring(b, lead, map, pos, now, KEY, 1, () -> gather(b, map, pos, now, st));
+            default -> false;
+        };
+    }
+
+    /** The stage's work, a member's and the leader's alike: its mobs, boxes and ledge Ratz. False: nothing to do now. */
+    private static boolean gather(Bot b, MapleMap map, Point pos, long now, int st) {
+        BotKpq.Run run = b.kpq;
+        return switch (st) {
+            case 1 -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false);
+            case 2 -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true)
+                    || boxes(b, map, pos, now, r -> r == BOX) || boxes(b, map, pos, now, r -> r == TRAP_BOX); // the trap box last: it sends the whole map into its room
+            case 3 -> BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, true) || boxes(b, map, pos, now, r -> r == OCTO_BOX);
+            case 7 -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == PASS, false);
+            case 9 -> snipe(b, map, pos, now) || BotKpq.hunt(b, run, map, pos, now, i -> i == KEY, true);
             default -> false;
         };
     }
@@ -934,7 +945,7 @@ public final class BotLpq {
         return true;
     }
 
-    /** A bot that leads the run: by each balloon he waits for the passes and hands them in; the climb, the puzzle's check, the key, the bonus. */
+    /** A bot that leads the run: he works like a member (owner) until the party holds the stage's passes, then waits by the balloon and hands them in; the climb, the puzzle's check, the key, the bonus. */
     static boolean lead(Bot b, EventInstanceManager eim, MapleMap map, Point pos, long now, int st) {
         int id = map.getId();
         if (st == 10) {
@@ -978,7 +989,8 @@ public final class BotLpq {
             b.engage.fight(map, pos, now, null, drop, true);
             return true;
         }
-        if (st == 9 && (snipe(b, map, pos, now) || alone(eim, b.bot) && BotKpq.hunt(b, b.kpq, map, pos, now, i -> i == KEY, true))) { // the run ends if he dies: with others to fight Alishar he waits by the balloon
+        boolean hurt = st == 9 && b.bot.getHp() * 2 < BotPotion.hpLine(b.bot.getJob().getId(), b.bot.getCurrentMaxHp(), 0) && !alone(eim, b.bot); // the run ends if he dies: with potions not keeping up he leaves Alishar to the others
+        if (!hurt && !BotKpq.gathered(b, b.bot, map, item, want) && (st == 4 || st == 5 ? rooms(b, eim, null, map, pos, now, st) : gather(b, map, pos, now, st))) {
             return true;
         }
         return byNpc(b, map, pos, npc);

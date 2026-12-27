@@ -205,10 +205,11 @@ class BotKpqLeadSimTest {
             boolean cleared = PqWatch.run(s, "KPQ lead stage 1", all, 20 * 60_000, () -> eim.getProperty("1stageclear") != null);
             assertTrue(cleared, "no clear: leader passes " + lead.bot.getItemQuantity(BotKpq.PASS, false) + " at " + lead.bot.getPosition() + " mode " + lead.mode()
                     + " grid " + grid + why(s, all) + " " + s.tickErrors);
+            PqWatch.leaderHelped(lead);
         }
     }
 
-    /** Stage 5 from its spawn: the leader goes over to Cloto, the three hunt the passes and bring them, he hands in ten. */
+    /** Stage 5 from its spawn: all four hunt the passes, the leader goes over to Cloto once they hold ten, gets them there and hands them in. */
     @Test
     void aBotLeaderClearsStageFive() throws Exception {
         int stage5 = STAGE1 + 4;
@@ -252,6 +253,7 @@ class BotKpqLeadSimTest {
             }
             boolean cleared = PqWatch.run(s, "KPQ lead stage 5", all, 25 * 60_000, () -> props.containsKey("5stageclear"));
             assertTrue(cleared, "no clear, kills " + s.live.kills + why(s, all) + " " + s.tickErrors);
+            PqWatch.leaderHelped(lead);
         }
     }
 }
