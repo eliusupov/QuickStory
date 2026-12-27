@@ -256,7 +256,7 @@ public final class BotPlan {
     /** What the listing goes for in his eyes: fair times its units. */
     public static long worth(Character bot, Item item) {
         long fair = BotPrices.fair(item);
-        if (fair <= BotPrices.floor(item.getItemId())) {
+        if (fair <= BotPrices.floor(item.getItemId()) && BotPrices.least(item.getItemId()) == 0) {
             return 0; // the market knows no price past what an NPC pays: no "id do 1 max"
         }
         return Math.round(fair * units(bot, item.getItemId(), Math.max(1, item.getQuantity())));

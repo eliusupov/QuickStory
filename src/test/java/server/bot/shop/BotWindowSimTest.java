@@ -313,27 +313,27 @@ class BotWindowSimTest {
         assertEquals(10_000_000 - paid, bot.getMeso(), "he paid what he put in");
     }
 
-    /** The owner's exchange: bot 30k, player 55k then 90k final twice. One clean final, then out, never a loop. */
+    /** The owner's exchange: bot 300k, player 900k then 900k final twice. One clean final, then out, never a loop. */
     @Test
     void aRepeatedFinalPriceEndsTheHaggle() {
         BotMarket.impl.set(new Stub() {
             public BotTrade.Band price(Character b, Item item, Side side) {
-                return new BotTrade.Band(30_000, 60_000);
+                return new BotTrade.Band(300_000, 600_000);
             }
 
             public Interest interest(Character b, Order o) {
-                return new Interest(Side.BUY, new Item(WHITE, (short) 0, (short) 1), WHITE, 1, 30_000, 60_000);
+                return new Interest(Side.BUY, new Item(WHITE, (short) 0, (short) 1), WHITE, 1, 300_000, 600_000);
             }
         });
         open();
         put(WHITE);
-        tell("90k");
+        tell("900k");
         ticks(1);
-        tell("90k final");
+        tell("900k final");
         ticks(1);
-        tell("90k");
+        tell("900k");
         ticks(1);
-        assertEquals(1, heard().stream().filter(w -> w.contains("SimBot : ") && w.contains("60k")).count(), "the final said once: " + heard());
+        assertEquals(1, heard().stream().filter(w -> w.contains("SimBot : ") && w.contains("600k")).count(), "the final said once: " + heard());
         assertEquals(10_000_000, bot.getMeso());
     }
 

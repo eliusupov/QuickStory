@@ -567,16 +567,16 @@ public final class BotValue {
 
     private static final Map<Integer, Boolean> RARE = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** No NPC shop or craft and no mob drop: a tradeable one never goes to an NPC. */
+    /** No NPC shop or craft and no mob drop, or an owner's price floor: a tradeable one never goes to an NPC. */
     public static boolean rare(Item it) {
         int id = it.getItemId();
-        return RARE.computeIfAbsent(id, k -> {
+        return (BotPrices.least(id) > 0 || RARE.computeIfAbsent(id, k -> {
             if (dropped().isEmpty() || direct(k) > 0 || farmCost(k) >= 0 || dropped().contains(k) || ItemConstants.isThrowingStar(k)) { // no drop table loaded: nothing is known rare; a mob drops it (even one with no meso to price it by, like Mouse): not rare
                 return false;
             }
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             return BotItems.exists(k) && !ii.isCash(k) && !ii.isQuestItem(k);
-        }) && !it.isUntradeable();
+        })) && !it.isUntradeable();
     }
 
     /** Worth keeping to sell to players instead of an NPC. */

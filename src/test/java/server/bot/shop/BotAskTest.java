@@ -67,6 +67,23 @@ class BotAskTest {
         BotAsk.reset();
     }
 
+    /** owner: a white scroll never goes under 500k, nor to an NPC however long it sits unsold, nor as a mispriced bargain. */
+    @Test
+    void aWhiteScrollWaitsAtItsFloor() throws Exception {
+        server.bot.BotSim.initOnce();
+        try (server.bot.BotSim sim = new server.bot.BotSim(true, 910000001, new java.awt.Point(0, 0), new java.awt.Point(0, 0), client.Job.FIGHTER, 40)) {
+            int white = constants.id.ItemId.WHITE_SCROLL;
+            for (int i = 0; i < 20; i++) {
+                List<BotAsk.Line> l = plan(5, white, true, new Random(i), NOW + i);
+                assertEquals(1, l.size(), "session " + i);
+                assertTrue(l.get(0).ask() >= 500_000, "session " + i + " asks " + l.get(0).ask());
+            }
+            assertFalse(BotAsk.npc(5, white));
+            assertTrue(BotValue.rare(item(white)), "never sold to an NPC");
+            assertTrue(BotMerchant.hold(5, white, 500_000, 2) >= 1_000_000, "a merchant holds it too, per piece");
+        }
+    }
+
     @Test
     void twoCopiesInOneStallAskTheSame() {
         List<BotAsk.Line> l = BotAsk.plan(4, List.of(item(RARE), item(RARE)), Trader.FAIR, V, 0, false, new Random(3), E, NOW);

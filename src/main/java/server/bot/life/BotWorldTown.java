@@ -75,7 +75,7 @@ public final class BotWorldTown {
         return -1;
     }
 
-    private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 3 * 60_000;
+    private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 60_000;
 
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         if (r.stall == null && r.visit == null && fm(map.getId()) && now >= r.fmAt) { // a promised shop visit walks into the room

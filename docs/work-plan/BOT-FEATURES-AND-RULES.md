@@ -167,7 +167,10 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Asks keep the learned floor: the persona spread never goes under `fair x BotLearn.LO`; changeSet 211 reset all `bot_learn` asks once: `shop/BotAsk.java`.
 - Near store alternatives price alike: a listing is worth what a store item that is no worse costs, plus a premium for its few missing stats (rarity of rolling them): `shop/BotValue.java`.
 - Equips no store sells (Maple weapons) have no price cap from their farm cost, nor from a store alternative cheaper than what an NPC pays: both froze them at the NPC price. Sales and demand move them, from 1.1x the NPC price up: `shop/BotWorth.clean`.
+- No bot sells to anyone under what an NPC pays plus 10% (a haggle ended at 0.8x fair, 56k for a Lama Staff an NPC buys for 80k): `BotEcon.price`.
+- White scrolls (owner, 2026-12-27) never go under 500k (Inkwell sells them at 2.5m): no bot asks, takes or lists less, and none goes to an NPC, an unsold one waits at 500k; sales lift it from there: `BotPrices.least`.
 - Item tooltip prices start only after the saved market prices are read (`BotEvents.start`), else the first 5 minutes after a start show starting guesses: `shop/PriceTooltip.java`.
+- A real player's new listing is bought at once, no grace (owner, 2026-12-27); bots in town look every minute for a player's shop that sells what they want, not one they saw in the last 8 min: `BotBrowse.wantedRoom`.
 - Of the bots that come to a player's shop at most 1 in 5 wants nothing in it (owner: 75-80% of the traffic is interested); the others of that kind pass it: `BotBrowse.mix`.
 - A player's shop (or merchant) with no free seat (owner): a bot that wants something in it looks at another shop in the same room and comes back; with no shop left to see it waits beside it, first come first served, at most 5 min. Bots that want nothing there pass, also while others wait: `life/BotBrowse.full`.
 - An offer in a player's shop always names the item: `SHOP_ASK_LOWER` in `bot/deal-lines.tsv`.
@@ -189,7 +192,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - "I have a 5att work glove, trade + 200k?" is a swap (his item and mesos for the bot's), not 200k over the bot's price; a swap offered after a deal is agreed and before anything is traded reopens the haggle: `BotDealIntent` (offersHis), `BotDealFsm.agreedText`.
 - A scrolled item's scrolls are read from the stat they price only (5 att in 5 passes = five 100% scrolls, about base + 5 x scroll); other stats over clean are base rolls: `BotWorth.instance`.
 - Merchants: 10% of FAIR and GREEDY bots (~8% of all) buy underpriced listings and relist above cost; 1:1 trades lowball at 0.65, open high at 1.10-1.25 of fair, 3 B> adverts: `shop/BotMerchant.java`.
-- Bots trade with each other through the real trade handler (`shop/BotDeal.java` `between`).
+- Bots never sell to each other in a trade window, only in shops (owner, 2026-12-27: those trades closed at about 0.6x the market price); with a real player they still trade.
 
 - A running jump to a rope standing off a floor's end: the client catches a rope in the air only falling, so when the planned takeoff would pass it still rising he takes off where his own speed and jump (`VecCtrlJump.justJump`) bring him past it halfway down (Ludi PQ stage 1's fourth rope, every map alike): `move/BotBody.ropeTake`.
 - In the air on a rope edge he holds UP only beside that edge's own rope (or a planned chain of catches, `via`): off a rope's top, UP held would catch the next rope he falls past instead of the floor (Henesys Hunting Ground I, a beginner looped there for minutes): `move/BotBody.keys`. Off a rope or a drop he steers onto the landing spot, against his drift too.

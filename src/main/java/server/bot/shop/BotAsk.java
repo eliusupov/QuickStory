@@ -215,7 +215,7 @@ public final class BotAsk {
             priced.put(id, new long[]{ask, fair});
             boolean mistake = false;
             long due = MISTAKE_AT.get();
-            if (!mistaken && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
+            if (!mistaken && BotPrices.least(id) == 0 && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
                 mistake = mistaken = true;
                 ask = Math.max(1, Math.round(rng.nextDouble() < 0.75 ? ask * (0.20 + rng.nextDouble() * 0.05) : ask / 10.0));
             }

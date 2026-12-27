@@ -39,7 +39,6 @@ class BotWantedShopSimTest {
             shop.addItem(new PlayerShopItem(pole, (short) 1, 150_000));
             shop.setOpen(true);
             IntFunction<List<MapObject>> rooms = id -> id == ROOM ? List.of(shop) : List.of();
-            BotBrowse.LISTED.put(((long) me.getId() << 32) | 1442000, Long.MIN_VALUE / 2); // listed long ago
             long[] worth = {142_499};
             m.when(() -> BotPlan.judge(Mockito.any(), Mockito.any(), Mockito.anyInt(), Mockito.anyLong(), Mockito.anyInt(), Mockito.anyDouble()))
                     .thenAnswer(i -> new BotPlan.Verdict(BotPlan.Kind.USE, worth[0]));

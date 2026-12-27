@@ -306,50 +306,6 @@ class BotDealTest {
     }
 
     @Test
-    void betweenBotsInstantWhenNobodyWatches() throws Exception {
-        try (BotSim s = town()) {
-            Bot other = s.addBot(54, "SimBot2", new Point(30, 274));
-            Character a = s.bot, b = other.bot();
-            a.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
-            b.gainMeso(1_000_000, false);
-            int aMeso = a.getMeso(), bMeso = b.getMeso();
-            long price = 200_000;
-
-            assertTrue(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, price)));
-            assertNull(a.getTrade());
-            assertNotNull(b.getInventory(InventoryType.USE).findById(STAR));
-            assertEquals(aMeso + price - Trade.getFee(price), a.getMeso());
-            assertEquals(bMeso - price, b.getMeso());
-            assertFalse(BotDeal.owns(s.self, s.map, a.getPosition(), BotClock.now()));
-
-            assertFalse(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, price)), "nothing left to sell");
-        }
-    }
-
-    @Test
-    void betweenBotsPacedWhenAPlayerWatches() throws Exception {
-        try (BotSim s = town()) {
-            me(s);
-            Bot other = s.addBot(54, "SimBot2", new Point(30, 274));
-            Character a = s.bot, b = other.bot();
-            a.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
-            b.gainMeso(1_000_000, false);
-            int aMeso = a.getMeso();
-
-            assertTrue(BotDeal.between(a, b, new BotDeal.Terms(BotOrders.Side.SELL, STAR, 1, 200_000)));
-            assertNull(b.getInventory(InventoryType.USE).findById(STAR), "nothing at once");
-            for (int i = 0; i < 12 && b.getInventory(InventoryType.USE).findById(STAR) == null; i++) {
-                ticks(s.self, 1);
-                BotDeal.owns(other, s.map, b.getPosition(), BotClock.now());
-            }
-            assertNotNull(b.getInventory(InventoryType.USE).findById(STAR), "done over a few paced steps");
-            assertTrue(a.getMeso() > aMeso);
-            assertFalse(BotDeal.owns(s.self, s.map, a.getPosition(), BotClock.now()));
-            assertFalse(BotDeal.owns(other, s.map, b.getPosition(), BotClock.now()));
-        }
-    }
-
-    @Test
     void toolCallsAreValidatedAndNeverThrow() throws Exception {
         try (BotSim s = town()) {
             Character bot = s.bot, me = me(s);

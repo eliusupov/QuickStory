@@ -130,7 +130,6 @@ class BotShopBoardSimTest {
         PlayerShop shop = new PlayerShop(seller, "s", 5140000);
         for (int i = 0; i < itemsAndPrices.length; i += 2) {
             shop.addItem(new PlayerShopItem((Item) itemsAndPrices[i], (short) 1, (Integer) itemsAndPrices[i + 1]));
-            BotBrowse.LISTED.put(((long) id << 32) | ((Item) itemsAndPrices[i]).getItemId(), Long.MIN_VALUE / 2);
         }
         seller.setPlayerShop(shop);
         shop.setOpen(true);

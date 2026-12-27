@@ -168,9 +168,14 @@ public final class BotPrices {
         }
     }
 
-    /** Nobody lists under what an NPC pays. */
+    /** owner: a white scroll never goes for less than this (Inkwell sells it at 2.5m); 0 = no such floor. */
+    static long least(int itemId) {
+        return itemId == constants.id.ItemId.WHITE_SCROLL ? 500_000 : 0;
+    }
+
+    /** Nobody lists under what an NPC pays, nor under the owner's floor. */
     public static long floor(int itemId) {
-        return Math.round(src.npcSell(itemId) * FLOOR_OVER_NPC);
+        return Math.max(least(itemId), Math.round(src.npcSell(itemId) * FLOOR_OVER_NPC));
     }
 
     /** A stall or trade sale; price is the total for qty. */

@@ -147,7 +147,7 @@ public final class BotDeal {
         boolean timer; // the step in hand is the clock's
         String heard;
         java.util.concurrent.CompletableFuture<Void> mouth = java.util.concurrent.CompletableFuture.completedFuture(null); // a worded line leaves after the one before it
-        volatile boolean mine, wantAccept, pending, sent, safe, opening, done, instant, walkUp, near, reinvited, hisInvite, unique, windowSeen, wasNear;
+        volatile boolean mine, wantAccept, pending, sent, safe, opening, done, walkUp, near, reinvited, hisInvite, unique, windowSeen, wasNear;
         String why = "his own offer";
 
         Deal(Character bot, Character player) {
@@ -167,11 +167,9 @@ public final class BotDeal {
             BotVoice.prompted(bot, player);
             Deal pre = DEALS.get(bot.getId());
             if (pre != null && pre.player == player) {
-                if (!pre.instant) {
-                    synchronized (pre) {
-                        pre.hisInvite = true;
-                        feed(pre, Event.of(Kind.INVITE_IN, BotClock.now()));
-                    }
+                synchronized (pre) {
+                    pre.hisInvite = true;
+                    feed(pre, Event.of(Kind.INVITE_IN, BotClock.now()));
                 }
                 return;
             }
@@ -209,7 +207,7 @@ public final class BotDeal {
     public static void changed(Character bot, Character player) {
         go(() -> {
             Deal d = session(bot, player);
-            if (d != null && !d.instant) {
+            if (d != null) {
                 synchronized (d) {
                     syncWindow(d);
                 }
@@ -221,7 +219,7 @@ public final class BotDeal {
     public static void confirmed(Character bot, Character player) {
         go(() -> {
             Deal d = session(bot, player);
-            if (d != null && !d.instant) {
+            if (d != null) {
                 synchronized (d) {
                     syncWindow(d);
                     feed(d, Event.of(Kind.HE_CONFIRMED, BotClock.now()));
@@ -859,52 +857,6 @@ public final class BotDeal {
         }
     }
 
-    /** Feature B's bot-to-bot deal, two bots on one map; no text. Watched by a real player: paced like a person (safety, steps apart); else instant. */
-    public static boolean between(Character botA, Character botB, Terms termsOfA) {
-        if (botA == botB || botA.getMap() != botB.getMap() || !free(botA) || !free(botB) || DEALS.containsKey(botA.getId()) || DEALS.containsKey(botB.getId())) {
-            return false;
-        }
-        Terms tb = new Terms(termsOfA.side() == BotOrders.Side.SELL ? BotOrders.Side.BUY : BotOrders.Side.SELL, termsOfA.itemId(), termsOfA.qty(), termsOfA.price());
-        Deal da = termsDeal(botA, botB, termsOfA), db = termsDeal(botB, botA, tb);
-        facts(da);
-        facts(db);
-        if (firstRefusal(da) != null || firstRefusal(db) != null) {
-            return false;
-        }
-        boolean watched = botA.getMap().getAllPlayers().stream().anyMatch(p -> !(p.getClient() instanceof BotClient));
-        da.instant = db.instant = !watched;
-        da.by = db.by = BotClock.now() + SAFE_MS;
-        DEALS.put(botA.getId(), da);
-        DEALS.put(botB.getId(), db);
-        da.mine = true;
-        da.pending = db.pending = true;
-        db.wantAccept = true;
-        db.mine = false;
-        db.hisInvite = true;
-        if (watched) {
-            da.walkUp = false;
-            return true;
-        }
-        open(da);
-        open(db);
-        for (int i = 0; i < 8 && botA.getTrade() != null && !da.done; i++) {
-            for (Deal d : new Deal[]{da, db}) {
-                synchronized (d) {
-                    d.s.stepAt = 0;
-                    syncWindow(d);
-                    feed(d, Event.of(Kind.TICK, BotClock.now()));
-                }
-            }
-        }
-        if (botA.getTrade() != null) {
-            feed(botA, BotActs.miniRoomExit(), "no deal in 8 rounds: " + da.s.role + " " + da.s.phase + "/" + da.s.failed + ", " + db.s.role + " " + db.s.phase + "/" + db.s.failed);
-        }
-        boolean ok = da.done;
-        end(da, ok);
-        end(db, ok);
-        return ok;
-    }
-
     /** In a trade or at a shop: an invite cannot reach him. */
     static boolean tied(Character p) {
         return p.getTrade() != null || p.getPlayerShop() != null || p.getHiredMerchant() != null;
@@ -923,9 +875,6 @@ public final class BotDeal {
     public static void sweep(long now) {
         go(() -> {
             for (Deal d : DEALS.values()) {
-                if (d.instant) {
-                    continue;
-                }
                 synchronized (d) {
                     tick(d, now);
                     if (d.pending && !d.sent && now > d.by + SAFE_MS && DEALS.get(d.bot.getId()) == d) {
@@ -942,9 +891,6 @@ public final class BotDeal {
         Deal d = c == null ? null : DEALS.get(c.getId());
         if (d == null) {
             return c != null && c.getTrade() != null;
-        }
-        if (d.instant) {
-            return true;
         }
         go(() -> {
             synchronized (d) {

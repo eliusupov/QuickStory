@@ -71,10 +71,11 @@ public final class BotMerchant {
 
     /** The least he takes for the item: cost plus fee or 95% of fair, whichever is more; a stale one goes for the usual band. */
     static long hold(int charId, int itemId, long fair, double units) {
+        long least = Math.round(BotPrices.least(itemId) * units);
         if (BotAsk.npc(charId, itemId)) {
-            return Math.round(BotPlan.LO * fair);
+            return Math.max(least, Math.round(BotPlan.LO * fair));
         }
-        return Math.max(Math.round(floor(charId, itemId) * units), Math.round(HOLD * fair));
+        return Math.max(least, Math.max(Math.round(floor(charId, itemId) * units), Math.round(HOLD * fair)));
     }
 
     /** His sale offer: opens high, concedes down to hold. */

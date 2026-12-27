@@ -15,9 +15,7 @@ import server.bot.BotPackets;
 import server.bot.brain.BotVoice;
 import server.bot.shop.BotAsk;
 import server.bot.shop.BotDeal;
-import server.bot.shop.BotMarket;
 import server.bot.shop.BotMerchant;
-import server.bot.shop.BotOrders;
 import server.bot.shop.BotPlan;
 import server.bot.shop.BotPrices;
 import server.bot.shop.BotSupply;
@@ -49,8 +47,6 @@ final class BotBrowse {
     private static final int NEAR_X_PX = 40, NEAR_Y_PX = 60; // one body from the stall
     private static final long DWELL_MIN_MS = 4_000, DWELL_MAX_MS = 15_000, DWELL_ITEM_MS = 700, DWELL_SPREAD_MS = 2_000;
     private static final long BUY_MIN_MS = 1_000, BUY_SPAN_MS = 2_000, REVISIT_MS = 20 * 60_000, WALK_GIVE_UP_MS = 60_000;
-    static final long LISTING_GRACE_MS = ROOMS_MAX * STALLS_PER_ROOM * DWELL_MAX_MS; // one human browse round (5 min): a real player's new listing stays his
-    static final java.util.Map<Long, Long> LISTED = new java.util.concurrent.ConcurrentHashMap<>(); // owner+item -> first seen
     private static final long ASK_WAIT_MS = 20_000; // the owner answers a SHOP_ASK_LOWER inside this or he leaves
     private static final double REAL_WEIGHT = 2.5; // a real player's shop gets this many times the attention of a bot's
     static final double REAL_ROOM_WEIGHT = 8; // owner: a room with a real player's shop draws the browsers (about half the trips pass it)
@@ -69,8 +65,6 @@ final class BotBrowse {
     private int bought, miss, looks;
     private final Deque<BotPlan.Buy> buys = new ArrayDeque<>();
     private final java.util.Map<PlayerShopItem, BotPlan.Cap> caps = new java.util.HashMap<>();
-    private final List<PlayerShopItem> held = new ArrayList<>(); // would pay the ask but leaves a fresh listing alone (I2): no lowball on it
-    private final Set<Long> orders = new HashSet<>();
     private final int wantOwner, wantItem; // a visit: this player's shop, this item (0 = a plain trip)
     private final long wantMax;
     private final java.util.Map<Integer, Long> full = new java.util.HashMap<>(); // player's shop he wants something from -> when he first found it full
@@ -99,9 +93,6 @@ final class BotBrowse {
     boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (map.getId() != lastMap) {
             lastMap = map.getId();
-            if (wantOwner == 0) {
-                orders(c, map, now);
-            }
         }
         if (room == 0 || map.getId() != room) {
             if (room == 0) {
@@ -272,7 +263,7 @@ final class BotBrowse {
             return;
         }
         for (PlayerShopItem it : shop.getItems()) {
-            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)) {
+            if (it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)) {
                 BotPlan.Cap cap = caps.get(it);
                 long open = cap == null || cap.why() != BotPlan.Why.OK ? 0 : BotPlan.opening(c, it.getItem(), it.getPrice(), cap.limit());
                 if (open > 0 && BotDeal.shopLooked(c, shop, it, open, cap.limit())) {
@@ -285,7 +276,7 @@ final class BotBrowse {
         }
         for (PlayerShopItem it : shop.getItems()) { // no offer: a listing he wants but finds way over what it goes for gets one line naming it
             BotPlan.Cap cap = caps.get(it);
-            if (cap != null && cap.why() == BotPlan.Why.OK && it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it) && !held.contains(it)
+            if (cap != null && cap.why() == BotPlan.Why.OK && it.isExist() && it.getBundles() > 0 && buys.stream().noneMatch(b -> b.it() == it)
                     && say(c, shop, it.getItem(), it.getPrice(), BotPlan.dearLine(ItemInformationProvider.getInstance().getName(it.getItem().getItemId()), it.getPrice(), BotPlan.worth(c, it.getItem()), rng.nextInt(3)), now)) {
                 return;
             }
@@ -327,7 +318,6 @@ final class BotBrowse {
         }
         miss = NOTHING;
         buys.clear();
-        held.clear();
         buys.addAll(BotPlan.read(c, stock, seller, tired()));
         caps.clear();
         for (PlayerShopItem it : BotWorld.RES.containsKey(seller) ? List.<PlayerShopItem>of() : stock) { // a real player's listing: the stretch, or an offer
@@ -340,13 +330,12 @@ final class BotBrowse {
                 }
             }
         }
-        buys.removeIf(b -> fresh(seller, b.it().getItem().getItemId()) && held.add(b.it()));
         if (!BotWorld.RES.containsKey(seller)) { // owner: what each bot at a player's shop thinks of every listing
             StringBuilder sb = new StringBuilder();
             for (PlayerShopItem it : stock) {
                 BotPlan.Cap cap = caps.get(it);
                 sb.append(" | ").append(ItemInformationProvider.getInstance().getName(it.getItem().getItemId())).append(" @").append(it.getPrice()).append(": ")
-                        .append(buys.stream().anyMatch(b -> b.it() == it) ? "buys" : held.contains(it) ? "waits (just listed)" : cap == null ? "-" : cap.why() == BotPlan.Why.OK ? "worth " + cap.limit() + " to him" : cap.why().name().toLowerCase());
+                        .append(buys.stream().anyMatch(b -> b.it() == it) ? "buys" : cap == null ? "-" : cap.why() == BotPlan.Why.OK ? "worth " + cap.limit() + " to him" : cap.why().name().toLowerCase());
             }
             SHOP_LOG.info("[shop] {} lv{} {} {}k mesos at {}'s shop{}", c.getName(), c.getLevel(), server.bot.JobFamily.display(c.getJob()).toLowerCase(), c.getMeso() / 1000, at instanceof PlayerShop s ? s.getOwner().getName() : seller, sb);
         }
@@ -355,7 +344,6 @@ final class BotBrowse {
     private void readWanted(Character c, List<PlayerShopItem> stock, int seller) {
         miss = NOTHING;
         buys.clear();
-        held.clear();
         caps.clear();
         for (PlayerShopItem it : stock) {
             if (it.isExist() && it.getBundles() > 0 && it.getItem().getItemId() == wantItem) {
@@ -372,15 +360,6 @@ final class BotBrowse {
     /** Decision fatigue: a whole browse round of stalls and he stops holding out for a saving. */
     private double tired() {
         return Math.min(1, looks / (double) (ROOMS_MAX * STALLS_PER_ROOM));
-    }
-
-    /** A real player's listing seen for the first time less than a browse round ago: no bot buys it yet (I2). */
-    static boolean fresh(int owner, int itemId) {
-        if (BotWorld.RES.containsKey(owner)) {
-            return false;
-        }
-        long now = server.bot.BotClock.now();
-        return now - LISTED.computeIfAbsent(((long) owner << 32) | itemId, k -> now) < LISTING_GRACE_MS;
     }
 
     /** Inside: reads until the dwell is over, then buys one item every 1-3 s, then leaves. */
@@ -474,7 +453,7 @@ final class BotBrowse {
             all.removeIf(o -> owner(o) != wantOwner);
             return new ArrayDeque<>(all);
         }
-        all.removeIf(o -> now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o));
+        all.removeIf(o -> seen(r, o, now));
         List<MapObject> pick = new ArrayList<>(all.stream().filter(o -> weight(o) > 1).toList()); // a real player's stall is always on his round
         all.removeAll(pick);
         while (pick.size() < STALLS_PER_ROOM && !all.isEmpty()) {
@@ -484,6 +463,11 @@ final class BotBrowse {
         }
         pick.sort(Comparator.comparingDouble(o -> o.getPosition().distance(from)));
         return new ArrayDeque<>(pick);
+    }
+
+    /** He looked at this stall lately. */
+    private static boolean seen(BotWorld.Res r, MapObject o, long now) {
+        return now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o);
     }
 
     /** Attention a stall gets: a player's shop (its owner is no resident bot) counts REAL_WEIGHT times a bot's. */
@@ -563,21 +547,22 @@ final class BotBrowse {
         if (all.isEmpty()) {
             return 0;
         }
+        BotWorld.Res me = BotWorld.RES.get(c.getId());
         long purse = BotPlan.of(c).spendable();
         List<Real> look = new ArrayList<>(all);
         java.util.Collections.shuffle(look, Bot.rng());
         for (Real s : look.subList(0, Math.min(REAL_PER_CHECK, look.size()))) {
             MapObject o = s.stall();
-            if (open(o, c) && wantsAny(c, o, purse)) {
+            if (open(o, c) && !(me != null && seen(me, o, server.bot.BotClock.now())) && wantsAny(c, o, purse)) {
                 return s.room();
             }
         }
         return 0;
     }
 
-    /** Something in it he would buy or bid on now (a listing still in its grace is nobody's yet). */
+    /** Something in it he would buy or bid on. */
     private static boolean wantsAny(Character c, MapObject shop, long purse) {
-        return items(shop).stream().anyMatch(it -> wants(c, it, owner(shop), purse) && !fresh(owner(shop), it.getItem().getItemId()));
+        return items(shop).stream().anyMatch(it -> wants(c, it, owner(shop), purse));
     }
 
     private static boolean wants(Character c, PlayerShopItem it, int seller, long purse) {
@@ -603,17 +588,6 @@ final class BotBrowse {
         int id = pickRoom(rooms, x -> rawStalls(c, room(c.getClient().getChannel(), x)), rng);
         rooms.add(id);
         return id;
-    }
-
-    /** Board orders another bot posted on this map: a deal between the two of them when he is interested. */
-    private void orders(Character c, MapleMap map, long now) {
-        for (BotOrders.Order o : BotOrders.open(c.getClient().getChannel(), map.getId(), now)) {
-            Character poster = o.bot() && o.posterId() != c.getId() && orders.add(o.id()) ? map.getCharacterById(o.posterId()) : null;
-            BotMarket.Interest i = poster == null ? null : BotMarket.impl.get().interest(c, o);
-            if (i != null) {
-                BotDeal.between(c, poster, new BotDeal.Terms(i.side(), i.itemId(), i.qty(), i.open()));
-            }
-        }
     }
 
     private static boolean bagFull(Character c) {
@@ -669,7 +643,7 @@ final class BotBrowse {
             List<Integer> index = new ArrayList<>();
             for (int i = 0; i < stock.size(); i++) {
                 PlayerShopItem it = stock.get(i);
-                if (it.isExist() && it.getBundles() > 0 && it.getItem() instanceof Equip && !fresh(owner(o), it.getItem().getItemId())) {
+                if (it.isExist() && it.getBundles() > 0 && it.getItem() instanceof Equip) {
                     items.add(it.getItem());
                     prices.add((long) it.getPrice());
                     index.add(i);
@@ -678,7 +652,7 @@ final class BotBrowse {
             int k = items.isEmpty() ? -1 : b.shopper.upgrade(c, items, prices);
             for (int i = 0; k < 0 && i < stock.size(); i++) { // a claw user also looks for stars
                 PlayerShopItem it = stock.get(i);
-                if (it.isExist() && it.getBundles() > 0 && BotSupply.fairStar(c, it.getItem(), it.getPrice()) && !fresh(owner(o), it.getItem().getItemId())) {
+                if (it.isExist() && it.getBundles() > 0 && BotSupply.fairStar(c, it.getItem(), it.getPrice())) {
                     items.add(it.getItem());
                     index.add(i);
                     k = items.size() - 1;

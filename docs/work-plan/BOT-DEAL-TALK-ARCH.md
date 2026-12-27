@@ -245,7 +245,7 @@ Files: new `shop/BotThread.java`; `shop/BotPlan.java` (`Verdict.why`, `limit`, d
 `shop/BotDeal.java` (`feed` writes the thread, `newDeal` / `stall` seed from it, `shopHeard` delegates a real owner's line to a new empty
 `BotShopTalk.ownerSaid`); `shop/BotDealFsm.java` (`corrects` guard); `shop/BotDealIntent.java` (intents COME_SHOP, ASK_PAY, parse only).
 Accept (new `BotThreadSimTest`):
-- A bot that would pay a fresh real-player listing at its price says nothing, and buys it after the grace. No bot ever says 95% of an ask.
+- A bot that would pay a real player's listing at its price buys it at once (owner, 2026-12-27: the 5 min grace of I2 is gone). No bot ever says 95% of an ask.
 - Two bots with different limits offer different numbers on the same listing; each number equals that bot's walker opening.
 - Shop offer N, leave, whisper "want the X still?": the first reply contains N or a number closer to the ask, never lower (I-A).
 - "you offered N in my shop" does not trigger WORTH_MORE (I-C).

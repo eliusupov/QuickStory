@@ -165,6 +165,7 @@ public final class BotEcon implements BotMarket {
         BotOrders.Cat c = BotPlan.cat(item.getItemId());
         long npc = Math.round(BotPrices.floor(item.getItemId()) * BotPlan.units(bot, item.getItemId(), Math.max(1, item.getQuantity())));
         if (side == BotOrders.Side.SELL) {
+            lo = Math.max(lo, npc); // bots sold each other a Lama Staff for 56k that an NPC buys for 80k
             return new BotTrade.Band(lo, Math.max(lo, BotLearn.ask(bot.getId(), c, hi, hi, npc)));
         }
         return new BotTrade.Band(overNpc(BotLearn.bid(bot.getId(), c, lo, hi), hi, npc), hi);

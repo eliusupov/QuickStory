@@ -330,6 +330,16 @@ class BotWorthTest {
     }
 
     @Test
+    void aWhiteScrollIsWorthAtLeastItsFloor() {
+        ledger.put(WHITE, 1_873L);
+        confidence.put(WHITE, 1.0);
+        assertEquals(500_000, fair(new Item(WHITE, (short) 0, (short) 1)));
+        assertTrue(quote(new Item(WHITE, (short) 0, (short) 1)).low() >= 500_000);
+        ledger.put(WHITE, 900_000L);
+        assertEquals(900_000, fair(new Item(WHITE, (short) 0, (short) 1)), "sales lift it");
+    }
+
+    @Test
     void anEquipNoStoreSellsMovesPastTheNpcPriceAndFailedSlotsLowerIt() {
         ledger.put(MAPLE_AXE, 200_000L);
         confidence.put(MAPLE_AXE, 1.0);

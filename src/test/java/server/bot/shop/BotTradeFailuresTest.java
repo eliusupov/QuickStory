@@ -317,27 +317,27 @@ class BotTradeFailuresTest {
 
     // ---- e. final price ----
 
-    /** Bot limit 60k, bid 30k: "90k final" gets his one final at 60k and nothing more; 30k, 55k, 60k never happens. */
+    /** Bot limit 600k, bid 300k: "900k final" gets his one final at 600k and nothing more; 300k, 550k, 600k never happens. */
     @Test
     void aFinalAboveTheLimitIsAnsweredOnceAtTheLimit() {
-        market.interest = (b, o) -> new BotMarket.Interest(Side.BUY, new Item(WHITE, (short) 0, (short) 1), WHITE, 1, 30_000, 60_000);
-        market.price = it -> new BotTrade.Band(30_000, 60_000);
+        market.interest = (b, o) -> new BotMarket.Interest(Side.BUY, new Item(WHITE, (short) 0, (short) 1), WHITE, 1, 300_000, 600_000);
+        market.price = it -> new BotTrade.Band(300_000, 600_000);
         open();
         give(InventoryType.USE, new Item(WHITE, (short) 0, (short) 1));
         put(InventoryType.USE, me.getInventory(InventoryType.USE).findById(WHITE));
         int before = botLines().size();
-        tell("90k final");
+        tell("900k final");
         List<String> after = botLines().subList(before, botLines().size());
         assertEquals(1, after.size(), "one answer: " + after);
-        assertTrue(after.get(0).matches(".*\\b60(k|,000|000)\\b.*"), "his final is the limit: " + after);
-        tell("90k");
-        tell("90k final");
+        assertTrue(after.get(0).matches(".*\\b600(k|,000|000)\\b.*"), "his final is the limit: " + after);
+        tell("900k");
+        tell("900k final");
         ticks(2);
         assertEquals(after.size(), botLines().subList(before, botLines().size()).stream().filter(l -> l.matches(".*\\d.*")).count(), "no number after his final: " + botLines());
         assertTrue(botLines().stream().noneMatch(l -> l.matches(".*\\b55(k|,000|000)\\b.*")), "never a step in between: " + botLines());
         tell("ok");
         ticks(3);
-        assertEquals(60_000, bot.getTrade() == null ? 60_000 : bot.getTrade().getMeso(), "an agreement is at 60k");
+        assertEquals(600_000, bot.getTrade() == null ? 600_000 : bot.getTrade().getMeso(), "an agreement is at 600k");
     }
 
     // ---- g, h. variants and substitutes ----

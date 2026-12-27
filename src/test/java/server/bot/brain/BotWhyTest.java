@@ -70,7 +70,8 @@ class BotWhyTest {
         BotTalk.emit(bot, him, BotTalk.Kind.SAY, BotTalk.Chan.MAP, 0, 0, 0, "ok inv sent", "party recruit: invited");
         BotTalk.emit(bot, him, BotTalk.Kind.PARTY_INVITE, BotTalk.Chan.PARTY, 0, 0, 0, "invites to the party", null);
         assertTrue(BotWhy.fact(bot.getId(), him.getId()).contains("asked for a party"));
-        assertTrue(ask("why did u invite me", false).contains("pq") || ask("why did u invite me", false).contains("party"));
+        String a = ask("why did u invite me", false); // one random answer, asked once
+        assertTrue(a.contains("pq") || a.contains("party"), a);
     }
 
     @Test

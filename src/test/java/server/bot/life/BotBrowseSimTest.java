@@ -79,7 +79,6 @@ class BotBrowseSimTest {
         PlayerShop shop = new PlayerShop(seller, "s", 5140000);
         for (int i = 0; i < itemsAndPrices.length; i += 2) {
             shop.addItem(new PlayerShopItem((Item) itemsAndPrices[i], (short) 1, (Integer) itemsAndPrices[i + 1]));
-            BotBrowse.LISTED.put(((long) id << 32) | ((Item) itemsAndPrices[i]).getItemId(), Long.MIN_VALUE / 2); // listed long ago
         }
         seller.setPlayerShop(shop);
         shop.setOpen(true);
@@ -155,7 +154,6 @@ class BotBrowseSimTest {
             Character seller = s.player(9010, at);
             HiredMerchant hm = new HiredMerchant(seller, "m", 5030000);
             hm.addItem(new PlayerShopItem(scroll(SCROLL), (short) 1, 30_000));
-            BotBrowse.LISTED.put((9010L << 32) | SCROLL, Long.MIN_VALUE / 2);
             hm.setOpen(true);
             s.map.addMapObject(hm);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
@@ -206,30 +204,21 @@ class BotBrowseSimTest {
         }
     }
 
-    /** I2: a real player's new listing is not bought for one human browse round. */
+    /** owner: a real player's new listing is bought at once, no waiting time. */
     @Test
-    void aNewListingOfARealPlayerIsLeftAloneForABrowseRound() throws Exception {
+    void aNewListingOfARealPlayerIsBoughtAtOnceAndNotVisitedAgainRightAway() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000)) {
             s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             PlayerShop shop = stall(s, s.map, 9001, scroll(SCROLL), 30_000);
-            BotBrowse.LISTED.clear();
             s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
-            int meso = s.bot.getMeso();
             BotWorld.Res r = errand(s, ROOM);
-            assertTrue(s.run(120_000, () -> r.looked.containsKey(9001) && r.trip == null), "he looked at the stall");
-            assertEquals(meso, s.bot.getMeso(), "bought a listing seen a minute ago");
-            org.mockito.ArgumentCaptor<net.packet.Packet> got = org.mockito.ArgumentCaptor.forClass(net.packet.Packet.class);
-            Mockito.verify(shop.getOwner().getClient(), Mockito.atLeast(0)).sendPacket(got.capture());
-            assertEquals(0, got.getAllValues().stream().filter(p -> new String(p.getBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).contains(s.bot.getName() + " : ")).count(),
-                    "no lowball on a listing he would pay in full");
+            assertEquals(ROOM, BotBrowse.wantedRoom(s.bot, id -> id == ROOM ? List.of(shop) : List.of()), "it draws him");
+            assertTrue(s.run(120_000, () -> s.bot.getMeso() == 970_000), "bought on the first look");
+            shop.addItem(new PlayerShopItem(scroll(DEAR_SCROLL), (short) 1, 30_000));
+            assertEquals(0, BotBrowse.wantedRoom(s.bot, id -> id == ROOM ? List.of(shop) : List.of()), "he was just there");
             BotWorld.RES.remove(r.charId);
-            BotClock.advance(BotBrowse.LISTING_GRACE_MS + 1);
-            s.self.travel.cancel(); // owner: done browsing, he heads for the entrance; the next round starts him in the room again
-            BotWorld.Res later = errand(s, ROOM);
-            assertTrue(s.run(300_000, () -> s.bot.getMeso() < meso && later.trip == null), "bought after the round");
-            BotWorld.RES.remove(later.charId);
         }
     }
 
@@ -248,7 +237,6 @@ class BotBrowseSimTest {
             s.self.lead(null);
             s.bot.setPosition(s.map.getPortal("out00").getPosition());
             PlayerShop shop = stall(s, s.map, 9001, ItemInformationProvider.getInstance().getEquipById(SWORD), 120_000);
-            BotBrowse.LISTED.clear();
             s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
             int meso = s.bot.getMeso();
             BotWorld.Res r = errand(s, ROOM);
@@ -305,7 +293,7 @@ class BotBrowseSimTest {
     }
 
     @Test
-    void anotherBotsBoardOrderLeadsToADealBetweenThem() throws Exception {
+    void anotherBotsBoardOrderLeadsToNoTradeBetweenThem() throws Exception {
         try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
              MockedStatic<BotPlan> ignored = plan(1_000_000);
              MockedStatic<BotOrders> board = Mockito.mockStatic(BotOrders.class);
@@ -320,7 +308,7 @@ class BotBrowseSimTest {
             try {
                 BotWorld.Res r = errand(s, ROOM);
                 new BotBrowse(r, s.bot, new Random(1)).tick(s.self, s.bot, s.map, s.bot.getPosition(), BotClock.now());
-                deal.verify(() -> BotDeal.between(s.bot, other.bot, new BotDeal.Terms(BotOrders.Side.BUY, SCROLL, 1, 25_000)));
+                deal.verifyNoInteractions(); // owner: bots sell to bots only in shops
                 BotWorld.RES.remove(r.charId);
             } finally {
                 BotMarket.impl.set(was);

@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotClock;
 import server.bot.BotHooks;
@@ -23,7 +22,6 @@ import server.bot.shop.BotOrders.Order;
 import server.bot.shop.BotOrders.Side;
 
 import java.awt.Point;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -218,21 +216,6 @@ class BotTalkSimTest {
         me.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
         send(me, BotActs.tradeItem(InventoryType.USE, me.getInventory(InventoryType.USE).findById(STAR).getPosition(), (short) 1, 2));
         assertTrue(of("TRADE_CANCEL").stream().anyMatch(r -> r.charId() == bot.getId() && r.note().startsWith("scam check")), of("TRADE_CANCEL").toString());
-    }
-
-    @Test
-    void twoBotsTradeInOneRow() throws Exception {
-        Bot other = s.addBot(54, "bTwo", new Point(30, 274));
-        Character a = bot, b = other.bot();
-        a.getInventory(InventoryType.USE).addItem(new Item(STAR, (short) 0, (short) 1));
-        b.gainMeso(1_000_000, false);
-        rows.clear();
-        assertTrue(BotDeal.between(a, b, new BotDeal.Terms(Side.SELL, STAR, 1, 200_000)));
-        List<BotTalk.Row> all = new ArrayList<>(of("TRADE_DONE"));
-        BotTalk.flush();
-        assertEquals(1, all.size(), "one row for the trade");
-        assertEquals(rows.size(), 1, "nothing else between two bots: " + rows);
-        assertTrue(all.get(0).txt().contains("bSenpai gave") && all.get(0).txt().contains("bTwo gave"), all.get(0).txt());
     }
 
     private void transcript(BotTalk.Row last) throws Exception {

@@ -187,7 +187,7 @@ public final class BotWorth {
         long sell = d.npcSell(id);
         long shop = d.shopPrice(id);
         long farm = d.farm(id);
-        long floor = Math.round(sell * FLOOR_OVER_NPC);
+        long floor = Math.max(BotPrices.least(id), Math.round(sell * FLOOR_OVER_NPC));
         long subLow = -1;
         long subCeil = -1;
         Sub sub = id / 1000000 == 1 ? d.substitute(id) : null;
