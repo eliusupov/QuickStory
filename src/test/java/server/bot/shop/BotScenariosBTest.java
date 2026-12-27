@@ -1370,6 +1370,11 @@ class BotScenariosBTest {
         List<String> l = lines();
         assertEquals(1, l.size(), "one ask: " + said());
         assertTrue(prices(l.get(0)).contains(2_700_000L), "the number he would pay: " + l);
+        String longName = "scroll for two-handed blunt weapon for accuracy 60%";
+        for (int seed = 0; seed < 50; seed++) {
+            String x = BotDealSay.say(BotDealFsm.SayKey.SHOP_ASK_LOWER, server.bot.brain.BotVoice.Register.TALK, 1, java.util.Map.of("n", 380_000L, "item", longName), seed);
+            assertTrue(x != null && x.contains(longName), "the owner must know which item: " + x);
+        }
         BotDeal.shopLooked(bot, shop, it, 2_700_000, 3_000_000);
         assertEquals(1, lines().size(), "never a second ask: " + said());
         assertEquals(0, whispers());

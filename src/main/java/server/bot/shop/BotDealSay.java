@@ -65,7 +65,7 @@ public final class BotDealSay {
             if (r.key().equals(k) && (r.reg() == reg || reg == Register.WINDOW && r.reg() == Register.TALK) && (r.traders().equals("*") || r.traders().indexOf(t) >= 0)) {
                 String s = fill(r.text(), vars, trader, reg);
                 int words = s == null ? 0 : s.split(" ").length;
-                if (s != null && words <= (reg == Register.WINDOW ? WINDOW_WORDS : MAX_WORDS) && (said == 0 || words <= SHORT_WORDS) && (again || !heard(s, vars))) {
+                if (s != null && (key == SayKey.SHOP_ASK_LOWER || words <= (reg == Register.WINDOW ? WINDOW_WORDS : MAX_WORDS)) && (said == 0 || words <= SHORT_WORDS) && (again || !heard(s, vars))) {
                     pick.add(s);
                 }
             }

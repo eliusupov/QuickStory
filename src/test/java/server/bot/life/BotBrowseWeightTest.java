@@ -52,4 +52,30 @@ class BotBrowseWeightTest {
             BotWorld.RES.remove(BOT);
         }
     }
+
+    @Test
+    void aboutFourInFiveVisitorsWantSomethingInThePlayersShop() {
+        BotBrowse.MIX.clear();
+        Random rng = new Random(3);
+        int keen = 0, random = 0;
+        for (int i = 0; i < 3_000; i++) { // one in three that pass wants something
+            boolean k = rng.nextInt(3) == 0;
+            if (BotBrowse.mix(8, k, 1)) {
+                keen += k ? 1 : 0;
+                random += k ? 0 : 1;
+            }
+        }
+        double share = keen / (double) (keen + random);
+        org.junit.jupiter.api.Assertions.assertTrue(share >= 0.75 && share <= 0.85, "share " + share);
+    }
+
+    @Test
+    void theLineIsFirstComeFirstServedAndSkipsWhoLeft() {
+        BotBrowse.LINE.put(7, new java.util.LinkedHashMap<>(java.util.Map.of(1, 0L)));
+        BotBrowse.LINE.get(7).put(2, 5_000L);
+        org.junit.jupiter.api.Assertions.assertFalse(BotBrowse.turn(7, 2, 5_000), "1 was first");
+        org.junit.jupiter.api.Assertions.assertFalse(BotBrowse.turn(7, 3, 5_000), "a newcomer does not cut in");
+        org.junit.jupiter.api.Assertions.assertTrue(BotBrowse.turn(7, 2, 12_000), "1 is gone");
+        org.junit.jupiter.api.Assertions.assertTrue(BotBrowse.turn(7, 3, 12_000), "nobody left in the line");
+    }
 }

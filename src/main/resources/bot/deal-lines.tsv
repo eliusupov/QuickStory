@@ -458,11 +458,11 @@ SHOP_RELIST	TALK	*	k lowering to {n}
 SHOP_RELIST	TALK	*	{n} ok, give me a sec
 SHOP_ASK_LOWER	TALK	*	can u do {n} on the {item}
 SHOP_ASK_LOWER	TALK	*	{n} for {item}?
-SHOP_ASK_LOWER	TALK	*	would u take {n}
+SHOP_ASK_LOWER	TALK	*	would u take {n} for {item}
 SHOP_ASK_LOWER	TALK	*	{item} for {n}?
-SHOP_ASK_LOWER	TALK	*	any chance for {n}
+SHOP_ASK_LOWER	TALK	*	any chance for {item} at {n}
 SHOP_ASK_LOWER	TALK	*	{n} on the {item} ok
-SHOP_ASK_LOWER	TALK	*	can it be {n}
+SHOP_ASK_LOWER	TALK	*	can {item} be {n}
 HAVE	TALK	*	got {have}, {unit} ea
 HAVE	TALK	*	i have {have}, {unit} ea
 HAVE	TALK	*	{have} left, {unit} ea

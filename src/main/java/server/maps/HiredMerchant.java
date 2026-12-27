@@ -614,6 +614,15 @@ public class HiredMerchant extends AbstractMapObject {
         }
     }
 
+    public boolean hasFreeSlot() {
+        visitorLock.lock();
+        try {
+            return getFreeSlot() >= 0;
+        } finally {
+            visitorLock.unlock();
+        }
+    }
+
     private int getFreeSlot() {
         for (int i = 0; i < 3; i++) {
             if (visitors[i] == null) {

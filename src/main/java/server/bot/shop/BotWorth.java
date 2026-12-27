@@ -199,10 +199,14 @@ public final class BotWorth {
             subCeil = Math.round(withSlots(sub.price(), sub.tuc(), tuc, scroll > 0 ? Math.max(slot, scroll) : slot));
         }
         long ceiling = -1;
+        boolean equip = id / 1000000 == 1;
         boolean route = shop > 0 || subCeil > 0;
-        // the farm cost bounds only what no NPC route reaches: a drop is a by-product of training, not a price
-        for (long c : new long[]{shop > 0 ? shop - 1 : -1, subCeil, star || route ? -1 : farm}) {
+        // the farm cost bounds only what no NPC route reaches, and no equip: a drop is a by-product of training, not a price
+        for (long c : new long[]{shop > 0 ? shop - 1 : -1, subCeil, star || route || equip ? -1 : farm}) {
             ceiling = c > 0 && (ceiling < 0 || c < ceiling) ? c : ceiling;
+        }
+        if (equip && shop <= 0 && ceiling <= floor) {
+            ceiling = -1; // a cap at or under what an NPC pays froze every Maple weapon at the NPC price: sales and demand set it
         }
         if (ceiling > 0) {
             ceiling = Math.max(ceiling, sell);

@@ -95,6 +95,7 @@ public final class BotEvents {
         server.bot.life.BotSocialLife.start();
         BotUptime.start();
         server.bot.shop.BotLedger.start();
+        server.bot.shop.PriceTooltip.start(); // after the saved prices: before them the first table is starting guesses
         server.bot.shop.BotLearn.start();
     }
 

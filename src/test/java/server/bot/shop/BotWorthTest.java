@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The market value of items on injected item data: the numbers of BOT-MARKET-DESIGN 11.3 (value rows). */
 class BotWorthTest {
-    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, WOOD = 1402001, SUBI = 2070000, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998;
+    private static final int WORK = 1082002, BWG = 1082149, CLAW = 1472054, WOOD = 1402001, SUBI = 2070000, CHAOS = 2049100, WHITE = 2340000, DROP_A = 2040999, DROP_B = 2040998, MAPLE_AXE = 1412011;
     private static final List<BotWorth.Opt> GLOVE_ATT = List.of(
             new BotWorth.Opt(2040803, 500_000, 100, Map.of("PAD", 1)),
             new BotWorth.Opt(2040804, 1_000_000, 60, Map.of("PAD", 2)),
@@ -50,6 +50,7 @@ class BotWorthTest {
                     case WOOD -> 1_500;
                     case CHAOS -> 100_000;
                     case WHITE -> 1_000;
+                    case MAPLE_AXE -> 100_000;
                     default -> 100;
                 };
             }
@@ -78,6 +79,7 @@ class BotWorthTest {
                     case WHITE -> 60_000_000;
                     case DROP_A, DROP_B -> 800_000;
                     case SUBI -> 500;
+                    case MAPLE_AXE -> 100_000;
                     default -> -1;
                 };
             }
@@ -88,6 +90,7 @@ class BotWorthTest {
                     case BWG -> Map.of("tuc", 7, "reqLevel", 10);
                     case CLAW -> Map.of("tuc", 7, "reqLevel", 50, "PAD", 28);
                     case WOOD -> Map.of("tuc", 7, "reqLevel", 10, "PAD", 30);
+                    case MAPLE_AXE -> Map.of("tuc", 7, "reqLevel", 35, "PAD", 63);
                     default -> Map.of();
                 };
             }
@@ -324,6 +327,15 @@ class BotWorthTest {
         };
         long scrolled = fair(equip(BWG, 14, 0, 7));
         assertTrue(scrolled <= clean + 1_000 && scrolled > clean, "owner: a 12M pair of pants when the median bot has 100k: " + scrolled + " clean " + clean);
+    }
+
+    @Test
+    void anEquipNoStoreSellsMovesPastTheNpcPriceAndFailedSlotsLowerIt() {
+        ledger.put(MAPLE_AXE, 200_000L);
+        confidence.put(MAPLE_AXE, 1.0);
+        assertEquals(200_000, fair(equip(MAPLE_AXE, 63, 7, 0)), "was frozen at the 100k an NPC pays");
+        assertEquals(110_000 + 5 * 90_000 / 7.0, fair(equip(MAPLE_AXE, 63, 5, 0)), 1, "2 failed scrolls");
+        assertEquals(110_000, fair(equip(MAPLE_AXE, 63, 0, 0)), "no slots left: the NPC price plus 10%");
     }
 
     @Test

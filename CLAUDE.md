@@ -128,6 +128,9 @@ disagreeing status files were consolidated once already.
   much."* Decisions go as a short list with your pick in bold. Detail only if he asks.
 - **Write short too.** Ledger cells and docs get the finding, not the transcript. One or two lines.
 - **Every new feature is documented in `docs/`** (owner, 2026-12-13): in the same commit or the next, in the doc that owns its area (`docs/work-plan/BOT-*.md` for bots); a new doc only when none fits.
+- **All tests are optimized for speed** (owner, 2026-12-27): simulate the least game time that proves the point, use the
+  simulated clock instead of sleeps, stop as soon as the result is known, share setup, and run independent parts at the
+  same time. Never by dropping a check or making its result less reliable.
 - **Flag every slowdown, fix only on approval.** When a save, shutdown, startup, build or test run is
   slow, find the cause (missing index, full scan, lock waits, deadlocks) and tell the owner right away:
   "X is slow because Y; fix: Z." Start the fix only after he approves. Example: cash shop saves

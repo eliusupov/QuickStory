@@ -73,6 +73,8 @@ final class BotBrowse {
     private final Set<Long> orders = new HashSet<>();
     private final int wantOwner, wantItem; // a visit: this player's shop, this item (0 = a plain trip)
     private final long wantMax;
+    private final java.util.Map<Integer, Long> full = new java.util.HashMap<>(); // player's shop he wants something from -> when he first found it full
+    private boolean keen; // he wants something in the player's shop he heads for
     int result = -1; // a visit: a SHOP_LOOK reason once it is over
 
     /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
@@ -129,6 +131,13 @@ final class BotBrowse {
                 room = --roomsLeft > 0 ? next(c) : 0;
                 return room != 0;
             }
+            if (weight(at) > 1 && !full.containsKey(owner(at))) {
+                keen = wantOwner != 0 || wantsAny(c, at, BotPlan.of(c).spendable());
+                if (!mix(owner(at), keen, 1)) {
+                    at = null;
+                    return true;
+                }
+            }
             walkStart = now;
         }
         return inside ? shop(c, now) : walk(b, c, map, pos, now);
@@ -153,6 +162,9 @@ final class BotBrowse {
         if (bagFull(c)) {
             return look(c, BAG_FULL, false);
         }
+        if (full(c, now)) {
+            return true;
+        }
         r.looked.put(owner(at), now);
         looks++;
         SHOP.handlePacket(BotPackets.in(BotActs.shopVisit(at.getObjectId())), c.getClient());
@@ -167,6 +179,81 @@ final class BotBrowse {
         nextBuy = dwellEnd;
         ask(c, now);
         return true;
+    }
+
+    /** owner: no free seat in a player's shop: who wants something in it looks at another shop of this room and comes back, and waits his turn beside it once he saw them all; the others pass. */
+    private boolean full(Character c, long now) {
+        if (weight(at) <= 1) {
+            return false;
+        }
+        int o = owner(at);
+        if ((at instanceof PlayerShop s ? s.hasFreeSlot() : ((HiredMerchant) at).hasFreeSlot()) && turn(o, c.getId(), now)) {
+            keen |= full.remove(o) != null;
+            return false;
+        }
+        if (keen) {
+            full.putIfAbsent(o, now);
+        }
+        if (now - full.getOrDefault(o, Long.MIN_VALUE / 2) >= FULL_WAIT_MS) {
+            mix(o, full.remove(o) != null, -1);
+            r.looked.put(o, now);
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, o, 0, CLOSED, c.getClient().getChannel());
+            at = null;
+        } else if (stalls.isEmpty()) {
+            synchronized (LINE) {
+                LINE.computeIfAbsent(o, k -> new java.util.LinkedHashMap<>()).put(c.getId(), now);
+            }
+            walkStart = now;
+        } else {
+            MapObject other = stalls.poll();
+            stalls.addFirst(at);
+            stalls.addFirst(other);
+            at = null;
+        }
+        return true;
+    }
+
+    /** owner: of the bots that come to a player's shop at most this share wants nothing in it. */
+    private static final double RANDOM_SHARE = 0.2;
+    static final java.util.Map<Integer, int[]> MIX = new java.util.HashMap<>(); // shop owner -> {bots that wanted something, the rest}
+
+    /** Counts a bot that comes (1), or one that gave up at the door (-1); false = one too many that wants nothing: he passes the shop. */
+    static boolean mix(int owner, boolean keen, int n) {
+        synchronized (MIX) {
+            int[] m = MIX.computeIfAbsent(owner, k -> new int[2]);
+            if (n > 0 && !keen && m[1] >= RANDOM_SHARE * (m[0] + m[1] + 1)) {
+                return false;
+            }
+            int i = keen ? 0 : 1;
+            m[i] = Math.max(0, m[i] + n);
+            if (m[0] + m[1] > 40) { // the last few dozen count
+                m[0] /= 2;
+                m[1] /= 2;
+            }
+            return true;
+        }
+    }
+
+    private static final long FULL_WAIT_MS = 5 * 60_000, LINE_GONE_MS = 10_000;
+    static final java.util.Map<Integer, java.util.LinkedHashMap<Integer, Long>> LINE = new java.util.HashMap<>(); // shop owner -> bots waiting beside it, first come first, and when each was last there
+
+    /** Nobody who still stands there waits before him; his place in the line is used up. */
+    static boolean turn(int owner, int bot, long now) {
+        synchronized (LINE) {
+            java.util.LinkedHashMap<Integer, Long> q = LINE.get(owner);
+            if (q == null) {
+                return true;
+            }
+            q.values().removeIf(t -> now - t > LINE_GONE_MS);
+            boolean first = q.isEmpty() || q.keySet().iterator().next() == bot;
+            if (first) {
+                q.remove(bot);
+            }
+            if (q.isEmpty()) {
+                LINE.remove(owner);
+            }
+            return first;
+        }
     }
 
     /** A listing a little over his limit at a player's stall: one ask in the shop's chat, then he waits for the answer before he leaves. */
@@ -481,11 +568,16 @@ final class BotBrowse {
         java.util.Collections.shuffle(look, Bot.rng());
         for (Real s : look.subList(0, Math.min(REAL_PER_CHECK, look.size()))) {
             MapObject o = s.stall();
-            if (open(o, c) && items(o).stream().anyMatch(it -> wants(c, it, owner(o), purse))) {
+            if (open(o, c) && wantsAny(c, o, purse)) {
                 return s.room();
             }
         }
         return 0;
+    }
+
+    /** Something in it he would buy or bid on now (a listing still in its grace is nobody's yet). */
+    private static boolean wantsAny(Character c, MapObject shop, long purse) {
+        return items(shop).stream().anyMatch(it -> wants(c, it, owner(shop), purse) && !fresh(owner(shop), it.getItem().getItemId()));
     }
 
     private static boolean wants(Character c, PlayerShopItem it, int seller, long purse) {

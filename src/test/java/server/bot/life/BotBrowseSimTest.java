@@ -47,6 +47,12 @@ class BotBrowseSimTest {
         BotSim.initOnce();
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void noVisitorsYet() {
+        BotBrowse.MIX.clear();
+        BotBrowse.LINE.clear();
+    }
+
     /** judge: the scroll up to 50k, the sword up to 100k, the dear scroll up to 50k (listed at 200k), the rest SKIP. */
     private static MockedStatic<BotPlan> plan(long allowance) {
         MockedStatic<BotPlan> m = Mockito.mockStatic(BotPlan.class, Mockito.CALLS_REAL_METHODS);
@@ -160,6 +166,43 @@ class BotBrowseSimTest {
             assertEquals(70_000, s.bot.getMeso());
             assertEquals(1, s.bot.getInventory(InventoryType.USE).countById(SCROLL));
             BotWorld.RES.remove(r.charId);
+        }
+    }
+
+    /** owner: a player's shop with no free seat: who wants its item looks at the room's other shop, comes back, waits beside it and buys once a seat is free. */
+    @Test
+    void aFullShopIsWaitedForByWhoWantsItsItemAndPassedByWhoDoesNot() throws Exception {
+        for (boolean wanted : new boolean[]{true, false}) {
+            noVisitorsYet();
+            try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+                 MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+                s.self.lead(null);
+                s.bot.setPosition(s.map.getPortal("out00").getPosition());
+                PlayerShop full = stall(s, s.map, 9001, scroll(wanted ? SCROLL : JUNK), 30_000);
+                PlayerShop other = stall(s, s.map, 9002, scroll(JUNK), 500);
+                Character[] in = new Character[3];
+                for (int i = 0; i < 3; i++) {
+                    in[i] = s.player(9101 + i, full.getPosition());
+                    assertTrue(full.visitShop(in[i]));
+                }
+                s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+                BotWorld.Res r = errand(s, ROOM);
+                boolean[] sawOther = {false};
+                boolean over = s.run(120_000, () -> {
+                    sawOther[0] |= s.bot.getPlayerShop() == other;
+                    return r.trip == null && r.looked.containsKey(9001);
+                });
+                assertTrue(sawOther[0], "he looked at the other shop meanwhile");
+                assertEquals(!wanted, over, "only who wants nothing there leaves");
+                assertEquals(1_000_000, s.bot.getMeso());
+                if (wanted) {
+                    assertTrue(Math.abs(s.bot.getPosition().x - full.getPosition().x) <= 40, "he waits beside it");
+                    full.removeVisitor(in[1]);
+                    assertTrue(s.run(60_000, () -> s.bot.getMeso() == 970_000), "the free seat is his and he buys");
+                }
+                assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+                BotWorld.RES.remove(r.charId);
+            }
         }
     }
 
