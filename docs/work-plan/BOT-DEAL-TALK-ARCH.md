@@ -48,7 +48,7 @@ BotThread {
 Topic {
   int itemId, qty; String sig;        // sig = stat signature of a scrolled equip
   Side side;                          // the bot BUYS or SELLS
-  Want want;                          // WANT, NOT_WANTED, CANT_AFFORD, NO_SLOT, HOLDING (wants it at his price, I2 grace)
+  Want want;                          // WANT, NOT_WANTED, CANT_AFFORD, NO_SLOT
   long limit;                         // from BotPlan, never said, never sent to the model
   long myOffer;  Chan myOfferChan;  long myOfferAt;   // the last number the bot said, where and when
   long hisAsk;   Chan hisAskChan;                      // his last number (listing price or typed)
@@ -127,7 +127,7 @@ A whisper to a bot that has a live topic but no Session never opens with a new b
 | situation | decision (code) | said |
 |---|---|---|
 | Visitor, listing <= limit, not fresh | buy (existing `BotBrowse.shop`) | nothing |
-| Visitor, listing <= limit, fresh (I2) | `want = HOLDING`, no thread unless the owner talks; he comes back after the grace like any browse round | nothing. **Never a lower offer on something he would pay for.** If the owner asks him (whisper or shop chat), I2 no longer applies (the seller is offering it to him): he buys at the listing price, or goes to the shop (section 4) |
+| Visitor, listing <= limit, just listed | buys it at once (owner, 2026-12-27: the I2 grace is gone) | nothing. **Never a lower offer on something he would pay for.** |
 | Visitor, limit < listing <= 1.3 x limit | `myOffer` = the haggle walker's opening for that limit (`BotTrade.Haggler`, the same one a trade uses), qty = what he wants | one line in shop chat, once per owner+item per 24 h (thread), then he waits `ASK_WAIT_MS` |
 | Visitor, wants it, listing > 1.3 x limit or cannot afford | no line, no thread | nothing; if asked later: "too pricey for me" + his number (computed then) |
 | Asked about an item he has no use for | `want = NOT_WANTED` computed on demand | "not looking for that" plainly, once |
@@ -149,7 +149,7 @@ Checked against `git log`; nothing here removes an owner decision.
 | `BotDeal.say` + `LOOSE` (router lines with no session: QUEUE, BUSY, IN_SHOP, SCAM_NO) | keep the keys, send through `BotReply` with the thread | router 3.1 |
 | `BotDeal.pool` ("huh") | delete; the brain answers | never-silence rule, now met by 2.2 |
 | `BotDealFsm.corrects` | keep, guarded by I-C | bots that tell a newbie the worth (owner liked it) |
-| `BotBrowse.fresh` (I2) | keep; add the "owner offered it to him" exit | dc3976061, owner decision |
+| `BotBrowse.fresh` (I2) | removed: no wait on new listings | owner decision, 2026-12-27 |
 | `STALLS.remove` on leave | keep (the Session ends) but the topic stays in the thread | stall talk has no timers |
 | `BotConvo` | keep for non-deal chat; the thread's `said` is what the deal prompt uses | brain history |
 | `BotDealFsm` MEET_HERE when the player sits in his own open shop | never said: the bot goes to him (section 4) | "come here" assumed the bot is the anchor |
