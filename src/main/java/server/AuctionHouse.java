@@ -12,6 +12,7 @@ import tools.PacketCreator;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -60,12 +61,18 @@ public final class AuctionHouse {
             }
             if (itemName != null) {
                 String n = ii.getName(p.getItem().getItemId());
-                if (n == null || !n.toLowerCase().contains(itemName.toLowerCase())) {
+                if (n == null || !named(n, itemName)) {
                     continue;
                 }
             }
             out.add(new Listing(shop, p, slot, owner));
         }
+    }
+
+    /** Every searched word is in the name: "topwear luk" finds "Scroll for Topwear for LUK". */
+    private static boolean named(String name, String search) {
+        String n = name.toLowerCase();
+        return Arrays.stream(search.toLowerCase().trim().split("\\s+")).allMatch(n::contains);
     }
 
     /** Rebuilds the character's snapshot; a listing's packet id is its index + 1 in this list. */

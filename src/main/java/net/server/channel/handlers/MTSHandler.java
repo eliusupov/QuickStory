@@ -75,17 +75,16 @@ public final class MTSHandler extends AbstractPacketHandler {
                 int tab = p.readInt();
                 int type = p.readInt();
                 int page = p.readInt();
+                p.readByte(); // sort direction
+                p.readByte(); // sort column
+                int ci = p.readInt();
+                String search = p.readString(); // the client sends its live search with every page, empty when browsing
                 c.getPlayer().changePage(page);
-                if (tab == 4 && type == 0) {
-                    c.sendPacket(getCart(c.getPlayer().getId()));
-                } else if (tab == c.getPlayer().getCurrentTab() && type == c.getPlayer().getCurrentType() && c.getPlayer().getSearch() != null) {
-                    c.sendPacket(AuctionHouse.page(c.getPlayer(), tab, type, page, c.getPlayer().getSearch(), c.getPlayer().getCurrentCI()));
-                } else {
-                    c.getPlayer().setSearch(null);
-                    c.sendPacket(AuctionHouse.page(c.getPlayer(), tab, type, page, null, 0));
-                }
                 c.getPlayer().changeTab(tab);
                 c.getPlayer().changeType(type);
+                c.getPlayer().changeCI(ci);
+                c.getPlayer().setSearch(search);
+                c.sendPacket(tab == 4 && type == 0 ? getCart(c.getPlayer().getId()) : refresh(c));
                 c.enableCSActions();
                 c.sendPacket(PacketCreator.transferInventory(getTransfer(c.getPlayer().getId())));
                 c.sendPacket(PacketCreator.notYetSoldInv(getNotYetSold(c.getPlayer().getId())));
@@ -94,7 +93,7 @@ public final class MTSHandler extends AbstractPacketHandler {
             case 6: { //search
                 int tab = p.readInt();
                 int type = p.readInt();
-                p.readInt();
+                c.getPlayer().changePage(p.readInt()); // always 0: a search starts on its first page
                 int ci = p.readInt();
                 String search = p.readString();
                 c.getPlayer().setSearch(search);
@@ -103,7 +102,7 @@ public final class MTSHandler extends AbstractPacketHandler {
                 c.getPlayer().changeCI(ci);
                 c.enableCSActions();
                 c.sendPacket(PacketCreator.enableActions());
-                c.sendPacket(AuctionHouse.page(c.getPlayer(), tab, type, c.getPlayer().getCurrentPage(), search, ci));
+                c.sendPacket(refresh(c));
                 c.sendPacket(PacketCreator.showMTSCash(c.getPlayer()));
                 c.sendPacket(PacketCreator.transferInventory(getTransfer(c.getPlayer().getId())));
                 c.sendPacket(PacketCreator.notYetSoldInv(getNotYetSold(c.getPlayer().getId())));

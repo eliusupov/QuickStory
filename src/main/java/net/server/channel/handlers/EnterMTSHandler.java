@@ -115,6 +115,10 @@ public final class EnterMTSHandler extends AbstractPacketHandler {
         c.enableCSActions();
         c.sendPacket(PacketCreator.MTSWantedListingOver(0, 0));
         c.sendPacket(PacketCreator.showMTSCash(c.getPlayer()));
+        chr.changeTab(1); // the client opens on page 1 of everything, without the last visit's search
+        chr.changeType(0);
+        chr.changePage(0);
+        chr.setSearch(null);
         c.sendPacket(AuctionHouse.page(chr, 1, 0, 0, null, 0));
         c.sendPacket(PacketCreator.transferInventory(getTransfer(chr.getId())));
         c.sendPacket(PacketCreator.notYetSoldInv(getNotYetSold(chr.getId())));
