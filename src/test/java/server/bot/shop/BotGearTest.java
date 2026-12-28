@@ -177,6 +177,23 @@ class BotGearTest {
         assertEquals(shopBetter, BotGear.best(wearing, List.of(scrolled), List.of(shopBetter), 10_000_000).get(-11), "better as it is: bought");
     }
 
+    /** owner: one hit less to kill is worth more than the same damage past a kill, and more damage is never worth less. */
+    @Test
+    void oneHitLessToKillCountsMoreAndMoreDamageNeverCountsLess() {
+        assertEquals(1, BotGear.attacks(100, 100, 120));
+        assertEquals(2, BotGear.attacks(100, 60, 80));
+        assertEquals(1.5, BotGear.attacks(100, 80, 120), 1e-9, "half his hits kill");
+        for (double spread : new double[]{0, 0.1, 0.3, 0.6}) {
+            double last = 0;
+            for (double d = 1; d < 3_000; d *= 1.0005) {
+                double lands = 0.5 * d + 0.5 * 1_000 / BotGear.attacks(1_000, d * (1 - spread), d * (1 + spread));
+                assertTrue(lands >= last, "damage " + d + " spread " + spread + ": " + lands + " < " + last);
+                last = lands;
+            }
+        }
+        assertEquals(1_000_000 / 100.0, BotGear.attacks(1_000_000, 80, 120), 1, "a boss: plain damage");
+    }
+
     @Test
     void anyWeaponTypeOfHisBranchMayReplaceTheOneHeWieldsCountingHisMasteryOfIt() {
         var mob = new BotGear.Mob(40, 20, 20, 0, 100, 100, 0);

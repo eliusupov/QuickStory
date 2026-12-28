@@ -164,8 +164,8 @@ public final class BotWorth {
     /** owner: the harder a roll is to get, the pricier the copy: x (1 + this x ln(P(average or better) / P(this good or better))); +3 points with a 5% chance is about x1.6, a below-average roll under x1. */
     static final double ROLL_PREMIUM = 0.25;
 
-    /** Useful stats by Item.wz name, attack first; DEF, HP and MP count zero (BotItems.useless). */
-    static final String[] KEYS = {"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"};
+    /** Useful stats by Item.wz name, attack first: what adds damage, the rest counts zero (BotItems.useless). */
+    static final String[] KEYS = {"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC"};
 
     private BotWorth() {
     }
@@ -362,9 +362,6 @@ public final class BotWorth {
             case "INT" -> e.getInt();
             case "LUK" -> e.getLuk();
             case "ACC" -> e.getAcc();
-            case "EVA" -> e.getAvoid();
-            case "Speed" -> e.getSpeed();
-            case "Jump" -> e.getJump();
             default -> 0;
         };
     }

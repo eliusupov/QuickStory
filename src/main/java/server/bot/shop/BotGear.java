@@ -36,8 +36,6 @@ public final class BotGear {
     // Behaviour, not game data.
     /** Mesos he would pay for +100% damage per attack; a scroll's or an item's gain is priced with it. */
     static final long MESOS_PER_FULL_DAMAGE = 20_000_000;
-    /** How much a relative cut of damage taken counts next to the same relative damage gain. */
-    static final double SURVIVAL_WEIGHT = 0.25;
     /** owner: everyone loves scrolling, some more, some less. Three dials fixed by his id. nerve: how bold (felt odds, how much a loss hurts); love: how much a gain
      * pleases him and how much of his money one scroll session may take; sight: how far ahead he looks, 1 = HALF_HOURS (a quarter to four times that). */
     public record Dials(double nerve, double love, double sight) {
@@ -120,9 +118,9 @@ public final class BotGear {
 
     /** Him: job, level, fame, weapon, mastery step, StandardPDD, totals with everything worn (and buffs), the mobs he fights, and the job whose weapon types he wears (BotBuild.lineJob). */
     record Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec,
-              java.util.function.IntFunction<int[]> mastery, Horizon hz) { // mastery: weapon id -> {mastery step, accuracy} of his own mastery skill for its type, null keeps the worn one's; hz: null = he looks no further than now
+              java.util.function.IntFunction<int[]> mastery, Horizon hz, double power) { // power: his attack skill's damage over a basic hit (BotEngage.power); mastery: weapon id -> {mastery step, accuracy} of his own mastery skill for its type, null keeps the worn one's; hz: null = he looks no further than now
         Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec, java.util.function.IntFunction<int[]> mastery) {
-            this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, sec, mastery, null);
+            this(job, level, fame, weaponId, step, stdPdd, total, mobs, line, id, sec, mastery, null, 1);
         }
 
         Me(int job, int level, int fame, int weaponId, int step, int stdPdd, Stats total, List<Mob> mobs, int line, int id, Sec sec) {
@@ -143,7 +141,7 @@ public final class BotGear {
         }
 
         Me withTotal(Stats t) {
-            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec, mastery, hz);
+            return new Me(job, level, fame, weaponId, step, stdPdd, t, mobs, line, id, sec, mastery, hz, power);
         }
 
         /** Whether gear and scrolls that raise his secondary stat are worth anything to him now. */
@@ -176,7 +174,7 @@ public final class BotGear {
                 s = now[0];
                 t = t.plus(new Stats(0, 0, 0, 0, 0, 0, 0, 0, now[1] - was[1], 0));
             }
-            return new Me(job, level, fame, w, s, stdPdd, t, mobs, line, id, sec, mastery, hz);
+            return new Me(job, level, fame, w, s, stdPdd, t, mobs, line, id, sec, mastery, hz, power);
         }
     }
 
@@ -310,7 +308,7 @@ public final class BotGear {
 
     /** Him at another level: what he can wear then. */
     static Me at(Me me, int level) {
-        return new Me(me.job(), level, me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec(), me.mastery(), me.hz());
+        return new Me(me.job(), level, me.fame(), me.weaponId(), me.step(), me.stdPdd(), me.total(), me.mobs(), me.line(), me.id(), me.sec(), me.mastery(), me.hz(), me.power());
     }
 
     /** Hats, tops, overalls, bottoms, shoes and gloves carry the gender in the id: x0xxx male, x1xxx female, others unisex. */
@@ -601,8 +599,37 @@ public final class BotGear {
         }
     };
 
+    /** How much of a gain counts by the kills it saves; the rest is plain damage, which pays off on the next, tougher mobs. */
+    static final double KILL_WEIGHT = 0.5;
+    /** Up to this many attacks a kill one less is a jump; it fades out by MANY_ATTACKS. */
+    private static final int FEW_ATTACKS = 8, MANY_ATTACKS = 12;
+
+    /** Attacks to kill `hp` when each lands evenly between lo and hi: one hit less is a jump, damage past the kill is wasted. */
+    static double attacks(double hp, double lo, double hi) {
+        double mean = (lo + hi) / 2, w = (hi - lo) / 2;
+        double many = hp / mean + (1 + w * w / (3 * mean * mean)) / 2, fade = (hp / mean - FEW_ATTACKS) / (MANY_ATTACKS - FEW_ATTACKS);
+        if (fade >= 1) {
+            return many;
+        }
+        double n = 1;
+        for (int i = 1; i * mean - Math.sqrt(i) * w < hp; i++) { // the chance he is still standing after i attacks; their sum spreads with the root of i
+            n += w <= 0 ? 1 : Math.min(1, (hp - i * mean + Math.sqrt(i) * w) / (2 * Math.sqrt(i) * w));
+        }
+        return fade <= 0 ? n : n + fade * (many - n);
+    }
+
+    /** Mean damage of an attack, half of it counted as what it takes off a mob's life before the kill (attacks). */
+    private static double felt(Me me, Mob m, double lo, double hi, boolean kills) {
+        double mean = (lo + hi) / 2;
+        return !kills || m.hp() <= 0 || mean <= 0 ? mean : (1 - KILL_WEIGHT) * mean + KILL_WEIGHT * m.hp() / me.power() / attacks(m.hp(), lo * me.power(), hi * me.power());
+    }
+
     /** Expected damage per attack: hit chance (his accuracy vs the mob's avoid) x the average of the lowest and highest roll, BotFight's own formulas. */
     static double damage(Me me) {
+        return damage(me, false);
+    }
+
+    private static double damage(Me me, boolean kills) {
         if (me.mobs().isEmpty()) {
             return 0;
         }
@@ -619,11 +646,11 @@ public final class BotGear {
                 var mm = new BotFightMagic.MagicMob(m.level(), m.mdd(), m.avoid(), new int[8]);
                 double lo = BotFightMagic.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, 0, BotFight.ROLL - 1, 0});
                 double hi = BotFightMagic.magicLine(c, sk, mm, 1, 0, new int[]{0, BotFight.ROLL - 1, BotFight.ROLL - 1, 0, 0});
-                sum += BotFightMagic.magicHitChance(t.intl(), t.luk(), Math.max(0, gap), m.avoid()) * (lo + hi) / 2;
+                sum += BotFightMagic.magicHitChance(t.intl(), t.luk(), Math.max(0, gap), m.avoid()) * felt(me, m, lo, hi, kills);
             } else {
                 double lo = BotFight.damage(a, mult, gap, m.pdd(), 0, 0, BotFight.ROLL - 1);
                 double hi = BotFight.damage(a, mult, gap, m.pdd(), 0, BotFight.ROLL - 1, 0);
-                sum += BotFight.hitChance(a.acc(), m.avoid(), gap) * (lo + hi) / 2;
+                sum += BotFight.hitChance(a.acc(), m.avoid(), gap) * felt(me, m, lo, hi, kills);
             }
         }
         return sum / me.mobs().size();
@@ -661,7 +688,7 @@ public final class BotGear {
         int[] own = me.mastery() == null || wid == 0 ? null : me.mastery().apply(wid);
         double rate = wid == 0 || !weaponFits(me.line(), wid / 10000) ? 1
                 : server.bot.fight.BotTiming.rate(server.bot.fight.BotTiming.speed(server.bot.fight.BotTiming.weaponSpeed(wid), own != null && own.length > 2 ? own[2] : null));
-        return new Score(damage(me) * rate, taken(me));
+        return new Score(damage(me, true) * rate, taken(me));
     }
 
     /** His numbers with `out` replaced by `in`. */
@@ -737,11 +764,9 @@ public final class BotGear {
         return h < 25 ? Savvy.PERFECT : h < 90 ? Savvy.NORMAL : Savvy.CARELESS;
     }
 
-    /** What a change from `now` to `after` is worth in mesos. */
+    /** What a change from `now` to `after` is worth in mesos: the damage alone (owner), less damage taken only breaks a tie (better). */
     static double worth(Score now, Score after) {
-        double dmg = (after.damage() - now.damage()) / Math.max(1, now.damage());
-        double surv = now.taken() > 0 ? (now.taken() - after.taken()) / now.taken() : 0;
-        return MESOS_PER_FULL_DAMAGE * (dmg + SURVIVAL_WEIGHT * surv);
+        return MESOS_PER_FULL_DAMAGE * (after.damage() - now.damage()) / Math.max(1, now.damage());
     }
 
     /** Per slot, the offer (his EQUIP inventory at price 0, shop items with their price) that beats what he wears; shop items must also be worth their price and fit his mesos. */
@@ -848,7 +873,7 @@ public final class BotGear {
                     Score s = o.slot() != slot || orig.get(o).price() > mesos || used.contains(orig.get(o)) || slot == -6 && overall || on != null && outgrown(o, me.level()) ? null : score(me.swap(displaced(worn, o), o));
                     double gain = s == null || !better(s, now) ? -1 : k * worth(now, s, mesos) * (o.price() == 0 ? 1 : share(me, worn, o, dl, mesos));
                     if (gain >= 0 && (o.price() == 0 || gain > o.price())
-                            && s.damage() >= t.damage() - sv.tol * Math.abs(t.damage()) && s.taken() <= t.taken() + sv.tol * Math.abs(t.taken())) {
+                            && s.damage() >= t.damage() - sv.tol * Math.abs(t.damage())) {
                         near.add(o);
                         score.add(gain / Math.max(1, o.price() > 0 ? o.price() : o.value()));
                     }
@@ -978,7 +1003,8 @@ public final class BotGear {
         Stats t = new Stats(c.getTotalStr(), c.getTotalDex(), c.getTotalInt(), c.getTotalLuk(), c.getTotalWatk(), c.getTotalMagic(), wdef, mdef,
                 BotFight.accuracy(c, m[1]) - BotFight.baseAccuracy(job, c.getTotalDex(), c.getTotalLuk()), avoid);
         int line = BotBuild.lineJob(c);
-        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t), new Skills(c), new Horizon(c, reach(line)));
+        server.bot.Bot b = server.bot.BotRoster.BOTS.get(c.getId());
+        return new Me(job, c.getLevel(), c.getFame(), wid, m[0], BotHit.standardPdd(job, c.getLevel()), t, mobs, line, c.getId(), sec(c, line, wid, t), new Skills(c), new Horizon(c, reach(line)), b == null ? 1 : b.engage.power);
     }
 
     /** His own type skills; equal for the same him, so a memo keyed on Me still matches. */
@@ -1110,7 +1136,65 @@ public final class BotGear {
             offer(me, offers, it.getItemId(), (Equip) it, 0, c.getGender());
         }
         shop.forEach((id, price) -> offer(me, offers, id, null, price, c.getGender()));
-        return best(me, worn, offers, c.getMeso(), c.getId());
+        while (true) {
+            Map<Integer, Piece> out = best(me, worn, offers, c.getMeso(), c.getId());
+            List<Item> sell = out.entrySet().stream().filter(en -> en.getValue().price() == 0 && dear(c, me, worn, en.getValue().on(en.getKey()), BAG_X)).map(en -> en.getValue().ref()).toList();
+            if (!offers.removeIf(o -> sell.stream().anyMatch(it -> it == o.ref()))) {
+                return out;
+            }
+        }
+    }
+
+    // behaviour: a piece in the bag goes to the stall when the mesos beat it this many times over, one he wears only when they beat it clearly more, so he never swaps back and forth
+    static final double BAG_X = 1.5, WORN_X = 2;
+
+    /** owner: a player asks what a piece is worth, not only how hard he hits with it: true when selling `p` (his) and wearing what he has without it leaves him better off. `me` and `worn` are him without it. */
+    private static boolean dear(Character c, Me me, List<Piece> worn, Piece p, double x) {
+        long net = BotPlan.resale(c, p.ref());
+        if (net < BotTrade.OPEN_MIN || !BotPlan.tradeable(p.ref()) || BotValue.fate(c, p.ref()) != BotValue.Fate.KEEP || BotAsk.stale(c.getId(), p.id()) // not worth a stall, not for sale, or nobody bought it: he wears it
+                || BotCraft.project(c) != null || BotCraft.holds(c, p.ref()) || server.bot.life.BotSet.holds(c, p.ref()) || BotDesire.keeps(c, p.ref())) {
+            return false;
+        }
+        long wealth = Math.max(0, c.getMeso() - BotPlan.reserve(c)) + net;
+        Score now = score(me), with = score(me.swap(displaced(worn, p), p));
+        double use = Math.max(gain(c, me, worn, p, wealth), better(with, now) ? worth(now, with, wealth) * share(me, worn, p, dials(c.getId()), wealth) : 0);
+        return net - BotPlan.resale(c, displaced(worn, p)) > x * (use + BotPlan.PARKED * wealth);
+    }
+
+    /** A worn piece he would rather sell, and what he puts on instead (null = the slot stays empty). */
+    record Shed(Item off, Item on) {
+    }
+
+    /** owner: he sells what he wears when it is worth far more than it does for him. A weapon only with another to hold, clothes only with others to put on or a cheap one in a shop; null = nothing. */
+    static Shed shed(Character c, List<Mob> mobs) {
+        Me me = me(c, mobs);
+        List<Piece> worn = BotGoal.worn(c, me);
+        for (Piece p : worn) {
+            if (!(p.ref() instanceof Equip) || p.slot() <= -100 || BotPlan.resale(c, p.ref()) < BotTrade.OPEN_MIN) {
+                continue;
+            }
+            Me bare = me.swap(p, null);
+            List<Piece> rest = new ArrayList<>(worn), bag = new ArrayList<>();
+            rest.remove(p);
+            for (Item it : c.getInventory(InventoryType.EQUIP)) {
+                offer(bare, bag, it.getItemId(), (Equip) it, 0, c.getGender());
+            }
+            Piece alt = bag.stream().map(o -> slotOf(o.id()) == slotOf(p.id()) ? o.on(p.slot()) : o).filter(o -> o.slot() == p.slot() && displaced(rest, o).isEmpty())
+                    .max((a, b) -> better(score(bare.swap((Piece) null, a)), score(bare.swap((Piece) null, b))) ? 1 : -1).orElse(null);
+            if (alt == null && (p.slot() == -11 || LOOK_SLOTS.contains(p.slot()) && !dressed(c, bare, p.slot()))) {
+                continue;
+            }
+            if (dear(c, alt == null ? bare : bare.swap((Piece) null, alt), alt == null ? rest : with(rest, alt), p, WORN_X)) {
+                return new Shed(p.ref(), alt == null ? null : alt.ref());
+            }
+        }
+        return null;
+    }
+
+    /** A shop he reaches sells something cheap to put on there (look): he does not walk around bare. */
+    private static boolean dressed(Character c, Me me, int slot) {
+        return !cheapskate(c.getId()) && BotGoal.shopEquips(c).entrySet().stream().anyMatch(s -> slotOf(s.getKey()) == slot && s.getValue() <= c.getMeso() / LOOKS_SHARE
+                && genderFits(s.getKey(), c.getGender()) && canWear(me, Req.of(s.getKey()), s.getKey()));
     }
 
     /** Of equips on sale elsewhere (real items and their prices), the index of the one that beats what he wears at a price it is worth within `mesos`, else -1. */
@@ -1144,18 +1228,35 @@ public final class BotGear {
         Me me = me(c, mobs);
         List<Piece> offers = new ArrayList<>();
         offer(me, offers, e.getItemId(), e, 1, c.getGender());
-        if (offers.isEmpty()) {
-            return 0;
+        return offers.isEmpty() ? 0 : gain(c, me, BotGoal.worn(c, me), offers.get(0), mesos);
+    }
+
+    /** What putting `in` on takes off him: in a free ring slot nothing. */
+    static List<Item> replaced(Character c, Equip in) {
+        int slot = slotOf(in.getItemId());
+        if (slot == RING_SLOTS[0]) {
+            for (int s : RING_SLOTS) {
+                if (c.getInventory(InventoryType.EQUIPPED).getItem((short) s) == null) {
+                    return List.of();
+                }
+            }
         }
         List<Piece> worn = new ArrayList<>();
-        Stats up = Stats.ZERO;
         for (Item it : c.getInventory(InventoryType.EQUIPPED)) {
-            Piece w = piece((Equip) it, it.getPosition(), me, 0, false);
+            worn.add(new Piece(it.getItemId(), it.getPosition(), Stats.ZERO, 0, 0, 0, 0, false, it));
+        }
+        return displaced(worn, new Piece(in.getItemId(), slot, Stats.ZERO, 0, 0, 0, 0, false, in)).stream().map(Piece::ref).toList();
+    }
+
+    private static long gain(Character c, Me me, List<Piece> on, Piece in, long mesos) {
+        List<Piece> worn = new ArrayList<>();
+        Stats up = Stats.ZERO;
+        for (Piece w : on) {
             up = up.plus(w.lift().gain());
             worn.add(w.ceiling());
         }
         me = me.withTotal(me.total().plus(up));
-        Piece o = offers.get(0).ceiling();
+        Piece o = in.ceiling();
         if (o.slot() == RING_SLOTS[0]) { // a free ring slot, else the first
             for (int slot : RING_SLOTS) {
                 if (worn.stream().noneMatch(w -> w.slot() == slot)) {
@@ -1167,7 +1268,7 @@ public final class BotGear {
         Score now = me.weaponId() == 0 && o.slot() == -11 ? new Score(-1, Double.MAX_VALUE) : score(me);
         Score after = score(me.swap(displaced(worn, o), o));
         double worth = mesos > 0 ? worth(now, after, mesos) : Math.min(worth(now, after), MESOS_PER_FULL_DAMAGE);
-        return better(after, now) ? Math.max(0, Math.round(worth * share(me, worn, o, dials(c.getId()), mesos)) - offers.get(0).lift().cost()) : 0;
+        return better(after, now) ? Math.max(0, Math.round(worth * share(me, worn, o, dials(c.getId()), mesos)) - in.lift().cost()) : 0;
     }
 
     /** `e` null: a fresh one of the shop's item, made only once he can wear it. */

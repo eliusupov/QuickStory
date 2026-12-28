@@ -2,6 +2,7 @@ package server.bot.shop;
 
 import client.Character;
 import client.Disease;
+import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
@@ -239,6 +240,7 @@ public final class BotSupply {
         long lowest = 0;
         for (Item it : chr.getInventory(t)) {
             long v = BotValue.value(it, chr.getJob().getId()) * it.getQuantity();
+            v = it instanceof Equip ? Math.max(v, BotPrices.fair(it)) : v; // his scrolled one by what players pay
             if (!keep.contains(it.getPosition()) && !kept(t, it, ammo) && (least == null || v < lowest) && !wanted(chr, t, it)) {
                 least = it;
                 lowest = v;

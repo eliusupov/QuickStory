@@ -76,12 +76,14 @@ public final class BotAsk {
 
     private static final class Entry {
         long last;
+        long fair; // what the copy was worth: a clearly better one starts afresh
         int sessions;
         boolean npc;
         long at, up;
     }
 
-    private record Seen(long unit, long at) {
+    /** unit: the lowest ask; rate: the lowest ask over the copy's worth, bargains left out (0 = none). */
+    private record Seen(long unit, double rate, long at) {
     }
 
     private static final Map<Long, Entry> ASKS = new ConcurrentHashMap<>();
@@ -99,8 +101,15 @@ public final class BotAsk {
     static void seen(int charId, Item item, long total, Env env) {
         long unit = Math.round(total / scale(item, env));
         long now = server.bot.BotClock.now();
-        SEEN.merge(key(charId, item.getItemId()), new Seen(unit, now),
-                (o, n) -> now - o.at > SEEN_MS || n.unit < o.unit ? n : o);
+        double r = unit / (double) Math.max(1, env.fair(item)), rate = r < IGNORE_BELOW ? 0 : r;
+        SEEN.merge(key(charId, item.getItemId()), new Seen(unit, rate, now), (o, n) -> now - o.at > SEEN_MS ? n
+                : new Seen(Math.min(o.unit, n.unit), o.rate == 0 || n.rate > 0 && n.rate < o.rate ? n.rate : o.rate, n.unit < o.unit ? n.at : o.at));
+    }
+
+    /** The cheapest he lately saw it at another stall, as a share of what that copy was worth; 0 = he has not. */
+    static double seenRate(int charId, int itemId) {
+        Seen s = SEEN.get(key(charId, itemId));
+        return s == null || server.bot.BotClock.now() - s.at >= SEEN_MS ? 0 : s.rate;
     }
 
     /** The cheapest unit price this bot saw at a stall lately; where it was is not kept. */
@@ -125,6 +134,28 @@ public final class BotAsk {
         return e != null && e.npc && server.bot.BotClock.now() - e.at < ENTRY_MS;
     }
 
+    /** The same for this copy: one clearly better than the copy nobody bought is another item. */
+    static boolean npc(Character c, Item it) {
+        return npc(c.getId(), it.getItemId()) && !better(ASKS.get(key(c.getId(), it.getItemId())), BotPrices.perceived(c, it));
+    }
+
+    /** Listed as long as he lists anything, or given up on, and nobody bought it. */
+    static boolean stale(int charId, int itemId) {
+        Entry e = ASKS.get(key(charId, itemId));
+        return e != null && (e.npc || e.sessions >= MAX_SESSIONS) && server.bot.BotClock.now() - e.at < ENTRY_MS;
+    }
+
+    private static final double BETTER_COPY = 1.25;
+
+    private static boolean better(Entry e, long fair) {
+        return e != null && fair > BETTER_COPY * e.fair;
+    }
+
+    /** owner: worth a stall on its own and at least twice what an NPC pays: it is never thrown to one. */
+    static boolean prized(long worth, long npc) {
+        return worth >= BotTrade.OPEN_MIN && npc < BotValue.NPC_SHARE * worth;
+    }
+
     private static boolean stackPriced(int id) {
         return id / 10000 == 207 || id / 10000 == 233;
     }
@@ -136,13 +167,24 @@ public final class BotAsk {
     }
 
 
-    public static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
+    /** His stall's prices: short of his potion money he asks half of what he takes off in chat (BotEcon.quickCut) less than usual; saving for an item is no hurry. */
+    public static List<BotTrade.Priced> stall(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
+        return list(c, keep, v, rng, BotMerchant.is(c.getId()) ? 0 : BotEcon.quickCut(BotValue.shortOfMesos(c), false, c.getId()) / 2);
+    }
+
+    static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
+        return list(c, keep, v, rng, 0);
+    }
+
+    private static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng, double cut) {
         List<BotTrade.Priced> out = new ArrayList<>();
         boolean fm = constants.game.GameConstants.isFreeMarketRoom(c.getMapId());
         for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), fm, rng, real(c), server.bot.BotClock.now())) {
-            out.add(new BotTrade.Priced(l.item(), l.ask()));
-            BotEvents.emit(c, BotEvents.Kind.SHOP_LIST, l.item().getItemId(), l.item().getQuantity(),
-                    (int) Math.min(l.ask(), Integer.MAX_VALUE), (int) Math.min(l.fair(), Integer.MAX_VALUE), l.mistake() ? "mistake" : "");
+            int id = l.item().getItemId();
+            long ask = cut <= 0 || l.mistake() ? l.ask() : BotEcon.quickAsk(l.ask(), cut, Math.round(BotPrices.floor(id) * BotPlan.units(c, id, Math.max(1, l.item().getQuantity()))));
+            out.add(new BotTrade.Priced(l.item(), ask));
+            BotEvents.emit(c, BotEvents.Kind.SHOP_LIST, id, l.item().getQuantity(),
+                    (int) Math.min(ask, Integer.MAX_VALUE), (int) Math.min(l.fair(), Integer.MAX_VALUE), l.mistake() ? "mistake" : "");
         }
         return out;
     }
@@ -169,21 +211,22 @@ public final class BotAsk {
                 continue;
             }
             Entry e = ASKS.get(key(charId, id));
-            if (e != null && now - e.at > ENTRY_MS) {
+            if (e != null && (now - e.at > ENTRY_MS || better(e, unitFair))) {
                 ASKS.remove(key(charId, id));
                 e = null;
             }
             if (e != null) {
-                if (!e.npc) {
+                boolean held = e.sessions >= MAX_SESSIONS && prized(e.last, floor); // it keeps its last price until the entry ends, then starts over
+                if (!e.npc && !held) {
                     BotLearn.unsold(charId, BotPlan.cat(id));
                 }
-                ask = Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
-                if ((e.npc || e.sessions >= MAX_SESSIONS || ask < floor) && !BotValue.rare(it)) {
+                ask = held ? e.last : Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
+                if (!held && (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) && !BotValue.rare(it)) {
                     e.npc = true;
                     continue;
                 }
                 ask = Math.max(ask, floor); // a rare one is never handed to an NPC: it waits at the floor
-                e.sessions++;
+                e.sessions += held ? 0 : 1;
                 e.last = ask;
             } else {
                 boolean scarce = BotPrices.wanted(id) > 0 && !BotPrices.othersList(id, charId); // owner: wanted and nobody else sells it: it starts high, markdowns find the price
@@ -207,6 +250,7 @@ public final class BotAsk {
                 ask = Math.max(least, Math.min(ceil, ask));
                 Entry n = new Entry();
                 n.last = ask;
+                n.fair = unitFair;
                 n.sessions = 1;
                 n.at = now;
                 n.up = server.bot.BotUptime.now();

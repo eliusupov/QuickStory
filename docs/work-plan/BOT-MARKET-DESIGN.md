@@ -106,7 +106,7 @@ Use value never raises a price above the ceiling (anyone can go to the NPC); it 
 
 ### 2.3 Stats, jobs and use value
 
-- **Useful stats** per item are the ones a class that can wear it uses: attack (PAD or MAD), main stat, secondary stat, then accuracy, avoid, speed, jump. DEF, HP and MP count zero (`BotItems.useless`).
+- **Useful stats** per item are the ones a class that can wear it uses: attack (PAD or MAD), main stat, secondary stat, then accuracy (it lands hits). Owner, 2026-12-28: stats are only about damage, so DEF, HP, MP, avoid, speed and jump count zero (`BotItems.useless`).
 - **Point price** of a stat on a slot kind = the cheapest expected NPC cost of one point there: `min over NPC scrolls that fit of price / (success x gain)`. Glove attack: 1m / (0.6 x 2) = 833k a point by the 60% scroll; 5m a point by the 10% one. Claw attack: 69k a point by the 100% scroll, 417k by the 60%, 2m by the 10%. A stat no NPC scroll gives on that slot (speed on a cape with no such scroll in stock) has no point price and is valued by use only.
 - **Use value** for a viewer = hours of farming the upgrade saves over the levels he will wear it, in mesos: `(damage gain share) x (his measured mesos per hour, from his FARM rows) x (hours to outlevel it, from his level rate)`. This replaces `MESOS_PER_FULL_DAMAGE`. A level 12 values +5% damage at a few thousand mesos, a level 70 at millions, with no table.
 - **Market demand per job**: the ledger keeps a census (hourly, from the roster and the players seen): how many characters per job branch and level band, and their shopping budgets. The weight of a stat on an item is the budget-weighted share of the wearers who use it. LUK on a common overall is worth more when thieves are many and rich; a warrior-only item's price follows the warriors' budgets. This is also what moves fashion (3.3).
@@ -319,7 +319,7 @@ These are outcomes to check (section 7), not settings.
 | kind | found by | most he pays |
 |---|---|---|
 | need now (potions out, ammo out, weapon after a job change) | supplies logic | NPC price x NEAR, any stall under it |
-| upgrade now | `BotGear.upgrade` on the listing | `min(useValue, Quote.high)`; a noob's error applies |
+| upgrade now | `BotGear.gain` on the listing | use + resale, under the store price or 1.2-1.5x worth (below) |
 | upgrade soon (by play hours, not levels) | `BotGear.aheadShare` (`BotPace`) | `Quote.low`..`fair` x share = `1 / (1 + hours / 3)`; one piece per slot; under share 0.5 only from spending money |
 | saving target | the best use value per meso he cannot yet pay, up to 10 x shopping budget | he saves; an Owl or a whisper when he can pay |
 | scrolls | `BotScrolls.plan` on **keeper** gear only: a piece he will still wear after 10 more levels (no better NPC piece within them), ranked by use value per meso; never 100% scrolls on gear he replaces soon | `min(Quote.fair, npcBuy - 1)`, from the shopping budget, at most half of it per session |
@@ -328,6 +328,13 @@ These are outcomes to check (section 7), not settings.
 | quest and craft inputs (ETC, ores) | open quests, `BotRecipes` projects | 2.7 value |
 
 **What makes a bot buy at a player's stall**: the same `judge` as anywhere. In practice: the item is a need, an upgrade or a plan scroll; the price is inside his band (a noob's band is wide); he has the budget for that purpose; a bag slot is free. A player who prices at or under fair sells within minutes in a visited room; over `high` nobody buys and the look is logged DEAR. Because players get 2.5x the visits and the presence floor (4.6), a fairly priced player shop in any room sells.
+
+**What a piece is worth to its wearer** (owner, 2026-12-28: a player also asks what it is worth, not only how hard he hits):
+- Pays (`BotPlan.useLimit`): the damage gain by his own wealth, plus what he can sell the piece for again, as far as a quarter of his money (`PARKED`) and the resale of the piece it replaces go. No upgrade = 0.
+- Wears or sells (`BotGear.dear` / `shed`): a piece goes to his stall when its resale, less that of what he would wear instead, is over 1.5x (bag) or 2x (worn) of its use + a quarter of his wealth. Worn gear is checked once a minute, in town only. Never his only weapon, a project, a set piece, under 100k, or what nobody bought; clothes only with something else to put on.
+- Shops around (`BotPlan.elsewhere`): an item seen cheaper at another stall in the last 3 hours, measured against each copy's own worth, caps what he pays; tired, up to 1.5x that. Two pieces for one slot on a stall: the better buy only.
+- Damage counts half by hits to kill (`BotGear.attacks`) with the attack he last used, half as plain damage.
+- Sells: short of potion money his stall asks 12-15% less (chat 25-30%). Worth 100k+ and twice the NPC price: never thrown to an NPC after 7 unsold sessions (held at the last price until the 24 h entry ends) nor from a bag with a free slot. A copy worth 25% more than the one given up on starts afresh.
 
 **Offers** (`BotPlan.opening`): on a listing above his limit a bot offers 85-97% of its worth to him, only with interest and mesos, never under 75% of that worth and never under the NPC price; no offer when the ask is over twice its worth. Near store alternatives price alike (`BotValue`): a listing is worth a no-worse store item's price plus a premium for the few stats it lacks.
 

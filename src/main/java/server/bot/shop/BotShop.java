@@ -249,6 +249,15 @@ public final class BotShop {
                     nextAt = now;
                     return null;
                 }
+                BotGear.Shed shed = jam || !bot.getMap().isTown() || bot.getInventory(InventoryType.EQUIP).isFull() ? null : BotGear.shed(bot, mobs(bot));
+                if (shed != null) { // worth far more than it does for him: off, for his stall
+                    acts.clear();
+                    acts.add(() -> takeOff(bot, shed));
+                    spot = null;
+                    phase = 3;
+                    nextAt = now;
+                    return null;
+                }
                 if ((now >= cooldownUntil || jam) && (weaponId(bot) == 0 || !affordable(bot))) { // potions come before gear, a weapon before potions
                     gear = gearShop(bot);
                     sellTrip = gear == null && BotSupply.sellDue(bot);
@@ -741,6 +750,9 @@ public final class BotShop {
         if ((least == null || BotValue.fate(bot, least) == BotValue.Fate.KEEP) && BotStorage.stash(bot, t, keep)) {
             return true; // a valuable waits in storage; only junk goes to the NPC
         }
+        if (least != null && bot.getInventory(t).getNumFreeSlot() > 0 && BotAsk.prized(BotPlan.resale(bot, least), ItemInformationProvider.getInstance().getPrice(least.getItemId(), least.getQuantity()))) {
+            return false; // no storage: even the cheapest left is worth a stall, so it waits for one; only a bag with no slot at all gives one up
+        }
         if (least != null) {
             long before = bot.getMeso();
             short qty = least.getQuantity(); // the sale empties the item
@@ -818,6 +830,13 @@ public final class BotShop {
         }
         if (n > 1) {
             acts.addFirst(() -> wear(bot, n - 1));
+        }
+    }
+
+    private static void takeOff(Character bot, BotGear.Shed s) {
+        short slot = s.off().getPosition(), free = bot.getInventory(InventoryType.EQUIP).getNextFreeSlot();
+        if (slot < 0 && (s.on() != null || free > 0)) {
+            MOVE.handlePacket(BotPackets.in(s.on() != null ? BotActs.equip(tick(), s.on().getPosition(), slot, false) : BotActs.unequip(tick(), slot, free)), bot.getClient());
         }
     }
 

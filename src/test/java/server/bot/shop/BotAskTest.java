@@ -135,6 +135,39 @@ class BotAskTest {
         }
     }
 
+    /** owner: valuables went to an NPC after seven unsold asks. */
+    @Test
+    void whatIsWorthAStallOfItsOwnIsHeldNotThrownToAnNpcAndABetterCopyStartsAfresh() {
+        long[] worth = {1_000_000};
+        Env rich = new Env() {
+            public long fair(Item it) {
+                return worth[0];
+            }
+
+            public long floor(int id) {
+                return 5_000;
+            }
+
+            public int slotMax(int id) {
+                return 1;
+            }
+        };
+        try (var db = BotPlanTest.noRows()) {
+            Random r = new Random(4);
+            long[] ask = new long[12];
+            for (int i = 0; i < ask.length; i++) {
+                ask[i] = BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, rich, NOW).get(0).ask();
+            }
+            assertTrue(ask[1] < ask[0] && ask[6] < ask[5], "marked down each time");
+            assertEquals(ask[6], ask[11], "then held");
+            assertFalse(BotAsk.npc(9, RARE));
+            assertTrue(BotAsk.stale(9, RARE), "a merchant gives way on it");
+            worth[0] = 3_000_000;
+            assertTrue(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, rich, NOW).get(0).ask() > 2_000_000, "a better copy is not the one nobody bought");
+            assertFalse(BotAsk.prized(90_000, 1) || BotAsk.prized(300_000, 160_000), "cheap, or the NPC pays near it");
+        }
+    }
+
     @Test
     void floorSendsToNpc() {
         Env tight = new Env() {

@@ -645,7 +645,7 @@ public final class BotValue {
         if (junkEtc(id)) {
             return ItemInformationProvider.getInstance().isQuestItem(id) ? Fate.KEEP : Fate.SELL;
         }
-        if (BotAsk.npc(c.getId(), id)) { // his stall gave up on it
+        if (BotAsk.npc(c, item)) { // his stall gave up on it
             return Fate.SELL;
         }
         if (BotPlan.flipping(c, id) || BotCraft.holds(c, item) || server.bot.life.BotSet.holds(c, item)) {

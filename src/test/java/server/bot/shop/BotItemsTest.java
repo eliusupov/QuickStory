@@ -59,11 +59,11 @@ class BotItemsTest {
     }
 
     @Test
-    void defHpAndMpCountZero() {
-        for (String k : new String[]{"PDD", "MDD", "MHP", "MMP"}) {
+    void whatAddsNoDamageCountsZero() {
+        for (String k : new String[]{"PDD", "MDD", "MHP", "MMP", "EVA", "Speed", "Jump"}) {
             assertTrue(BotItems.useless(k), k);
         }
-        for (String k : new String[]{"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC", "EVA", "Speed", "Jump"}) {
+        for (String k : new String[]{"PAD", "MAD", "STR", "DEX", "INT", "LUK", "ACC"}) {
             assertFalse(BotItems.useless(k), k);
         }
     }

@@ -29,10 +29,10 @@ public final class BotItems {
         sold = ids;
     }
 
-    /** DEF, HP and MP count zero in every value (Item.wz stat names). */
+    /** owner: stats are only about damage; DEF, HP, MP, avoid, speed and jump count zero in every value (Item.wz stat names). Accuracy lands hits, so it counts. */
     public static boolean useless(String stat) {
         return switch (stat) {
-            case "PDD", "MDD", "MHP", "MMP" -> true;
+            case "PDD", "MDD", "MHP", "MMP", "EVA", "Speed", "Jump" -> true;
             default -> false;
         };
     }

@@ -55,7 +55,7 @@ public final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket unequip(int tick, short eqSlot, short dst) {
+    public static OutPacket unequip(int tick, short eqSlot, short dst) {
         return itemMove(tick, InventoryType.EQUIP, eqSlot, dst, (short) 1);
     }
 

@@ -38,6 +38,8 @@ public final class BotEngage {
     private boolean jumping; // a claw thrower mid jump-throw rhythm: jump, throw at the top, land, jump again
     private long idleSince, idleLast;
     private long lastFightAt;
+    /** Damage % of his last attack times its lines, over 100 (a basic attack = 1): how hard he hits for hits-to-kill (BotGear.score). ponytail: Shadow Partner and charges left out. */
+    public double power = 1;
     private long dropAt; // the next 50k stack a Shadower drops for a boss
 
     public BotEngage(Bot b) {
@@ -56,7 +58,11 @@ public final class BotEngage {
     public BotAttack.Swing swing(MapleMap map, Point pos, Boolean left) {
         BotAttack fam = BotAttack.family(b.bot.getJob().getId(), weaponId());
         BotAttack.Swing sw = fam.pick(b, map, pos, left);
-        return sw != null && sw.mobs().stream().allMatch(m -> inServerRange(sw.skill(), fam, m)) ? sw : null;
+        if (sw == null || !sw.mobs().stream().allMatch(m -> inServerRange(sw.skill(), fam, m))) {
+            return null;
+        }
+        power = sw.fx() == null ? 1 : Math.max(1, (fam == BotMagic.INSTANCE ? sw.fx().getMatk() : sw.fx().getDamage()) / 100.0 * BotRanged.lines(sw.fx()));
+        return sw;
     }
 
     /** The swing he would make from `pos` (a spot he is not at yet): planning only, the server's reach is checked when he swings. */

@@ -53,6 +53,8 @@ public final class BotPlan {
     static final double SHOP_CAP = 0.95;
     /** Most he pays over fair for an upgrade no store sells, tired of looking: keen, never a scam's price. */
     static final double NEED_MAX = 1.5;
+    /** Share of his money he is happy to keep in a piece he wears, because he can sell it again. */
+    static final double PARKED = 0.25;
     static final double POTION_CAP = 0.85;
     static final double FLIP_BUY = 0.6;
     static final double FLIP_SHARE = 0.25;
@@ -209,6 +211,7 @@ public final class BotPlan {
     /** What he wants of a stall's listings, the biggest surplus first. tired: 0 fresh in the market .. 1 he has looked a whole round and just wants it. */
     public static List<Buy> read(Character bot, List<PlayerShopItem> stock, int sellerId, double tired) {
         List<Buy> want = new ArrayList<>();
+        Map<PlayerShopItem, Integer> wear = new java.util.IdentityHashMap<>();
         for (PlayerShopItem it : stock) {
             if (!it.isExist() || it.getBundles() <= 0) {
                 continue;
@@ -217,9 +220,14 @@ public final class BotPlan {
             Verdict v = judge(bot, item, Math.max(1, item.getQuantity()), it.getPrice(), sellerId, tired);
             if (v.kind() != Kind.SKIP && it.getPrice() <= v.limit()) {
                 want.add(new Buy(it, it.getPrice(), v.limit() - it.getPrice()));
+                if (v.kind() == Kind.USE && item instanceof Equip e && BotGear.gain(bot, mobs(bot), e) > 0) {
+                    wear.put(it, BotGear.slotOf(item.getItemId()));
+                }
             }
         }
         want.sort(Comparator.comparingLong(Buy::surplus).reversed());
+        Set<Integer> slots = new HashSet<>();
+        want.removeIf(b -> wear.getOrDefault(b.it(), 0) != 0 && wear.get(b.it()) != BotGear.RING_SLOTS[0] && !slots.add(wear.get(b.it()))); // two gloves on one stall: he takes the better buy, not both
         return want;
     }
 
@@ -284,7 +292,7 @@ public final class BotPlan {
         for (long p = price; p * 13 >= price * 10; p = p == price ? price * 95 / 100 : p - step) {
             Verdict v = judge(bot, item, qty, p, sellerId, tired);
             if (v.kind() != Kind.SKIP && p <= v.limit()) {
-                return new Cap(Why.OK, p == price || v.limit() < price ? v.limit() : p); // a gate that binds under the price caps him at the probe that passed
+                return new Cap(Why.OK, Math.min(p == price || v.limit() < price ? v.limit() : p, elsewhere(bot, item, Math.round(BotPrices.perceived(bot, item) * units(bot, item.getItemId(), qty)), price, tired))); // a gate that binds under the price caps him at the probe that passed
             }
         }
         if (item == null || bot.getInventory(ItemConstants.getInventoryType(item.getItemId())).getNumFreeSlot() == 0) {
@@ -299,7 +307,7 @@ public final class BotPlan {
         if (use.kind() == Kind.SKIP) {
             return new Cap(Why.NO_USE, 0);
         }
-        return broke ? new Cap(Why.CANT_AFFORD, 0) : new Cap(Why.OK, use.limit());
+        return broke ? new Cap(Why.CANT_AFFORD, 0) : new Cap(Why.OK, Math.min(use.limit(), elsewhere(bot, item, Math.round(BotPrices.perceived(bot, item) * units(bot, item.getItemId(), qty)), price, tired)));
     }
 
     /** A player offering it in a trade: he cannot shop around from there, so he pays what a tired shopper would. */
@@ -330,7 +338,7 @@ public final class BotPlan {
         }
         double units = units(bot, id, qty);
         long seen = Math.round(BotPrices.perceived(bot, item) * units);
-        long limit = useLimit(bot, item, qty, price, seen, plan, tired);
+        long limit = Math.min(useLimit(bot, item, qty, price, seen, plan, tired), elsewhere(bot, item, seen, price, tired));
         boolean deal = price <= DEAL * BotPrices.fair(item) * units;
         boolean target = plan.target != null && plan.target.want().target().fits(id);
         if (limit > 0 && price <= limit && (price <= plan.allowance || deal || target || item instanceof Equip)) { // gear that makes him stronger is worth all of spendable, not just today's allowance
@@ -349,6 +357,28 @@ public final class BotPlan {
         return whim > 0 && price <= whim ? new Verdict(Kind.USE, whim) : Verdict.SKIP;
     }
 
+    /** Most he pays when he lately saw the item for less at another stall, its worth counted (a scrolled copy against a clean one): that price, more the longer he has looked. `seen` is this copy's worth to him. */
+    private static long elsewhere(Character c, Item item, long seen, long ask, double tired) {
+        double rate = BotAsk.seenRate(c.getId(), item.getItemId());
+        long there = Math.round(rate * seen);
+        return rate <= 0 || there >= ask * (1 - BotAsk.UNDERCUT_MAX) ? Long.MAX_VALUE : Math.round(there * (1 + (NEED_MAX - 1) * tired));
+    }
+
+    /** What selling his item leaves him: a quick sale less the fee, or the NPC's price when that is more or no player may have it. */
+    static long resale(Character c, Item it) {
+        int qty = Math.max(1, it.getQuantity());
+        long npc = ItemInformationProvider.getInstance().getPrice(it.getItemId(), qty);
+        if (!tradeable(it)) {
+            return Math.max(0, npc);
+        }
+        long quick = Math.round(LO * BotPrices.perceived(c, it) * units(c, it.getItemId(), qty));
+        return Math.max(quick - Trade.getFee(quick), npc);
+    }
+
+    static long resale(Character c, java.util.Collection<BotGear.Piece> pieces) {
+        return pieces.stream().filter(p -> p.ref() != null).mapToLong(p -> resale(c, p.ref())).sum();
+    }
+
     /** Most he pays to use it, 0 when he has no use for it. */
     private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan, double tired) {
         int id = item.getItemId();
@@ -360,8 +390,10 @@ public final class BotPlan {
             return BotSupply.fairStar(c, stack, price) ? hi : 0;
         }
         if (item instanceof Equip e) {
-            long gain = BotGear.gain(c, mobs(c), e); // what it does for him now, in mesos
+            long gain = BotGear.gain(c, mobs(c), e, plan.spendable); // what it does for him now, in mesos, by what he has
             if (gain > 0) {
+                // owner: he also asks what it is worth: he can sell it again, so that much is not spent; as far as a part of his money and what the piece it replaces brings go
+                gain += Math.min(resale(c, item), Math.round(PARKED * plan.spendable) + BotGear.replaced(c, e).stream().mapToLong(it -> resale(c, it)).sum());
                 long ceiling = shop > 0 && !BotWorth.overStore(item) ? Math.min(storeTotal(c, item, qty), Math.round((SHOP_CAP + (1 - SHOP_CAP) * tired) * shop)) // fresh he wants a saving on the store, tired the store's price will do
                         : Math.round((HI + (NEED_MAX - HI) * tired) * seen); // no store has it: over fair the more he has looked
                 return Math.min(gain, ceiling);

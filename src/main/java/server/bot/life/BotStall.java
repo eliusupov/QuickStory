@@ -72,8 +72,7 @@ final class BotStall {
         List<Item> out = new ArrayList<>();
         for (InventoryType t : TYPES) {
             for (Item it : c.getInventory(t)) {
-                int id = it.getItemId();
-                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it) && !BotAsk.npc(c.getId(), id)) {
+                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it)) {
                     out.add(it);
                 }
             }
@@ -254,7 +253,7 @@ final class BotStall {
             }
         }
         Random rng = Bot.rng();
-        List<BotTrade.Priced> stock = BotAsk.list(c, spare(c, values), values, rng);
+        List<BotTrade.Priced> stock = BotAsk.stall(c, spare(c, values), values, rng);
         SHOP.handlePacket(BotPackets.in(BotActs.shopCreate(BotShopNames.pick(c, rng, stock), permit.getItemId())), c.getClient());
         PlayerShop shop = c.getPlayerShop();
         if (shop == null) {
