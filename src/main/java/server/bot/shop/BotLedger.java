@@ -37,6 +37,8 @@ public final class BotLedger {
     /** Sales an item needs to count in the [econ] price index. */
     static final int LIQUID_CLOSES = 8;
     private static final long HOUR_MS = 3_600_000L;
+    /** With no store ceiling, scarcity alone lifts a price this far over the last price a sale or a markdown set, no further: an Old Raggedy Cape nobody listed went from 167k to 3b in a day. */
+    static final double SCARCE_MAX = 2;
 
     record Row(int item, long price, double weight, int closes, long updated) {
     }
@@ -108,7 +110,7 @@ public final class BotLedger {
 
     /** One item: its price and what the current 10 minutes saw (a sale; the most a buyer who could not pay had, -1 none). */
     private static final class Entry {
-        long price;
+        long price, anchor; // anchor: the last price a sale or a markdown set (saved in bot_price.weight)
         int closes;
         long updated;
         boolean sold, unsold;
@@ -126,6 +128,7 @@ public final class BotLedger {
     /** Reads the table, starts the 10-minute move and write, and the hourly [econ] line. */
     public static void start() {
         load();
+        restart();
         TimerManager.getInstance().register(() -> {
             tick();
             flush();
@@ -171,10 +174,33 @@ public final class BotLedger {
             }
             Entry e = new Entry();
             e.price = r.price();
+            e.anchor = r.weight() > 1 ? Math.round(r.weight()) : 0;
             e.closes = r.closes();
             e.updated = r.updated();
             rows.put(r.item(), e);
         }
+    }
+
+    /** Once: equips with no store ceiling saved before prices had an anchor climbed on scarcity alone; over SCARCE_MAX x the estimate they restart at it. */
+    static void restart() {
+        rows.forEach((id, e) -> {
+            if (e.anchor > 0) {
+                return;
+            }
+            try {
+                long[] l = src.limits(id);
+                long est = Math.max(1, clamp(l[2], l));
+                if (id / 1_000_000 == 1 && l[1] <= 0 && e.price > SCARCE_MAX * est) {
+                    log.info("[runaway] {} at {} restarts at {}", id, e.price, est);
+                    e.price = est;
+                    e.updated = src.now();
+                }
+            } catch (RuntimeException x) {
+                log.warn("[runaway] {} not checked: {}", id, x.toString());
+            }
+            e.anchor = e.price;
+            dirty.add(id);
+        });
     }
 
     public static void flush() {
@@ -184,7 +210,7 @@ public final class BotLedger {
             Entry e = rows.get(id);
             if (e != null) {
                 synchronized (e) {
-                    out.add(new Row(id, e.price, 1, e.closes, e.updated));
+                    out.add(new Row(id, e.price, e.anchor, e.closes, e.updated));
                 }
             }
         }
@@ -238,7 +264,7 @@ public final class BotLedger {
         }
         long[] l = src.limits(itemId);
         Entry n = new Entry();
-        n.price = Math.max(1, clamp(l[2], l));
+        n.price = n.anchor = Math.max(1, clamp(l[2], l));
         n.updated = src.now();
         Entry old = rows.putIfAbsent(itemId, n);
         dirty.add(itemId);
@@ -299,6 +325,9 @@ public final class BotLedger {
                 continue;
             }
             long[] l = src.limits(m.getKey());
+            if (scarce && l[1] <= 0 && e.price >= SCARCE_MAX * e.anchor) {
+                continue;
+            }
             // owner: the move is as big as the market is one-sided: buyers wanting it (plans) against stalls listing it, the event itself counting on its side
             int id = m.getKey(), wanted = BotPrices.wanted(id), listed = BotPrices.listed(id);
             boolean up = sold || scarce;
@@ -306,6 +335,9 @@ public final class BotLedger {
             synchronized (e) {
                 long next = up ? Math.round(Math.ceil(e.price * (1 + STEP * push))) : Math.max(Math.round(e.price * (1 - STEP * push)), had);
                 e.price = Math.max(1, clamp(next, l));
+                if (!scarce) {
+                    e.anchor = e.price;
+                }
                 e.updated = src.now();
             }
             dirty.add(m.getKey());
@@ -357,6 +389,7 @@ public final class BotLedger {
         long[] l = src.limits(id);
         synchronized (e) {
             e.price = Math.max(1, clamp(p, l));
+            e.anchor = Math.min(e.anchor, e.price); // meeting a pricier neighbour is no sale: it never raises the anchor
             e.updated = src.now();
         }
         dirty.add(id);

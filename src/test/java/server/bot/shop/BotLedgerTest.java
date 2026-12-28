@@ -52,6 +52,55 @@ class BotLedgerTest {
         BotLedger.reset();
     }
 
+    /** The Old Raggedy Cape bug: wanted, nobody listing, no store ceiling. A day of ticks stops at twice the last sold price; a saved runaway equip restarts at its estimate, once. */
+    @Test
+    void aPriceWithNoStoreCeilingNeverRunsAway() {
+        int cape = 1102053, cape2 = 1102054, star = 2070006;
+        BotLedger.Source capped = BotLedger.src;
+        BotLedger.src = new BotLedger.Source() {
+            public long now() {
+                return clock;
+            }
+
+            public long[] limits(int itemId) {
+                return new long[]{FLOOR, -1, PRIOR};
+            }
+
+            public List<BotLedger.Row> load() {
+                return List.of(new BotLedger.Row(cape, 3_000_000_000L, 1, 5, 0), new BotLedger.Row(cape2, 50_000, 50_000, 5, 0), new BotLedger.Row(star, 3_000_000, 1, 5, 0));
+            }
+
+            public void save(List<BotLedger.Row> rows) {
+                disk.addAll(rows);
+            }
+        };
+        BotLedger.load();
+        BotLedger.restart();
+        assertEquals(PRIOR, BotLedger.price(cape), "the saved runaway restarted at its estimate");
+        assertEquals(50_000, BotLedger.price(cape2), "a price with a saved anchor is the market's own");
+        assertEquals(3_000_000, BotLedger.price(star), "only equips");
+        BotLedger.flush();
+        assertTrue(disk.stream().anyMatch(r -> r.item() == cape && r.weight() == PRIOR), "the anchor is saved: " + disk);
+        BotPrices.want(77, java.util.Set.of(ID, cape));
+        try {
+            BotLedger.wanted(ID, 0);
+            for (int i = 0; i < 144; i++) {
+                BotLedger.tick();
+            }
+            assertTrue(BotLedger.price(ID) >= 2 * PRIOR && BotLedger.price(ID) <= 2.2 * PRIOR, "scarcity alone: " + BotLedger.price(ID));
+            assertTrue(BotLedger.price(cape) <= 2.2 * PRIOR, "the cape too: " + BotLedger.price(cape));
+            long before = BotLedger.price(ID);
+            BotLedger.close(ID, before, 1, 1_000, "stall");
+            for (int i = 0; i < 144; i++) {
+                BotLedger.tick();
+            }
+            assertTrue(BotLedger.price(ID) > before && BotLedger.price(ID) <= 2.2 * 1.1 * before, "a real sale moves the anchor, once: " + BotLedger.price(ID));
+        } finally {
+            BotPrices.want(77, java.util.Set.of());
+            BotLedger.src = capped;
+        }
+    }
+
     @Test
     void theMarketMeetsAnItemAtItsEstimate() {
         assertEquals(-1, BotLedger.price(ID));
