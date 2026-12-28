@@ -117,10 +117,10 @@ An equip is `body + slots left + points`:
 
 ```
 clean      = body + tuc x slot                        slot = (clean - body) / tuc,  body = floor (it is junk without slots or stats)
-perPoint   = (clean + tuc x scrollPrice) / (tuc x p x gain)        -- a crafter's zero-profit price of one point, by the scroll track below
-track      = by points per success: <= gain of the 100% scroll -> 100%; <= gain of the 60% -> 60%; else 10%
+perPoint   = (clean + tuc x scrollPrice) / (tuc x p x gain)        -- a crafter's zero-profit price of one point of each scroll in the mix
+mix        = the cheapest scrolls whose gains add up to the points in k successes (+6 from 5 of 5 = one 60% + four 100%)
 rarity(k,u)= 1 + m x (1 / P(Bin(u, p) >= k) - 1)                   -- k successes in u used slots; m = one reprice step (BotAsk.MARKDOWN, 10%)
-value      = body + left x slot + points x perPoint x rarity
+value      = body + left x slot + sum over the mix of points x perPoint (x rarity, the joint odds, for the scrolls that can fail)
 ```
 
 Why this shape: a crafter buys the clean item and `tuc` NPC scrolls, so in expectation finished items cannot sell for more than that (bots with `BotCraft` would make them until they do not). To own one k-of-u item he must make `1 / P` of them and resell the rest, paying one markdown step on each: that is the luck premium. No `DEAD_SLOT`, `LUCK` or `PERFECT_X`.

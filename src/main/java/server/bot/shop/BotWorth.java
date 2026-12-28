@@ -400,8 +400,8 @@ public final class BotWorth {
         Tier tier = k > 0 || used > 0 ? Tier.SCROLLED : points < 0 ? Tier.BELOW : points == 0 ? Tier.AVG : allUp && atMax ? Tier.GODLY : Tier.ABOVE;
         Track track = Track.NONE;
         if (k > 0 && points > 0) {
-            Best b = chosen(d, e, base, best, bestPts, k, clean(d, e.getItemId()).fair());
-            track = b == null ? Track.NONE : b.success() >= 100 ? Track.SURE : b.success() >= 50 ? Track.P60 : Track.P10;
+            Mix m = mix(d, e.getItemId(), best, bestPts, k, used, clean(d, e.getItemId()).fair(), base.getOrDefault("tuc", 0));
+            track = m == null ? Track.NONE : m.riskiest() >= 100 ? Track.SURE : m.riskiest() >= 50 ? Track.P60 : Track.P10;
         }
         return new Traits(total, e.getUpgradeSlots(), used, k, Map.copyOf(over), points, track, tier, best);
     }
@@ -462,20 +462,82 @@ public final class BotWorth {
         return new ArrayList<>(by.values());
     }
 
-    /** The track the points came from: the most reliable one whose gain per scroll covers points per success, else the least reliable. Null when no scroll fits. */
-    private static Best chosen(Data d, Equip e, Map<String, Integer> base, String stat, int points, int k, long clean) {
-        return chosen(d, e, stat, points, k, clean, base.getOrDefault("tuc", 0));
+    /** The scrolls a copy's stats show: what a crafter must get for their points (the luck of the risky ones in it), the odds of that luck, the chance of the riskiest one, the points they gave. */
+    record Mix(double value, double tail, int riskiest, int points) {
     }
 
-    private static Best chosen(Data d, Equip e, String stat, int points, int k, long clean, int tuc) {
-        List<Best> t = tracks(d, e.getItemId(), stat, clean, tuc);
-        double perSuccess = points / (double) k;
-        for (Best b : t) {
-            if (perSuccess <= b.gain()) {
-                return b;
+    private record MixKey(TrackKey track, int k, int used, int points) {
+    }
+
+    private static final Map<MixKey, Mix> MIXES = new ConcurrentHashMap<>();
+
+    /** owner: slots used, scrolls landed and points gained tell which scrolls it took: +6 from 5 of 5 is one 60% (+2) and four 100% (+1), not five 60%. Null when no scroll fits. */
+    private static Mix mix(Data d, int id, String stat, int points, int k, int used, long clean, int tuc) {
+        if (k <= 0 || points <= 0) {
+            return null;
+        }
+        List<Best> t = tracks(d, id, stat, clean, tuc);
+        if (t.isEmpty()) {
+            return null;
+        }
+        if (!d.stable()) {
+            return mix(t, k, used, points);
+        }
+        if (MIXES.size() > 20_000) {
+            MIXES.clear();
+        }
+        return MIXES.computeIfAbsent(new MixKey(new TrackKey(d, id, stat, clean, tuc), k, used, points), x -> mix(t, k, used, points));
+    }
+
+    /** The cheapest k successes whose gains add up to the points, or to the nearest sum over them; points past what k scrolls can give are a base roll. */
+    static Mix mix(List<Best> t, int k, int used, int points) {
+        int most = t.stream().mapToInt(Best::gain).max().orElse(0) * k;
+        int[] sum = {Integer.MAX_VALUE};
+        Mix[] best = {null};
+        mix(t, new int[t.size()], 0, k, Math.min(points, most), used - k, sum, best);
+        return best[0];
+    }
+
+    private static void mix(List<Best> t, int[] n, int i, int left, int points, int failed, int[] sum, Mix[] best) {
+        if (i < t.size() - 1) {
+            for (n[i] = 0; n[i] <= left; n[i]++) {
+                mix(t, n, i + 1, left - n[i], points, failed, sum, best);
+            }
+            return;
+        }
+        n[i] = left;
+        int gives = 0;
+        for (int j = 0; j < n.length; j++) {
+            gives += n[j] * t.get(j).gain();
+        }
+        if (gives < points || gives > sum[0]) {
+            return;
+        }
+        double sure = 0, risky = 0, all = 1, tail = 0;
+        int riskiest = 100;
+        for (int j = 0; j < n.length; j++) {
+            Best b = t.get(j);
+            double cost = n[j] * b.gain() * b.perPoint();
+            if (n[j] == 0 || b.success() >= 100) {
+                sure += cost;
+                continue;
+            }
+            risky += cost;
+            riskiest = Math.min(riskiest, b.success());
+            all *= BotScrolled.atLeast(n[j], n[j], b.success() / 100.0);
+        }
+        for (int j = 0; j < n.length; j++) { // the failed slots were tries of one of the risky scrolls
+            double p = t.get(j).success() / 100.0;
+            if (n[j] > 0 && p < 1) {
+                tail = Math.max(tail, all / BotScrolled.atLeast(n[j], n[j], p) * BotScrolled.atLeast(n[j], n[j] + failed, p));
             }
         }
-        return t.isEmpty() ? null : t.get(t.size() - 1);
+        tail = risky > 0 ? tail : 1;
+        double value = (sure + risky * BotScrolled.rarity(tail)) * points / gives;
+        if (gives < sum[0] || value < best[0].value()) {
+            sum[0] = gives;
+            best[0] = new Mix(value, tail, riskiest, points);
+        }
     }
 
     /** Worth a megaphone: the luck premium is 3+ (tail under about 5%) or the quote is 20x a clean one; no megaphone price is reachable from here. */
@@ -484,13 +546,13 @@ public final class BotWorth {
         long clean = clean(d, item.getItemId()).fair();
         Traits t = traits(d, item);
         int statPts = t.priceStat() == null ? 0 : t.overClean().getOrDefault(t.priceStat(), 0);
-        Best on = item instanceof Equip e && t.successes() > 0 && statPts > 0 ? chosen(d, e, d.base(e.getItemId()), t.priceStat(), statPts, t.successes(), clean) : null;
-        boolean rare = on != null && on.success() < 100 && BotScrolled.rarity(t.successes(), t.scrollsUsed(), on.success() / 100.0) >= 3;
+        Mix on = item instanceof Equip e ? mix(d, e.getItemId(), t.priceStat(), statPts, t.successes(), t.scrollsUsed(), clean, d.base(e.getItemId()).getOrDefault("tuc", 0)) : null;
+        boolean rare = on != null && BotScrolled.rarity(on.tail()) >= 3;
         return rare || price(d, item).fair() >= 20 * clean;
     }
 
     /**
-     * body + slots left x slot + points x perPoint; a rolled point costs what the scroll route costs, with no premium for the odds of the roll. A hammered slot (Vicious' Hammer, at most 2) is worth what the hammer cost to make while unused, and once
+     * body + slots left x slot + the cheapest scroll mix that gives the points (mix); a rolled point costs what the scroll route costs, with no premium for the odds of the roll. A hammered slot (Vicious' Hammer, at most 2) is worth what the hammer cost to make while unused, and once
      * scrolled its hammer joins the clean item's cost basis and its scroll the count, so the points it gave are priced once, by perPoint.
      */
     private static long instance(Data d, Equip e, Clean c, Traits t) {
@@ -511,14 +573,14 @@ public final class BotWorth {
         List<Best> tracks = tracks(d, id, t.priceStat(), basis, n);
         int k = t.successes();
         int statPts = t.priceStat() == null ? 0 : t.overClean().getOrDefault(t.priceStat(), 0); // the scrolls are read from the stat they give; other stats over clean are base rolls
-        Best on = k > 0 && statPts > 0 ? chosen(d, e, t.priceStat(), statPts, k, basis, n) : null;
-        double scrollPts = on == null ? 0 : Math.min(statPts, k * on.gain());
+        Mix on = mix(d, id, t.priceStat(), statPts, k, t.scrollsUsed(), basis, n);
+        double scrollPts = on == null ? 0 : on.points();
         double rest = points - scrollPts;
         if (rest != 0) { // owner: a rolled point is priced by its odds, not by what scrolling it would cost (a +1 Wooden Sword with a failed scroll asked 220k)
             v *= rollPremium(base, (int) Math.round(rest));
         }
         if (on != null) {
-            v += scrollPts * on.perPoint() * BotScrolled.rarity(k, t.scrollsUsed(), on.success() / 100.0);
+            v += on.value();
         }
         return Math.round(Math.max(body, v));
     }

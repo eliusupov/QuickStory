@@ -167,6 +167,20 @@ class BotWorthTest {
         assertTrue(v10 < v12 && v12 < v14 && v12 - v10 < v14 - v12, "increasing and convex");
     }
 
+    /** owner: his Ragged Yellow Cape, +6 STR on 5 of 5, was 11m before the wealth cap as if five 60% scrolls had all landed. */
+    @Test
+    void mixedScrollsArePricedAsTheCheapestMixThatGivesThePoints() {
+        List<BotWorth.Best> str = List.of(new BotWorth.Best(100, 1, BotScrolled.perPoint(104_000, 5, 350_000, 100, 1)),
+                new BotWorth.Best(60, 2, BotScrolled.perPoint(104_000, 5, 1_000_000, 60, 2)), new BotWorth.Best(10, 3, BotScrolled.perPoint(104_000, 5, 2_000_000, 10, 3)));
+        BotWorth.Mix five = BotWorth.mix(str, 5, 5, 5), six = BotWorth.mix(str, 5, 5, 6), ten = BotWorth.mix(str, 5, 5, 10);
+        assertEquals(104_000 + 5 * 350_000, five.value(), 1, "five sure scrolls on a clean cape");
+        assertEquals(4 * str.get(0).perPoint() + 2 * str.get(1).perPoint() * BotScrolled.rarity(0.6), six.value(), 1, "one 60% and four 100%");
+        assertEquals(3_300_000, six.value(), 100_000);
+        assertEquals(60, six.riskiest());
+        assertEquals(10 * str.get(1).perPoint() * BotScrolled.rarity(5, 5, 0.6), ten.value(), 1, "five 60% that all landed keep their luck");
+        assertTrue(five.value() < six.value() && six.value() < ten.value());
+    }
+
     @Test
     void aDeadZeroSlotZeroAttackGloveIsWorthWhatTheNpcPaysPlusTenPercent() {
         BotWorth.Quote q = quote(equip(BWG, 0, 0, 0));
