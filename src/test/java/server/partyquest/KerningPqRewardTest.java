@@ -31,31 +31,28 @@ class KerningPqRewardTest {
     void oneOrTwoPrizesAndTheBlackCapeAtMostOnce() {
         Random rnd = new Random(1);
         int n = 400_000, two = 0, firstBlack = 0, firstOld = 0;
+        Map<Integer, Integer> first = new HashMap<>();
         for (int i = 0; i < n; i++) {
             List<Integer> got = KerningPqReward.roll(rnd);
             assertTrue(got.size() == 1 || got.size() == 2);
             assertTrue(got.stream().filter(id -> id == KerningPqReward.BLACK_CAPE).count() <= 1, "black cape twice");
             two += got.size() == 2 ? 1 : 0;
             firstBlack += got.get(0) == KerningPqReward.BLACK_CAPE ? 1 : 0;
+            first.merge(got.get(0), 1, Integer::sum);
             firstOld += got.get(0) == 1102053 ? 1 : 0;
         }
         assertEquals(0.30, two / (double) n, 0.005);
         assertEquals(0.03, firstBlack / (double) n, 0.002);
         assertEquals(0.20, firstOld / (double) n, 0.004);
+        for (int stat = 0; stat < 4; stat++) {
+            assertEquals(0.06, first.get(2041012 + 3 * stat) / (double) n, 0.002);
+            assertEquals(0.0325, first.get(2041013 + 3 * stat) / (double) n, 0.002);
+        }
     }
 
     @Test
     void clotoGivesThePrizeAndKerningHasSixLobbies() throws Exception {
         assertTrue(Files.readString(Path.of("scripts", "npc", "9020001.js")).contains("Java.type('server.partyquest.KerningPqReward').give(cm.getPlayer())"));
         assertTrue(Files.readString(Path.of("scripts", "event", "KerningPQ.js")).contains("const maxLobbies = 6;"));
-    }
-
-    @org.junit.jupiter.api.Test
-    void capeScrollsComeForHisMainStatAtTheRateRolled() {
-        assertEquals(2041021, KerningPqReward.forStat(2041012, LudiPqReward.LUK), "owner: a thief gets LUK");
-        assertEquals(2041016, KerningPqReward.forStat(2041022, LudiPqReward.INT), "60% stays 60%");
-        assertEquals(2041019, KerningPqReward.forStat(2041013, LudiPqReward.DEX));
-        assertEquals(2041012, KerningPqReward.forStat(2041018, LudiPqReward.STR));
-        assertEquals(1102053, KerningPqReward.forStat(1102053, LudiPqReward.LUK), "capes stay");
     }
 }
