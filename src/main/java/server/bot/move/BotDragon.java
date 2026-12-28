@@ -15,7 +15,7 @@ import java.util.List;
  * one 30 ms step at a time, x trails the owner within 5 px at most 7 px a step, y chases the owner once it is 30 px off for 5 steps (100 px at once), snapping
  * to him when he is 360 px / 200 px away; stance 2 / 3 moving, 4 / 5 standing, changed after 5 steps of the same direction; equal fragments merge.
  * A snap adds a type 4 fragment (the client's 0x53b018(4), duration 0) at the owner. The client flushes once 500 ms are queued (CMovePath 0x6a1502, the flag is set for owner type 8 at
- * 0x9f86ed..0x9f8730), a standing dragon too: one standing fragment every 510 ms. It runs on the bot's own movement sends only (no timer of its own).
+ * 0x9f86ed..0x9f8730), a standing dragon too; a bot's sends nothing while he stands, the viewers draw the same. He runs on every tick of the bot, walking or not.
  * Not in any recording (client-truth.log holds no MOVE_DRAGON); every rule is the v84 image's (docs bot-client-formulas.md section M).
  */
 public final class BotDragon {
@@ -24,59 +24,88 @@ public final class BotDragon {
     static final int SNAP_X = 360, SNAP_Y = 200, NEAR_Y = 100, ENGAGE_Y = 30, ENGAGE_STEPS = 5, STANCE_STEPS = 5;
     private static final MoveDragonHandler MOVE = new MoveDragonHandler();
 
-    private int mode, count, vy, dir, dirSteps, stance = 4;
-    private long last, sentAt;
+    static final int LEAD_MS = BotBody.QUEUE_MS + BotBody.SEND_MS - SEND_MS; // the viewers see the bot this much later than a packet of the dragon's: he waits it out before he sets off, or he would run ahead of him
 
-    /** Steps the dragon since the last call toward `owner` and sends the move when it went anywhere. */
-    public void follow(Character c, Point owner, long now) {
+    private int mode, count, vy, dir, dirSteps, stance = 4;
+    private Dragon mir;
+    private Point sent; // where the server has him
+    private Point owner; // where the owner was at the last call
+    private int x, y, queued;
+    private long last, playEnd;
+    private final List<int[]> frags = new ArrayList<>();
+
+    /** Steps the dragon along the owner's way since the last call, one step per 30 ms, and sends the path once 500 ms are queued or he stands again. */
+    public void follow(Character c, Point at, long now) {
         Dragon d = c.getDragon();
         if (d == null) {
+            mir = null;
             return;
         }
-        int steps = (int) Math.max(1, Math.min(MAX_STEPS, (now - last) / STEP_MS));
-        last = now;
-        Point at = d.getPosition();
-        List<int[]> frags = run(at.x, at.y, owner, steps, d.getStance());
-        if (frags == null) {
-            if (now - sentAt < SEND_MS) {
-                return;
-            }
-            frags = new ArrayList<>();
-            frags.add(new int[]{0, at.x, at.y, 0, 0, 0, d.getStance(), (int) Math.max(1, Math.min(MAX_STEPS, (now - sentAt) / STEP_MS)) * STEP_MS});
+        if (d != mir || !d.getPosition().equals(sent)) { // a new dragon, or put elsewhere by a map change
+            mir = d;
+            x = d.getPosition().x;
+            y = d.getPosition().y;
+            sent = new Point(d.getPosition());
+            stance = d.getStance();
+            mode = count = vy = queued = 0;
+            frags.clear();
+            owner = at;
+            last = now;
         }
-        sentAt = now;
-        MOVE.handlePacket(BotPackets.in(BotActs.moveDragon(at.x, at.y, frags)), c.getClient());
+        int steps = (int) Math.min(MAX_STEPS, (now - last) / STEP_MS);
+        if (steps <= 0) {
+            return;
+        }
+        last = now - last > SEND_MS ? now : last + (long) steps * STEP_MS;
+        Point from = owner;
+        owner = new Point(at);
+        for (int i = 1; i <= steps; i++) {
+            boolean moved = run(new Point(from.x + (at.x - from.x) * i / steps, from.y + (at.y - from.y) * i / steps));
+            if (queued >= SEND_MS || !moved && queued > 0) {
+                send(c, now);
+            }
+        }
     }
 
-    /** The fragments of the next steps (a step more while he is still moving, up to MAX_STEPS), or null when he stands at his owner and nothing changed. */
-    List<int[]> run(int x, int y, Point owner, int steps, int stance0) {
-        int x0 = x, y0 = y;
-        if (mode == 0 && vy == 0 && Math.abs(owner.x - x) <= OFF && Math.abs(owner.y - y) <= ENGAGE_Y && (stance0 & ~1) == 4) {
-            return null;
+    private void send(Character c, long now) {
+        if (playEnd <= now) {
+            frags.add(0, new int[]{0, mir.getPosition().x, mir.getPosition().y, 0, 0, 0, mir.getStance(), LEAD_MS});
+            queued += LEAD_MS;
         }
-        stance = stance0;
-        List<int[]> frags = new ArrayList<>();
-        for (int i = 0; i < MAX_STEPS; i++) {
-            int[] s = step(x, y, owner);
-            x = s[0];
-            y = s[1];
-            int vx = s[2];
-            if (s[3] == 1) {
-                frags.add(new int[]{4, owner.x, owner.y, 0, 0, 0, stance, 0});
-            }
-            int[] f = frags.isEmpty() ? null : frags.get(frags.size() - 1);
-            if (f != null && f[0] == 0 && f[6] == stance && Integer.signum(f[3]) == vx && Integer.signum(f[4]) == vy) {
-                f[1] = x;
-                f[2] = y;
-                f[7] += STEP_MS;
-            } else {
-                frags.add(new int[]{0, x, y, vx, vy, 0, stance, STEP_MS});
-            }
-            if (i + 1 >= steps && vx == 0 && vy == 0 && mode == 0 && (stance & ~1) == 4) {
-                break;
-            }
+        playEnd = Math.max(playEnd, now) + queued;
+        MOVE.handlePacket(BotPackets.in(BotActs.moveDragon(mir.getPosition().x, mir.getPosition().y, frags)), c.getClient());
+        sent = new Point(mir.getPosition());
+        frags.clear();
+        queued = 0;
+    }
+
+    /** One step into the queued path; false, and nothing queued, when he stands at his owner. */
+    boolean run(Point o) {
+        if (mode == 0 && vy == 0 && Math.abs(o.x - x) <= OFF && Math.abs(o.y - y) <= ENGAGE_Y && (stance & ~1) == 4) {
+            count = 0;
+            return false;
         }
-        return x == x0 && y == y0 && stance == stance0 ? null : frags;
+        int[] s = step(x, y, o);
+        x = s[0];
+        y = s[1];
+        int vx = s[2];
+        if (s[3] == 1) {
+            frags.add(new int[]{4, o.x, o.y, 0, 0, 0, stance, 0});
+        }
+        int[] f = frags.isEmpty() ? null : frags.get(frags.size() - 1);
+        if (f != null && f[0] == 0 && f[6] == stance && Integer.signum(f[3]) == vx && Integer.signum(f[4]) == vy) {
+            f[1] = x;
+            f[2] = y;
+            f[7] += STEP_MS;
+        } else {
+            frags.add(new int[]{0, x, y, vx, vy, 0, stance, STEP_MS});
+        }
+        queued += STEP_MS;
+        return true;
+    }
+
+    List<int[]> queue() {
+        return frags;
     }
 
     private int[] step(int x, int y, Point o) {

@@ -874,7 +874,6 @@ public class StatEffect {
                 case ThunderBreaker.BARRAGE:
                 case Aran.ROLLING_SPIN:
                 case Evan.FIRE_BREATH:
-                case Evan.BLAZE:
                     monsterStatus.put(MonsterStatus.STUN, 1);
                     break;
                 case NightLord.TAUNT:

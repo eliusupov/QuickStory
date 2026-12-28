@@ -184,8 +184,12 @@ final class BotKeydown {
             b.swingUntil = BotClock.now();
             return;
         }
-        List<Monster> mobs = sw.mobs().stream().filter(Monster::isAlive).toList();
-        if (mobs.isEmpty()) {
+        StatEffect fx = sw.fx();
+        Point pos = bot.getPosition();
+        boolean boxed = fx != null && fx.getLt() != null && MAGIC_SKILLS.contains(sw.skill()); // a breath hits what stands in front of him when the key goes up, not when it went down
+        List<Monster> mobs = boxed ? b.target.inBox(bot.getMap(), BotFight.box(pos, sw.left(), fx.getLt(), fx.getRb()), pos, Math.max(1, fx.getMobCount()))
+                : sw.mobs().stream().filter(m -> m.isAlive() && (BotMagic.bigBang(sw.skill()) || Math.abs(m.getPosition().x - pos.x) <= BotEngage.BODY_PX || m.getPosition().x < pos.x == sw.left())).toList();
+        if (mobs.isEmpty() && !boxed) {
             b.swingUntil = BotClock.now();
             return;
         }
@@ -250,7 +254,7 @@ final class BotKeydown {
         }
         int option = bot.getBuffedValue(BuffStat.SHADOWPARTNER) != null ? 8 : 0;
         BotPackets.Attack a = new BotPackets.Attack(s, packetCharge, option, mv.code(), sw.left(), speed, b.fieldKey(), hits);
-        var in = BotPackets.in(release(a, mobs.get(0).getPosition()));
+        var in = BotPackets.in(release(a, mobs.isEmpty() ? bot.getPosition() : mobs.get(0).getPosition()));
         if (magic) {
             MAGIC.handlePacket(in, bot.getClient());
         } else if (MELEE_SKILLS.contains(s)) {

@@ -49,6 +49,8 @@ public final class BotBody {
     public int sendGapMs; // fragments pile up until this long after the last packet (0 = every call)
     private long alertUntil, tickMs, emitMs, stepMs, playEnd, moveEnd;
     private int sentX, sentY;
+    private boolean sentLeft; // the side of the last fragment sent, played to the viewers from turnAt
+    private long turnAt;
     private int carry, lastX, lastY, lastFh, lastStance, lastVx, lastVy, jdFh, prevX, prevY, prevVx, prevVy, prevFh;
     private boolean backing;
     private int downTicks;
@@ -61,6 +63,7 @@ public final class BotBody {
         clock = now;
         lastFh = -1; // a real client sends a first fragment on entering a map: it is what gives the viewers his foothold, hence his draw layer
         lastStance = stance();
+        sentLeft = !phys.facingRight();
     }
 
     /** He just swung: standing is the alert stance for a while. */
@@ -96,9 +99,58 @@ public final class BotBody {
             phys.step(BotPhysics.TICK_MS, first || steer == null ? keys : steer.getAsInt()); // a late tick: a hop's keys follow the body each physics step, as a player's hands do
             first = false;
             record();
+            dash();
         }
         steer = null;
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
+    }
+
+    private final java.util.ArrayDeque<int[]> dash = new java.util.ArrayDeque<>();
+
+    /** An attack that moves him: {type, px per 30 ms, ms} one after the other, type 2 slowing by a fifth each time (0x98d846, 0x986447). */
+    public void dash(int[]... steps) {
+        dash.clear();
+        for (int[] s : steps) {
+            dash.add(s.clone());
+        }
+    }
+
+    private void dash() {
+        int[] s = dash.peek();
+        if (s == null) {
+            return;
+        }
+        s[2] -= BotPhysics.TICK_MS;
+        if (s[2] <= 0) {
+            dash.remove();
+        }
+        if (s[0] == 2) {
+            s[1] = (int) (s[1] * 0.8);
+        }
+        if (s[1] == 0) {
+            return;
+        }
+        if (!phys.nudge(s[1])) {
+            dash.clear();
+            return;
+        }
+        int st = stance(), fh = fhField();
+        frags.add(new int[]{0, phys.xi(), phys.yi(), 0, 0, fh, st, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        sync(st, fh, 0, 0);
+    }
+
+    /** The viewers see him face the way he does: their client draws an attack to the side their copy of his path is at, not the attack's own (0x9bffcc, 0x453c43). */
+    public boolean turnShown() {
+        return sendGapMs == 0 || turnSent() && turnAt <= clock;
+    }
+
+    private boolean turnSent() {
+        return sentLeft != phys.facingRight();
+    }
+
+    /** The viewers have nothing left to play and do not know of his turn: sent now, they see it now. */
+    public boolean turnDue() {
+        return !turnSent() && playEnd <= clock;
     }
 
     /** The packet for everything recorded so far, sent now: a chair change must not overtake the movement the viewers have not been sent yet. */
@@ -148,6 +200,23 @@ public final class BotBody {
         if (longest == null) {
             return;
         }
+        int turn = -1;
+        for (int i = 0; i < frags.size(); i++) {
+            if ((frags.get(i)[6] & 1) == 1 != sentLeft) {
+                sentLeft = !sentLeft;
+                turn = i;
+            }
+        }
+        int[] end = frags.get(frags.size() - 1);
+        if (turn > 0 && end[0] == 0 && end[3] == 0 && end[4] == 0) { // he turned on the spot: any wait goes after the turn, and viewers with nothing left to play see it at once
+            for (int[] f : frags.subList(0, turn)) {
+                if (playEnd <= clock && f[0] == 0 && f[3] == 0 && f[4] == 0) {
+                    sum -= f[7];
+                    f[7] = 0;
+                }
+            }
+            wait = end;
+        }
         int want = (int) (QUEUE_MS - Math.max(0, playEnd - clock) - sum), extra = 0;
         if (wait != null && want > 0) {
             extra = want;
@@ -158,7 +227,9 @@ public final class BotBody {
         }
         long t = Math.max(playEnd, clock);
         int px = sentX, py = sentY;
-        for (int[] f : frags) {
+        for (int i = 0; i < frags.size(); i++) {
+            int[] f = frags.get(i);
+            turnAt = i == turn ? t : turnAt;
             t += f[7];
             if (f[0] != 0 || f[3] != 0 || f[4] != 0 || f[1] != px || f[2] != py) {
                 moveEnd = t;
@@ -177,6 +248,8 @@ public final class BotBody {
     public void keepViewerQueue(BotBody old) {
         playEnd = old.playEnd;
         moveEnd = old.moveEnd;
+        turnAt = old.turnAt;
+        sentLeft = old.sentLeft;
     }
 
     /** The viewers have played every moving fragment sent so far: a chair shown now lands on a bot they see at rest. */

@@ -51,6 +51,9 @@ public final class BotMove {
     /** Runs the body with the keys decided this tick and sends the movement the way the client does. */
     public void drive(MapleMap map, long now) {
         if (b.bot == null || b.body == null || now - b.follow.replayAt < BotFollow.REPLAY_QUIET_MS) {
+            if (b.bot != null) {
+                mir.follow(b.bot, b.bot.getPosition(), now);
+            }
             if (b.body != null) {
                 b.body.steer = null;
             }
@@ -95,9 +98,7 @@ public final class BotMove {
             map.movePlayer(b.bot, bodyAt);
         }
         broadcastMove(move);
-        if (move != null && b.bot.getDragon() != null) {
-            mir.follow(b.bot, at, server.bot.BotClock.now());
-        }
+        mir.follow(b.bot, at, now);
         if (b.body.phys.fellOut()) { // like the client: back to the map's return point
             b.via = BotEvents.Via.WARP.ordinal();
             b.bot.changeMap(map.getReturnMap());

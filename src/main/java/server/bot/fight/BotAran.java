@@ -39,7 +39,8 @@ public final class BotAran implements BotAttack {
     static final int DOUBLE_SWING = 21000002, TRIPLE_SWING = 21100001, FULL_SWING = 21110002, OVER_SWING = 21120002;
     static final int FULL_DOUBLE = 21110007, FULL_TRIPLE = 21110008, OVER_DOUBLE = 21120009, OVER_TRIPLE = 21120010;
     static final int COMBO_SMASH = 21100004, COMBO_FENRIR = 21110004, COMBO_TEMPEST = 21120006;
-    static final int FINAL_CHARGE = 21100002, FINAL_TOSS = 21110003, FINAL_BLOW = 21120005, BEGINNER_FINAL_BLOW = 20000016, BEGINNER_TRIPLE = 20000015;
+    static final int FINAL_CHARGE = 21100002, FINAL_TOSS = 21110003, FINAL_BLOW = 21120005, BEGINNER_FINAL_BLOW = 20000016, BEGINNER_DOUBLE = 20000014, BEGINNER_TRIPLE = 20000015;
+    static final int ROLLING_SPIN = 21110006;
     private static final int POLEARM = 44;
     /** Client timeout (0x983930..0x98395f): the combo resets once its last hit is over 3000 ms old. */
     static final long DECAY_MS = 3000;
@@ -93,6 +94,38 @@ public final class BotAran implements BotAttack {
         }
         boolean dbl = skill == DOUBLE_SWING;
         return overLevel > 0 ? dbl ? OVER_DOUBLE : OVER_TRIPLE : fullLevel > 0 ? dbl ? FULL_DOUBLE : FULL_TRIPLE : skill;
+    }
+
+    private static final Map<Integer, int[]> SWING_BOX = new ConcurrentHashMap<>();
+
+    /** The hidden Full / Over Swing skills carry their box in their own afterimage (Skill.wz), not in the level data: {left, top, right, bottom}; null for any other skill. */
+    static int[] swingBox(int skill) {
+        if (skill != FULL_DOUBLE && skill != FULL_TRIPLE && skill != OVER_DOUBLE && skill != OVER_TRIPLE) {
+            return null;
+        }
+        return BotCache.get(SWING_BOX, skill, id -> {
+            Data box = DataProviderFactory.getDataProvider(WZFiles.SKILL).getData(id / 10000 + ".img").getChildByPath("skill/" + id + "/afterimage/poleArm").getChildren().get(0);
+            Point lt = DataTool.getPoint("lt", box), rb = DataTool.getPoint("rb", box);
+            return new int[]{lt.x, lt.y, rb.x, rb.y};
+        });
+    }
+
+    /** How a swing that hit moves him (0x98d2ee..0x98d75f), for BotBody.dash: a 15 px step in the swing, Final Charge's run of an eighth of its reach per 30 ms; null for any other skill. */
+    public static int[][] steps(int skill, boolean left, boolean immobile) {
+        int step = immobile ? 0 : left ? -15 : 15, run = (left ? -1 : 1) * 250 / 8;
+        return switch (skill) {
+            case DOUBLE_SWING, BEGINNER_DOUBLE -> new int[][]{{0, 0, 240}, {0, step, 30}};
+            case TRIPLE_SWING, BEGINNER_TRIPLE, FULL_TRIPLE, OVER_TRIPLE -> new int[][]{{0, 0, 150}, {0, step, 30}};
+            case FULL_DOUBLE, OVER_DOUBLE -> new int[][]{{0, step, 30}};
+            case FINAL_CHARGE -> new int[][]{{0, 0, 60}, {0, run, 90}, {2, run, 180}};
+            default -> null;
+        };
+    }
+
+    /** His last swing was a Triple Swing: a finisher can follow. */
+    static boolean chained(Character c) {
+        State s = STATE.get(c.getId());
+        return s != null && s.chain;
     }
 
     static boolean triple(int skill) {
@@ -190,8 +223,7 @@ public final class BotAran implements BotAttack {
             return false; // the ranged path, comboSwing
         }
         if (finisher(skill)) {
-            State s = STATE.get(c.getId());
-            return s != null && s.chain;
+            return chained(c);
         }
         if (skill == FULL_DOUBLE || skill == FULL_TRIPLE) {
             return c.getSkillLevel(OVER_SWING) <= 0; // Over Swing's hidden skills take their place
@@ -356,7 +388,7 @@ public final class BotAran implements BotAttack {
         for (BotPackets.Hit h : hits) {
             Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
             if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
-                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(), BotMobs.kind(sw.skill(), wid, Bot.rng()), now);
+                BotMobs.hit(m, h.hitAction(), java.util.Arrays.stream(h.damage()).max().getAsInt(), BotMobs.push(bot, sw.skill(), wid, sw.left(), m, Bot.rng()), now, h.delayMs());
             }
         }
         swung(b, sw.skill(), hits, now);

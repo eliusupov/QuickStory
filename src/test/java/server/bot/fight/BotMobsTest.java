@@ -228,7 +228,7 @@ class BotMobsTest {
             Monster m = led(s, PIG, 40, 215);
             BotMobDrive d = BotMobs.drive(m);
             assertNotNull(d.vc);
-            d.walking = true;
+            d.dir = 1;
             d.until = Long.MAX_VALUE;
             double max = 0;
             for (int i = 0; i < 40; i++) {
@@ -463,7 +463,7 @@ class BotMobsTest {
                     assertEquals(BotMobs.STAND, v.stance >> 1);
                 }
                 stati.remove(held);
-                BotMobs.drive(m).walking = true;
+                BotMobs.drive(m).dir = 1;
                 BotMobs.drive(m).until = Long.MAX_VALUE;
                 for (int i = 0; i < 60; i++) {
                     ticks(s, 1);
@@ -479,6 +479,58 @@ class BotMobsTest {
                 assertFalse(moves(s).isEmpty());
                 assertTrue(moves(s).stream().allMatch(p -> p[8] >> 1 < BotMobs.ATTACK1), "no attack while " + held);
             }
+        }
+    }
+
+    @Test
+    void aChasingMobWalksThroughHimAndTurnsOnlyAHundredPxBehindHim() throws Exception { // 0xa048b8..0xa04970
+        try (BotSim s = new BotSim(true, MAP, new Point(400, 215), new Point(150, 215))) {
+            Monster m = led(s, PIG, 280, 215);
+            int far = 0, turnedAt = 0;
+            for (int i = 0; i < 400 && turnedAt == 0; i++) {
+                int x = m.getPosition().x;
+                ticks(s, 1);
+                far = Math.max(far, m.getPosition().x);
+                turnedAt = m.getPosition().x < x && x > 400 ? x : 0;
+            }
+            assertTrue(turnedAt >= 400 + BotMobs.PASS_PX, "goes on behind him: turned at " + turnedAt);
+        }
+    }
+
+    @Test
+    void aSweepSetsTheMobOnItsLineAndATossThrowsItUpAndDown() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(300, 215), new Point(150, 215))) {
+            for (int kind : new int[]{BotMobs.KB_THRUST, BotMobs.KB_CHARGE, BotMobs.KB_SPIN}) {
+                Monster m = led(s, PIG, 340, 215);
+                ticks(s, 1);
+                BotMobs.hit(m, 6, 1000, new BotMobs.Push(kind, 300, 420, false), BotClock.now(), 0);
+                ticks(s, m.getStats().getAnimationTime("hit1") / BotMobs.STEP_MS);
+                assertEquals(420, m.getPosition().x, BotMobs.SWEEP_ON, "kind " + kind);
+            }
+            Monster m = led(s, PIG, 340, 215);
+            ticks(s, 1);
+            Point at = new Point(m.getPosition());
+            BotMobs.hit(m, 6, 1000, new BotMobs.Push(BotMobs.KB_TOSS, 300, 0, true), BotClock.now(), 0);
+            int top = at.y;
+            for (int i = 0; i < 60; i++) {
+                ticks(s, 1);
+                top = Math.min(top, m.getPosition().y);
+            }
+            assertEquals(BotMobs.TOSS_VY * BotMobs.TOSS_VY / (2 * BotPhysics.GRAVITY_PX_S2), at.y - top, 12, "as high as 650 px/s throws it");
+            assertEquals(at.y, m.getPosition().y, 2, "and back on its ground");
+        }
+    }
+
+    @Test
+    void theMobStaggersWhenTheBlowShowsNotWhenThePacketLeaves() throws Exception {
+        try (BotSim s = new BotSim(true, MAP, new Point(300, 215), new Point(150, 215))) {
+            Monster m = led(s, PIG, 340, 215);
+            ticks(s, 1);
+            BotMobs.hit(m, 6, 1000, new BotMobs.Push(BotMobs.KB_AWAY, 300, 0, false), BotClock.now(), 300);
+            ticks(s, 9);
+            assertTrue(moves(s).stream().noneMatch(p -> p[8] >> 1 == BotMobs.HIT1), "not yet");
+            ticks(s, 3);
+            assertTrue(moves(s).stream().anyMatch(p -> p[8] >> 1 == BotMobs.HIT1), "now");
         }
     }
 }

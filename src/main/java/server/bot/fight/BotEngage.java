@@ -69,7 +69,25 @@ public final class BotEngage {
         return b.bot.getPosition().distanceSq(m.getPosition()) <= AbstractDealDamageHandler.distanceToDetect(b.bot, skill, fam == BotRanged.INSTANCE, fam == BotMagic.INSTANCE);
     }
 
+    /** On the ground he turns to the swing's side first, and swings once the viewers see him turned. */
+    private boolean turned(boolean left) {
+        if (b.body == null || !b.body.phys.onGround()) {
+            return true;
+        }
+        if (b.body.phys.facingRight() == left) {
+            b.move.keys |= left ? BotPhysics.LEFT : BotPhysics.RIGHT;
+            return false;
+        }
+        if (b.body.turnDue()) {
+            b.move.flush();
+        }
+        return b.body.turnShown();
+    }
+
     public void attack(BotAttack.Swing sw) {
+        if (!turned(sw.left())) {
+            return;
+        }
         long hp = 0;
         for (Monster m : sw.mobs()) {
             hp += m.getHp();
@@ -371,14 +389,15 @@ public final class BotEngage {
         return true;
     }
 
-    /** The owner's rule: magicians (2xx) and archers (3xx) never attack in the air. */
+    /** The owner's rule: magicians (2xx) and archers (3xx) never attack in the air. The client refuses an Aran's swings there (0x988c9c). */
     public static boolean airborneAttacks(int job) {
         int cls = job / 100 % 10;
-        return cls != 2 && cls != 3;
+        return cls != 2 && cls != 3 && !BotAran.aran(job);
     }
 
     private boolean melee() {
-        return BotAttack.family(b.bot.getJob().getId(), weaponId()) == BotMelee.INSTANCE;
+        BotAttack fam = BotAttack.family(b.bot.getJob().getId(), weaponId());
+        return fam == BotMelee.INSTANCE || fam == BotAran.INSTANCE;
     }
 
     /** A mob other than his target stands between him and it: a melee bot jump-attacks forward through it, taking the hit instead of stopping. */

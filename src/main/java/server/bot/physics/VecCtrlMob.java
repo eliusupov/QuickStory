@@ -2,7 +2,7 @@ package server.bot.physics;
 
 /**
  * v84 client CVecCtrlMob (vtable 0xb925b0, ctor 0xa030fe): knockback, walk overrides and the mob speed; the AI decision
- * comes in through {@link #step}. Ground mobs only (move class 1 and 2); flyers and rush kinds 3..9 are not ported.
+ * comes in through {@link #step}. Ground mobs only (move class 1 and 2); flyers are not ported.
  */
 public class VecCtrlMob extends VecCtrl {
     public static final int STEP_MS = 90;
@@ -109,7 +109,7 @@ public class VecCtrlMob extends VecCtrl {
     }
 
     /**
-     * 0xa0340c for the kinds the bot uses (0, 1, 2; kinds 3..9 are rush modes and flying mobs are not ported).
+     * 0xa0340c: kinds 0, 1 and 2 by {@link #knockbackChunk}, the sweeps to a line (4, 5, 6) by {@link #shift}.
      * Start: the impulse and the hit action; then {@link #knockbackChunk} for each 30 ms until the duration is used.
      */
     public void knockbackStart(int vx, int vy) {
@@ -144,6 +144,18 @@ public class VecCtrlMob extends VecCtrl {
         }
         rpV = v1;
         rpPos = (v0 + v1) * dt * 0.0005 + rpPos;
+        settle(fh, dt);
+    }
+
+    /** One chunk of a sweep: `dx` px along x at the speed he has, with the same edges as a knockback. */
+    public void shift(double dx, int dt) {
+        if (pfh != null) {
+            rpPos += dx / pfh.uvx;
+            settle(pfh, dt);
+        }
+    }
+
+    private void settle(VecSpace.Fh fh, int dt) {
         if (rpPos < 0) {
             VecSpace.Fh p = fh.prev;
             if (p != null && p.uvx > 0) {

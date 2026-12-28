@@ -2,6 +2,8 @@ package server.bot.fight;
 
 import server.bot.BotCache;
 import client.Character;
+import client.SkillFactory;
+import constants.skills.Evan;
 import provider.Data;
 import provider.DataProviderFactory;
 import provider.DataTool;
@@ -34,6 +36,12 @@ public final class BotMobs {
     static final int KB_PARAM = 40000;
     static final int KB2_VX = 300; // kind 2, 0x681c61
     static final int KB2_PARAM = 20000;
+    static final int KB_AWAY = 1, KB_HARD = 2, KB_THRUST = 4, KB_CHARGE = 5, KB_SPIN = 6, KB_TOSS = 10, KB_JUGGLE = 11; // the client's kinds (0x682096); 11 is its -450 hit on a mob in the air (0xb499d8)
+    static final int TOSS_VY = -650, JUGGLE_VY = -450; // 0xb499e0, 0xb499d8
+    static final int SWEEP_NEAR = 100, SWEEP_ON = 10; // 0xa03808, 0xa037c5
+    static final int CHASE_MS = 800, CHASE_SPREAD_MS = 400, PASS_PX = 100; // 0xa048b8..0xa04970
+    static final int WANDER_MS = 1000, WANDER_SPREAD_MS = 2000; // 0xa044d8
+    static final int FLY_X = 120, FLY_Y = 40, FLY_NEAR = 11, FLY_LEASH = 150; // 0xa05063, 0xa05088, 0xa04ebf, 0xa04eea
     static final int BALL_MS = 2500; // attack types 3 and 4: 0x680c7b
     static final int SKILL_ACTION = 0x15; // Mob.wz info/skill/N/action + 0x15, 0x684c14
     static final int SPEED_MIN = 10; // 0x67a2aa..0x67a2b9
@@ -42,6 +50,7 @@ public final class BotMobs {
     static final int KB_MIN_ANIM_MS = 90; // 0x681bcb
     static final int MOVE = 1; // stance byte = raw action << 1 | facing left; raw 1 plays "move", 2 "stand", 3 "jump", 6 "fly" (0x67ac66 over the name table 0xc45980)
     static final int STAND = 2;
+    static final int JUMP = 3;
     static final int FLY = 6;
     static final int HIT1 = 6; // activity byte only: a one-time action over the path
     static final int ATTACK1 = 12; // MOVE_LIFE raw activity 24..41 (MoveLifeHandler)
@@ -127,10 +136,42 @@ public final class BotMobs {
 
     /** The bot's own attack landed on `m` (hitAction = the byte he sent): the client-side knockback, only on mobs he already drives. */
     static void hit(Monster m, int hitAction, int attackerX, int damage, int kind, long now) {
+        hit(m, hitAction, damage, new Push(kind, attackerX, 0, false), now, 0);
+    }
+
+    /** The same `delayMs` from now, when the blow shows. */
+    static void hit(Monster m, int hitAction, int damage, Push push, long now, int delayMs) {
         BotMobDrive d = driven.get(m);
         if (d != null) {
-            d.hit(hitAction, attackerX, damage, kind, now);
+            d.hit(hitAction, damage, push, now, delayMs);
         }
+    }
+
+    /** How a hit moves the mob: the kind, where the attacker stood, the line a sweep ends on, and whether it staggers a mob still in its hit state. */
+    record Push(int kind, int fromX, int toX, boolean again) {
+    }
+
+    /** The attacker's push (0x98b520..0x98bd8d melee, 0x993918 magic). An Aran staggers a mob at every hit (0x67ee71). */
+    static Push push(Character bot, int skill, int weapon, boolean left, Monster m, Random rnd) {
+        int x = bot.getPosition().x, mx = m.getPosition().x, side = left ? -1 : 1, lv = bot.getSkillLevel(skill);
+        boolean aran = BotAran.aran(bot.getJob().getId());
+        int kind = kind(skill, weapon, rnd), to = 0;
+        BotMobDrive d = driven.get(m);
+        if (aran && d != null && d.airborne() && bot.getSkillLevel(BotAran.FINAL_TOSS) > 0) {
+            kind = KB_JUGGLE;
+        } else if (skill == BotAran.FINAL_CHARGE) {
+            kind = KB_CHARGE;
+            to = x + side * (-SkillFactory.getSkill(skill).getEffect(lv).getLt().x + BotHit.bounds(m.getId()).width);
+        } else if (skill == BotAran.ROLLING_SPIN && !m.isBoss()) {
+            kind = KB_SPIN;
+            to = x + (mx < x ? -1 : 1) * (BotAran.levelInt(skill, lv, "range") + BotHit.bounds(m.getId()).width + rnd.nextInt(20) - 10);
+        } else if (skill == BotAran.FINAL_TOSS && !m.isBoss()) {
+            kind = KB_TOSS;
+        } else if (skill == Evan.DRAGON_THRUST && !m.isBoss() && rnd.nextInt(100) < BotAran.levelInt(skill, lv, "prop")) {
+            kind = KB_THRUST;
+            to = x + side * 300 + rnd.nextInt(20) - 10;
+        }
+        return new Push(kind, x, to, aran);
     }
 
     /** The attacker's knockback kind (0x98b520..0x98bd8d): 2 for Power Knock-Back or when the weapon's Character.wz info/knockback % roll hits, else 1. */

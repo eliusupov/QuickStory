@@ -9,7 +9,6 @@ import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotHooks;
 import server.bot.BotPackets;
-import server.bot.move.BotNav;
 import server.bot.physics.BotPhysics;
 import server.bot.physics.VecCtrlMob;
 import server.bot.physics.VecSpace;
@@ -44,6 +43,9 @@ public final class BotMobDrive {
     private record Step(double x, double y, int stance, VecSpace.Fh fh) {
     }
 
+    private record Blow(long at, int action, int damage, Push push) {
+    }
+
     final Monster mob;
     final boolean server;
     Character by; // the bot that leads it
@@ -58,8 +60,9 @@ public final class BotMobDrive {
     MobSkill next;
     int nextAction;
     int dir;
-    boolean walking;
-    long until;
+    long until; // the walk direction is picked anew at this time
+    Point way; // a flyer's next point
+    final List<Blow> blows = new ArrayList<>(); // hits whose blow has not shown yet
     boolean left;
     boolean held;
     final List<byte[]> frags = new ArrayList<>();
@@ -79,9 +82,6 @@ public final class BotMobDrive {
         fy = py = m.getPosition().y;
         left = m.isFacingLeft();
         pathStart = new Point(m.getPosition());
-        dir = Bot.rng().nextBoolean() ? 1 : -1;
-        walking = Bot.rng().nextBoolean();
-        until = BotClock.now() + 500 + Bot.rng().nextInt(3000);
         BotPhysics.Field field = m.getMap() == null || flies(m) ? null : BotPhysics.forMap(m.getMap());
         if (field != null) {
             int[] cy = new int[1];
@@ -110,6 +110,13 @@ public final class BotMobDrive {
     }
 
     private void step(Character bot, long t) {
+        for (int i = 0; i < blows.size(); i++) {
+            Blow w = blows.get(i);
+            if (w.at <= t) {
+                blows.remove(i--);
+                land(w.action, w.damage, w.push, t);
+            }
+        }
         boolean foe = server && bot.isAlive();
         if (server && held != mob.isBuffedAny(HELD)) {
             held = !held;
@@ -168,6 +175,9 @@ public final class BotMobDrive {
         if (vc != null) {
             vc.setSpeed(speed, mob.getStats().isMobile());
         }
+        if (airborne()) {
+            rise(0);
+        }
         int still = 0;
         while (pathMs + still < REPORT_MS) {
             int go = think(bp, foe, t + pathMs + still);
@@ -183,7 +193,7 @@ public final class BotMobDrive {
                     dir = -dir;
                 }
             } else if (go != 0 && isFlying()) {
-                double dx = bp.x - px, dy = bp.y - 25 - py, len = Math.hypot(dx, dy);
+                double dx = way.x - px, dy = way.y - py, len = Math.hypot(dx, dy);
                 double s = Math.min(len, pxS(speed) * FRAG_MS / 1000.0);
                 if (len >= 1) {
                     x = px + dx / len * s;
@@ -209,8 +219,9 @@ public final class BotMobDrive {
 
     /** One fragment of the path. It carries the move action, never the hit or attack (0x67ac66: raw 1 move, 2 stand, 6 fly; anything the mob lacks is one frozen frame). */
     private void add(double x, double y, double vx, double vy, int ms, boolean walks) {
-        int stance = (isFlying() ? FLY : walks ? MOVE : STAND) << 1 | (left ? 1 : 0);
         VecSpace.Fh on = vc == null ? null : vc.pfh;
+        boolean air = vc != null && y < vc.apY - 3;
+        int stance = (isFlying() ? FLY : walks ? MOVE : air && mob.getStats().animationTimes.containsKey("jump") ? JUMP : STAND) << 1 | (left ? 1 : 0);
         int n = Math.max(1, Math.round(ms / (float) STEP_MS));
         for (int i = 1; i <= n; i++) {
             ahead.add(new Step(px + (x - px) * i / n, py + (y - py) * i / n, stance, on));
@@ -227,39 +238,43 @@ public final class BotMobDrive {
         o.writeShort((int) Math.round(y) + 2);
         o.writeShort((int) Math.round(vx));
         o.writeShort((int) Math.round(vy));
-        o.writeShort(on == null ? 0 : on.sn);
+        o.writeShort(on == null || air ? 0 : on.sn);
         o.writeByte(stance);
         o.writeShort(ms);
         frags.add(o.getBytes());
     }
 
-    /** Decides one step of the path: chase him on his platform, else wander. Returns the walk direction (0 = standing). */
+    /**
+     * The walk direction of one step (0 = standing), as the client's controller picks it (0xa042c6, 0xa0456b): every 0.8 - 1.2 s toward him, but within 100 px of him a walking
+     * mob goes on the way it was, so it walks through him and turns behind him. Nobody to chase: left, right or stand for 1 - 3 s.
+     */
     private int think(Point bp, boolean foe, long t) {
         if (held) {
             return 0;
         }
-        if (foe) {
-            left = bp.x < px;
-            if (BotHit.touching(mob.getId(), new Point((int) Math.round(px), (int) Math.round(py)), left, mob.getPADamage(), bp.x, bp.y) != null) {
-                return 0;
-            }
-        }
         if (!mob.getStats().isMobile()) {
+            left = foe ? bp.x < px : left;
             return 0;
         }
-        if (foe && chases(bp)) {
-            return dir = left ? -1 : 1;
+        if (isFlying() && foe) {
+            return fly(bp);
         }
         if (t >= until) {
-            walking = !walking;
-            until = t + (walking ? 1500 + Bot.rng().nextInt(3000) : 1000 + Bot.rng().nextInt(2000));
-            if (walking && Bot.rng().nextInt(3) == 0) {
-                dir = -dir;
-            }
+            int ms = foe ? CHASE_MS + Bot.rng().nextInt(CHASE_SPREAD_MS) : WANDER_MS + Bot.rng().nextInt(WANDER_SPREAD_MS);
+            until = t + ms / FRAG_MS * FRAG_MS;
+            dir = !foe ? Bot.rng().nextInt(3) - 1 : dir != 0 && Math.abs(bp.x - px) < PASS_PX ? dir : bp.x < px ? -1 : 1;
+            way = bp;
         }
-        if (!walking) {
-            return 0;
+        left = dir == 0 ? left : dir < 0;
+        return dir;
+    }
+
+    /** A flyer goes from point to point around him (0xa04dcc): up to 120 px beside and 40 above or below, a new one when it is there or he left it behind. */
+    private int fly(Point bp) {
+        if (way == null || Math.abs(way.x - px) <= FLY_NEAR && Math.abs(way.y - py) <= FLY_NEAR || Math.abs(way.x - bp.x) > FLY_LEASH || Math.abs(way.y - bp.y) > FLY_LEASH) {
+            way = new Point(bp.x + Bot.rng().nextInt(2 * FLY_X) - FLY_X, bp.y + Bot.rng().nextInt(2 * FLY_Y) - FLY_Y);
         }
+        dir = way.x < px ? -1 : 1;
         left = dir < 0;
         return dir;
     }
@@ -275,16 +290,6 @@ public final class BotMobDrive {
         if (!attack(bot, bp, t)) {
             mob.setStance(stance);
         }
-    }
-
-    /** Ground mobs chase when the bot stands on their platform; flying mobs always. */
-    private boolean chases(Point bp) {
-        if (isFlying()) {
-            return true;
-        }
-        BotNav nav = BotNav.of(mob.getMap());
-        int p = nav == null ? -1 : nav.platformAt(bp);
-        return p >= 0 && p == nav.platformAt(new Point((int) Math.round(px), (int) Math.round(py)));
     }
 
     private boolean isFlying() {
@@ -361,56 +366,104 @@ public final class BotMobDrive {
         report(activity, skillId, skillLv);
     }
 
-    synchronized void hit(int action, int attackerX, int damage, int kind, long t) {
-        if (damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < HIT1 || action > HIT1 + 2 || t < hitUntil || attacking && t < busyUntil) {
+    /** In the air of an Aran's toss. */
+    boolean airborne() {
+        return vc != null && py < vc.apY - 3;
+    }
+
+    synchronized void hit(int action, int damage, Push push, long t, int delayMs) {
+        if (delayMs > 0) {
+            blows.add(new Blow(t + delayMs, action, damage, push));
+        } else {
+            land(action, damage, push, t);
+        }
+    }
+
+    private void land(int action, int damage, Push push, long t) {
+        int kind = push.kind();
+        if (kind <= KB_THRUST && damage < info(mob.getId(), "pushed", 0) || !mob.getStats().isMobile() || action < HIT1 || action > HIT1 + 2 || t < hitUntil && !push.again()
+                || attacking && t < busyUntil) {
             return;
         }
         int anim = mob.getStats().getAnimationTime("hit" + (action - HIT1 + 1));
         hitUntil = t + Math.max(HIT_STATE_MS, anim);
-        busyUntil = t + anim;
         attacking = false;
         restart();
         held = mob.isBuffedAny(HELD);
         int activity = action << 1 | (left ? 1 : 0);
-        if (anim >= KB_MIN_ANIM_MS) {
-            knock((mob.getPosition().x >= attackerX ? 1 : -1) * (kind == 2 ? KB2_VX : KB_VX), kind == 2 ? KB2_PARAM : KB_PARAM, anim);
+        if (kind >= KB_TOSS && vc != null) {
+            rise(kind == KB_TOSS ? TOSS_VY : JUGGLE_VY);
+        } else if (anim >= KB_MIN_ANIM_MS && !airborne()) {
+            int away = mob.getPosition().x >= push.fromX() ? 1 : -1, line = push.toX() >= push.fromX() ? 1 : -1;
+            boolean far = Math.abs(push.toX() - px) >= SWEEP_NEAR;
+            switch (kind) {
+                case KB_HARD -> knock(away * KB2_VX, KB2_PARAM, null, anim);
+                case KB_THRUST -> knock(line * (far ? 1000 : 300), 0, push.toX(), anim); // 0x681c9f
+                case KB_CHARGE -> knock(line * (far ? 700 : 60), 0, push.toX(), anim); // 0x681cbf
+                case KB_SPIN -> knock(line * 300, 0, push.toX(), anim); // 0x681d11
+                default -> knock(away * KB_VX, KB_PARAM, null, anim);
+            }
         }
-        if (pathMs < anim) {
+        if (pathMs < anim && !airborne()) {
             add(px, py, 0, 0, anim - pathMs, false);
         }
+        busyUntil = t + Math.max(anim, pathMs);
         walkOn(by, by.isAlive(), t);
         report(activity, 0, 0);
     }
 
-    /** The whole impulse at once, in 30 ms chunks (0xa0340c; the engine's for ground mobs, a flyer decays and slides straight). */
-    private void knock(int vx, int param, int ms) {
+    /** Straight up at `vy` px/s and down again onto its ground (0xa06308; only move types 1 and 2). */
+    private void rise(double vy) {
+        double ground = vc.apY - 1, dt = STEP_MS / 1000.0;
+        for (double y = py; y < ground || vy < 0; ) {
+            int frag = 0;
+            for (; frag < FRAG_MS && (y < ground || vy < 0); frag += STEP_MS) {
+                y = Math.min(ground, y + vy * dt + BotPhysics.GRAVITY_PX_S2 * dt * dt / 2);
+                vy = y < ground ? Math.min(BotPhysics.FALL_PX_S, vy + BotPhysics.GRAVITY_PX_S2 * dt) : 0;
+            }
+            add(px, y, 0, vy, frag, false);
+        }
+    }
+
+    /** The whole impulse at once, in 30 ms chunks (0xa0340c; the engine's for ground mobs, a flyer slides straight): `toX` null decays by `param`, else a sweep that ends on that line. */
+    private void knock(int vx, int param, Integer toX, int ms) {
         if (vc != null) {
             vc.knockbackStart(vx, 0);
         } else if (!isFlying()) {
             return;
         }
-        double v = vx;
+        double v = vx, x = px;
         for (int rem = ms; rem > 0 && v != 0; ) {
-            double x = px;
             int frag = 0;
             while (frag < FRAG_MS && rem > 0 && v != 0) {
+                if (toX != null && (Math.abs(toX - x) < SWEEP_ON || (toX - x) * vx < 0)) {
+                    v = 0;
+                    break;
+                }
                 int dt = Math.min(rem, STEP_MS);
                 rem -= dt;
                 frag += dt;
+                double dx = toX == null ? 0 : Math.abs(toX - x) < SWEEP_NEAR ? toX - x : v * dt / 1000;
                 if (vc != null) {
-                    vc.knockbackChunk(dt, param);
+                    if (toX == null) {
+                        vc.knockbackChunk(dt, param);
+                    } else {
+                        vc.shift(dx, dt);
+                    }
                     v = vc.rpV;
+                    x = vc.apX;
                 } else {
                     double nv = Math.signum(vx) * Math.max(0, Math.abs(v) - param / 100.0 * dt / 1000.0);
-                    x += (v + nv) * dt * 0.0005;
+                    x += toX == null ? (v + nv) * dt * 0.0005 : dx;
                     v = nv;
                 }
             }
-            if (vc != null) {
-                add(vc.apX, vc.apY - 1, vc.apVx, vc.apVy, frag, false);
-            } else {
-                add(x, py, v, 0, frag, false);
+            if (frag > 0) {
+                add(x, vc == null ? py : vc.apY - 1, vc == null ? v : vc.apVx, vc == null ? 0 : vc.apVy, frag, false);
             }
+        }
+        if (vc != null && toX != null) {
+            vc.rpV = vc.apVx = vc.apVy = 0;
         }
     }
 

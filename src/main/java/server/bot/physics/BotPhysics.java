@@ -273,6 +273,19 @@ public final class BotPhysics {
         acc = 0;
     }
 
+    /** The client's own-attack step (0x986447): `dx` px along the ground he stands on, onto a floor within 30 px up or down; false when there is none. */
+    public boolean nudge(int dx) {
+        int reach = Math.max(NUDGE_Y, Math.abs(dx)), x = xi() + dx, y = yi();
+        int[] cy = new int[1];
+        if (!onGround() || f.space.getFootholdUnderneath(x, y - reach, cy, y + reach, 1) == null) {
+            return false;
+        }
+        place(x, cy[0]);
+        return true;
+    }
+
+    private static final int NUDGE_Y = 30;
+
     /** Speed / jump stat in percent (100 = base; client caps 140 / 123). Slow debuffs and mounts just change these. */
     public void setStats(int speed, int jump) {
         speedStat = Math.max(0, Math.min(MAX_SPEED_STAT, speed));

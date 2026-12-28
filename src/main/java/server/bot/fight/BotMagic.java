@@ -71,7 +71,7 @@ public final class BotMagic implements BotAttack {
         return new java.awt.Rectangle(pos.x - w, pos.y - BOLT_Y_PX - h, 2 * w, 2 * h);
     }
 
-    /** Chain Lightning (0x68f3e7): from each mob hit, the nearest new one up to 150 px further on and 150 up or down, never past 400 px beyond the first. */
+    /** Chain Lightning and Evan's Blaze (0x992d47, 0x68f3e7): from each mob hit, the nearest new one up to 150 px further on and 150 up or down, never past 400 px beyond the first. */
     static void chain(List<Monster> hit, boolean left, int count, BiFunction<java.awt.Rectangle, Integer, List<Monster>> inBox) {
         Point first = hit.get(0).getPosition();
         while (hit.size() < count) {
@@ -135,7 +135,7 @@ public final class BotMagic implements BotAttack {
                             break; // the client's bolt takes the first mob it meets
                         }
                     }
-                    if (id == ILArchMage.CHAIN_LIGHTNING && !hit.isEmpty()) {
+                    if ((id == ILArchMage.CHAIN_LIGHTNING || id == Evan.BLAZE) && !hit.isEmpty()) {
                         chain(hit, left, Math.max(1, e.getMobCount()), inBox);
                     }
                     hit.removeIf(m -> id == Cleric.HEAL && !m.getStats().isUndead());
@@ -351,8 +351,7 @@ public final class BotMagic implements BotAttack {
         for (BotPackets.Hit h : hits) {
             Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
             if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
-                // UNCONFIRMED: the magic entry's knockback kind (0x99d35a not read) is taken from the melee rule
-                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(), BotMobs.kind(sw.skill(), wid, rng), now);
+                BotMobs.hit(m, h.hitAction(), java.util.Arrays.stream(h.damage()).max().getAsInt(), BotMobs.push(bot, sw.skill(), wid, sw.left(), m, rng), now, h.delayMs());
             }
         }
         return mv;

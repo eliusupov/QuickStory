@@ -87,11 +87,12 @@ final class BotMelee implements BotAttack {
             cands.add(BotFight.cand(a, hit, 0, 100, 1, 0, 0));
             for (int i = 0; i < fx.size(); i++) {
                 StatEffect e = fx.get(i);
-                Point lt = e.getLt() != null ? e.getLt() : new Point(wp[1], wp[2]);
-                Point rb = e.getLt() != null ? e.getRb() : new Point(wp[3], wp[4]);
+                int[] own = e.getLt() == null ? BotAran.swingBox(ids.get(i)) : null;
+                Point lt = e.getLt() != null ? e.getLt() : own != null ? new Point(own[0], own[1]) : new Point(wp[1], wp[2]);
+                Point rb = e.getLt() != null ? e.getRb() : own != null ? new Point(own[2], own[3]) : new Point(wp[3], wp[4]);
                 hit = inBox.apply(BotFight.box(pos, left, lt, rb), Math.max(1, e.getMobCount()));
                 swings.add(new Swing(ids.get(i), e, hit, left));
-                int pct = e.getDamage() + (BotAran.triple(ids.get(i)) ? BotAran.finisherDamage(chr) / e.getAttackCount() : 0); // a Triple Swing also opens the finisher: its hits count with it
+                int pct = e.getDamage() + (BotAran.triple(ids.get(i)) && !BotAran.chained(chr) ? BotAran.finisherDamage(chr) / e.getAttackCount() : 0); // a Triple Swing also opens the finisher: its hits count with it, unless it is open already
                 cands.add(BotFight.cand(a, hit, ids.get(i), pct, e.getAttackCount(), e.getMpCon(), e.getHpCon()));
             }
             BotMesoExplosion.Meso meso = skills ? BotMesoExplosion.meso(chr, style, pos, left, a, inBox, skipNote) : null;
@@ -189,12 +190,17 @@ final class BotMelee implements BotAttack {
         for (BotPackets.Hit h : hits) {
             Monster m = led.stream().filter(l -> l.getObjectId() == h.oid()).findFirst().orElse(null);
             if (m != null && java.util.Arrays.stream(h.damage()).sum() > 0) {
-                BotMobs.hit(m, h.hitAction(), bot.getPosition().x, java.util.Arrays.stream(h.damage()).max().getAsInt(),
-                        BotMobs.kind(sw.skill(), wid, Bot.rng()), now);
+                BotMobs.hit(m, h.hitAction(), java.util.Arrays.stream(h.damage()).max().getAsInt(), BotMobs.push(bot, sw.skill(), wid, sw.left(), m, Bot.rng()), now, h.delayMs());
             }
         }
         if (aran != null) {
             BotAran.swung(b, sw.skill(), hits, now);
+            Monster first = sw.mobs().isEmpty() ? null : sw.mobs().get(0);
+            BotMobDrive d = first == null ? null : BotMobs.drive(first);
+            int[][] steps = first == null || d != null && d.airborne() ? null : BotAran.steps(sw.skill(), sw.left(), !first.getStats().isMobile());
+            if (steps != null && b.body != null) {
+                b.body.dash(steps);
+            }
         }
         b.swingUntil = now + mv.totalMs();
         if (b.body != null && fx != null && fx.getLt() != null && RUSH.contains(sw.skill())) {

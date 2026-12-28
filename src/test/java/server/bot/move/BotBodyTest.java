@@ -444,4 +444,42 @@ class BotBodyTest {
         r.landed(1); // knocked off platform 3 at once
         assertTrue(((java.util.Map<?, ?>) f.get(r)).containsKey(b), "thrown off right after the hop: that one counts as missed");
     }
+
+    @Test
+    void anAransSwingStepsHimFifteenPxAndFinalChargeDashesHim() {
+        int[][] ground = {{1, -1000, 0, 1000, 0, 0, 0}};
+        int[][] want = {{21000002, 15}, {21100001, 15}, {21120009, 15}, {21100002, 3 * 31 + 24 + 19 + 15 + 12 + 9 + 7}, {21100004, 0}}; // 0x98d2ee..0x98d75f, 0x986447
+        for (int[] w : want) {
+            for (boolean left : new boolean[]{false, true}) {
+                BotBody b = body(ground, NO_LADDERS, 0, 0);
+                hold(b, 60, 0);
+                int[][] steps = server.bot.fight.BotAran.steps(w[0], left, false);
+                if (steps != null) {
+                    b.dash(steps);
+                }
+                hold(b, 600, 0);
+                assertEquals(left ? -w[1] : w[1], b.phys.xi(), "skill " + w[0]);
+            }
+        }
+    }
+
+    @Test
+    void aDashStopsAtTheEdgeOfHisPlatform() {
+        BotBody b = body(new int[][]{{1, -100, 0, 40, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 60, 0);
+        b.dash(server.bot.fight.BotAran.steps(21100002, false, false));
+        hold(b, 600, 0);
+        assertTrue(b.phys.onGround() && b.phys.xi() <= 40, "still on it: " + b.phys.xi());
+    }
+
+    @Test
+    void aTurnIsShownToIdleViewersAsSoonAsItIsSent() {
+        BotBody b = body(new int[][]{{1, -1000, 0, 1000, 0, 0, 0}}, NO_LADDERS, 0, 0);
+        hold(b, 2000, 0);
+        int away = b.phys.facingRight() ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        assertTrue(b.turnShown());
+        hold(b, 30, away);
+        hold(b, 1000, 0);
+        assertTrue(b.turnShown(), "played by now");
+    }
 }

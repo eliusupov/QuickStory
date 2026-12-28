@@ -15,32 +15,43 @@ class BotDragonTest {
     @Test
     void trailsOwnerWithinOffsetAtMostSevenPerStep() {
         BotDragon d = new BotDragon();
-        int x = 0, y = 0, stance = 4;
         Point owner = new Point(300, 0);
-        for (int i = 0; i < 6; i++) {
-            List<int[]> f = d.run(x, y, owner, 17, stance);
-            if (f == null) {
-                break;
-            }
-            int steps = f.stream().mapToInt(e -> e[7] / BotDragon.STEP_MS).sum();
-            assertTrue(steps <= BotDragon.MAX_STEPS);
-            assertTrue(last(f)[1] - x <= BotDragon.REACH * steps);
-            x = last(f)[1];
-            y = last(f)[2];
-            stance = last(f)[6];
+        int x = 0;
+        while (d.run(owner)) {
+            int at = last(d.queue())[1];
+            assertTrue(at - x <= BotDragon.REACH, "at most " + BotDragon.REACH + " px a step");
+            x = at;
         }
         assertEquals(owner.x - BotDragon.OFF, x);
+        assertEquals(4, last(d.queue())[6], "he stands when he is there");
+    }
+
+    @Test
+    void walksAtTheOwnersPaceBehindAWalkingOwner() {
+        BotDragon d = new BotDragon();
+        int x = 0, worst = 0;
+        for (int i = 1; i <= 100; i++) { // 125 px/s
+            d.run(new Point((int) (i * 3.75), 0));
+            int at = d.queue().isEmpty() ? 0 : last(d.queue())[1];
+            worst = Math.max(worst, at - x);
+            x = at;
+        }
+        assertTrue(worst <= 4, "no dash and stop: " + worst + " px in a step");
+        assertEquals(375 - BotDragon.OFF, x, 1);
     }
 
     @Test
     void settledSendsNothing() {
-        assertNull(new BotDragon().run(100, 50, new Point(103, 60), 17, 4));
+        BotDragon d = new BotDragon();
+        assertFalse(d.run(new Point(3, 10)));
+        assertTrue(d.queue().isEmpty());
     }
 
     @Test
     void farOwnerSnaps() {
         BotDragon d = new BotDragon();
-        List<int[]> f = d.run(0, 0, new Point(1000, 500), 17, 4);
+        assertTrue(d.run(new Point(1000, 500)));
+        List<int[]> f = d.queue();
         assertEquals(1000, last(f)[1]);
         assertEquals(500, last(f)[2]);
         assertArrayEquals(new int[]{4, 1000, 500, 0, 0, 0, 4, 0}, f.get(0), "the snap is a type 4 fragment of no duration at the owner (0x53b018(4))");
@@ -56,8 +67,10 @@ class BotDragonTest {
     @Test
     void stanceTurnsToWalkAfterFiveSteps() {
         BotDragon d = new BotDragon();
-        List<int[]> f = d.run(0, 0, new Point(200, 0), 17, 4);
-        assertEquals(4, f.get(0)[6]);
-        assertEquals(2, last(f)[6]);
+        for (int i = 0; i < 17; i++) {
+            d.run(new Point(200, 0));
+        }
+        assertEquals(4, d.queue().get(0)[6]);
+        assertEquals(2, last(d.queue())[6]);
     }
 }

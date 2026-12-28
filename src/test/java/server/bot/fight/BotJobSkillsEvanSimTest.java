@@ -6,6 +6,8 @@ import client.SkillFactory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
 import net.opcodes.SendOpcode;
+import constants.skills.Evan;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -168,5 +170,39 @@ class BotJobSkillsEvanSimTest {
 
     private static int i32(byte[] p, int at) {
         return (p[at] & 0xFF) | (p[at + 1] & 0xFF) << 8 | (p[at + 2] & 0xFF) << 16 | (p[at + 3] & 0xFF) << 24;
+    }
+
+    /** A breath hits what stands before him when he lets the key go; nobody there: the attack still goes out, or the viewers keep him charging. */
+    @Test
+    void aBreathHitsWhoIsInFrontOfHimAtTheRelease() throws Exception {
+        for (boolean gone : new boolean[]{false, true}) {
+            try (BotSim s = new BotSim(false, 100020000, new Point(450, 215), new Point(150, 215), Job.EVAN4, 45)) {
+                build(s, Job.EVAN4);
+                server.life.Monster pig = s.mob(PIG, 520, 215);
+                int hp = pig.getHp();
+                StatEffect fx = SkillFactory.getSkill(Evan.ICE_BREATH).getEffect(Math.max(1, s.bot.getSkillLevel(Evan.ICE_BREATH)));
+                BotKeydown.send(s.self, new BotAttack.Swing(Evan.ICE_BREATH, fx, List.of(pig), false), (m, l, c) -> 7);
+                if (gone) {
+                    pig.setPosition(new Point(300, 215));
+                }
+                byte[][] sent = {null};
+                s.run(1_500, () -> {
+                    synchronized (s.ownerClient) {
+                        sent[0] = s.ownerClient.got.stream().filter(p -> BotSim.opcode(p) == net.opcodes.SendOpcode.MAGIC_ATTACK.getValue()).findFirst().orElse(null);
+                    }
+                    return sent[0] != null;
+                });
+                assertTrue(sent[0] != null, "the attack goes out, gone " + gone);
+                assertEquals(gone ? 0 : 1, (sent[0][6] & 0xF0) >> 4, "mobs in it, gone " + gone);
+                assertEquals(gone, pig.getHp() == hp);
+            }
+        }
+    }
+
+    /** Skill.wz gives Blaze neither a chance nor a duration: no status (it used to stun for good). */
+    @Test
+    void blazeStunsNobody() {
+        assertTrue(SkillFactory.getSkill(Evan.BLAZE).getEffect(30).getMonsterStati().isEmpty());
+        assertTrue(SkillFactory.getSkill(Evan.FIRE_BREATH).getEffect(20).getMonsterStati().containsKey(client.status.MonsterStatus.STUN));
     }
 }
