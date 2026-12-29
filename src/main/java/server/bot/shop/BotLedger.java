@@ -345,8 +345,18 @@ public final class BotLedger {
         ladder();
     }
 
+    private static final int AMMO_IDS = 20; // Item.wz: stars are 2070000-2070018, bullets fewer
+
     /** owner: a better item never costs less than a worse one; a broken pair meets at its sales-weighted price, so scarcity moves a price only inside the gap. */
     static void ladder() {
+        for (int w : List.copyOf(rows.keySet())) { // a better star or bullet nobody has sold yet counts too, at its estimate
+            int first = w / 1000 * 1000;
+            for (int b = first; ItemConstants.isRechargeable(w) && b < first + AMMO_IDS; b++) {
+                if (!rows.containsKey(b) && src.better(b, w) && price(w) > src.limits(b)[2]) {
+                    entry(b);
+                }
+            }
+        }
         Map<Integer, List<Integer>> families = new HashMap<>();
         for (int id : rows.keySet()) {
             int f = family(id);
@@ -379,7 +389,8 @@ public final class BotLedger {
         if (pb >= pw) {
             return;
         }
-        long p = cb + cw == 0 ? (pb + pw) / 2 : Math.round(((double) cb * pb + (double) cw * pw) / (cb + cw));
+        boolean gone = ItemConstants.isRechargeable(b) && BotPrices.listed(b) == 0; // owner: only what is on the market counts: better stars nobody sells do not hold these down
+        long p = gone ? pw : cb + cw == 0 ? (pb + pw) / 2 : Math.round(((double) cb * pb + (double) cw * pw) / (cb + cw));
         set(b, better, p);
         set(w, worse, p);
         log.info("[ladder] {} under worse {}: {} / {} meet at {}", b, w, pb, pw, p);

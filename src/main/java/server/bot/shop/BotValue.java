@@ -322,7 +322,7 @@ public final class BotValue {
     static boolean better(int a, int b) {
         return BETTER.computeIfAbsent(((long) a << 32) | b, k -> {
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
-            if (ii.isCash(a) || ii.isCash(b) || direct(a) > 0 || direct(b) > 0) {
+            if (ii.isCash(a) || ii.isCash(b) || direct(a) > 0 || direct(b) > 0 || ii.getEquipStats(a) == null || ii.getEquipStats(b) == null) { // null: no such item (2070014)
                 return false;
             }
             if (ItemConstants.isRechargeable(a) || ItemConstants.isArrow(a)) {

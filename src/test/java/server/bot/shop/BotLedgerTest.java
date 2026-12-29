@@ -49,7 +49,7 @@ class BotLedgerTest {
 
     @AfterEach
     void restore() {
-        BotLedger.reset();
+        BotPrices.reset(); // the ledger too
     }
 
     /** The Old Raggedy Cape bug: wanted, nobody listing, no store ceiling. A day of ticks stops at twice the last sold price; a saved runaway equip restarts at its estimate, once. */
@@ -235,10 +235,22 @@ class BotLedgerTest {
         disk.add(new BotLedger.Row(ILBI, 3_000, 1, 1, 0));
         disk.add(new BotLedger.Row(TOP, 9_000, 1, 3, 0));
         BotLedger.load();
+        BotPrices.seen(1, ILBI);
         BotLedger.ladder();
         assertEquals(7_500, BotLedger.price(ILBI));
         assertEquals(7_500, BotLedger.price(TOP));
         BotLedger.ladder();
         assertEquals(7_500, BotLedger.price(TOP));
+    }
+
+    /** Owner: it is all about what the market has: no Ilbi on sale, so its old price does not pull the lesser star down. */
+    @Test
+    void aBetterStarNobodySellsDoesNotHoldALesserOneDown() {
+        disk.add(new BotLedger.Row(ILBI, 3_000, 1, 900, 0));
+        disk.add(new BotLedger.Row(TOP, 9_000, 1, 3, 0));
+        BotLedger.load();
+        BotLedger.ladder();
+        assertEquals(9_000, BotLedger.price(TOP));
+        assertEquals(9_000, BotLedger.price(ILBI));
     }
 }

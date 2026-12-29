@@ -101,4 +101,20 @@ class BotFairStarSimTest {
             }
         }
     }
+
+    /** Owner: demand lifts a Kumbi, but it never costs more than the better Tobi, whether or not a Tobi has sold yet. */
+    @Test
+    void demandLiftsAKumbiButNeverOverATobi() {
+        BotPrices.reset();
+        Item kumbi = new Item(KUMBI, (short) 0, (short) 500), tobi = new Item(TOBI, (short) 0, (short) 1000);
+        long start = BotPrices.fair(kumbi), top = BotPrices.fair(tobi);
+        for (int buyer = 1; buyer <= 40; buyer++) {
+            BotLedger.close(KUMBI, BotPrices.fair(kumbi), 1, buyer, "stall");
+            BotLedger.tick();
+            assertTrue(BotPrices.fair(kumbi) <= BotPrices.fair(tobi), "after " + buyer + " sales: Kumbi " + BotPrices.fair(kumbi) + ", Tobi " + BotPrices.fair(tobi));
+        }
+        assertTrue(BotPrices.fair(kumbi) > 2 * start, "nobody sets it: sales alone moved it from " + start + " to " + BotPrices.fair(kumbi));
+        assertTrue(BotPrices.fair(tobi) >= top, "Tobi was " + top + ", now " + BotPrices.fair(tobi));
+        BotPrices.reset();
+    }
 }
