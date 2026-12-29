@@ -6,7 +6,10 @@ import client.inventory.Equip;
 import client.inventory.Inventory;
 import client.inventory.InventoryType;
 import client.inventory.Item;
+import constants.id.ItemId;
 import constants.inventory.ItemConstants;
+import server.ItemInformationProvider;
+import server.bot.fight.BotAmmo;
 import server.bot.life.BotBuild;
 import server.StatEffect;
 
@@ -189,22 +192,31 @@ public final class BotSupply {
         return BotValue.shortOfMesos(chr) && !sales.isEmpty() && brokeForSupplies(chr);
     }
 
-    /** A stack of stars on sale he takes: they fit his claw, beat the attack of his own or he is low on ammo, and the price is within what he perceives and can spend. */
+    /** A stack of stars on sale he takes: worth its price to him (starLimit) and within what he can spend. */
     public static boolean fairStar(Character chr, Item stack, long price) {
-        int id = stack.getItemId();
-        int wid = BotShopData.weaponId(chr);
-        server.ItemInformationProvider ii = server.ItemInformationProvider.getInstance();
-        if (!ItemConstants.isThrowingStar(id) || !server.bot.fight.BotAmmo.fits(wid, id, chr.getLevel())) {
-            return false;
+        return price <= starLimit(chr, stack) && price <= BotPlan.of(chr).spendable();
+    }
+
+    static long starLimit(Character chr, Item stack) {
+        return ItemConstants.isThrowingStar(stack.getItemId()) ? starLimit(chr, stack, BotPlan.starPoint(chr)) : 0;
+    }
+
+    /**
+     * Most he pays for a set of stars, 0 when it is no use to him. Owner: the more damage, the more it is worth. He carries BotAmmo.sets of them and a new one takes the place
+     * of his weakest, so it is worth the attack it adds over that one (`point` mesos each); while he is short of sets, over the Subi an NPC sells him instead.
+     */
+    static long starLimit(Character chr, Item stack, long point) {
+        int id = stack.getItemId(), wid = BotShopData.weaponId(chr);
+        if (!ItemConstants.isThrowingStar(id) || !BotAmmo.fits(wid, id, chr.getLevel())) {
+            return 0;
         }
-        int own = 0;
-        for (Item it : chr.getInventory(InventoryType.USE)) {
-            if (ItemConstants.isThrowingStar(it.getItemId()) && server.bot.fight.BotAmmo.fits(wid, it.getItemId(), chr.getLevel())) {
-                own = Math.max(own, ii.getWatkForProjectile(it.getItemId()));
-            }
-        }
-        long hi = BotPlan.hi(chr, stack);
-        return (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(chr)) && price <= hi && price <= BotPlan.of(chr).spendable();
+        ItemInformationProvider ii = ItemInformationProvider.getInstance();
+        int[] own = chr.getInventory(InventoryType.USE).list().stream().map(Item::getItemId).filter(i -> ItemConstants.isThrowingStar(i) && BotAmmo.fits(wid, i, chr.getLevel()))
+                .mapToInt(ii::getWatkForProjectile).sorted().toArray();
+        int spare = own.length - BotAmmo.sets(chr.getId());
+        long worth = point * Math.max(0, ii.getWatkForProjectile(id) - (spare >= 0 ? own[spare] : ii.getWatkForProjectile(ItemId.SUBI_THROWING_STARS)))
+                + (spare >= 0 ? 0 : Math.max(0, BotValue.shopPrice(ItemId.SUBI_THROWING_STARS)));
+        return Math.min(worth, BotPlan.hi(chr, stack));
     }
 
     /** A drop he would only sell, while its tab is tight: left lying, as a player ignores junk. */
@@ -260,7 +272,7 @@ public final class BotSupply {
         return t == InventoryType.USE && (restores(it.getItemId()) || ammo > 0 && it.getItemId() / 1000 == ammo);
     }
 
-    /** Unequipped items BotValue says to sell; never potions or his ammo. No storage. */
+    /** Unequipped items BotValue says to sell; never potions or his ammo (but stars past the sets he carries). No storage. */
     public static List<Sale> sellList(Character chr) {
         int ammo = ammoGroup(chr);
         List<Sale> out = new ArrayList<>();
@@ -269,7 +281,7 @@ public final class BotSupply {
             for (short s = 1; s <= inv.getSlotLimit(); s++) {
                 Item it = inv.getItem(s);
                 BotValue.Fate f = it == null ? null : BotValue.fate(chr, it);
-                if (f == BotValue.Fate.SELL && !kept(t, it, ammo)) {
+                if (f == BotValue.Fate.SELL && (!kept(t, it, ammo) || ItemConstants.isThrowingStar(it.getItemId()))) {
                     out.add(new Sale(t, s, it.getQuantity()));
                 }
             }

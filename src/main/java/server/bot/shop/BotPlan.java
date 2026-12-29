@@ -74,7 +74,7 @@ public final class BotPlan {
         }
     }
 
-    private record Cached(long at, int level, long mesos, List<Ranked> ranked) {
+    private record Cached(long at, int level, long mesos, List<Ranked> ranked, long starPoint) {
     }
 
     /** A new level or a windfall (his mesos doubled) ends the plan before its time. */
@@ -130,7 +130,8 @@ public final class BotPlan {
         long now = BotClock.now();
         boolean rebuilt = c == null || outdated(c.at(), c.level(), c.mesos(), now, bot.getLevel(), bot.getMeso());
         if (rebuilt) {
-            c = new Cached(now, bot.getLevel(), bot.getMeso(), build(bot));
+            long point = BotShopData.weaponId(bot) / 10000 == 147 ? Math.round(BotGear.attackPoint(bot, mobs(bot), Math.max(0, bot.getMeso() - reserve(bot))) / BotAmmo.sets(bot.getId())) : 0;
+            c = new Cached(now, bot.getLevel(), bot.getMeso(), build(bot, point), point);
             PLANS.put(bot.getId(), c);
         }
         long meso = bot.getMeso(), reserve = reserve(bot);
@@ -146,6 +147,13 @@ public final class BotPlan {
             BotPrices.want(bot.getId(), ids);
         }
         return plan;
+    }
+
+    /** What one more attack on one of his sets of stars is worth to him: he throws each set an equal part of the time. */
+    static long starPoint(Character bot) {
+        of(bot);
+        Cached c = PLANS.get(bot.getId());
+        return c == null ? 0 : c.starPoint();
     }
 
     /** The plan is rebuilt at the next look. */
@@ -387,7 +395,7 @@ public final class BotPlan {
         if (ItemConstants.isRechargeable(id)) {
             Item stack = item.copy();
             stack.setQuantity((short) qty);
-            return BotSupply.fairStar(c, stack, price) ? hi : 0;
+            return Math.min(hi, BotSupply.starLimit(c, stack));
         }
         if (item instanceof Equip e) {
             long gain = BotGear.gain(c, mobs(c), e, plan.spendable); // what it does for him now, in mesos, by what he has
@@ -683,22 +691,16 @@ public final class BotPlan {
         return Math.min(Math.round(HI * BotPrices.perceived(c, item) * units(c, item.getItemId(), qty)), storeTotal(c, item, qty));
     }
 
-    /** Stars (claw users), NPC-shop gear now and as a saving target, the scrolls of his plan. */
-    private static List<Ranked> build(Character c) {
+    /** Stars (claw users), NPC-shop gear now and as a saving target, the scrolls of his plan. starPoint: see starPoint(). */
+    private static List<Ranked> build(Character c, long starPoint) {
         List<Ranked> out = new ArrayList<>();
-        ItemInformationProvider ii = ItemInformationProvider.getInstance();
         int wid = BotShopData.weaponId(c);
         if (wid / 10000 == 147) {
-            int own = 0;
-            for (Item it : c.getInventory(InventoryType.USE).list()) {
-                if (ItemConstants.isThrowingStar(it.getItemId()) && BotAmmo.fits(wid, it.getItemId(), c.getLevel())) {
-                    own = Math.max(own, ii.getWatkForProjectile(it.getItemId()));
-                }
-            }
-            for (int id : BotValue.shopPrices().keySet()) { // ponytail: stars some NPC sells; drop-only stars are judged at the stall only
-                if (ItemConstants.isThrowingStar(id) && BotAmmo.fits(wid, id, c.getLevel()) && (ii.getWatkForProjectile(id) > own || BotShop.lowAmmo(c))) {
-                    long limit = hi(c, new Item(id, (short) 0, (short) slotMax(c, id)));
-                    out.add(new Ranked(want(id, limit), limit, 0, true, source(c, id)));
+            long spendable = Math.max(0, c.getMeso() - reserve(c));
+            for (BotAmmo.Cand s : BotShop.starCands(c, wid)) { // every set better than his weakest that he can pay, while the damage is worth its price
+                long limit = BotSupply.starLimit(c, new Item(s.itemId(), (short) 0, (short) slotMax(c, s.itemId())), starPoint);
+                if (limit > 0 && limit <= spendable && (limit >= s.price() || BotValue.shopPrice(s.itemId()) > 0)) {
+                    out.add(new Ranked(want(s.itemId(), limit), limit, s.pad(), true, source(c, s.itemId()))); // the strongest first
                 }
             }
         }

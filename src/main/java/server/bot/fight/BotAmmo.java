@@ -107,6 +107,21 @@ public final class BotAmmo {
         return bag.stream().filter(s -> s.qty() > 0 && fits(weaponId, s.itemId(), Integer.MAX_VALUE)).findFirst().orElse(null);
     }
 
+    /** The next swap {from, to} that brings his best stars to the front, null when they are: the server throws from the first slot that fits (stack). */
+    public static short[] bestFirst(int weaponId, int level, List<Stack> bag, IntFunction<Info> info) {
+        List<Stack> own = bag.stream().filter(s -> ItemConstants.isThrowingStar(s.itemId()) && fits(weaponId, s.itemId(), level)).toList();
+        for (int i = 0; i < own.size(); i++) {
+            Stack best = own.get(i);
+            for (Stack s : own.subList(i, own.size())) {
+                best = info.apply(s.itemId()).pad() > info.apply(best.itemId()).pad() ? s : best;
+            }
+            if (best != own.get(i)) {
+                return new short[]{best.slot(), own.get(i).slot()};
+            }
+        }
+        return null;
+    }
+
     /** Attack of a projectile (Item.wz incPAD), 0 for none. */
     static int pad(Stack s) {
         return s == null ? 0 : ItemInformationProvider.getInstance().getWatkForProjectile(s.itemId());
@@ -145,9 +160,9 @@ public final class BotAmmo {
 
     /** A gunslinger carries this many full stacks of bullets. */
     static final int STAR_SETS = 4;
-    /** A claw user aims for BAND_MIN..BAND_MAX full stacks (sets) of stars, as many as his money keeps: the owner's band. */
-    static final int BAND_MIN = 8;
-    static final int BAND_MAX = 16;
+    /** Owner: a claw user carries 4 to 16 full stacks (sets) of stars, 8 on average. */
+    private static final int[] SETS = {4, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 9, 9, 11, 16};
+    static final int SWEET = 8;
     /** Share of what he can spend that he holds as star stock. */
     static final double STOCK_SHARE = 0.4;
 
@@ -155,27 +170,32 @@ public final class BotAmmo {
     public record Cand(int itemId, int pad, long price) {
     }
 
+    /** How many sets of stars this bot carries, fixed by his id. */
+    public static int sets(int charId) {
+        return SETS[Math.floorMod(charId * 0x9E3779B97F4A7C15L >>> 29, SETS.length)];
+    }
+
     /** The star and the number of full stacks he aims to carry; he restocks when he holds fewer than low() sets. */
     public record Aim(int itemId, int sets, int slotMax) {
         public int low() {
-            return sets >= BAND_MIN ? BAND_MIN : Math.max(1, sets / 2);
+            return Math.max(1, sets / 2);
         }
     }
 
     /**
-     * The best star whose BAND_MIN stacks his stock budget pays (strongest, then cheaper), else the best attack per meso he can pay one stack of;
-     * sets = what the budget buys of it, between the restock floor and BAND_MAX. Null when he can pay none.
+     * The best star his stock budget pays `most` stacks of (strongest, then cheaper), else the best attack per meso he can pay one stack of;
+     * sets = what the budget buys of it, between the restock floor and `most`. Null when he can pay none.
      */
-    public static Aim aim(long budget, int restockAt, List<Cand> cands, IntFunction<Info> info) {
+    public static Aim aim(long budget, int restockAt, List<Cand> cands, IntFunction<Info> info, int most) {
         long stock = (long) (budget * STOCK_SHARE);
         Cand best = null;
         for (Cand c : cands) {
-            if (c.price() > 0 && c.price() * BAND_MIN <= stock && (best == null || c.pad() > best.pad() || c.pad() == best.pad() && c.price() < best.price())) {
+            if (c.price() > 0 && c.price() * most <= stock && (best == null || c.pad() > best.pad() || c.pad() == best.pad() && c.price() < best.price())) {
                 best = c;
             }
         }
         for (Cand c : cands) {
-            if (best == null || best.price() * BAND_MIN > stock) {
+            if (best == null || best.price() * most > stock) {
                 if (c.price() > 0 && c.price() <= budget && (best == null || (double) c.pad() / c.price() > (double) best.pad() / best.price())) {
                     best = c;
                 }
@@ -186,7 +206,7 @@ public final class BotAmmo {
         }
         int slotMax = Math.max(1, info.apply(best.itemId()).slotMax());
         int floor = restockAt / slotMax + 1;
-        return new Aim(best.itemId(), (int) Math.max(floor, Math.min(BAND_MAX, stock / best.price())), slotMax);
+        return new Aim(best.itemId(), (int) Math.max(floor, Math.min(most, stock / best.price())), slotMax);
     }
 
     /** How much to hold after a run: whole stacks, enough that `restockAt` is not already hit. */
@@ -234,7 +254,7 @@ public final class BotAmmo {
         Info bi = best == null ? null : info.apply(best.itemId());
         if (best != null && ItemConstants.isThrowingStar(best.itemId())) {
             Aim a = aim != null ? aim : aim(mesos, restockAt, rows.stream().filter(r -> r.price() > 0 && fits(weaponId, r.itemId(), level) && info.apply(r.itemId()).reqLevel() <= level)
-                    .map(r -> new Cand(r.itemId(), info.apply(r.itemId()).pad(), r.price())).toList(), info);
+                    .map(r -> new Cand(r.itemId(), info.apply(r.itemId()).pad(), r.price())).toList(), info, SWEET);
             int stacks = (int) Math.ceil((a == null ? 1 : a.sets()) - haveSets - 1e-9);
             for (; stacks > 0 && best.price() <= left; stacks--) {
                 out.add(new Step(Act.BUY, (short) -1, best.index(), best.itemId(), bi.slotMax(), best.price()));

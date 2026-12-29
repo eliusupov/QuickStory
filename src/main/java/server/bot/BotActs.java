@@ -60,7 +60,7 @@ public final class BotActs {
     }
 
     // unconfirmed: handler read order only
-    static OutPacket move(int tick, InventoryType type, short src, short dst) {
+    public static OutPacket move(int tick, InventoryType type, short src, short dst) {
         return itemMove(tick, type, src, dst, (short) 1);
     }
 

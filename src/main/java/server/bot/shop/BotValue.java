@@ -661,7 +661,7 @@ public final class BotValue {
         }
         // potions and food (200-202), cures (2050), his ammo
         if (ItemConstants.isThrowingStar(id) && ammo(c) != 0 && id / 1000 == ammo(c) && spareStack(c, item)) {
-            return Fate.KEEP;
+            return shopPrice(id) > 0 ? Fate.SELL : Fate.KEEP; // a star an NPC sells finds no buyer at a stall
         }
         if (cls >= 200 && cls <= 202 || id / 1000 == 2050 || ammo(c) != 0 && id / 1000 == ammo(c)) {
             return Fate.USE;
@@ -723,7 +723,7 @@ public final class BotValue {
         return req > 0 ? (Integer.numberOfTrailingZeros(req) + 1) * 100 : req < 0 ? 0 : holderJob;
     }
 
-    /** A star stack of his own kind beyond his two best ones (attack, then size). */
+    /** A star stack of his own kind beyond the sets he carries (BotAmmo.sets), the best ones first (attack, then size). */
     private static boolean spareStack(Character c, Item item) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         int better = 0;
@@ -733,7 +733,7 @@ public final class BotValue {
                 better += d > 0 || d == 0 && (it.getQuantity() > item.getQuantity() || it.getQuantity() == item.getQuantity() && it.getPosition() < item.getPosition()) ? 1 : 0;
             }
         }
-        return better >= 2;
+        return better >= server.bot.fight.BotAmmo.sets(c.getId());
     }
 
     /** Stars and bullets are priced per full stack (BotWorth.share), arrows per piece. */

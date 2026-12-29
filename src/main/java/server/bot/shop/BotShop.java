@@ -316,6 +316,7 @@ public final class BotShop {
             for (Step st : steps(scrolls)) {
                 acts.add(st == Step.TRADE ? () -> trade(bot) : st == Step.WEAR ? () -> wear(bot, -1) : () -> scroll(bot, -1));
             }
+            acts.add(() -> starsFirst(bot));
             if (scrolls) {
                 acts.add(() -> karma(bot));
                 acts.add(() -> book(bot));
@@ -663,14 +664,14 @@ public final class BotShop {
         long now = BotClock.now();
         Aimed a = AIMS.get(bot.getId());
         if (a == null || now - a.at() > BotPlan.REBUILD_MS || a.level() != bot.getLevel() || a.wid() != wid) {
-            a = new Aimed(now, bot.getLevel(), wid, BotAmmo.aim(BotPlan.allowanceNow(bot), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), starCands(bot, wid), BotAmmo.info(bot.getClient())));
+            a = new Aimed(now, bot.getLevel(), wid, BotAmmo.aim(BotPlan.allowanceNow(bot), BotRanged.Spacing.of(bot.getJob().getId()).restockAtAmmo(), starCands(bot, wid), BotAmmo.info(bot.getClient()), BotAmmo.sets(bot.getId())));
             AIMS.put(bot.getId(), a);
         }
         return a.aim();
     }
 
     /** Every star his claw and level take, at the shop's price per stack, else the market's. */
-    private static List<BotAmmo.Cand> starCands(Character bot, int wid) {
+    static List<BotAmmo.Cand> starCands(Character bot, int wid) {
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<BotAmmo.Cand> out = new ArrayList<>();
         for (int id = 2070000; id < 2070100; id++) { // Item.wz throwing stars
@@ -807,6 +808,19 @@ public final class BotShop {
         if (before == bot.getMeso()) {
             BotEvents.emit(bot, BotEvents.Kind.REJECT, 2, 1, 0, 0);
             BotEvents.emit(bot, BotEvents.Kind.WANT, w.itemId(), w.price(), (int) bot.getMeso(), 0);
+        }
+    }
+
+    /** His best stars to the front of the bag, one move per step. */
+    private void starsFirst(Character bot) {
+        short[] m = BotAmmo.bestFirst(weaponId(bot), bot.getLevel(), BotAmmo.bag(bot), BotAmmo.info(bot.getClient()));
+        if (m == null) {
+            return;
+        }
+        int id = bot.getInventory(InventoryType.USE).getItem(m[0]).getItemId();
+        MOVE.handlePacket(BotPackets.in(BotActs.move(tick(), InventoryType.USE, m[0], m[1])), bot.getClient());
+        if (bot.getInventory(InventoryType.USE).getItem(m[1]).getItemId() == id) { // refused: at the next visit
+            acts.addFirst(() -> starsFirst(bot));
         }
     }
 

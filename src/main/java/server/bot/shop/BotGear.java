@@ -1231,6 +1231,12 @@ public final class BotGear {
         return offers.isEmpty() ? 0 : gain(c, me, BotGoal.worn(c, me), offers.get(0), mesos);
     }
 
+    /** What one more attack on every hit is worth to him in mesos (worth). */
+    static double attackPoint(Character c, List<Mob> mobs, long mesos) {
+        Me me = me(c, mobs);
+        return worth(score(me), score(me.withTotal(me.total().plus(new Stats(0, 0, 0, 0, 10, 0, 0, 0, 0, 0)))), mesos) / 10; // over 10: damage rolls are whole numbers
+    }
+
     /** What putting `in` on takes off him: in a free ring slot nothing. */
     static List<Item> replaced(Character c, Equip in) {
         int slot = slotOf(in.getItemId());

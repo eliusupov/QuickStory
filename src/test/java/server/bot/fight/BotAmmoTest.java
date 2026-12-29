@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.function.IntFunction;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -115,30 +116,30 @@ class BotAmmoTest {
 
     @Test
     void starTargetMovesWithMoneyInsideAndBelowTheBand() {
-        BotAmmo.Aim poor = BotAmmo.aim(3000, 600, MARKET, STARS);
-        BotAmmo.Aim mid = BotAmmo.aim(10_000, 600, MARKET, STARS);
-        BotAmmo.Aim comfy = BotAmmo.aim(5_000_000, 600, MARKET, STARS);
-        BotAmmo.Aim rich = BotAmmo.aim(60_000_000, 600, MARKET, STARS);
-        BotAmmo.Aim richest = BotAmmo.aim(300_000_000, 600, MARKET, STARS);
+        BotAmmo.Aim poor = BotAmmo.aim(3000, 600, MARKET, STARS, 8);
+        BotAmmo.Aim mid = BotAmmo.aim(10_000, 600, MARKET, STARS, 8);
+        BotAmmo.Aim comfy = BotAmmo.aim(5_000_000, 600, MARKET, STARS, 8);
+        BotAmmo.Aim rich = BotAmmo.aim(60_000_000, 600, MARKET, STARS, 8);
+        BotAmmo.Aim richest = BotAmmo.aim(300_000_000, 600, MARKET, STARS, 8);
         assertEquals(2, poor.sets(), "poor: under the band, cheap stars");
         assertEquals(STAR, poor.itemId());
-        assertEquals(8, mid.sets(), "mid: the band's floor");
-        assertEquals(16, comfy.sets(), "cheap stars only: the band's top");
+        assertEquals(8, mid.sets(), "mid: his eight sets");
+        assertEquals(8, comfy.sets(), "owner: money buys better stars, not more than his sets");
         assertEquals(STAR, comfy.itemId());
         assertEquals(ILBI, rich.itemId(), "rich: better stars whose 8 stacks he pays");
-        assertEquals(10, rich.sets());
+        assertEquals(8, rich.sets());
         assertEquals(ILBI, richest.itemId());
-        assertEquals(16, richest.sets());
-        assertNull(BotAmmo.aim(100, 600, MARKET, STARS), "cannot pay one stack");
-        assertEquals(1, BotAmmo.aim(600, 600, MARKET, STARS).sets(), "never under the restock floor");
+        assertEquals(8, richest.sets());
+        assertNull(BotAmmo.aim(100, 600, MARKET, STARS, 8), "cannot pay one stack");
+        assertEquals(1, BotAmmo.aim(600, 600, MARKET, STARS, 8).sets(), "never under the restock floor");
     }
 
     @Test
     void nightWalkerGetsTheSameRuleWithHisBiggerStacks() {
         assertEquals(600, BotRanged.Spacing.of(1411).restockAtAmmo(), "a Night Walker restocks like an Assassin");
         IntFunction<BotAmmo.Info> nw = id -> new BotAmmo.Info(15, 0, 1200, 1);
-        assertEquals(12, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw).sets());
-        assertEquals(8, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw).low());
+        assertEquals(12, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw, 16).sets());
+        assertEquals(6, BotAmmo.aim(15_000, 600, List.of(new BotAmmo.Cand(STAR, 15, 500)), nw, 16).low());
     }
 
     @Test
@@ -154,6 +155,28 @@ class BotAmmoTest {
 
     @Test
     void restockFiresUnderTheBandNotOnlyWhenNearlyEmpty() {
-        assertTrue(new BotAmmo.Aim(STAR, 12, 800).low() == 8 && new BotAmmo.Aim(STAR, 4, 800).low() == 2 && new BotAmmo.Aim(STAR, 1, 800).low() == 1);
+        assertTrue(new BotAmmo.Aim(STAR, 12, 800).low() == 6 && new BotAmmo.Aim(STAR, 4, 800).low() == 2 && new BotAmmo.Aim(STAR, 1, 800).low() == 1);
+    }
+
+    /** Owner: 4 to 16 sets of stars each, 8 on average and the most common. */
+    @Test
+    void setsOfStarsAverageEight() {
+        int[] n = new int[17];
+        double sum = 0;
+        for (int id = 1; id <= 10_000; id++) {
+            int s = BotAmmo.sets(id);
+            assertTrue(s >= 4 && s <= 16, "sets " + s);
+            n[s]++;
+            sum += s;
+        }
+        assertEquals(8, sum / 10_000, 0.15);
+        assertTrue(java.util.Arrays.stream(n).max().getAsInt() == n[8]);
+    }
+
+    @Test
+    void theStrongestStarsMoveToTheFrontOneSwapAtATime() {
+        List<BotAmmo.Stack> bag = List.of(new BotAmmo.Stack((short) 2, STAR, 800), new BotAmmo.Stack((short) 5, STAR, 800), new BotAmmo.Stack((short) 7, ILBI, 800));
+        assertArrayEquals(new short[]{7, 2}, BotAmmo.bestFirst(CLAW, 60, bag, STARS));
+        assertNull(BotAmmo.bestFirst(CLAW, 60, List.of(new BotAmmo.Stack((short) 2, ILBI, 0), new BotAmmo.Stack((short) 5, STAR, 800)), STARS));
     }
 }
