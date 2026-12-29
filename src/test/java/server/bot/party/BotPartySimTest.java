@@ -81,6 +81,7 @@ class BotPartySimTest {
     void farmHuntsOnTheSameMapAndAnswersOnlyWhenItStarted() throws Exception {
         try (BotSim s = new BotSim(true, BURNT, new Point(100, 2025), new Point(0, 0), Job.CROSSBOWMAN, 33)) {
             Character lead = party(s, new Point(0, 2025));
+            BotSim.setField(lead, "level", 33); // at level 1 the shared exp levels him up and the bot may say gz
             s.live(5).live.fakeDrops = false;
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);

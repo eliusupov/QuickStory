@@ -57,12 +57,13 @@ class BotNavTest {
         assertEquals(own, nav.reachable(door, own));
     }
 
-    /** New Leaf City's Free Market portal stands on a ledge no platform of the street links to. */
+    /** New Leaf City's Free Market portal stands high over the street, up a chain of short run-ups; from the roof at (849, -989) no way leads to it. */
     @Test
-    void aPortalOnALedgeNoStreetPlatformLinksIsNotReached() {
+    void aPortalOnALedgeIsReachedFromTheStreetAndNotFromAClosedRoof() {
         BotNav nav = BotNav.of(BotMaps.real(600000000));
         Point market = new Point(2021, 18);
-        assertFalse(nav.reaches(nav.platformAt(new Point(4617, 501)), market));
+        assertTrue(nav.reaches(nav.platformAt(new Point(4617, 501)), market));
+        assertFalse(nav.reaches(nav.platformAt(new Point(849, -989)), market));
         assertTrue(nav.reaches(nav.platformAt(market), market));
         assertTrue(nav.reaches(-1, market));
     }

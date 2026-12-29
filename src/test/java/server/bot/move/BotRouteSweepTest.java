@@ -14,9 +14,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Report, not a gate: random platform pairs per map, followed the way Bot.go does (replan every grounded tick), pass = standing on the target. */
+/** Random platform pairs per map, followed the way Bot.go does (replan every grounded tick, UP in a portal), pass = standing on the target. */
 @Tag("sim")
 class BotRouteSweepTest {
     private static final int[] MAPS = {100000000, 100010000, 100020000, 100030000, 100040000, 100040100, 101000000, 101010000, 101010100,
@@ -225,6 +226,11 @@ class BotRouteSweepTest {
                 if (keys < 0) {
                     return new Run(false, edgeStr(firstMiss), "no route from platform " + at + " at " + p.x + "," + p.y, String.join(", ", path));
                 }
+                if (route.plan.kind() == BotNav.Kind.PORTAL && Math.abs(p.x - route.plan.x()) <= BotBody.ARRIVE) { // as BotMove.go
+                    body = new BotBody(BotPhysics.forMap(map), route.plan.landX(), route.plan.toY(), t);
+                    route = new BotRoute();
+                    continue;
+                }
             }
             body.advance(t + TICK, keys);
         }
@@ -336,5 +342,6 @@ class BotRouteSweepTest {
         }
         System.out.println("[route] map pass/total\n" + summary + "[route] total " + tp + "/" + tn);
         assertTrue(tn > 0, "sweep ran no pairs");
+        assertEquals(tn, tp, "routes that did not arrive: see [route-fail] above\n" + summary);
     }
 }

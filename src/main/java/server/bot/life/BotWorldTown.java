@@ -186,13 +186,15 @@ public final class BotWorldTown {
     private static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         Point to = r.lobby.spot(map);
         long mapKey = (long) c.getClient().getChannel() << 32 | map.getId();
-        String say = r.lobby.chat(c, now, Bot.rng(), () -> r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
+        BotNav nav = BotNav.of(map);
+        boolean there = to != null && nav != null && nav.platformAt(pos) == nav.platformAt(to); // on his way up he keeps walking: a clear spot is looked for on the floor he waits on
+        String say = r.lobby.chat(c, now, Bot.rng(), () -> there && r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));
             server.bot.BotTalk.emit(c, null, server.bot.BotTalk.Kind.SAY, server.bot.BotTalk.Chan.MAP, 0, 0, 0, say, "template");
             r.place.spoke(c, say, now);
-        } else if (r.place.to != null && to != null) {
+        } else if (r.place.to != null && there) {
             r.lobby.shift(new Point(r.place.to, to.y));
             to = r.lobby.spot(map);
         }

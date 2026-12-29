@@ -382,6 +382,12 @@ public final class BotPhysics {
     /** On a rope that holds him at its top end. */
     public boolean atTop() { return u.ladder != null && u.apY <= u.ladder.y1; }
 
+    /** Floor to walk on dx px beside him, up or down a slope. */
+    public boolean floorAt(int dx) {
+        int x = xi() + dx, y = yi(), reach = 5 * Math.abs(dx);
+        return f.reaches(x) && f.space.getFootholdUnderneath(x, y - reach, new int[1], y + reach, 1) != null;
+    }
+
     /** Side key toward the side with more floor near the rope top (RIGHT on a tie): the hop flies about 50 px. */
     public int hopSide() {
         int x = xi(), y = yi(), left = 0, right = 0;

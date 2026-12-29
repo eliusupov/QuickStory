@@ -41,7 +41,8 @@ public final class BotRoute {
         long now = server.bot.BotClock.now();
         failed.values().removeIf(at -> now - at >= FAILED_MS);
         int need = BotNavGraph.need(body.phys);
-        BotNav.Edge e = plan != null && who != null && plan.from() == from && planDest == dest && !failed.containsKey(plan) && nav.usable(plan, need) ? plan : pick(nav, from, dest, x, need);
+        BotNav.Edge going = plan != null ? plan : now - triedAt <= TRY_GAP_MS ? tried : null; // a bump on the way to the takeoff ends the plan: he keeps to that takeoff
+        BotNav.Edge e = going != null && who != null && going.from() == from && planDest == dest && !failed.containsKey(going) && nav.usable(going, need) ? going : pick(nav, from, dest, x, need);
         if (e == null) {
             return -1;
         }

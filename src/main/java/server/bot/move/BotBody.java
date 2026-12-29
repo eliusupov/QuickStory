@@ -75,6 +75,9 @@ public final class BotBody {
     static final int WALL_MS = 1500; // walking into a slope too steep to walk (Lith Harbor's box at x 2830) this long and he jumps it, as a player does
     private long wallMs;
     private int wallX = Integer.MIN_VALUE;
+    private int bumpX = Integer.MIN_VALUE, runDir; // the slope he jumped at last; the side he takes a run to (0: none)
+    private int run; // 0 backing up, 1 running, 2 jump pressed, 3 in the air
+    private long runEnd;
 
     /** Runs the physics up to `now` with `keys` held. Returns the movement data of the fragments recorded, null when nothing changed. */
     public byte[] advance(long now, int keys) {
@@ -90,19 +93,47 @@ public final class BotBody {
         }
         if (wallMs >= WALL_MS) {
             wallMs = 0;
-            keys |= BotPhysics.JUMP;
+            if (Math.abs(phys.xi() - bumpX) <= RUN_UP) { // the jump on the spot put him back before it: he backs up and takes it at a run
+                runDir = side == BotPhysics.RIGHT ? 1 : -1;
+                run = 0;
+                runEnd = now + WALL_MS;
+            } else {
+                keys |= BotPhysics.JUMP;
+                bumpX = phys.xi();
+            }
+        }
+        if (runDir != 0) {
+            keys = runUp(now);
         }
         phys.step(0, keys); // a key press is an event in the client: one shorter than a 30 ms tick still counts
         boolean first = true;
         while (carry >= BotPhysics.TICK_MS) {
             carry -= BotPhysics.TICK_MS;
-            phys.step(BotPhysics.TICK_MS, first || steer == null ? keys : steer.getAsInt()); // a late tick: a hop's keys follow the body each physics step, as a player's hands do
+            phys.step(BotPhysics.TICK_MS, runDir != 0 ? runUp(now) : first || steer == null ? keys : steer.getAsInt()); // a late tick: a hop's keys follow the body each physics step, as a player's hands do
             first = false;
             record();
             dash();
         }
         steer = null;
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
+    }
+
+    /** Back from the slope, then at it, and the jump at its foot; the side held until he lands. */
+    private int runUp(long now) {
+        int key = side(runDir), gone = (bumpX - phys.xi()) * runDir;
+        if (!phys.onGround()) {
+            run = run == 2 ? 3 : run;
+            return run == 0 ? 0 : key;
+        }
+        if (run == 3 || now >= runEnd) {
+            runDir = 0;
+            return key;
+        }
+        if (run == 0 && gone < RUN_UP && phys.floorAt(-runDir * ARRIVE)) {
+            return side(-runDir);
+        }
+        run = Math.max(run, gone <= Math.max(LEAD, (int) Math.ceil(Math.abs(phys.hspeedPxPerSec()) * BotPhysics.TICK_MS / 1000)) ? 2 : 1);
+        return run == 2 ? BotPhysics.JUMP | key : key;
     }
 
     private final java.util.ArrayDeque<int[]> dash = new java.util.ArrayDeque<>();
@@ -467,7 +498,7 @@ public final class BotBody {
         int x = phys.xi(), y = phys.yi();
         int[] via = e.via();
         roped = phys.climbing() || roped && !phys.onGround();
-        int air = e.grabX() != BotNav.Edge.NO_GRAB && !roped ? e.grabX() : e.landX(); // before the rope that stands off the floor's end he steers to it
+        int air = e.kind() == BotNav.Kind.PORTAL ? e.x() : e.grabX() != BotNav.Edge.NO_GRAB && !roped ? e.grabX() : e.landX(); // before the rope that stands off the floor's end he steers to it
         int seg = via != null && phys.climbing() ? viaAt(via, x) : -1;
         if (seg >= 0) { // caught a rope of the chain: on to its way off, a hop to the next rope or off at the end
             if (seg != viaSeg) {
@@ -507,7 +538,7 @@ public final class BotBody {
         boolean still = Math.abs(phys.hspeedPxPerSec()) < STILL;
         switch (e.kind()) {
             case JUMP -> {
-                return jumpKeys(e.x(), e.landX(), from, x, d, still);
+                return jumpKeys(e.x(), e.landX(), from, onto, x, d, still);
             }
             case DROP -> {
                 if (e.landX() != e.x()) { // walk off the end
@@ -532,7 +563,7 @@ public final class BotBody {
             default -> { // rope, ladder
                 if (e.grabX() != BotNav.Edge.NO_GRAB) {
                     int take = ropeTake(e.x(), e.grabX(), from);
-                    return jumpKeys(take, e.grabX(), from, x, take - x, still);
+                    return jumpKeys(take, e.grabX(), from, null, x, take - x, still);
                 }
                 if (Math.abs(d) > ARRIVE) {
                     return approach(d);
@@ -575,7 +606,8 @@ public final class BotBody {
         }
         double g = BotPhysics.GRAVITY_PX_S2, t = (-vy + Math.sqrt(vy * vy + 2 * g * (to.y() - phys.y()))) / g; // time left until he falls to its height
         double land = phys.x() + vx * t;
-        int far = vx > 0 ? to.x2() - AIR_DEADBAND : to.x1() + AIR_DEADBAND;
+        double slide = Math.min(vx * vx / (2 * phys.brakePxS2()) + AIR_DEADBAND, (to.x2() - to.x1()) / 2.0); // he stops a little past where he lands
+        double far = vx > 0 ? to.x2() - slide : to.x1() + slide;
         if (vx > 0 ? land > far : land < far) {
             return side(vx > 0 ? -1 : 1);
         }
@@ -589,7 +621,7 @@ public final class BotBody {
     }
 
     /** Run up from behind the takeoff so he leaves it at walking speed, which is what the platform graph assumed. */
-    private int jumpKeys(int takeX, int landX, BotNav.Plat from, int x, int d, boolean still) {
+    private int jumpKeys(int takeX, int landX, BotNav.Plat from, BotNav.Plat onto, int x, int d, boolean still) {
         int dir = Integer.signum(landX - takeX);
         if (dir == 0) {
             if (Math.abs(d) > ARRIVE) {
@@ -623,7 +655,17 @@ public final class BotBody {
         if (rel <= (start - takeX) * dir + ARRIVE) { // the ledge ends behind the takeoff: no room to back into, he runs up from here
             return side(dir);
         }
+        if (onto != null && rel >= 0 && phys.hspeedPxPerSec() * dir > STILL && lands(onto)) { // a bump or a short run-up slowed him: a jump that still lands beats backing up for another run
+            return JUMP | side(dir);
+        }
         backing = true;
         return side(-dir);
+    }
+
+    /** A jump from here at his speed comes down on `to`, clear of its ends. */
+    private boolean lands(BotNav.Plat to) {
+        double up = BotPhysics.JUMP_PX_S * Math.max(80, Math.min(123, phys.jumpStat())) / 100, g = BotPhysics.GRAVITY_PX_S2, left = up * up + 2 * g * (to.y() - phys.y());
+        double land = left <= 0 ? Double.NaN : phys.x() + phys.hspeedPxPerSec() * (up + Math.sqrt(left)) / g;
+        return land >= to.x1() + ARRIVE && land <= to.x2() - ARRIVE;
     }
 }

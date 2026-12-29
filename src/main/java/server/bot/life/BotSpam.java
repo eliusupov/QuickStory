@@ -132,7 +132,7 @@ public final class BotSpam {
         BotNav nav = BotNav.of(map);
         Point at = c.getPosition();
         int plat = nav == null ? -1 : nav.platformAt(at);
-        return pick(at.x, at.y, width, others, x -> plat >= 0 && nav.groundNear(x, at.y, 10) != null && nav.platformAt(new Point(x, at.y)) == plat);
+        return pick(at.x, at.y, width, others, x -> plat >= 0 && nav.groundNear(x, at.y, 10) != null && nav.platformAt(new Point(x, at.y)) == plat && nav.standable(plat, x));
     }
 
     static Integer pick(int x, int y, int width, List<Balloon> others, IntPredicate ground) {
@@ -170,7 +170,7 @@ public final class BotSpam {
 
         /** True when he may speak now; false while he walks to `to` (the caller moves him there). */
         boolean ready(Character c, long now) {
-            if (placed && to == null && now - spokeAt >= BotBurst.PAUSE_MIN_MS) { // a new burst: one look for a clear spot, then he stands through it
+            if (placed && to == null && spokeAt >= since && now - spokeAt >= BotBurst.PAUSE_MIN_MS) { // a new burst: one look for a clear spot, then he stands through it (also while his line waits its turn)
                 placed = false;
             }
             if (to != null) {

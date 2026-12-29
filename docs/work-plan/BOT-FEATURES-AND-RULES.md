@@ -204,6 +204,10 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - In the air on a rope edge he holds UP only beside that edge's own rope (or a planned chain of catches, `via`): off a rope's top, UP held would catch the next rope he falls past instead of the floor (Henesys Hunting Ground I, a beginner looped there for minutes): `move/BotBody.keys`. Off a rope or a drop he steers onto the landing spot, against his drift too.
 - On a jump to a floor he taps the key against his drift (the client's air brake, 2 x floatDrag2 / mass, `CalcFloat`) only while his flight would carry him off its far end (Henesys PQ's flower 0 block): `move/BotBody.airSteer`.
 - PQ lobby waiting spots are on the floors near the sign, never on stair steps narrower than two spots (Eos Tower 101st floor): `party/BotKpq.candidates`.
+- PQ lobby paths are short (owner): one climb to his spot, then he waits on that floor. He looks for a clear place for his balloon only once he stands on his spot's floor (`life/BotWorldTown.lobby`), once a burst (`life/BotSpam.Place`), and no spot or place is so near an open end that he walks off it (`move/BotNav.standable`): `BotLobbyWaitSimTest`.
+- A bump or a short run-up on the way to a takeoff (the box in Eos Tower's 101st floor) does not send him back for another run when the jump lands from his speed there (`move/BotBody.lands`), he keeps to the takeoff he chose (`move/BotRoute.toward`), and the air brake counts the slide after landing (`move/BotBody.airSteer`). That also opens New Leaf City's Free Market portal from the street on foot.
+- A slope too steep to walk is jumped on the spot; when that puts him back before it he backs up and takes it at a run (`move/BotBody.runUp`; Ant Tunnel 105070001 and 105040304, he stood there for good). On the way to a portal he steers in the air to the portal, not to where it leads (`move/BotBody.keys`).
+- `BotRouteSweepTest` fails on any route that does not arrive (full: `-Dbot.sweep=full`, 960/960).
 - The PQ exit rooms (Ludi 922010000, Kerning 103000890, Henesys 910010300) have no portal out: their NPC is a ride in the travel graph (`life/BotTravel.RIDES`).
 
 ## Tests

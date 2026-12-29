@@ -32,7 +32,7 @@ class BotRangedSpacingSimTest {
     void shotsLeaveFromFarOut(Job job) throws Exception {
         List<Integer> dist = new ArrayList<>();
         int range = 0, min = 0;
-        for (int seed = 1; seed <= 6; seed++) { // one run hangs on where the pigs wander
+        for (int seed = 1; seed <= 24; seed++) { // where the pigs wander decides one run: 6 failed by chance now and then
             try (BotSim s = new BotSim(false, 100020000, new Point(250, 215), new Point(150, 215), job, 40).live(seed)) {
             s.live.respawn = false;
             s.bot.changeSkillLevel(SkillFactory.getSkill(4000001), (byte) 8, 8, -1);

@@ -68,7 +68,7 @@ class BotTravelTest {
         assertEquals(List.of(222020100, 222020000, 222000000), BotTravelMap.route(222020200, 222000000, true).stream().map(BotTravel.Link::to).toList());
     }
 
-    /** NLC's Free Market portal is on a ledge the street cannot walk to: he goes by @goto and the portal of a town that can, and only stands at the portal where he can walk to it. */
+    /** NLC's Free Market portal cannot be walked to from the roof at (849, -989): he goes by @goto and the portal of a town that can, and only stands at the portal where he can walk to it. */
     @Tag("sim") // the @goto search parses ~1000 maps
     @Test
     void aPortalHeCannotWalkToIsRoutedRound() {
@@ -80,10 +80,14 @@ class BotTravelTest {
         org.mockito.Mockito.when(bot.getMapId()).thenReturn(600000000);
         org.mockito.Mockito.when(bot.getMap()).thenReturn(map);
         org.mockito.Mockito.when(bot.getLevel()).thenReturn(100);
-        org.mockito.Mockito.when(bot.getPosition()).thenReturn(new Point(4617, 501));
+        org.mockito.Mockito.when(bot.getPosition()).thenReturn(new Point(849, -989));
         BotTravel t = new BotTravel();
         t.to(910000000);
-        assertEquals(new Point(4617, 501), t.next(bot)); // @goto leg: no walk
+        assertEquals(new Point(849, -989), t.next(bot)); // @goto leg: no walk
+        org.mockito.Mockito.when(bot.getPosition()).thenReturn(new Point(4617, 501));
+        BotTravel street = new BotTravel();
+        street.to(910000000);
+        assertEquals(new Point(2021, 18), street.next(bot)); // from the street he walks up to it
         org.mockito.Mockito.when(bot.getPosition()).thenReturn(new Point(2025, 21));
         BotTravel on = new BotTravel();
         on.to(910000000);

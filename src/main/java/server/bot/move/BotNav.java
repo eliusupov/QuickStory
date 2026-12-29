@@ -238,6 +238,12 @@ public final class BotNav extends BotNavGraph {
         return f == null || f.isWall() || footingY(f, x) > y + tol ? null : new Point(x, footingY(f, x));
     }
 
+    /** Room to stop at x: a late tick of walking does not carry him off an open end of the platform. */
+    public boolean standable(int plat, int x) {
+        Plat p = plats.get(plat);
+        return p != null && x - p.x1() >= BotRoute.NARROW_PX / 2 && p.x2() - x >= BotRoute.NARROW_PX / 2;
+    }
+
     /** The first floor under (x, y), or null. */
     public Point floorBelow(int x, int y) {
         Foothold f = tree.findBelow(new Point(x, y));
