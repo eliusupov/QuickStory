@@ -47,10 +47,18 @@ class BotBrowseSimTest {
         BotSim.initOnce();
     }
 
+    private static final List<PlayerShop> SHOPS = new java.util.ArrayList<>();
+
     @org.junit.jupiter.api.BeforeEach
+    @org.junit.jupiter.api.AfterEach
     void noVisitorsYet() {
+        SHOPS.forEach(s -> s.setOpen(false)); // an earlier sim's shops draw nobody
+        SHOPS.clear();
+        BotWorld.RES.clear();
+        server.bot.shop.BotAsk.reset(); // nor do the prices he saw there
         BotBrowse.MIX.clear();
         BotBrowse.LINE.clear();
+        BotBrowse.COMING.clear();
     }
 
     /** judge: the scroll up to 50k, the sword up to 100k, the dear scroll up to 50k (listed at 200k), the rest SKIP. */
@@ -73,6 +81,7 @@ class BotBrowseSimTest {
     private static PlayerShop stall(BotSim s, MapleMap room, int id, Object... itemsAndPrices) throws Exception {
         Point at = BotStall.spot(room);
         Character seller = s.player(id, at);
+        Mockito.when(seller.getClient().getChannel()).thenReturn(BotWorld.FM_CHANNEL);
         if (room != s.map) {
             s.warp(seller, room, at);
         }
@@ -81,6 +90,7 @@ class BotBrowseSimTest {
             shop.addItem(new PlayerShopItem((Item) itemsAndPrices[i], (short) 1, (Integer) itemsAndPrices[i + 1]));
         }
         seller.setPlayerShop(shop);
+        SHOPS.add(shop);
         shop.setOpen(true);
         room.addMapObject(shop);
         return shop;
@@ -111,6 +121,7 @@ class BotBrowseSimTest {
             ItemInformationProvider ii = ItemInformationProvider.getInstance();
             PlayerShop a = stall(s, s.map, 9001, scroll(SCROLL), 30_000, new Item(JUNK, (short) 0, (short) 1), 1_000);
             PlayerShop b = stall(s, s.map, 9002, ii.getEquipById(SWORD), 60_000, scroll(JUNK), 500);
+            BotWorld.RES.put(9003, Mockito.mock(BotWorld.Res.class)); // a bot's stall: read at leisure
             PlayerShop c = stall(s, s.map, 9003, scroll(DEAR_SCROLL), 200_000, new Item(JUNK, (short) 0, (short) 2), 900);
             s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
             BotWorld.Res r = errand(s, ROOM);
@@ -128,7 +139,7 @@ class BotBrowseSimTest {
                 }
                 if (s.bot.getMeso() < meso[0]) {
                     meso[0] = s.bot.getMeso();
-                    if (in == null || BotClock.now() - entered.get(in) < 4_000) {
+                    if (in == null || BotClock.now() - entered.get(in) < 1_000) {
                         bad.add("bought without reading first");
                     }
                 }
@@ -142,6 +153,7 @@ class BotBrowseSimTest {
             assertEquals(1, s.bot.getInventory(InventoryType.EQUIP).countById(SWORD));
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
             BotWorld.RES.remove(r.charId);
+            BotWorld.RES.remove(9003);
         }
     }
 
@@ -172,11 +184,13 @@ class BotBrowseSimTest {
     void aFullShopIsWaitedForByWhoWantsItsItemAndPassedByWhoDoesNot() throws Exception {
         for (boolean wanted : new boolean[]{true, false}) {
             noVisitorsYet();
+            BotBrowse.MIX.put(9001, new int[]{20, 0}); // interested ones came before: one who wants nothing may come too
             try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
                  MockedStatic<BotPlan> ignored = plan(1_000_000)) {
                 s.self.lead(null);
                 s.bot.setPosition(s.map.getPortal("out00").getPosition());
                 PlayerShop full = stall(s, s.map, 9001, scroll(wanted ? SCROLL : JUNK), 30_000);
+                BotWorld.RES.put(9002, Mockito.mock(BotWorld.Res.class));
                 PlayerShop other = stall(s, s.map, 9002, scroll(JUNK), 500);
                 Character[] in = new Character[3];
                 for (int i = 0; i < 3; i++) {
@@ -200,7 +214,87 @@ class BotBrowseSimTest {
                 }
                 assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
                 BotWorld.RES.remove(r.charId);
+                BotWorld.RES.remove(9002);
             }
+        }
+    }
+
+    /** owner: a player opens a shop: who wants something in it sets off at once from the Free Market entrance, whatever he was at; who does not stays. */
+    @Test
+    void aPlayersOpeningDrawsTheInterestedAtOnce() throws Exception {
+        for (boolean wanted : new boolean[]{true, false}) {
+            noVisitorsYet();
+            try (BotSim s = new BotSim(true, MapId.FM_ENTRANCE, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+                 MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+                s.self.lead(null);
+                s.bot.setPosition(s.map.getPortal(0).getPosition());
+                s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+                BotWorld.Res r = errand(s, MapId.FM_ENTRANCE);
+                r.errandMap = -1;
+                r.wantOpen = BotBrowse.openedAt;
+                r.wantAt = Long.MAX_VALUE; // nothing but the opening sets him off
+                assertTrue(!s.run(3_000, () -> r.wantRoom == ROOM), "no shop yet");
+                r.wantAt = Long.MAX_VALUE;
+                stall(s, s.mapOf(ROOM), 9001, scroll(wanted ? SCROLL : JUNK), 30_000);
+                assertEquals(wanted, s.run(3_000, () -> r.wantRoom == ROOM), "mode " + s.self.mode());
+                assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+                BotWorld.RES.remove(r.charId);
+            }
+        }
+    }
+
+    /** owner: sold before he gets there: he does not come to the shop; reopened with something he wants, he does. */
+    @Test
+    void soldOnTheWayHeTurnsAwayAndAReopenedShopIsLookedAtAgain() throws Exception {
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.lead(null);
+            PlayerShop shop = stall(s, s.map, 9001, scroll(SCROLL), 30_000, scroll(JUNK), 500);
+            java.awt.Rectangle area = s.map.getMapArea();
+            int x = shop.getPosition().x < area.x + area.width / 2 ? area.x + area.width - 150 : area.x + 150;
+            s.bot.setPosition(s.map.getPointBelow(new Point(x, shop.getPosition().y - 20))); // the far end of the shop's floor
+            s.bot.gainMeso(1_000_000 - s.bot.getMeso(), false);
+            BotWorld.Res r = errand(s, ROOM);
+            s.self.solo.off = true; // as BotWorld.decide sets it for a town activity
+            boolean[] in = {false};
+            assertTrue(!s.run(400, () -> in[0] |= s.bot.getPlayerShop() == shop), "on his way");
+            assertEquals(1, BotBrowse.MIX.get(9001)[0], "he comes for the scroll");
+            shop.getItems().get(0).setDoesExist(false);
+            assertTrue(s.run(60_000, () -> {
+                in[0] |= s.bot.getPlayerShop() == shop;
+                return r.trip == null;
+            }), "trip over");
+            assertTrue(!in[0] && !r.looked.containsKey(9001), "he never went in");
+            assertEquals(0, BotBrowse.MIX.get(9001)[0]);
+
+            r.looked.put(9001, BotClock.now());
+            shop.addItem(new PlayerShopItem(scroll(SCROLL), (short) 1, 40_000));
+            assertEquals(0, BotBrowse.wantedRoom(s.bot, id -> id == ROOM ? List.of(shop) : List.of()), "he was just there");
+            BotClock.advance(1_000);
+            shop.setOpen(true);
+            assertEquals(ROOM, BotBrowse.wantedRoom(s.bot, id -> id == ROOM ? List.of(shop) : List.of()), "a new opening");
+            assertTrue(s.run(60_000, () -> s.bot.getMeso() == 960_000), "he comes back and buys; at " + s.bot.getMapId() + s.bot.getPosition() + " mode " + s.self.mode());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+            BotWorld.RES.remove(r.charId);
+        }
+    }
+
+    /** owner: who wants nothing in a player's shop is out again within 1-2 s. */
+    @Test
+    void whoWantsNothingLeavesWithinTwoSeconds() throws Exception {
+        try (BotSim s = new BotSim(true, ROOM, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40);
+             MockedStatic<BotPlan> ignored = plan(1_000_000)) {
+            s.self.lead(null);
+            s.bot.setPosition(s.map.getPortal("out00").getPosition());
+            BotBrowse.MIX.put(9001, new int[]{20, 0}); // enough interested ones came: he is the traffic
+            PlayerShop shop = stall(s, s.map, 9001, scroll(JUNK), 500, new Item(JUNK, (short) 0, (short) 2), 900);
+            BotWorld.Res r = errand(s, ROOM);
+            assertTrue(s.run(60_000, () -> s.bot.getPlayerShop() == shop), "he comes; mode " + s.self.mode());
+            long in = BotClock.now();
+            assertTrue(s.run(5_000, () -> s.bot.getPlayerShop() == null));
+            long ms = BotClock.now() - in;
+            assertTrue(ms >= 900 && ms <= 2_200, "inside for " + ms + " ms");
+            BotWorld.RES.remove(r.charId);
         }
     }
 

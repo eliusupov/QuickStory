@@ -75,7 +75,7 @@ public final class BotWorldTown {
         return -1;
     }
 
-    private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 60_000;
+    private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 60_000, WANT_SPREAD_MS = 15_000, WANT_FM_MS = 2_000;
 
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         if (r.stall == null && r.visit == null && fm(map.getId()) && now >= r.fmAt) { // a promised shop visit walks into the room
@@ -110,6 +110,9 @@ public final class BotWorldTown {
         if (r.lobby != null && map.getId() == r.lobby.town()) {
             return lobby(b, r, c, map, pos, now);
         }
+        if (wanted(b, r, c, map, now)) {
+            return true;
+        }
         if (r.hangRoll != map.getId()) {
             r.hangRoll = map.getId();
             BotHangout.leave(r.charId);
@@ -129,15 +132,8 @@ public final class BotWorldTown {
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
                 case ERRAND -> {
-                    BotChair.stand(c);
                     r.errandHome = map.getId();
-                    r.errandMap = a.arg();
-                    r.errandEnd = 0;
-                    r.walkTo = null;
-                    if (a.arg() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(a.arg())) {
-                        b.changeChannel(BotWorld.FM_CHANNEL); // the Free Market crowd is on that channel
-                    }
-                    trip(b, a.arg());
+                    leave(b, r, c, a.arg());
                     return true;
                 }
                 default -> { }
@@ -150,6 +146,39 @@ public final class BotWorldTown {
             }
             b.move.go(map, pos, r.walkTo, WALK_STOP_PX);
         }
+        return true;
+    }
+
+    private static void leave(Bot b, BotWorld.Res r, Character c, int to) {
+        BotChair.stand(c);
+        r.errandMap = to;
+        r.errandEnd = 0;
+        r.walkTo = null;
+        if (fm(to)) {
+            b.changeChannel(BotWorld.FM_CHANNEL); // the Free Market crowd is on that channel
+        }
+        trip(b, to);
+    }
+
+    /** owner: a player's shop that sells what he wants draws him at once, whatever he does in town: the Free Market crowd within WANT_FM_MS of its opening, the other towns within WANT_SPREAD_MS (a look costs about 2 ms: never all in one tick); else a look a minute. */
+    private static boolean wanted(Bot b, BotWorld.Res r, Character c, MapleMap map, long now) {
+        if (r.wantOpen != BotBrowse.openedAt) {
+            r.wantOpen = BotBrowse.openedAt;
+            r.wantAt = now + (long) (Bot.rng().nextDouble() * (fm(map.getId()) ? WANT_FM_MS : WANT_SPREAD_MS));
+        }
+        if (now < r.wantAt || r.stall != null || r.visit != null || r.trip != null) {
+            return false;
+        }
+        r.wantAt = now + WANT_CHECK_MS;
+        int room = BotBrowse.wantedRoom(c);
+        if (room == 0) {
+            return false;
+        }
+        r.wantRoom = room;
+        r.errandHome = r.errandMap < 0 ? map.getId() : r.errandHome;
+        BotHangout.leave(r.charId);
+        r.seat = null;
+        leave(b, r, c, fm(map.getId()) ? room : MapId.FM_ENTRANCE);
         return true;
     }
 
@@ -315,15 +344,6 @@ public final class BotWorldTown {
         MapleMap map = c.getMap();
         if (r.errandMap < 0 && r.stall == null && BotSet.due(c)) {
             return BotMiniGame.TABLE_MAP;
-        }
-        long now = server.bot.BotClock.now();
-        if (r.errandMap < 0 && r.stall == null && now >= r.wantAt) {
-            r.wantAt = now + WANT_CHECK_MS;
-            int room = BotBrowse.wantedRoom(c);
-            if (room != 0) {
-                r.wantRoom = room;
-                return fm(map.getId()) ? room : MapId.FM_ENTRANCE;
-            }
         }
         if (r.errandMap >= 0 || r.stall != null || rnd.nextInt(100) >= (BotMerchant.is(r.charId) ? MERCHANT_ERRAND_PCT : ERRAND_MIN_PCT + Math.floorMod(r.charId * 31L, ERRAND_SPAN_PCT))) {
             return 0;

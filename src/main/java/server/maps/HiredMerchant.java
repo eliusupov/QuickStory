@@ -647,6 +647,9 @@ public class HiredMerchant extends AbstractMapObject {
     public void setOpen(boolean set) {
         open.getAndSet(set);
         published = true;
+        if (set && constants.game.GameConstants.isFreeMarketRoom(getMapId())) {
+            server.bot.life.BotBrowse.opened(this, ownerId, channel, getMapId());
+        }
     }
 
     public int getItemId() {

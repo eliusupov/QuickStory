@@ -288,7 +288,7 @@ public final class BotAsk {
         return t == BotWorth.Tier.GODLY || t == BotWorth.Tier.SCROLLED;
     }
 
-    static void reset() {
+    public static void reset() {
         MISTAKE_AT.set(Long.MAX_VALUE);
         ASKS.clear();
         SEEN.clear();

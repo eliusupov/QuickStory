@@ -54,9 +54,10 @@ class BotBrowseWeightTest {
     }
 
     @Test
-    void aboutFourInFiveVisitorsWantSomethingInThePlayersShop() {
+    void tenToTwentyPercentOfThePlayersVisitorsWantNothingAndNeverTheFirst() {
         BotBrowse.MIX.clear();
         Random rng = new Random(3);
+        org.junit.jupiter.api.Assertions.assertFalse(BotBrowse.mix(8, false, 1), "nobody interested yet: no traffic");
         int keen = 0, random = 0;
         for (int i = 0; i < 3_000; i++) { // one in three that pass wants something
             boolean k = rng.nextInt(3) == 0;
@@ -66,7 +67,22 @@ class BotBrowseWeightTest {
             }
         }
         double share = keen / (double) (keen + random);
-        org.junit.jupiter.api.Assertions.assertTrue(share >= 0.75 && share <= 0.85, "share " + share);
+        org.junit.jupiter.api.Assertions.assertTrue(share >= 0.80 && share <= 0.90, "share " + share);
+    }
+
+    @Test
+    void onlySoManyAreOnTheirWayToOneShopAtATime() {
+        BotBrowse.COMING.clear();
+        for (int bot = 0; bot < BotBrowse.COMING_MAX; bot++) {
+            assertTrue(BotBrowse.coming(7, bot, 1_000, true));
+        }
+        org.junit.jupiter.api.Assertions.assertFalse(BotBrowse.coming(7, 99, 1_000, true), "enough of them");
+        assertTrue(BotBrowse.coming(7, 3, 1_000, true), "he already is");
+        assertTrue(BotBrowse.coming(8, 99, 1_000, true), "another shop");
+        BotBrowse.arrived(7, 3);
+        assertTrue(BotBrowse.coming(7, 99, 1_000, true), "one got there");
+        assertTrue(BotBrowse.coming(7, 100, 200_000, true), "the others never showed up");
+        BotBrowse.COMING.clear();
     }
 
     @Test

@@ -120,7 +120,7 @@ public final class BotWorld {
         long townAt;
         long fmAt; // next check that he stands in the Free Market map he belongs in
         int wantRoom; // a Free Market room whose player's shop sells something he wants (BotBrowse.wantedRoom)
-        long wantAt;
+        long wantAt, wantOpen; // his next look for one, and the last opening he heard of (BotBrowse.openedAt)
         int townNow = -1, fmRoll = -1; // the map r.town was made for; the map he last rolled the Free Market for
         int errandMap = -1, errandHome = -1; // a trip out of town (a shop, the Free Market, one of its rooms) and back
         long errandEnd;

@@ -39,13 +39,14 @@ import java.util.function.IntFunction;
 import java.util.function.ToDoubleFunction;
 
 /** A Free Market trip: room by room, he walks up to each stall, visits it, reads it a while and buys what his plan wants. */
-final class BotBrowse {
+public final class BotBrowse {
     private static final PlayerInteractionHandler SHOP = new PlayerInteractionHandler();
     private static final org.slf4j.Logger SHOP_LOG = org.slf4j.LoggerFactory.getLogger("shop");
     // behaviour: how a person shops, not game data
     private static final int ROOMS_MIN = 1, ROOMS_MAX = 4, STALLS_PER_ROOM = 5;
     private static final int NEAR_X_PX = 40, NEAR_Y_PX = 60; // one body from the stall
     private static final long DWELL_MIN_MS = 4_000, DWELL_MAX_MS = 15_000, DWELL_ITEM_MS = 700, DWELL_SPREAD_MS = 2_000;
+    private static final long REAL_DWELL_MS = 1_000; // owner: at a player's shop he buys or leaves within 1-2 s
     private static final long BUY_MIN_MS = 1_000, BUY_SPAN_MS = 2_000, REVISIT_MS = 20 * 60_000, WALK_GIVE_UP_MS = 60_000;
     private static final long ASK_WAIT_MS = 20_000; // the owner answers a SHOP_ASK_LOWER inside this or he leaves
     private static final double REAL_WEIGHT = 2.5; // a real player's shop gets this many times the attention of a bot's
@@ -69,6 +70,8 @@ final class BotBrowse {
     private final long wantMax;
     private final java.util.Map<Integer, Long> full = new java.util.HashMap<>(); // player's shop he wants something from -> when he first found it full
     private boolean keen; // he wants something in the player's shop he heads for
+    private List<PlayerShopItem> want = List.of(); // what he wants there
+    private long heard = openedAt; // the last opening of a player's shop he looked into
     int result = -1; // a visit: a SHOP_LOOK reason once it is over
 
     /** Starts where he stands: a room he came to, or the entrance (he picks the rooms). */
@@ -84,7 +87,7 @@ final class BotBrowse {
         this.wantItem = item;
         this.wantMax = max;
         roomsLeft = owner != 0 ? 1 : ROOMS_MIN + rng.nextInt(ROOMS_MAX - ROOMS_MIN + 1);
-        this.room = owner != 0 ? room : c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : r.wantRoom;
+        this.room = owner != 0 ? room : c.getMapId() >= BotStall.FIRST_ROOM && c.getMapId() <= BotStall.LAST_ROOM ? c.getMapId() : r.wantRoom == 0 ? 0 : wantedRoom(c); // looked at again: it may be sold by now
         r.wantRoom = 0;
         left = Math.max(BotPlan.of(c).allowance(), max);
     }
@@ -93,6 +96,16 @@ final class BotBrowse {
     boolean tick(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (map.getId() != lastMap) {
             lastMap = map.getId();
+        }
+        if (wantOwner == 0 && at == null && heard != openedAt) {
+            heard = openedAt;
+            int to = wantedRoom(c);
+            if (to != 0) {
+                room = to;
+                rooms.add(to);
+                sent = false;
+                stalls = null;
+            }
         }
         if (room == 0 || map.getId() != room) {
             if (room == 0) {
@@ -122,9 +135,12 @@ final class BotBrowse {
                 room = --roomsLeft > 0 ? next(c) : 0;
                 return room != 0;
             }
-            if (weight(at) > 1 && !full.containsKey(owner(at))) {
-                keen = wantOwner != 0 || wantsAny(c, at, BotPlan.of(c).spendable());
-                if (!mix(owner(at), keen, 1)) {
+            if (weight(at) > 1) {
+                int o = owner(at);
+                long purse = BotPlan.of(c).spendable();
+                want = items(at).stream().filter(it -> wantOwner != 0 ? it.getItem().getItemId() == wantItem : wants(c, it, o, purse)).toList();
+                keen = wantOwner != 0 || !want.isEmpty();
+                if (!full.containsKey(o) && !mix(o, keen, 1)) {
                     at = null;
                     return true;
                 }
@@ -137,6 +153,14 @@ final class BotBrowse {
     private boolean walk(Bot b, Character c, MapleMap map, Point pos, long now) {
         if (map.getMapObject(at.getObjectId()) != at || !open(at, c) || now - walkStart > WALK_GIVE_UP_MS || b.move.noWay) {
             BotEvents.emit(c, BotEvents.Kind.SHOP_LOOK, owner(at), 0, CLOSED, c.getClient().getChannel());
+            at = null;
+            return true;
+        }
+        if (weight(at) > 1 && (keen || full.containsKey(owner(at))) && want.stream().noneMatch(BotBrowse::onSale)) { // owner: sold before he got there: he turns away
+            full.remove(owner(at));
+            mix(owner(at), true, -1);
+            arrived(owner(at), c.getId());
+            result = wantOwner != 0 ? NOTHING : result;
             at = null;
             return true;
         }
@@ -157,6 +181,7 @@ final class BotBrowse {
             return true;
         }
         r.looked.put(owner(at), now);
+        arrived(owner(at), c.getId());
         looks++;
         SHOP.handlePacket(BotPackets.in(BotActs.shopVisit(at.getObjectId())), c.getClient());
         if (c.getPlayerShop() == null && c.getHiredMerchant() == null) { // seats full or just closed
@@ -166,7 +191,8 @@ final class BotBrowse {
         }
         inside = true;
         read(c, items(at));
-        dwellEnd = now + Math.min(DWELL_MAX_MS, DWELL_MIN_MS + DWELL_ITEM_MS * items(at).size() + (long) (rng.nextDouble() * DWELL_SPREAD_MS));
+        dwellEnd = now + (weight(at) > 1 ? REAL_DWELL_MS + (long) (rng.nextDouble() * REAL_DWELL_MS)
+                : Math.min(DWELL_MAX_MS, DWELL_MIN_MS + DWELL_ITEM_MS * items(at).size() + (long) (rng.nextDouble() * DWELL_SPREAD_MS)));
         nextBuy = dwellEnd;
         ask(c, now);
         return true;
@@ -204,15 +230,15 @@ final class BotBrowse {
         return true;
     }
 
-    /** owner: of the bots that come to a player's shop at most this share wants nothing in it. */
-    private static final double RANDOM_SHARE = 0.2;
+    /** owner: of the bots that come to a player's shop 10-20% want nothing in it; the first ones do. */
+    private static final double RANDOM_SHARE = 0.15;
     static final java.util.Map<Integer, int[]> MIX = new java.util.HashMap<>(); // shop owner -> {bots that wanted something, the rest}
 
     /** Counts a bot that comes (1), or one that gave up at the door (-1); false = one too many that wants nothing: he passes the shop. */
     static boolean mix(int owner, boolean keen, int n) {
         synchronized (MIX) {
             int[] m = MIX.computeIfAbsent(owner, k -> new int[2]);
-            if (n > 0 && !keen && m[1] >= RANDOM_SHARE * (m[0] + m[1] + 1)) {
+            if (n > 0 && !keen && m[1] + 1 > RANDOM_SHARE * (m[0] + m[1] + 1)) {
                 return false;
             }
             int i = keen ? 0 : 1;
@@ -412,6 +438,7 @@ final class BotBrowse {
 
     /** Ends the look at this stall (leaving it when inside); one SHOP_LOOK unless he already logged his buys. */
     private boolean look(Character c, int reason, boolean exit) {
+        arrived(owner(at), c.getId());
         if (exit || inside) {
             leave(c);
         }
@@ -444,7 +471,7 @@ final class BotBrowse {
         return out;
     }
 
-    /** The room's open stalls he has not looked at lately, nearest the door first, at most 5. */
+    /** The room's open stalls he has not looked at lately, players' first, then nearest the door first, at most 5. */
     private Deque<MapObject> stalls(Character c, MapleMap map, long now) {
         Portal door = map.getPortal("out00");
         Point from = door != null ? door.getPosition() : c.getPosition();
@@ -461,13 +488,62 @@ final class BotBrowse {
             all.remove(o);
             pick.add(o);
         }
-        pick.sort(Comparator.comparingDouble(o -> o.getPosition().distance(from)));
+        pick.sort(Comparator.<MapObject>comparingDouble(o -> -weight(o)).thenComparingDouble(o -> o.getPosition().distance(from)));
         return new ArrayDeque<>(pick);
     }
 
-    /** He looked at this stall lately. */
+    /** He looked at this stall lately; a player's shop opened since then is a new one. */
     private static boolean seen(BotWorld.Res r, MapObject o, long now) {
-        return now - r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2) < REVISIT_MS / weight(o);
+        long at = r.looked.getOrDefault(owner(o), Long.MIN_VALUE / 2);
+        return now - at < REVISIT_MS / weight(o) && at >= OPENED.getOrDefault(owner(o), Long.MIN_VALUE);
+    }
+
+    private static final java.util.Map<Integer, Long> OPENED = new java.util.concurrent.ConcurrentHashMap<>(); // real owner -> when his shop last opened
+    static volatile long openedAt; // the last of them
+
+    /** A shop opened: a player's one in a Free Market room is looked into by the bots right away, not at the next scan. */
+    public static void opened(MapObject shop, int owner, int channel, int room) {
+        if (channel != BotWorld.FM_CHANNEL || room < BotStall.FIRST_ROOM || room > BotStall.LAST_ROOM || BotWorld.RES.containsKey(owner)) {
+            return;
+        }
+        long now = server.bot.BotClock.now();
+        OPENED.put(owner, now);
+        synchronized (COMING) {
+            COMING.remove(owner);
+        }
+        if (real.stream().noneMatch(s -> s.stall() == shop)) {
+            List<Real> more = new ArrayList<>(real);
+            more.add(new Real(room, shop));
+            real = more;
+        }
+        openedAt = now;
+    }
+
+    /** A cheap listing is wanted by hundreds: this many are on their way to one player's shop at a time, the others look again a minute later. */
+    static final int COMING_MAX = 10;
+    private static final long COMING_MS = 120_000;
+    static final java.util.Map<Integer, java.util.Map<Integer, Long>> COMING = new java.util.HashMap<>(); // shop owner -> bots on their way, since when
+
+    /** Room for one more on the way there (or he is one of them); `go` = he sets off. */
+    static boolean coming(int owner, int bot, long now, boolean go) {
+        synchronized (COMING) {
+            java.util.Map<Integer, Long> m = COMING.computeIfAbsent(owner, k -> new java.util.HashMap<>());
+            m.values().removeIf(t -> now - t > COMING_MS);
+            boolean ok = m.containsKey(bot) || m.size() < COMING_MAX;
+            if (ok && go) {
+                m.putIfAbsent(bot, now);
+            }
+            return ok;
+        }
+    }
+
+    static void arrived(int owner, int bot) {
+        synchronized (COMING) {
+            java.util.Map<Integer, Long> m = COMING.get(owner);
+            if (m != null) {
+                m.remove(bot);
+            }
+        }
     }
 
     /** Attention a stall gets: a player's shop (its owner is no resident bot) counts REAL_WEIGHT times a bot's. */
@@ -548,12 +624,12 @@ final class BotBrowse {
             return 0;
         }
         BotWorld.Res me = BotWorld.RES.get(c.getId());
-        long purse = BotPlan.of(c).spendable();
+        long purse = BotPlan.of(c).spendable(), now = server.bot.BotClock.now();
         List<Real> look = new ArrayList<>(all);
         java.util.Collections.shuffle(look, Bot.rng());
         for (Real s : look.subList(0, Math.min(REAL_PER_CHECK, look.size()))) {
             MapObject o = s.stall();
-            if (open(o, c) && !(me != null && seen(me, o, server.bot.BotClock.now())) && wantsAny(c, o, purse)) {
+            if (open(o, c) && !(me != null && seen(me, o, now)) && coming(owner(o), c.getId(), now, false) && wantsAny(c, o, purse) && coming(owner(o), c.getId(), now, true)) {
                 return s.room();
             }
         }
@@ -565,8 +641,12 @@ final class BotBrowse {
         return items(shop).stream().anyMatch(it -> wants(c, it, owner(shop), purse));
     }
 
+    private static boolean onSale(PlayerShopItem it) {
+        return it.isExist() && it.getBundles() > 0;
+    }
+
     private static boolean wants(Character c, PlayerShopItem it, int seller, long purse) {
-        if (!it.isExist() || it.getBundles() <= 0 || it.getPrice() > 2 * purse) { // cheap cut first: most bots cannot pay
+        if (!onSale(it) || it.getPrice() > 2 * purse) { // cheap cut first: most bots cannot pay
             return false;
         }
         Item item = it.getItem();

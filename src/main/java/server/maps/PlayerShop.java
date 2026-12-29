@@ -89,6 +89,9 @@ public class PlayerShop extends AbstractMapObject {
 
     public void setOpen(boolean openShop) {
         open.set(openShop);
+        if (openShop && constants.game.GameConstants.isFreeMarketRoom(getMapId())) {
+            server.bot.life.BotBrowse.opened(this, owner.getId(), getChannel(), getMapId());
+        }
     }
 
     public boolean hasFreeSlot() {
