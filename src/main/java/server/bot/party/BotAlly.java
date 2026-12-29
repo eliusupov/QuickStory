@@ -1,6 +1,5 @@
 package server.bot.party;
 
-import client.BuffStat;
 import client.Character;
 import client.Disease;
 import client.Skill;
@@ -11,7 +10,6 @@ import constants.skills.Cleric;
 import constants.skills.Priest;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
-import net.server.Server;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import server.bot.Bot;
@@ -20,7 +18,6 @@ import server.bot.BotPackets;
 import server.bot.fight.BotBuff;
 import server.bot.fight.BotGate;
 import server.StatEffect;
-import tools.Pair;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -224,7 +221,7 @@ public final class BotAlly {
                 continue;
             }
             for (Character a : allies) {
-                if (a.isAlive() && inBox(me, e, a, r) && lacks(a, id, e, r)) {
+                if (a.isAlive() && inBox(me, e, a, r) && lacks(a, e, r)) {
                     return new Pick(id, me.getSkillLevel(SkillFactory.getSkill(id)));
                 }
             }
@@ -232,15 +229,9 @@ public final class BotAlly {
         return null;
     }
 
-    /** No buff from this skill, or under the recast margin of its run time. */
-    private static boolean lacks(Character ally, int id, StatEffect e, Role r) {
-        if (!ally.hasBuffFromSourceid(id)) {
-            return true;
-        }
-        List<Pair<BuffStat, Integer>> ups = e.getStatups();
-        Long start = ups.isEmpty() ? null : ally.getBuffedStarttime(ups.get(0).getLeft());
-        return start != null && r.buffRecastMarginS() > 0
-                && start + e.getDuration() - Server.getInstance().getCurrentTime() < r.buffRecastMarginS() * 1000L;
+    /** A stat this buff gives is missing on him or about to run out: under the recast margin, at most a quarter of the buff's own time. */
+    private static boolean lacks(Character ally, StatEffect e, Role r) {
+        return ally.getBuffTimeLeft(e) <= Math.min(r.buffRecastMarginS() * 1000L, e.getDuration() / 4);
     }
 
     private static boolean cast(Bot b, Pick p, long now) {

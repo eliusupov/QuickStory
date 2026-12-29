@@ -3497,6 +3497,29 @@ public class Character extends AbstractCharacterObject {
         }
     }
 
+    /** Ms until the first of this effect's stats runs out; a stat counts any buff giving at least as much of it, also one hidden by a stronger buff. 0 when a stat is missing. */
+    public long getBuffTimeLeft(StatEffect e) {
+        effLock.lock();
+        chrLock.lock();
+        try {
+            long now = Server.getInstance().getCurrentTime(), first = Long.MAX_VALUE;
+            for (Pair<BuffStat, Integer> p : e.getStatups()) {
+                long left = 0;
+                for (Entry<Integer, Map<BuffStat, BuffStatValueHolder>> be : buffEffects.entrySet()) {
+                    BuffStatValueHolder held = be.getValue().get(p.getLeft());
+                    if (held != null && held.value >= p.getRight()) {
+                        left = Math.max(left, buffExpires.getOrDefault(be.getKey(), now) - now);
+                    }
+                }
+                first = Math.min(first, left);
+            }
+            return first;
+        } finally {
+            chrLock.unlock();
+            effLock.unlock();
+        }
+    }
+
     public Integer getBuffedValue(BuffStat effect) {
         effLock.lock();
         chrLock.lock();
