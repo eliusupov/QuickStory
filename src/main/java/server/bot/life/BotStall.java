@@ -66,13 +66,13 @@ final class BotStall {
         this.spot = spot;
     }
 
-    /** Kept valuables he can put in a shop, the most valuable first, at most one shop's worth. */
+    /** Kept valuables he can put in a shop, the most valuable first, at most one shop's worth. Never what he keeps for himself (BotDesire.keeps: his chair, scrolls for his own gear). */
     static List<Item> spare(Character c, BotTrade.Values v) {
         int job = c.getJob().getId();
         List<Item> out = new ArrayList<>();
         for (InventoryType t : TYPES) {
             for (Item it : c.getInventory(t)) {
-                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it)) {
+                if (BotValue.fate(c, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it) && !server.bot.shop.BotDesire.keeps(c, it)) {
                     out.add(it);
                 }
             }

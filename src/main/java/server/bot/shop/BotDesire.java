@@ -118,7 +118,8 @@ public final class BotDesire {
             return c.getItemQuantity(id, false) == 0 && (fav == 0 || BotPrices.fair(new Item(fav, (short) 0, (short) 1)) < seen) ? seen : 0;
         }
         if (item instanceof Equip) {
-            return Math.round(seen * BotGear.aheadShare(c, id));
+            double share = BotGear.aheadShare(c, id);
+            return share >= 0.5 ? Math.round(seen * share) : 0; // a piece further off is one he would sell again (BotValue.fate), so no whim buys it
         }
         if (stock(c, id) > c.getItemQuantity(id, false)) {
             return id == ItemId.WHITE_SCROLL || ItemConstants.isCleanSlate(id) ? seen : Math.round(seen * later(c, id));
@@ -166,7 +167,7 @@ public final class BotDesire {
     }
 
     /** True for an item he keeps for later rather than sells: his favourite chair, or scrolls / whites / slates within his stock. */
-    static boolean keeps(Character c, Item item) {
+    public static boolean keeps(Character c, Item item) {
         int id = item.getItemId();
         if (id / 10000 == 301) {
             return id == server.bot.life.BotChair.favourite(c);

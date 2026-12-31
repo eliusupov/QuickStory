@@ -135,7 +135,7 @@ public final class BotEcon implements BotMarket {
         List<Item> keep = new ArrayList<>();
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
             for (Item it : bot.getInventory(t)) {
-                if (BotValue.fate(bot, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it)) {
+                if (BotValue.fate(bot, it) == BotValue.Fate.KEEP && BotPlan.tradeable(it) && !BotDesire.keeps(bot, it)) {
                     keep.add(it);
                 }
             }

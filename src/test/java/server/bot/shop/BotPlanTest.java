@@ -168,18 +168,22 @@ class BotPlanTest {
     void flipOnlyThroughItsGate() {
         int item = 4006001; // Summoning Rock: no use to him
         int id = 1000;
-        while (BotTrade.trader(id) == BotTrade.Trader.GENEROUS || new Random(id * 0x9E3779B97F4A7C15L + item).nextDouble() >= BotPlan.FLIP_SEEN) {
+        while (!BotMerchant.is(id) || new Random(id * 0x9E3779B97F4A7C15L + item).nextDouble() >= BotMerchant.FLIP.seen()) {
             id++;
         }
-        int fid = id;
+        int plain = 1000;
+        while (BotMerchant.is(plain) || BotTrade.trader(plain) == BotTrade.Trader.GENEROUS) {
+            plain++;
+        }
+        int fid = id, pid = plain;
         market(() -> {
             Item rock = new Item(item, (short) 1, (short) 1);
             assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), new Item(4000000, (short) 1, (short) 1), 1, 1_000, 0), "junk ETC: nobody buys a snail shell from him");
-            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, false), rock, 1, 1_000, 0), "no permit");
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(pid, 1, 10_000_000, true), rock, 1, 1_000, 0), "owner: only a merchant flips; the rest buy what they use");
             BotPlan.Verdict v = BotPlan.judge(bot(fid, 1, 10_000_000, true), rock, 1, 1_000, 0);
             assertEquals(BotPlan.Kind.FLIP, v.kind());
-            assertTrue(v.limit() <= Math.round(0.6 * 0.8 * 70_000));
-            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), rock, 1, 40_000, 0), "not a steal");
+            assertTrue(v.limit() <= Math.round(BotMerchant.FLIP.buy() * 70_000));
+            assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 10_000_000, true), rock, 1, 65_000, 0), "not a steal");
             assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(bot(fid, 1, 3_000, true), rock, 1, 1_000, 0), "over a quarter of spendable");
         });
     }

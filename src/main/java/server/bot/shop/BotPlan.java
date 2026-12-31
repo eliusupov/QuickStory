@@ -58,8 +58,6 @@ public final class BotPlan {
     static final double POTION_CAP = 0.85;
     static final double FLIP_BUY = 0.6;
     static final double FLIP_SHARE = 0.25;
-    static final double FLIP_SEEN = 0.6;
-    static final int FLIP_MAX = 3;
 
     /** How a reseller buys: items held at most, how often he spots a bargain, his limit as a share of what he perceives. */
     record Flip(int max, double seen, double buy) {
@@ -408,7 +406,7 @@ public final class BotPlan {
             }
             double share = BotGear.aheadShare(c, id);
             long ahead = Math.round(share * seen);
-            return share >= 0.5 ? ahead : Math.min(ahead, plan.allowance()); // far off: only from today's spending money
+            return share >= 0.5 ? ahead : 0; // owner: he buys to progress: a piece too far off to keep (BotValue.fate sells it) is not bought, so nobody buys gear to list it again
         }
         if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
             long steps = scrollSteps(c, id, price / qty);
@@ -421,14 +419,15 @@ public final class BotPlan {
         return shop > 0 && (potion || arrow) ? Math.round(POTION_CAP * shop * qty) : 0;
     }
 
-    /** A steal he resells: FAIR or GREEDY trader, a permit or NX, under FLIP_MAX held, a quarter of spendable, and he has to notice it. A merchant needs no permit, holds more, notices more and pays more, within his stock budget. */
+    /** A steal he resells. owner: only a merchant flips (BotMerchant, 8% of the bots), the rest buy what they use: a FAIR or GREEDY trader, a quarter of spendable, within his stock budget, and he has to notice it.
+     * Before, any bot with NX took whatever stood under 48% of its price and listed it again: two of three stall sales were bots reselling to each other. */
     static long flipLimit(Character c, int id, long seen, long price, BotPlan plan) {
         boolean merchant = BotMerchant.is(c.getId());
-        if (BotValue.junkEtc(id) || BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !(merchant || permit(c)) || price > FLIP_SHARE * plan.spendable
-                || merchant && !BotMerchant.room(c, price)) {
+        if (BotValue.junkEtc(id) || BotTrade.trader(c.getId()) == BotTrade.Trader.GENEROUS || !merchant || price > FLIP_SHARE * plan.spendable
+                || !BotMerchant.room(c, price)) {
             return 0;
         }
-        Flip flip = merchant ? BotMerchant.FLIP : new Flip(FLIP_MAX, FLIP_SEEN, FLIP_BUY * LO);
+        Flip flip = BotMerchant.FLIP;
         Set<Integer> held = FLIPS.computeIfAbsent(c.getId(), k -> ConcurrentHashMap.newKeySet());
         held.removeIf(f -> c.getItemQuantity(f, false) == 0);
         if (held.size() >= flip.max() || new Random(c.getId() * 0x9E3779B97F4A7C15L + id).nextDouble() >= flip.seen()) {
@@ -436,15 +435,6 @@ public final class BotPlan {
         }
         long limit = Math.round(flip.buy() * seen) - Trade.getFee(seen);
         return price <= limit ? limit : 0;
-    }
-
-    private static boolean permit(Character c) {
-        for (Item it : c.getInventory(InventoryType.CASH).list()) {
-            if (it.getItemId() / 10000 == 514) {
-                return true;
-            }
-        }
-        return c.getCashShop() != null && c.getCashShop().getCash(server.CashShop.NX_CREDIT) > 0; // ponytail: any NX, not the permit's price
     }
 
     static final Map<Integer, Long> WANTED = new ConcurrentHashMap<>();

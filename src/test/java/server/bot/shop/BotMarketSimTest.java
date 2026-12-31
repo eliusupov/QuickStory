@@ -371,13 +371,14 @@ class BotMarketSimTest {
                 }
                 hours(30);
                 for (int id = 1000; id < 1300; id++) {
-                    if (BotMerchant.is(id)) {
-                        continue;
-                    }
                     Character c = BotPlanTest.bot(id, id, 2_000_000_000L, true);
                     BotPlan.stale(id);
                     long seen = BotPrices.perceived(c, s);
-                    long max = Math.round(BotPlan.FLIP_BUY * BotPlan.LO * seen) - Trade.getFee(seen);
+                    if (!BotMerchant.is(id)) { // owner: only a merchant flips; the rest buy what they use
+                        assertEquals(BotPlan.Verdict.SKIP, BotPlan.judge(c, s, 1, Math.max(1, Math.round(BotPlan.FLIP_BUY * BotPlan.LO * seen) - Trade.getFee(seen)), 0), "bot " + id + " is no merchant and takes a steal to resell");
+                        continue;
+                    }
+                    long max = Math.round(BotMerchant.FLIP.buy() * seen) - Trade.getFee(seen);
                     BotPlan.Verdict ok = BotPlan.judge(c, s, 1, Math.max(1, max), 0);
                     BotPlan.Verdict over = BotPlan.judge(c, s, 1, max + 1, 0);
                     assertEquals(BotPlan.Verdict.SKIP, over, "bot " + id + " takes " + (max + 1) + " over the flip margin " + max);
