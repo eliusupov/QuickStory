@@ -293,7 +293,7 @@ class BotAskTest {
         Random r = new Random(9);
         for (int i = 0; i < 100; i++) {
             long a = BotAsk.plan(5, List.of(item(RARE + i)), Trader.GENEROUS, V, 0, false, r, open, NOW).get(0).ask();
-            assertTrue(a >= BotTrade.roundDown(Math.round(1_000_000 * BotLearn.LO)), "" + a);
+            assertTrue(a >= BotTrade.roundDown(Math.round(1_000_000 * 0.75 * BotLearn.LO)), "under a generous seller's lowest at the learned floor: " + a);
         }
     }
 }

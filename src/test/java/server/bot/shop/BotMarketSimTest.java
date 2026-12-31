@@ -483,6 +483,120 @@ class BotMarketSimTest {
         assertEquals(hot, fair(k), "the table brings the learned price back");
     }
 
+    private String trace;
+
+    /**
+     * One closed loop of the real code: sellers price by BotAsk (persona, learned multiplier, undercut, a markdown per unsold session, the NPC after BotAsk.MAX_SESSIONS),
+     * buyers know what the item is worth to them (0.6 to 1.4 of value) and take the cheapest of four stalls they pass. junk: unsold sessions of his other listings of the class, per session.
+     * Returns {fair at the end, lowest fair of the last day, median sale price as % of fair over the last day}; trace says how it went.
+     */
+    long[] loop(Kind k, double value, int lotsPerSession, int buyersPerSession, int hours, long seed, int junk) {
+        BotLearn.Store was = BotLearn.store;
+        BotLearn.store = new BotLearn.Store() {
+            public Map<Integer, Map<String, BotLearn.Row>> load() {
+                return Map.of();
+            }
+
+            public void save(int botId, Map<String, BotLearn.Row> rows) {
+            }
+        };
+        try (MockedStatic<tools.DatabaseConnection> db = BotPlanTest.noRows();
+             MockedStatic<BotValue> bv = Mockito.mockStatic(BotValue.class, Mockito.CALLS_REAL_METHODS)) {
+            bv.when(() -> BotValue.rare(any())).thenReturn(false); // a common drop: unsold too long, the NPC takes it
+            Random rng = new Random(seed);
+            Item item = k.item(1);
+            Map<Integer, Long> asks = new java.util.LinkedHashMap<>();
+            List<Double> ratio = new java.util.ArrayList<>();
+            StringBuilder log = new StringBuilder();
+            int buyer = 1_000_000, ticks = hours * 6;
+            long low = Long.MAX_VALUE;
+            for (int tick = 0; tick < ticks; tick++) {
+                long fair = fair(k);
+                if (tick % 72 == 0) {
+                    log.append(' ').append(tick / 6).append("h=").append(Math.round(100 * fair / value)).append('%');
+                }
+                low = tick >= ticks - 144 ? Math.min(low, fair) : low;
+                for (int n = 0; n < lotsPerSession; n++) {
+                    asks.putIfAbsent(rng.nextInt(N), 0L); // a seller holds one copy at a time
+                }
+                for (java.util.Iterator<Map.Entry<Integer, Long>> it = asks.entrySet().iterator(); it.hasNext(); ) {
+                    Map.Entry<Integer, Long> e = it.next();
+                    int s = e.getKey();
+                    List<BotAsk.Line> l = BotAsk.plan(s, List.of(item), BotTrade.trader(s), values(), 0, false, new Random(s * 31L + tick), env(), BotClock.now());
+                    if (l.isEmpty()) { // unsold too long: the NPC has it
+                        it.remove();
+                        continue;
+                    }
+                    e.setValue(l.get(0).ask());
+                    BotPrices.seen(s, k.id());
+                    for (int j = 0; j < junk; j++) {
+                        BotLearn.unsold(s, BotPlan.cat(k.id()));
+                    }
+                }
+                List<Integer> open = new java.util.ArrayList<>(asks.keySet());
+                for (int s : open) { // now and then a seller sees a neighbour's stall: he undercuts what he saw
+                    int o = open.get(rng.nextInt(open.size()));
+                    if (rng.nextInt(3) == 0 && o != s) {
+                        BotAsk.seen(s, item, asks.get(o), env());
+                    }
+                }
+                for (int b = 0; b < buyersPerSession && !asks.isEmpty(); b++) {
+                    double worth = value * (0.6 + 0.8 * rng.nextDouble());
+                    List<Integer> stalls = new java.util.ArrayList<>(asks.keySet());
+                    int best = stalls.get(rng.nextInt(stalls.size()));
+                    for (int j = 1; j < 4; j++) {
+                        int s = stalls.get(rng.nextInt(stalls.size()));
+                        best = asks.get(s) < asks.get(best) ? s : best;
+                    }
+                    long ask = asks.get(best);
+                    if (ask <= worth) {
+                        do {
+                            buyer++;
+                        } while (BotMerchant.is(buyer));
+                        BotPrices.close(item, 1, ask, buyer, "stall");
+                        BotAsk.sold(best, k.id());
+                        asks.remove(best);
+                        if (tick >= ticks - 144) {
+                            ratio.add(ask / (double) fair);
+                        }
+                    }
+                }
+                for (Map.Entry<Integer, Long> e : asks.entrySet()) {
+                    BotPrices.unsold(bot(e.getKey()), item, e.getValue());
+                }
+                hours(1 / 6.0);
+            }
+            ratio.sort(null);
+            long[] out = {fair(k), low, ratio.isEmpty() ? 0 : Math.round(100 * ratio.get(ratio.size() / 2))};
+            trace = lotsPerSession + " lots and " + buyersPerSession + " buyers a session, seed " + seed + ", fair as % of what buyers pay:" + log + " end=" + Math.round(100 * out[0] / value)
+                    + "%, last day: low " + Math.round(100 * out[1] / value) + "%, median sale " + out[2] + "% of fair over " + ratio.size() + " sales";
+            return out;
+        } finally {
+            BotLearn.store = was;
+        }
+    }
+
+    /** owner (2027-01-01): the price follows what buyers pay and sales go near it, though the rest of what a seller lists sits unsold. With the learned multiplier down to 0.9^7 the same loop sold at 72% of the price. */
+    @Test
+    void aWantedItemSettlesAtWhatBuyersPayAndSellsNearThePrice() {
+        for (long seed = 1; seed <= 3; seed++) {
+            for (double start : new double[]{0.5, 3}) { // the market starts at twice, then at a third of what buyers pay
+                fresh();
+                double value = start * fair(EQUIP);
+                long[] r = loop(EQUIP, value, 3, 6, 72, seed, 3);
+                assertTrue(r[0] >= 0.7 * value && r[0] <= 1.4 * value && r[1] >= 0.7 * value, trace);
+                assertTrue(r[2] >= 85, trace);
+            }
+        }
+    }
+
+    /** More dropped than anyone wants: it ends at what the NPC pays, whatever the few buyers would give. */
+    @Test
+    void aGlutEndsAtTheNpcFloor() {
+        long[] r = loop(EQUIP, 0.5 * fair(EQUIP), 6, 1, 48, 1, 3);
+        assertTrue(r[0] <= 2 * lowest(EQUIP), trace);
+    }
+
     static BotTrade.Values values() {
         return new BotTrade.Values() {
             public int shopPrice(int id) {

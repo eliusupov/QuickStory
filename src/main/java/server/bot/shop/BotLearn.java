@@ -21,11 +21,13 @@ import java.util.function.IntUnaryOperator;
 /**
  * How each bot's own asks and bids fared, per item class (BotOrders.Cat): an EWMA multiplier on the ledger price, kept in `bot_learn`.
  * Asks that go unsold or are turned down drift down, asks taken at once drift up; bids turned down drift up, bids taken at once drift down.
- * The multiplier stays within BotAsk's markdown steps; its callers keep the NPC floor and the ledger's own ceiling.
+ * The multiplier stays within one BotAsk markdown step either way; its callers keep the NPC floor and the ledger's own ceiling.
+ * owner (2027-01-01): the ledger carries an item's price, the multiplier only his habit. Down to 0.9^7 the unsold junk of a class dragged his asks for all of it to half the price:
+ * what buyers wanted sold far under the price (72% in BotMarketSimTest, 55-70% live), and a sale under 85% of the price is no demand to the ledger, so those prices never rose.
  */
 public final class BotLearn {
     private static final Logger log = LoggerFactory.getLogger(BotLearn.class);
-    static final double LO = Math.pow(BotAsk.MARKDOWN, BotAsk.MAX_SESSIONS), HI = 1 / BotAsk.MARKDOWN;
+    static final double LO = BotAsk.MARKDOWN, HI = 1 / BotAsk.MARKDOWN;
     /** Learning rate per sample: a merchant moves fast, a noob slowly. */
     static final double RATE = 0.15, RATE_MERCHANT = 0.3, RATE_NOOB = 0.05;
     static final int NOOB_LEVEL = 30;
@@ -104,12 +106,12 @@ public final class BotLearn {
     /** The multiplier on his asks / bids for the class, 1 when nothing was learned. */
     static double ask(int botId, BotOrders.Cat c) {
         Row r = rows(botId).get(c.name());
-        return r == null ? 1 : r.ask();
+        return r == null ? 1 : clamp(r.ask()); // rows saved when the range was wider
     }
 
     static double bid(int botId, BotOrders.Cat c) {
         Row r = rows(botId).get(c.name());
-        return r == null ? 1 : r.bid();
+        return r == null ? 1 : clamp(r.bid());
     }
 
     /** His ask for the class: base x multiplier, a rise never past `cap` (the ledger's high) unless base is already above it, never under `floor` (the NPC's). */
