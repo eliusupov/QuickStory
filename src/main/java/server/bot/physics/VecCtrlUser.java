@@ -67,7 +67,7 @@ public class VecCtrlUser extends VecCtrl {
         if (ladder != null) {
             apY += inputY * climbStep();
             if (inputY < 0 && apY < ladder.y1) {
-                if (ladder.l != 0) {
+                if (ladder.uf != 0) { // Map.wz uf: it leads up onto a floor; without it he hangs at the top
                     apY = ladder.y1 - 5;
                     onAttachedObjectChanged(null, null, 0);
                 } else {

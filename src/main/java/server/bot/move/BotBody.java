@@ -509,7 +509,7 @@ public final class BotBody {
             if (via[s + 2] != 0) {
                 return (viaUp ? y <= via[s + 1] || phys.atTop() : y >= via[s + 1]) ? JUMP | (via[s + 2] < 0 ? LEFT : RIGHT) : viaUp ? UP : DOWN;
             }
-            return viaUp && phys.atTop() ? JUMP | phys.hopSide() : viaUp ? UP : DOWN;
+            return viaUp && phys.heldAtTop() ? JUMP | phys.hopSide() : viaUp ? UP : DOWN;
         }
         if (phys.onGround() || phys.climbing()) {
             viaSeg = -1;
@@ -526,7 +526,7 @@ public final class BotBody {
             if (e.hop() != 0) { // off sideways at the floor's height (a rope's top holds him, so there too)
                 return (up ? y <= e.toY() || phys.atTop() : y >= e.toY()) ? JUMP | (e.hop() < 0 ? LEFT : RIGHT) : up ? UP : DOWN;
             }
-            return up && phys.atTop() ? JUMP | phys.hopSide() : up ? UP : DOWN; // a rope holds him at its top: he hops off sideways
+            return up && phys.heldAtTop() ? JUMP | phys.hopSide() : up ? UP : DOWN;
         }
         if (!phys.onGround()) {
             int ropeX = e.grabX() != BotNav.Edge.NO_GRAB ? e.grabX() : e.x();

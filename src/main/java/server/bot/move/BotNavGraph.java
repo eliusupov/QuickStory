@@ -36,7 +36,7 @@ public abstract class BotNavGraph {
     private static final int SETTLE_MS = 800;
     private static final int NARROW = 2 * OVERSHOOT; // a ledge this narrow cannot hold the overshoot margins on both sides: only the engine check decides
     private static final int RUN_ROOM = 16; // floor behind the takeoff he needs to reach walking speed before it
-    private static final int MAX_JUMP_UP = (int) (JUMP_SPEED * JUMP_SPEED / (2 * GRAVITY)); // the apex of a full jump
+    private static final int MAX_JUMP_UP = (int) (JUMP_SPEED * JUMP_SPEED / (2 * GRAVITY)) + 1; // the apex of a full jump; the engine's 30 ms steps carry him up onto a ledge 78 px higher (Eos Tower's 100th floor)
     private static final double HOP_VY = JUMP_SPEED * 0.5; // JustJump on a rope (0x9f902e): half the jump's vy, 1.3 x walk speed sideways
     private static final double HOP_VX = WALK_SPEED * 1.3;
     private static final int HOP_RISE = (int) (HOP_VY * HOP_VY / (2 * GRAVITY));
@@ -206,7 +206,7 @@ public abstract class BotNavGraph {
         addWalkOffs();
         Map<Integer, java.util.Set<Integer>> jumps = new HashMap<>(); // platform -> platforms a jump was tried to
         graph.forEach((p, es) -> es.stream().filter(e -> e.kind() == Kind.JUMP).forEach(e -> jumps.computeIfAbsent(p, k -> new java.util.HashSet<>()).add(e.to())));
-        graph.values().parallelStream().forEach(this::keepCarried); // each list is judged alone, on read-only data
+        graph.values().parallelStream().forEach(es -> keepCarried(es, java.util.Set.of())); // each list is judged alone, on read-only data
         addTightJumps(jumps);
     }
 
@@ -214,8 +214,12 @@ public abstract class BotNavGraph {
     private void addTightJumps(Map<Integer, java.util.Set<Integer>> jumps) {
         Map<Integer, java.util.Set<Integer>> lost = new HashMap<>();
         jumps.forEach((p, to) -> {
-            java.util.Set<Integer> cut = new java.util.HashSet<>(to);
-            cut.removeAll(BotNav.bfs(graph, p).keySet());
+            java.util.Set<Integer> cut = new java.util.HashSet<>();
+            for (int l = 0; l < LEVELS.length; l++) { // a hasted body overshoots a small step that a plain one lands on
+                int need = 1 << l;
+                java.util.Set<Integer> there = BotNav.bfs(graph, p, e -> !usable(e, need)).keySet();
+                to.stream().filter(t -> !there.contains(t)).forEach(cut::add);
+            }
             cut.remove(p);
             if (!cut.isEmpty()) {
                 lost.put(p, cut);
@@ -237,7 +241,7 @@ public abstract class BotNavGraph {
                 }
             }
         });
-        lost.keySet().parallelStream().forEach(p -> keepCarried(graph.get(p)));
+        lost.keySet().parallelStream().forEach(p -> keepCarried(graph.get(p), kept.get(p).stream().filter(e -> usable(e, 1)).map(Edge::to).collect(java.util.stream.Collectors.toSet())));
         kept.forEach((p, es) -> graph.get(p).addAll(0, es));
     }
 
@@ -295,7 +299,7 @@ public abstract class BotNavGraph {
     }
 
     /** Drops the edges the engine does not take a body across: every check run must land on the target platform. A jump onto a ledge too narrow for that keeps the takeoffs where most runs land, if at least half of them do (he tries again from the floor below). A jump is checked at every level of LEVELS (`fits`): on a narrow ledge each level keeps its own best takeoffs, which only add ways to a ledge the base stats already reach. */
-    private void keepCarried(List<Edge> es) {
+    private void keepCarried(List<Edge> es, java.util.Set<Integer> atBase) {
         es.removeIf(e -> !plats.containsKey(e.to()));
         Map<Edge, int[]> landed = new HashMap<>();
         List<Map<Integer, Integer>> best = new ArrayList<>();
@@ -317,7 +321,7 @@ public abstract class BotNavGraph {
                 }
             }
         }
-        java.util.Set<Integer> reached = new java.util.HashSet<>(); // targets some edge reaches at the base stats
+        java.util.Set<Integer> reached = new java.util.HashSet<>(atBase); // targets some edge reaches at the base stats
         es.stream().filter(e -> e.kind() == Kind.PORTAL || lands(e, landed.get(e), 0, best)).forEach(e -> reached.add(e.to()));
         es.removeIf(e -> {
             if (e.kind() == Kind.PORTAL) {
@@ -404,7 +408,7 @@ public abstract class BotNavGraph {
                 jumped |= (keys & BotPhysics.JUMP) != 0;
                 b.advance(t, keys);
                 left |= b.busy();
-                if (left && !b.busy() && !jumped && platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi())) == e.from()) { // a step on the run-up, not the hop
+                if (left && !b.busy() && (!jumped || e.grabY() != Integer.MAX_VALUE) && platformOf(b.phys, new Point(b.phys.xi(), b.phys.yi())) == e.from()) { // a step on the run-up, not the hop; or a rope missed: he jumps for it again
                     left = false;
                 } else if (left && !b.busy()) {
                     for (int i = 0; i < SETTLE_MS; i += 50) { // a steep landing slides him off
@@ -531,7 +535,7 @@ public abstract class BotNavGraph {
         int h = y - footingY(up, x + dx);
         if ((h >= 1 || dx != 0 && h >= -MAX_DOWN_JUMP) && h <= MAX_JUMP_UP && Math.abs(dx) <= WALK_SPEED * airtime(h) + past
                 && (narrow(platformOf.get(up.getId())) || under(up, x + dx + Integer.signum(dx) * OVERSHOOT, y - MAX_JUMP_UP)
-                && (dx != 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP)))
+                && (dx != 0 || past > 0 || under(up, x - BotBody.ARRIVE, y - MAX_JUMP_UP) && under(up, x + BotBody.ARRIVE, y - MAX_JUMP_UP)))
                 && (dx == 0 || narrow(from) || (dx < 0 ? span.get(from)[1] - x : x - span.get(from)[0]) >= RUN_ROOM)
                 && clearsFloors(x, y, dx, h, platformOf.get(up.getId()))) {
             add(new Edge(from, platformOf.get(up.getId()), Kind.JUMP, x, x + dx, y - h));
@@ -612,8 +616,8 @@ public abstract class BotNavGraph {
         }
         if (pair) {
             ways.put(b, grab);
-            take.put(b, new int[]{x, Edge.NO_GRAB});
-            add(new Edge(b, t, k, x, x, footingY(top, x), grab));
+            take.put(b, new int[]{inside(b, x), Edge.NO_GRAB});
+            add(new Edge(b, t, k, inside(b, x), x, footingY(top, x), grab));
             add(new Edge(t, b, k, x, x, footingY(bottom, x)));
         }
         Map<Integer, Foothold> on = new HashMap<>();
@@ -648,8 +652,9 @@ public abstract class BotNavGraph {
         for (Map.Entry<Integer, Foothold> en : on.entrySet()) {
             int g = footingY(en.getValue(), x) <= y1 ? Integer.MAX_VALUE : grab;
             ways.putIfAbsent(en.getKey(), g);
-            take.put(en.getKey(), new int[]{x, Edge.NO_GRAB});
-            addWays(en.getKey(), x, Edge.NO_GRAB, g, k, x, top, bottom, pair, t, b, hops);
+            int tx = g == grab ? inside(en.getKey(), x) : x; // DOWN grabs a rope's top only right at it
+            take.put(en.getKey(), new int[]{tx, Edge.NO_GRAB});
+            addWays(en.getKey(), tx, Edge.NO_GRAB, g, k, x, top, bottom, pair, t, b, hops);
         }
         for (Map.Entry<Integer, Foothold> en : beside.entrySet()) {
             if (on.containsKey(en.getKey())) {
@@ -659,14 +664,20 @@ public abstract class BotNavGraph {
             int a = en.getKey(), end = clampX(f, x), dir = Integer.signum(x - end);
             ways.putIfAbsent(a, grab);
             boolean stand = Math.abs(x - end) <= GRAB_X; // a straight jump from a few px in catches it; further out only a running jump does
-            for (int back : stand ? new int[]{STAND_IN} : new int[]{0, 20}) {
-                int tx = end - dir * back;
+            for (int back : stand ? new int[]{STAND_IN, 20} : new int[]{0, 20}) {
+                int tx = end - dir * back, by = stand && back == STAND_IN ? Edge.NO_GRAB : x;
                 if (span.get(a)[0] <= tx && tx <= span.get(a)[1]) {
-                    take.putIfAbsent(a, new int[]{tx, stand ? Edge.NO_GRAB : x});
-                    addWays(a, tx, stand ? Edge.NO_GRAB : x, grab, k, x, top, bottom, pair, t, b, hops);
+                    take.putIfAbsent(a, new int[]{tx, by});
+                    addWays(a, tx, by, grab, k, x, top, bottom, pair, t, b, hops);
                 }
             }
         }
+    }
+
+    /** Where to stand under a rope that hangs over a floor's last few px: far enough in that coasting to a stop does not carry him off, near enough to catch it. */
+    private int inside(int p, int x) {
+        int[] s = span.get(p);
+        return s[1] - s[0] < 2 * BotBody.ARRIVE ? x : Math.max(s[0] + BotBody.ARRIVE, Math.min(s[1] - BotBody.ARRIVE, x));
     }
 
     private static int clampX(Foothold f, int x) {
@@ -798,7 +809,7 @@ public abstract class BotNavGraph {
 
     /** Seconds to rise h px and come back down to that height. */
     static double airtime(int h) {
-        return (JUMP_SPEED + Math.sqrt((double) JUMP_SPEED * JUMP_SPEED - 2.0 * GRAVITY * h)) / GRAVITY;
+        return (JUMP_SPEED + Math.sqrt(Math.max(0, (double) JUMP_SPEED * JUMP_SPEED - 2.0 * GRAVITY * h))) / GRAVITY;
     }
 
     public static int footingY(Foothold f, int x) {

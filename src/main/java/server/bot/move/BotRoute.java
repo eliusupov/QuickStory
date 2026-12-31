@@ -94,8 +94,10 @@ public final class BotRoute {
                 double vx = body.phys.hspeedPxPerSec();
                 return Math.abs(vx) < 1 ? 0 : vx > 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
             }
+            boolean landed = flew[0] && e.kind() == BotNav.Kind.JUMP && to != null && body.phys.onGround() && body.phys.xi() >= to.x1() && body.phys.xi() <= to.x2();
             flew[0] |= air;
-            return body.keys(e, from, to);
+            int k = body.keys(e, from, to);
+            return landed ? k & ~BotPhysics.JUMP : k; // wider floor: he may walk on, but the old hop is not jumped again
         };
         return body.keys(e, from, to);
     }

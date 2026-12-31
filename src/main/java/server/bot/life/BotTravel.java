@@ -311,7 +311,8 @@ public final class BotTravel {
             }
             case BOAT, NPC -> {
                 NPC n = npc(bot, l.kind() == Kind.BOAT ? SHANKS.npc() : Integer.parseInt(l.portal()));
-                return n == null ? drop() : clickable(bot.getPosition(), n.getPosition()) ? new Point(bot.getPosition()) : n.getPosition();
+                boolean climbing = bot.getStance() >= 14 && bot.getStance() <= 17; // he climbs on to a floor before he clicks: his own spot on a rope is over the floor below
+                return n == null ? drop() : !climbing && clickable(bot.getPosition(), n.getPosition()) ? new Point(bot.getPosition()) : n.getPosition();
             }
             default -> {
                 return new Point(bot.getPosition()); // @goto works anywhere
@@ -333,12 +334,75 @@ public final class BotTravel {
                 no = !canRide(bot, Integer.parseInt(l.portal()));
             }
             if (!no) {
-                return r;
+                return rightDoor(bot, nav, r);
+            }
+            Link out = l.kind() == Kind.PORTAL ? wayRound(bot, nav, l) : null;
+            if (out != null) {
+                List<Link> round = new ArrayList<>(r);
+                round.add(0, out);
+                return round;
             }
             dead.add(routeMap + ">" + l.portal());
             r = BotTravelMap.route(routeMap, dest, sails(bot), blocked, dead, BotTravelMap.variantOf(bot.getId()));
         }
         return r == null ? first : r;
+    }
+
+    /** Two doors to one map can open on halves of it that do not join (Drake cave 105090200): the leg through the one his next leg can be walked from. */
+    private static List<Link> rightDoor(Character bot, BotNav nav, List<Link> r) {
+        Link l = r.get(0);
+        if (nav == null || r.size() < 2 || l.kind() != Kind.PORTAL || r.get(1).kind() != Kind.PORTAL) {
+            return r;
+        }
+        List<Portal> doors = doors(bot.getMap(), l.to());
+        Portal first = bot.getMap().getPortal(l.portal());
+        if (doors.size() < 2 || first == null || !BotNav.ready(l.to())) {
+            return r;
+        }
+        MapleMap next = bot.getClient().getChannelServer().getMapFactory().getMap(l.to());
+        if (joined(next, first.getTarget(), r.get(1).portal())) {
+            return r;
+        }
+        int here = nav.platformAt(bot.getPosition());
+        for (Portal p : doors) {
+            if (nav.reaches(here, p.getPosition()) && joined(next, p.getTarget(), r.get(1).portal())) {
+                List<Link> other = new ArrayList<>(r);
+                other.set(0, new Link(l.to(), Kind.PORTAL, p.getName()));
+                return other;
+            }
+        }
+        return r;
+    }
+
+    /** He stands on the half of the map `l` cannot be walked to from: the door out to a neighbour whose other door leads back in on the right half, or null. */
+    private static Link wayRound(Character bot, BotNav nav, Link l) {
+        MapleMap map = bot.getMap();
+        int here = nav.platformAt(bot.getPosition());
+        for (Portal out : map.getPortals()) {
+            int m = out.getTargetMapId();
+            if (m == map.getId() || !BotNav.ready(m) || doors(map, m).size() < 2 || !doors(map, m).contains(out) || !nav.reaches(here, out.getPosition())) {
+                continue;
+            }
+            MapleMap beside = bot.getClient().getChannelServer().getMapFactory().getMap(m);
+            for (Portal back : doors(beside, map.getId())) {
+                if (joined(beside, out.getTarget(), back.getName()) && joined(map, back.getTarget(), l.portal())) {
+                    return new Link(m, Kind.PORTAL, out.getName());
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The plain portals from `map` to `to`. */
+    private static List<Portal> doors(MapleMap map, int to) {
+        return map.getPortals().stream().filter(p -> p.getTargetMapId() == to && (p.getScriptName() == null || p.getScriptName().isEmpty())).toList();
+    }
+
+    /** On `map` one can walk from portal `in` to portal `out`. */
+    private static boolean joined(MapleMap map, String in, String out) {
+        BotNav nav = BotNav.of(map);
+        Portal a = map.getPortal(in), b = map.getPortal(out);
+        return nav != null && a != null && b != null && nav.reaches(nav.platformAt(a.getPosition()), b.getPosition());
     }
 
     private Point drop() {

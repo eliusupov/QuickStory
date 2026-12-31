@@ -67,7 +67,7 @@ public final class BotPhysics {
             }
             int[][] lr = new int[ladders.length][];
             for (int i = 0; i < ladders.length; i++) {
-                lr[i] = new int[]{ladders[i][3], 0, ladders[i][0], ladders[i][1], ladders[i][2], 0};
+                lr[i] = new int[]{ladders[i][3], ladders[i][3], ladders[i][0], ladders[i][1], ladders[i][2], 0};
             }
             VecSpace.Info info = new VecSpace.Info();
             info.swim = swim;
@@ -379,8 +379,11 @@ public final class BotPhysics {
     public boolean climbing() { return u.ladder != null; }
     public boolean hurt() { return hurt; }
 
-    /** On a rope that holds him at its top end. */
+    /** At the top end of a rope or ladder. */
     public boolean atTop() { return u.ladder != null && u.apY <= u.ladder.y1; }
+
+    /** At a top end that leads onto no floor: only a hop gets him off. */
+    public boolean heldAtTop() { return atTop() && u.ladder.uf == 0; }
 
     /** Floor to walk on dx px beside him, up or down a slope. */
     public boolean floorAt(int dx) {

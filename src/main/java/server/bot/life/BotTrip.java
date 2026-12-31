@@ -32,6 +32,9 @@ public final class BotTrip {
     private long stillSince;
     private int watchStep = -2;
     static final long STILL_MS = 60_000, STILL_PX = 30; // live: a trip that has not moved him STILL_PX in STILL_MS (a rope he hangs on, a ledge the graph misreads) warps on
+    static final long WALK_MS = 180_000; // behaviour: a trip that has walked this long on one map without leaving it (a hop he keeps missing) warps on
+    private long walkMs, watchAt;
+    private int walkMap = -1;
     static final long LOOT_TRIP_MS = 20_000; // live: loot on the way swings at every mob in reach, and on a spawn spot they never run out: he walks on after this long a map
     public boolean forceWarp; // BotDry: this trip is stuck, so no route is trusted: he hides from real players and warps
 
@@ -60,6 +63,17 @@ public final class BotTrip {
     public boolean watch(MapleMap map, Point pos, long now) {
         boolean steady = watchStep == b.steps - 1; // a step something else took (a deal, a stay) is time he was not on this trip
         watchStep = b.steps;
+        if (!b.travel.active() || walkMap != map.getId()) {
+            walkMap = map.getId();
+            walkMs = 0;
+        } else if (steady && !b.engage.fighting && !b.rest.resting() && !b.shopper.running() && !b.travel.waiting(b.bot)) {
+            walkMs += now - watchAt;
+        }
+        watchAt = now;
+        if (walkMs > WALK_MS && !forceWarp) {
+            BotEvents.emit(b.bot, BotEvents.Kind.STUCK, pos.x, pos.y, (int) walkMs, -1);
+            forceWarp = true;
+        }
         if (!steady || !b.travel.active() || b.engage.fighting || b.rest.resting() || b.shopper.running() || b.travel.waiting(b.bot) || stillAt == null || stillMap != map.getId()
                 || Math.abs(pos.x - stillAt.x) + Math.abs(pos.y - stillAt.y) > STILL_PX) {
             stillAt = new Point(pos);
@@ -120,7 +134,7 @@ public final class BotTrip {
                     return true;
                 }
                 BotNav near = hide == null && b.body != null ? BotNav.of(map) : null;
-                Point foot = near == null ? null : near.ropeFoot(near.platformOf(b.body.phys, pos), to); // a portal up a rope that hangs off a ledge: to the ledge's takeoff first
+                Point foot = near == null || to.equals(pos) ? null : near.ropeFoot(near.platformOf(b.body.phys, pos), to); // a portal up a rope that hangs off a ledge: to the ledge's takeoff first
                 if (b.move.go(map, pos, hide != null ? hide : foot != null ? foot : to, BotTravel.STOP)) {
                     if (hide == null) {
                         meet(map, pos, to, now);

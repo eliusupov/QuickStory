@@ -363,7 +363,7 @@ public final class BotNav extends BotNavGraph {
         return bfs(g, from, e -> false);
     }
 
-    private static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from, java.util.function.Predicate<Edge> avoid) {
+    static Map<Integer, Edge> bfs(Map<Integer, List<Edge>> g, int from, java.util.function.Predicate<Edge> avoid) {
         Map<Integer, Edge> prev = new HashMap<>();
         ArrayDeque<Integer> q = new ArrayDeque<>();
         q.add(from);
