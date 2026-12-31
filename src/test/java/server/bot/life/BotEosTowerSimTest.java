@@ -40,4 +40,20 @@ class BotEosTowerSimTest {
         }
         assertTrue(stuck.isEmpty(), "still on " + stuck);
     }
+
+    /** The 5th floor's only way up is a jump onto the foot of a steep ramp; a miss drops him to the floor below and he tries again. Live, no bot got past it: they warped to Ludibrium. */
+    @Test
+    void theFifthFloorsRampIsJumped() throws Exception {
+        BotSim.initOnce();
+        for (client.Job job : new client.Job[]{client.Job.PRIEST, client.Job.HERMIT, client.Job.CRUSADER}) {
+            Point start = server.bot.BotMaps.portal(221020500, "under00");
+            try (BotSim s = new BotSim(true, 221020500, start, start, job, 100).live(3)) {
+                s.self.lead(null);
+                s.bot.setMapTransitionComplete();
+                s.self.travel.to(221020600);
+                s.run(240_000, () -> s.bot.getMapId() != 221020500);
+                assertTrue(s.bot.getMapId() == 221020600 && s.self.via == server.bot.BotEvents.Via.PORTAL.ordinal(), job + " on " + s.bot.getMapId() + " at " + s.bot.getPosition() + " via " + s.self.via);
+            }
+        }
+    }
 }

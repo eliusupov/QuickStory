@@ -335,7 +335,7 @@ public final class BotTravelMap {
         return sum;
     }
 
-    static boolean survives(Fighter f, Mob m) {
+    public static boolean survives(Fighter f, Mob m) {
         return (long) hit(f, m) * SURVIVE_HITS < f.maxHp();
     }
 

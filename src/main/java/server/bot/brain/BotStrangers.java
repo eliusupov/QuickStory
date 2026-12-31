@@ -53,6 +53,13 @@ public final class BotStrangers {
         }
     }
 
+    /** A boss map is a real player's while he is on it (owner): he trains elsewhere until that player has left. */
+    public void yieldMap(MapleMap map, Character player) {
+        if (b.avoid.getOrDefault(map.getId(), 0L) <= BotClock.now()) {
+            avoidMap(map, player.getId(), BotClock.now());
+        }
+    }
+
     public void pruneAvoid(long now) {
         b.avoid.entrySet().removeIf(e -> {
             Integer by = avoidBy.get(e.getKey());

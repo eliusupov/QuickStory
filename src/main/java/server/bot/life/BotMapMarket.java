@@ -112,7 +112,7 @@ public final class BotMapMarket {
     }
 
     /** The field boss of a map and the seconds its spawn point waits: {mob id, mobTime}; {0, 0} for none. A boss with a timer the server treats as a real respawn (SpawnPoint). */
-    static int[] boss(int map) {
+    public static int[] boss(int map) {
         return BOSSES.computeIfAbsent(map, m -> {
             Data life = BotTravelMap.map(m) == null ? null : BotTravelMap.map(m).getChildByPath("life");
             for (Data l : life == null ? List.<Data>of() : life) {

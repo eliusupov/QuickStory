@@ -5,6 +5,9 @@ import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotRoster;
+import server.bot.life.BotMapMarket;
+import server.bot.life.BotTravel;
+import server.bot.life.BotTravelMap;
 import server.bot.move.BotNav;
 import server.bot.physics.BotPhysics;
 import server.life.Monster;
@@ -62,7 +65,7 @@ public final class BotTarget {
             return m.isAlive() && !m.getStats().isFriendly();
         }
         return fair(m) && (hitsHim(m) // a mob hitting him he fights back, whoever's it is
-                || !ignores(m.getObjectId()) && !hopeless(m) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !claimed(m) && !m.damagedByOtherThan(oursP));
+                || !ignores(m.getObjectId()) && !hopeless(m) && (b.farmSpot == null || Math.abs(m.getPosition().x - b.farmSpot.x) <= FARM_RADIUS) && !(claimed(m) && !(m.isBoss() && b.bot.getParty() != null)) && !m.damagedByOtherThan(oursP)); // a party takes a boss together
     }
 
     private final java.util.function.IntPredicate oursP = this::ours;
@@ -80,7 +83,31 @@ public final class BotTarget {
     }
 
     private boolean fair(Monster m) {
-        return m.isAlive() && !m.getStats().isFriendly() && !m.isBoss() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0 && m.getLevel() <= b.bot.getLevel() + 10;
+        return m.isAlive() && !m.getStats().isFriendly() && m.getExp() > 0 && BotFight.mob(m.getId())[1] == 0 && m.getLevel() <= b.bot.getLevel() + 10 && (!m.isBoss() || takesBoss(m));
+    }
+
+    private int bossStep = -1, bossId, bossLevel, bossHp;
+    private MapleMap bossMap;
+    private boolean bossYield, bossFit;
+
+    /** A field boss he survives (as the map choice reads it), on the map he hunts on and with no real player there but his own party: it is the player's else. */
+    private boolean takesBoss(Monster m) {
+        MapleMap map = b.bot.getMap();
+        if (bossStep != b.steps || bossMap != map) {
+            bossStep = b.steps;
+            bossMap = map;
+            bossYield = b.bot.getEventInstance() != null || b.solo.passing(map) || !b.strangers.around(map).isEmpty();
+        }
+        if (bossYield) {
+            return false;
+        }
+        if (bossId != m.getId() || bossLevel != b.bot.getLevel() || bossHp != b.bot.getCurrentMaxHp()) {
+            bossId = m.getId();
+            bossLevel = b.bot.getLevel();
+            bossHp = b.bot.getCurrentMaxHp();
+            bossFit = BotTravelMap.survives(BotTravel.Fighter.of(b.bot), BotTravelMap.mob(bossId));
+        }
+        return bossFit;
     }
 
     /** A mob every swing of his misses is no target, not even one hitting him: he would stand at it for nothing. */
@@ -262,17 +289,23 @@ public final class BotTarget {
             return null;
         }
         List<BotFarm.Spot> his = new ArrayList<>(); // half a screen each way of a real player is that player's spot; the rest of the map is not
-        for (Character p : b.strangers.around(map)) {
+        List<Character> players = b.strangers.around(map);
+        if (!players.isEmpty() && b.leader() == null && b.farmSpot == null && !b.stay && b.bot.getEventInstance() == null && BotMapMarket.boss(map.getId())[0] > 0) {
+            b.strangers.yieldMap(map, players.get(0));
+        }
+        for (Character p : players) {
             Point at = p.getPosition();
             his.add(new BotFarm.Spot(nav.platformAt(at), at.x - BotFarm.SECTION_PX / 2, at.x + BotFarm.SECTION_PX / 2, 0));
         }
         Map<Integer, List<Monster>> byPlatform = new HashMap<>();
         List<Monster> all = monsters(map);
+        Monster boss = null;
         for (int i = 0; i < all.size(); i++) {
             Monster m = all.get(i);
             int p = farmable(m) && canHit(acc, m) && snap.bodyAboveFloor(i, nav) <= REACH_UP_PX ? platAt(i, nav) : -1; // a flyer over a void is on no floor he can reach it from
             if ((p == here || reach.containsKey(p)) && !within(his, p, m.posX())) {
                 byPlatform.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
+                boss = m.isBoss() && (boss == null || m.getObjectId() == targetId) ? m : boss;
             }
         }
         if (b.farmSpot == null && b.leader() == null && !b.stay) {
@@ -288,6 +321,9 @@ public final class BotTarget {
         }
         if (b.farmSpot != null) { // a given spot is farmed where it is: nothing on its platform means he waits there, not that he wanders off
             return keep(nearest(b.style, byPlatform.getOrDefault(nav.platformAt(b.farmSpot), List.of()), pos, targetId));
+        }
+        if (boss != null && !b.circuit.follow) { // the boss before his stretch or platform, wherever on the map it is
+            return keep(boss);
         }
         if (b.bot.getParty() != null && !b.circuit.follow) { // in a party each member holds one platform
             int plat = b.camp.partyPlatform(nav, map, pos, byPlatform, BotClock.now());

@@ -138,6 +138,10 @@ public final class BotLoot {
         if (bot.getEventInstance() != null && (it.getItemId() == BotKpq.COUPON || it.getItemId() == BotKpq.PASS || server.bot.party.BotHpq.pqItem(it.getItemId()) || server.bot.party.BotLpq.pqItem(it.getItemId()) || it.getQuest() > 0)) { // a PQ item is the party's, not one player's
             return false;
         }
+        if (map != null && bot.getEventInstance() == null && bot.getParty() != null && it.getDropper() instanceof Monster m && m.isBoss() // owner: a boss killed in a party with a real player drops for the player
+                && map.getCharacters().stream().anyMatch(c -> !(c.getClient() instanceof BotClient) && bot.isPartyMember(c))) {
+            return true;
+        }
         if (map == null || it.getOwnerId() == bot.getId()) {
             return false;
         }
