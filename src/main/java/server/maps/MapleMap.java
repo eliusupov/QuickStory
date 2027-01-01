@@ -732,9 +732,9 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 1.5f;
+            adjustedChanceMultiplier = 1.25f; // owner, 2027-01-01: 1.5 before
             if (boss) {
-                adjustedChanceMultiplier = 0.15f;
+                adjustedChanceMultiplier = 0.125f; // x boss_drop_rate 10: the same 1.25
             }
         }
 
@@ -753,10 +753,10 @@ public class MapleMap {
 
          // stars/bullets drop rate
          if (ItemConstants.isThrowingStar(itemId) || ItemConstants.isBullet(itemId)) {
-            adjustedChanceMultiplier = 3.0f;
+            adjustedChanceMultiplier = 2.0f; // owner, 2027-01-01: 3 before
 
             if (boss) {
-                adjustedChanceMultiplier = 0.3f;
+                adjustedChanceMultiplier = 0.2f;
             }
         }
 

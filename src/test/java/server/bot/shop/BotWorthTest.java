@@ -114,6 +114,41 @@ class BotWorthTest {
         BotWorth.data = BotWorth.REAL;
     }
 
+    /** owner (2027-01-01): a scrolled copy sold at its own worth is a sale at the price, wherever the price has moved to; sold at half of it, it is a bargain. Before, it was measured against the starting estimate and never raised a price that had risen. */
+    @Test
+    void aScrolledCopySoldAtItsWorthIsASaleAtThePrice() {
+        BotPrices.reset();
+        try {
+            confidence.put(MAPLE_AXE, 1.0);
+            Equip clean = equip(MAPLE_AXE, 63, 7, 0);
+            int buyer = 1_000;
+            for (int i = 0; i < 10; i++) { // the market takes it well over its estimate
+                for (int j = 0; j < 3; j++) {
+                    BotPrices.close(clean, 1, BotPrices.fair(clean), ++buyer, "stall");
+                }
+                BotLedger.tick();
+                ledger.put(MAPLE_AXE, BotLedger.price(MAPLE_AXE));
+            }
+            long price = BotLedger.price(MAPLE_AXE);
+            assertTrue(price > 2 * BotWorth.prior(MAPLE_AXE), price + " over " + BotWorth.prior(MAPLE_AXE));
+            Equip failed = equip(MAPLE_AXE, 63, 4, 0); // three slots burnt: worth less than a clean one
+            long worth = BotPrices.fair(failed);
+            assertTrue(worth < price && worth > 0, worth + " of " + price);
+            for (int j = 0; j < 3; j++) {
+                BotPrices.close(failed, 1, worth / 2, ++buyer, "stall");
+            }
+            BotLedger.tick();
+            assertEquals(price, BotLedger.price(MAPLE_AXE), "at half its worth it is a bargain, not demand");
+            for (int j = 0; j < 3; j++) {
+                BotPrices.close(failed, 1, worth, ++buyer, "stall");
+            }
+            BotLedger.tick();
+            assertTrue(BotLedger.price(MAPLE_AXE) > price, "sold at its own worth: " + BotLedger.price(MAPLE_AXE) + " from " + price);
+        } finally {
+            BotPrices.reset();
+        }
+    }
+
     private static Equip equip(int id, int watk, int slotsLeft, int successes) {
         Equip e = new Equip(id, (short) 0);
         e.setWatk((short) watk);

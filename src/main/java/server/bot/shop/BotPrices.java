@@ -65,13 +65,16 @@ public final class BotPrices {
             return BotValue.value(id);
         }
 
+        /**
+         * This copy's worth over a clean one's today (BotWorth), so a scrolled or lucky copy sold at its own worth is a sale at the price. Before, a scrolled copy was measured
+         * against the item's starting estimate: once the price had moved from it, such a sale read as a bargain (price above the estimate) or as demand at any price (below it).
+         */
         public double quality(Item item) {
-            if (!(item instanceof Equip e)) {
+            if (!(item instanceof Equip)) {
                 return 1;
             }
-            double model = model(e.getItemId());
-            return BotValue.touched(e) && model > 0 ? BotValue.scrolled(e, BotValue.ownJob(e.getItemId(), 0)) / model
-                    : 1 + BotValue.QUALITY_WEIGHT * BotValue.rollQuality(e, BotTrade.REAL.reqJob(e.getItemId()));
+            long clean = BotWorth.fair(item.getItemId());
+            return clean > 0 ? BotWorth.unit(item)[0] / (double) clean : 1;
         }
 
         public long now() {
@@ -224,6 +227,13 @@ public final class BotPrices {
                 old.forEach(i -> wanters.merge(i, -1, Integer::sum));
             }
             ids.forEach(i -> wanters.merge(i, 1, Integer::sum));
+        }
+    }
+
+    /** The ids his current plan names: what he looks for in the Free Market. */
+    public static Set<Integer> wantedBy(int charId) {
+        synchronized (wants) {
+            return wants.getOrDefault(charId, Set.of());
         }
     }
 

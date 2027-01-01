@@ -338,6 +338,11 @@ public final class BotWorth {
         return instance(d, e, clean(d, e.getItemId()), traits(d, e));
     }
 
+    /** What a clean copy goes for today, per piece: the market's price inside its limits. */
+    static long fair(int id) {
+        return clean(data, id).fair();
+    }
+
     /** Prior value of a clean item before any trade history, per piece. */
     static long prior(int id) {
         return prior(id, false);

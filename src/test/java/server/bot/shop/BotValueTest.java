@@ -32,13 +32,13 @@ class BotValueTest {
 
     @Test
     void dropMultiplierPinsEachClass() {
-        assertEquals(1.5f, MapleMap.dropMultiplier(1472001, false, true));
-        assertEquals(0.15f, MapleMap.dropMultiplier(1472001, true, true));
+        assertEquals(1.25f, MapleMap.dropMultiplier(1472001, false, true));
+        assertEquals(0.125f, MapleMap.dropMultiplier(1472001, true, true));
         assertEquals(1.5f, MapleMap.dropMultiplier(4000000, false, true));
         assertEquals(0.015f, MapleMap.dropMultiplier(4000000, false, false));
         assertEquals(0f, MapleMap.dropMultiplier(2060000, false, true), "arrows never drop");
-        assertEquals(3f, MapleMap.dropMultiplier(2070000, false, true));
-        assertEquals(0.3f, MapleMap.dropMultiplier(2070000, true, true));
+        assertEquals(2f, MapleMap.dropMultiplier(2070000, false, true));
+        assertEquals(0.2f, MapleMap.dropMultiplier(2070000, true, true));
         assertEquals(4f, MapleMap.dropMultiplier(2040501, false, true));
         assertEquals(0.4f, MapleMap.dropMultiplier(2040501, true, true));
         assertEquals(1f, MapleMap.dropMultiplier(2049100, false, true), "chaos 60%");

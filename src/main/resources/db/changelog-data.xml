@@ -2499,4 +2499,8 @@
         <comment>Owner: stars are worth the damage they add. Thieves wanted no star past one better set, so the prices of stars no NPC sells sank to the NPC's (Kumbi 1,847, Tobi 106,790); they start over at their estimate (BotValue.starValue). Subi and Icicle are NPC-sold.</comment>
         <sql>DELETE FROM bot_price WHERE item BETWEEN 2070001 AND 2070099 AND item &lt;&gt; 2070010</sql>
     </changeSet>
+    <changeSet id="218" author="owner">
+        <comment>Owner: Inkwell's Onyx Apple 10,000,000 -> 2,000,000.</comment>
+        <sql>UPDATE shopitems SET price = 2000000 WHERE shopid = 9000069 AND itemid = 2022179</sql>
+    </changeSet>
 </databaseChangeLog>

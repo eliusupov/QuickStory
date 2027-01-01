@@ -483,6 +483,14 @@ public final class BotBrowse {
         all.removeIf(o -> seen(r, o, now));
         List<MapObject> pick = new ArrayList<>(all.stream().filter(o -> weight(o) > 1).toList()); // a real player's stall is always on his round
         all.removeAll(pick);
+        Set<Integer> ids = BotPrices.wantedBy(c.getId());
+        for (java.util.Iterator<MapObject> i = all.iterator(); i.hasNext() && pick.size() < STALLS_PER_ROOM; ) { // and so is one listing what his plan names
+            MapObject o = i.next();
+            if (lists(o, ids)) {
+                pick.add(o);
+                i.remove();
+            }
+        }
         while (pick.size() < STALLS_PER_ROOM && !all.isEmpty()) {
             MapObject o = draw(all, BotBrowse::weight, rng);
             all.remove(o);
@@ -663,11 +671,40 @@ public final class BotBrowse {
         return Server.getInstance().getWorld(BotCreate.WORLD).getChannel(channel).getMapFactory().getMap(id);
     }
 
-    /** Another room on his channel with a stall in it, one he has not seen this trip, or 0. */
+    /**
+     * Another room on his channel with a stall in it, one he has not seen this trip, or 0. owner (2027-01-01): he looks for what his plan names, as a player reads the shop names or asks the owl:
+     * a room with a stall listing it that he has not looked into lately comes first. Before, every trip was a random walk and three of four looks found nothing he wanted.
+     */
     private int next(Character c) {
-        int id = pickRoom(rooms, x -> rawStalls(c, room(c.getClient().getChannel(), x)), rng);
+        Set<Integer> ids = BotPrices.wantedBy(c.getId());
+        long now = server.bot.BotClock.now();
+        int id = ids.isEmpty() ? 0 : pickRoom(rooms, x -> {
+            List<MapObject> in = rawStalls(c, room(c.getClient().getChannel(), x));
+            in.removeIf(o -> seen(r, o, now) || !lists(o, ids));
+            return in;
+        }, rng);
+        if (id == 0) {
+            id = pickRoom(rooms, x -> rawStalls(c, room(c.getClient().getChannel(), x)), rng);
+        }
         rooms.add(id);
         return id;
+    }
+
+    /** The stall has one of these items on sale; read once per room he enters or picks, never per tick. */
+    static boolean lists(MapObject stall, Set<Integer> ids) {
+        if (ids.isEmpty()) {
+            return false;
+        }
+        try {
+            for (PlayerShopItem it : items(stall)) {
+                if (onSale(it) && ids.contains(it.getItem().getItemId())) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException e) { // a sale changed the list under him: he did not catch what it sells
+            return false;
+        }
+        return false;
     }
 
     private static boolean bagFull(Character c) {

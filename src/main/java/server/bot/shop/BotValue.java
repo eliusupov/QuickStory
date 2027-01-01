@@ -478,9 +478,12 @@ public final class BotValue {
         return Math.min(CAP, Math.round(STAR_BASE * Math.pow(STAR_STEP, watk + reqLevel / STAR_LEVEL_STEP - 17)));
     }
 
-    /** Unit value in mesos of a fresh item (base stats) before any trade history: BotWorth's prior inside floor..ceiling. */
+    /**
+     * Unit value in mesos of a fresh item (base stats): what the market pays for a clean one today, its estimate until the market has met it (BotWorth.fair).
+     * Before it was the estimate for good, so what a stall is worth, what to store and a swap in a trade counted scrolls, stars and potions at a price the market had long left.
+     */
     static long value(int itemId) {
-        return BotWorth.prior(itemId);
+        return BotWorth.fair(itemId);
     }
 
     static long base(int itemId) {
