@@ -229,12 +229,37 @@ public final class BotPlan {
                 if (v.kind() == Kind.USE && item instanceof Equip e && BotGear.gain(bot, mobs(bot), e) > 0) {
                     wear.put(it, BotGear.slotOf(item.getItemId()));
                 }
+            } else {
+                tooDear(bot, it, sellerId, tired);
             }
         }
         want.sort(Comparator.comparingLong(Buy::surplus).reversed());
         Set<Integer> slots = new HashSet<>();
         want.removeIf(b -> wear.getOrDefault(b.it(), 0) != 0 && wear.get(b.it()) != BotGear.RING_SLOTS[0] && !slots.add(wear.get(b.it()))); // two gloves on one stall: he takes the better buy, not both
         return want;
+    }
+
+    /**
+     * The market hears a listing at or under its worth that he left for its price: he would use it today and it is worth at least half the ask to him, or he cannot pay it.
+     * Gear for later, a whim and a flip are bargain hunting, not demand.
+     */
+    private static void tooDear(Character bot, PlayerShopItem it, int sellerId, double tired) {
+        Item item = it.getItem();
+        int id = item.getItemId(), qty = Math.max(1, item.getQuantity());
+        long ask = it.getPrice(), worth = Math.round(BotPrices.fair(item) * units(bot, id, qty));
+        if (ask <= 0 || ask > worth || !BotItems.exists(id) || !tradeable(item) || sameAccount(bot, sellerId) || bot.getInventory(ItemConstants.getInventoryType(id)).getNumFreeSlot() == 0) {
+            return;
+        }
+        Long sold = SOLD.get(key(bot.getId(), id));
+        if (sold != null && BotClock.now() - sold < NO_BUYBACK_MS) {
+            return;
+        }
+        BotPlan plan = of(bot);
+        long seen = Math.round(BotPrices.perceived(bot, item) * units(bot, id, qty));
+        long pays = Math.min(plan.spendable, Math.min(useLimit(bot, item, qty, ask, seen, plan, tired, false), elsewhere(bot, item, seen, ask, tired)));
+        if (pays < ask && 2 * pays >= ask) {
+            BotPrices.dear(sellerId, id, ask, worth);
+        }
     }
 
     public enum Why { OK, NO_USE, CANT_AFFORD, NO_SLOT, SOLD_IT }
@@ -344,7 +369,7 @@ public final class BotPlan {
         }
         double units = units(bot, id, qty);
         long seen = Math.round(BotPrices.perceived(bot, item) * units);
-        long limit = Math.min(useLimit(bot, item, qty, price, seen, plan, tired), elsewhere(bot, item, seen, price, tired));
+        long limit = Math.min(useLimit(bot, item, qty, price, seen, plan, tired, true), elsewhere(bot, item, seen, price, tired));
         boolean deal = price <= DEAL * BotPrices.fair(item) * units;
         boolean target = plan.target != null && plan.target.want().target().fits(id);
         if (limit > 0 && price <= limit && (price <= plan.allowance || deal || target || item instanceof Equip)) { // gear that makes him stronger is worth all of spendable, not just today's allowance
@@ -385,8 +410,8 @@ public final class BotPlan {
         return pieces.stream().filter(p -> p.ref() != null).mapToLong(p -> resale(c, p.ref())).sum();
     }
 
-    /** Most he pays to use it, 0 when he has no use for it. */
-    private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan, double tired) {
+    /** Most he pays to use it, 0 when he has no use for it. ahead: gear he grows into counts too. */
+    private static long useLimit(Character c, Item item, int qty, long price, long seen, BotPlan plan, double tired, boolean ahead) {
         int id = item.getItemId();
         long hi = Math.min(Math.round(HI * seen), storeTotal(c, item, qty));
         long shop = BotValue.shopPrice(id);
@@ -404,9 +429,8 @@ public final class BotPlan {
                         : Math.round((HI + (NEED_MAX - HI) * tired) * seen); // no store has it: over fair the more he has looked
                 return Math.min(gain, ceiling);
             }
-            double share = BotGear.aheadShare(c, id);
-            long ahead = Math.round(share * seen);
-            return share >= 0.5 ? ahead : 0; // owner: he buys to progress: a piece too far off to keep (BotValue.fate sells it) is not bought, so nobody buys gear to list it again
+            double share = ahead ? BotGear.aheadShare(c, id) : 0;
+            return share >= 0.5 ? Math.round(share * seen) : 0; // owner: he buys to progress: a piece too far off to keep (BotValue.fate sells it) is not bought, so nobody buys gear to list it again
         }
         if (id / 10000 == 204 || id == ItemId.WHITE_SCROLL) {
             long steps = scrollSteps(c, id, price / qty);

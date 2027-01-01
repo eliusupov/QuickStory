@@ -57,7 +57,7 @@ final class BotStall {
     boolean open;
     private long shoutAt, pricedAt;
     private int pricedLeft;
-    static final long REPRICE_MS = 10 * 60_000; // owner: bots never leave a stall overnight; nothing sold in this long and he closes and reopens it a markdown lower
+    static final long REPRICE_MS = 10 * 60_000; // owner: bots never leave a stall overnight; nothing sold in this long and he closes and reopens it, what sat there a step down its ladder (BotAsk)
 
     BotStall(BotTrade.Values values, int channel, MapleMap room, Point spot) {
         this.values = values;
@@ -192,7 +192,6 @@ final class BotStall {
                 pricedLeft = left;
                 pricedAt = now;
             } else if (now - pricedAt >= REPRICE_MS && java.util.Arrays.stream(shop.getVisitors()).allMatch(java.util.Objects::isNull)) { // not with a buyer inside
-                shop.getItems().stream().filter(i -> i.isExist() && i.getBundles() > 0).forEach(i -> server.bot.shop.BotPrices.unsold(c, i.getItem(), i.getPrice()));
                 close(c);
                 open = create(c);
                 pricedAt = now;

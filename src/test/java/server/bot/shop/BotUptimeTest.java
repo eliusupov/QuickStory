@@ -89,7 +89,7 @@ class BotUptimeTest {
         BotLedger.reset();
         BotLedger.src = mem;
         BotLedger.load();
-        assertEquals(11_000, price);
+        assertEquals(10_334, price); // one sale alone: a third of a step (BotLedger.FULL)
         assertEquals(price, BotLedger.price(ID));
     }
 

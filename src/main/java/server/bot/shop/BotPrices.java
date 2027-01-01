@@ -160,12 +160,28 @@ public final class BotPrices {
         return p <= cap ? p : Math.round(cap * (1 - width * (u + 1) / 2)); // owner: a range, not every seller at the cap
     }
 
-    /** A stall listing that sat a whole stall session unsold: the market hears it when it was at or under the item's worth. */
-    public static void unsold(Character c, Item item, long price) {
-        int id = item.getItemId();
-        if (price <= Math.round(fair(item) * BotPlan.units(c, id, Math.max(1, item.getQuantity())))) {
-            BotLedger.unsold(id);
+    // ponytail: stall owner+item -> when the market last heard it was too dear, grows with listings; emptied of the old ones past DEAR_MAX
+    private static final Map<Long, Long> DEAR = new ConcurrentHashMap<>();
+    private static final int DEAR_MAX = 20_000;
+
+    /**
+     * A buyer with a use for a listing left it for its price (ask and worth: the listing's totals). The market hears it when the ask was at or under the copy's worth,
+     * once per stall, item and ten minutes: a listing is one voice however many walk past it, as a copy sells once.
+     */
+    public static void dear(int sellerId, int itemId, long ask, long worth) {
+        if (ask > worth) {
+            return;
         }
+        long now = src.now(), key = ((long) sellerId << 32) | itemId;
+        Long last = DEAR.get(key);
+        if (last != null && now - last < BotLedger.TICK_MS) {
+            return;
+        }
+        if (DEAR.size() > DEAR_MAX) {
+            DEAR.values().removeIf(t -> now - t >= BotLedger.TICK_MS);
+        }
+        DEAR.put(key, now);
+        BotLedger.dear(itemId);
     }
 
     /** owner: a white scroll never goes for less than this (Inkwell sells it at 2.5m); 0 = no such floor. */
@@ -242,6 +258,7 @@ public final class BotPrices {
         wants.clear();
         wanters.clear();
         seen.clear();
+        DEAR.clear();
         src = REAL;
         BotLedger.reset();
     }

@@ -21,7 +21,9 @@ public final class BotAsk {
     static final double CEIL_SPREAD = 0.1;
     static final double MARKDOWN = 0.9;         // the market's step: a quick sale's next ask is about 1 / MARKDOWN (+10%) higher (BotLearn)
     static final double CUT = 0.85;             // owner: per unsold session, a stall reopened after BotStall.REPRICE_MS with no sale
-    static final int MAX_SESSIONS = 7;          // owner: unsold this many sessions (0.85^6, ~40%) and it goes to the NPC
+    static final int MAX_SESSIONS = 7;          // owner: unsold this many sessions (0.85^5, ~44%) and it goes to the NPC
+    static final int HOLD = 2;                  // his first price stands this many sessions before the markdowns start: ten minutes with no buyer walking past is no verdict on it
+    static final long QUOTED_MS = 3 * 3_600_000L; // offered in chat this long, never in a stall, nobody took it: the NPC
     static final double UNDERCUT_MIN = 0.01, UNDERCUT_MAX = 0.05;
     static final double IGNORE_BELOW = 0.6;     // a seen ask under this x fair is ignored
     static final long SEEN_MS = 3 * 3_600_000L, ENTRY_MS = 24 * 3_600_000L;
@@ -43,6 +45,10 @@ public final class BotAsk {
         /** The ledger's high for the item, per piece. */
         default long high(Item it) {
             return Math.round(fair(it) * 1.2);
+        }
+
+        /** He gave up on a copy nobody bought down its whole ladder. */
+        default void gaveUp(int id) {
         }
     }
 
@@ -68,6 +74,9 @@ public final class BotAsk {
                 return BotPrices.range(it).ceil();
             }
 
+            public void gaveUp(int id) {
+                BotLedger.gaveUp(id);
+            }
         };
     }
 
@@ -172,8 +181,13 @@ public final class BotAsk {
         return list(c, keep, v, rng, BotMerchant.is(c.getId()) ? 0 : BotEcon.quickCut(BotValue.shortOfMesos(c), false, c.getId()) / 2);
     }
 
-    static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
-        return list(c, keep, v, rng, 0);
+    /** What he asks for each in chat, an advert or a deal: his stall's price when it stands in one, else the price he would open at. Naming a price marks nothing down and lists nothing. */
+    static List<BotTrade.Priced> quote(Character c, List<Item> keep, BotTrade.Values v, Random rng) {
+        List<BotTrade.Priced> out = new ArrayList<>();
+        for (Line l : plan(c.getId(), keep, BotTrade.trader(c.getId()), v, c.getJob().getId(), false, rng, real(c), server.bot.BotClock.now(), true)) {
+            out.add(new BotTrade.Priced(l.item(), l.ask()));
+        }
+        return out;
     }
 
     private static List<BotTrade.Priced> list(Character c, List<Item> keep, BotTrade.Values v, Random rng, double cut) {
@@ -189,8 +203,15 @@ public final class BotAsk {
         return out;
     }
 
+    /** A stall opened or reopened: what sat unsold walks down its ladder. */
     static List<Line> plan(int charId, List<Item> keep, BotTrade.Trader t, BotTrade.Values v, int job, boolean fmRoom,
                            Random rng, Env env, long now) {
+        return plan(charId, keep, t, v, job, fmRoom, rng, env, now, false);
+    }
+
+    /** quote: he only names his prices (chat, adverts, deals): no markdown, no unsold session, no mistake. Before, every advert and chat offer cut each price 15% and handed the item to the NPC after seven. */
+    static List<Line> plan(int charId, List<Item> keep, BotTrade.Trader t, BotTrade.Values v, int job, boolean fmRoom,
+                           Random rng, Env env, long now, boolean quote) {
         List<Line> out = new ArrayList<>();
         boolean mistaken = false;
         Map<Integer, long[]> priced = new HashMap<>(); // item id -> {ask, fair} of the first copy listed in this call
@@ -211,17 +232,29 @@ public final class BotAsk {
                 continue;
             }
             Entry e = ASKS.get(key(charId, id));
-            if (e != null && (now - e.at > ENTRY_MS || better(e, unitFair))) {
+            if (e != null && (now - e.at > ENTRY_MS || better(e, unitFair) || !quote && e.sessions == 0 && !e.npc)) { // only quoted so far: the stall prices it by today's market
                 ASKS.remove(key(charId, id));
                 e = null;
             }
-            if (e != null) {
+            if (e != null && quote) {
+                if (!e.npc && e.sessions == 0 && now - e.at > QUOTED_MS && !prized(e.last, floor) && !BotValue.rare(it)) {
+                    e.npc = true;
+                }
+                if (e.npc) {
+                    continue;
+                }
+                ask = e.last;
+            } else if (e != null) {
                 boolean held = e.sessions >= MAX_SESSIONS && prized(e.last, floor); // it keeps its last price until the entry ends, then starts over
                 if (!e.npc && !held) {
                     BotLearn.unsold(charId, BotPlan.cat(id));
                 }
-                ask = held ? e.last : Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
-                if (!held && (e.npc || e.sessions >= MAX_SESSIONS || ask < floor) && !BotValue.rare(it)) {
+                ask = held || e.sessions < HOLD ? e.last : Math.max(cost, BotTrade.roundDown(Math.round(e.last * CUT)));
+                boolean over = e.sessions >= MAX_SESSIONS || ask < floor;
+                if (!e.npc && over && e.last <= fair) { // the ladder ended and nobody bought it at or under its worth: the market hears it
+                    env.gaveUp(id);
+                }
+                if (!held && (e.npc || over) && !BotValue.rare(it)) {
                     e.npc = true;
                     continue;
                 }
@@ -251,7 +284,7 @@ public final class BotAsk {
                 Entry n = new Entry();
                 n.last = ask;
                 n.fair = unitFair;
-                n.sessions = 1;
+                n.sessions = quote ? 0 : 1;
                 n.at = now;
                 n.up = server.bot.BotUptime.now();
                 ASKS.put(key(charId, id), n);
@@ -259,7 +292,7 @@ public final class BotAsk {
             priced.put(id, new long[]{ask, fair});
             boolean mistake = false;
             long due = MISTAKE_AT.get();
-            if (!mistaken && BotPrices.least(id) == 0 && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
+            if (!quote && !mistaken && BotPrices.least(id) == 0 && fmRoom && ask > 1 && !worked(it) && now >= due && MISTAKE_AT.compareAndSet(due, now + MISTAKE_EVERY_MS / 2 + (long) (rng.nextDouble() * MISTAKE_EVERY_MS))) {
                 mistake = mistaken = true;
                 ask = Math.max(1, Math.round(rng.nextDouble() < 0.75 ? ask * (0.20 + rng.nextDouble() * 0.05) : ask / 10.0));
             }

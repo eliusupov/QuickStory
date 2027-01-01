@@ -101,7 +101,7 @@ public final class BotEcon implements BotMarket {
         boolean merchant = BotMerchant.is(bot.getId());
         double cut = merchant ? 0 : quickCut(BotValue.shortOfMesos(bot), BotPlan.of(bot).saving(), bot.getId());
         List<Offer> out = new ArrayList<>();
-        for (BotTrade.Priced p : BotAsk.list(bot, forSale(bot), BotTrade.REAL, new Random(bot.getId()))) {
+        for (BotTrade.Priced p : BotAsk.quote(bot, forSale(bot), BotTrade.REAL, new Random(bot.getId()))) {
             Item it = p.item();
             if (merchant) {
                 out.add(BotMerchant.offer(bot, it, p.price(), total(bot, it)));

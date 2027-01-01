@@ -123,10 +123,11 @@ class BotAskTest {
         try (var db = BotPlanTest.noRows()) {
         Random r = new Random(3);
         long first = plan(9, RARE, false, r, NOW).get(0).ask();
-        long second = plan(9, RARE, false, r, NOW).get(0).ask();
-        assertTrue(second <= first * 0.86, first + " " + second);
+        assertEquals(first, plan(9, RARE, false, r, NOW).get(0).ask(), "his first price stands BotAsk.HOLD sessions");
+        long third = plan(9, RARE, false, r, NOW).get(0).ask();
+        assertTrue(third <= first * 0.86, first + " " + third);
         assertFalse(BotAsk.npc(9, RARE));
-        int sessions = 2;
+        int sessions = 3;
         while (!plan(9, RARE, false, r, NOW).isEmpty()) {
             sessions++;
         }
@@ -158,7 +159,7 @@ class BotAskTest {
             for (int i = 0; i < ask.length; i++) {
                 ask[i] = BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, rich, NOW).get(0).ask();
             }
-            assertTrue(ask[1] < ask[0] && ask[6] < ask[5], "marked down each time");
+            assertTrue(ask[1] == ask[0] && ask[2] < ask[1] && ask[6] < ask[5], "held once, then marked down each time");
             assertEquals(ask[6], ask[11], "then held");
             assertFalse(BotAsk.npc(9, RARE));
             assertTrue(BotAsk.stale(9, RARE), "a merchant gives way on it");
@@ -186,14 +187,50 @@ class BotAskTest {
         try (var db = BotPlanTest.noRows()) {
         Random r = new Random(4);
         assertFalse(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, tight, NOW).isEmpty());
+        assertFalse(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, tight, NOW).isEmpty(), "his first price stands a second session");
         assertTrue(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, tight, NOW).isEmpty());
         assertTrue(BotAsk.npc(9, RARE));
+        }
+    }
+
+    /** owner (2027-01-01): naming a price in chat, an advert or a deal is no unsold stall session. Before, each one cut the price 15% and the seventh handed the item to the NPC: more than half of all markdowns. */
+    @Test
+    void namingAPriceMarksNothingDownAndOnlyAStallSessionDoes() {
+        try (var db = BotPlanTest.noRows()) {
+            Random r = new Random(3);
+            long quoted = BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, true, r, E, NOW, true).get(0).ask();
+            for (int i = 1; i <= 20; i++) {
+                List<BotAsk.Line> l = BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, true, r, E, NOW + i * 60_000L, true);
+                assertEquals(quoted, l.get(0).ask(), "quote " + i);
+            }
+            assertFalse(BotAsk.npc(9, RARE) || BotAsk.stale(9, RARE), "twenty offers in chat are no unsold session");
+            long first = plan(9, RARE, false, r, NOW).get(0).ask();
+            assertTrue(first >= 850_000, "the stall opens at the market's price: " + first);
+            assertEquals(first, BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, E, NOW, true).get(0).ask(), "in chat he names his stall's price");
+            assertEquals(first, plan(9, RARE, false, r, NOW).get(0).ask(), "his first price stands a second session");
+            long third = plan(9, RARE, false, r, NOW).get(0).ask();
+            assertTrue(third < first && third >= BotTrade.roundDown(Math.round(first * BotAsk.CUT)) - 1, "then one markdown a session: " + first + " " + third);
+            assertEquals(third, BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, E, NOW, true).get(0).ask());
+        }
+    }
+
+    /** What he cannot fill a stall with still leaves his bag: offered in chat for hours with no taker, the NPC has it. */
+    @Test
+    void offeredInChatForHoursWithNoTakerItGoesToTheNpc() {
+        try (var db = BotPlanTest.noRows()) {
+            Random r = new Random(3);
+            long now = server.bot.BotClock.now();
+            assertFalse(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, E, now, true).isEmpty());
+            assertFalse(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, E, now + BotAsk.QUOTED_MS, true).isEmpty());
+            assertTrue(BotAsk.plan(9, List.of(item(RARE)), Trader.FAIR, V, 0, false, r, E, now + BotAsk.QUOTED_MS + 1, true).isEmpty());
+            assertTrue(BotAsk.npc(9, RARE));
         }
     }
 
     @Test
     void saleClearsEntry() {
         Random r = new Random(5);
+        plan(9, RARE, false, r, NOW);
         plan(9, RARE, false, r, NOW);
         plan(9, RARE, false, r, NOW);
         BotAsk.sold(9, RARE);

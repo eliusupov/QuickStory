@@ -22,10 +22,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The market's own price per item id (owner): one price, persisted in `bot_price`, moved at most once per 10 minutes. A sale at the price raises it 10%;
- * a buyer who wanted the item and could not pay lowers it 10%, never under what he had; a stall listing at or under it that sat a whole stall session unsold
- * lowers it 10% (a sale in the same 10 minutes holds it); nobody looking leaves it. It never leaves the NPC floor and the store
- * ceiling, and starts at BotWorth's estimate (capped at what the median bot has for items no store sells).
+ * The market's own price per item id (owner): one price, persisted in `bot_price`, moved at most once per 10 minutes by the balance of what happened to the copies on sale.
+ * For it: each copy sold at the price. Against it: each listing at or under it that a buyer with a use for it left for its price, a buyer who could not pay
+ * (never under what he had; a sale outweighs him), and, a quarter each, every copy its seller gave up on unsold. FULL outcomes on one side move it 10%, fewer or a mixed
+ * ten minutes their share, an even one nothing; nobody looking leaves it. How long a copy waited for a buyer to walk past says nothing, so a thin market holds its price.
+ * It never leaves the NPC floor and the store ceiling, and starts at BotWorth's estimate (capped at what the median bot has for items no store sells).
  */
 public final class BotLedger {
     private static final Logger log = LoggerFactory.getLogger(BotLedger.class);
@@ -34,6 +35,10 @@ public final class BotLedger {
     static final double STEP = 0.1;
     /** A sale this far under the price is a bargain (BotAsk's mistakes sell at 10-25%), not demand. */
     static final double SALE_SHARE = 0.85;
+    /** A copy its seller gave up on, unsold down its whole ladder, against a sale at the price: most copies of a thin item never meet their buyer, so one alone says little. */
+    static final double GIVE_UP = 0.25;
+    /** Outcomes on one side in ten minutes that move the price the whole STEP; one sale alone is no trend. */
+    static final int FULL = 3;
     /** Sales an item needs to count in the [econ] price index. */
     static final int LIQUID_CLOSES = 8;
     private static final long HOUR_MS = 3_600_000L;
@@ -108,12 +113,12 @@ public final class BotLedger {
 
     static volatile Source src = REAL;
 
-    /** One item: its price and what the current 10 minutes saw (a sale; the most a buyer who could not pay had, -1 none). */
+    /** One item: its price and what the current 10 minutes saw (copies sold at the price, listings left for their price, copies given up on; the most a buyer who could not pay had, -1 none). */
     private static final class Entry {
         long price, anchor; // anchor: the last price a sale or a markdown set (saved in bot_price.weight)
         int closes;
         long updated;
-        boolean sold, unsold;
+        int at, dear, gone;
         long had = -1;
     }
 
@@ -284,7 +289,9 @@ public final class BotLedger {
         Entry e = entry(itemId);
         synchronized (e) {
             e.closes++;
-            e.sold |= first && unitPrice >= SALE_SHARE * e.price;
+            if (first && unitPrice >= SALE_SHARE * e.price) {
+                e.at++;
+            }
         }
         dirty.add(itemId);
     }
@@ -297,43 +304,50 @@ public final class BotLedger {
         }
     }
 
-    /** A stall listing sat a whole stall session unsold at or under the item's worth: more on offer than buyers take at the price. */
-    public static void unsold(int itemId) {
+    /** A buyer with a use for the item left a listing at or under the price for what it cost (BotPrices.dear). */
+    public static void dear(int itemId) {
         Entry e = entry(itemId);
         synchronized (e) {
-            e.unsold = true;
+            e.dear++;
         }
     }
 
-    /** The 10-minute move of every item that saw a sale, a buyer who could not pay or a listing left unsold. */
+    /** A seller gave up on a copy nobody bought down its whole ladder (BotAsk). */
+    public static void gaveUp(int itemId) {
+        Entry e = entry(itemId);
+        synchronized (e) {
+            e.gone++;
+        }
+    }
+
+    /** The 10-minute move of every item by what its copies met: sold at the price, left for their price or given up on. */
     static void tick() {
         for (Map.Entry<Integer, Entry> m : rows.entrySet()) {
             Entry e = m.getValue();
-            boolean sold, unsold;
             long had;
+            int at, dear, gone;
             synchronized (e) {
-                sold = e.sold;
-                unsold = e.unsold;
+                at = e.at;
+                dear = e.dear;
+                gone = e.gone;
                 had = e.had;
-                e.sold = false;
-                e.unsold = false;
+                e.at = e.dear = e.gone = 0;
                 e.had = -1;
             }
-            // owner: scarcity lifts a price too: wanted by someone, nobody listing it, nothing sold or left unsold
-            boolean scarce = !sold && !unsold && had < 0 && BotPrices.wanted(m.getKey()) > 0 && BotPrices.listed(m.getKey()) == 0;
-            if (!sold && !unsold && had < 0 && !scarce || sold && unsold) { // sold while more sat unsold: supply meets demand
+            double up = at, down = dear + GIVE_UP * gone + (had >= 0 && at == 0 ? 1 : 0); // a sale outweighs a buyer who could not pay
+            // owner: scarcity lifts a price too: wanted by someone, nobody listing it, nothing sold, left or given up on
+            boolean scarce = up == 0 && down == 0 && BotPrices.wanted(m.getKey()) > 0 && BotPrices.listed(m.getKey()) == 0;
+            if (up == down && !scarce) { // nobody looked, or as many sold at the price as were left: supply meets demand
                 continue;
             }
             long[] l = src.limits(m.getKey());
             if (scarce && l[1] <= 0 && e.price >= SCARCE_MAX * e.anchor) {
                 continue;
             }
-            // owner: the move is as big as the market is one-sided: buyers wanting it (plans) against stalls listing it, the event itself counting on its side
-            int id = m.getKey(), wanted = BotPrices.wanted(id), listed = BotPrices.listed(id);
-            boolean up = sold || scarce;
-            double push = up ? (wanted + 1.0) / (wanted + listed + 1.0) : (listed + 1.0) / (wanted + listed + 1.0);
+            // owner: the move is as big as the market is one-sided, by what happened to the copies on sale
+            double net = scarce ? 1 : (up - down) / Math.max(FULL, up + down);
             synchronized (e) {
-                long next = up ? Math.round(Math.ceil(e.price * (1 + STEP * push))) : Math.max(Math.round(e.price * (1 - STEP * push)), had);
+                long next = net > 0 ? Math.round(Math.ceil(e.price * (1 + STEP * net))) : Math.max(Math.round(e.price * (1 + STEP * net)), Math.min(had, e.price));
                 e.price = Math.max(1, clamp(next, l));
                 if (!scarce) {
                     e.anchor = e.price;

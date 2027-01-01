@@ -121,15 +121,16 @@ class BotLedgerTest {
         assertEquals(20, BotLedger.closes(ID));
     }
 
+    /** One outcome alone is a third of a step (BotLedger.FULL). */
     @Test
-    void aBuyerWhoCouldNotPayLowersItTenPercentButNotUnderWhatHeHad() {
+    void aBuyerWhoCouldNotPayLowersItButNotUnderWhatHeHad() {
         BotLedger.wanted(ID, 1_000);
         BotLedger.tick();
-        assertEquals(9_000, BotLedger.price(ID));
-        BotLedger.wanted(ID, 8_800);
+        assertEquals(9_667, BotLedger.price(ID));
+        BotLedger.wanted(ID, 9_500);
         BotLedger.wanted(ID, 500);
         BotLedger.tick();
-        assertEquals(8_800, BotLedger.price(ID), "the richest buyer who could not pay");
+        assertEquals(9_500, BotLedger.price(ID), "the richest buyer who could not pay");
     }
 
     @Test
@@ -137,35 +138,65 @@ class BotLedgerTest {
         BotLedger.wanted(ID, 1_000);
         BotLedger.close(ID, PRIOR, 1, 7, "stall");
         BotLedger.tick();
-        assertEquals(11_000, BotLedger.price(ID));
+        assertEquals(10_334, BotLedger.price(ID));
+    }
+
+    /** owner (2027-01-01): the price moves by the balance of what happened to the copies on sale, not by how long one waited for a buyer to walk past. */
+    @Test
+    void listingsLeftForTheirPriceLowerItAndAsManySoldAtThePriceHoldIt() {
+        BotLedger.dear(ID);
+        BotLedger.tick();
+        assertEquals(9_667, BotLedger.price(ID), "one buyer turning one listing down is a third of a step");
+        for (int i = 0; i < 5; i++) {
+            BotLedger.dear(ID);
+        }
+        BotLedger.tick();
+        assertEquals(8_700, BotLedger.price(ID), "never more than 10% in 10 minutes");
+        BotLedger.dear(ID);
+        BotLedger.close(ID, 8_700, 1, 7, "stall");
+        BotLedger.tick();
+        assertEquals(8_700, BotLedger.price(ID), "one sold at the price, one left for it: supply meets demand");
+        BotLedger.dear(ID);
+        for (int i = 0; i < 3; i++) {
+            BotLedger.close(ID, 8_700, 1, 20 + i, "stall");
+        }
+        BotLedger.tick();
+        assertTrue(BotLedger.price(ID) >= 9_135 && BotLedger.price(ID) <= 9_136, "three sold, one left: half a step up: " + BotLedger.price(ID));
     }
 
     @Test
-    void stockLeftUnsoldLowersItTenPercentAndASaleTheSameTenMinutesHoldsIt() {
-        BotLedger.unsold(ID);
-        BotLedger.unsold(ID);
+    void aCopyGivenUpOnCountsAQuarterOfASale() {
+        for (int i = 0; i < 4; i++) {
+            BotLedger.gaveUp(ID);
+        }
         BotLedger.tick();
-        assertEquals(9_000, BotLedger.price(ID), "once per 10 minutes however many sat");
-        BotLedger.unsold(ID);
-        BotLedger.close(ID, 9_000, 1, 7, "stall");
+        assertEquals(9_667, BotLedger.price(ID), "four copies nobody bought weigh what one sale does");
+        BotLedger.gaveUp(ID);
+        BotLedger.close(ID, 9_667, 1, 7, "stall");
         BotLedger.tick();
-        assertEquals(9_000, BotLedger.price(ID), "sold while more sat unsold");
-        for (int i = 0; i < 40; i++) {
-            BotLedger.unsold(ID);
+        assertTrue(BotLedger.price(ID) > 9_667, "one sold at the price outweighs one given up on: " + BotLedger.price(ID));
+        for (int i = 0; i < 80; i++) {
+            for (int j = 0; j < 12; j++) {
+                BotLedger.gaveUp(ID);
+            }
             BotLedger.tick();
         }
-        assertEquals(FLOOR, BotLedger.price(ID), "never under the NPC floor");
+        assertEquals(FLOOR, BotLedger.price(ID), "what nobody buys ends at the NPC floor");
     }
 
     @Test
     void itNeverLeavesTheNpcFloorOrTheStoreCeiling() {
         for (int i = 0; i < 40; i++) {
-            BotLedger.wanted(ID, 0);
+            for (int j = 0; j < 3; j++) {
+                BotLedger.dear(ID);
+            }
             BotLedger.tick();
         }
         assertEquals(FLOOR, BotLedger.price(ID));
         for (int i = 0; i < 40; i++) {
-            BotLedger.close(ID, BotLedger.price(ID), 1, 100 + i, "stall");
+            for (int j = 0; j < 3; j++) {
+                BotLedger.close(ID, BotLedger.price(ID), 1, 100 + 3 * i + j, "stall");
+            }
             BotLedger.tick();
         }
         assertEquals(CEIL, BotLedger.price(ID));
@@ -192,7 +223,7 @@ class BotLedgerTest {
         clock += 24 * HOUR;
         BotLedger.close(ID, PRIOR, 1, 7, "stall");
         BotLedger.tick();
-        assertEquals(11_000, BotLedger.price(ID));
+        assertEquals(10_334, BotLedger.price(ID));
     }
 
     @Test

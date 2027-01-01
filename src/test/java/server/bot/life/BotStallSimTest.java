@@ -89,7 +89,8 @@ class BotStallSimTest {
             PlayerShop shop = s.bot.getPlayerShop();
             assertNotNull(shop);
             assertTrue(shop.isOpen());
-            assertEquals(2, shop.getItems().size());
+            assertEquals(java.util.Set.of(2070000, 2070001, 1412001), shop.getItems().stream().map(i -> i.getItem().getItemId()).collect(java.util.stream.Collectors.toSet()),
+                    "both stars and his spare axe: before, naming its price once (BotEcon.sells) was its one unsold session and the NPC had it");
             for (PlayerShopItem it : shop.getItems()) {
                 assertTrue(it.getPrice() > 0, "priced by BotAsk");
             }

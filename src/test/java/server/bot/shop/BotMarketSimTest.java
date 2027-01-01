@@ -549,6 +549,9 @@ class BotMarketSimTest {
                         best = asks.get(s) < asks.get(best) ? s : best;
                     }
                     long ask = asks.get(best);
+                    if (ask > worth && 2 * worth >= ask) { // he wanted it, not at that price
+                        BotPrices.dear(best, k.id(), ask, fair);
+                    }
                     if (ask <= worth) {
                         do {
                             buyer++;
@@ -560,9 +563,6 @@ class BotMarketSimTest {
                             ratio.add(ask / (double) fair);
                         }
                     }
-                }
-                for (Map.Entry<Integer, Long> e : asks.entrySet()) {
-                    BotPrices.unsold(bot(e.getKey()), item, e.getValue());
                 }
                 hours(1 / 6.0);
             }
@@ -593,8 +593,139 @@ class BotMarketSimTest {
     /** More dropped than anyone wants: it ends at what the NPC pays, whatever the few buyers would give. */
     @Test
     void aGlutEndsAtTheNpcFloor() {
-        long[] r = loop(EQUIP, 0.5 * fair(EQUIP), 6, 1, 48, 1, 3);
+        long[] r = loop(EQUIP, 0.5 * fair(EQUIP), 6, 1, 96, 1, 3);
         assertTrue(r[0] <= 2 * lowest(EQUIP), trace);
+    }
+
+    static int poisson(Random rng, double mean) {
+        double l = Math.exp(-mean), p = 1;
+        int n = 0;
+        do {
+            n++;
+            p *= rng.nextDouble();
+        } while (p > l);
+        return n - 1;
+    }
+
+    /**
+     * A thin market of the real code, as the live one is: buyers do not search, a listing waits for one who wants it to walk past. lots copies drop a session and are listed while a stall beats the NPC;
+     * each listed copy meets Poisson(wanters) buyers a session; a buyer pays up to what it is worth to him (value x 0.6..1.4), never over 1.2 x the price he perceives, and one who would pay half the ask or more says it is too dear.
+     * Returns, over the last day: {lowest price, highest price (% of value), % of drops listed, % of listed copies sold, % of sales at the price, median sale as % of the price}; trace says how it went.
+     */
+    double[] market(Kind k, double value, int lots, double wanters, int hours, long seed) {
+        BotLearn.Store was = BotLearn.store;
+        BotLearn.store = new BotLearn.Store() {
+            public Map<Integer, Map<String, BotLearn.Row>> load() {
+                return Map.of();
+            }
+
+            public void save(int botId, Map<String, BotLearn.Row> rows) {
+            }
+        };
+        BotAsk.Env env = env();
+        try (MockedStatic<tools.DatabaseConnection> db = BotPlanTest.noRows();
+             MockedStatic<BotValue> bv = Mockito.mockStatic(BotValue.class, Mockito.CALLS_REAL_METHODS)) {
+            bv.when(() -> BotValue.rare(any())).thenReturn(false);
+            Random rng = new Random(seed);
+            Item item = k.item(1);
+            Map<Integer, Long> asks = new java.util.LinkedHashMap<>();
+            List<Double> ratio = new java.util.ArrayList<>();
+            StringBuilder log = new StringBuilder();
+            int seller = 1, buyer = 1_000_000, ticks = hours * 6, sold = 0, gone = 0, atPrice = 0, arrived = 0, skipped = 0;
+            long low = Long.MAX_VALUE, high = 0;
+            for (int tick = 0; tick < ticks; tick++) {
+                long fair = fair(k);
+                if (tick % 36 == 0) {
+                    log.append(' ').append(Math.round(100 * fair / value));
+                }
+                boolean late = tick >= ticks - 144;
+                if (late) {
+                    low = Math.min(low, fair);
+                    high = Math.max(high, fair);
+                }
+                for (int n = 0; n < lots; n++) {
+                    arrived += late ? 1 : 0;
+                    if (fair * BotAsk.CUT > lowest(k)) { // BotValue.beatsNpc: under that the NPC has it at once
+                        asks.put(seller++, 0L);
+                    } else {
+                        skipped += late ? 1 : 0;
+                    }
+                }
+                for (java.util.Iterator<Map.Entry<Integer, Long>> it = asks.entrySet().iterator(); it.hasNext(); ) {
+                    Map.Entry<Integer, Long> e = it.next();
+                    int s = e.getKey();
+                    List<BotAsk.Line> l = BotAsk.plan(s, List.of(item), BotTrade.trader(s), values(), 0, false, new Random(s * 31L + tick), env, BotClock.now());
+                    if (l.isEmpty()) {
+                        it.remove();
+                        gone += late ? 1 : 0;
+                        continue;
+                    }
+                    e.setValue(l.get(0).ask());
+                    BotPrices.seen(s, k.id());
+                }
+                for (int s : new java.util.ArrayList<>(asks.keySet())) {
+                    long ask = asks.get(s);
+                    for (int w = poisson(rng, wanters); w > 0; w--) {
+                        double worth = value * (0.6 + 0.8 * rng.nextDouble()), cap = 1.2 * fair * (0.9 + 0.2 * rng.nextDouble());
+                        if (ask > Math.min(worth, cap) && 2 * Math.min(worth, cap) >= ask) { // he wanted it, not at that price
+                            BotPrices.dear(s, k.id(), ask, fair);
+                        }
+                        if (ask <= Math.min(worth, cap)) {
+                            BotPrices.close(item, 1, ask, ++buyer, "stall");
+                            BotAsk.sold(s, k.id());
+                            asks.remove(s);
+                            if (late) {
+                                sold++;
+                                atPrice += ask >= BotLedger.SALE_SHARE * fair ? 1 : 0;
+                                ratio.add(ask / (double) fair);
+                            }
+                            break;
+                        }
+                    }
+                }
+                hours(1 / 6.0);
+            }
+            ratio.sort(null);
+            double[] out = {100.0 * low / value, 100.0 * high / value, arrived == 0 ? 0 : 100.0 * (arrived - skipped) / arrived, sold + gone == 0 ? 0 : 100.0 * sold / (sold + gone),
+                    sold == 0 ? 0 : 100.0 * atPrice / sold, ratio.isEmpty() ? 0 : 100 * ratio.get(ratio.size() / 2)};
+            trace = String.format("%d lots a session, %.2f buyers per listing and session, seed %d, price as %% of what buyers pay every 6h:%s | last day %.0f..%.0f%% | listed %.0f%% of drops, sold %.0f%% of listed, at the price %.0f%% of sales, median sale %.0f%% of price",
+                    lots, wanters, seed, log, out[0], out[1], out[2], out[3], out[4], out[5]);
+            return out;
+        } finally {
+            BotLearn.store = was;
+        }
+    }
+
+    /**
+     * owner (2027-01-01): a price is what buyers pay for it, however few walk past. It moves by what happened to the copies on sale (sold at the price, left for their price, given up on),
+     * never by how long one waited. Under the rule before (any listing unsold ten minutes lowered it 10%, a sale raised it by a sixth of that) every one of these markets ended at the NPC floor within half a day.
+     */
+    @Test
+    void aPriceSettlesAtWhatBuyersPayHoweverFewWalkPast() {
+        for (long seed = 1; seed <= 2; seed++) {
+            for (double wanters : new double[]{0.30, 0.16, 0.12}) {
+                fresh();
+                double[] r = market(EQUIP, 0.3 * fair(EQUIP), 3, wanters, 96, seed); // it starts at over three times what it is worth to them
+                assertTrue(r[0] >= 50 && r[1] <= 140 && r[5] >= 60, trace);
+            }
+            fresh();
+            double[] hot = market(EQUIP, 3 * fair(EQUIP), 3, 0.30, 96, seed); // it starts at a third of it
+            assertTrue(hot[0] >= 55 && hot[1] <= 130 && hot[3] >= 90 && hot[5] >= 60, trace);
+        }
+    }
+
+    /** Few buyers, each glad to pay the price: it holds, it does not melt because copies wait. Next to nobody wanting it: it ends at the NPC floor and leaves the stalls. */
+    @Test
+    void aThinMarketHoldsItsPriceAndWhatNobodyWantsLeavesTheStalls() {
+        for (long seed = 1; seed <= 2; seed++) {
+            fresh();
+            long start = fair(EQUIP);
+            double[] thin = market(EQUIP, 3 * start, 3, 0.12, 96, seed);
+            assertTrue(thin[0] * 3 >= 50 && thin[2] == 100 && thin[5] >= 60, "never under half of where it started: " + trace);
+            fresh();
+            double[] dead = market(EQUIP, 3 * start, 3, 0.04, 96, seed);
+            assertTrue(fair(EQUIP) <= 2 * lowest(EQUIP) && dead[2] == 0, trace);
+        }
     }
 
     static BotTrade.Values values() {
@@ -645,6 +776,10 @@ class BotMarketSimTest {
 
             public double unitPrice(int id) {
                 return BY_ID.get(id).slotMax() > 1 ? STAR_UNIT : 0;
+            }
+
+            public void gaveUp(int id) {
+                BotLedger.gaveUp(id);
             }
         };
     }
