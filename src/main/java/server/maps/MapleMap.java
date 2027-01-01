@@ -763,9 +763,9 @@ public class MapleMap {
         // scroll drop rate
         if (itemId > 2040000 && itemId < 2050000) {
             if (itemId != constants.id.ItemId.CHAOS_SCROll_60) {
-                adjustedChanceMultiplier = 4.0f;
+                adjustedChanceMultiplier = 3.0f; // owner, 2027-01-01: 4 before
                 if (boss) {
-                    adjustedChanceMultiplier = 0.4f;
+                    adjustedChanceMultiplier = 0.3f;
                 }
             }
         }
