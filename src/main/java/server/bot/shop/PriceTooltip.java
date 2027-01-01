@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The estimated market price band of every tradeable item, for the client's item tooltip (tools/price-tooltip): the whole table when a character logs in,
  * then only the entries whose shown text changed, every REFRESH_MS. A client without the hook drops the unknown opcode.
- * The equips a player holds are priced per copy (rolls, scrolls, luck: BotWorth's instance price) and sent keyed by a hash of the stats the client sees.
+ * The equips a player holds or looks at in a stall or trade are priced per copy (rolls, scrolls, luck: BotWorth's instance price) and sent keyed by a hash of the stats the client sees.
  */
 public final class PriceTooltip {
     private static final Logger log = LoggerFactory.getLogger("server.PriceTooltip"); // server.bot logs only warnings
@@ -138,7 +138,7 @@ public final class PriceTooltip {
         }
     }
 
-    /** Each logged-in player's held equips, every second and at login: sent again only when the set of copies changed (picked up, scrolled, sold) or prices were refreshed. */
+    /** Each logged-in player's held and looked-at equips, every second and at login: sent again only when the set of copies changed (picked up, scrolled, sold) or prices were refreshed. */
     static void scan() {
         wake.drainPermits();
         for (World w : Server.getInstance().getWorlds()) {
@@ -147,12 +147,11 @@ public final class PriceTooltip {
                 if (chr == null) {
                     continue;
                 }
-                List<Item> items = new ArrayList<>();
+                List<Item> items;
                 try {
-                    items.addAll(chr.getInventory(InventoryType.EQUIPPED).list());
-                    items.addAll(chr.getInventory(InventoryType.EQUIP).list());
-                } catch (java.util.ConcurrentModificationException e) {
-                    continue; // list() is a live view: changed while copied, the next scan gets it
+                    items = shown(chr);
+                } catch (RuntimeException e) {
+                    continue; // a live view changed while copied: the next scan gets it
                 }
                 Map<Integer, String> m = new HashMap<>();
                 for (Item it : items) {
@@ -170,6 +169,25 @@ public final class PriceTooltip {
                 }
             }
         }
+    }
+
+    /**
+     * The copies whose tooltips he can open: what he wears and holds, and (owner, 2027-01-01) what the stall, hired merchant or trade window he is looking into shows.
+     * Before only his own were priced, so a scrolled copy in a bot's shop showed no price for that copy.
+     */
+    static List<Item> shown(Character chr) {
+        List<Item> items = new ArrayList<>();
+        items.addAll(chr.getInventory(InventoryType.EQUIPPED).list());
+        items.addAll(chr.getInventory(InventoryType.EQUIP).list());
+        List<server.maps.PlayerShopItem> stall = chr.getPlayerShop() != null ? chr.getPlayerShop().getItems() : chr.getHiredMerchant() != null ? chr.getHiredMerchant().getItems() : List.of();
+        for (server.maps.PlayerShopItem it : new ArrayList<>(stall)) {
+            items.add(it.getItem());
+        }
+        server.Trade trade = chr.getTrade();
+        if (trade != null && trade.getPartner() != null) {
+            items.addAll(trade.getPartner().getItems());
+        }
+        return items;
     }
 
     private static String copyBand(Equip e) {
