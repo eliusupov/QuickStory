@@ -68,7 +68,7 @@ public final class BotPotion {
     };
 
     public static Cand cand(short slot, StatEffect e, int maxHp, int maxMp) {
-        return new Cand(slot, Math.max(e.getHp(), (int) (e.getHpRate() * maxHp / 100)), Math.max(e.getMp(), (int) (e.getMpRate() * maxMp / 100)));
+        return new Cand(slot, Math.max(e.getHp(), (int) (e.getHpRate() * maxHp)), Math.max(e.getMp(), (int) (e.getMpRate() * maxMp)));
     }
 
     /**
@@ -91,6 +91,18 @@ public final class BotPotion {
             }
         }
         return fit != null ? fit : small;
+    }
+
+    /** In danger: the one that gives the most HP, an Elixir too; of equals the smallest. */
+    public static Cand strongest(List<Cand> have, int hpGap) {
+        Cand best = null;
+        for (Cand c : have) {
+            int d = best == null ? Math.min(c.hp, hpGap) : Math.min(c.hp, hpGap) - Math.min(best.hp, hpGap);
+            if (d > 0 || d == 0 && best != null && c.hp + c.mp < best.hp + best.mp) {
+                best = c;
+            }
+        }
+        return best;
     }
 
     /** Reaction time before the next drink, 0.5-1 s. */

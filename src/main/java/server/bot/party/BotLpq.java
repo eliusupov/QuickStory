@@ -12,6 +12,7 @@ import server.bot.BotRoster;
 import server.bot.fight.BotAttack;
 import server.bot.fight.BotEngage;
 import server.bot.fight.BotFight;
+import server.bot.fight.BotRanged;
 import server.bot.life.BotTravel;
 import server.bot.move.BotBody;
 import server.bot.move.BotNav;
@@ -63,7 +64,7 @@ public final class BotLpq {
     // Behaviour constants, not game formulas:
     private static final int LOBBY_PCT = 10, LOBBY_CAP = 24, BRANCH_SHARE = 4; // owner: 2-3 parties of 6 always there (floor 18 of 24); one branch fills at most a quarter of it (owner: varied jobs)
     private static final int MARK_MESOS = 10; // MesoDropHandler: the least mesos a player can drop, the marker coin
-    private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, EDGE = 6;
+    private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, EDGE = 6, SHOT_EDGE = 14; // SHOT_EDGE: he slides 11 px more once he lets the key go
     private static final int GOLEM_NEAR_PX = 300; // Dark Sight before an invincible mob is this near
     private static final long PRESS_GAP_MS = 1500, BONUS_STAY_MS = 40_000;
     private static final int PRIZE_TRIES = 3;
@@ -779,13 +780,16 @@ public final class BotLpq {
                 return false;
             }
         }
-        boolean left = target.getPosition().x < lr.shotSpot.x;
+        boolean left = target.getPosition().x < lr.shotSpot.x, shoots = ranged(b);
         BotPhysics ph = b.body.phys;
         if (ph.climbing() || !ph.onGround()) {
             if (lr.hop != null) {
                 return BotLpqReach.toward(b, map, pos, lr.shotSpot, now);
             }
             BotAttack.Swing sw = aim(b, map, pos, left, target, true);
+            if (sw == null && shoots && !ph.climbing() && nav.platformAt(lr.shotSpot) == nav.platformAt(pos) && BotRanged.meets(b, pos, target, nearEnd(nav, target, pos))) {
+                sw = BotRanged.blank(left);
+            }
             if (sw != null) {
                 b.engage.attack(sw);
             }
@@ -799,8 +803,12 @@ public final class BotLpq {
         if (sw != null) {
             b.engage.attack(sw);
         } else if (lr.shotJump) {
-            b.move.jump();
-            b.move.keys |= left ? BotPhysics.LEFT : BotPhysics.RIGHT; // a jump facing the ledge, as players turn before it
+            b.move.idle(map, pos, target.getPosition());
+            if (b.move.keys == 0 && ph.hspeedPxPerSec() == 0) { // turned to the ledge and at rest: straight up, any speed would carry him off the edge
+                b.move.jump();
+            }
+        } else if (shoots) {
+            b.engage.attack(BotRanged.blank(left));
         } else {
             b.move.idle(map, pos, target.getPosition());
         }
@@ -833,20 +841,31 @@ public final class BotLpq {
         Point mp = m.getPosition();
         int[] rise = rise(map, nav, here, b.body.phys.speedStat(), b.body.phys.jumpStat());
         int job = b.bot.getJob().getId();
-        boolean air = BotEngage.airborneAttacks(job) || job / 100 % 10 == 3; // an archer jump-shoots only here: without it some ledges stay out of every bow's reach
+        boolean shoots = ranged(b);
+        int best = Integer.MAX_VALUE;
+        boolean air = BotEngage.airborneAttacks(job);
         List<BotNav.Plat> plats = new ArrayList<>(nav.plats.values());
         plats.sort(Comparator.comparingInt(p -> Math.abs(Math.max(p.x1(), Math.min(p.x2(), mp.x)) - mp.x) + Math.abs(p.y() - mp.y)));
         for (BotNav.Plat p : plats) {
             if (p.id() != here && !nav.bfs(here).containsKey(p.id()) && !BotLpqReach.can(b, map, here, p.id())) {
                 continue;
             }
-            for (int x : new int[]{Math.max(p.x1() + EDGE, Math.min(p.x2() - EDGE, mp.x)), p.x1() + EDGE, p.x2() - EDGE}) {
+            for (int x : shoots ? new int[]{p.x1() + SHOT_EDGE, p.x2() - SHOT_EDGE} : new int[]{Math.max(p.x1() + EDGE, Math.min(p.x2() - EDGE, mp.x)), p.x1() + EDGE, p.x2() - EDGE}) {
                 Point g = nav.groundNear(x, p.y(), 40);
                 if (g == null || nav.platformAt(g) != p.id()) {
                     continue;
                 }
                 boolean left = mp.x < g.x;
                 for (int h = 0; h < (air ? rise.length + 1 : 1); h++) { // standing, else at a height of his jump's rise (he throws when the line crosses it)
+                    if (shoots) { // the spot nearest the end of the ledge the mob walks to, on his feet when he can
+                        int end = nearEnd(nav, m, g), far = Math.abs(end - g.x) + (h > 0 ? 10_000 : 0);
+                        if (far < best && BotRanged.meets(b, h == 0 ? g : new Point(g.x, g.y - rise[h - 1]), m, end)) {
+                            best = far;
+                            b.lpq.shotSpot = g;
+                            b.lpq.shotJump = h > 0;
+                        }
+                        continue;
+                    }
                     if (aim(b, map, h == 0 ? g : new Point(g.x, g.y - rise[h - 1]), left, m, false) != null) {
                         b.lpq.shotSpot = g;
                         b.lpq.shotJump = h > 0;
@@ -855,7 +874,17 @@ public final class BotLpq {
                 }
             }
         }
-        return false;
+        return best < Integer.MAX_VALUE;
+    }
+
+    private static boolean ranged(Bot b) {
+        return BotAttack.family(b.bot.getJob().getId(), b.weapon() == null ? 0 : b.weapon().getItemId()) == BotRanged.INSTANCE;
+    }
+
+    /** The end of the mob's ledge nearest to `from`: it walks there sooner or later. */
+    private static int nearEnd(BotNav nav, Monster m, Point from) {
+        BotNav.Plat l = nav.plats.get(nav.platformAt(m.getPosition()));
+        return l == null ? m.getPosition().x : Math.max(l.x1(), Math.min(l.x2(), from.x));
     }
 
     /** His swing from `from` that hits the mob, at the weapon's whole range; `real`: from where he is, the server's reach checked too. */

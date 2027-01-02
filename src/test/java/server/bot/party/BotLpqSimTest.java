@@ -609,11 +609,20 @@ class BotLpqSimTest {
             for (int[] n : s.natives) {
                 s.mob(n[0], n[1], n[2]);
             }
+            for (Bot b : bots) { // the bag bots bring: small potions, a few real ones, some Elixirs
+                var use = b.bot.getInventory(client.inventory.InventoryType.USE);
+                use.addItem(new client.inventory.Item(2010000, (short) 0, (short) 200));
+                use.addItem(new client.inventory.Item(2000002, (short) 0, (short) 100));
+                use.addItem(new client.inventory.Item(2000004, (short) 0, (short) 10));
+            }
+            java.util.Set<String> dead = new java.util.TreeSet<>();
             boolean done = PqWatch.run(s, "LPQ stageNineAlisharAndTheKey", bots, 20 * 60_000, () -> {
                 timers.run();
+                bots.stream().filter(b -> !b.bot.isAlive()).forEach(b -> dead.add(b.bot.getName() + " " + b.bot.getJob() + " max HP " + b.bot.getCurrentMaxHp()));
                 return eim.getProperty("cleared") != null;
             });
             assertTrue(done, "leader key " + s.self.bot.getItemQuantity(BotLpq.KEY, false) + " mobs " + s.map.getAllMonsters().stream().map(m -> m.getId() + "@" + m.getPosition().x + "," + m.getPosition().y + " hp " + m.getHp()).toList() + why(s, bots));
+            assertTrue(dead.isEmpty(), "died with potions in the bag: " + dead);
             PqWatch.leaderHelped(s.self);
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }

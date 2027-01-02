@@ -169,6 +169,7 @@ class BotPathTest {
         int mp = mage.getMp();
         assertTrue(BotSkillMove.alongWalk(mage, body, nav, far, 0));
         assertTrue(mage.getMp() < mp);
+        body.advance(100, 0); // the hop ends a physics step after the cast
         assertEquals(p.x1() + 20 + BotSkillMove.teleportRange(10) * Integer.signum(far.x() - p.x1() - 20), body.phys.xi());
         BotBody near = new BotBody(BotPhysics.forMap(map), far.x() - 100, p.y(), 0);
         assertFalse(BotSkillMove.alongWalk(mage, near, nav, far, 0), "a short walk is walked");

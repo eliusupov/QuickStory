@@ -349,7 +349,7 @@ public final class BotSeed {
                 if (fx == null || (fx.getHp() > 0 || fx.getHpRate() > 0) != hp || (fx.getMp() > 0 || fx.getMpRate() > 0) == hp) {
                     continue;
                 }
-                long restore = hp ? Math.max(fx.getHp(), (long) (fx.getHpRate() * max / 100)) : Math.max(fx.getMp(), (long) (fx.getMpRate() * max / 100));
+                long restore = hp ? Math.max(fx.getHp(), (long) (fx.getHpRate() * max)) : Math.max(fx.getMp(), (long) (fx.getMpRate() * max));
                 options.add(new BotShopData.Option(0, e.getKey(), e.getValue(), Math.min(restore, max)));
             }
             BotShopData.Option best = BotShopData.best(options);

@@ -132,9 +132,8 @@ public final class BotHeal {
             return;
         }
         Integer guard = b.bot.getBuffedValue(BuffStat.MAGIC_GUARD);
-        // without Magic Guard the hit only moves the HP line between the class floor and his max HP
         int job = b.bot.getJob().getId();
-        boolean hitMatters = guard != null || hp >= BotPotion.hpLine(job, maxHp, 0) && hp < maxHp;
+        boolean hitMatters = guard != null || hp < maxHp;
         List<Monster> threats = hitMatters ? fought(map, pos) : List.of();
         int hit = 0;
         if (!threats.isEmpty()) {
@@ -164,8 +163,10 @@ public final class BotHeal {
                 have.add(BotPotion.cand(s, e, maxHp, maxMp));
             }
         }
-        BotPotion.Cand c = BotPotion.pick(have, needHp, needMp, maxHp - hp, maxMp - mp);
-        if (c != null && needHp && needMp && (c.hp() == 0 || c.mp() == 0)) { // low on both with no potion for both: the one he is shorter of against its line, HP when under half of his
+        boolean danger = needHp && (hp * 2 < hpLine || hp < 2 * g.hp());
+        BotPotion.Cand c = danger ? BotPotion.strongest(have, maxHp - hp) : null;
+        c = c != null ? c : BotPotion.pick(have, needHp, needMp, maxHp - hp, maxMp - mp);
+        if (!danger && c != null && needHp && needMp && (c.hp() == 0 || c.mp() == 0)) { // low on both with no potion for both: the one he is shorter of against its line, HP when under half of his
             boolean hpFirst = hp * 2 < hpLine || (long) hp * mpLine <= (long) mp * hpLine;
             BotPotion.Cand one = BotPotion.pick(have, hpFirst, !hpFirst, maxHp - hp, maxMp - mp);
             c = one != null ? one : c;
@@ -180,7 +181,7 @@ public final class BotHeal {
             b.rest.drunk += c.hp() > 0 ? 1 : 0;
             b.stats.mpPots += c.mp() > 0 ? 1 : 0;
             b.shopper.drank(c.hp(), c.mp());
-            drinkAt = now + BotPotion.cooldownMs(Bot.rng()) / (hp * 2 < hpLine ? 3 : 1); // under half his line he mashes the key: one 300 HP potion a second lost to Alishar's 650 every 1.5 s
+            drinkAt = now + BotPotion.cooldownMs(Bot.rng()) / (danger ? 3 : 1); // in danger he mashes the key: one 300 HP potion a second lost to Alishar's 650 every 1.5 s
         }
     }
 

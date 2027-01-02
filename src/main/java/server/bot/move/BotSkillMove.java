@@ -227,7 +227,7 @@ public final class BotSkillMove {
         if (to == null || !pays(chr, sk.getEffect(lv), castMp) || !send(chr, sk, lv)) {
             return false;
         }
-        body.teleport(to.x, to.y, true);
+        body.hop(to.x, to.y - 1); // recorded: the landing fragment is 1 px over the floor
         teleportAt.put(chr.getId(), server.bot.BotClock.now());
         return true;
     }

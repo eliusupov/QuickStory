@@ -122,7 +122,7 @@ class BotRangedSpacingSimTest {
     }
 
     @org.junit.jupiter.api.Test
-    void assassinJumpsToShootAMobOnTheLedgeAbove() throws Exception {
+    void assassinShootsAMobOnTheLedgeAboveFromBelow() throws Exception {
         try (BotSim s = new BotSim(false, 100020000, new Point(-130, 125), new Point(-150, 125), Job.ASSASSIN, 40)) {
             Bot.rng = new java.util.Random(7);
             s.mob(PIG, -20, 65);
@@ -132,7 +132,7 @@ class BotRangedSpacingSimTest {
                 int now = shots(s);
                 if (now > n[0]) {
                     n[0] = now;
-                    low[0] += s.self.body.phys.onGround() ? 0 : 1;
+                    low[0] += s.bot.getPosition().y > 65 ? 1 : 0;
                 }
                 return low[0] > 0;
             });

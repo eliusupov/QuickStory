@@ -196,7 +196,13 @@ public final class BotHit {
     }
 
     static boolean reaches(server.life.Monster m, Rectangle box, Rectangle b) {
-        Point p = m.getPosition();
+        return reaches(m.getPosition(), box, b);
+    }
+
+    static boolean reaches(Point p, Rectangle box, Rectangle b) {
+        if (box instanceof BotRanged.Cone c) {
+            return c.meets(p, b);
+        }
         return p.x >= box.x && p.x <= box.x + box.width && p.y + b.y <= box.y + box.height && p.y + b.y + b.height >= box.y;
     }
 

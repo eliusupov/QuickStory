@@ -47,6 +47,37 @@ public final class BotRanged implements BotAttack {
     private static final Map<Integer, Integer> LINE_GROW = Map.ofEntries(Map.entry(3121003, 20), Map.entry(3201005, 10), Map.entry(3221001, 20), Map.entry(3221003, 20),
             Map.entry(4111005, 36), Map.entry(4121003, 10), Map.entry(4221003, 10), Map.entry(11101004, 60), Map.entry(13111006, 10), Map.entry(14111002, 36),
             Map.entry(15111006, 150), Map.entry(15111007, 60), Map.entry(21100004, 60), Map.entry(21110004, 60));
+    /** v84 client 0x788b62 (and 15111006, 0x98e846): these search the flat line or their own box; every other shot the cone (Cone). */
+    private static final Set<Integer> FLAT = Set.of(3111004, 3121003, 3201005, 3211004, 3221001, 3221003, 4111005, 4121003, 4221003, 5201001, 5211004, 5211005, 5221008,
+            11101004, 13101005, 13111000, 13111006, 14101006, 14111002, 15111006, 15111007, 21100004, 21110004, 21120006);
+
+    /**
+     * v84 client 0x68f578 (called at 0x98e8f5 with 4): a shot takes the first mob whose body meets one of the 20 px strips from him to his range,
+     * each strip reaching a quarter of its distance above and below the line. The rectangle is the line's own box, for a mob beside him.
+     */
+    static final class Cone extends Rectangle {
+        private static final int STRIP_PX = 20, SLOPE = 4;
+        private final Rectangle near;
+        private final int fromX, line, range;
+
+        Cone(Rectangle near, int fromX, int line, int range) {
+            super(near.x, near.y - range / SLOPE, near.width, near.height + 2 * (range / SLOPE));
+            this.near = near;
+            this.fromX = fromX;
+            this.line = line;
+            this.range = range;
+        }
+
+        boolean meets(Point mob, Rectangle body) {
+            if (mob.x < x || mob.x > x + width) {
+                return false;
+            }
+            int far = Math.min(range, Math.abs(mob.x - fromX) + Math.max(0, Math.min(-body.x, body.x + body.width)));
+            int half = far / STRIP_PX * STRIP_PX / SLOPE, top = mob.y + body.y;
+            return top < line + half && top + body.height > line - half || BotHit.reaches(mob, near, body);
+        }
+    }
+
     /** Ball travel per px of distance and its fit to the recorded Arrow Blow rows (bow only, 49 rows, rms 2.8 ms; other weapons unconfirmed). */
     static final double TRAVEL_MS_PER_PX = 1.4866;
     /** Ms the ball adds to the hit frame before it travels: 0, the recorded bow (423 vs 421) and crossbow (623 vs 627) delays equal the client-scaled frames before the afterimage frame. */
@@ -191,7 +222,21 @@ public final class BotRanged implements BotAttack {
         Point lt = own ? e.getLt() : new Point(-range, -LINE_PX - grow);
         Point rb = own ? e.getRb() : new Point(0, -LINE_PX + 1 + grow);
         lt = new Point(Math.max(-cap, (int) (lt.x * sp.engageMaxFrac())), lt.y);
-        return BotFight.box(pos, left, lt, rb);
+        Rectangle box = BotFight.box(pos, left, lt, rb);
+        return own || FLAT.contains(skill) ? box : new Cone(box, pos.x, pos.y - LINE_PX, -lt.x);
+    }
+
+    /** Whether his basic shot from `from`, at its whole range, meets the mob were it standing at (mobX, its own height). */
+    public static boolean meets(Bot b, Point from, Monster m, int mobX) {
+        Item w = b.weapon();
+        boolean left = mobX < from.x;
+        Rectangle shot = reach(from, left, 0, null, basicRangePx(b.bot, BotFight.weaponType(w == null ? 0 : w.getItemId())), Spacing.DEFAULTS.full());
+        return BotHit.reaches(new Point(mobX, m.getPosition().y), shot, BotHit.bounds(m.getId()));
+    }
+
+    /** A shot at nothing in range, as a player spams from a ledge until the mob walks into it. */
+    public static Swing blank(boolean left) {
+        return new Swing(0, null, List.of(), left);
     }
 
     /** Where to step back to after a shot when the target is inside engage_min_px: away from it, on his platform; null when it is not that close or there is no room. ponytail: no ledge hop yet. */

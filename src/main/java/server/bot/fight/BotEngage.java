@@ -91,7 +91,7 @@ public final class BotEngage {
     }
 
     public void attack(BotAttack.Swing sw) {
-        if (!turned(sw.left())) {
+        if (b.body != null && b.body.phys.state() == BotPhysics.FALL && !airborneAttacks(b.bot.getJob().getId()) || !turned(sw.left())) {
             return;
         }
         long hp = 0;

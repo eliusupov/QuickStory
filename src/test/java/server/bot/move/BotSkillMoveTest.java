@@ -61,6 +61,11 @@ class BotSkillMoveTest {
         new MovePlayerHandler().handlePacket(BotPackets.in(o), chr.getClient());
     }
 
+    /** The hop ends a physics step after the cast, as recorded. */
+    private static byte[] landed(BotBody body, long t) {
+        return body.advance(t, 0);
+    }
+
     private static BotNav.Plat widest(BotNav nav) {
         return nav.plats.values().stream().max(Comparator.comparingInt(p -> p.x2() - p.x1())).get();
     }
@@ -77,8 +82,8 @@ class BotSkillMoveTest {
         int mp = chr.getMp();
         assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 700, p.y()), 0));
         assertEquals(mp - SkillFactory.getSkill(2101002).getEffect(10).getMpCon(), chr.getMp());
+        send(chr, landed(body, 100));
         assertEquals(p.cx() + BotSkillMove.teleportRange(10), body.phys.xi());
-        send(chr, body.advance(100, 0));
         assertEquals(body.phys.xi(), chr.getPosition().x);
         assertEquals(body.phys.yi(), chr.getPosition().y);
         assertNull(BotSkillMove.hop(nav, new Point(p.cx(), p.y()), new Point(p.cx() + 100, p.y()), 130, BotSkillMove.TELEPORT_MIN_LEG), "a short leg is walked");
@@ -86,6 +91,7 @@ class BotSkillMoveTest {
         assertFalse(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0), "the client refuses a Teleport within 600 ms of the last landing");
         server.bot.BotClock.advance(300);
         assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 1400, p.y()), 0));
+        landed(body, 200);
         MapleMap town = Mockito.mock(MapleMap.class); // BotMaps.real carries no town flag
         Mockito.when(town.isTown()).thenReturn(true);
         Mockito.doReturn(town).when(chr).getMap();
@@ -123,6 +129,7 @@ class BotSkillMoveTest {
             BotBody body = new BotBody(BotPhysics.forMap(map), p.cx(), p.y(), 0);
             assertEquals(140, BotSkillMove.teleportRange(chr));
             assertTrue(BotSkillMove.tryTeleport(chr, body, nav, new Point(p.cx() + 700, p.y()), 0));
+            landed(body, 100);
             assertEquals(p.cx() + 140, body.phys.xi());
         } finally {
             server.bot.BotClock.useSystem();

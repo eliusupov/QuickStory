@@ -10,6 +10,7 @@ import server.bot.BotClient;
 import server.bot.BotPackets;
 import server.bot.BotRoster;
 import server.bot.fight.BotAttack;
+import server.bot.fight.BotEngage;
 import server.bot.fight.BotFight;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
@@ -373,7 +374,7 @@ public final class BotOpq {
                     continue;
                 }
                 int rise = Math.max(0, g.y + w[2] + OVERLAP - (at.y + at.height));
-                if (rise > apex - OVERLAP || !meets(at, new Point(g.x, g.y - rise), left, w)) {
+                if (rise > (BotEngage.airborneAttacks(b.bot.getJob().getId()) ? apex - OVERLAP : 0) || !meets(at, new Point(g.x, g.y - rise), left, w)) {
                     continue;
                 }
                 double d = g.distance(pos) + (rise > 0 ? STRIKE_Y : 0);

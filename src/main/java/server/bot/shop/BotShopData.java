@@ -49,6 +49,31 @@ public final class BotShopData {
         }
         return n;
     }
+    private static final int WHITE_POTION_HP = 300; // the biggest HP potion the towns' shops sell
+
+    /** What a potion must restore to count as one: a tenth of his max HP, at most a White Potion. */
+    private static int hpUnit(int max) {
+        return Math.min(WHITE_POTION_HP, max / 10);
+    }
+
+    /** His HP potions, one too small for him as its share of a real one, under a third of it not at all: 200 apples are no stock for a boss. */
+    static int hpHeld(Character bot) {
+        Snap s = snap(bot);
+        int max = bot.getCurrentMaxHp();
+        if (s.hp[0] != max) {
+            double n = 0;
+            for (int i = 0; i < s.items.length; i++) {
+                if (s.pos[i] >= 1 && s.pos[i] <= s.limit && kind(s.items[i].getItemId()) == Kind.HP) {
+                    double share = restore(effect(s.items[i].getItemId()), Kind.HP, max) / (double) Math.max(1, hpUnit(max));
+                    n += share < 1 / 3.0 ? 0 : s.qty[i] * Math.min(1, share);
+                }
+            }
+            s.hp[1] = (int) Math.ceil(n);
+            s.hp[0] = max;
+        }
+        return s.hp[1];
+    }
+
     private static final int[] AMMO_TOWNS = {100000000, 103000000, 120000000, 101000000, 102000000, 104000000, 200000000, 211000000, 220000000};
 
     /** The first shop selling ammo his weapon takes: his own town's, else the Victoria / Ossyria towns' (arrows Henesys, stars Kerning, bullets Nautilus). */
@@ -170,7 +195,7 @@ public final class BotShopData {
     }
 
     /** The USE bag as it was scanned: valid while the slot map is unchanged and every item still has its slot and quantity. */
-    private record Snap(int rev, short limit, Item[] items, short[] pos, short[] qty, List<Use> uses) {
+    private record Snap(int rev, short limit, Item[] items, short[] pos, short[] qty, List<Use> uses, int[] hp) { // hp: hpHeld at that max HP
         boolean fresh(Inventory inv) {
             if (inv.rev() != rev) {
                 return false;
@@ -250,13 +275,13 @@ public final class BotShopData {
                 }
             }
             out.sort(Comparator.comparingInt(Use::slot));
-            return new Snap(inv.rev(), limit, items, pos, qty, java.util.Collections.unmodifiableList(out));
+            return new Snap(inv.rev(), limit, items, pos, qty, java.util.Collections.unmodifiableList(out), new int[2]);
         } finally {
             inv.unlockInventory();
         }
     }
     private static long restore(StatEffect e, Kind kind, int max) {
-        long r = kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max / 100)) : Math.max(e.getMp(), (long) (e.getMpRate() * max / 100));
+        long r = kind == Kind.HP ? Math.max(e.getHp(), (long) (e.getHpRate() * max)) : Math.max(e.getMp(), (long) (e.getMpRate() * max));
         return Math.min(r, max); // overheal is waste
     }
 
@@ -383,6 +408,10 @@ public final class BotShopData {
             if (e != null) {
                 options.add(new Option(i, it.getItemId(), it.getPrice(), restore(e, kind, max)));
             }
+        }
+        if (kind == Kind.HP) { // too small to keep up with a hit is no bargain; a shop with only such sells him its biggest
+            long need = Math.min(hpUnit(max), options.stream().mapToLong(Option::restore).max().orElse(0));
+            options.removeIf(o -> o.restore() < need);
         }
         return best(options);
     }

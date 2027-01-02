@@ -286,8 +286,20 @@ class BotRangedTest {
     }
 
     @Test
+    void aShotReachesTheMobsTheOwnersShotsHit() {
+        int[][] hits = {{4230118, 225, -48, 4001344}, {4230118, 275, -46, 4001344}, {4230117, 288, 110, 4001344}, {4230117, -128, -42, 4001344}, // client-truth.log: mob, its place from the shooter's, skill
+                {1210100, 234, 60, 3001004}, {9300005, 231, 66, 3001004}, {2230131, -235, -43, 3001004}, {1210100, 356, -53, 3001004}};
+        for (int[] h : hits) {
+            Point mob = new Point(h[1], h[2]);
+            java.awt.Rectangle body = BotHit.bounds(h[0]);
+            assertTrue(BotHit.reaches(mob, BotRanged.reach(new Point(0, 0), h[1] < 0, h[3], null, 420, BotRanged.Spacing.DEFAULTS.full()), body), java.util.Arrays.toString(h));
+            assertTrue(!BotHit.reaches(new Point(h[1], 3 * h[2]), BotRanged.reach(new Point(0, 0), h[1] < 0, h[3], null, 420, BotRanged.Spacing.DEFAULTS.full()), body), "too steep " + java.util.Arrays.toString(h));
+        }
+    }
+
+    @Test
     void basicShotReachIsTheClientsLineAtBodyHeight() {
-        java.awt.Rectangle r = BotRanged.reach(new Point(0, 0), true, 0, null, 420, BotRanged.Spacing.of(310));
+        java.awt.Rectangle r = BotRanged.reach(new Point(0, 0), true, 3201005, null, 420, BotRanged.Spacing.of(310));
         assertTrue(r.contains(-300, 0) && r.contains(-300, -30));
         assertTrue(!r.contains(-300, -60) && !r.contains(-300, 40) && !r.contains(-400, 0) && !r.contains(30, 0));
     }

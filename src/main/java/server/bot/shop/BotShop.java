@@ -203,7 +203,8 @@ public final class BotShop {
         int at = bot.getMapId();
         boolean lobbyParty = leader != null && !(leader.getClient() instanceof server.bot.BotClient)
                 && (at == server.bot.party.BotKpq.kerning() || at == server.bot.party.BotHpq.LOBBY.town() || at == server.bot.party.BotLpq.LOBBY.town() || at == server.bot.party.BotOpq.LOBBY.town());
-        if (bot.getEventInstance() != null || lobbyParty) { // owner: in a party quest, or in its lobby in a player's party, he never leaves for a shop; out of potions he buys from the potion shop command where he stands
+        boolean fallen = leader != null && !(leader.getClient() instanceof server.bot.BotClient) && leader.getEventInstance() != null; // died out of the player's run: he waits at the exit for the party
+        if (bot.getEventInstance() != null || lobbyParty || fallen) { // owner: in a party quest, or in its lobby in a player's party, he never leaves for a shop; out of potions he buys from the potion shop command where he stands
             asked = false;
             visit = false;
             if (phase != 0 && !inPlace) {
@@ -213,7 +214,7 @@ public final class BotShop {
                 inPlace = false;
                 Shop potions = now < cooldownUntil || bot.getMeso() <= 0 ? null : ShopFactory.getInstance().getShop(POTION_SHOP);
                 List<Use> held = potions == null ? null : uses(bot);
-                if (potions == null || !affordable(count(held, Kind.HP), reserve(), count(held, Kind.MP), bot.getMeso(), BotShopData.best(bot, potions, Kind.HP), BotShopData.best(bot, potions, Kind.MP))) {
+                if (potions == null || !affordable(hpHeld(bot), reserve(), count(held, Kind.MP), bot.getMeso(), BotShopData.best(bot, potions, Kind.HP), BotShopData.best(bot, potions, Kind.MP))) {
                     return null;
                 }
                 cooldownUntil = now + COOLDOWN_MS;
@@ -496,7 +497,7 @@ public final class BotShop {
         Option mp = BotShopData.best(bot, s, Kind.MP);
         ItemInformationProvider ii = ItemInformationProvider.getInstance();
         List<Use> uses = uses(bot);
-        return worth(count(uses, Kind.HP), hp == null ? 0 : ii.getSlotMax(bot.getClient(), hp.itemId()),
+        return worth(hpHeld(bot), hp == null ? 0 : ii.getSlotMax(bot.getClient(), hp.itemId()),
                 count(uses, Kind.MP), mp == null ? 0 : ii.getSlotMax(bot.getClient(), mp.itemId()));
     }
 
@@ -703,8 +704,8 @@ public final class BotShop {
         Option hp = best(bot, Kind.HP);
         Option mp = best(bot, Kind.MP);
         long mesos = (long) (bot.getMeso() * BUDGET); // a player keeps most of his meso for gear and scrolls
-        long hpMesos = hp == null || count(uses(bot), Kind.HP) >= 2 * reserve() ? 0 : Math.max((long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), // potions come before the rest of the meso: up to twice his reserve (ten minutes of his burn), all the meso if need be
-                Math.min(bot.getMeso(), (long) Math.max(0, 2 * reserve() - count(uses(bot), Kind.HP)) * hp.price()));
+        long hpMesos = hp == null || hpHeld(bot) >= 2 * reserve() ? 0 : Math.max((long) (mesos * hpShare(hpDrunk, mpDrunk, true, mp != null, hpShare(bot.getJob().getId()))), // potions come before the rest of the meso: up to twice his reserve (ten minutes of his burn), all the meso if need be
+                Math.min(bot.getMeso(), (long) Math.max(0, 2 * reserve() - hpHeld(bot)) * hp.price()));
         int hpQty = hp == null ? 0 : Math.min(room(bot, hp.itemId()), quantity(hp, hpMesos, capacity(bot, hp.itemId())));
         long left = bot.getMeso() - (hp == null ? 0 : (long) hpQty * hp.price());
         long mpMesos = mp == null ? 0 : Math.max(mesos - (hp == null ? 0 : (long) hpQty * hp.price()), // HP stocked, the budget is the MP's; as for HP, all the meso if his MP reserve needs it
@@ -723,7 +724,7 @@ public final class BotShop {
         Map<Integer, Long> equips = equips(bot, shop);
         List<Use> held = uses(bot);
         boolean bare = weaponId(bot) == 0;
-        boolean stocked = bare || (hp == null || count(held, Kind.HP) + hpQty >= LOW) && (mp == null || count(held, Kind.MP) + mpQty >= LOW); // potions before gear, a weapon before potions
+        boolean stocked = bare || (hp == null || hpHeld(bot) + hpQty >= LOW) && (mp == null || count(held, Kind.MP) + mpQty >= LOW); // potions before gear, a weapon before potions
         if (!equips.isEmpty() && stocked) {
             BotGear.best(bot, mobs, equips).values().stream().filter(p -> p.price() > 0)
                     .forEach(p -> gear.add(new BotSupply.Want(shop.getId(), indexOf(shop, p.id()), p.id(), (int) p.price(), 1)));

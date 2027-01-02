@@ -33,6 +33,25 @@ class BotOutOfPotsSimTest {
     }
 
     @Test
+    void aBossHitIsAnsweredWithAnElixirAndApplesAreNoStock() throws Exception {
+        try (BotSim s = new BotSim(true, FIELD, new Point(-60, 215), new Point(-60, 215), Job.BANDIT, 47)) {
+            var use = s.bot.getInventory(InventoryType.USE);
+            for (short slot = 1; slot <= use.getSlotLimit(); slot++) {
+                use.removeSlot(slot);
+            }
+            use.addItem(new Item(2010000, (short) 0, (short) 200)); // Apple, 30 HP
+            assertTrue(hpPots(s) == 200 && (BotShopData.hpHeld(s.bot) == 0) == (s.bot.getCurrentMaxHp() > 900), "max HP " + s.bot.getCurrentMaxHp() + " held " + BotShopData.hpHeld(s.bot));
+            use.addItem(new Item(2000002, (short) 0, (short) 30)); // White Potion
+            assertTrue(BotShopData.hpHeld(s.bot) >= 30);
+            use.addItem(new Item(2000004, (short) 0, (short) 5)); // Elixir
+            s.bot.updateHp(s.bot.getCurrentMaxHp() / 5);
+            s.run(3000, () -> use.countById(2000004) < 5);
+            assertTrue(use.countById(2000004) < 5, "no Elixir at HP " + s.bot.getHp() + "/" + s.bot.getCurrentMaxHp());
+            assertTrue(use.countById(2010000) == 200, "he ate an apple first");
+        }
+    }
+
+    @Test
     void aTrainerOutOfPotionsRestocksInsteadOfDying() throws Exception {
         try (BotSim s = new BotSim(true, FIELD, new Point(-60, 215), new Point(0, 0), Job.MAGICIAN, 14).live(7)) {
             Mockito.when(Server.getInstance().getCurrentTime()).thenAnswer(i -> BotClock.now());

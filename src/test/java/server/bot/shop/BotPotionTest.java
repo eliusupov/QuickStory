@@ -63,6 +63,16 @@ class BotPotionTest {
     }
 
     @Test
+    void inDangerTheStrongestPotionAnElixirToo() {
+        Cand apple = new Cand((short) 1, 30, 0);
+        Cand elixir = new Cand((short) 2, 1400, 900);
+        Cand power = new Cand((short) 3, 2800, 1800);
+        assertEquals(power, BotPotion.strongest(List.of(apple, elixir, power), 2200));
+        assertEquals(elixir, BotPotion.strongest(List.of(apple, power, elixir), 1300));
+        assertNull(BotPotion.strongest(List.of(), 900));
+    }
+
+    @Test
     void elixirOnlyWhenBothAreNeeded() {
         Cand hp = new Cand((short) 1, 300, 0);
         Cand elixir = new Cand((short) 2, 500, 500);
