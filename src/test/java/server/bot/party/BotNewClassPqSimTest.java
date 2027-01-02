@@ -32,7 +32,7 @@ class BotNewClassPqSimTest {
 
     @AfterEach
     void clear() {
-        BotLpqLead.reset();
+        BotLpqLead.RUN.reset();
         BotHpqLead.reset();
     }
 

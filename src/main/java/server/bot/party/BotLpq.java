@@ -155,14 +155,18 @@ public final class BotLpq {
 
     /** Owner: the lobby's bots are of varied jobs so a player has a choice: one branch fills at most a quarter of it. */
     public static BotKpq.Lobby wanted(Character c, Random rnd) {
+        return wanted(c, rnd, LOBBY);
+    }
+
+    static BotKpq.Lobby wanted(Character c, Random rnd, BotKpq.Pq pq) {
         int br = branch(c.getJob().getId()), same = 0;
-        for (int id : LOBBY.members()) {
+        for (int id : pq.members()) {
             Bot o = BotRoster.BOTS.get(id);
             if (o != null && o.bot != null && branch(o.bot.getJob().getId()) == br) {
                 same++;
             }
         }
-        return same * BRANCH_SHARE >= LOBBY.cap() ? null : BotKpq.wanted(c, rnd, LOBBY);
+        return same * BRANCH_SHARE >= pq.cap() ? null : BotKpq.wanted(c, rnd, pq);
     }
 
     static void arrived(Run run, int mapId) {
@@ -247,7 +251,7 @@ public final class BotLpq {
     }
 
     /** The item goes to the leader's feet until he has what the balloon asks for; else `source` gets more; with nothing to get he waits by the leader holding it. */
-    private static boolean bring(Bot b, Character lead, MapleMap map, Point pos, long now, int item, int need, BooleanSupplier source) {
+    static boolean bring(Bot b, Character lead, MapleMap map, Point pos, long now, int item, int need, BooleanSupplier source) {
         boolean withLead = lead != null && lead.getMap() == map;
         int has = withLead ? lead.getItemQuantity(item, false) + lying(map, item) : 0;
         boolean holding = b.bot.getItemQuantity(item, false) > 0 && (!withLead || has < need && BotKpq.gathered(b, lead, map, item, need));
@@ -1022,7 +1026,7 @@ public final class BotLpq {
     private static final long SETTLE_MS = 1500; // as BotKpqLead: the party stands still a moment before the check
 
     /** The nearest item of this id a teammate dropped that he can walk to. */
-    private static MapItem dropped(Bot b, MapleMap map, Point pos, int item) {
+    static MapItem dropped(Bot b, MapleMap map, Point pos, int item) {
         BotNav nav = BotNav.of(map);
         int here = nav == null ? -1 : nav.platformOf(b.body.phys, pos);
         MapItem best = null;
@@ -1038,7 +1042,7 @@ public final class BotLpq {
     }
 
     /** Stands within a click of the stage's balloon. */
-    private static boolean byNpc(Bot b, MapleMap map, Point pos, int npc) {
+    static boolean byNpc(Bot b, MapleMap map, Point pos, int npc) {
         NPC n = BotTravel.npc(b.bot, npc);
         if (n == null) {
             return false;

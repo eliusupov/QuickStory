@@ -208,6 +208,7 @@ public final class BotMove {
             return false;
         }
         aloft = true;
+        trapClear = null;
         if (b.body.phys.hurt()) { // knocked back: he holds against the push, as a player presses on through a hit
             b.body.steer = null;
             keys |= b.body.phys.hspeedPxPerSec() > 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
@@ -362,11 +363,55 @@ public final class BotMove {
         } else {
             clearWaitFrom = 0;
         }
+        if (b.body.phys.onGround() && route.plan != null && waitsForTrap(map, nav, pos)) {
+            return true;
+        }
         if (route.plan != null && BotSkillMove.alongWalk(b.bot, b.body, nav, route.plan, b.castMp)) {
             return true;
         }
         keys |= k;
         return true;
+    }
+
+    private static final int TRAP_WAIT_MS = 2500, TRAP_STAY_MS = 200, TRAP_MARGIN_MS = 100; // behaviour: one turn of a trap; how long he still stands where a hop put him before the next takes him off; how near a trap in time he dares
+    private BotNav.Edge trapClear; // the hop he found clear: taken without another look
+    private long trapWaitFrom;
+
+    /** A hop a trap would meet waits for the trap's gap on a spot no trap reaches. His own hop is run ahead on a copy of his body; only on maps with such traps, until it is clear. */
+    private boolean waitsForTrap(MapleMap map, BotNav nav, Point pos) {
+        BotNav.Edge e = route.plan;
+        if (e.kind() != BotNav.Kind.JUMP || e == trapClear || !server.bot.fight.BotHazard.timed(map.getId())) {
+            return false;
+        }
+        long now = server.bot.BotClock.now();
+        if (trapWaitFrom == 0) {
+            trapWaitFrom = now;
+        }
+        if (now - trapWaitFrom < TRAP_WAIT_MS && !server.bot.fight.BotHazard.trapped(map.getId(), pos.x, pos.y, -1) && meetsTrap(map, nav, e, now)) {
+            b.body.steer = null;
+            return true;
+        }
+        trapWaitFrom = 0;
+        trapClear = e;
+        return false;
+    }
+
+    private boolean meetsTrap(MapleMap map, BotNav nav, BotNav.Edge e, long now) {
+        BotBody ghost = new BotBody(nav.field, b.body.phys.xi(), b.body.phys.yi(), 0);
+        ghost.phys.setStats(b.body.phys.speedStat(), b.body.phys.jumpStat());
+        long landed = 0;
+        for (long t = 50; t <= BotNavGraph.CARRY_MS && (landed == 0 || t - landed < TRAP_STAY_MS); t += 50) {
+            ghost.advance(t, landed != 0 ? 0 : ghost.keys(e, nav.plats.get(e.from()), nav.plats.get(e.to())));
+            if (landed == 0 && !ghost.busy() && nav.platformOf(ghost.phys, new Point(ghost.phys.xi(), ghost.phys.yi())) != e.from()) {
+                landed = t;
+            }
+            for (int off = -TRAP_MARGIN_MS; off <= TRAP_MARGIN_MS; off += TRAP_MARGIN_MS) {
+                if (server.bot.fight.BotHazard.trapped(map.getId(), ghost.phys.xi(), ghost.phys.yi(), now + t + off)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean mobAt(MapleMap map, int x, int y) {

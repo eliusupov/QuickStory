@@ -6,6 +6,7 @@ import provider.DataTool;
 import provider.wz.WZFiles;
 import server.bot.physics.BotPhysics;
 import server.bot.physics.VecCtrlUser;
+import server.bot.life.BotTravel;
 import server.maps.Foothold;
 import server.maps.FootholdTree;
 import server.maps.MapleMap;
@@ -607,7 +608,7 @@ public abstract class BotNavGraph {
 
     private void addPortal(Point a, Point b) {
         Foothold from = tree.findBelow(new Point(a.x, a.y - 10)), to = tree.findBelow(new Point(b.x, b.y - 10));
-        if (from != null && to != null && !from.isWall() && !to.isWall() && !platformOf.get(from.getId()).equals(platformOf.get(to.getId()))) {
+        if (from != null && to != null && !from.isWall() && !to.isWall() && footingY(from, a.x) - a.y <= BotTravel.REACH_Y && !platformOf.get(from.getId()).equals(platformOf.get(to.getId()))) {
             add(new Edge(platformOf.get(from.getId()), platformOf.get(to.getId()), Kind.PORTAL, a.x, b.x, footingY(to, b.x)));
         }
     }

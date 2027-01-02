@@ -226,7 +226,7 @@ public final class BotRecruit {
         if (b == null || joiner.getClient() instanceof BotClient || !(lead.getClient() instanceof BotClient)) {
             return;
         }
-        if (BotKpqLead.leads(b) || BotLpqLead.leads(b) || BotHpqLead.leads(b)) { // he asked to join a bot's PQ run: the bot keeps leading
+        if (BotKpqLead.leads(b) || BotLpqLead.RUN.leads(b) || BotOpq.RUN.leads(b) || BotHpqLead.leads(b)) { // he asked to join a bot's PQ run: the bot keeps leading
             return;
         }
         joiner.getWorldServer().updateParty(p.getId(), PartyOperation.CHANGE_LEADER, p.getMemberById(joiner.getId()));

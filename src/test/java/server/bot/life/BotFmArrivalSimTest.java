@@ -24,7 +24,7 @@ class BotFmArrivalSimTest {
 
     @Test
     void everySpawnPointOfTheFreeMarketHasTheFloorUnderIt() throws Exception {
-        try (BotSim s = new BotSim(true, 102000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+        try (BotSim s = new BotSim(true, 102000000, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 90)) { // past every PQ band
             MapleMap fm = s.mapOf(MapId.FM_ENTRANCE);
             int n = 0;
             for (Portal sp : fm.getPortals()) {
@@ -43,7 +43,7 @@ class BotFmArrivalSimTest {
     @Test
     void aBotLoggingInInsideTheFreeMarketKeepsItAsHisTown() throws Exception {
         for (int at : new int[]{MapId.FM_ENTRANCE, BotStall.FIRST_ROOM}) {
-            try (BotSim s = new BotSim(true, at, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 40)) {
+            try (BotSim s = new BotSim(true, at, new Point(0, 0), new Point(0, 0), Job.FIGHTER, 90)) { // past every PQ band
                 s.self.lead(null);
                 s.bot.setMapTransitionComplete();
                 java.lang.reflect.Method decide = BotWorld.class.getDeclaredMethod("decide", server.bot.Bot.class, BotWorld.Res.class, client.Character.class, long.class);

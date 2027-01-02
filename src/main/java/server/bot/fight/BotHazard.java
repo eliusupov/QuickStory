@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * damagefrom -3. Fall: docs/work-plan/bot-client-formulas.md item 1; obstacles: v84 GetCollideObstacleRect 0x657f85, UpdateObstacleInfo 0x657ad9,
  * MakeObstacle 0x651fa7, CUserLocal::Update 0x98314f, SetDamaged 0x99634d.
  */
-final class BotHazard {
+public final class BotHazard {
     static final int INVINCIBLE_MS = 1500;
     private static final int KNOCK = 270, TRAP_KNOCK = 400;
     // CVecCtrl body rect 0xb424f8 = (-22, -65, 22, 0) around the feet
@@ -96,6 +96,42 @@ final class BotHazard {
         return null;
     }
 
+    private static final int NEAR_PX = 8; // behaviour: how near a trap he dares
+    private static final int GAP_MS = 700; // behaviour: a trap off at least this long at a stretch is one a player waits out
+    private static final ConcurrentHashMap<Integer, List<Obstacle>> TIMED = new ConcurrentHashMap<>();
+
+    /** The map has traps that go on and off slowly enough to wait for the gap. */
+    public static boolean timed(int mapId) {
+        return !gaps(mapId).isEmpty();
+    }
+
+    private static List<Obstacle> gaps(int mapId) {
+        return TIMED.computeIfAbsent(mapId, id -> obstacles(id).stream().filter(o -> {
+            int off = 0, best = 0;
+            for (int turn = 0; turn < 2; turn++) { // the gap may run over the cycle's end
+                for (Frame f : o.frames()) {
+                    off = f.box() == null ? off + f.to() - f.from() : 0;
+                    best = Math.max(best, off);
+                }
+            }
+            return o.damage() > 0 && best >= GAP_MS && best < 2 * o.cycle();
+        }).toList());
+    }
+
+    /** One of those traps hits, or nearly, feet at x, y at the time `at`; at < 0: at any time. */
+    public static boolean trapped(int mapId, int x, int y, long at) {
+        for (Obstacle o : gaps(mapId)) {
+            for (Frame f : o.frames()) {
+                int[] b = f.box();
+                long t = at < 0 ? f.from() : at % o.cycle();
+                if (b != null && t >= f.from() && t < f.to() && x - BODY_HALF_WIDTH - NEAR_PX < b[2] && x + BODY_HALF_WIDTH + NEAR_PX > b[0] && y - BODY_HEIGHT < b[3] && y + NEAR_PX > b[1]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** UpdateObstacleInfo 0x657dd2: dir 0 = none; else the angle 90 - 30 * dir goes to cos / sin as RADIANS (no degree conversion in the client), x400, truncated; a flipped Obj negates x. */
     static int[] force(int dir, boolean flip) {
         if (dir == 0) {
@@ -163,6 +199,9 @@ final class BotHazard {
             int end = t + DataTool.getIntConvert("delay", f, 100);
             int[] box = null;
             Data lt = f.getChildByPath("lt"), rb = f.getChildByPath("rb");
+            if (DataTool.getIntConvert("moveType", f, 0) != 0) { // ponytail: the client moves this one's layer (moveW, moveH, moveP), its path is not decoded: left out, as it is not where it hangs
+                return;
+            }
             if (lt != null && rb != null && DataTool.getIntConvert("a0", f, 255) >= 126) {
                 Point a = DataTool.getPoint(lt), b = DataTool.getPoint(rb);
                 int x1 = flip ? x - b.x : x + a.x, x2 = flip ? x - a.x : x + b.x;

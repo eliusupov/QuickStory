@@ -35,10 +35,34 @@ class BotLobbyJoinSimTest {
 
     @AfterEach
     void clear() throws Exception {
+        BotWorld.RES.values().stream().filter(r -> r.lobby != null).forEach(r -> r.lobby.leave()); // the lobby outlives a sim
         BotWorld.RES.clear();
         java.lang.reflect.Method reset = BotKpqLead.class.getDeclaredMethod("reset");
         reset.setAccessible(true);
         reset.invoke(null);
+    }
+
+    /** Owner: at login a lobby bot is put in his lobby, so a restart does not leave it empty while they walk there. */
+    @Test
+    void aBotThatJustLoggedInIsInHisLobbyAtOnce() throws Exception {
+        try (BotSim s = new BotSim(true, NEXT_DOOR, new Point(0, 0), new Point(0, 0), Job.WARRIOR, 30)) {
+            BotSim.setField(s.bot, "awayFromWorld", new AtomicBoolean(false));
+            s.self.lead(null);
+            s.kit(3000, 300, 1000, 1000); // stocked: a bot short of potions shops before any lobby
+            BotWorld.Res r = null;
+            for (int i = 0; i < 30 && (r == null || r.lobby == null); i++) { // life may roll a shop or a stall: log in again
+                s.warp(s.bot, s.mapOf(NEXT_DOOR), new Point(s.mapOf(NEXT_DOOR).getPortal(0).getPosition()));
+                r = new BotWorld.Res(s.bot.getId(), 1, s.bot.getName(), s.bot.getJob().getId());
+                r.on = true;
+                BotWorld.RES.put(s.bot.getId(), r);
+                BotWorld.Res in = r;
+                s.run(5_000, () -> in.act != null);
+            }
+            assertTrue(r.lobby != null, "he took a lobby spot, not " + r.act);
+            s.run(200, () -> false);
+            assertEquals(KERNING, s.bot.getMapId());
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
     }
 
     @Test
@@ -58,6 +82,7 @@ class BotLobbyJoinSimTest {
                 b.lead(null);
                 BotWorld.Res r = new BotWorld.Res(c.getId(), 1, c.getName(), c.getJob().getId());
                 r.on = true;
+                r.decided = true; // on for a while already: he walks
                 BotWorld.RES.put(c.getId(), r);
             }
             Character me = s.player(2, new Point(at));

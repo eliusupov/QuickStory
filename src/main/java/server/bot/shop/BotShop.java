@@ -202,7 +202,7 @@ public final class BotShop {
         }
         int at = bot.getMapId();
         boolean lobbyParty = leader != null && !(leader.getClient() instanceof server.bot.BotClient)
-                && (at == server.bot.party.BotKpq.kerning() || at == server.bot.party.BotHpq.LOBBY.town() || at == server.bot.party.BotLpq.LOBBY.town());
+                && (at == server.bot.party.BotKpq.kerning() || at == server.bot.party.BotHpq.LOBBY.town() || at == server.bot.party.BotLpq.LOBBY.town() || at == server.bot.party.BotOpq.LOBBY.town());
         if (bot.getEventInstance() != null || lobbyParty) { // owner: in a party quest, or in its lobby in a player's party, he never leaves for a shop; out of potions he buys from the potion shop command where he stands
             asked = false;
             visit = false;

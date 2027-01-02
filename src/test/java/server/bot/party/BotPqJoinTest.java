@@ -56,8 +56,10 @@ class BotPqJoinTest {
     @AfterEach
     void clear() {
         BotKpqLead.reset();
-        BotLpqLead.reset();
+        BotLpqLead.RUN.reset();
         BotHpqLead.reset();
+        BotOpq.RUN.reset();
+        BotOpq.LOBBY.members().clear();
         BotKpq.lobby().clear();
         BotLpq.LOBBY.members().clear();
         BotHpq.LOBBY.members().clear();
@@ -68,7 +70,8 @@ class BotPqJoinTest {
     }
 
     private static final Pq KPQ = new Pq("kpq", 103000000, BotKpq.lobby(), 3, 25, 30, BotKpq.LAKELIS, BotKpqLead::joined);
-    private static final Pq LPQ = new Pq("lpq", BotLpq.TOWN, BotLpq.LOBBY.members(), 5, 40, 45, BotLpq.ENTRY, BotLpqLead::joined);
+    private static final Pq LPQ = new Pq("lpq", BotLpq.TOWN, BotLpq.LOBBY.members(), 5, 40, 45, BotLpq.ENTRY, BotLpqLead.RUN::joined);
+    private static final Pq OPQ = new Pq("opq", BotOpq.TOWN, BotOpq.LOBBY.members(), 5, 60, 120, BotOpq.WONKY, BotOpq.RUN::joined);
     private static final Pq HPQ = new Pq("hpq", BotHpq.PARK, BotHpq.LOBBY.members(), 3, 15, 15, BotHpq.TORY, BotHpqLead::joined);
 
     @Test
@@ -79,6 +82,12 @@ class BotPqJoinTest {
     @Test
     void joinPqOnEosTower100() throws Exception {
         run(LPQ);
+    }
+
+    /** Any level from 51 up, here 120. */
+    @Test
+    void joinPqAtTheTowerOfGoddess() throws Exception {
+        run(OPQ);
     }
 
     @Test
@@ -122,7 +131,7 @@ class BotPqJoinTest {
         if (o instanceof BotKpqLead.Lead l) {
             return new Lead(l.leader, () -> l.done, () -> l.asked || l.entered, l.join);
         }
-        if (o instanceof BotLpqLead.Lead l) {
+        if (o instanceof BotPqLead.Lead l) {
             return new Lead(l.leader, () -> l.done, () -> l.asked || l.entered, l.join);
         }
         BotHpqLead.Lead l = (BotHpqLead.Lead) o;

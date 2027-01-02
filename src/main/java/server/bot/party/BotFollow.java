@@ -104,7 +104,7 @@ public final class BotFollow {
         }
         int to = chase;
         chase = -1;
-        if (b.bot.getEventInstance() != null && BotLpq.room(to)) { // a Ludi PQ side room is his to walk into, never a warp after the leader
+        if (b.bot.getEventInstance() != null && (BotLpq.room(to) || BotOpq.room(to))) { // a side room of Ludi or Orbis PQ is his to walk into, never a warp after the leader
             return false;
         }
         MapleMap dest = lead != null && lead.getMap().getId() == to ? lead.getMap()

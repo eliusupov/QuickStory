@@ -44,12 +44,14 @@ function enter(pi) {
     var pCol = portalId % 10;
 
     if (pCol == parseInt(comb.substring(pRow, pRow + 1), 10)) {    //climb
+        Java.type('server.bot.party.BotOpq').portalUsed(eim, pi.getPortal().getName(), true);
         pi.playPortalSound();
         pi.warp(pi.getMapId(), (pRow % 4 != 0) ? pi.getPortal().getId() + 4 : (pRow / 4));
     } else {    //fail
+        Java.type('server.bot.party.BotOpq').portalUsed(eim, pi.getPortal().getName(), false);
         pRow--;
         pi.playPortalSound();
-        pi.warp(pi.getMapId(), (pRow / 4) > 1 ? (pRow / 4) : 5);  // thanks Chloek3, seth1 for noticing next plaform issues
+        pi.warp(pi.getMapId(), (pRow / 4) > 1 ? Math.floor(pRow / 4) : 5);  // thanks Chloek3, seth1 for noticing next plaform issues
     }
 
     return true;

@@ -77,6 +77,10 @@ public final class BotSkillMove {
 
     static final int[] HASTE = {4101004, 4201003, 14101003}; // Assassin, Bandit, Night Walker: Skill.wz 410 / 420 / 1410, a speed + jump buff
 
+    public static boolean hasHaste(Character chr) {
+        return learned(chr, HASTE) != null;
+    }
+
     /** Haste before a walk of `leg` px or more (the Teleport's minimum leg) when he has it and it is off. True when he cast it. */
     static boolean tryHaste(Character chr, int castMp, int leg) {
         Skill sk = leg < TELEPORT_MIN_LEG ? null : learned(chr, HASTE);
@@ -161,6 +165,34 @@ public final class BotSkillMove {
         return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
     }
 
+    /** Teleport up onto `dest` from the top of a jump, as mages double their reach. */
+    public static boolean teleportAloft(Character chr, BotBody body, BotNav nav, int dest, int castMp) {
+        Skill sk = learned(chr, TELEPORT);
+        BotNav.Plat d = sk == null || body.phys.climbing() || body.phys.hurt() || cooling(chr) ? null : nav.plats.get(dest);
+        if (d == null) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        Point to = updown(nav, body.phys.xi(), body.phys.yi(), d, teleportRange(sk.getId(), lv));
+        return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
+    }
+
+    /** Teleport sideways over a gap onto `dest`. */
+    public static boolean teleportSide(Character chr, BotBody body, BotNav nav, int dir, int dest, int castMp) {
+        Skill sk = teleportReady(chr, body);
+        if (sk == null) {
+            return false;
+        }
+        int lv = chr.getSkillLevel(sk);
+        Point to = teleportSideTo(nav, new Point(body.phys.xi(), body.phys.yi()), dir, teleportRange(sk.getId(), lv));
+        return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
+    }
+
+    /** Where Teleport toward `dir` from this floor point lands, null when no floor is there. */
+    public static Point teleportSideTo(BotNav nav, Point from, int dir, int range) {
+        return nav.groundNear(from.x + dir * range, from.y, GROUND_TOL);
+    }
+
     /** His Teleport's reach in px, 0 without it. */
     public static int teleportRange(Character chr) {
         Skill sk = learned(chr, TELEPORT);
@@ -183,8 +215,12 @@ public final class BotSkillMove {
 
     private static Skill teleportReady(Character chr, BotBody body) {
         Skill sk = learned(chr, TELEPORT);
+        return sk == null || body.busy() || cooling(chr) ? null : sk;
+    }
+
+    private static boolean cooling(Character chr) {
         long since = server.bot.BotClock.now() - teleportAt.getOrDefault(chr.getId(), Long.MIN_VALUE / 2);
-        return sk == null || body.busy() || since >= 0 && since < TELEPORT_GAP_MS ? null : sk; // a clock that went back is another sim
+        return since >= 0 && since < TELEPORT_GAP_MS; // a clock that went back is another sim
     }
 
     private static boolean land(Character chr, BotBody body, Skill sk, int lv, Point to, int castMp) {

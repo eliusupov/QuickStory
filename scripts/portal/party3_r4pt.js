@@ -40,6 +40,7 @@ function enter(pi) {
     }
 
     if ((pname % 10) == (cname % 10)) {    //climb
+        Java.type('server.bot.party.BotOpq').portalUsed(eim, pi.getPortal().getName(), true);
         var nextPortal;
         if (secondPt) {
             nextPortal = 1;
@@ -50,6 +51,7 @@ function enter(pi) {
         pi.playPortalSound();
         pi.warp(pi.getMapId(), nextPortal);
     } else {    //fail
+        Java.type('server.bot.party.BotOpq').portalUsed(eim, pi.getPortal().getName(), false);
         pi.playPortalSound();
         pi.warp(pi.getMapId(), 2);
     }

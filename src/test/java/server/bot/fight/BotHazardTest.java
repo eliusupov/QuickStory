@@ -135,4 +135,13 @@ class BotHazardTest {
         assertEquals(0.2, BotEngage.lineChance(true, 0.99));
         assertEquals(0.99, BotEngage.lineChance(false, 0.99));
     }
+
+    /** Orbis PQ's music room (Map.wz 920010400, Obj.wz trap/moving/artificiality/3): the spikes on the step at -2521,-270 are up 1330 ms and down 1000. */
+    @Test
+    void timedTrapsHaveAGap() {
+        assertTrue(BotHazard.timed(920010400));
+        assertTrue(BotHazard.trapped(920010400, -2521, -270, 2330L * 1000 + 600), "up");
+        org.junit.jupiter.api.Assertions.assertFalse(BotHazard.trapped(920010400, -2521, -270, 2330L * 1000 + 1800), "down");
+        org.junit.jupiter.api.Assertions.assertFalse(BotHazard.timed(920010000), "no trap in the clouds");
+    }
 }

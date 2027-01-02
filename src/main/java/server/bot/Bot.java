@@ -81,6 +81,7 @@ public final class Bot {
     public final BotBrain brain = new BotBrain(this);
     public final BotKpq.Run kpq = new BotKpq.Run();
     public final server.bot.party.BotLpq.Run lpq = new server.bot.party.BotLpq.Run();
+    public final server.bot.party.BotOpq.Run opq = new server.bot.party.BotOpq.Run();
     public final BotTravel travel = new BotTravel();
     /** Map id -> BotClock ms until which he stays off that map (told to leave, or found crowded). */
     public final Map<Integer, Long> avoid = new ConcurrentHashMap<>();
@@ -382,7 +383,7 @@ public final class Bot {
             return;
         }
         Character pqLead = stay && bot.getEventInstance() != null ? leader() : null;
-        if (pqLead != null && pqLead.getEventInstance() == bot.getEventInstance() && pqLead.getMap() != map && !server.bot.party.BotLpq.room(pqLead.getMapId())) {
+        if (pqLead != null && pqLead.getEventInstance() == bot.getEventInstance() && pqLead.getMap() != map && !server.bot.party.BotLpq.room(pqLead.getMapId()) && !server.bot.party.BotOpq.room(pqLead.getMapId())) {
             stay = false; // in a party quest a "wait" ends when the leader moves on to the next stage: he goes with the party
             follow.followMapChange(pqLead);
         }
@@ -400,8 +401,12 @@ public final class Bot {
             note("mode", "henesys PQ lead");
             return;
         }
-        if (server.bot.party.BotLpqLead.tick(this, map, pos, now)) {
+        if (server.bot.party.BotLpqLead.RUN.tick(this, map, pos, now)) {
             note("mode", "ludi PQ lead");
+            return;
+        }
+        if (server.bot.party.BotOpq.RUN.tick(this, map, pos, now)) {
+            note("mode", "orbis PQ lead");
             return;
         }
         if (BotKpqPuzzle.tick(this, map, pos)) {
@@ -438,7 +443,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (BotKpq.handOver(this, pos, now) || server.bot.party.BotLpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
+        if (BotKpq.handOver(this, pos, now) || server.bot.party.BotLpq.tick(this, pos, now) || server.bot.party.BotOpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;

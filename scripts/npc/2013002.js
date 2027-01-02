@@ -55,7 +55,7 @@ function action(mode, type, selection) {
             if (status == 0) {
                 cm.sendNext("Thank you for not only restoring the statue, but rescuing me, Minerva, from the entrapment. May the blessing of the goddess be with you till the end... As a token of gratitude, please accept this memento for your bravery.");
             } else if (status == 1) {
-                if (cm.getEventInstance().giveEventReward(cm.getPlayer())) {
+                if (Java.type('server.partyquest.OrbisPqReward').give(cm.getPlayer())) {
                     cm.warp(200080101, 0);
                     cm.dispose();
                 } else {

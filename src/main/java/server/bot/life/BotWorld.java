@@ -107,6 +107,7 @@ public final class BotWorld {
         // the tick thread's
         BotLife.Activity act;
         long actEnd;
+        boolean decided; // his first activity since he logged in was chosen
         boolean ran, shopFailed;
         BotLife.Activity visited; // the shop or sell visit that just ended
         int townMap = -1;
@@ -337,7 +338,8 @@ public final class BotWorld {
         rotate(LIVE, now, today, Bot.rng());
         server.bot.party.BotKpqLead.minute(now, Bot.rng());
         server.bot.party.BotHpqLead.minute(now, Bot.rng());
-        server.bot.party.BotLpqLead.minute(now, Bot.rng());
+        server.bot.party.BotLpqLead.RUN.minute(now, Bot.rng());
+        server.bot.party.BotOpq.RUN.minute(now, Bot.rng());
     }
 
     /** "bots online/roster: explorer 3800/16000 cygnus ..." from the counts the minute pass already walks. */
@@ -755,6 +757,7 @@ public final class BotWorld {
         r.lastExp = c.getExp();
         r.savedAt = now;
         r.act = null;
+        r.decided = false;
         r.tripAt = now - (long) (Bot.rng().nextDouble() * TRIP_MAX_MIN * MINUTE_MS);
         return true;
     }
@@ -794,7 +797,7 @@ public final class BotWorld {
     /** Leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
     static boolean leashed(Bot b) {
         Character c = b.bot;
-        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b) || server.bot.party.BotLpqLead.leads(b)) {
+        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b) || server.bot.party.BotLpqLead.RUN.leads(b) || server.bot.party.BotOpq.RUN.leads(b)) {
             return true;
         }
         Party party = c.getParty();
@@ -912,6 +915,9 @@ public final class BotWorld {
         boolean atTown = r.act == BotLife.Activity.TOWN || r.act == BotLife.Activity.AFK || r.act == BotLife.Activity.FMSHOP;
         if (r.act == null || now >= r.actEnd && !BotMiniGame.playing(c) || !atTown && b.solo.full()) {
             decide(b, r, c, now);
+            if (c.getMap() != map) { // put in his lobby, or on another channel: this tick's map is not his any more
+                return true;
+            }
         }
         if (r.act != BotLife.Activity.TOWN && r.act != BotLife.Activity.AFK && r.act != BotLife.Activity.FMSHOP) {
             return false;
@@ -985,6 +991,9 @@ public final class BotWorld {
         if (kpq == null && ready) {
             kpq = server.bot.party.BotLpq.wanted(c, Bot.rng());
         }
+        if (kpq == null && ready) {
+            kpq = server.bot.party.BotOpq.wanted(c, Bot.rng());
+        }
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
             b.shopper.restock(c); // owner: he stocks up as he takes his lobby spot, so an invite never sends him shopping
@@ -994,6 +1003,8 @@ public final class BotWorld {
             a = BotLife.Activity.TOWN;
         }
         BotEvents.emit(c, BotEvents.Kind.ACTIVITY, r.act == null ? 0 : r.act.ordinal(), a.ordinal(), 0, (int) (r.pace.ratio() * 1000));
+        boolean login = !r.decided;
+        r.decided = true;
         r.act = a;
         r.ran = false;
         r.rerouted = false;
@@ -1019,6 +1030,11 @@ public final class BotWorld {
                 if (r.lobby != null) {
                     r.townMap = r.lobby.town();
                     b.changeChannel(FM_CHANNEL);
+                    if (login && c.getMapId() != r.townMap && c.isAlive()) { // owner: at login he is put in his lobby, so a restart does not leave it empty while they walk
+                        MapleMap lobby = c.getClient().getChannelServer().getMapFactory().getMap(r.townMap);
+                        c.changeMap(lobby, lobby.getRandomPlayerSpawnpoint());
+                        c.setMapTransitionComplete();
+                    }
                 }
                 if (a != BotLife.Activity.FMSHOP && !fmLogin && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {
                     b.changeChannel(FM_CHANNEL);

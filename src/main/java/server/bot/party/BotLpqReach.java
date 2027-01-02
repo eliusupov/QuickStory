@@ -26,18 +26,29 @@ final class BotLpqReach {
     private static final int RUN_UP = 120, START_SPREAD = 10, TP_STEP = 10; // behaviour: run-up of a running jump; a jump must hold from this far either side of its start
     private static final int[] JUMP_BEFORE = {-1, 0, 6, 12, 20};             // behaviour: jump this far before the floor's end (-1: walk off)
     private static final int SIM_STEPS = 200, ROPE_REACH_PX = 400;           // 6 s of flight at most; a rope this far above a floor is worth a try
+    private static final int MAX_RISE_PX = 130;                              // a floor this far up is out of any jump (the apex at 123 % jump is 117 px)
     private static final long HOP_MS = 8000;                                 // behaviour: a hop not done in this time is given up
-    static final int WALK = 0, ROPE = 1, TELEPORT = 2;
+    static final int WALK = 0, ROPE = 1, TELEPORT = 2, UP = 3, JUMP_TELEPORT = 4, SIDE = 5, GRAB = 6;
+    private static final int SLIDE_PX = 24; // a stop from the full 140 % walk slides 17 px, and he stops within ARRIVE of the spot
+    private static final int LET_GO_PX = 20, BESIDE_PX = 130, GRAB_STEP = 20; // behaviour: a rope this far beside a floor's end is worth a running jump
     private static final int ROPE_STEP = 10, GRAB_BELOW = 40; // behaviour: the heights tried up a rope, and how far off one a jump must still hold
 
     /** Leave platform `from` at startX by `kind` toward `dir` (jumpX: where a running jump takes off, MIN_VALUE: walk off; a rope's: the height he jumps off it; back: steers the other way once aloft, to drop onto a ledge under the floor's end), land on `to`. */
-    record Hop(int from, int startX, int kind, int dir, int jumpX, boolean back, int to) {
+    record Hop(int from, int startX, int kind, int dir, int jumpX, boolean back, int to, List<Leg> legs) {
+        Hop(int from, int startX, int kind, int dir, int jumpX, boolean back, int to) {
+            this(from, startX, kind, dir, jumpX, back, to, List.of());
+        }
+    }
+
+    /** GRAB: the running jump catches a rope beside the floor; he climbs it to height y and jumps off toward `dir`, onto the next leg's rope or a floor. */
+    record Leg(int y, int dir) {
     }
 
     /** The controller of one hop: the keys for each physics step, from the body's state. */
     static final class Ctl {
         final Hop hop;
-        private boolean offRope;
+        private boolean offRope, held;
+        private int leg = -1, ropeX;
         boolean aloft; // he left the ground (or took the rope): the next landing ends the hop
 
         Ctl(Hop hop) {
@@ -56,6 +67,24 @@ final class BotLpqReach {
                     return BotPhysics.UP;
                 }
                 return offRope ? 0 : p.onGround() ? BotPhysics.UP | BotPhysics.JUMP : BotPhysics.UP;
+            }
+            if (hop.kind() == GRAB && aloft) {
+                if (p.climbing()) {
+                    if (!held) {
+                        held = true;
+                        leg++;
+                        ropeX = p.xi();
+                    }
+                    Leg l = hop.legs().get(Math.min(leg, hop.legs().size() - 1));
+                    return p.atTop() || p.yi() <= l.y() ? (l.dir() < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT) | BotPhysics.JUMP : BotPhysics.UP;
+                }
+                held = false;
+                int way = leg < 0 ? hop.dir() : hop.legs().get(Math.min(leg, hop.legs().size() - 1)).dir();
+                boolean catches = leg + 1 < hop.legs().size() && (leg < 0 || Math.abs(p.xi() - ropeX) > LET_GO_PX); // up held at once would take the rope he left again
+                return (way < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT) | (catches ? BotPhysics.UP : 0);
+            }
+            if (hop.kind() == UP || hop.kind() == JUMP_TELEPORT) {
+                return aloft ? 0 : BotPhysics.JUMP;
             }
             if (aloft && hop.back()) {
                 return hop.dir() < 0 ? BotPhysics.RIGHT : BotPhysics.LEFT;
@@ -87,10 +116,18 @@ final class BotLpqReach {
             walks.add(p.id());
             for (int dir : new int[]{-1, 1}) {
                 int end = dir < 0 ? p.x1() : p.x2();
-                int start = dir < 0 ? Math.min(p.x2(), end + RUN_UP) : Math.max(p.x1(), end - RUN_UP);
+                int start = runUp(p, dir, end);
                 for (int before : JUMP_BEFORE) {
                     for (boolean back : new boolean[]{false, true}) {
                         keep(out, have, walks, field, nav, speed, jump, new Hop(p.id(), start, WALK, dir, before < 0 ? Integer.MIN_VALUE : end - dir * before, back, -1), p);
+                    }
+                }
+            }
+            for (BotNav.Plat q : nav.plats.values()) { // straight up through a floor higher than BotNav's plain jump
+                int x1 = Math.max(p.x1(), q.x1()), x2 = Math.min(p.x2(), q.x2());
+                if (q.y() < p.y() && p.y() - q.y() <= MAX_RISE_PX && x2 - x1 > 2 * START_SPREAD && !walks.contains(q.id())) {
+                    for (int x : new int[]{(x1 + x2) / 2, x1 + START_SPREAD + 1, x2 - START_SPREAD - 1}) {
+                        keep(out, have, walks, field, nav, speed, jump, new Hop(p.id(), x, UP, 0, 0, false, -1), p);
                     }
                 }
             }
@@ -114,13 +151,19 @@ final class BotLpqReach {
         return List.copyOf(out);
     }
 
+    /** Where the running jump over the floor's end starts: far enough from its other end that the walk there does not slide off it. */
+    private static int runUp(BotNav.Plat p, int dir, int end) {
+        int mid = (p.x1() + p.x2()) / 2;
+        return dir < 0 ? Math.min(Math.max(mid, p.x2() - SLIDE_PX), end + RUN_UP) : Math.max(Math.min(mid, p.x1() + SLIDE_PX), end - RUN_UP);
+    }
+
     /** Adds the hop when it lands on a platform he cannot walk to from `p`, from its start and from START_SPREAD either side of it alike. */
     private static void keep(List<Hop> out, Set<Long> have, Set<Integer> walks, BotPhysics.Field field, BotNav nav, int speed, int jump, Hop h, BotNav.Plat p) {
         int to = land(field, nav, speed, jump, h, h.startX());
         if (to < 0 || walks.contains(to) || have.contains((long) p.id() << 32 | to)) {
             return;
         }
-        if (h.kind() == WALK) {
+        if (h.kind() != ROPE) {
             for (int dx : new int[]{-START_SPREAD, START_SPREAD}) {
                 int x = h.startX() + dx;
                 if (x >= p.x1() && x <= p.x2() && land(field, nav, speed, jump, h, x) != to) { // a run-up cut short by the floor's far end is no other start
@@ -144,7 +187,7 @@ final class BotLpqReach {
         ph.step(BotPhysics.TICK_MS, 0);
         Ctl ctl = new Ctl(h);
         boolean left = false;
-        for (int i = 0; i < SIM_STEPS; i++) {
+        for (int i = 0; i < SIM_STEPS * (1 + h.legs().size()); i++) {
             ph.step(BotPhysics.TICK_MS, ctl.keys(ph));
             left |= !ph.onGround() || ph.climbing();
             if (left && ph.onGround() && !ph.climbing()) {
@@ -156,6 +199,89 @@ final class BotLpqReach {
         }
         return -1;
     }
+
+    /** Running jumps onto a rope beside a floor, up it and off onto a floor no walk reaches, over one rope or two (cached). */
+    static List<Hop> ropeHops(MapleMap map, BotNav nav, int speed, int jump) {
+        return GRABS.computeIfAbsent(map.getId() + ":" + speed + ":" + jump, k -> {
+            BotPhysics.Field field = BotPhysics.forMap(map);
+            List<Hop> out = new ArrayList<>();
+            if (field == null) {
+                return out;
+            }
+            Set<Long> have = new HashSet<>();
+            for (BotNav.Plat p : nav.plats.values()) {
+                Set<Integer> walks = new HashSet<>(nav.bfs(p.id()).keySet());
+                walks.add(p.id());
+                for (int dir : new int[]{-1, 1}) {
+                    int end = dir < 0 ? p.x1() : p.x2();
+                    int start = runUp(p, dir, end);
+                    for (int[] r : nav.ropes()) {
+                        int off = dir * (r[0] - end);
+                        if (off <= 0 || off > BESIDE_PX || r[1] > p.y() || r[2] < p.y() - MAX_RISE_PX) {
+                            continue;
+                        }
+                        for (int before : new int[]{0, 4, 8}) {
+                            if (!catches(field, nav, speed, jump, p, start, dir, end - dir * before, r[0])) {
+                                continue;
+                            }
+                            for (int y = Math.min(r[2], p.y()); y >= r[1]; y -= GRAB_STEP) {
+                                for (int off1 : new int[]{-1, 1}) {
+                                    grab(out, have, walks, field, nav, speed, jump, p, start, dir, end - dir * before, List.of(new Leg(y, off1)));
+                                    for (int[] q : nav.ropes()) {
+                                        int gap = off1 * (q[0] - r[0]);
+                                        if (gap > LET_GO_PX && gap <= BESIDE_PX && q[1] < y && q[2] > y - MAX_RISE_PX) {
+                                            for (int y2 = Math.min(q[2], y); y2 >= q[1] - GRAB_STEP; y2 -= GRAB_STEP) {
+                                                for (int off2 : new int[]{-1, 1}) {
+                                                    grab(out, have, walks, field, nav, speed, jump, p, start, dir, end - dir * before, List.of(new Leg(y, off1), new Leg(y2, off2)));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            return List.copyOf(out);
+        });
+    }
+
+    private static void grab(List<Hop> out, Set<Long> have, Set<Integer> walks, BotPhysics.Field field, BotNav nav, int speed, int jump, BotNav.Plat p, int start, int dir, int jumpX, List<Leg> legs) {
+        Hop h = new Hop(p.id(), start, GRAB, dir, jumpX, false, -1, legs);
+        int to = land(field, nav, speed, jump, h, start);
+        if (to >= 0 && !walks.contains(to) && !have.contains((long) p.id() << 32 | to)) {
+            have.add((long) p.id() << 32 | to);
+            out.add(new Hop(p.id(), start, GRAB, dir, jumpX, false, to, legs));
+        }
+    }
+
+    /** From this start (and from a few px beside it) the running jump takes the rope at ropeX. */
+    private static boolean catches(BotPhysics.Field field, BotNav nav, int speed, int jump, BotNav.Plat p, int start, int dir, int jumpX, int ropeX) {
+        for (int dx : new int[]{0, -4, 4}) {
+            Point g = nav.groundNear(start + dx, p.y(), 40);
+            if (g == null || nav.platformAt(g) != p.id()) {
+                continue;
+            }
+            BotPhysics ph = new BotPhysics(field);
+            ph.setStats(speed, jump);
+            ph.place(g.x, g.y);
+            ph.step(BotPhysics.TICK_MS, 0);
+            Ctl ctl = new Ctl(new Hop(p.id(), start, GRAB, dir, jumpX, false, -1, List.of(new Leg(Integer.MIN_VALUE, dir))));
+            boolean took = false;
+            for (int i = 0; i < SIM_STEPS && !took && !(ctl.aloft && ph.onGround()); i++) {
+                ph.step(BotPhysics.TICK_MS, ctl.keys(ph));
+                took = ph.climbing() && Math.abs(ph.xi() - ropeX) <= 2;
+            }
+            if (!took) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final Map<String, List<Hop>> GRABS = new ConcurrentHashMap<>();
 
     /** He takes the rope at x from the floor: a jump with up held (the rope's bottom within his jump). */
     static boolean grabs(BotPhysics.Field field, BotNav nav, int speed, int jump, BotNav.Plat p, int x) {
@@ -194,37 +320,69 @@ final class BotLpqReach {
         return -1;
     }
 
-    /** Teleport hops of this reach: straight up from a floor onto the platform over it. */
-    static List<Hop> teleports(BotNav nav, int range) {
+    /** Teleport hops of this reach: straight up from a floor onto the platform over it, else from the top of a jump (`apex` px up), else sideways over a gap. */
+    static List<Hop> teleports(BotNav nav, int range, int apex) {
         List<Hop> out = new ArrayList<>();
         if (range <= 0) {
             return out;
         }
         Set<Long> have = new HashSet<>();
-        for (BotNav.Plat p : nav.plats.values()) {
-            for (int x = p.x1() + TP_STEP; x < p.x2(); x += TP_STEP) {
-                Point g = nav.groundNear(x, p.y(), 40);
-                if (g == null || nav.platformAt(g) != p.id()) {
-                    continue;
-                }
-                Point top = nav.floorBelow(x, g.y - range);
-                int to = top == null ? -1 : nav.platformAt(top);
-                if (to >= 0 && to != p.id() && top.y < g.y && have.add((long) p.id() << 32 | to)) {
-                    out.add(new Hop(p.id(), x, TELEPORT, 0, 0, false, to));
+        for (int pass = 0; pass < 6; pass++) { // each kind first from where a few px off the spot do as well, then from anywhere
+            int kind = new int[]{TELEPORT, JUMP_TELEPORT, SIDE}[pass / 2];
+            boolean sure = pass % 2 == 0;
+            for (BotNav.Plat p : nav.plats.values()) {
+                Set<Integer> walks = kind == TELEPORT ? Set.of() : nav.bfs(p.id()).keySet();
+                for (int x = p.x1() + TP_STEP; x < p.x2(); x += TP_STEP) {
+                    int mid = (p.x1() + p.x2()) / 2;
+                    if (sure && (x < Math.min(mid, p.x1() + SLIDE_PX) || x > Math.max(mid, p.x2() - SLIDE_PX) + TP_STEP)) {
+                        continue;
+                    }
+                    Point g = nav.groundNear(x, p.y(), 40);
+                    if (g == null || nav.platformAt(g) != p.id()) {
+                        continue;
+                    }
+                    for (int dir : kind == SIDE ? new int[]{-1, 1} : new int[]{0}) {
+                        Point land = kind == SIDE ? BotSkillMove.teleportSideTo(nav, g, dir, range) : nav.floorBelow(x, g.y - range - (kind == TELEPORT ? 0 : apex - APEX_SLACK));
+                        int to = land == null ? -1 : nav.platformAt(land);
+                        if (to < 0 || to == p.id() || walks.contains(to) || kind != SIDE && land.y >= g.y || have.contains((long) p.id() << 32 | to)
+                                || kind == SIDE && !(sideways(nav, g, dir, range, -BotBody.ARRIVE, to) && sideways(nav, g, dir, range, BotBody.ARRIVE, to))
+                                || kind != SIDE && sure && !(above(nav, x - BotBody.ARRIVE, g, to) && above(nav, x + BotBody.ARRIVE, g, to))) {
+                            continue;
+                        }
+                        have.add((long) p.id() << 32 | to);
+                        out.add(new Hop(p.id(), x, kind, dir, 0, false, to));
+                    }
                 }
             }
         }
         return out;
     }
 
+    private static boolean above(BotNav nav, int x, Point g, int to) {
+        BotNav.Plat d = nav.plats.get(to);
+        return x >= d.x1() && x <= d.x2() && nav.groundNear(x, g.y, 40) != null;
+    }
+
+    private static boolean sideways(BotNav nav, Point g, int dir, int range, int dx, int to) {
+        Point at = BotSkillMove.teleportSideTo(nav, new Point(g.x + dx, g.y), dir, range);
+        return at != null && nav.platformAt(at) == to;
+    }
+
+    private static final int TOP_PX_S = 120; // behaviour: slower than this upward is the top (under 4 px left to rise)
+    private static final int APEX_SLACK = 6; // behaviour: the Teleport at the top of a jump goes off within this of the top
+
     private static final Map<String, List<Hop>> TELEPORTS = new ConcurrentHashMap<>();
 
     /** Every hop he can make on this map: the jumps for his stats, and Teleport when he has it. */
     static List<Hop> hops(Bot b, MapleMap map, BotNav nav) {
         List<Hop> out = new ArrayList<>(leaps(map, nav, b.body.phys.speedStat(), b.body.phys.jumpStat()));
+        if (BotOpq.pqMap(map.getId())) {
+            out.addAll(ropeHops(map, nav, b.body.phys.speedStat(), b.body.phys.jumpStat()));
+        }
         int range = BotSkillMove.teleportRange(b.bot);
         if (range > 0) {
-            out.addAll(TELEPORTS.computeIfAbsent(map.getId() + ":" + range, k -> teleports(nav, range)));
+            int apex = BotLpq.apex(map, nav, nav.platformOf(b.body.phys, b.bot.getPosition()), b.body.phys.speedStat(), b.body.phys.jumpStat());
+            out.addAll(TELEPORTS.computeIfAbsent(map.getId() + ":" + range + ":" + apex, k -> teleports(nav, range, apex)));
         }
         return out;
     }
@@ -275,6 +433,14 @@ final class BotLpqReach {
             return false;
         }
         Ctl ctl = run.hop;
+        if (ctl.hop.kind() == JUMP_TELEPORT && ctl.aloft && ph.vspeedPxPerSec() >= -TOP_PX_S) { // at the top of the jump, once
+            BotNav nav = BotNav.of(b.bot.getMap());
+            run.hop = null;
+            if (nav != null) {
+                BotSkillMove.teleportAloft(b.bot, b.body, nav, ctl.hop.to(), b.castMp);
+            }
+            return true;
+        }
         b.move.keys |= ctl.keys(ph);
         b.body.steer = () -> ctl.keys(b.body.phys);
         return true;
@@ -315,6 +481,10 @@ final class BotLpqReach {
         }
         if (h.kind() == TELEPORT) {
             BotSkillMove.teleportUp(b.bot, b.body, nav, h.to(), b.castMp);
+            return true;
+        }
+        if (h.kind() == SIDE) {
+            BotSkillMove.teleportSide(b.bot, b.body, nav, h.dir(), h.to(), b.castMp);
             return true;
         }
         if (ph.hspeedPxPerSec() != 0) { // the run-up starts from a stand, as simulated

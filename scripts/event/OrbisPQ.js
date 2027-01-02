@@ -25,7 +25,7 @@
 
 var isPq = true;
 var minPlayers = 5, maxPlayers = 6;
-var minLevel = 51, maxLevel = 70;
+var minLevel = 51, maxLevel = 255;
 var entryMap = 920010000;
 var exitMap = 920011200;
 var recruitMap = 200080101;
@@ -36,7 +36,7 @@ var maxMapId = 920011300;
 
 var eventTime = 45;     // 45 minutes
 
-const maxLobbies = 1;
+const maxLobbies = 6;
 
 function init() {
     setEventRequirements();

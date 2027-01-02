@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /**
  * A real player's "join pq" in a PQ lobby town (Kerning City, Eos Tower 100th floor, Henesys Park): a lobby bot leads a quick party of lobby
- * bots, invites him, asks "ready?" and on his yes takes the party in (BotKpqLead, BotLpqLead, BotHpqLead, as their bot runs). Any other party
+ * bots, invites him, asks "ready?" and on his yes takes the party in (BotKpqLead, BotHpqLead, BotPqLead for Ludi and Orbis, as their bot runs). Any other party
  * call there ("R > pq", "lfm", "invite me") still makes him the leader (BotRecruit).
  */
 public final class BotPqJoin {
@@ -69,7 +69,9 @@ public final class BotPqJoin {
         if (town == BotKpq.kerning()) {
             why = BotKpqLead.join(speaker, Bot.rng());
         } else if (town == BotLpq.TOWN) {
-            why = BotLpqLead.join(speaker, Bot.rng());
+            why = BotLpqLead.RUN.join(speaker, Bot.rng());
+        } else if (town == BotOpq.TOWN) {
+            why = BotOpq.RUN.join(speaker, Bot.rng());
         } else if (town == BotHpq.PARK) {
             why = BotHpqLead.join(speaker, Bot.rng());
         } else {
@@ -89,7 +91,8 @@ public final class BotPqJoin {
 
     static Wait waiting(int playerId) {
         Wait w = BotKpqLead.waiting(playerId);
-        w = w != null ? w : BotLpqLead.waiting(playerId);
+        w = w != null ? w : BotLpqLead.RUN.waiting(playerId);
+        w = w != null ? w : BotOpq.RUN.waiting(playerId);
         return w != null ? w : BotHpqLead.waiting(playerId);
     }
 

@@ -37,7 +37,7 @@ class BotLpqSimTest {
 
     @AfterEach
     void clear() {
-        BotLpqLead.reset();
+        BotLpqLead.RUN.reset();
     }
 
     /** A real event instance (a Mockito one records every call of every bot every tick: the heap fills and GC takes the run), seeded like LudiPQ.js setup; its maps the sim's; clearPQ marks "cleared". */
@@ -61,7 +61,7 @@ class BotLpqSimTest {
 
             @Override
             public void changedMap(Character chr, int mapId) { // LudiPQ.js changedMap: out of the quest's maps, out of the run
-                if (mapId < 922010100 || mapId > 922011100) {
+                if (BotOpq.pqMap(s.map.getId()) ? !BotOpq.pqMap(mapId) || mapId == BotOpq.EXIT : mapId < 922010100 || mapId > 922011100) {
                     unregisterPlayer(chr);
                 }
             }
@@ -80,7 +80,7 @@ class BotLpqSimTest {
             chars.put(c.getId(), c);
         }
         eim.setLeader(lead);
-        for (int st = 1; st <= 9; st++) {
+        for (int st = 0; st <= 9; st++) {
             eim.setProperty("statusStg" + st, -1);
         }
         props.forEach(eim::setProperty);
@@ -243,6 +243,12 @@ class BotLpqSimTest {
             bots.add(s.addBot(60 + k, "Sim" + k + jobs[k].name().charAt(0), new Point(at), jobs[k], 38 + k));
         }
         return bots;
+    }
+
+    static Point spawn(int mapId, int portal) throws Exception {
+        try (BotSim probe = new BotSim(mapId, new Point(0, 0), new Point(0, 0))) {
+            return new Point(probe.map.getPortal(portal).getPosition());
+        }
     }
 
     static Point spawn(int mapId) throws Exception {
