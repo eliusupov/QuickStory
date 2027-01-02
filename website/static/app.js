@@ -410,12 +410,16 @@ const mapRow = m => row({
   badges: m.town && badge('TOWN', 'hot'), cells: [['Monsters', m.mobs?.length || 0], ['NPCs', m.npcs?.length || 0]],
 });
 
+const streetOf = m => m.street || 'Unnamed street';
+const streetHref = (region, street) => `/maps?${new URLSearchParams({ region, street })}`;
+
 async function mapList(query) {
   await need('maps');
   // ids come out ascending, so streets are ordered by their first map: towns and main roads first
   const all = once('maps:sorted', () => [...group(list('maps'), m => `${m.region}|${m.street}`).values()].flat());
   const reg = query.region && region(query.region);
-  const tiles = (_, part) => [...group(part, m => m.street || 'Unnamed street')].map(([street, ms]) => h`<h3>${street}</h3>
+  const here = reg && all.filter(m => String(m.region) === query.region), streets = reg && [...group(here, streetOf)];
+  const tiles = (_, part) => [...group(part, streetOf)].map(([street, ms]) => h`<h3>${street}</h3>
     <div class="tiles">${ms.map(m => h`<a class="tile" href="/maps/${m.id}"><span>${label('maps', m.id)}${m.town && h` ${badge('TOWN', 'hot')}`}</span></a>`)}</div>`);
   const cards = () => {
     const count = group(all, m => String(m.region));
@@ -424,16 +428,27 @@ async function mapList(query) {
   };
   const view = listing({
     name: reg ? reg.name : 'Maps', query,
-    fields: [query.region && h`<input type="hidden" name="region" value="${query.region}">`, text('q', reg ? `Search maps in ${reg.name}` : 'Search map name, street or ID', query)],
+    fields: [query.region && h`<input type="hidden" name="region" value="${query.region}">`, text('q', reg ? `Search maps in ${reg.name}` : 'Search map name, street or ID', query),
+      reg && select('street', 'Street', [['', 'All streets'], ...streets.map(([s, ms]) => [s, `${s} (${ms.length})`])], query)],
     results: q => {
       if (!q.region && !q.q) return cards();
       const s = (q.q || '').trim().toLowerCase();
-      return paged(all.filter(m => (!q.region || String(m.region) === q.region) && (matches(q.q, m) || (m.street || '').toLowerCase().includes(s))), q,
+      return paged(all.filter(m => (!q.region || String(m.region) === q.region) && (!q.street || streetOf(m) === q.street) && (matches(q.q, m) || (m.street || '').toLowerCase().includes(s))), q,
         q.region ? m => m : mapRow, q.region ? tiles : rows);
     },
   });
   if (query.region) view.html = h`${crumbs(['Maps', '/maps'], [reg?.name || 'Unknown'])}${view.html}`;
-  return view;
+  if (!reg) return view;
+  const { after } = view;
+  return { ...view, after(main) {
+    after(main);
+    const entry = (name, n, href, on) => h`<a href="${href}" aria-current="${on ? 'page' : 'false'}">${name} <small>${n}</small></a>`;
+    $('#nav a[href="/maps"]').insertAdjacentHTML('afterend', h`<div class="streets" role="group" aria-label="Streets in ${reg.name}">${entry('All streets', here.length, `/maps?region=${reg.id}`, !query.street)}
+      ${streets.map(([s, ms]) => entry(s, ms.length, streetHref(reg.id, s), s === query.street))}</div>`);
+    const menu = $('#nav .streets');
+    $('[aria-current=page]', menu)?.scrollIntoView({ block: 'nearest' });
+    return () => menu.remove();
+  } };
 }
 
 async function mapPage(query, id) {
@@ -446,11 +461,11 @@ async function mapPage(query, id) {
   const monsters = [...m.mobs || []].sort((a, b) => (D.mobs[a[0]]?.level || 0) - (D.mobs[b[0]]?.level || 0));
   return {
     title: m.name,
-    html: h`${crumbs(['Maps', '/maps'], reg ? [reg.name, `/maps?region=${reg.id}`] : ['Unknown region'], [m.name])}
+    html: h`${crumbs(['Maps', '/maps'], reg ? [reg.name, `/maps?region=${reg.id}`] : ['Unknown region'], ...(reg ? [[streetOf(m), streetHref(reg.id, streetOf(m))]] : []), [m.name])}
     ${hero({ eyebrow: `Map #${id}${reg ? ` · ${reg.name}` : ''}`, name: m.name, badges: [m.street && badge(m.street), m.town && badge('TOWN', 'hot'), m.bgm && badge(`♪ ${m.bgm.split('/').pop()}`)], art: m.mark && h`<img src="/img/mark/${m.mark}.png" alt="">` })}
     ${m.mini && card('Minimap', h`${minimap(id)}<p class="legend"><span class="dot npc"></span> NPC <span class="dot portal"></span> Portal</p>`)}
     <div class="cols flip"><div class="aside">
-      ${card('Map info', facts([['Region', reg && h`<a href="/maps?region=${reg.id}">${reg.name}</a>`], ['Street', m.street], ['Map ID', id], ['Return map', m.ret && m.ret !== id && D.maps[m.ret] && link('maps', m.ret)]]))}
+      ${card('Map info', facts([['Region', reg && h`<a href="/maps?region=${reg.id}">${reg.name}</a>`], ['Street', m.street && reg ? h`<a href="${streetHref(reg.id, m.street)}">${m.street}</a>` : m.street], ['Map ID', id], ['Return map', m.ret && m.ret !== id && D.maps[m.ret] && link('maps', m.ret)]]))}
       ${npcIds.length > 0 && card('NPCs', h`<ul class="rows">${npcIds.map(n => h`<li class="row" data-npcrow="${n}">${img('npc', n)}<span class="grow"><strong>${link('npcs', n)}</strong><small>${D.npcs[n]?.func}</small></span>
         ${m.mini && h`<button type="button" class="btn" data-locate="${n}">Locate</button>`}</li>`)}</ul>`)}
       ${links.length > 0 && card('Connected maps', rows(links.map(to => row({ href: `/maps/${to}`, icon: h`<span class="ic">⇄</span>`, name: label('maps', to), sub: D.maps[to].street }))))}

@@ -7,6 +7,11 @@ Code, how to run it, refresh rates and the data contract: [`website/README.md`](
 It only reads (`wz/`, MySQL `SELECT`, `config.yaml`, scripts). `launch.bat` starts it with the game server, port 8090.
 Only this PC and Hamachi addresses can connect.
 
+## Map streets
+
+A region page lists its streets with map counts under Maps in the sidebar (a dropdown on phones); `/maps?region=2&street=Dungeon` shows one.
+Map pages link back to their street.
+
 ## Item window
 
 Worn gear is shown in the client's own item window: labels, order, art and colours are read from the v84 client
