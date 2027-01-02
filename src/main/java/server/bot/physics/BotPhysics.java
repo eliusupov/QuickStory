@@ -179,7 +179,7 @@ public final class BotPhysics {
         }
     }
 
-    private static final class User extends VecCtrlUser {
+    static final class User extends VecCtrlUser {
         final VecCtrl.Shoe ownShoe;
         int landedFallMs, jumpVy;
         boolean downJumped;
@@ -361,6 +361,8 @@ public final class BotPhysics {
         }
     }
 
+    /** His controller, for what follows him. */
+    User ctrl() { return u; }
     public int speedStat() { return speedStat; }
     public int jumpStat() { return jumpStat; }
     public double x() { return u.apX; }

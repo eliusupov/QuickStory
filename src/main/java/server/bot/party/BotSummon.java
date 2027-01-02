@@ -213,12 +213,13 @@ public final class BotSummon {
             if (now - last < Math.max(in.attackAfter(), in.animMs())) { // interval: attackAfter, or the attack animation when that is longer (unconfirmed)
                 continue;
             }
-            Point at = s.isStationary() ? s.getPosition() : pos; // a following summon is taken to be at the owner (no MOVE_SUMMON is sent)
+            Point at = s.getPosition();
             List<Monster> mobs = target(b, map, in, at, Math.max(1, in.mobCount() > 0 ? in.mobCount() : effect(s).getMobCount()));
             if (mobs.isEmpty()) {
                 continue;
             }
             LAST.put(s, now);
+            b.move.summonBusy(s, now + in.animMs());
             send(b, s, in, at, pos, mobs, now);
         }
     }

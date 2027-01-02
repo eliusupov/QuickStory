@@ -86,6 +86,16 @@ class BotPetSimTest {
                 assertEquals(before + 500, s.bot.getMeso());
                 assertNotNull(s.bot.getInventory(InventoryType.USE).findById(2000000));
                 assertTrue(s.botClient.got.stream().anyMatch(p -> BotSim.opcode(p) == SendOpcode.REMOVE_ITEM_FROM_MAP.getValue() && p[2] == 5), "pet pick-up animation");
+
+                s.stepMs = BotSim.STEP_MS;
+                s.ownerClient.got.clear();
+                Point away = new Point(s.bot.getPosition().x + 500, s.bot.getPosition().y);
+                s.owner.setPosition(away);
+                s.run(15_000, () -> Math.abs(s.bot.getPosition().x - away.x) < 100);
+                s.run(3_000, () -> false);
+                Point pet = s.bot.getPet(0).getPos();
+                assertTrue(Math.abs(pet.x - s.bot.getPosition().x) <= 100, "the pet came along: " + pet + " with him at " + s.bot.getPosition());
+                assertTrue(s.ownerClient.got.stream().anyMatch(p -> BotSim.opcode(p) == SendOpcode.MOVE_PET.getValue()), "and the others saw it");
                 assertTrue(s.tickErrors.isEmpty(), "Bot.tick threw " + s.tickErrors);
             } finally {
                 Bot.rng = null;

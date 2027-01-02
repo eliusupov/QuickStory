@@ -29,6 +29,8 @@ public class VecCtrlUser extends VecCtrl {
     public boolean userFlyingSkill;
     public long lastSwimJumpMs = Long.MIN_VALUE / 2;
     private VecSpace.Fh downJumpFh;
+    /** The side he jumped off his last rope to ([user+0x2bbc]); his pet leaves the rope that way. */
+    int ropeJump;
 
     public VecCtrlUser(VecSpace space, Owner owner) {
         super(space, owner);
@@ -60,7 +62,10 @@ public class VecCtrlUser extends VecCtrl {
 
     /** 0xa1429a: one climb tick. */
     void workLadderOrRope() {
-        if (jumpNext) jump();
+        if (jumpNext) {
+            jump();
+            ropeJump = inputX;
+        }
         if (impactNext) impact();
         if (fallDownNext) fallDown();
         if (wingsNext) wings();

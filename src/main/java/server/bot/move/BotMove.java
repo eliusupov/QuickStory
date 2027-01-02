@@ -3,7 +3,10 @@ package server.bot.move;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
+import net.server.channel.handlers.MoveDragonHandler;
+import net.server.channel.handlers.MoveSummonHandler;
 import server.bot.Bot;
+import server.bot.BotActs;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.fight.BotAttack;
@@ -14,17 +17,27 @@ import server.bot.life.BotTravel;
 import server.bot.party.BotFollow;
 import server.bot.party.BotKpqPuzzle;
 import server.bot.physics.BotPhysics;
+import server.maps.Dragon;
 import server.maps.MapleMap;
+import server.maps.Summon;
+import server.maps.SummonMovementType;
 import tools.PacketCreator;
 
 import java.awt.Point;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /** Keys to body: walk, jump, the hop in progress, and the movement sent each tick. */
 public final class BotMove {
     private final Bot b;
     public final BotRoute route;
     private final BotSwim.Pilot swim = new BotSwim.Pilot();
-    private final BotDragon mir = new BotDragon();
+    private static final MoveDragonHandler MOVE_DRAGON = new MoveDragonHandler();
+    private static final MoveSummonHandler MOVE_SUMMON = new MoveSummonHandler();
+    private final BotFollower mir = new BotFollower(BotFollower.MIR, false);
+    private final Map<Summon, BotFollower> summons = new IdentityHashMap<>();
     private long navFail;
     private long clearWaitFrom;
     static final int CLEAR_PX = 120, CLEAR_WAIT_MS = 8000; // behavior: a mob this near his landing waits him on the rope (no knockback there), up to this long
@@ -53,7 +66,7 @@ public final class BotMove {
     public void drive(MapleMap map, long now) {
         if (b.bot == null || b.body == null || now - b.follow.replayAt < BotFollow.REPLAY_QUIET_MS) {
             if (b.bot != null) {
-                mir.follow(b.bot, b.bot.getPosition(), now);
+                followers(b.bot.getPosition(), now);
             }
             if (b.body != null) {
                 b.body.steer = null;
@@ -107,7 +120,7 @@ public final class BotMove {
             map.movePlayer(b.bot, bodyAt);
         }
         broadcastMove(move);
-        mir.follow(b.bot, at, now);
+        followers(at, now);
         if (b.body.phys.fellOut()) { // like the client: back to the map's return point
             b.via = BotEvents.Via.WARP.ordinal();
             b.bot.changeMap(map.getReturnMap());
@@ -117,6 +130,35 @@ public final class BotMove {
                 b.follow.followMapChange(lead);
             }
         }
+    }
+
+    /** Mir and his summons keep up with him, walking or not. */
+    private void followers(Point at, long now) {
+        Character c = b.bot;
+        Dragon d = c.getDragon();
+        if (d != null) {
+            mir.follow(c, d, at, now, (from, frags) -> MOVE_DRAGON.handlePacket(BotPackets.in(BotActs.moveDragon(from.x, from.y, frags)), c.getClient()));
+        }
+        if (c.isSummonsEmpty()) {
+            summons.clear();
+            return;
+        }
+        Collection<Summon> out = new ArrayList<>(c.getSummonsValues());
+        summons.keySet().removeIf(s -> !out.contains(s));
+        for (Summon s : out) {
+            if (s.getMovementType() != SummonMovementType.STATIONARY) {
+                follower(s).follow(c, s, at, now, (from, frags) -> MOVE_SUMMON.handlePacket(BotPackets.in(BotActs.moveSummon(s.getObjectId(), from.x, from.y, frags)), c.getClient()));
+            }
+        }
+    }
+
+    private BotFollower follower(Summon s) {
+        return summons.computeIfAbsent(s, BotFollower::of);
+    }
+
+    /** A summon of his attacks: it holds still until `until`. */
+    public void summonBusy(Summon s, long until) {
+        follower(s).busy(until);
     }
 
     /** A floor with no way off (the pit under a map) that a touch portal (type 3) to another map stands over: like the client, walking into it takes him out. */

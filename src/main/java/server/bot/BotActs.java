@@ -339,6 +339,18 @@ public final class BotActs {
         return o;
     }
 
+    /** MOVE_SUMMON (v84 0xB4): the summon's object id, the origin x/y, then the fragments (0xa0fd89). */
+    public static OutPacket moveSummon(int oid, int x, int y, List<int[]> frags) {
+        OutPacket o = out();
+        o.writeInt(oid);
+        o.writeShort(x);
+        o.writeShort(y);
+        for (byte b : BotBody.encode(frags)) {
+            o.writeByte(b);
+        }
+        return o;
+    }
+
     /** Recorded: petId, SN high int 0, fieldKey, tick, x, y, oid, crc, then `00 01 01` (the handler ignores crc and the last 3 bytes; their meaning is unconfirmed). */
     public static OutPacket petLoot(int petId, int fieldKey, int tick, int x, int y, int oid, int crc) {
         OutPacket o = out();

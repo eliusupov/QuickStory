@@ -106,16 +106,6 @@ class BotLookTest {
         assertEquals(new BotPet.Rights(false, true), BotPet.lootRights(chr));
     }
 
-    @Test
-    void petFollowsToWithinEightyAndSnapsWhenLeashed() {
-        assertEquals(new Point(10, 0), BotPet.follow(new Point(10, 0), new Point(80, 0), null, 162), "owner 70 away: stands");
-        assertEquals(new Point(92, 0), BotPet.follow(new Point(10, 0), new Point(300, 0), null, 162), "walks 162 px/s for 510 ms: 82 px");
-        assertEquals(new Point(11, 0), BotPet.follow(new Point(10, 0), new Point(90, 0), null, 162), "owner 80 away: one px, then 79 stands");
-        assertEquals(new Point(600, 0), BotPet.follow(new Point(10, 0), new Point(600, 0), null, 162), "owner 590 away: snaps");
-        assertEquals(new Point(10, 300), BotPet.follow(new Point(10, 0), new Point(10, 300), null, 162), "200 above/below: snaps");
-        assertEquals(new Point(60, 0), BotPet.follow(new Point(10, 0), new Point(0, 0), new Point(60, 0), 162), "goes for the drop, not the owner");
-    }
-
     private static MapItem meso(int owner, boolean playerDrop, long age, Point at) {
         MapItem m = Mockito.mock(MapItem.class);
         Mockito.when(m.getMeso()).thenReturn(500);
