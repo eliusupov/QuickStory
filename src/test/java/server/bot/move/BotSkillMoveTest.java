@@ -136,6 +136,34 @@ class BotSkillMoveTest {
         }
     }
 
+    /** v84 0x995c92: sideways onto the floor nearest his height, down onto the lowest floor in reach, never from the air. */
+    @Test
+    void teleportLandsWhereTheClientLandsIt() throws Exception {
+        BotNav nav = Mockito.mock(BotNav.class);
+        int[] floors = {20, 100, 160, 330}; // he stands on 100
+        Mockito.when(nav.floorBelow(Mockito.anyInt(), Mockito.anyInt())).thenAnswer(i -> java.util.Arrays.stream(floors).filter(y -> y >= i.<Integer>getArgument(1))
+                .mapToObj(y -> new Point(i.getArgument(0), y)).findFirst().orElse(null));
+        Point at = new Point(0, 100);
+        assertEquals(new Point(150, 100), BotSkillMove.teleportSideTo(nav, at, 1, 150), "his own height, not the ledge above");
+        assertEquals(new Point(150, 160), BotSkillMove.teleportSideTo(nav, new Point(0, 180), 1, 150));
+        assertNull(BotSkillMove.teleportSideTo(nav, new Point(0, 245), 1, 150), "80 px is too far");
+        BotNav slope = Mockito.mock(BotNav.class);
+        Mockito.when(slope.floorBelow(Mockito.anyInt(), Mockito.anyInt())).thenReturn(new Point(150, 100));
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> assertEquals(100, BotSkillMove.teleportSideTo(slope, at, 1, 150).y));
+        BotNav.Plat under = new BotNav.Plat(1, -500, 500, 160, 160);
+        assertEquals(160, BotSkillMove.updown(nav, 0, 100, under, 150).y);
+        assertEquals(330, BotSkillMove.updown(nav, 0, 100, under, 230).y, "the lowest floor in reach");
+        MapleMap map = BotMaps.real(HENESYS);
+        BotNav real = BotNav.of(map);
+        BotNav.Plat p = widest(real);
+        Character chr = caster(Job.FP_WIZARD, 2101002, 20, map);
+        BotBody body = new BotBody(BotPhysics.forMap(map), p.cx(), p.y() - 60, 0);
+        assertFalse(body.phys.onGround());
+        int mp = chr.getMp();
+        assertFalse(BotSkillMove.tryTeleport(chr, body, real, new Point(p.cx() + 700, p.y()), 0), "the client refuses it in the air");
+        assertEquals(mp, chr.getMp());
+    }
+
     @Test
     void teleportGoesUpAndDownOntoTheNextPlatformWithinRange() throws Exception {
         BotNav nav = BotNav.of(BotMaps.real(221023700));
@@ -151,7 +179,9 @@ class BotSkillMoveTest {
                 boolean near = lo.y() - hi.y() <= 150;
                 Point first = nav.floorBelow(x, lo.y() - 150); // the client lands on the first floor under the point range px up
                 assertEquals(near && first != null && first.y == hi.y(), up != null && up.y == hi.y(), "up from " + lo + " to " + hi);
-                assertEquals(near, down != null && down.y == lo.y(), "down from " + hi + " to " + lo);
+                Point next = nav.floorBelow(x, lo.y() + 1); // down he lands on the lowest floor in range, else on the next one within twice the range
+                boolean lowest = near ? next == null || next.y > hi.y() + 150 : lo.y() < hi.y() + 300;
+                assertEquals(lowest, down != null && down.y == lo.y(), "down from " + hi + " to " + lo);
                 ups += up != null ? 1 : 0;
                 downs += down != null ? 1 : 0;
             }

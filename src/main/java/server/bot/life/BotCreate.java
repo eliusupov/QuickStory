@@ -113,8 +113,9 @@ public final class BotCreate {
                 }
             }
             Random r = new Random();
-            JobFamily.Family family = family(r);
-            int[] path = path(r, family, JobFamily.line(main.getJob().getId()));
+            int scarce = BotWorld.scarce;
+            JobFamily.Family family = scarce > 0 ? JobFamily.Family.EXPLORER : family(r);
+            int[] path = scarce > 0 ? path(r, scarce) : path(r, family, JobFamily.line(main.getJob().getId()));
             int[] born = create(account, altName(main.getName(), r), WORLD, BotWorld.lessCrowded(), family);
             writePlan(born[0], path);
             try (Connection con = DatabaseConnection.getConnection();
@@ -181,6 +182,13 @@ public final class BotCreate {
         int[][] open = java.util.Arrays.stream(lines).filter(l -> JobFamily.line(l[0]) != avoidLine).toArray(int[][]::new);
         open = open.length == 0 ? lines : open;
         int[] line = open[r.nextInt(open.length)];
+        int second = line[1 + r.nextInt(line.length - 1)];
+        return new int[]{line[0], second, second + 1, second + 2};
+    }
+
+    /** Owner: new bots fill the party quests' gaps: a line of this branch (1-5). */
+    static int[] path(Random r, int branch) {
+        int[] line = BRANCHES[branch - 1];
         int second = line[1 + r.nextInt(line.length - 1)];
         return new int[]{line[0], second, second + 1, second + 2};
     }
@@ -269,8 +277,9 @@ public final class BotCreate {
             n++;
         }
         Random r = new Random();
-        JobFamily.Family family = family(r);
-        int[] path = path(r, family, 0);
+        int scarce = BotWorld.scarce;
+        JobFamily.Family family = scarce > 0 ? JobFamily.Family.EXPLORER : family(r);
+        int[] path = scarce > 0 ? path(r, scarce) : path(r, family, 0);
         String name = freshName();
         int[] made = create(ACCOUNT + n, name, WORLD, BotWorld.lessCrowded(), family);
         writePlan(made[0], path);

@@ -11,6 +11,7 @@ import scripting.npc.NPCScriptManager;
 import server.bot.Bot;
 import server.bot.BotActs;
 import server.bot.BotPackets;
+import server.bot.BotRoster;
 import server.bot.life.BotTown;
 import server.bot.life.BotTravel;
 import server.bot.move.BotNav;
@@ -27,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -47,8 +49,11 @@ public final class BotKpq {
     public static final int COUPON = 4001007, PASS = 4001008;
 
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_CAP = 24, LOBBY_GAP_PX = 45, LOBBY_PLATS = 6, LOW_BAND_MAX_LEVEL = 35, MID_BAND_MAX_LEVEL = 50; // lobby bots at once; level bands of the lobby chance
-    private static final int LOW_BAND_PCT = 30, MID_BAND_PCT = 6, HIGH_BAND_PCT = 2; // per town activity of a bot in the level range
+    public static final int PARTIES = 3, EACH = PARTIES + 1; // owner: every lobby always holds 3 full parties with every job; it keeps a fourth, so 3 are left when one goes in
+    private static final int PARTY = 6, BRANCHES = 5, BRANCH_SHARE = 4; // the PQ scripts' largest maxPlayers; one branch fills at most a quarter (owner: varied jobs)
+    static final int LOBBY_CAP = EACH * PARTY;
+    private static final int LOBBY_GAP_PX = 44, SPOT_STEP_PX = LOBBY_GAP_PX / 2, LOBBY_PLATS = 6, MAX_LEVEL = 35;
+    private static final int TALKERS = 4; // bursts at once: a line every 3-6 s each keeps the map's one line per 1.5 s in use
     private static final long IDLE_MIN_MS = 20_000, IDLE_MAX_MS = 90_000;
     private static final long SAY_MIN_MS = 60_000;
     private static final int TALK_STOP_X = 60;
@@ -74,6 +79,9 @@ public final class BotKpq {
     private static final Set<Integer> LOBBY = ConcurrentHashMap.newKeySet();
     private static final Map<Integer, Point> SPOTS = new ConcurrentHashMap<>(); // lobby bot -> where he stands
     private static final Map<Integer, Integer> TOWNS = new ConcurrentHashMap<>(); // lobby bot -> the town of that spot
+    private static final Set<Integer> OVER = ConcurrentHashMap.newKeySet(); // lobby bots whose time is up: they wait for the one who takes their place
+    private static final Map<Integer, Long> TURNS = new HashMap<>(); // lobby bot -> since when he waits to call out, or TALKING
+    private static final long TALKING = -1;
     private static final Map<Integer, List<Point>> CANDIDATES = new ConcurrentHashMap<>();
     private static final ItemMoveHandler ITEM_MOVE = new ItemMoveHandler();
     private static final NPCTalkHandler NPC_TALK = new NPCTalkHandler();
@@ -126,8 +134,8 @@ public final class BotKpq {
         return LOBBY;
     }
 
-    /** A party quest's lobby: its town and the NPC its bots stand by, a mob they must hit, the levels that go (chance per activity), how many at once, its word in their calls. */
-    public record Pq(String tag, int town, int npc, int mob, int minLevel, int maxLevel, int pct, int cap, Set<Integer> members) {
+    /** A party quest's lobby: its town and the NPC its bots stand by, a mob they must hit, the levels that go, its word in their calls. */
+    public record Pq(String tag, int town, int npc, int mob, int minLevel, int maxLevel, Set<Integer> members) {
     }
 
     private static volatile Pq kpq;
@@ -135,9 +143,13 @@ public final class BotKpq {
     static Pq kpqLobby() {
         Pq p = kpq;
         if (p == null) {
-            p = kpq = new Pq("kpq", kerning(), LAKELIS, LIGATOR, script().minLevel(), LOW_BAND_MAX_LEVEL, LOW_BAND_PCT, LOBBY_CAP, LOBBY);
+            p = kpq = new Pq("kpq", kerning(), LAKELIS, LIGATOR, script().minLevel(), MAX_LEVEL, LOBBY);
         }
         return p;
+    }
+
+    public static List<Pq> lobbies() {
+        return List.of(kpqLobby(), BotHpq.LOBBY, BotLpq.LOBBY, BotOpq.LOBBY);
     }
 
     /** A town whose sign starts a party quest. */
@@ -165,16 +177,6 @@ public final class BotKpq {
         return JOBS.get(j % 100 == 0 ? j : j - j % 10);
     }
 
-    /** Whether he spends this town activity in the Kerning lobby: in the level range (mostly the low band), a few at a time. */
-    public static Lobby join(Character c, Random rnd) {
-        int level = c.getLevel();
-        int pct = level < script().minLevel() ? 0 : level <= LOW_BAND_MAX_LEVEL ? LOW_BAND_PCT : level <= MID_BAND_MAX_LEVEL ? MID_BAND_PCT : HIGH_BAND_PCT;
-        if (rnd.nextInt(100) >= pct || phrase(c.getJob().getId(), level) == null || blind(c, LIGATOR) || LOBBY.size() >= LOBBY_CAP || !LOBBY.add(c.getId())) {
-            return null;
-        }
-        return new Lobby(c.getId());
-    }
-
     /** Every swing of his would miss the mob (client hit formula, BotFight.hitChance); spells are not judged here. */
     static boolean neverHits(Character c, int mobId, int mobLevel) {
         return server.bot.fight.BotFight.neverHits(server.bot.fight.BotFight.swingAcc(c), mobId, mobLevel - c.getLevel());
@@ -185,23 +187,66 @@ public final class BotKpq {
         return neverHits(c, mob, server.life.LifeFactory.getMonster(mob).getLevel());
     }
 
-    /** The lobby is short of people and he fits it (low band): his next activity is the lobby. */
-    public static Lobby wanted(Character c, Random rnd) {
-        return wanted(c, rnd, kpqLobby());
+    /** 1-5 warrior, mage, archer, thief, pirate (Cygnus, Aran and Evan with theirs); 0 = none of them. */
+    public static int branch(int job) {
+        int b = BotLpq.branch(job);
+        return b > BRANCHES ? 0 : b;
     }
 
-    public static Lobby wanted(Character c, Random rnd, Pq pq) {
-        int level = c.getLevel();
-        if (pq.members().size() >= pq.cap() || level < pq.minLevel() || level > pq.maxLevel() || phrase(c.getJob().getId(), level) == null
-                || !comes(pq.members().size(), pq.cap(), pq.pct(), rnd) || blind(c, pq.mob()) || !pq.members().add(c.getId())) {
+    /**
+     * A lobby's bots by branch, and all of them last. `standing`: those a player finds there now. Else those who hold a place, on their way too,
+     * without the ones whose time is up. `but` is left out.
+     */
+    public static int[] waiting(Pq pq, boolean standing, int but) {
+        int[] n = new int[BRANCHES + 2];
+        for (int id : pq.members()) {
+            Bot o = BotRoster.BOTS.get(id);
+            Character c = o == null ? null : o.bot;
+            if (c == null || id == but || (standing ? !there(pq, c) : OVER.contains(id))) {
+                continue;
+            }
+            n[branch(c.getJob().getId())]++;
+            n[BRANCHES + 1]++;
+        }
+        return n;
+    }
+
+    private static boolean there(Pq pq, Character c) {
+        return c.getMapId() == pq.town() && c.getClient().getChannel() == 1 && c.getParty() == null && c.isAlive();
+    }
+
+    /** With these in it the lobby still wants one of this branch: every branch its four first, then up to the cap, no branch over its share. */
+    public static boolean needs(int[] n, int branch) {
+        int owed = 0;
+        for (int b = 1; b <= BRANCHES; b++) {
+            owed += Math.max(0, EACH - n[b]);
+        }
+        return branch > 0 && n[branch] < EACH || n[BRANCHES + 1] + owed < LOBBY_CAP && n[branch] * BRANCH_SHARE < LOBBY_CAP;
+    }
+
+    /** His level, a job with a lobby spelling, and he can hit the quest's mob. */
+    public static boolean fits(Character c, Pq pq) {
+        return c.getLevel() >= pq.minLevel() && c.getLevel() <= pq.maxLevel() && phrase(c.getJob().getId(), c.getLevel()) != null && !blind(c, pq.mob());
+    }
+
+    /** The lobby of his levels when it wants him, his place in it taken; else null. */
+    public static Lobby wanted(Character c) {
+        for (Pq pq : lobbies()) {
+            Lobby l = wanted(c, pq);
+            if (l != null) {
+                return l;
+            }
+        }
+        return null;
+    }
+
+    public static Lobby wanted(Character c, Pq pq) {
+        if (c.getLevel() < pq.minLevel() || c.getLevel() > pq.maxLevel()) {
             return null;
         }
-        return new Lobby(c.getId(), pq);
-    }
-
-    /** Owner: a lobby always holds enough for its parties; under 3/4 of its cap every fit bot comes (a party that went in is replaced at once), above it the lobby chance. */
-    static boolean comes(int members, int cap, int pct, Random rnd) {
-        return members < cap * 3 / 4 || rnd.nextInt(100) < pct;
+        synchronized (pq.members()) {
+            return needs(waiting(pq, false, c.getId()), branch(c.getJob().getId())) && fits(c, pq) && pq.members().add(c.getId()) ? new Lobby(c.getId(), pq) : null;
+        }
     }
 
     public static final class Lobby {
@@ -237,6 +282,51 @@ public final class BotKpq {
             pq().members().remove(charId);
             SPOTS.remove(charId);
             TOWNS.remove(charId);
+            OVER.remove(charId);
+            synchronized (TURNS) {
+                TURNS.remove(charId);
+            }
+        }
+
+        /** His time is up, but without him a party or a job would be missing: he waits for the one who takes his place. */
+        public boolean holds(Character c) {
+            if (!there(pq(), c)) {
+                return false;
+            }
+            OVER.add(charId);
+            return lacks(c, EACH);
+        }
+
+        /** Without him fewer than 3 full parties stand there: he is put there at once, not left to walk. */
+        public boolean lacks(Character c) {
+            return lacks(c, PARTIES);
+        }
+
+        private boolean lacks(Character c, int parties) {
+            int[] n = waiting(pq(), true, charId);
+            int b = branch(c.getJob().getId());
+            return n[BRANCHES + 1] < parties * PARTY || b > 0 && n[b] < parties;
+        }
+
+        /** Each calls out in turn, the one who has waited longest next; a burst once begun goes on. */
+        private boolean turn(long now) {
+            if (!spam.starts()) {
+                return true;
+            }
+            synchronized (TURNS) {
+                TURNS.putIfAbsent(charId, now);
+                long mine = TURNS.get(charId);
+                int talking = 0;
+                for (Map.Entry<Integer, Long> e : TURNS.entrySet()) {
+                    if (e.getKey() != charId && TOWNS.getOrDefault(e.getKey(), 0) == town()) {
+                        if (e.getValue() != TALKING && e.getValue() < mine) {
+                            return false;
+                        }
+                        talking += e.getValue() == TALKING ? 1 : 0;
+                    }
+                }
+                return talking < TALKERS;
+            }
         }
 
         public String chat(Character c, long now, Random rnd) {
@@ -248,10 +338,17 @@ public final class BotKpq {
             if (c.getClient().getChannel() != 1 || c.getMapId() != pq().town() || c.getLevel() < pq().minLevel()) {
                 return null;
             }
-            if (!spam.due(now, rnd) || !ready.getAsBoolean()) {
+            if (!spam.due(now, rnd) || !turn(now) || !ready.getAsBoolean()) {
                 return null;
             }
             String line = spam.say(c.getLevel(), jobName(c.getJob().getId()), now, rnd);
+            synchronized (TURNS) {
+                if (spam.starts()) {
+                    TURNS.remove(charId);
+                } else {
+                    TURNS.put(charId, TALKING);
+                }
+            }
             return pq().tag().equals("kpq") ? line : line.replace("kpq", pq().tag()).replace("KPQ", pq().tag().toUpperCase());
         }
 
@@ -292,19 +389,21 @@ public final class BotKpq {
         /** The free candidate nearest Lakelis (within `reach` of `from` when given); a spot he already holds is skipped. */
         private Point claim(MapleMap map, Point from, int reach) {
             synchronized (SPOTS) {
-                for (Point p : candidates(map, pq().npc())) {
-                    if ((from == null || p.distance(from) <= reach && p.distance(from) > 0) && free(p)) {
-                        SPOTS.put(charId, p);
-                        TOWNS.put(charId, town());
-                        return p;
+                for (int gap = LOBBY_GAP_PX; gap >= (from == null ? SPOT_STEP_PX : LOBBY_GAP_PX); gap -= SPOT_STEP_PX) { // no room left by the sign (Eos Tower: 19 spots): he squeezes in between two
+                    for (Point p : candidates(map, pq().npc())) {
+                        if ((from == null || p.distance(from) <= reach && p.distance(from) > 0) && free(p, gap)) {
+                            SPOTS.put(charId, p);
+                            TOWNS.put(charId, town());
+                            return p;
+                        }
                     }
                 }
             }
             return null;
         }
 
-        private boolean free(Point p) {
-            return SPOTS.entrySet().stream().noneMatch(e -> e.getKey() != charId && TOWNS.getOrDefault(e.getKey(), 0) == town() && e.getValue().distance(p) < LOBBY_GAP_PX);
+        private boolean free(Point p, int gap) {
+            return SPOTS.entrySet().stream().noneMatch(e -> e.getKey() != charId && TOWNS.getOrDefault(e.getKey(), 0) == town() && e.getValue().distance(p) < gap);
         }
     }
 
@@ -323,7 +422,7 @@ public final class BotKpq {
                 if (s.kind() == BotTown.Kind.NPC && s.seat() == npc && nav != null) {
                     Point g = nav.groundNear(s.x(), s.y(), 40);
                     g = g != null ? g : new Point(s.x(), s.y());
-                    for (int x = -LOBBY_CAP * LOBBY_GAP_PX; x <= LOBBY_CAP * LOBBY_GAP_PX; x += LOBBY_GAP_PX) {
+                    for (int x = -LOBBY_CAP * LOBBY_GAP_PX; x <= LOBBY_CAP * LOBBY_GAP_PX; x += SPOT_STEP_PX) {
                         Point p = nav.groundNear(g.x + x, g.y, 40);
                         if (p != null && nav.standable(nav.platformAt(p), p.x)) {
                             out.add(p);
@@ -333,7 +432,7 @@ public final class BotKpq {
                         if (pl.x2() - pl.x1() < 2 * LOBBY_GAP_PX) { // a stair step (Eos Tower 101st floor): players wait on the floors, not on the steps up
                             continue;
                         }
-                        for (int x = pl.x1() + LOBBY_GAP_PX; x <= pl.x2(); x += LOBBY_GAP_PX) {
+                        for (int x = pl.x1() + LOBBY_GAP_PX; x <= pl.x2(); x += SPOT_STEP_PX) {
                             Point p = nav.groundNear(x, pl.y(), 10);
                             if (p != null && nav.standable(pl.id(), x)) {
                                 out.add(p);

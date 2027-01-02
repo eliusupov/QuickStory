@@ -91,6 +91,53 @@ class BotPqHoldSimTest {
         }
     }
 
+    /** Owner: a mage Teleports no further than the client lets him. Ludi PQ's boss stage: the Ratz's ledge is 184 px up, his reach 150, and the client casts from a floor only. */
+    @Test
+    void noMageTeleportsOntoTheBossRatzsLedge() throws Exception {
+        Point floor = new Point(595, 184), ledge = new Point(595, 0);
+        try (BotSim s = new BotSim(true, 922010900, floor, floor, Job.IL_WIZARD, 50)) {
+            s.bot.changeSkillLevel(client.SkillFactory.getSkill(2201002), (byte) 20, 20, -1);
+            server.bot.move.BotNav nav = server.bot.move.BotNav.of(s.map);
+            int here = nav.platformAt(floor), up = nav.platformAt(ledge);
+            assertTrue(here >= 0 && up >= 0 && here != up && server.bot.move.BotSkillMove.teleportRange(s.bot) == 150);
+            assertTrue(!BotLpqReach.can(s.self, s.map, here, up), "a way up no client has");
+        }
+    }
+
+    /** Everyone who may wait in a lobby has a spot of his own there: without one he never calls out. */
+    @Test
+    void everyLobbyHasRoomForAll() throws Exception {
+        try (BotSim s = new BotSim(true, KERNING, new Point(0, 0), new Point(0, 0), Job.ASSASSIN, 30)) {
+            for (BotKpq.Pq pq : BotKpq.lobbies()) {
+                java.util.Set<Point> spots = new java.util.HashSet<>();
+                List<BotKpq.Lobby> all = new java.util.ArrayList<>();
+                for (int k = 0; k < BotKpq.LOBBY_CAP + 8; k++) { // and those who still wait for the one who takes their place
+                    all.add(new BotKpq.Lobby(9900 + k, pq));
+                    Point p = all.get(k).spot(s.mapOf(pq.town()));
+                    assertTrue(p != null && spots.add(p), pq.tag() + " bot " + k + " has no spot of his own");
+                }
+                all.forEach(BotKpq.Lobby::leave);
+            }
+        }
+    }
+
+    /** Owner: a bot in a player's party always teleports with him, even in the middle of a walk; he never walks after him. */
+    @Test
+    void heTeleportsWithHisPlayer() throws Exception {
+        try (BotSim s = new BotSim(true, KERNING, new Point(0, 0), new Point(0, 0), Job.ASSASSIN, 30)) {
+            Point at = new Point(s.map.getPortal(0).getPosition());
+            s.bot.setPosition(at);
+            Character lead = partyLead(s, new Point(at.x + 50, at.y));
+            for (int map : new int[]{LEAFRE, 104040000, KERNING}) { // a town, a field, back
+                s.warp(lead, s.mapOf(map), new Point(s.mapOf(map).getPortal(0).getPosition()));
+                s.self.follow.followMapChange(lead);
+                assertTrue(s.run(1_500, () -> s.bot.getMapId() == map), "with him in a second in " + map + ", he is in " + s.bot.getMapId());
+                assertTrue(s.bot.getPosition().distance(lead.getPosition()) < 200, "beside him");
+            }
+            assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
+        }
+    }
+
     /** A death's OK takes a player out of the run: he buys a Wheel of Fortune with his NX and stands up where he fell. */
     @Test
     void heRevivesInsideTheRun() throws Exception {

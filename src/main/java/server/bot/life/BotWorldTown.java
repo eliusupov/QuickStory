@@ -108,9 +108,6 @@ public final class BotWorldTown {
             r.town = new BotTown(r.favs, rnd -> spread(c, rnd), rnd -> errandFor(r, c, rnd));
             r.townAt = 0;
         }
-        if (r.lobby != null && map.getId() == r.lobby.town()) {
-            return lobby(b, r, c, map, pos, now);
-        }
         if (!led && wanted(b, r, c, map, now)) {
             return true;
         }
@@ -187,12 +184,12 @@ public final class BotWorldTown {
     }
 
     /** Stands beside the quest's NPC (Lakelis, Tory) and now and then calls for a party, as players do at a PQ entrance. */
-    private static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
+    static boolean lobby(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
         Point to = r.lobby.spot(map);
         long mapKey = (long) c.getClient().getChannel() << 32 | map.getId();
         BotNav nav = BotNav.of(map);
         boolean there = to != null && nav != null && nav.platformAt(pos) == nav.platformAt(to); // on his way up he keeps walking: a clear spot is looked for on the floor he waits on
-        String say = r.lobby.chat(c, now, Bot.rng(), () -> there && r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
+        String say = !there ? null : r.lobby.chat(c, now, Bot.rng(), () -> r.place.ready(c, now) && BotSpam.allow(mapKey, now, LOBBY_LINE_GAP_MS));
         if (say != null) {
             BotEvents.emit(c, BotEvents.Kind.CHAT_OUT, BotBrain.Chat.MAP.ordinal(), 0, 0, 0, say);
             map.broadcastMessage(PacketCreator.getChatText(c.getId(), say, false, 0));

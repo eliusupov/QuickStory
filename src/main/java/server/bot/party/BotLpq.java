@@ -62,13 +62,12 @@ public final class BotLpq {
     static final int DARK_SIGHT = 4001003, NW_DARK_SIGHT = 14001003;
     private static final int RATZ = 9300006; // stage 1 and 9's mob (Mob.wz)
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_PCT = 10, LOBBY_CAP = 24, BRANCH_SHARE = 4; // owner: 2-3 parties of 6 always there (floor 18 of 24); one branch fills at most a quarter of it (owner: varied jobs)
     private static final int MARK_MESOS = 10; // MesoDropHandler: the least mesos a player can drop, the marker coin
     private static final int MARK_NEAR_X = 30, MARK_NEAR_Y = 60, PRESS_X = 15, EDGE = 6, SHOT_EDGE = 14; // SHOT_EDGE: he slides 11 px more once he lets the key go
     private static final int GOLEM_NEAR_PX = 300; // Dark Sight before an invincible mob is this near
     private static final long PRESS_GAP_MS = 1500, BONUS_STAY_MS = 40_000;
     private static final int PRIZE_TRIES = 3;
-    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("lpq", TOWN, ENTRY, RATZ, MIN_LEVEL, MAX_LEVEL, LOBBY_PCT, LOBBY_CAP, ConcurrentHashMap.newKeySet());
+    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("lpq", TOWN, ENTRY, RATZ, MIN_LEVEL, MAX_LEVEL, ConcurrentHashMap.newKeySet());
 
     private BotLpq() {
     }
@@ -152,22 +151,6 @@ public final class BotLpq {
     /** The Dark Sight he has (Rogue's or Night Walker's), 0 without. */
     static int darkSightId(Character c) {
         return c.getSkillLevel(DARK_SIGHT) > 0 ? DARK_SIGHT : c.getSkillLevel(NW_DARK_SIGHT) > 0 ? NW_DARK_SIGHT : 0;
-    }
-
-    /** Owner: the lobby's bots are of varied jobs so a player has a choice: one branch fills at most a quarter of it. */
-    public static BotKpq.Lobby wanted(Character c, Random rnd) {
-        return wanted(c, rnd, LOBBY);
-    }
-
-    static BotKpq.Lobby wanted(Character c, Random rnd, BotKpq.Pq pq) {
-        int br = branch(c.getJob().getId()), same = 0;
-        for (int id : pq.members()) {
-            Bot o = BotRoster.BOTS.get(id);
-            if (o != null && o.bot != null && branch(o.bot.getJob().getId()) == br) {
-                same++;
-            }
-        }
-        return same * BRANCH_SHARE >= pq.cap() ? null : BotKpq.wanted(c, rnd, pq);
     }
 
     static void arrived(Run run, int mapId) {

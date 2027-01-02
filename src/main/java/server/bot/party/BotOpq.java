@@ -60,13 +60,12 @@ public final class BotOpq {
     private static final int PAPA_PIXIE = 9300039, NEPENDEATH = 9300049;
     static final int MIN_LEVEL = 51, MAX_LEVEL = 70; // OrbisPQ.js minLevel; owner: who waits for it are the levels it was made for (51-70)
     // Behaviour constants, not game formulas:
-    private static final int LOBBY_PCT = 10, LOBBY_CAP = 24; // as Ludi PQ's lobby
     private static final int EDGE = 6, STOP_X = 6, OVERLAP = 6, STRIKE_Y = 200, PRESS_X = 15, NPC_STOP_X = 60;
     private static final long PRESS_GAP_MS = 1500, SETTLE_MS = 1500, HELP_MS = 60_000;
     private static final int PRIZE_TRIES = 3;
     private static final int THERE = 0, UNDER_WAY = 1, NO_WAY = 2;
 
-    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("opq", TOWN, WONKY, NEPENDEATH, MIN_LEVEL, MAX_LEVEL, LOBBY_PCT, LOBBY_CAP, ConcurrentHashMap.newKeySet());
+    public static final BotKpq.Pq LOBBY = new BotKpq.Pq("opq", TOWN, WONKY, NEPENDEATH, MIN_LEVEL, MAX_LEVEL, ConcurrentHashMap.newKeySet());
     /** OrbisPQ.js: minPlayers 5, maxPlayers 6, eventTime 45 min and the way home. A mage's Teleport and a thief's Haste get the party onto every ledge. */
     public static final BotPqLead RUN = new BotPqLead(new BotPqLead.Quest(LOBBY, 6, 5, 55 * 60_000L, BotOpq::tick,
             List.of(o -> BotSkillMove.teleportRange(o.bot) > 0, o -> BotSkillMove.hasHaste(o.bot))));
@@ -105,10 +104,6 @@ public final class BotOpq {
         synchronized (SHARED) {
             return SHARED.computeIfAbsent(eim, k -> new Shared());
         }
-    }
-
-    public static BotKpq.Lobby wanted(Character c, Random rnd) {
-        return BotLpq.wanted(c, rnd, LOBBY);
     }
 
     static boolean pqMap(int mapId) {

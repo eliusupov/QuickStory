@@ -42,6 +42,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -113,6 +114,7 @@ public final class BotWorld {
         int townMap = -1;
         BotTown town;
         BotStall stall;
+        volatile boolean called; // a party quest lobby is short of him: his next activity is that lobby
         boolean rerouted;
         boolean stallDue; // he claims a place when he reaches the Free Market
         List<BotTown.Spot> favs = List.of();
@@ -203,6 +205,7 @@ public final class BotWorld {
         try {
             long now = BotClock.now();
             List<Character> players = players();
+            BotNotice.players = players;
             Map<Integer, Bot> bots = new HashMap<>();
             for (Bot b : BotRoster.bots()) {
                 Character c = b.bot;
@@ -219,6 +222,7 @@ public final class BotWorld {
             }
             favourites(players, now);
             LocalDate today = LocalDate.now();
+            lobbies(bots, today, now, Bot.rng());
             if (now - minuteAt >= MINUTE_MS) {
                 minuteAt = now;
                 minute(now, today, players, bots);
@@ -232,6 +236,97 @@ public final class BotWorld {
         } catch (Throwable e) {
             log.error("bots: world tick failed", e);
         }
+    }
+
+    static final int SUPPLY = 10 * BotKpq.EACH; // behaviour: a lobby takes its bots from this many of each branch online at its levels
+    static volatile int scarce; // the job branch (BotKpq.branch) new bots are made of while a party quest's levels run short of it, 0 = none
+
+    /**
+     * Owner: a service that never lapses, 3 full parties with every job in every party quest's lobby. Whoever is missing is called from what he does; with
+     * nobody online to call, one logs in. A full lobby costs a count of its bots a second; the whole roster is only walked while one is short.
+     */
+    static void lobbies(Map<Integer, Bot> bots, LocalDate today, long now, Random rng) {
+        List<Res> all = null;
+        Set<Integer> busy = null;
+        for (BotKpq.Pq pq : BotKpq.lobbies()) {
+            int[] n = BotKpq.waiting(pq, false, 0);
+            if (!shortOf(n)) {
+                continue;
+            }
+            if (all == null) {
+                all = new ArrayList<>(RES.values());
+                Collections.shuffle(all, rng);
+                busy = new HashSet<>();
+                for (Res r : all) {
+                    if (r.on || r.summoned) {
+                        busy.add(r.accId);
+                    }
+                    if (r.on ? r.called : r.summoned && now >= r.holdUntil) { // on his way in already
+                        count(n, pq, r);
+                    }
+                }
+            }
+            for (Res r : all) {
+                Bot b = r.on ? bots.get(r.charId) : null;
+                if (b != null && wants(n, pq, r) && callable(b, r) && BotKpq.fits(b.bot, pq)) {
+                    r.called = true;
+                    count(n, pq, r);
+                }
+            }
+            for (Res r : all) {
+                if (!r.on && wants(n, pq, r) && now >= r.holdUntil && BotAttack.playable(r.job) && !absent(r, today) && busy.add(r.accId)) {
+                    r.summoned = true;
+                    count(n, pq, r);
+                }
+            }
+        }
+    }
+
+    private static boolean shortOf(int[] n) {
+        for (int br = 1; br <= 5; br++) {
+            if (BotKpq.needs(n, br)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean wants(int[] n, BotKpq.Pq pq, Res r) {
+        return r.lastLevel >= pq.minLevel() && r.lastLevel <= pq.maxLevel() && !r.called && !r.summoned && BotKpq.needs(n, BotKpq.branch(r.job));
+    }
+
+    private static void count(int[] n, BotKpq.Pq pq, Res r) {
+        if (r.lastLevel >= pq.minLevel() && r.lastLevel <= pq.maxLevel()) {
+            n[BotKpq.branch(r.job)]++;
+            n[n.length - 1]++;
+        }
+    }
+
+    /** He trains or idles, with nobody and nothing that needs him. */
+    private static boolean callable(Bot b, Res r) {
+        Character c = b.bot;
+        return (r.act == BotLife.Activity.TRAIN || r.act == BotLife.Activity.TOWN || r.act == BotLife.Activity.AFK) && !LIVE.busy(r) && !leashed(b) && c.getParty() == null
+                && r.visit == null && r.trip == null && r.breakFor == 0 && !b.shopper.running() && !BotSupply.sellDue(c);
+    }
+
+    /** The branch with the fewest bots online at some party quest's levels, when they are too few to keep its lobby. */
+    static int scarce(Collection<Res> all) {
+        int least = SUPPLY, branch = 0;
+        for (BotKpq.Pq pq : BotKpq.lobbies()) {
+            int[] n = new int[7];
+            for (Res r : all) {
+                if (r.on) {
+                    count(n, pq, r);
+                }
+            }
+            for (int br = 1; br <= 5; br++) {
+                if (n[br] < least) {
+                    least = n[br];
+                    branch = br;
+                }
+            }
+        }
+        return branch;
     }
 
     private static List<Character> players() {
@@ -335,6 +430,7 @@ public final class BotWorld {
             }
         }
         log.info("{}", census(online, roster));
+        scarce = now - startedAt < NO_CREATE_MS ? 0 : scarce(RES.values());
         rotate(LIVE, now, today, Bot.rng());
         server.bot.party.BotKpqLead.minute(now, Bot.rng());
         server.bot.party.BotHpqLead.minute(now, Bot.rng());
@@ -757,6 +853,7 @@ public final class BotWorld {
         r.lastExp = c.getExp();
         r.savedAt = now;
         r.act = null;
+        r.called = false;
         r.decided = false;
         r.tripAt = now - (long) (Bot.rng().nextDouble() * TRIP_MAX_MIN * MINUTE_MS);
         return true;
@@ -903,6 +1000,7 @@ public final class BotWorld {
             return false;
         }
         if (leashed(b)) {
+            r.called = false;
             release(b, r, c);
             return false;
         }
@@ -919,7 +1017,10 @@ public final class BotWorld {
             }
         }
         boolean atTown = r.act == BotLife.Activity.TOWN || r.act == BotLife.Activity.AFK || r.act == BotLife.Activity.FMSHOP;
-        if (r.act == null || now >= r.actEnd && !BotMiniGame.playing(c) || !atTown && b.solo.full()) {
+        if (r.lobby != null && now >= r.actEnd && r.lobby.holds(c)) {
+            r.actEnd = now + HOLD_MS;
+        }
+        if (r.act == null || r.called || now >= r.actEnd && !BotMiniGame.playing(c) || !atTown && b.solo.full()) {
             decide(b, r, c, now);
             if (c.getMap() != map) { // put in his lobby, or on another channel: this tick's map is not his any more
                 return true;
@@ -972,6 +1073,14 @@ public final class BotWorld {
             r.actEnd = now; // nothing left to sell: the session is over, not a stand at the entrance
             return false;
         }
+        if (r.lobby != null) { // owner: on channel 1, and nothing takes him from there; the switch on the decision fails in a map that forbids it
+            b.changeChannel(FM_CHANNEL);
+            if (!r.ran) { // owner: he stocks up where he waits (the potion shop command), so neither the way there nor an invite sends him shopping
+                r.ran = true;
+                b.shopper.restock(c);
+            }
+            return c.getMap() != map || BotWorldTown.lobby(b, r, c, map, pos, now);
+        }
         if (BotMiniGame.tick(b, c, map, now)) {
             return true;
         }
@@ -989,20 +1098,14 @@ public final class BotWorld {
         if (BotLife.habit(r.accId) == BotLife.Habit.NOLIFE && (a == BotLife.Activity.AFK || a == BotLife.Activity.TOWN && BotPlan.of(c).wants().isEmpty()) && Bot.rng().nextInt(100) >= NOLIFE_IDLE_PCT) {
             a = BotLife.Activity.TRAIN; // owner: a no-lifer plays nonstop and idles in town only rarely; town to upgrade or trade (a want of his plan), shops and stalls as anyone
         }
+        if (r.called) {
+            r.called = false;
+            a = BotLife.Activity.TOWN;
+        }
         boolean ready = a != BotLife.Activity.SHOP && a != BotLife.Activity.SELL && a != BotLife.Activity.FMSHOP; // a stall to open comes before a lobby
-        BotKpq.Lobby kpq = ready ? BotKpq.wanted(c, Bot.rng()) : null;
-        if (kpq == null && ready) {
-            kpq = BotKpq.wanted(c, Bot.rng(), server.bot.party.BotHpq.LOBBY);
-        }
-        if (kpq == null && ready) {
-            kpq = server.bot.party.BotLpq.wanted(c, Bot.rng());
-        }
-        if (kpq == null && ready) {
-            kpq = server.bot.party.BotOpq.wanted(c, Bot.rng());
-        }
+        BotKpq.Lobby kpq = ready ? BotKpq.wanted(c) : null;
         if (kpq != null) {
             a = BotLife.Activity.TOWN;
-            b.shopper.restock(c); // owner: he stocks up as he takes his lobby spot, so an invite never sends him shopping
         }
         boolean fmLogin = r.act == null && a == BotLife.Activity.TRAIN && (c.getMapId() == MapId.FM_ENTRANCE || GameConstants.isFreeMarketRoom(c.getMapId())) && !BotWorldTown.fmFull(c); // logged in inside the Free Market: his town for a while, as a player's would be, unless it is packed
         if (fmLogin) {
@@ -1026,20 +1129,22 @@ public final class BotWorld {
                 if (town == MapId.FM_ENTRANCE && !fmLogin) {
                     b.changeChannel(channel);
                 }
-                boolean fm = town == MapId.FM_ENTRANCE && c.getClient().getChannel() == channel;
                 if (a == BotLife.Activity.FMSHOP && open == 0) {
                     BotStall.fail(c, "no free place");
                 }
                 r.stallDue = open > 0;
                 r.townMap = town;
-                r.lobby = kpq != null ? kpq : a == BotLife.Activity.TOWN && !fm && !fmLogin ? BotKpq.join(c, Bot.rng()) : null;
+                r.lobby = kpq;
                 if (r.lobby != null) {
                     r.townMap = r.lobby.town();
                     b.changeChannel(FM_CHANNEL);
-                    if (login && c.getMapId() != r.townMap && c.isAlive()) { // owner: at login he is put in his lobby, so a restart does not leave it empty while they walk
+                    if ((login || r.lobby.lacks(c)) && c.getMapId() != r.townMap && c.isAlive()) { // owner: at login, and while fewer than 3 parties stand there, he is put in his lobby: it is never short while they walk
                         MapleMap lobby = c.getClient().getChannelServer().getMapFactory().getMap(r.townMap);
+                        b.travel.cancel();
+                        b.via = BotEvents.Via.GOTO.ordinal();
                         c.changeMap(lobby, lobby.getRandomPlayerSpawnpoint());
                         c.setMapTransitionComplete();
+                        b.mapChanged();
                     }
                 }
                 if (a != BotLife.Activity.FMSHOP && !fmLogin && r.lobby == null && tripDue(r, now) && (BotMerchant.is(c.getId()) || !BotPlan.of(c).wants().isEmpty())) {
@@ -1051,7 +1156,7 @@ public final class BotWorld {
                     }
                 }
                 b.solo.off = true;
-                if (gearVisit(a, Bot.rng().nextDouble())) {
+                if (r.lobby == null && gearVisit(a, Bot.rng().nextDouble())) {
                     b.shopper.gearVisit(true);
                 }
                 int to = r.errandMap >= 0 ? r.errandMap : r.townMap;
@@ -1071,6 +1176,7 @@ public final class BotWorld {
         return now - r.tripAt >= (TRIP_MIN_MIN + Math.floorMod(r.charId * 7919L, TRIP_MAX_MIN - TRIP_MIN_MIN + 1)) * MINUTE_MS;
     }
 
+    static final long HOLD_MS = 10_000; // behaviour: a lobby bot whose time is up looks this often whether he can go
     static final int NOLIFE_IDLE_PCT = 15; // owner: he still idles in town now and then, rarely
     static final int NOLIFE_BREAKS = 5; // owner: a no-lifer takes a break this many times as rarely
     static final double GEAR_CHANCE = 0.4; // behaviour: a town or AFK activity starts with a gear visit (trade, wear, scroll) this often

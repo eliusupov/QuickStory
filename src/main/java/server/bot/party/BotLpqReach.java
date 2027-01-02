@@ -28,7 +28,7 @@ final class BotLpqReach {
     private static final int SIM_STEPS = 200, ROPE_REACH_PX = 400;           // 6 s of flight at most; a rope this far above a floor is worth a try
     private static final int MAX_RISE_PX = 130;                              // a floor this far up is out of any jump (the apex at 123 % jump is 117 px)
     private static final long HOP_MS = 8000;                                 // behaviour: a hop not done in this time is given up
-    static final int WALK = 0, ROPE = 1, TELEPORT = 2, UP = 3, JUMP_TELEPORT = 4, SIDE = 5, GRAB = 6;
+    static final int WALK = 0, ROPE = 1, TELEPORT = 2, UP = 3, SIDE = 4, GRAB = 5;
     private static final int SLIDE_PX = 24; // a stop from the full 140 % walk slides 17 px, and he stops within ARRIVE of the spot
     private static final int LET_GO_PX = 20, BESIDE_PX = 130, GRAB_STEP = 20; // behaviour: a rope this far beside a floor's end is worth a running jump
     private static final int ROPE_STEP = 10, GRAB_BELOW = 40; // behaviour: the heights tried up a rope, and how far off one a jump must still hold
@@ -83,7 +83,7 @@ final class BotLpqReach {
                 boolean catches = leg + 1 < hop.legs().size() && (leg < 0 || Math.abs(p.xi() - ropeX) > LET_GO_PX); // up held at once would take the rope he left again
                 return (way < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT) | (catches ? BotPhysics.UP : 0);
             }
-            if (hop.kind() == UP || hop.kind() == JUMP_TELEPORT) {
+            if (hop.kind() == UP) {
                 return aloft ? 0 : BotPhysics.JUMP;
             }
             if (aloft && hop.back()) {
@@ -320,15 +320,15 @@ final class BotLpqReach {
         return -1;
     }
 
-    /** Teleport hops of this reach: straight up from a floor onto the platform over it, else from the top of a jump (`apex` px up), else sideways over a gap. */
-    static List<Hop> teleports(BotNav nav, int range, int apex) {
+    /** Teleport hops of this reach: straight up from a floor onto the platform over it, else sideways over a gap. */
+    static List<Hop> teleports(BotNav nav, int range) {
         List<Hop> out = new ArrayList<>();
         if (range <= 0) {
             return out;
         }
         Set<Long> have = new HashSet<>();
-        for (int pass = 0; pass < 6; pass++) { // each kind first from where a few px off the spot do as well, then from anywhere
-            int kind = new int[]{TELEPORT, JUMP_TELEPORT, SIDE}[pass / 2];
+        for (int pass = 0; pass < 4; pass++) { // each kind first from where a few px off the spot do as well, then from anywhere
+            int kind = pass < 2 ? TELEPORT : SIDE;
             boolean sure = pass % 2 == 0;
             for (BotNav.Plat p : nav.plats.values()) {
                 Set<Integer> walks = kind == TELEPORT ? Set.of() : nav.bfs(p.id()).keySet();
@@ -342,7 +342,7 @@ final class BotLpqReach {
                         continue;
                     }
                     for (int dir : kind == SIDE ? new int[]{-1, 1} : new int[]{0}) {
-                        Point land = kind == SIDE ? BotSkillMove.teleportSideTo(nav, g, dir, range) : nav.floorBelow(x, g.y - range - (kind == TELEPORT ? 0 : apex - APEX_SLACK));
+                        Point land = kind == SIDE ? BotSkillMove.teleportSideTo(nav, g, dir, range) : nav.floorBelow(x, g.y - range);
                         int to = land == null ? -1 : nav.platformAt(land);
                         if (to < 0 || to == p.id() || walks.contains(to) || kind != SIDE && land.y >= g.y || have.contains((long) p.id() << 32 | to)
                                 || kind == SIDE && !(sideways(nav, g, dir, range, -BotBody.ARRIVE, to) && sideways(nav, g, dir, range, BotBody.ARRIVE, to))
@@ -368,9 +368,6 @@ final class BotLpqReach {
         return at != null && nav.platformAt(at) == to;
     }
 
-    private static final int TOP_PX_S = 120; // behaviour: slower than this upward is the top (under 4 px left to rise)
-    private static final int APEX_SLACK = 6; // behaviour: the Teleport at the top of a jump goes off within this of the top
-
     private static final Map<String, List<Hop>> TELEPORTS = new ConcurrentHashMap<>();
 
     /** Every hop he can make on this map: the jumps for his stats, and Teleport when he has it. */
@@ -381,8 +378,7 @@ final class BotLpqReach {
         }
         int range = BotSkillMove.teleportRange(b.bot);
         if (range > 0) {
-            int apex = BotLpq.apex(map, nav, nav.platformOf(b.body.phys, b.bot.getPosition()), b.body.phys.speedStat(), b.body.phys.jumpStat());
-            out.addAll(TELEPORTS.computeIfAbsent(map.getId() + ":" + range + ":" + apex, k -> teleports(nav, range, apex)));
+            out.addAll(TELEPORTS.computeIfAbsent(map.getId() + ":" + range, k -> teleports(nav, range)));
         }
         return out;
     }
@@ -433,14 +429,6 @@ final class BotLpqReach {
             return false;
         }
         Ctl ctl = run.hop;
-        if (ctl.hop.kind() == JUMP_TELEPORT && ctl.aloft && ph.vspeedPxPerSec() >= -TOP_PX_S) { // at the top of the jump, once
-            BotNav nav = BotNav.of(b.bot.getMap());
-            run.hop = null;
-            if (nav != null) {
-                BotSkillMove.teleportAloft(b.bot, b.body, nav, ctl.hop.to(), b.castMp);
-            }
-            return true;
-        }
         b.move.keys |= ctl.keys(ph);
         b.body.steer = () -> ctl.keys(b.body.phys);
         return true;

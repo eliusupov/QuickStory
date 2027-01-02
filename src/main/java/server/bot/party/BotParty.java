@@ -283,8 +283,8 @@ public final class BotParty {
             b.lead(by);
         }
         b.follow.queue.clear();
-        if (by.getMap() != b.bot.getMap() && b.bot.getEventInstance() != null && by.getEventInstance() == b.bot.getEventInstance()) {
-            b.follow.followMapChange(by); // a map of their run: no walking route leads in, he goes the way the party moves
+        if (by.getMap() != b.bot.getMap() && (b.follow.mate(by) || b.bot.getEventInstance() != null) && by.getEventInstance() == b.bot.getEventInstance()) {
+            b.follow.followMapChange(by); // his player's party, or a map of their run (no walking route leads in): he is warped
         } else if (by.getMap() != b.bot.getMap()) {
             if (!trip(by.getMapId())) {
                 say(by, chat, "cant get there", Order.FOLLOW, by.getMapId(), "no route");

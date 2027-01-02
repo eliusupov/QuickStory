@@ -36,7 +36,7 @@ public final class BotVisit {
         Character c = b.bot;
         BotWorld.Res r = c == null ? null : BotWorld.RES.get(c.getId());
         BotThread.Topic t = th.topic;
-        if (r == null || !r.on || BotWorld.leashed(b) || c.getEventInstance() != null || c.getTrade() != null) {
+        if (r == null || !r.on || r.lobby != null || BotWorld.leashed(b) || c.getEventInstance() != null || c.getTrade() != null) {
             return c != null && c.getEventInstance() != null ? "cant leave pq rn, 10 min?" : "cant leave rn, try later";
         }
         PlayerShop shop = owner.getPlayerShop();

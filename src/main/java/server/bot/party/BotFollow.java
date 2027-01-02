@@ -81,7 +81,12 @@ public final class BotFollow {
         return last;
     }
 
-    /** Like a party member the bot goes where the owner went, whatever else he is doing; only `stay` keeps him. He walks the portals (BotTrip hides before a warp leg); an event map, no route or a trip that gave up warps him. */
+    /** His party's leader is a real player: where the player goes, he teleports (owner). */
+    public boolean mate(Character lead) {
+        return lead != null && !(lead.getClient() instanceof BotClient) && b.bot.getParty() != null && b.bot.getParty().getLeaderId() == lead.getId();
+    }
+
+    /** Like a party member the bot goes where the owner went, whatever else he is doing; only `stay` keeps him. With a player's party he is warped, else he walks the portals (BotTrip hides before a warp leg); an event map, no route or a trip that gave up warps him. */
     public boolean followMap(Character lead, long now) {
         if (b.stay || b.party.errand()) {
             queue.removeIf(m -> m.data() == null);
@@ -102,7 +107,7 @@ public final class BotFollow {
             chase = -1;
             return false;
         }
-        if (!walking && b.bot.getEventInstance() == null && BotTravelMap.route(b.bot.getMapId(), chase, true) != null) {
+        if (!walking && b.bot.getEventInstance() == null && !mate(lead) && BotTravelMap.route(b.bot.getMapId(), chase, true) != null) {
             walking = true;
             b.travel.to(chase);
         }
@@ -126,6 +131,7 @@ public final class BotFollow {
         b.via = BotEvents.Via.FOLLOW.ordinal();
         b.bot.changeMap(dest, warpAt);
         b.bot.setMapTransitionComplete();
+        b.shopper.drop();
         b.travel.cancel();
         b.mapChanged();
         return true;

@@ -11,6 +11,7 @@ import server.bot.BotClock;
 import server.bot.BotSim;
 import server.bot.brain.BotVoice;
 import server.bot.move.BotNav;
+import server.bot.party.BotKpq;
 import server.bot.party.BotLpq;
 
 import java.awt.Point;
@@ -18,7 +19,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,7 +57,7 @@ class BotLobbyWaitSimTest {
             r.act = BotLife.Activity.TOWN;
             r.actEnd = BotClock.now() + 3_600_000;
             r.townMap = 221024500;
-            r.lobby = BotLpq.wanted(c, new Random(1));
+            r.lobby = BotKpq.wanted(c, BotLpq.LOBBY);
             b.solo.off = true;
             BotWorld.RES.put(c.getId(), r);
         }

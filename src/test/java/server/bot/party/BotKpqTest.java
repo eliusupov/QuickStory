@@ -138,32 +138,6 @@ class BotKpqTest {
     }
 
     @Test
-    void lobbyJoinIsRareAndOnlyForTheLevelRange() {
-        Character in = chatter(1, 103000000, 24, Job.THIEF);
-        Character out = chatter(1, 103000000, 15, Job.THIEF);
-        Mockito.when(in.getId()).thenReturn(910);
-        Mockito.when(out.getId()).thenReturn(911);
-        Mockito.when(in.getInventory(Mockito.any())).thenReturn(new client.inventory.Inventory(in, client.inventory.InventoryType.EQUIPPED, (byte) 24));
-        Mockito.when(in.getTotalDex()).thenReturn(60); // a thief who hits Ligators
-        assertNull(BotKpq.join(out, new Random(1) {
-            @Override
-            public int nextInt(int n) {
-                return 0;
-            }
-        }));
-        int joined = 0;
-        Random r = new Random(7);
-        for (int i = 0; i < 1000; i++) {
-            BotKpq.Lobby l = BotKpq.join(in, r);
-            if (l != null) {
-                joined++;
-                l.leave();
-            }
-        }
-        assertTrue(joined > 0 && joined < 400, "joined " + joined);
-    }
-
-    @Test
     void botAcceptsARealPlayersInviteAndNeverLeads() throws Exception {
         for (Job job : new Job[]{Job.THIEF, Job.THUNDERBREAKER1, Job.NIGHTWALKER1, Job.BLAZEWIZARD1, Job.ARAN1, Job.EVAN2}) {
             acceptsInvite(job);
@@ -566,17 +540,25 @@ class BotKpqTest {
         return null;
     }
 
+    /** Owner: 3 full parties with every job, whoever comes by and whoever leaves. */
     @Test
-    void aLobbyUnderThreeQuartersAlwaysTakesAFitBot() {
-        Random never = new Random(1) {
-            @Override
-            public int nextInt(int bound) {
-                return bound - 1; // the lobby chance never hits
+    void aLobbyFillsToFourPartiesWithFourOfEveryJob() {
+        Random rnd = new Random(3);
+        for (int round = 0; round < 200; round++) {
+            int[] n = new int[7];
+            int rare = 1 + round % 5; // one job comes by 20 times as rarely: the others leave it its places
+            for (int i = 0; i < 5000; i++) {
+                int b = 1 + rnd.nextInt(5);
+                if ((b != rare || rnd.nextInt(20) == 0) && BotKpq.needs(n, b)) {
+                    n[b]++;
+                    n[6]++;
+                }
             }
-        };
-        assertTrue(BotKpq.comes(0, 12, 0, never), "an empty lobby fills");
-        assertTrue(BotKpq.comes(8, 12, 0, never), "under 9 of 12 every fit bot comes");
-        assertTrue(!BotKpq.comes(9, 12, 0, never), "above it only the lobby chance");
-        assertTrue(BotKpq.comes(9, 12, 100, never));
+            assertEquals(24, n[6], java.util.Arrays.toString(n));
+            for (int b = 1; b <= 5; b++) {
+                assertTrue(n[b] >= 4 && n[b] <= 6, java.util.Arrays.toString(n));
+            }
+        }
+        assertTrue(BotKpq.needs(new int[7], 0) && !BotKpq.needs(new int[]{0, 4, 4, 4, 4, 1, 21}, 1), "the last 3 places are the pirates'");
     }
 }

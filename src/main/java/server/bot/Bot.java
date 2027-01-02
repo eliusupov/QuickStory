@@ -90,6 +90,7 @@ public final class Bot {
     final BotHeal heal = new BotHeal(this);
     public final BotBuff buff = new BotBuff(this);
     public final BotRest rest = new BotRest(this);
+    private final server.bot.life.BotNotice notice = new server.bot.life.BotNotice(this);
     public final BotStrangers strangers = new BotStrangers(this);
     public final BotFollow follow = new BotFollow(this);
     public final server.bot.party.BotParty party = new server.bot.party.BotParty(this);
@@ -407,6 +408,10 @@ public final class Bot {
         if (now < swingUntil) {
             return;
         }
+        if (notice.tick(map, pos, now)) {
+            note("mode", "stops: a player is on his screen");
+            return;
+        }
         Character pqLead = stay && bot.getEventInstance() != null ? leader() : null;
         if (pqLead != null && pqLead.getEventInstance() == bot.getEventInstance() && pqLead.getMap() != map && !server.bot.party.BotLpq.room(pqLead.getMapId()) && !server.bot.party.BotOpq.room(pqLead.getMapId())) {
             stay = false; // in a party quest a "wait" ends when the leader moves on to the next stage: he goes with the party
@@ -442,6 +447,9 @@ public final class Bot {
             return;
         }
         Character lead = leader();
+        if (bot.getEventInstance() == null && follow.mate(lead) && follow.followMap(lead, now)) { // owner: always with his player, a shop run or not
+            return;
+        }
         Point shopSpot = shopper.tick(bot, lead, now);
         if (shopSpot != null) {
             note("mode", "shop run");

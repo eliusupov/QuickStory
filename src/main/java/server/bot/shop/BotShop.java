@@ -453,6 +453,12 @@ public final class BotShop {
         home = 0;
     }
 
+    /** He was taken elsewhere: the run is over where it stands. */
+    public void drop() {
+        home = 0;
+        finish();
+    }
+
     public boolean running() {
         return phase != 0;
     }

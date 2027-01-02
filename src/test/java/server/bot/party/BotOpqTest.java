@@ -113,12 +113,12 @@ class BotOpqTest {
         try (BotSim s = new BotSim(true, BotOpq.TOWN, new Point(198, -47), new Point(198, -47), Job.FIGHTER, 60)) {
             Character c = s.bot;
             BotKpqTest.online(c);
-            assertNotNull(BotOpq.wanted(c, new Random(1)), "level 60 into an empty lobby");
+            assertNotNull(BotKpq.wanted(c, BotOpq.LOBBY), "level 60 into an empty lobby");
             BotOpq.LOBBY.members().clear();
             c.setLevel(71);
-            assertNull(BotOpq.wanted(c, new Random(1)));
+            assertNull(BotKpq.wanted(c, BotOpq.LOBBY));
             c.setLevel(50);
-            assertNull(BotOpq.wanted(c, new Random(1)));
+            assertNull(BotKpq.wanted(c, BotOpq.LOBBY));
             MapleMap m = s.map;
             assertNotNull(server.bot.life.BotTravel.npc(c, BotOpq.WONKY), "Wonky stands in " + m.getId());
         }

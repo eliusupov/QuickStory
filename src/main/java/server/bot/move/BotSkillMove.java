@@ -15,6 +15,8 @@ import provider.DataTool;
 import provider.wz.WZFiles;
 
 import java.awt.Point;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -72,7 +74,7 @@ public final class BotSkillMove {
     /** Where a Teleport hop from `from` toward `goal` lands: a full range hop sideways onto a floor, null when the leg is short or no floor is there. */
     static Point hop(BotNav nav, Point from, Point goal, int range, int minLeg) {
         int dx = goal.x - from.x;
-        return nav == null || Math.abs(dx) < minLeg ? null : nav.groundNear(from.x + Integer.signum(dx) * range, from.y, GROUND_TOL);
+        return nav == null || Math.abs(dx) < minLeg ? null : teleportSideTo(nav, from, Integer.signum(dx), range);
     }
 
     static final int[] HASTE = {4101004, 4201003, 14101003}; // Assassin, Bandit, Night Walker: Skill.wz 410 / 420 / 1410, a speed + jump buff
@@ -141,7 +143,7 @@ public final class BotSkillMove {
         return land(chr, body, sk, lv, hop(nav, new Point(body.phys.xi(), body.phys.yi()), goal, teleportRange(sk.getId(), lv), TELEPORT_MIN_LEG), castMp);
     }
 
-    /** Teleport with up or down held (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the first floor under him within `range`. Only onto the platform `plan` leads to. */
+    /** Teleport with up or down held (v84 0x9960a8): straight up onto the first floor under the point `range` px above, or down onto the lowest floor within `range`, else the next one within twice that. Only onto the platform `plan` leads to. */
     static boolean tryTeleportUpDown(Character chr, BotBody body, BotNav nav, BotNav.Edge plan, int castMp) {
         Skill sk = nav == null || plan.kind() == BotNav.Kind.PORTAL ? null : teleportReady(chr, body);
         BotNav.Plat dest = sk == null ? null : nav.plats.get(plan.to());
@@ -165,18 +167,6 @@ public final class BotSkillMove {
         return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
     }
 
-    /** Teleport up onto `dest` from the top of a jump, as mages double their reach. */
-    public static boolean teleportAloft(Character chr, BotBody body, BotNav nav, int dest, int castMp) {
-        Skill sk = learned(chr, TELEPORT);
-        BotNav.Plat d = sk == null || body.phys.climbing() || body.phys.hurt() || cooling(chr) ? null : nav.plats.get(dest);
-        if (d == null) {
-            return false;
-        }
-        int lv = chr.getSkillLevel(sk);
-        Point to = updown(nav, body.phys.xi(), body.phys.yi(), d, teleportRange(sk.getId(), lv));
-        return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
-    }
-
     /** Teleport sideways over a gap onto `dest`. */
     public static boolean teleportSide(Character chr, BotBody body, BotNav nav, int dir, int dest, int castMp) {
         Skill sk = teleportReady(chr, body);
@@ -188,9 +178,27 @@ public final class BotSkillMove {
         return to != null && nav.platformAt(to) == dest && land(chr, body, sk, lv, to, castMp);
     }
 
-    /** Where Teleport toward `dir` from this floor point lands, null when no floor is there. */
+    /** Where Teleport toward `dir` from this floor point lands: the floor nearest his height within 80 px, the lower of two as near (v84 0x996043); null when none is there. */
     public static Point teleportSideTo(BotNav nav, Point from, int dir, int range) {
-        return nav.groundNear(from.x + dir * range, from.y, GROUND_TOL);
+        int x = from.x + dir * range;
+        Point best = null;
+        for (Point p : floors(nav, x, from.y - GROUND_TOL + 1, from.y + GROUND_TOL - 1)) {
+            if (best == null || Math.abs(p.y - from.y) <= Math.abs(best.y - from.y)) {
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    /** The floors at x from height y1 down to y2, top first. */
+    private static List<Point> floors(BotNav nav, int x, int y1, int y2) {
+        List<Point> out = new ArrayList<>(2);
+        int y = y1;
+        for (Point p = nav.floorBelow(x, y); p != null && y <= y2 && p.y <= y2; p = nav.floorBelow(x, y)) {
+            out.add(p);
+            y = Math.max(y, p.y) + 1; // on a slope the lookup may give the same floor again
+        }
+        return out;
     }
 
     /** His Teleport's reach in px, 0 without it. */
@@ -209,10 +217,16 @@ public final class BotSkillMove {
         if (x < dest.x1() || x > dest.x2() || dest.y() == y) {
             return null;
         }
-        Point to = dest.y() < y ? nav.floorBelow(x, y - range) : nav.floorBelow(x, y + 2);
-        return to == null || (dest.y() < y ? to.y >= y : to.y - y > range) ? null : to;
+        if (dest.y() < y) {
+            Point to = nav.floorBelow(x, y - range);
+            return to == null || to.y >= y ? null : to;
+        }
+        List<Point> in = floors(nav, x, y + 2, y + range);
+        Point to = in.isEmpty() ? nav.floorBelow(x, y + range) : in.get(in.size() - 1);
+        return to == null || to.y >= y + 2 * range ? null : to;
     }
 
+    /** Only from a floor: in the air or on a rope the client refuses the cast (v84 0x995db8, no foothold under him). */
     private static Skill teleportReady(Character chr, BotBody body) {
         Skill sk = learned(chr, TELEPORT);
         return sk == null || body.busy() || cooling(chr) ? null : sk;

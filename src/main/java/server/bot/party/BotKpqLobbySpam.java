@@ -30,6 +30,11 @@ final class BotKpqLobbySpam {
         return now >= at;
     }
 
+    /** His next line begins a burst. */
+    boolean starts() {
+        return burst.starts();
+    }
+
     /** His next line (job null = beginner); schedules the one after. */
     String say(int level, String job, long now, Random rnd) {
         String line = last != null && rnd.nextInt(100) < REPEAT_PCT ? last : typo(make(level, job, rnd), rnd);

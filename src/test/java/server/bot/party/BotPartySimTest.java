@@ -111,21 +111,19 @@ class BotPartySimTest {
             assertEquals(100000000, s.bot.getMapId(), "stay: followed anyway");
             say(s, lead, "follow me");
             assertFalse(s.self.stay);
-            assertTrue(s.run(90_000, () -> s.bot.getMapId() == 100010000), "follow: never reached the leader's map, at " + s.bot.getPosition());
-            assertEquals(BotEvents.Via.PORTAL.ordinal(), s.self.via, "follow: arrived by a warp, not a portal");
+            assertTrue(s.run(5_000, () -> s.bot.getMapId() == 100010000), "follow: he teleports to his player (owner), at " + s.bot.getPosition());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }
 
     @Test
-    void leaderWalksToTownAndTheBotFollowsThroughPortals() throws Exception {
+    void hisPlayerWalksToTownAndTheBotTeleportsWithHim() throws Exception {
         try (BotSim s = new BotSim(true, 100010000, new Point(0, 0), new Point(0, 0), Job.CROSSBOWMAN, 33)) {
             viaPortals(s);
             Character lead = party(s, new Point(0, 0));
             s.bot.setMapTransitionComplete();
             s.warp(lead, s.mapOf(100000000), new Point(0, 274));
-            assertTrue(s.run(120_000, () -> s.bot.getMapId() == 100000000), "never followed to town, at " + s.bot.getPosition());
-            assertEquals(BotEvents.Via.PORTAL.ordinal(), s.self.via, "followed by a warp in view");
+            assertTrue(s.run(5_000, () -> s.bot.getMapId() == 100000000), "owner: a bot in a player's party always teleports with him, at " + s.bot.getPosition());
             assertTrue(s.tickErrors.isEmpty(), s.tickErrors.toString());
         }
     }

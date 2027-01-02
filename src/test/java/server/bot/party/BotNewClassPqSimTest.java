@@ -46,12 +46,11 @@ class BotNewClassPqSimTest {
             Job job = (Job) c[0];
             int level = (int) c[1];
             try (BotSim s = new BotSim(true, 103000000, new Point(0, 0), new Point(0, 0), job, level)) {
-                Random rnd = new Random(7);
                 int kpq = 0, hpq = 0, lpq = 0;
-                for (int i = 0; i < 2000; i++) {
-                    kpq += joined(BotKpq.join(s.bot, rnd));
-                    hpq += joined(BotKpq.wanted(s.bot, rnd, BotHpq.LOBBY));
-                    lpq += joined(BotLpq.wanted(s.bot, rnd));
+                for (int i = 0; i < 3; i++) {
+                    kpq += joined(BotKpq.wanted(s.bot, BotKpq.kpqLobby()));
+                    hpq += joined(BotKpq.wanted(s.bot, BotHpq.LOBBY));
+                    lpq += joined(BotKpq.wanted(s.bot, BotLpq.LOBBY));
                 }
                 String line = "\n " + job + " lv" + level + " kpq " + kpq + " hpq " + hpq + " lpq " + lpq;
                 System.out.println("PQ lobbies" + line);
