@@ -44,12 +44,12 @@ class BotValueTest {
         assertEquals(0f, MapleMap.dropMultiplier(2060000, false, true), "arrows never drop");
         assertEquals(2f, MapleMap.dropMultiplier(2070000, false, true));
         assertEquals(0.2f, MapleMap.dropMultiplier(2070000, true, true));
-        assertEquals(3f, MapleMap.dropMultiplier(2040501, false, true));
-        assertEquals(0.3f, MapleMap.dropMultiplier(2040501, true, true));
+        assertEquals(2.5f, MapleMap.dropMultiplier(2040501, false, true));
+        assertEquals(0.25f, MapleMap.dropMultiplier(2040501, true, true));
         assertEquals(1f, MapleMap.dropMultiplier(2049100, false, true), "chaos 60%");
         assertEquals(2f, MapleMap.dropMultiplier(2290000, false, true));
         assertEquals(0.5f, MapleMap.dropMultiplier(2290000, true, true));
-        assertEquals(1f, MapleMap.dropMultiplier(2380000, false, false), "monster card (ETC id): card rule overrides etc");
+        assertEquals(4f, MapleMap.dropMultiplier(2380000, false, false), "monster card (ETC id): card rule overrides etc");
         assertEquals(1f, MapleMap.dropMultiplier(2380000, true, true));
         assertEquals(1f, MapleMap.dropMultiplier(0, false, true));
         assertEquals(1f, MapleMap.dropMultiplier(0, true, true));

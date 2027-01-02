@@ -767,9 +767,9 @@ public class MapleMap {
         // scroll drop rate
         if (itemId > 2040000 && itemId < 2050000) {
             if (itemId != constants.id.ItemId.CHAOS_SCROll_60) {
-                adjustedChanceMultiplier = 3.0f; // owner, 2027-01-01: 4 before
+                adjustedChanceMultiplier = 2.5f;
                 if (boss) {
-                    adjustedChanceMultiplier = 0.3f;
+                    adjustedChanceMultiplier = 0.25f;
                 }
             }
         }
@@ -785,7 +785,7 @@ public class MapleMap {
 
         // monster card drop rate
         if (ItemConstants.isMonsterCard(itemId)) {
-            adjustedChanceMultiplier = 1.0f;
+            adjustedChanceMultiplier = 4.0f;
 
             if (boss) {
                 adjustedChanceMultiplier = 1.0f;
