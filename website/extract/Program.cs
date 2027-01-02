@@ -13,7 +13,7 @@ var outRoot = Path.Combine(web, "static", "img");
 var report = new ConcurrentQueue<string>();
 var clock = Stopwatch.StartNew();
 
-Parallel.ForEach(new[] { "Item", "Character", "Mob", "Npc", "Map" }, new ParallelOptions { MaxDegreeOfParallelism = 6 }, name =>
+Parallel.ForEach(new[] { "Item", "Character", "Mob", "Npc", "Map", "UI" }, new ParallelOptions { MaxDegreeOfParallelism = 6 }, name =>
 {
     using var main = Open(Path.Combine(client, name + ".wz"));
     WzFile old = null;
@@ -273,6 +273,13 @@ Parallel.ForEach(new[] { "Item", "Character", "Mob", "Npc", "Map" }, new Paralle
                 list.Add((Trim(id), f => Sprite(f, id, actions)));
             }
             Run(name.ToLower(), list);
+            break;
+        case "UI":
+            // The item window's own art: requirement labels, digits and job names, lit and unlit.
+            foreach (var look in new[] { "Can", "Cannot", "Dot" })
+                foreach (var p in Image(main, "UIWindow.img").GetFromPath("ToolTip/Equip/" + look).WzProperties)
+                    list.Add(($"{look}-{p.Name}", f => Canvas(f, Image(f, "UIWindow.img")?.GetFromPath($"ToolTip/Equip/{look}/{p.Name}"))));
+            Run("ui", list);
             break;
         case "Map":
             foreach (var d in ((WzDirectory)root["Map"]).WzDirectories)

@@ -21,7 +21,8 @@ source data and runs `build.py` only if it changed. Characters are only as fresh
 All ids are ints in values and decimal strings (no leading zeros) as object keys. Omit empty/zero optional fields.
 
 Images (PNG, native size): `/img/item/<id>.png`, `/img/mob/<id>.png`, `/img/npc/<id>.png`,
-`/img/minimap/<mapId>.png`, `/img/mark/<mapMark>.png`. A missing image is a 404; the page shows a placeholder.
+`/img/minimap/<mapId>.png`, `/img/mark/<mapMark>.png`. `/img/ui/` is the item
+window's own art (`Can-*`, `Cannot-*`, `Dot-*`). A missing image is an empty 204; the page shows a placeholder.
 
 `/data/meta.json`
 `{built, regions:[{id,name,group,mark}], rates:{exp,meso,drop,boss,quest,expByLevel:[[level,rate]]}, itemTypes:[{id,name,group,icon}], equipTypes:[{id,name,group,icon}]}`
@@ -68,7 +69,7 @@ script gives (Act.img does not run); `reward.scripted` = it also gives something
 Job groups: beginner warrior magician bowman thief pirate cygnus aran evan.
 
 `/api/char/<id>` `{id,name,level,job,jobName,expPct,fame,guild,look,pets,bot,str,dex,int,luk,maxhp,maxmp,map,
-equips:[{slot,itemId,cash,slots,scrolled,stats:{same keys as items.stats}}]}`; `slot` is the positive equip position, cash slots minus 100 with `cash:true`.
+equips:[{slot,itemId,cash,slots,scrolled,stats:{same keys as items.stats, hands}}]}`; `slot` is the positive equip position, cash slots minus 100 with `cash:true`.
 `look` is `skin-face-hair-item-item...~pet~pet` (what is visibly worn, and the pets that are out) and `/portrait/<look>.png` draws it (`avatar.py`), as large as
 the gear needs. `pets` is `[{id,name,level}]`, only the ones that are out; sprites are `/img/pet/<itemId>.png`.
 Nothing else about a character is ever returned (no account, mesos, IP, GM level or inventory).

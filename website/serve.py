@@ -23,7 +23,7 @@ REBUILD_EVERY = 600
 TTL = 60
 PAGE = 50
 STATIC, DATA = build.WEB / "static", build.DATA
-STATS = ("str", "dex", "int", "luk", "hp", "mp", "watk", "matk", "wdef", "mdef", "acc", "avoid", "speed", "jump")
+STATS = ("str", "dex", "int", "luk", "hp", "mp", "watk", "matk", "wdef", "mdef", "acc", "avoid", "hands", "speed", "jump")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".html": "text/html",
          ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2"}
 
@@ -241,12 +241,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def log_error(self, format, *args):
-        if not format.startswith("Request timed out"):  # a browser's idle connection being closed
-            super().log_error(format, *args)
+        pass  # only ever a client's mistake: an idle connection, or https sent to this http port
 
     def send(self, status, body, content_type, headers=(), gz=None):
         self.send_response(status)
-        if status != 304:
+        if status not in (204, 304):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body if gz is None else gz)))
             if gz is not None:
@@ -255,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         for name, value in headers:
             self.send_header(name, value)
         self.end_headers()
-        if self.command != "HEAD" and status != 304:
+        if self.command != "HEAD" and status not in (204, 304):
             self.wfile.write(body if gz is None else gz)
 
     def accepts_gzip(self):
@@ -309,7 +308,8 @@ class Handler(BaseHTTPRequestHandler):
                 target = STATIC / "index.html"  # client-side route
         if target and target.is_file():
             return self.file(target)
-        self.send(404, b"Not found", "text/plain")
+        # the client has no art for it: an empty answer shows the placeholder without an error in the browser's console
+        self.send(204 if path.startswith("/img/") and path.endswith(".png") else 404, b"", "text/plain")
 
     def do_GET(self):
         try:
@@ -340,6 +340,10 @@ def refresh_data():
 class Server(ThreadingHTTPServer):
     request_queue_size = 128
     allow_reuse_address = False  # Windows would let a second server share the port
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exception(), ConnectionError):  # a browser that dropped its connection
+            super().handle_error(request, client_address)
 
     def verify_request(self, request, client_address):
         return client_address[0].startswith(ALLOWED)

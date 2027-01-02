@@ -75,8 +75,7 @@ const jobNames = jobs => [...new Set(jobs.map(j => jobs.length > 6 ? title(jobGr
 const BANDS = [[1, 10], [11, 20], [21, 30], [31, 50], [51, 70], [71, 100], [101, 120], [121, 999]].map(([a, b]) => [`${a}-${b}`, b > 200 ? `Lv. ${a}+` : `Lv. ${a}–${b}`]);
 const inBand = (band, lv) => { const [a, b] = band.split('-'); return lv >= +a && lv <= +b; };
 const ELEMENTS = { P: 'Physical', F: 'Fire', I: 'Ice', L: 'Lightning', S: 'Poison', H: 'Holy', D: 'Dark' };
-const STATS = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK', hp: 'Max HP', mp: 'Max MP', watk: 'Weapon att.', matk: 'Magic att.', wdef: 'Weapon def.', mdef: 'Magic def.', acc: 'Accuracy', avoid: 'Avoidability', speed: 'Speed', jump: 'Jump' };
-const SPEEDS = { 2: 'Faster', 3: 'Faster', 4: 'Fast', 5: 'Fast', 6: 'Normal', 7: 'Slow', 8: 'Slow', 9: 'Slower' };
+const SPEEDS = { 2: 'FASTER', 3: 'FASTER', 4: 'FAST', 5: 'FAST', 6: 'NORMAL', 7: 'SLOW', 8: 'SLOW', 9: 'SLOWER' };
 
 /* ---- components ---- */
 const img = (kind, id, cls = 'ic') => h`<span class="${cls}"><img src="/img/${kind}/${id}.png" alt="" loading="lazy"></span>`;
@@ -351,16 +350,31 @@ async function itemList(query, equip) {
   });
 }
 
-const statRows = stats => Object.entries(STATS).filter(([k]) => stats?.[k]).map(([k, n]) => h`<li>${n}: <b>${stats[k] > 0 && '+'}${stats[k]}</b></li>`);
+/* The client's own item window (v84): labels, order and art. Attack and defence have no plus sign. */
+const LABELS = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK', hp: 'HP', mp: 'MP', watk: 'WEAPON ATTACK', matk: 'MAGIC ATTACK', wdef: 'WEAPON DEF.', mdef: 'MAGIC DEF.', acc: 'ACCURACY', avoid: 'AVOIDABILITY', hands: 'HANDS', speed: 'SPEED', jump: 'JUMP' };
+const FLAT = ['watk', 'matk', 'wdef', 'mdef'];
+/* How the client colours a name (CItemInfo at 0x5DB92D, fonts at 0x92A0A7): points above the base item, HP and MP count a tenth. */
+function nameColor(id, item, worn) {
+  const scrolled = worn.scrolled ? 'orange' : '';
+  if (item.cash || Math.floor(id / 100000) === 19) return scrolled;
+  const over = k => (worn.stats?.[k] || 0) - (item.stats?.[k] || 0);
+  const points = Object.keys(LABELS).reduce((sum, k) => sum + (k === 'hands' ? 0 : k === 'hp' || k === 'mp' ? Math.trunc(over(k) / 10) : over(k)), 0);
+  return points < 0 ? 'gray' : points < 6 ? scrolled : points < 23 ? 'blue' : points < 40 ? 'violet' : 'yellow';
+}
+const ui = name => h`<img src="/img/ui/${name}.png" alt="">`;
 
-function tooltipCard(id, item, typeName) {
-  const req = item.req || {};
-  return h`<div class="ig"><p class="ig-name">${item.name}</p>
+/* `worn` is one character's copy of the item; without it the base item is shown. */
+function tooltipCard(id, item, worn) {
+  const req = item.req || {}, equip = isEquip(id), stats = (worn || item).stats;
+  const made = [worn?.scrolled && `+${worn.scrolled}`, equip && ['Male', 'Female'][Math.floor(id / 1000) % 10]].filter(Boolean).join('');
+  const type = D.meta.equipTypes.find(t => t.id === item.type)?.name;
+  const line = (label, value) => h`<li>${label} : <b>${value}</b></li>`;
+  return h`<div class="ig"><p class="ig-name ${worn && nameColor(id, item, worn)}">${item.name}${made && ` (${made})`}</p>
     <div class="ig-top"><span class="ig-icon">${img('item', id, 'zoom')}</span>
-      ${isEquip(id) ? h`<ul class="ig-req">${[['LEV', req.lev], ['STR', req.str], ['DEX', req.dex], ['INT', req.int], ['LUK', req.luk], ['FAM', req.pop]].map(([k, v]) => h`<li>REQ ${k} : ${v || 0}</li>`)}</ul>`
+      ${equip ? h`<ul class="ig-req">${[['LEV', req.lev], ['STR', req.str], ['DEX', req.dex], ['INT', req.int], ['LUK', req.luk], ['POP', req.pop]].map(([k, v]) => h`<li><span class="sr">Required ${k === 'POP' ? 'fame' : k}: ${v || 0}</span>${ui(`Can-req${k}`)} ${[...String(v || 0)].map(n => ui(`Can-${n}`))}</li>`)}</ul>`
         : h`<p class="ig-desc">${lines(item.desc)}</p>`}</div>
-    ${isEquip(id) && h`<p class="ig-classes">${CLASS_BITS.map(([c, bit]) => h`<span class="${wears(req.job, bit) && 'on'}">${c}<span class="sr">${wears(req.job, bit) ? ' can wear' : ' cannot wear'}</span></span>`)}</p>
-      <ul class="ig-stats"><li>Category: ${typeName}</li>${item.atkSpeed && h`<li>Attack speed: ${SPEEDS[item.atkSpeed] || ''} (${item.atkSpeed})</li>`}${statRows(item.stats)}<li>Upgrades available: ${item.slots || 0}</li></ul>
+    ${equip && h`<p class="ig-classes">${CLASS_BITS.map(([c, bit]) => h`<span>${ui(`${wears(req.job, bit) ? 'Can' : 'Cannot'}-${c}`)}<span class="sr">${c}${wears(req.job, bit) ? ' can wear' : ' cannot wear'}</span></span>`)}</p>
+      <ul class="ig-stats">${type && line('CATEGORY', type.toUpperCase())}${SPEEDS[item.atkSpeed] && line('ATTACK SPEED', SPEEDS[item.atkSpeed])}${Object.entries(LABELS).filter(([k]) => stats?.[k]).map(([k, n]) => line(n, `${stats[k] > 0 && !FLAT.includes(k) ? '+' : ''}${stats[k]}`))}${item.slots > 0 && line('NUMBER OF UPGRADES AVAILABLE', worn ? worn.slots || 0 : item.slots)}</ul>
       ${item.desc && h`<p class="ig-desc">${lines(item.desc)}</p>`}`}
   </div>`;
 }
@@ -377,7 +391,7 @@ async function itemPage(query, id) {
     html: h`${crumbs([equip ? 'Equipment' : 'Items', base], [typeName, `${base}?type=${item.type}`], [item.name])}
     ${hero({ eyebrow: `Item #${id}`, name: item.name, badges: [badge(typeName, 'hot'), item.cash && badge('Cash'), item.quest && badge('Quest item')], art: h`<img src="/img/item/${id}.png" alt="">` })}
     <div class="cols"><div>
-      ${card('', h`${tooltipCard(id, item, typeName)}<p class="note center">${item.price ? `NPC price: ${num(item.price)} mesos` : 'No NPC price'}${item.slotMax > 1 && ` · Max per slot: ${num(item.slotMax)}`}</p>`)}
+      ${card('', h`${tooltipCard(id, item)}<p class="note center">${item.price ? `NPC price: ${num(item.price)} mesos` : 'No NPC price'}${item.slotMax > 1 && ` · Max per slot: ${num(item.slotMax)}`}</p>`)}
     </div><div>
       ${card('Obtainable from', sources(id))}
       ${needed && card('Needed for quests', more(needed.map(([, q, n]) => row({ href: `/quests/${q}`, icon: h`<span class="ic">★</span>`, name: label('quests', q), cells: [['Qty', num(n)]] })), 20, 'quests'))}
@@ -647,8 +661,7 @@ function slotCell(e, name) {
   if (!e) return h`<div class="slot vacant"><span>${name}</span></div>`;
   const item = D.items[e.itemId];
   return h`<div class="slot" tabindex="0" role="group" aria-label="${name}: ${nameOf('items', e.itemId)}">${img('item', e.itemId)}
-    <div class="tip"><strong>${nameOf('items', e.itemId)}</strong><small>${name}${e.cash && ' · Cash'}</small><ul>${statRows(e.stats)}</ul>
-      ${!e.cash && h`<p>Scrolls used: ${e.scrolled || 0} · Slots left: ${e.slots || 0}</p>`}${item && h`<a href="${hrefOf('items', e.itemId)}">Item page</a>`}</div></div>`;
+    <div class="tip">${item ? h`${tooltipCard(e.itemId, item, e)}<a href="${hrefOf('items', e.itemId)}">Item page</a>` : nameOf('items', e.itemId)}</div></div>`;
 }
 
 async function character(query, id) {
@@ -682,7 +695,8 @@ async function character(query, id) {
         const r = tip.getBoundingClientRect(), max = document.documentElement.clientWidth - 8;
         if (r.width) tip.style.marginLeft = `${r.right > max ? max - r.right : r.left < 8 ? 8 - r.left : 0}px`;
       };
-      main.onpointerover = main.onfocusin = place;
+      main.onpointerover = place;
+      $('.cols', main).addEventListener('focusin', place);
       main.onclick = e => {
         const slot = !e.target.closest('a') && e.target.closest('.slot:not(.vacant)');
         if (!slot) return;
