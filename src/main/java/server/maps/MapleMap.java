@@ -736,9 +736,8 @@ public class MapleMap {
             if (boss) {
                 adjustedChanceMultiplier = 0.15f; // x boss_drop_rate 10: the same 1.5
             }
-            String name = ItemInformationProvider.getInstance().getName(itemId);
-            if (name != null && name.startsWith("Maple")) {
-                adjustedChanceMultiplier /= 2; // Maple items: half as often as other equips
+            if (ItemConstants.MAPLE_EVENT_EQUIPS.contains(itemId)) {
+                adjustedChanceMultiplier /= 2;
             }
         }
 

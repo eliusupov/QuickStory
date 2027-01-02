@@ -54,6 +54,71 @@ public final class ItemConstants {
     public final static boolean EXPIRING_ITEMS = true;
     public final static Set<Integer> permanentItemids = new HashSet<>();
 
+    /** The Maple event equips monsters drop: half the drop rate of other equips (MapleMap.dropMultiplier). */
+    public final static Set<Integer> MAPLE_EVENT_EQUIPS = Set.of(
+        1002508, // Maple Hat
+        1002509, // Maple Hat
+        1002510, // Maple Hat
+        1002511, // Maple Hat
+        1002758, // Maple Hat (level 4)
+        1012098, // Maple Leaf
+        1012101, // Maple Leaf
+        1012102, // Maple Leaf
+        1012103, // Maple Leaf
+        1032040, // Maple Earring
+        1032041, // Maple Earring
+        1032042, // Maple Earring
+        1082252, // Maple Gage
+        1092030, // Maple Shield
+        1092045, // Maple Magician shield
+        1092046, // Maple Warrior shield
+        1092047, // Maple Thief shield
+        1102166, // Maple Cape
+        1102167, // Maple Cape
+        1102168, // Maple Cape
+        1122015, // Maple Scarf
+        1302020, // Maple Sword
+        1302030, // Maple Soul Singer
+        1302033, // Maple Flag
+        1302058, // Maple Umbrella
+        1302064, // Maple Glory Sword
+        1302065, // Blue Maple Flag
+        1312032, // Maple Steel Axe
+        1322054, // Maple Havoc Hammer
+        1332025, // Maple Wagner
+        1332055, // Maple Dark Mate
+        1332056, // Maple Asura Dagger
+        1372034, // Maple Shine Wand
+        1382009, // Maple Staff
+        1382012, // Maple Lama Staff
+        1382039, // Maple Wisdom Staff
+        1402039, // Maple Soul Rohen
+        1412011, // Maple Dragon Axe
+        1412027, // Maple Demon Axe
+        1422014, // Maple Doom Singer
+        1422029, // Maple Belzet
+        1432012, // Maple Impaler
+        1432040, // Maple Soul Spear
+        1442024, // Maple Scorpio
+        1442030, // Maple Snowboard
+        1442051, // Maple Karstan
+        1452016, // Maple Bow
+        1452022, // Maple Soul Searcher
+        1452045, // Maple Kandiva Bow
+        1462014, // Maple Crow
+        1462019, // Maple Crossbow
+        1462040, // Maple Nishada
+        1472030, // Maple Claw
+        1472032, // Maple Kandayo
+        1472055, // Maple Skanda
+        1482020, // Maple Knuckle
+        1482021, // Maple Storm Finger
+        1482022, // Maple Golden Claw
+        1492020, // Maple Gun
+        1492021, // Maple Storm Pistol
+        1492022 // Maple Canon Shooter
+    );
+
     public final static Set<Integer> ITEMS_TO_FILTER_OUT = new HashSet<>(Arrays.asList(
         2040000, // Scroll for Helmet for DEF
         2040001, // Scroll for Helmet for DEF
