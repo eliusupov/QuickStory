@@ -72,7 +72,7 @@ public final class BotWorld {
     // Behaviour constants, not game formulas:
     static final long TICK_MS = 1000, MINUTE_MS = 60_000, SAVE_MS = 10 * MINUTE_MS;
     private static final int SCREEN_W = 800, SCREEN_H = 600; // one v84 screen: who a bot may talk to
-    private static final int LOGINS_PER_MINUTE = 500; // owner: residents come online in batches of 500
+    private static final int LOGINS_PER_MINUTE = 2500; // owner: residents come online 2500 at a time (a server start fills in one batch)
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
     private static final int FILL_PER_MINUTE = 20, FILL_TO = 2150; // goes with ONLINE_MAX: below this many living bots newcomers come at once, the rest trickle in

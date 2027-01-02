@@ -89,7 +89,7 @@ class BotBreakTest {
         for (int m = 1; m <= 150; m++) {
             f.now = start + m * MIN;
             BotWorld.rotate(f, f.now, today, rng);
-            if (m > BotCreate.ONLINE_MAX / 500) { // the boot fill: 500 a minute
+            if (m > BotCreate.ONLINE_MAX / 500) { // the boot fill is over by then
                 assertEquals(BotCreate.ONLINE_MAX, BotWorld.RES.values().stream().filter(r -> r.on).count(), "online at minute " + m);
             }
         }

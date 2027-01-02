@@ -183,13 +183,23 @@ public final class BotSupply {
 
     /** A tight tab with something to sell in it (stacks take one slot each, so the item count alone is no reason), or sales he needs for his supplies. */
     public static boolean sellDue(Character chr) {
-        List<Sale> sales = sellList(chr);
+        List<Sale> sales = null; // valuing every slot is the dear part: only when the answer turns on it
         for (InventoryType t : new InventoryType[]{InventoryType.EQUIP, InventoryType.USE, InventoryType.SETUP, InventoryType.ETC}) {
-            if (chr.getInventory(t).getNumFreeSlot() < TIGHT && (least(chr, t, Set.of()) != null || sales.stream().anyMatch(s -> s.type() == t))) {
-                return true;
+            if (chr.getInventory(t).getNumFreeSlot() < TIGHT) {
+                if (least(chr, t, Set.of()) != null) {
+                    return true;
+                }
+                sales = sales == null ? sellList(chr) : sales;
+                if (sales.stream().anyMatch(s -> s.type() == t)) {
+                    return true;
+                }
             }
         }
-        return BotValue.shortOfMesos(chr) && !sales.isEmpty() && brokeForSupplies(chr);
+        if (!BotValue.shortOfMesos(chr)) {
+            return false;
+        }
+        sales = sales == null ? sellList(chr) : sales;
+        return !sales.isEmpty() && brokeForSupplies(chr);
     }
 
     /** A stack of stars on sale he takes: worth its price to him (starLimit) and within what he can spend. */
