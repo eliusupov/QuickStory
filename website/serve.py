@@ -108,31 +108,37 @@ def looks(rows):
         ids = ",".join(map(str, stale))
         try:
             found = build.query(
-                f"SELECT 'e',characterid,position,itemid,'',0,0 FROM inventoryitems WHERE characterid IN ({ids}) AND inventorytype=-1;"
-                f"SELECT 'p',i.characterid,i.position,i.itemid,COALESCE(p.name,''),p.level,p.summoned FROM inventoryitems i "
-                f"JOIN pets p ON p.petid=i.petid WHERE i.characterid IN ({ids}) AND i.inventorytype=5 ORDER BY 7 DESC,3", timeout=20)
+                f"SELECT 'e',characterid,position,itemid,'',0 FROM inventoryitems WHERE characterid IN ({ids}) AND inventorytype=-1;"
+                f"SELECT 'p',i.characterid,i.position,i.itemid,COALESCE(p.name,''),p.level FROM inventoryitems i "
+                f"JOIN pets p ON p.petid=i.petid WHERE i.characterid IN ({ids}) AND i.inventorytype=5 AND p.summoned=1 ORDER BY 3", timeout=20)
         except Exception as e:
             print(f"looks failed: {e}", flush=True)
             found = None
         if found is not None:
             worn, pets = {i: {} for i in stale}, {i: [] for i in stale}
-            for kind, cid, position, item, name, level, out in found:
+            for kind, cid, position, item, name, level in found:
                 if kind == "e":
                     worn[int(cid)][-int(position)] = int(item)
                 else:
-                    pets[int(cid)].append({"id": int(item), "name": name, "level": int(level), "out": out == "1"})
+                    pets[int(cid)].append({"id": int(item), "name": name, "level": int(level)})
             for i in stale:
                 w = worn[i]
                 items = [w.get(100 + s) or w.get(s) for s in range(1, 12)]
                 if 111 in w and 11 in w:
                     items.append(w[11])  # a cash weapon is drawn in the real weapon's pose
                 LOOKS[i] = (now + TTL, [x for x in items if x], pets[i])
-    return {r["id"]: {"look": "-".join(map(str, [*r["face"], *LOOKS[r["id"]][1]])), "pets": LOOKS[r["id"]][2]}
-            if r["id"] in LOOKS else {} for r in rows}
+    out = {r["id"]: {} for r in rows}
+    for r in rows:
+        if r["id"] in LOOKS:
+            _, items, pets = LOOKS[r["id"]]
+            look = "-".join(map(str, [*r["face"], *items])) + "".join(f"~{p['id']}" for p in pets[:3])
+            out[r["id"]] = {"look": look, "pets": pets}
+    return out
 
 
 @functools.lru_cache(4096)
 def portrait(look):
+    look, *pets = look.split("~")
     skin, face, hair, *items = map(int, look.split("-"))
     kinds, female = {i // 10000 for i in items}, face // 1000 % 10 == 1
     if 105 not in kinds:  # no overall: the game's own undershirt and boxers fill an empty top or bottom
@@ -140,7 +146,7 @@ def portrait(look):
             items.append(1041046 if female else 1040036)
         if 106 not in kinds:
             items.append(1061039 if female else 1060026)
-    return avatar.render(skin, face, hair, tuple(items))
+    return avatar.render(skin, face, hair, tuple(items), tuple(map(int, pets)))
 
 
 def rankings(params):
@@ -285,10 +291,10 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(url.path)
         if path == "/api/rankings":
             return self.json(*rankings({k: v[0] for k, v in parse_qs(url.query).items()}))
-        if path.startswith("/avatar/"):
-            if not re.fullmatch(r"/avatar/\d{1,2}(-\d{1,7}){2,14}\.png", path):
+        if path.startswith("/portrait/"):
+            if not re.fullmatch(r"/portrait/\d{1,2}(-\d{1,7}){2,14}(~\d{7}){0,3}\.png", path):
                 return self.send(404, b"Not found", "text/plain")
-            return self.send(200, portrait(path[8:-4]), "image/png", [("Cache-Control", "max-age=86400")])
+            return self.send(200, portrait(path[10:-4]), "image/png", [("Cache-Control", "max-age=86400")])
         if path.startswith("/api/char/"):
             return self.json(*character(path[len("/api/char/"):]))
         if path.startswith("/api/"):

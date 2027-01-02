@@ -11,9 +11,9 @@ def image(*items, hair=30000):
 
 
 bare = image()
-assert bare.size == (200, 180) and bare.mode == "RGBA"
-left, top, right, bottom = bare.getbbox()
-assert 147 <= bottom <= 153 and left < 100 < right and top < 110, bare.getbbox()
+assert bare.mode == "RGBA" and bare.getbbox() == (0, 0, *bare.size) and 25 < bare.width < 60 < bare.height < 90, bare.size
+spear = image(1432000)
+assert spear.getbbox() == (0, 0, *spear.size) and spear.width > bare.width  # grows with the gear, nothing is cut
 
 poses, parts = {}, avatar.parts
 avatar.parts = lambda item, pose: poses.setdefault(item, pose) and parts(item, pose)
@@ -28,6 +28,9 @@ assert image(hair=30000).tobytes() != image(hair=30030).tobytes()
 assert image(1002140, hair=30000).tobytes() != image(1002140, hair=30030).tobytes()  # open cap
 assert image(1002023, hair=30000).tobytes() == image(1002023, hair=30030).tobytes()  # full helmet
 assert image(1002023).tobytes() != bare.tobytes()
+
+with_pet = Image.open(io.BytesIO(avatar.render(0, 20000, 30000, (), (5000000, 9999999))))
+assert with_pet.width > bare.width + 15 and abs(with_pet.height - bare.height) < 5, with_pet.size
 
 assert image(9999999, 1999999, 1702000).tobytes() == bare.tobytes()
 avatar.render(99, 1, 2, (3,))

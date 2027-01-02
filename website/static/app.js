@@ -587,7 +587,7 @@ const ago = t => {
   return Number.isNaN(s) ? '' : `updated ${s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`} ago`;
 };
 const petName = p => p.name || nameOf('items', p.id);
-const figure = (c, cls = '') => c.look && h`<span class="figure ${cls}"><img class="body" src="/avatar/${c.look}.png" alt="" loading="lazy">${(c.pets || []).filter(p => p.out).slice(0, 3).map(p => h`<img class="pet" src="/img/pet/${p.id}.png" alt="" title="${petName(p)}" loading="lazy">`)}</span>`;
+const figure = (c, cls = '') => c.look && h`<span class="figure ${cls}"><img src="/portrait/${c.look}.png" alt="" loading="lazy"></span>`;
 const rankRow = r => row({
   href: `/rankings/${r.id}`, icon: h`<span class="ic rank">${r.rank}</span>${figure(r)}`, name: r.name, badges: r.bot && badge('BOT', 'bot'), sub: [r.jobName, r.guild].filter(Boolean).join(' · '),
   cells: [['Level', r.level], ['EXP', `${(+r.expPct || 0).toFixed(1)}%`], ['Fame', num(r.fame)]],
@@ -667,7 +667,7 @@ async function character(query, id) {
       ${card('Character', h`<p class="note">EXP ${exp.toFixed(2)}%</p><div class="bar" role="progressbar" aria-label="Experience" aria-valuenow="${exp}" aria-valuemin="0" aria-valuemax="100"><span style="width:${exp}%"></span></div>
         ${facts([['STR', c.str], ['DEX', c.dex], ['INT', c.int], ['LUK', c.luk], ['Max HP', num(c.maxhp)], ['Max MP', num(c.maxmp)], ['Fame', num(c.fame)], ['Last map', D.maps[c.map] && link('maps', c.map)]])}
         <p class="note">Data is as of the character's last save.</p>`)}
-      ${c.pets?.length > 0 && card('Pets', rows(c.pets.map(p => row({ href: hrefOf('items', p.id), icon: img('pet', p.id), name: petName(p), sub: nameOf('items', p.id), badges: p.out && badge('Out now', 'hot'), cells: [['Level', p.level]] }))))}
+      ${c.pets?.length > 0 && card('Pets', rows(c.pets.map(p => row({ href: hrefOf('items', p.id), icon: img('pet', p.id), name: petName(p), sub: nameOf('items', p.id), cells: [['Level', p.level]] }))))}
     </div><div>
       ${card('Equipment', h`<div class="equips">${SLOTS.map(([pos, name]) => slotCell(normal.get(pos), name))}</div>
         ${other.length > 0 && h`<h3>Other</h3><div class="equips">${other.map(e => slotCell(e, slotName(e)))}</div>`}`)}

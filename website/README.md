@@ -69,6 +69,6 @@ Job groups: beginner warrior magician bowman thief pirate cygnus aran evan.
 
 `/api/char/<id>` `{id,name,level,job,jobName,expPct,fame,guild,look,pets,bot,str,dex,int,luk,maxhp,maxmp,map,
 equips:[{slot,itemId,cash,slots,scrolled,stats:{same keys as items.stats}}]}`; `slot` is the positive equip position, cash slots minus 100 with `cash:true`.
-`look` is `skin-face-hair-item-item...` (what is visibly worn) and `/avatar/<look>.png` draws it (`avatar.py`), 200x180 with the
-feet at 100,150. `pets` is `[{id,name,level,out}]`, `out` = summoned; sprites are `/img/pet/<itemId>.png`.
+`look` is `skin-face-hair-item-item...~pet~pet` (what is visibly worn, and the pets that are out) and `/portrait/<look>.png` draws it (`avatar.py`), as large as
+the gear needs. `pets` is `[{id,name,level}]`, only the ones that are out; sprites are `/img/pet/<itemId>.png`.
 Nothing else about a character is ever returned (no account, mesos, IP, GM level or inventory).

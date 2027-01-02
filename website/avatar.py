@@ -7,7 +7,6 @@ from pathlib import Path
 from PIL import Image
 
 CHAR = Path(__file__).resolve().parent / "static" / "img" / "char"
-SIZE, FEET = (200, 180), (100, 150)
 # Who wins a vslot code, by id // 10000: cap, accessories, cape, overall, coat, shoes, pants, glove, shield.
 PRIORITY = (100, 101, 102, 103, 110, 105, 104, 107, 106, 108, 109)
 
@@ -42,7 +41,7 @@ def depth(z):
     return len(meta()["zmap"]) - z if z < 0 else -1 - z
 
 
-def render(skin: int, face: int, hair: int, items: tuple[int, ...]) -> bytes:
+def render(skin: int, face: int, hair: int, items: tuple[int, ...], pets: tuple[int, ...] = ()) -> bytes:
     known, smap = meta()["items"], meta()["smap"]
     if str(2000 + skin) not in known:
         skin = 0
@@ -88,13 +87,19 @@ def render(skin: int, face: int, hair: int, items: tuple[int, ...]) -> bytes:
                 anchors.setdefault(k, (x + v[0], y + v[1]))
             slots = codes(smap.get(z)) if isinstance(z, str) else ()
             if all(owner[c] == item for c in slots if c in own):
-                layers.append((depth(z), image, (FEET[0] + x - ox, FEET[1] + y - oy)))
+                layers.append((depth(z), image, x - ox, y - oy))
 
-    out = Image.new("RGBA", SIZE)
-    for _, image, at in sorted(layers, key=lambda layer: -layer[0]):
-        layer = Image.new("RGBA", SIZE)
-        layer.paste(image, at)
-        out.alpha_composite(layer)
+    for pet in pets:  # beside the character, on the ground it stands on (y = 0)
+        file = CHAR.parent / "pet" / f"{pet}.png"
+        if file.exists():
+            image = Image.open(file).convert("RGBA")
+            layers.append((0, image, max(x + i.width for _, i, x, _ in layers) + 3, -image.height))
+
+    left, top = min(x for _, _, x, _ in layers), min(y for _, _, _, y in layers)
+    out = Image.new("RGBA", (max(x + i.width for _, i, x, _ in layers) - left, max(y + i.height for _, i, _, y in layers) - top))
+    for _, image, x, y in sorted(layers, key=lambda layer: -layer[0]):
+        out.alpha_composite(image, (x - left, y - top))
+    out = out.crop(out.getbbox())
     png = io.BytesIO()
     out.save(png, "PNG")
     return png.getvalue()
