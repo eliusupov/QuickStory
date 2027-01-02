@@ -409,18 +409,23 @@ public final class BotRoster {
         }
     }
 
-    /** A real player is on the bots' map: more characters there than bots. Bots between two maps, or on this map in two channels, count as watched. */
+    /** A real player is on one of the bots' maps: more characters there than bots. The group is one map id, so one map per channel or instance. */
     static boolean watched(List<Bot> group) {
-        server.maps.MapleMap map = null;
+        Map<server.maps.MapleMap, Integer> here = new java.util.IdentityHashMap<>();
         for (Bot b : group) {
             Character c = b.bot;
             server.maps.MapleMap m = c == null ? null : c.getMap();
-            if (m == null || map != null && m != map) {
+            if (m == null) {
                 return true;
             }
-            map = m;
+            here.merge(m, 1, Integer::sum);
         }
-        return map.getCharacters().size() > group.size();
+        for (Map.Entry<server.maps.MapleMap, Integer> e : here.entrySet()) {
+            if (e.getKey().getCharacters().size() > e.getValue()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The beat an unwatched map's bots step on: every SLOW_BEATS-th, the maps spread over the beats. */

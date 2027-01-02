@@ -63,7 +63,7 @@ class BotRosterTickTest {
                 bots.add(s.addBot(3000 + i, "R" + i, new Point(0, 0), Job.CLERIC, 40));
             }
             for (int i = 0; i < bots.size(); i++) {
-                MapleMap m = s.mapOf(maps[i % 3]);
+                MapleMap m = i == 4 ? server.maps.MapFactory.loadMapFromWz(maps[1], 0, 2, null) : s.mapOf(maps[i % 3]); // bot 4: the same map on another channel
                 bots.get(i).lead(null);
                 s.warp(bots.get(i).bot, m, new Point(m.getRandomPlayerSpawnpoint().getPosition()));
             }
