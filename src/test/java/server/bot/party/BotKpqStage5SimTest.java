@@ -194,6 +194,9 @@ class BotKpqStage5SimTest {
                             continue;
                         }
                         v[6] += dt;
+                        if (v[2] > 0 && here != home && b.swingUntil > now) {
+                            v[2] += dt; // he hunts where he landed: not the climb-and-fall loop this looks for
+                        }
                         if (here == home) {
                             v[5] += dt;
                             v[7] = now;

@@ -59,6 +59,9 @@ public final class BotMove {
             }
             return;
         }
+        if (map.isTown()) {
+            server.bot.fight.BotBuff.dismiss(b.bot, BuffStat.SPEED); // cast in the field or by a party member: he walks a town at his own speed
+        }
         Integer speed = b.bot.getBuffedValue(BuffStat.SPEED);
         Integer jump = b.bot.getBuffedValue(BuffStat.JUMP);
         int gearSpeed = 0, gearJump = 0; // the client's speed / jump: 100 + equipped + buffs, capped in setStats

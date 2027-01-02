@@ -541,9 +541,11 @@ public final class BotLpq {
         return true;
     }
 
+    private static final int GUARD_AFTER_MS = 3000; // behaviour
+
     /** Dark Sight up while an invincible mob (the golems) is near and he has it: they cannot touch him then. */
     private static void golemGuard(Bot b, MapleMap map, Point pos, long now) {
-        if (!darkSight(b.bot) || b.bot.getBuffedValue(BuffStat.DARKSIGHT) != null) {
+        if (!darkSight(b.bot) || b.bot.getBuffedValue(BuffStat.DARKSIGHT) != null || now - b.stats.dealtAt < GUARD_AFTER_MS) { // fighting a mob he stays out of it: every swing would end it again
             return;
         }
         for (Monster m : map.getAllMonsters()) {
@@ -826,7 +828,8 @@ public final class BotLpq {
     private static boolean plan(Bot b, MapleMap map, BotNav nav, int here, Monster m) {
         Point mp = m.getPosition();
         int[] rise = rise(map, nav, here, b.body.phys.speedStat(), b.body.phys.jumpStat());
-        boolean air = BotEngage.airborneAttacks(b.bot.getJob().getId());
+        int job = b.bot.getJob().getId();
+        boolean air = BotEngage.airborneAttacks(job) || job / 100 % 10 == 3; // an archer jump-shoots only here: without it some ledges stay out of every bow's reach
         List<BotNav.Plat> plats = new ArrayList<>(nav.plats.values());
         plats.sort(Comparator.comparingInt(p -> Math.abs(Math.max(p.x1(), Math.min(p.x2(), mp.x)) - mp.x) + Math.abs(p.y() - mp.y)));
         for (BotNav.Plat p : plats) {

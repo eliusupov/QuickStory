@@ -264,7 +264,8 @@ public final class BotAlly {
         if (lv <= 0 || me.skillIsCooling(id) || retryAt.getOrDefault(key(me, id), 0L) > now) {
             return null;
         }
-        return sk.getEffect(lv);
+        StatEffect e = sk.getEffect(lv);
+        return BotBuff.townBars(me, e) ? null : e;
     }
 
     /** Buffs keep MP over the same 30% line as BotBuff.nextBuff; heals, dispels, resurrections and requests only need to be payable. */

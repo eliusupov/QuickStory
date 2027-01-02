@@ -63,6 +63,28 @@ public final class BotBuff {
         return true;
     }
 
+    private static final net.server.channel.handlers.CancelBuffHandler DISMISS = new net.server.channel.handlers.CancelBuffHandler();
+
+    /** The client's right-click on a buff icon. */
+    public static void dismiss(Character chr, int skillId) {
+        OutPacket o = new ByteBufOutPacket();
+        o.writeInt(skillId);
+        DISMISS.handlePacket(server.bot.BotPackets.in(o), chr.getClient());
+    }
+
+    /** Dismisses the skill that gives him this stat now, his own or a party member's; a potion's stays. */
+    public static void dismiss(Character chr, client.BuffStat stat) {
+        int id = chr.getBuffedValue(stat) == null ? -1 : chr.getBuffSource(stat);
+        if (id > 0 && id != constants.skills.GM.HIDE && id != constants.skills.SuperGM.HIDE && client.SkillFactory.getSkill(id) != null) {
+            dismiss(chr, id);
+        }
+    }
+
+    /** A speed skill (Haste, Nimble Feet, Wind Walk) has no place in a town or the Free Market. */
+    public static boolean townBars(Character chr, StatEffect e) {
+        return chr.getMap() != null && chr.getMap().isTown() && e.getStatups().stream().anyMatch(p -> p.getLeft() == client.BuffStat.SPEED);
+    }
+
     private void cast(Skill sk, long now) {
         int lv = b.bot.getSkillLevel(sk);
         OutPacket o = new ByteBufOutPacket();
@@ -135,7 +157,7 @@ public final class BotBuff {
             if (e == null || st.excludes(chr, sk.getId()) || BotSummon.isSummon(sk.getId()) || e.getDuration() <= 0 || !aura && e.getStatups().isEmpty() || aura && chr.getMp() >= chr.getCurrentMaxMp() || e.isMonsterRiding() || chr.hasBuffFromSourceid(sk.getId())
                     || chr.skillIsCooling(sk.getId()) || skipped.test(sk.getId()) || !aura && covered(chr, e) || !BotSummon.hasReagent(chr, sk.getId(), lv)
                     || COMBAT.contains(sk.getId()) && (!fighting || !burstReady(chr, sk.getId(), e))
-                    || chr.getMap() != null && chr.getMap().isTown() && e.getStatups().stream().anyMatch(p -> p.getLeft() == client.BuffStat.SPEED) // owner: no Nimble Feet or Haste in towns and the Free Market
+                    || townBars(chr, e)
                     || chr.getMp() < e.getMpCon() || !nimble && chr.getMp() - e.getMpCon() < BotPotion.mpLine(castMp, chr.getCurrentMaxMp())) {
                 continue;
             }

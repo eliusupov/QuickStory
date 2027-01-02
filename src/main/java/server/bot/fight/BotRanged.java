@@ -305,6 +305,7 @@ public final class BotRanged implements BotAttack {
         if (used == null && !BotAmmo.free(bot, sw.skill())) {
             return;
         }
+        BotBuff.dismiss(bot, client.BuffStat.DARKSIGHT); // the client lets no one attack from Dark Sight
         int speed = b.attackSpeed(w);
         BotFight.Attacker att = BotFight.attacker(bot, wid, speed, 0, 0);
         BotTiming.Move mv = BotTiming.move(sw.skill(), wid, bot.getLevel(), speed, false, Bot.rng().nextDouble());

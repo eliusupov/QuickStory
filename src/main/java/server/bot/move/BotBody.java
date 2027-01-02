@@ -115,7 +115,7 @@ public final class BotBody {
             dash();
         }
         steer = null;
-        return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send();
+        return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send(clock);
     }
 
     /** Back from the slope, then at it, and the jump at its foot; the side held until he lands. */
@@ -186,11 +186,18 @@ public final class BotBody {
 
     /** The packet for everything recorded so far, sent now: a chair change must not overtake the movement the viewers have not been sent yet. */
     public byte[] flushNow() {
-        return send();
+        return send(Math.max(clock, server.bot.BotClock.now())); // between two ticks: `clock` is still the last one's
+    }
+
+    /** A packet of `ms` sent outside this body (the chair's) joins the viewers' queue; returns when they start to play it. */
+    public long queued(int ms) {
+        long at = Math.max(playEnd, server.bot.BotClock.now());
+        playEnd = at + ms;
+        return at;
     }
 
     /** The client's packet: the fragments since the last one closed by one ending now, durations summing to the time since then. */
-    private byte[] send() {
+    private byte[] send(long now) {
         int over = (int) (sentTick - tickMs); // a late tick's packet spans more than the window
         sentTick = tickMs;
         int x = phys.xi(), y = phys.yi(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
@@ -207,12 +214,12 @@ public final class BotBody {
             f[7] -= cut;
             over -= cut;
         }
-        pad();
+        pad(now);
         return flush();
     }
 
     /** Holds the viewer's queue at QUEUE_MS on arrival: a wait in place grows as needed, a long moving fragment stretches or shrinks a little. */
-    private void pad() {
+    private void pad(long now) {
         int[] wait = null, longest = null;
         int sum = 0, x = sentX, y = sentY;
         for (int[] f : frags) {
@@ -241,14 +248,14 @@ public final class BotBody {
         int[] end = frags.get(frags.size() - 1);
         if (turn > 0 && end[0] == 0 && end[3] == 0 && end[4] == 0) { // he turned on the spot: any wait goes after the turn, and viewers with nothing left to play see it at once
             for (int[] f : frags.subList(0, turn)) {
-                if (playEnd <= clock && f[0] == 0 && f[3] == 0 && f[4] == 0) {
+                if (playEnd <= now && f[0] == 0 && f[3] == 0 && f[4] == 0) {
                     sum -= f[7];
                     f[7] = 0;
                 }
             }
             wait = end;
         }
-        int want = (int) (QUEUE_MS - Math.max(0, playEnd - clock) - sum), extra = 0;
+        int want = (int) (QUEUE_MS - Math.max(0, playEnd - now) - sum), extra = 0;
         if (wait != null && want > 0) {
             extra = want;
             wait[7] += extra;
@@ -256,7 +263,7 @@ public final class BotBody {
             extra = Math.max(-STRETCH_MS, Math.min(want, STRETCH_MS));
             longest[7] += extra;
         }
-        long t = Math.max(playEnd, clock);
+        long t = Math.max(playEnd, now);
         int px = sentX, py = sentY;
         for (int i = 0; i < frags.size(); i++) {
             int[] f = frags.get(i);
@@ -272,7 +279,7 @@ public final class BotBody {
         }
         sentX = x;
         sentY = y;
-        playEnd = Math.max(playEnd, clock) + sum + extra;
+        playEnd = Math.max(playEnd, now) + sum + extra;
     }
 
     /** A body rebuilt on the same map: the viewers still play what the old one sent. */
@@ -591,7 +598,8 @@ public final class BotBody {
             return takeX;
         }
         int t = ropeX - dir * (int) (apex * 1.5); // he crosses it halfway down his fall: a takeoff a tick late or early still catches it
-        return from.x1() + ARRIVE <= t && t <= from.x2() - ARRIVE ? t : takeX;
+        t = Math.max(from.x1() + ARRIVE, Math.min(from.x2() - ARRIVE, t)); // a short floor: as far back as it goes, while he still tops out before the rope
+        return (ropeX - t) * dir > apex ? t : takeX;
     }
 
     /** In the air: toward the landing; the key against his drift (the client's air brake, CalcFloat) only while his flight would carry him off the far end of the floor he lands on. */

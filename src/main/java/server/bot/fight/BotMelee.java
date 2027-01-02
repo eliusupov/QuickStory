@@ -153,6 +153,7 @@ final class BotMelee implements BotAttack {
         if (!b.can(BotGate.Action.ATTACK) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
+        BotBuff.dismiss(bot, client.BuffStat.DARKSIGHT); // the client lets no one attack from Dark Sight
         StatEffect fx = sw.fx();
         int lines = fx == null ? 1 : Math.max(1, fx.getAttackCount());
         int pct = fx == null ? 100 : fx.getDamage();

@@ -63,8 +63,9 @@ public final class BotChair {
                 new int[]{0, at.x, at.y, 0, 0, fh, sat ? sit : up, BotPhysics.TICK_MS, 0}));
         c.getMap().broadcastMessage(c, PacketCreator.movePlayer(c.getId(), BotPackets.in(move), move.length), false);
         Bot b = BotRoster.BOTS.get(c.getId());
-        if (b != null && !sat) {
-            b.chairGoneAt = BotClock.now() + BotBody.QUEUE_MS;
+        if (b != null) {
+            long seen = b.body == null ? BotClock.now() + BotBody.QUEUE_MS : b.body.queued(BotPhysics.TICK_MS);
+            b.chairGoneAt = sat ? b.chairGoneAt : seen;
         }
     }
 

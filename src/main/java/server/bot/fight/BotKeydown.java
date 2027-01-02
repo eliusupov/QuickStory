@@ -140,6 +140,7 @@ final class BotKeydown {
         if (!b.can(BotGate.Action.ATTACK) || !BotEngage.swung(BotClock.now(), b.swingUntil)) {
             return;
         }
+        BotBuff.dismiss(bot, client.BuffStat.DARKSIGHT); // the client lets no one attack from Dark Sight
         if (sw.skill() == ChiefBandit.MESO_EXPLOSION) {
             BotMesoExplosion.sendMeso(b, sw);
             return;

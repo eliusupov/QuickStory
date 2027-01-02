@@ -17,6 +17,8 @@ public final class BotRoute {
     static final long FAILED_MS = 30_000; // behavior: a missed hop is left alone this long
     private final java.util.Map<BotNav.Edge, Long> failed = new java.util.HashMap<>(); // missed hop -> when
     private BotNav failedOn;
+    private final java.util.Set<BotNav.Edge> cannot = new java.util.HashSet<>(); // hops that do not land at his speed and jump
+    private int cannotAt;
     private BotNav.Edge flying; // the hop he is in the air or on a rope for
     private int stallX, stallY, stallTicks;
     private BotNav.Edge arrived; // the last hop that put him where it meant to
@@ -36,13 +38,19 @@ public final class BotRoute {
     public int toward(BotNav nav, BotBody body, int from, int dest, int x) {
         if (failedOn != nav) {
             failed.clear();
+            cannot.clear();
             failedOn = nav;
+        }
+        int stats = body.phys.speedStat() << 16 | body.phys.jumpStat();
+        if (stats != cannotAt) {
+            cannot.clear();
+            cannotAt = stats;
         }
         long now = server.bot.BotClock.now();
         failed.values().removeIf(at -> now - at >= FAILED_MS);
         int need = BotNavGraph.need(body.phys);
         BotNav.Edge going = plan != null ? plan : now - triedAt <= TRY_GAP_MS ? tried : null; // a bump on the way to the takeoff ends the plan: he keeps to that takeoff
-        BotNav.Edge e = going != null && who != null && going.from() == from && planDest == dest && !failed.containsKey(going) && nav.usable(going, need) ? going : pick(nav, from, dest, x, need);
+        BotNav.Edge e = going != null && who != null && going.from() == from && planDest == dest && !failed.containsKey(going) && nav.usable(going, need) ? going : able(nav, body, from, dest, x, need);
         if (e == null) {
             return -1;
         }
@@ -58,13 +66,35 @@ public final class BotRoute {
         return steer(body, plan, nav.plats.get(plan.from()), nav.plats.get(plan.to()));
     }
 
-    private BotNav.Edge pick(BotNav nav, int from, int dest, int x, int need) {
-        BotNav.Edge e = who == null ? nav.step(from, dest, x, failed.keySet(), need) : nav.step(who, from, dest, x, failed.keySet(), need);
+    private static final int ABLE_TRIES = 8; // other hops looked at per choice; the ones ruled out stay so
+
+    /** The next hop that lands at his own speed and jump; with none, the one the graph would take. */
+    private BotNav.Edge able(BotNav nav, BotBody body, int from, int dest, int x, int need) {
+        for (int i = 0; i < ABLE_TRIES; i++) {
+            java.util.Set<BotNav.Edge> avoid = failed.keySet();
+            if (!cannot.isEmpty()) {
+                avoid = new java.util.HashSet<>(avoid);
+                avoid.addAll(cannot);
+            }
+            BotNav.Edge e = step(nav, from, dest, x, avoid, need);
+            if (e == null) {
+                break;
+            }
+            if (nav.lands(e, body.phys)) {
+                return e;
+            }
+            cannot.add(e);
+        }
+        BotNav.Edge e = step(nav, from, dest, x, failed.keySet(), need);
         if (e == null && !failed.isEmpty()) { // every way left was missed once: try them all again
             failed.clear();
-            e = who == null ? nav.step(from, dest, x, failed.keySet(), need) : nav.step(who, from, dest, x, failed.keySet(), need);
+            e = step(nav, from, dest, x, failed.keySet(), need);
         }
         return e;
+    }
+
+    private BotNav.Edge step(BotNav nav, int from, int dest, int x, java.util.Set<BotNav.Edge> avoid, int need) {
+        return who == null ? nav.step(from, dest, x, avoid, need) : nav.step(who, from, dest, x, avoid, need);
     }
 
     /** Still not off the floor by the time a hop takes (the engine check's carry time, a wait for a mob to clear, the walk to its takeoff): the way is stuck, logged for every bot and left alone a while. */
@@ -87,17 +117,17 @@ public final class BotRoute {
 
     private static int steer(BotBody body, BotNav.Edge e, BotNav.Plat from, BotNav.Plat to) {
         boolean narrow = e.kind() == BotNav.Kind.JUMP && e.via() == null && to != null && to.x2() - to.x1() <= NARROW_PX;
-        boolean[] flew = {!body.phys.onGround() && !body.phys.climbing()};
+        boolean[] flew = {!body.phys.onGround() && !body.phys.climbing()}, off = {body.busy()};
         body.steer = () -> {
             boolean air = !body.phys.onGround() && !body.phys.climbing();
             if (narrow && flew[0] && body.phys.onGround() && body.phys.xi() >= to.x1() && body.phys.xi() <= to.x2()) { // landed inside a late tick: the hop is over, so he brakes against his momentum (a player taps the other way) and walks nowhere on its old keys
                 double vx = body.phys.hspeedPxPerSec();
                 return Math.abs(vx) < 1 ? 0 : vx > 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
             }
-            boolean landed = flew[0] && e.kind() == BotNav.Kind.JUMP && to != null && body.phys.onGround() && body.phys.xi() >= to.x1() && body.phys.xi() <= to.x2();
+            boolean landed = off[0] && !body.busy();
             flew[0] |= air;
-            int k = body.keys(e, from, to);
-            return landed ? k & ~BotPhysics.JUMP : k; // wider floor: he may walk on, but the old hop is not jumped again
+            off[0] |= body.busy();
+            return !landed ? body.keys(e, from, to) : e.kind() == BotNav.Kind.JUMP ? body.keys(e, from, to) & ~BotPhysics.JUMP : 0; // landed inside a late tick: he may walk on, but the old hop is not taken again
         };
         return body.keys(e, from, to);
     }
