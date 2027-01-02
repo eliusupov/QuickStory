@@ -234,6 +234,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
         pass
 
+    def log_error(self, format, *args):
+        if not format.startswith("Request timed out"):  # a browser's idle connection being closed
+            super().log_error(format, *args)
+
     def send(self, status, body, content_type, headers=(), gz=None):
         self.send_response(status)
         if status != 304:
