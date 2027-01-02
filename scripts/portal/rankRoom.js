@@ -1,4 +1,8 @@
 function enter(pi) {
+    if (pi.getPlayer().getMapId() == 120000101) { // the Training Room (120000105) crashes the client
+        pi.message("The Training Room is closed.");
+        return false;
+    }
     pi.playPortalSound();
 
     switch (pi.getPlayer().getMapId()) {
@@ -10,9 +14,6 @@ function enter(pi) {
             break;
         case 140010100:
             pi.warp(140010110, 1); //or 140010111
-            break;
-        case 120000101:
-            pi.warp(120000105, 1);
             break;
         case 103000003:
             pi.warp(103000008, 1); //or 103000009
