@@ -1,0 +1,5 @@
+/data/
+/static/img/
+/extract/bin/
+/extract/obj/
+__pycache__/

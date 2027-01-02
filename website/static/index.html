@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickStory Library</title>
+<meta name="description" content="Monsters, drops, maps, quests, equipment and rankings of the QuickStory server.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c21d55'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fff'%3EQ%3C/text%3E%3C/svg%3E">
+<script>
+document.documentElement.dataset.theme = (() => {
+  try { const t = localStorage.getItem('qs-theme'); if (t) return t; } catch {}
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="side">
+  <div class="brand">
+    <a href="/"><span class="wordmark">Quick<b>Story</b></span> <span class="section">Library</span></a>
+    <button type="button" id="theme" class="iconbtn" aria-label="Switch light or dark theme">◐</button>
+  </div>
+  <form class="search" role="search" id="gsearch">
+    <label class="sr" for="gq">Search the library</label>
+    <input id="gq" type="search" placeholder="Search library" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="gresults">
+    <kbd aria-hidden="true">/</kbd>
+    <div class="results" id="gresults" role="listbox" aria-label="Search results" hidden></div>
+  </form>
+  <nav aria-label="Sections" id="nav"></nav>
+</header>
+<main id="main" tabindex="-1"></main>
+<noscript><p>The library needs JavaScript.</p></noscript>
+</body>
+</html>
