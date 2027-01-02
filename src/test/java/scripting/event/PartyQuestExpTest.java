@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 class PartyQuestExpTest {
     @Test
     @SuppressWarnings("unchecked")
-    void aPartyQuestPaysItsOwnExpWithoutTheQuestRate() throws Exception {
+    void aPartyQuestPaysDoubleAndIgnoresTheQuestRate() throws Exception {
         Character chr = mock(Character.class);
         when(chr.getExpRate()).thenReturn(6.5f);
         when(chr.getQuestExpRate()).thenReturn(4);
@@ -25,6 +25,6 @@ class PartyQuestExpTest {
 
         eim.giveEventPlayersExp(1000);
 
-        verify(chr).gainExp(6_500, true, true);
+        verify(chr).gainExp(13_000, true, true);
     }
 }

@@ -845,7 +845,7 @@ public class AbstractPlayerInteraction {
                 continue; // They aren't in the instance, don't give EXP.
             }
             int base = PartyQuest.getExp(PQ, player.getLevel());
-            int exp = base * bonus / 100;
+            int exp = base * bonus / 100 * GameConstants.PARTY_QUEST_EXP_RATE;
             player.gainExp(exp, true, true);
             // EVENT_END_TIMESTAMP <= 0 means "no end date". Without that, the shipped config's 2015
             // epoch silently zeroed this bonus forever; PQ_BONUS_EXP_RATE is the real on/off switch.

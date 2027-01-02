@@ -25,6 +25,7 @@ import client.Character;
 import client.Skill;
 import client.SkillFactory;
 import config.YamlConfig;
+import constants.game.GameConstants;
 import constants.inventory.ItemConstants;
 import net.server.coordinator.world.EventRecallCoordinator;
 import net.server.world.Party;
@@ -188,12 +189,12 @@ public class EventInstanceManager {
 
         if (mapId == -1) {
             for (Character mc : players) {
-                mc.gainExp(Math.round(gain * mc.getExpRate()), true, true);
+                mc.gainExp(Math.round(gain * mc.getExpRate() * GameConstants.PARTY_QUEST_EXP_RATE), true, true);
             }
         } else {
             for (Character mc : players) {
                 if (mc.getMapId() == mapId) {
-                    mc.gainExp(Math.round(gain * mc.getExpRate()), true, true);
+                    mc.gainExp(Math.round(gain * mc.getExpRate() * GameConstants.PARTY_QUEST_EXP_RATE), true, true);
                 }
             }
         }
@@ -1060,7 +1061,7 @@ public class EventInstanceManager {
 
         if (rewardsSet == null || rewardsSet.isEmpty()) {
             if (rewardExp > 0) {
-                player.gainExp(rewardExp);
+                player.gainExp(rewardExp * GameConstants.PARTY_QUEST_EXP_RATE);
             }
             return true;
         }
@@ -1074,7 +1075,7 @@ public class EventInstanceManager {
 
         api.gainItem(rewardsSet.get(rnd), rewardsQty.get(rnd).shortValue());
         if (rewardExp > 0) {
-            player.gainExp(rewardExp);
+            player.gainExp(rewardExp * GameConstants.PARTY_QUEST_EXP_RATE);
         }
         return true;
     }

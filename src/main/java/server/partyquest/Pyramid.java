@@ -23,6 +23,7 @@
 package server.partyquest;
 
 import client.Character;
+import constants.game.GameConstants;
 import constants.id.ItemId;
 import constants.id.MapId;
 import net.server.world.Party;
@@ -262,8 +263,8 @@ public class Pyramid extends PartyQuest {
 
             exp += ((kill * 2) + (cool * 10));
         }
-        chr.sendPacket(PacketCreator.pyramidScore(rank, exp));
-        chr.gainExp(exp, true, true);
+        chr.sendPacket(PacketCreator.pyramidScore(rank, exp * GameConstants.PARTY_QUEST_EXP_RATE));
+        chr.gainExp(exp * GameConstants.PARTY_QUEST_EXP_RATE, true, true);
     }
 }
 

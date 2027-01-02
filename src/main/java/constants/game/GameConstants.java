@@ -724,6 +724,9 @@ public class GameConstants {
     // }
 
     // lower rates
+    /** Every party quest payout, stage clears included. The Carnival, Ariant, Amoria, Magatia and Ellin scripts carry their own x2. */
+    public static final int PARTY_QUEST_EXP_RATE = 2;
+
     // public static float getExpRateForLevel(int level) {
     //     if (level >= 120) {
     //         return 30.0f;
