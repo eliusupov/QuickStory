@@ -490,6 +490,7 @@ Summon, CVecCtrlSummoned (vtable 0xb928e0, init 0xa0f753, UpdateActive 0xa0f82a;
 - Abilities 1 and 3 snap to him outside (-300, -200, 300, 200), type 4 element. While its attack animation runs ([CSummoned+0x148]) it stays put.
 - Flying 0xa0fe1e: a target within 60 / 30 px of the owner (rand % 120 - 60, rand % 60 - 30, 0x7ccc40 sets the owner as its anchor), a new one when within 10 px or when the owner is 120 px from it; side key toward it, a jump each step it is below it, the up key within 10 px. Air physics of the shoe-fly branch (0x9fa4c0) with fly force and speed 1 (0x7c80e6): 200 px/s. Map edges 0xa1020c turn it 30 px inward, no footholds.
 - Stance 0x7cbf10: 2 / 3 trailing, 12 / 13 flying, 4 / 5 still.
+- MOVE_PET to viewers: owner id, slot byte, then CMovePath (origin x, y, count, fragments); there is no pet id in it. A path opening with a relative fragment (a jump) starts at the origin, so the id sent there threw the pet far off (`PacketCreator.movePet`, MovementHeaderTest).
 - No summon packet is in any recording. Not decoded: the height added to a flyer's snap (0x42660a), taken as 0; it flies to its next target at once.
 
 Pet, CVecCtrlPet (vtable 0xb927e0, UpdateActive 0xa0b8bd, owner type 3), one pet out:

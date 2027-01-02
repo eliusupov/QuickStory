@@ -28,6 +28,7 @@ import server.movement.LifeMovementFragment;
 import tools.PacketCreator;
 import tools.exceptions.EmptyMovementException;
 
+import java.awt.Point;
 import java.util.List;
 
 public final class MovePetHandler extends AbstractMovementPacketHandler {
@@ -46,15 +47,14 @@ public final class MovePetHandler extends AbstractMovementPacketHandler {
     //     0x0068A5C3 and v84 0x006A1233, 0x006A1249, 0x006A127A.
     //
     // So the 12 bytes below are 8 (locker SN) + 4 (CMovePath origin) in BOTH versions - which is why
-    // parseMovement, unlike its siblings, reads the command count straight away: the readLong has
-    // already eaten the origin. Getting it wrong is silent - parseMovement throws
+    // parseMovement reads the command count straight away. Getting it wrong is silent - parseMovement throws
     // EmptyMovementException, the catch below returns, the pet never moves, nothing is logged.
     // MovementHeaderTest pins it.
     @Override
     public final void handlePacket(InPacket p, Client c) {
         int petId = p.readInt();
-        p.readLong();
-//        Point startPos = StreamUtil.readShortPoint(slea);
+        p.readInt(); // the locker SN's high half
+        Point startPos = p.readPos();
         List<LifeMovementFragment> res;
 
         try {
@@ -68,6 +68,6 @@ public final class MovePetHandler extends AbstractMovementPacketHandler {
             return;
         }
         player.getPet(slot).updatePosition(res);
-        player.getMap().broadcastMessage(player, PacketCreator.movePet(player.getId(), petId, slot, res), false);
+        player.getMap().broadcastMessage(player, PacketCreator.movePet(player.getId(), slot, startPos, res), false);
     }
 }

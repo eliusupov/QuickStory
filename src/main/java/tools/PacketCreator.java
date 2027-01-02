@@ -4754,11 +4754,11 @@ public class PacketCreator {
         return p;
     }
 
-    public static Packet movePet(int cid, int pid, byte slot, List<LifeMovementFragment> moves) {
+    public static Packet movePet(int cid, byte slot, Point startPos, List<LifeMovementFragment> moves) {
         final OutPacket p = OutPacket.create(SendOpcode.MOVE_PET);
         p.writeInt(cid);
         p.writeByte(slot);
-        p.writeInt(pid);
+        p.writePos(startPos); // the path's origin: a relative first fragment (a jump) starts here
         serializeMovementList(p, moves);
         return p;
     }

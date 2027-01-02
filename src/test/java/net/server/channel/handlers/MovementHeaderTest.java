@@ -3,6 +3,7 @@ package net.server.channel.handlers;
 import client.inventory.Pet;
 import net.packet.InPacket;
 import net.packet.OutPacket;
+import net.packet.Packet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -117,8 +120,8 @@ class MovementHeaderTest extends HandlerTest {
         when(chr.getPet(0)).thenReturn(pet);
         when(chr.getMap()).thenReturn(map);
 
-        // the 8-byte locker SN, of which the handler reads the first 4 as the pet id; its readLong
-        // then swallows the SN's tail plus CMovePath's origin - 12 bytes, both versions
+        // the 8-byte locker SN, of which the handler reads the first 4 as the pet id; then
+        // CMovePath's origin - 12 bytes, both versions
         new MovePetHandler().handlePacket(move(p -> {
             p.writeInt(PET_ID);
             p.writeInt(-1);
@@ -127,6 +130,12 @@ class MovementHeaderTest extends HandlerTest {
         ArgumentCaptor<List<LifeMovementFragment>> moves = ArgumentCaptor.forClass(List.class);
         verify(pet).updatePosition(moves.capture());
         assertEquals(new Point(DEST_X, DEST_Y), moves.getValue().getFirst().getPosition());
+
+        ArgumentCaptor<Packet> sent = ArgumentCaptor.forClass(Packet.class);
+        verify(map).broadcastMessage(any(), sent.capture(), anyBoolean());
+        byte[] out = sent.getValue().getBytes(); // opcode 2, owner id 4, slot 1, then CMovePath: x, y, count
+        assertEquals(ORIGIN_X, out[7] & 0xFF | (out[8] & 0xFF) << 8);
+        assertEquals(ORIGIN_Y, out[9] & 0xFF | (out[10] & 0xFF) << 8);
     }
 
     /**
