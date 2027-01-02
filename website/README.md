@@ -3,7 +3,8 @@
 Web library of this server: monsters, drops, maps, NPCs, quests, equipment, items, and player/bot rankings.
 Everything comes from this server's own `wz/`, MySQL and `config.yaml`; sprites come from the live client's `.wz` files.
 
-Run: `python website/serve.py`, then open http://127.0.0.1:8090
+`launch.bat` starts it with the game server; alone: `python website/serve.py`. Open http://127.0.0.1:8090, or
+`http://<this PC's Hamachi IP>:8090` from another Hamachi machine. Any other address is refused (`ALLOWED` in `serve.py`).
 
 | part | what it does |
 |---|---|

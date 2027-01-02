@@ -15,7 +15,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import build
 
-HOST, PORT = "127.0.0.1", 8090
+HOST, PORT = "0.0.0.0", 8090
+ALLOWED = ("127.", "25.")  # this PC and Hamachi
 REBUILD_EVERY = 600
 TTL = 60
 PAGE = 50
@@ -276,10 +277,13 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
     allow_reuse_address = False  # Windows would let a second server share the port
 
+    def verify_request(self, request, client_address):
+        return client_address[0].startswith(ALLOWED)
+
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     server = Server((HOST, PORT), Handler)
     threading.Thread(target=refresh_data, daemon=True).start()
-    print(f"http://{HOST}:{PORT}", flush=True)
+    print(f"http://127.0.0.1:{PORT}", flush=True)
     server.serve_forever()
