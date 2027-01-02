@@ -5141,6 +5141,10 @@ public class Character extends AbstractCharacterObject {
         return getWorldServer().getQuestRate() * GameConstants.getQuestExpRateForLevel(level);
     }
 
+    public int getPartyQuestExpRate() {
+        return hasNoviceExpRate() ? 1 : getWorldServer().getQuestRate() * GameConstants.getPartyQuestExpRateForLevel(level);
+    }
+
     public int getQuestMesoRate() {
         World w = getWorldServer();
         return w.getQuestRate();

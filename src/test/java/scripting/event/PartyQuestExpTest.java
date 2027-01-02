@@ -17,7 +17,7 @@ class PartyQuestExpTest {
     void theQuestRateComesOnTopOfTheExpRate() throws Exception {
         Character chr = mock(Character.class);
         when(chr.getExpRate()).thenReturn(6.5f);
-        when(chr.getQuestExpRate()).thenReturn(4);
+        when(chr.getPartyQuestExpRate()).thenReturn(4);
         EventInstanceManager eim = new EventInstanceManager(mock(EventManager.class, Mockito.RETURNS_DEEP_STUBS), "OrbisPQ");
         Field chars = EventInstanceManager.class.getDeclaredField("chars");
         chars.setAccessible(true);
