@@ -254,7 +254,7 @@ public final class BotSwim {
             if (now >= blockedUntil) {
                 blocked.clear();
             }
-            if (now - lastAt > 2 * TICK_MS) { // not steered on the last steps (he stopped to swing): no stall and no way back counted across the pause
+            if (now - lastAt > 2 * server.bot.BotRoster.SLOW_MS) { // not steered on the last steps (he stopped to swing): no stall and no way back counted across the pause
                 cellAt = -1;
                 leftAt.clear();
             }

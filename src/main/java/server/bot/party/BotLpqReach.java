@@ -323,6 +323,8 @@ final class BotLpqReach {
         run.hop = new Ctl(h);
         run.hopAt = now;
         b.move.keys |= run.hop.keys(ph);
+        Ctl hop = run.hop;
+        b.body.steer = () -> hop.keys(b.body.phys);
         return true;
     }
 }

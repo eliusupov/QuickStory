@@ -199,7 +199,7 @@ public final class BotRoute {
         if (!stay) {
             return body.phys.onGround() ? -1 : 0;
         }
-        return body.keys(e, nav.plats.get(e.from()), nav.plats.get(e.to()));
+        return steer(body, e, nav.plats.get(e.from()), nav.plats.get(e.to()));
     }
 
     /** Keys to climb to `spot` on a rope from platform `here`, or -1 when no rope leads there. */

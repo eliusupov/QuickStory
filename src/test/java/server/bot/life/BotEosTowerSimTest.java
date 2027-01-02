@@ -41,6 +41,21 @@ class BotEosTowerSimTest {
         assertTrue(stuck.isEmpty(), "still on " + stuck);
     }
 
+    /** A map no player is on steps slowly: the run-up to a rope and a walk to a spot still follow the body each physics step. He rocked before the rope of this floor for good. */
+    @Test
+    void theRopeJumpIsTakenAtTheSlowBeat() throws Exception {
+        BotSim.initOnce();
+        int floor = 221023900;
+        Point start = server.bot.BotMaps.portal(floor, "st01");
+        try (BotSim s = new BotSim(true, floor, start, start).live(floor)) {
+            s.stepMs = server.bot.BotRoster.SLOW_MS;
+            s.bot.setMapTransitionComplete();
+            s.self.travel.to(221024000);
+            s.run(55_000, () -> s.bot.getMapId() != floor);
+            assertTrue(s.bot.getMapId() == 221024000, "still on " + floor + " at " + s.bot.getPosition());
+        }
+    }
+
     /** The 5th floor's only way up is a jump onto the foot of a steep ramp; a miss drops him to the floor below and he tries again. Live, no bot got past it: they warped to Ludibrium. */
     @Test
     void theFifthFloorsRampIsJumped() throws Exception {

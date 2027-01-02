@@ -66,11 +66,13 @@ class BotFluidMoveTest {
             }
         }
         byStat.forEach((k, n) -> {
+            System.out.println("FLUID step " + STEP + " ms, " + k + ": missed " + n[1] + " of " + n[0] + " hops, lost " + n[2] + " of " + n[3] + " routes");
             assertTrue(n[1] * 100 <= MISS_PCT * n[0], k + " missed " + n[1] + " of " + n[0] + " hops: " + byEdge.entrySet().stream().filter(e -> e.getKey().startsWith(k + " ") && e.getValue()[1] > 0).map(e -> e.getKey() + " " + e.getValue()[1] + "/" + e.getValue()[0]).toList());
             assertTrue(n[2] * 100 <= n[3], k + " never arrived: " + LOST);
         });
     }
 
+    private static final int STEP = server.bot.BotRoster.SLOW_MS; // the longest step a bot takes: a map no player is on
     private static final List<String> LOST = new ArrayList<>();
 
     /** {hops, missed, lost, runs, ms} */
@@ -85,8 +87,8 @@ class BotFluidMoveTest {
         long t = 0;
         boolean there = false;
         while (t < LIMIT_MS && !there) {
-            t += 50;
-            BotClock.advance(50);
+            t += STEP;
+            BotClock.advance(STEP);
             Point at = new Point(b.phys.xi(), b.phys.yi());
             int k;
             if (b.busy()) {

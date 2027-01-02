@@ -40,11 +40,15 @@ public final class BotBuff {
         return cur * 100L < (long) max * pct;
     }
 
+    private static final int LOOK_MS = 300; // he glances at his buff icons this often, not every frame (behaviour)
+    private long lookAt;
+
     /** Keeps his learned buff skills up through the real skill-use handler, without dipping MP below the potion line. */
     public void tick(long now) {
-        if (!b.can(BotGate.Action.SKILL) || !BotCast.ready(b.bot, now)) {
+        if (!b.can(BotGate.Action.SKILL) || !BotCast.ready(b.bot, now) || now < lookAt) {
             return;
         }
+        lookAt = now + LOOK_MS;
         java.awt.Point pos = b.bot.getPosition();
         boolean fighting = b.bot.getMap() != null && !b.target.inBox(b.bot.getMap(), new java.awt.Rectangle(pos.x - FIGHT_PX, pos.y - FIGHT_PX / 2, 2 * FIGHT_PX, FIGHT_PX), pos, 1).isEmpty();
         Skill sk = nextBuff(b.bot, b.style, b.castMp, id -> buffRetryAt.getOrDefault(id, 0L) > now, why -> b.note("buff", why), fighting);

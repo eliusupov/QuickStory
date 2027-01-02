@@ -32,6 +32,7 @@ public class BotPerfSimTest {
 
     private record Life(MapleMap map, int id, Point home, Monster[] mob, BotMobDrive[] drive, long[] respawn) { }
 
+    private static final int STEP = Integer.getInteger("perf.step", BotSim.STEP_MS); // sim ms per bot step: what a slower beat costs and kills
     private final List<Life> lives = new ArrayList<>();
     private final List<Bot> bots = new ArrayList<>();
     private BotSim sim;
@@ -49,16 +50,22 @@ public class BotPerfSimTest {
 
     public static void main(String[] a) throws Exception {
         init();
+        int[] seen = new int[BotEvents.Kind.values().length];
+        BotEvents.capture(rows -> rows.forEach(r -> seen[r.kind()]++));
         int scale = Integer.parseInt(a.length > 0 ? a[0] : "1000");
         int warm = Integer.parseInt(a.length > 1 ? a[1] : "500");
         int ticks = Integer.parseInt(a.length > 2 ? a[2] : "1500");
         long[] r = new BotPerfSimTest().run(scale, warm, ticks);
         System.out.printf("RESULT bots=%d mean=%.1f us/bot-tick, p95tick=%.2f ms/%d bots => per 1000 bots mean %.2f ms/tick, p95 %.2f ms/tick; checksum %d%n",
                 r[1], r[0] / 1000.0, r[2] / 1e6, r[1], r[0] * 1000.0 / 1e6, r[2] * 1000.0 / r[1] / 1e6, r[3]);
+        System.out.printf("RATE step=%d ms: %.0f us CPU per bot per sim-second, %.1f kills per field bot per sim-minute%n",
+                STEP, r[0] / 1000.0 * 1000 / STEP, r[4] * 60_000.0 / ((long) ticks * STEP) / Math.max(1, r[1] * 39 / 100));
+        BotEvents.flush();
+        System.out.printf("EVENTS stuck %d, nav fail %d, deaths %d%n", seen[BotEvents.Kind.STUCK.ordinal()], seen[BotEvents.Kind.NAV_FAIL.ordinal()], seen[BotEvents.Kind.DEATH.ordinal()]);
         System.exit(0);
     }
 
-    /** Returns {mean ns per bot-tick, bots, p95 ns per tick (all bots), state checksum}. */
+    /** Returns {mean ns per bot-tick, bots, p95 ns per tick (all bots), state checksum, kills measured}. */
     long[] run(int n, int warm, int ticks) throws Exception {
         boolean fmOnly = Boolean.getBoolean("perf.fm"); // the Free Market alone: what a crowded FM costs one thread
         int nf = fmOnly ? 0 : n * 39 / 100, nt = fmOnly ? 0 : n * 19 / 100, nm = fmOnly ? n : n * 17 / 100, nr = n - nf - nt - nm;
@@ -82,15 +89,16 @@ public class BotPerfSimTest {
                 if (pool == FIELDS && lives.stream().noneMatch(l -> l.map == m)) {
                     populate(m);
                 }
-                b.solo.off = pool == FIELDS; // a field bot keeps hunting where he stands: the sim has no world to send him anywhere
+                b.solo.off = pool == FIELDS || Boolean.getBoolean("perf.stay"); // a field bot keeps hunting where he stands: the sim has no world to send him anywhere
                 sim.warp(b.bot, m, new Point(m.getRandomPlayerSpawnpoint().getPosition()));
             }
             long[] tick = new long[ticks];
             java.lang.management.ThreadMXBean mx = java.lang.management.ManagementFactory.getThreadMXBean();
-            long cpu0 = 0;
+            long cpu0 = 0, kills0 = 0;
             for (int t = 0; t < warm + ticks; t++) {
                 if (t == warm) {
                     cpu0 = mx.getCurrentThreadCpuTime();
+                    kills0 = kills();
                     System.out.println("MEASURE_START " + java.time.Instant.now());
                 }
                 long now = BotClock.now();
@@ -118,7 +126,8 @@ public class BotPerfSimTest {
                 for (Bot b : bots) {
                     ((BotSim.CapClient) b.bot.getClient()).got.clear();
                 }
-                BotClock.advance(BotSim.STEP_MS);
+                BotEvents.flush();
+                BotClock.advance(STEP);
                 if (t % 500 == 0) {
                     System.out.println("t=" + t + " modes " + modes());
                 }
@@ -129,7 +138,7 @@ public class BotPerfSimTest {
             }
             long sum = mx.getCurrentThreadCpuTime() - cpu0;
             Arrays.sort(tick);
-            return new long[]{sum / ticks / bots.size(), bots.size(), tick[(int) (ticks * 0.95)], checksum()};
+            return new long[]{sum / ticks / bots.size(), bots.size(), tick[(int) (ticks * 0.95)], checksum(), kills() - kills0};
         } finally {
             sim.close();
         }
@@ -140,7 +149,11 @@ public class BotPerfSimTest {
         for (Bot b : bots) {
             m.merge(b.bot.getMap().isTown() ? "town" : b.bot.getMapId() > 900000000 ? "fm" : "field", 1, Integer::sum);
         }
-        return m + " kills " + bots.stream().mapToLong(b -> b.stats.killsEver).sum();
+        return m + " kills " + kills();
+    }
+
+    private long kills() {
+        return bots.stream().mapToLong(b -> b.stats.killsEver).sum();
     }
 
     /** Positions, kills and loot of every bot: the same seed must give the same value before and after a change. */

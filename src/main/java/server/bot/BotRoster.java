@@ -64,6 +64,9 @@ public final class BotRoster {
     private static ScheduledFuture<?> task;
     private static volatile boolean halted; // the server is shutting down: no more ticks
     private static final int TICK_MS = 16; // the client's frame rate; decisions and physics run per tick
+    static final int SLOW_BEATS = 6; // a map no real player is on steps every 6th beat: nobody sees it, and a hop's keys still follow the body every 30 ms physics step (behaviour)
+    public static final int SLOW_MS = SLOW_BEATS * TICK_MS;
+    private static long beat;
     private static long overAt; // last over-budget check, one a minute
     static final TickStats TICKS = new TickStats();
     static final Map<Integer, Long> MAP_NS = new ConcurrentHashMap<>(); // map id -> its bots' job time, smoothed: the dearest start first
@@ -326,6 +329,10 @@ public final class BotRoster {
                 }
             }
             List<Map.Entry<Integer, List<Bot>>> order = new ArrayList<>(byMap.entrySet());
+            long at = beat++;
+            if (!wait) {
+                order.removeIf(e -> !due(e.getKey(), at) && !watched(e.getValue()));
+            }
             Map<Integer, Long> cost = new java.util.HashMap<>(); // read once: running map jobs update MAP_NS while we sort
             for (Map.Entry<Integer, List<Bot>> e : order) {
                 cost.put(e.getKey(), MAP_NS.getOrDefault(e.getKey(), e.getValue().size() * FIRST_BOT_NS));
@@ -400,6 +407,25 @@ public final class BotRoster {
                 b.stop();
             }
         }
+    }
+
+    /** A real player is on the bots' map: more characters there than bots. Bots between two maps, or on this map in two channels, count as watched. */
+    static boolean watched(List<Bot> group) {
+        server.maps.MapleMap map = null;
+        for (Bot b : group) {
+            Character c = b.bot;
+            server.maps.MapleMap m = c == null ? null : c.getMap();
+            if (m == null || map != null && m != map) {
+                return true;
+            }
+            map = m;
+        }
+        return map.getCharacters().size() > group.size();
+    }
+
+    /** The beat an unwatched map's bots step on: every SLOW_BEATS-th, the maps spread over the beats. */
+    static boolean due(int mapId, long beat) {
+        return Math.floorMod(mapId + beat, SLOW_BEATS) == 0;
     }
 
     /** One beat: its wall time is from the timer firing to the last map job ending. */

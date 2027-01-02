@@ -42,6 +42,7 @@ public final class BotMove {
     private long flashAt;
     private long pauseUntil, pauseCheckAt;
     private Point flashGoal; // the leg a Flash Jump is meant for, while he is in the air from the jump that starts it
+    private int walkX, walkStop, walkKey, walkStep = -1; // this step's plain walk: where to, how near, the key it pressed
 
     public BotMove(Bot b) {
         this.b = b;
@@ -77,6 +78,11 @@ public final class BotMove {
             pct = Math.min(pct, b.bot.getAllDiseases().get(Disease.SLOW).getRight().getX());
         }
         b.body.phys.setStats(pct, 100 + gearJump + (jump == null ? 0 : jump));
+        if (b.body.steer == null && walkStep == b.steps && (keys & (BotPhysics.LEFT | BotPhysics.RIGHT)) == walkKey) { // a long step: the walk key follows the body each physics step and lets go at the spot, as a hop's keys do
+            BotPhysics ph = b.body.phys;
+            int x = walkX, stop = walkStop;
+            b.body.steer = () -> Math.abs(x - ph.xi()) <= stop ? 0 : x < ph.xi() ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        }
         boolean confused = sick && b.bot.hasDisease(Disease.CONFUSE), jumps = !sick || b.can(BotGate.Action.JUMP);
         b.body.phys.setImmobile(sick && !b.can(BotGate.Action.MOVE));
         keys = BotGate.keys(keys, BotPhysics.LEFT, BotPhysics.RIGHT, confused);
@@ -207,6 +213,10 @@ public final class BotMove {
             return true;
         }
         keys |= dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        walkX = to.x;
+        walkStop = stop;
+        walkKey = dx < 0 ? BotPhysics.LEFT : BotPhysics.RIGHT;
+        walkStep = b.steps;
         long now = server.bot.BotClock.now();
         if (b.body.phys.onGround() && Math.abs(dx) >= BotSkillMove.FLASH_MIN_LEG && now >= flashAt && BotSkillMove.hasFlashJump(b.bot)) {
             flashAt = now + FLASH_ROLL_MS;

@@ -194,7 +194,7 @@ class BotKpqStage5SimTest {
                             continue;
                         }
                         v[6] += dt;
-                        if (v[2] > 0 && here != home && b.swingUntil > now) {
+                        if (v[2] > 0 && here != home && b.swingUntil > now - 3000) { // between two swings too: a thief jumps and steps between throws
                             v[2] += dt; // he hunts where he landed: not the climb-and-fall loop this looks for
                         }
                         if (here == home) {
