@@ -276,7 +276,7 @@ Parallel.ForEach(new[] { "Item", "Character", "Mob", "Npc", "Map", "UI" }, new P
             break;
         case "UI":
             // The item window's own art: requirement labels, digits and job names, lit and unlit.
-            foreach (var look in new[] { "Can", "Cannot", "Dot" })
+            foreach (var look in new[] { "Can", "Cannot", "Dot", "GrowthEnabled", "GrowthDisabled" })
                 foreach (var p in Image(main, "UIWindow.img").GetFromPath("ToolTip/Equip/" + look).WzProperties)
                     list.Add(($"{look}-{p.Name}", f => Canvas(f, Image(f, "UIWindow.img")?.GetFromPath($"ToolTip/Equip/{look}/{p.Name}"))));
             Run("ui", list);

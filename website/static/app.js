@@ -361,20 +361,24 @@ function nameColor(id, item, worn) {
   const points = Object.keys(LABELS).reduce((sum, k) => sum + (k === 'hands' ? 0 : k === 'hp' || k === 'mp' ? Math.trunc(over(k) / 10) : over(k)), 0);
   return points < 0 ? 'gray' : points < 6 ? scrolled : points < 23 ? 'blue' : points < 40 ? 'violet' : 'yellow';
 }
-const ui = name => h`<img src="/img/ui/${name}.png" alt="">`;
+const ui = (...names) => names.map(n => h`<img src="/img/ui/${n}.png" alt="">`);
 
 /* `worn` is one character's copy of the item; without it the base item is shown. */
 function tooltipCard(id, item, worn) {
   const req = item.req || {}, equip = isEquip(id), stats = (worn || item).stats;
   const made = [worn?.scrolled && `+${worn.scrolled}`, equip && ['Male', 'Female'][Math.floor(id / 1000) % 10]].filter(Boolean).join('');
   const type = D.meta.equipTypes.find(t => t.id === item.type)?.name;
-  const line = (label, value) => h`<li>${label} : <b>${value}</b></li>`;
-  return h`<div class="ig"><p class="ig-name ${worn && nameColor(id, item, worn)}">${item.name}${made && ` (${made})`}</p>
+  const line = (label, value, cls = '') => h`<li>${label} : <b class="${cls}">${value}</b></li>`;
+  const need = (k, v = 0) => h`<li><span class="sr">Required ${k === 'POP' ? 'fame' : k}: ${v}</span>${ui(`Can-req${k}`, ...(k === 'POP' && !v ? ['Can-none'] : [...String(v)].map(n => `Can-${n}`)))}</li>`;
+  // ponytail: growing gear always reads level 1, 0%; nothing on this server has gained item EXP yet
+  const grow = item.grows ? ['GrowthEnabled', ['1'], ['0', 'percent']] : ['GrowthDisabled', ['none'], ['none']];
+  const growth = (k, parts) => h`<li>${ui(...[`item${k}`, ...parts].map(n => `${grow[0]}-${n}`))}</li>`;
+  return h`<div class="ig${equip ? '' : ' ig-item'}"><p class="ig-name ${worn && nameColor(id, item, worn)}">${item.name}${made && ` (${made})`}</p>
     <div class="ig-top"><span class="ig-icon">${img('item', id, 'zoom')}</span>
-      ${equip ? h`<ul class="ig-req">${[['LEV', req.lev], ['STR', req.str], ['DEX', req.dex], ['INT', req.int], ['LUK', req.luk], ['POP', req.pop]].map(([k, v]) => h`<li><span class="sr">Required ${k === 'POP' ? 'fame' : k}: ${v || 0}</span>${ui(`Can-req${k}`)} ${[...String(v || 0)].map(n => ui(`Can-${n}`))}</li>`)}</ul>`
+      ${equip ? h`<ul class="ig-req">${['LEV', 'STR', 'DEX', 'INT', 'LUK', 'POP'].map(k => need(k, req[k.toLowerCase()]))}${growth('LEV', grow[1])}${growth('EXP', grow[2])}</ul>`
         : h`<p class="ig-desc">${lines(item.desc)}</p>`}</div>
     ${equip && h`<p class="ig-classes">${CLASS_BITS.map(([c, bit]) => h`<span>${ui(`${wears(req.job, bit) ? 'Can' : 'Cannot'}-${c}`)}<span class="sr">${c}${wears(req.job, bit) ? ' can wear' : ' cannot wear'}</span></span>`)}</p>
-      <ul class="ig-stats">${type && line('CATEGORY', type.toUpperCase())}${SPEEDS[item.atkSpeed] && line('ATTACK SPEED', SPEEDS[item.atkSpeed])}${Object.entries(LABELS).filter(([k]) => stats?.[k]).map(([k, n]) => line(n, `${stats[k] > 0 && !FLAT.includes(k) ? '+' : ''}${stats[k]}`))}${item.slots > 0 && line('NUMBER OF UPGRADES AVAILABLE', worn ? worn.slots || 0 : item.slots)}</ul>
+      <ul class="ig-stats">${type && line('CATEGORY', type.toUpperCase(), 'thin')}${SPEEDS[item.atkSpeed] && line('ATTACK SPEED', SPEEDS[item.atkSpeed], 'thin')}${Object.entries(LABELS).filter(([k]) => stats?.[k]).map(([k, n]) => line(n, `${stats[k] > 0 && !FLAT.includes(k) ? '+' : ''}${stats[k]}`))}${item.slots > 0 && line('NUMBER OF UPGRADES AVAILABLE', worn ? worn.slots || 0 : item.slots)}</ul>
       ${item.desc && h`<p class="ig-desc">${lines(item.desc)}</p>`}`}
   </div>`;
 }

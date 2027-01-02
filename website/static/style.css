@@ -175,28 +175,37 @@ blockquote { margin: 0 0 16px; padding: 12px 18px; border-left: 3px solid var(--
 .need-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 1.02rem; }
 .where { margin: 8px 0 0; font-size: .88rem; }
 
-/* The client's item window: navy, Arial title, Tahoma lines, cream labels, name colours from its font table */
-.ig { width: 300px; max-width: 100%; margin: 0 auto; background: #101050; color: #fff; border: 1px solid #8f93c4; border-radius: 3px; padding: 10px 12px; font: 12px/1.45 Tahoma, Verdana, sans-serif; text-align: left; }
+/* The client's item window in its own pixels (v84 0x91DEB0, lines 0x92A4F3, items 0x9239A0), enlarged as one piece.
+   Windows draws Tahoma 9 px wider than a browser: 0.8 px a letter. */
+.ig { zoom: 1.5; width: 236px; margin: 0 auto; padding: 10px 0 5px; background: #101050; color: #fff; border-radius: 1px; box-shadow: inset 0 0 0 1px #101050, inset 0 0 0 2px #8f93c4; font: 9px/11px Tahoma, Verdana, sans-serif; letter-spacing: .8px; text-align: left; }
+.ig img { image-rendering: pixelated; }
 .ig p { margin: 0; }
-.ig .ig-name { text-align: center; font: 700 15px/1.3 Arial, sans-serif; padding-bottom: 8px; }
+.ig .ig-name { margin-bottom: 7px; padding: 0 5px 0 18px; background: url(/img/ui/Dot-0.png) 10px 5px no-repeat; font: 700 12px/15px Arial, sans-serif; letter-spacing: 0; }
 .ig-name.orange { color: #ff8a18; }
 .ig-name.gray { color: #bcbcbc; }
 .ig-name.blue { color: #5ca1ff; }
 .ig-name.violet { color: #c261ff; }
 .ig-name.yellow { color: #fdf514; }
-.ig-top { display: flex; gap: 14px; align-items: flex-start; }
-.ig-icon .zoom { width: 84px; height: 84px; display: grid; place-items: center; background: #a5a5bc; }
-.ig-icon .zoom img { max-width: 100%; max-height: 100%; }
+.ig-top { display: flex; gap: 16px; padding-left: 10px; }
+.ig-icon .zoom { width: 68px; height: 68px; padding-bottom: 2px; display: grid; place-items: end center; background: #a5a5bc; }
+.ig-icon .zoom img { zoom: 2; }
 .ig ul { list-style: none; margin: 0; padding: 0; }
-.ig-req img, .ig-classes img { zoom: 1.5; image-rendering: pixelated; vertical-align: top; }
-.ig-req img + img { margin-left: 1px; }
-.ig-req li { height: 14px; line-height: 0; white-space: nowrap; }
-.ig-desc { white-space: pre-line; overflow-wrap: anywhere; flex: 1; min-width: 0; }
-.ig > .ig-desc { margin-top: 8px; }
-.ig .ig-classes { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin: 10px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #8f93c4; line-height: 0; }
-.ig .ig-classes img { zoom: 1.2; image-rendering: auto; }
-.ig-stats li { color: #fae8cb; padding-left: 14px; background: url(/img/ui/Dot-0.png) 2px 6px no-repeat; }
+.ig .ig-stats { padding-bottom: 2px; }
+.ig-req li { display: flex; height: 12px; align-items: flex-start; }
+.ig-req img { margin-right: 1px; }
+.ig-req img:first-of-type { margin-right: 5px; }
+.ig-req img[src$="-1.png"] { position: relative; left: 1px; }
+.ig-req img[src$="-none.png"] { margin-top: 3px; }
+.ig-req img[src$="-percent.png"] { margin-left: 7px; }
+.ig .ig-classes { display: flex; gap: 2px; margin: 13px 6px 6px; padding: 0 0 6px 4px; border-bottom: 1px solid #fff; line-height: 0; }
+.ig-stats li { margin-bottom: 4px; padding: 0 5px 0 16px; background: url(/img/ui/Dot-1.png) 10px 4px no-repeat; color: #fae8cb; }
 .ig-stats b { color: #fff; }
+.ig-stats .thin { font-weight: 400; }
+.ig-desc { white-space: pre-line; overflow-wrap: anywhere; font: 12px/16px Arial, sans-serif; letter-spacing: 0; }
+.ig > .ig-desc { padding: 0 15px 0 10px; }
+.ig-item { zoom: 1.2; width: 290px; padding-bottom: 16px; }
+.ig-item .ig-top { gap: 14px; }
+.ig-item .ig-desc { width: 178px; }
 
 .bar { height: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin-bottom: 12px; }
 .bar span { display: block; height: 100%; background: var(--accent); }
@@ -215,6 +224,7 @@ blockquote { margin: 0 0 16px; padding: 12px 18px; border-left: 3px solid var(--
 .rates b { display: block; font-family: var(--head); font-size: 1.5rem; color: var(--accent-text); }
 .rates span { color: var(--dim); font-size: .8rem; }
 
+@media (min-width: 1101px) { .cols:has(.card > .ig) { grid-template-columns: 388px minmax(0, 1fr); } }
 @media (max-width: 1100px) {
   .cols, .cols.flip { grid-template-columns: minmax(0, 1fr); }
 }
@@ -229,6 +239,8 @@ blockquote { margin: 0 0 16px; padding: 12px 18px; border-left: 3px solid var(--
   main { padding: 14px 12px 40px; }
 }
 @media (max-width: 640px) {
+  .ig { zoom: 1.3; }
+  .ig-item { zoom: 1.06; }
   h1.page { font-size: 1.6rem; margin: 6px 0 14px; }
   .filters label { flex: 1 1 40%; }
   .filters label.wide { flex-basis: 100%; }

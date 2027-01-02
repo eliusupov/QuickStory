@@ -818,6 +818,7 @@ def build():
                 ("mp", "incMMP"), ("watk", "incPAD"), ("matk", "incMAD"), ("wdef", "incPDD"), ("mdef", "incMDD"),
                 ("acc", "incACC"), ("avoid", "incEVA"), ("speed", "incSpeed"), ("jump", "incJump"))}),
             "slots": num(info, "tuc"), "atkSpeed": num(info, "attackSpeed"),
+            "grows": "case" in (info.get("level") or {}),  # the client's own growing gear; the server's wz gives a bare level table to all
         })
 
     # maps
