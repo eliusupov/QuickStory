@@ -785,15 +785,9 @@ public class GameConstants {
         return startRate + (endRate - startRate) * (level - startLevel) / (endLevel - startLevel);
     }
 
-    // Quest EXP multiplier by level band: 1x for 1-39, 2x for 40-69, 4x for 70+.
-    public static float getQuestExpRateForLevel(int level) {
-        if (level >= 70) {
-            return 4.0f;
-        }
-        if (level >= 40) {
-            return 2.0f;
-        }
-        return 1.0f;
+    /** Quest and party quest EXP multiplier: 2x up to level 20, 3x above. */
+    public static int getQuestExpRateForLevel(int level) {
+        return level <= 20 ? 2 : 3;
     }
 
     private static int getMaxObstacleMobDamageFromWz() {

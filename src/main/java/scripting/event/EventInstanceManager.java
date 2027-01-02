@@ -1060,7 +1060,7 @@ public class EventInstanceManager {
 
         if (rewardsSet == null || rewardsSet.isEmpty()) {
             if (rewardExp > 0) {
-                player.gainExp(rewardExp);
+                player.gainExp(rewardExp * player.getQuestExpRate());
             }
             return true;
         }
@@ -1074,7 +1074,7 @@ public class EventInstanceManager {
 
         api.gainItem(rewardsSet.get(rnd), rewardsQty.get(rnd).shortValue());
         if (rewardExp > 0) {
-            player.gainExp(rewardExp);
+            player.gainExp(rewardExp * player.getQuestExpRate());
         }
         return true;
     }

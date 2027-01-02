@@ -5138,11 +5138,7 @@ public class Character extends AbstractCharacterObject {
             return 1;
         }
 
-        World w = getWorldServer();
-        float byLevel = constants.game.GameConstants.getQuestExpRateForLevel(level);
-        // world quest rate is an integer multiplier; combine with level-based scaling
-        float combined = w.getQuestRate() * byLevel;
-        return (int) combined;
+        return getWorldServer().getQuestRate() * GameConstants.getQuestExpRateForLevel(level);
     }
 
     public int getQuestMesoRate() {
