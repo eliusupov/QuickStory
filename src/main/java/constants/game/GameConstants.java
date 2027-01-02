@@ -785,9 +785,9 @@ public class GameConstants {
         return startRate + (endRate - startRate) * (level - startLevel) / (endLevel - startLevel);
     }
 
-    /** Quest and party quest EXP multiplier: 2x up to level 20, 3x above. */
+    /** Quest and party quest EXP multiplier: 1x up to level 10, 2x up to 20, 3x above. */
     public static int getQuestExpRateForLevel(int level) {
-        return level <= 20 ? 2 : 3;
+        return level <= 10 ? 1 : level <= 20 ? 2 : 3;
     }
 
     private static int getMaxObstacleMobDamageFromWz() {

@@ -37,7 +37,7 @@ class ExpActionTest {
     }
 
     @Test
-    void aBeginnerGetsTheQuestExpRateToo() {
+    void theRateGoesByLevelNotByJob() {
         withQuestRate(true, () -> {
             Character chr = playerOf(Job.BEGINNER);
             ExpAction.runAction(chr, RAW);
@@ -46,8 +46,11 @@ class ExpActionTest {
     }
 
     @Test
-    void theRateIsTwoUpToLevelTwentyAndThreeAbove() {
-        for (int level : new int[]{1, 10, 20}) {
+    void theRateIsOneUpToLevelTenTwoUpToTwentyAndThreeAbove() {
+        for (int level : new int[]{1, 10}) {
+            assertEquals(1, GameConstants.getQuestExpRateForLevel(level));
+        }
+        for (int level : new int[]{11, 20}) {
             assertEquals(2, GameConstants.getQuestExpRateForLevel(level));
         }
         for (int level : new int[]{21, 40, 70, 200}) {
