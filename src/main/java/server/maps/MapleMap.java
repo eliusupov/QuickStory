@@ -800,6 +800,16 @@ public class MapleMap {
         return adjustedChanceMultiplier;
     }
 
+    /** Maple equips (by name) drop in every other week, Sunday to Saturday; not in dropMultiplier, or the bots' prices would jump every week. */
+    static boolean mapleItemOff(int itemId, java.time.LocalDate day) {
+        if (!YamlConfig.config.server.USE_MAPLE_ITEMS_EVERY_OTHER_WEEK || ItemConstants.getInventoryType(itemId) != InventoryType.EQUIP
+                || Math.floorDiv(day.toEpochDay() + 4, 7) % 2 == 0) { // day 0 was a Thursday
+            return false;
+        }
+        String name = ItemInformationProvider.getInstance().getName(itemId);
+        return name != null && name.startsWith("Maple");
+    }
+
     /** The killer's !toggleetc never applies in an event: the party cannot clear a PQ without its passes. */
     boolean etcDrops(Character killer) {
         return event != null || killer.isEtcDropEnabled();
@@ -826,7 +836,7 @@ public class MapleMap {
             
             int dropChance = (int) Math.min((float) modifiedChance * chRate * cardRate, Integer.MAX_VALUE);
 
-            if (Randomizer.nextInt(999999) < dropChance) {
+            if (Randomizer.nextInt(999999) < dropChance && !mapleItemOff(de.itemId, java.time.LocalDate.now())) {
                 if (droptype == 3) {
                     pos.x = mobpos + ((index % 2 == 0) ? (40 * ((index + 1) / 2)) : -(40 * (index / 2)));
                 } else {
