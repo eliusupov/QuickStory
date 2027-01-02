@@ -5,6 +5,7 @@ import server.bot.physics.BotPhysics;
 import net.packet.ByteBufOutPacket;
 import net.packet.OutPacket;
 
+import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -113,6 +114,7 @@ public final class BotBody {
             first = false;
             record();
             dash();
+            land();
         }
         steer = null;
         return sendGapMs == 0 ? flush() : tickMs - sentTick < sendGapMs ? null : send(clock);
@@ -329,6 +331,46 @@ public final class BotBody {
             since = 0;
         }
         frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, since, 0});
+        sync(s, fh, vx, vy);
+    }
+
+    private Point hopTo;
+
+    /** A portal to a spot on the same map, as the owner's client records it: a type 4 fragment where he stands, and one physics step later a type 3 one at the spot, from where he falls. */
+    void hop(int x, int y) {
+        seated = false;
+        toNow();
+        int s = stance(), fh = fhField();
+        frags.add(new int[]{4, phys.xi(), phys.yi(), 0, 0, fh, s, 0, 0});
+        hopTo = new Point(x, y);
+    }
+
+    List<int[]> recorded() {
+        return frags;
+    }
+
+    boolean hopping() {
+        return hopTo != null;
+    }
+
+    private void land() {
+        if (hopTo == null) {
+            return;
+        }
+        toNow();
+        int s = stance();
+        phys.place(hopTo.x, hopTo.y);
+        hopTo = null;
+        frags.add(new int[]{3, phys.xi(), phys.yi(), 0, 0, 0, s, 0, 0});
+        sync(stance(), 0, 0, 0); // the fall is one stretch from here
+    }
+
+    /** Closes the stretch recorded so far. */
+    private void toNow() {
+        int s = stance(), fh = fhField(), vx = (int) phys.hspeedPxPerSec(), vy = (int) phys.vspeedPxPerSec();
+        if (tickMs > emitMs) {
+            frags.add(new int[]{0, phys.xi(), phys.yi(), vx, vy, fh, s, (int) Math.min(tickMs - emitMs, Short.MAX_VALUE), 0});
+        }
         sync(s, fh, vx, vy);
     }
 

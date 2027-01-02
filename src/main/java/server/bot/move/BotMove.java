@@ -3,6 +3,7 @@ package server.bot.move;
 import client.BuffStat;
 import client.Character;
 import client.Disease;
+import net.server.channel.handlers.InnerPortalHandler;
 import net.server.channel.handlers.MoveDragonHandler;
 import net.server.channel.handlers.MoveSummonHandler;
 import server.bot.Bot;
@@ -19,6 +20,7 @@ import server.bot.party.BotKpqPuzzle;
 import server.bot.physics.BotPhysics;
 import server.maps.Dragon;
 import server.maps.MapleMap;
+import server.maps.Portal;
 import server.maps.Summon;
 import server.maps.SummonMovementType;
 import tools.PacketCreator;
@@ -36,6 +38,8 @@ public final class BotMove {
     private final BotSwim.Pilot swim = new BotSwim.Pilot();
     private static final MoveDragonHandler MOVE_DRAGON = new MoveDragonHandler();
     private static final MoveSummonHandler MOVE_SUMMON = new MoveSummonHandler();
+    private static final InnerPortalHandler INNER_PORTAL = new InnerPortalHandler();
+    static final int HOP_UP = 10; // the client puts him this far over the portal (457 of the owner's recorded hops, every one)
     private final BotFollower mir = new BotFollower(BotFollower.MIR, false);
     private final Map<Summon, BotFollower> summons = new IdentityHashMap<>();
     private long navFail;
@@ -129,6 +133,19 @@ public final class BotMove {
             if (lead != null) {
                 b.follow.followMapChange(lead);
             }
+        }
+    }
+
+    /** Up at a portal. One to a spot on the same map is the client's own hop, no map change: a map change took him off the viewers' screens and back on. */
+    public void enter(Portal p) {
+        MapleMap map = b.bot.getMap();
+        Portal to = b.body == null || p.getScriptName() != null || p.getTargetMapId() != map.getId() ? null : map.getPortal(p.getTarget());
+        if (to == null) {
+            BotTravel.changeMap(b.bot, p.getName());
+        } else if (!b.body.hopping()) {
+            Point at = to.getPosition();
+            INNER_PORTAL.handlePacket(BotPackets.in(BotActs.innerPortal(p.getName(), b.body.phys.xi(), b.body.phys.yi(), at.x, at.y)), b.bot.getClient());
+            b.body.hop(at.x, at.y - HOP_UP);
         }
     }
 
@@ -350,7 +367,7 @@ public final class BotMove {
         }
         if (route.plan.kind() == BotNav.Kind.PORTAL && b.body.phys.onGround() && Math.abs(pos.x - route.plan.x()) <= BotBody.ARRIVE) {
             map.getPortals().stream().filter(p -> p.getTargetMapId() == map.getId()).min(java.util.Comparator.comparingDouble(p -> p.getPosition().distance(pos)))
-                    .ifPresent(p -> BotTravel.changeMap(b.bot, p.getName()));
+                    .ifPresent(this::enter);
             return true;
         }
         if (b.body.phys.climbing() && (k & BotPhysics.JUMP) != 0 && (k & (BotPhysics.LEFT | BotPhysics.RIGHT)) != 0 && mobAt(map, BotNavGraph.arriveX(route.plan), nav.plats.get(route.plan.to()).y())) {

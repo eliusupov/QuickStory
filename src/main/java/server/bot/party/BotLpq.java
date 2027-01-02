@@ -347,7 +347,7 @@ public final class BotLpq {
         }
         if (now >= b.lpq.pressAt) {
             b.lpq.pressAt = now + PRESS_GAP_MS;
-            BotTravel.changeMap(b.bot, p.getName());
+            b.move.enter(p);
         }
         return true;
     }
@@ -748,7 +748,7 @@ public final class BotLpq {
         }
         if (now >= b.lpq.pressAt) {
             b.lpq.pressAt = now + PRESS_GAP_MS;
-            BotTravel.changeMap(b.bot, box.name());
+            b.move.enter(map.getPortal(box.name()));
         }
         return true;
     }

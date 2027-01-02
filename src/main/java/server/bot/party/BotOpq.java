@@ -762,7 +762,7 @@ public final class BotOpq {
         int k = go(b, map, pos, floor == null ? at : floor, PRESS_X, now);
         if (k == THERE && now >= b.lpq.pressAt) {
             b.lpq.pressAt = now + PRESS_GAP_MS;
-            BotTravel.changeMap(b.bot, p.getName());
+            b.move.enter(p);
         }
         return k != NO_WAY;
     }

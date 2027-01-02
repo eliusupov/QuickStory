@@ -300,6 +300,18 @@ public final class BotActs {
         return o;
     }
 
+    /** Recorded: a zero, the portal's name, where he stands, where its target portal is. */
+    public static OutPacket innerPortal(String name, int x, int y, int toX, int toY) {
+        OutPacket o = out();
+        o.writeByte(0);
+        o.writeString(name);
+        o.writeShort(x);
+        o.writeShort(y);
+        o.writeShort(toX);
+        o.writeShort(toY);
+        return o;
+    }
+
     // unconfirmed: handler read order only
     public static OutPacket spawnPet(int tick, int cashSlot, boolean lead) {
         OutPacket o = out();

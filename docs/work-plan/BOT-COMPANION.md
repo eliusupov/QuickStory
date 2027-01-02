@@ -239,7 +239,7 @@ Skipped: login, char select, cash shop, MTS, family/guild/alliance/wedding/messe
 | SPECIAL_MOVE | buff skills | real handler | done |
 | DISTRIBUTE_AP / DISTRIBUTE_SP | level up | `BotBuild` calls the same processors the handlers call | done |
 | CHANGE_MAP (dying flag) | OK on the death dialog | real handler | done |
-| CHANGE_MAP / USE_INNER_PORTAL / CHANGE_MAP_SPECIAL | portals | in-map hops teleport the body; map changes call `changeMap` | equivalent, no packet |
+| CHANGE_MAP / USE_INNER_PORTAL / CHANGE_MAP_SPECIAL | portals | in-map hops are the client's (`BotMove.enter`); map changes call `changeMap` | equivalent, no packet |
 | ITEM_PICKUP | loot | `pickupItem` directly (same call the handler makes) | equivalent |
 | NPC_TALK / NPC_SHOP | buying potions | `Shop.buy` (same call the handler makes) | equivalent |
 | GENERAL_CHAT / MULTI_CHAT / WHISPER | talking | reply broadcast directly | equivalent, bypasses chat log |
