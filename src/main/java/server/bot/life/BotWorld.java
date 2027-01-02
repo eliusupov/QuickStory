@@ -75,7 +75,7 @@ public final class BotWorld {
     private static final int LOGINS_PER_MINUTE = 2500; // owner: residents come online 2500 at a time
     static final int FM_CHANNEL = 1; // owner: the Free Market crowd and its shops live on channel 1, as on a real server
     private static final Pattern RESIDENT = Pattern.compile("bot\\d+");
-    private static final int FILL_PER_MINUTE = 20, FILL_TO = 4300; // goes with ONLINE_MAX: below this many living bots newcomers come at once, the rest trickle in
+    private static final int FILL_PER_MINUTE = BotCreate.ONLINE_MAX / 250, FILL_TO = BotCreate.ONLINE_MAX * 43 / 50; // below this many living bots newcomers come at once, the rest trickle in
     private static final int LOGOUTS_PER_MINUTE = 40, PENDING_ALTS_MAX = 3, ALT_LEVEL = 30;
     private static final long KEEP_MAX_MS = 6 * 60 * MINUTE_MS, BREAK_MIN_MIN = 30, BREAK_MAX_MIN = 60;
     private static final long LEASH_QUIET_MS = 5 * MINUTE_MS, NO_CREATE_MS = 10 * MINUTE_MS, FAIL_HOLD_MS = 10 * MINUTE_MS, ALT_WAIT_MS = 30 * MINUTE_MS;

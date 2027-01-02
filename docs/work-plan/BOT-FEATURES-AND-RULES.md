@@ -4,7 +4,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Population
 - Up to 5000 online at all times (flat, no daily wave), on 8 channels (owner): `ONLINE_MAX`, `life/BotCreate.java`. Each job keeps the share online that it has among all bots who could log in: `BotWorld.seats`. Under 4300 living bots the world makes 20 newcomers a minute outside the daily quota (`BotWorld.FILL_TO`); past that the rest arrive with the daily stream. Fill 2500 logins/min max, 40 logouts/min: `life/BotWorld.java`.
-- To scale: change those two numbers and `channels` in `config.yaml` (now 8 for Scania), then wipe.
+- To scale: change `ONLINE_MAX` (the rates of new bots follow it) and `channels` in `config.yaml` (now 8 for Scania), then wipe.
 - Every account (player or bot) has 12 character slots and a 96-slot storage: changeSet in `src/main/resources/db/changelog-tables.xml`.
 - Play budget per day by habit: casual 60-120 min, regular 180-240, hardcore 300-360, fresh pick each day in 15 min steps; offline 36 h = logged in first: `life/BotLife.java`.
 - Map crowding: 10 mobs per bot, cap 3-12 bots per training map, spread over channels: `life/BotZones.java`.
@@ -81,7 +81,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 - Sims: `BotLpqSimTest` runs every stage on the real maps and scripts, about 40 s in all.
 ## Population stream
 
-- 500 new a day (BotCreate.DAILY_MAX) made steadily through the day, 3 in 4 new accounts: enough that the HPQ, KPQ and LPQ lobbies always hold a full party (math in BotCreate). At most 20,000 living (LIVING_MAX = DAILY_MAX x 40-day life), else the cap throttles the stream.
+- New bots follow the online count (owner): a tenth of `ONLINE_MAX` a day, 500 at 5000 (BotCreate.DAILY_MAX), made steadily through the day, 3 in 4 new accounts: enough that the HPQ, KPQ and LPQ lobbies always hold a full party (math in BotCreate). At most 20,000 living (LIVING_MAX = DAILY_MAX x 40-day life), else the cap throttles the stream.
 - An account quits for good after an exponential life of mean 40 days from its first character (BotLife.gone); no-lifers never quit. Any account (no-lifers too) sometimes takes 1-5 days off (BotLife.away, 3% a day to start). A real player's favourite or a summoned bot still logs in.
 - No-lifers open alts like hardcore accounts.
 

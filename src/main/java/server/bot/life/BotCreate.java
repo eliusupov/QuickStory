@@ -42,8 +42,9 @@ import java.util.Set;
 public final class BotCreate {
     // HPQ lobby (5 bots for a 6-party) needs ~64 online at 10-20 (15% lobby pick); a bot spends 207 online min there (bot_event, x1.5 EXP),
     // so 64 x 1440 / 207 = 445 a day for a server up all day, +10% for early quitters and days off. Covers KPQ (57) and LPQ (161) too.
-    static final int DAILY_MAX = 500;
-    static final int LIVING_MAX = 20_000; // DAILY_MAX x BotLife.LIFE_DAYS: lower and the cap throttles DAILY_MAX to LIVING_MAX / 40 a day
+    // Owner: new bots follow the online count: 500 a day at 5000. Under 5000 the lobbies get fewer than they need.
+    static final int DAILY_MAX = BotCreate.ONLINE_MAX / 10;
+    static final int LIVING_MAX = (int) (DAILY_MAX * BotLife.LIFE_DAYS); // lower and the cap throttles DAILY_MAX to LIVING_MAX / 40 a day
     static final int GIFT_FLOOR = 200_000; // a main with less gives nothing
     static final int GIFT_CAP = 5_000_000;
     private static LocalDate day = LocalDate.MIN;
