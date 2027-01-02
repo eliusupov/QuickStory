@@ -360,8 +360,9 @@ class BotWorthTest {
     }
 
     @Test
-    void aScrolledCopyIsWorthNoMoreThanTheMedianBotHasUnlessItsCleanPriceIs() {
+    void theLuckOfAScrolledCopyIsPricedWhateverTheBotsHave() {
         long clean = fair(equip(BWG, 0, 7, 0));
+        long glove = fair(equip(BWG, 14, 0, 7)), claw = fair(equip(CLAW, 24, 0, 7));
         BotWorth.Data base = BotWorth.data;
         BotWorth.data = new BotWorth.Data() {
             public long npcSell(int id) { return base.npcSell(id); }
@@ -374,8 +375,9 @@ class BotWorthTest {
             public double confidence(int id) { return base.confidence(id); }
             public long wealth() { return clean + 1_000; }
         };
-        long scrolled = fair(equip(BWG, 14, 0, 7));
-        assertTrue(scrolled <= clean + 1_000 && scrolled > clean, "owner: a 12M pair of pants when the median bot has 100k: " + scrolled + " clean " + clean);
+        assertEquals(glove, fair(equip(BWG, 14, 0, 7)), "7 of 7 at 60% (1 in 36) with poor bots around");
+        assertEquals(claw, fair(equip(CLAW, 24, 0, 7)));
+        assertTrue(glove > 20 * clean, glove + " clean " + clean);
     }
 
     @Test

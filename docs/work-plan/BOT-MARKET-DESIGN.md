@@ -212,7 +212,7 @@ Error shrinks with his own closes of that item (he learns), stored in his `bot_d
 
 ### 3.2 Liquidity ceiling and the price index
 
-- **Liquidity ceiling**: no quote exceeds what the richest 1% of characters seen in the last day hold (bots from SNAPSHOT rows, players from what they showed in trades and stalls). Today 17.7m; it rises by itself as wealth grows. It replaces `CAP` 100m and makes "worth 56m" read "worth more than anyone has: offers".
+- **No liquidity ceiling on a copy** (owner): a scrolled copy is quoted at its full luck premium (2.4) whatever the bots hold; 7 of 7 at 60% (1 in 36) multiplies the scroll points by 4.5. Only the starting price of a clean item no store sells is capped at what the median bot has (`BotLedger.median`), and a quick sale of an equip (`BotPlan.resale`: strip and sell, trade-in) counts on no more than that.
 - **Index**: the ledger logs once a day the cost of a fixed basket (20 liquid unanchored items) and total mesos held. Inflation is visible as one line in the `[market]` log and a `MARKET` event row; nothing reacts to it automatically. Section 7 gives the bounds the owner watches.
 
 ### 3.3 Trends and fashion

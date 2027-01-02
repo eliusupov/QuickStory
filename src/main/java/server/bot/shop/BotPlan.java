@@ -403,6 +403,9 @@ public final class BotPlan {
             return Math.max(0, npc);
         }
         long quick = Math.round(LO * BotPrices.perceived(c, it) * units(c, it.getItemId(), qty));
+        if (it instanceof Equip && quick > BotLedger.median()) { // a lucky copy's price finds few buyers: a quick sale brings what the median bot has, or he would strip to sell
+            quick = Math.min(quick, Math.round(LO * Math.max(BotLedger.median(), BotWorth.fair(it.getItemId()))));
+        }
         return Math.max(quick - Trade.getFee(quick), npc);
     }
 
