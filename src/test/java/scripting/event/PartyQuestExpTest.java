@@ -14,10 +14,10 @@ import static org.mockito.Mockito.when;
 class PartyQuestExpTest {
     @Test
     @SuppressWarnings("unchecked")
-    void theQuestRateComesOnTopOfTheExpRate() throws Exception {
+    void aPartyQuestPaysItsOwnExpWithoutTheQuestRate() throws Exception {
         Character chr = mock(Character.class);
         when(chr.getExpRate()).thenReturn(6.5f);
-        when(chr.getPartyQuestExpRate()).thenReturn(4);
+        when(chr.getQuestExpRate()).thenReturn(4);
         EventInstanceManager eim = new EventInstanceManager(mock(EventManager.class, Mockito.RETURNS_DEEP_STUBS), "OrbisPQ");
         Field chars = EventInstanceManager.class.getDeclaredField("chars");
         chars.setAccessible(true);
@@ -25,6 +25,6 @@ class PartyQuestExpTest {
 
         eim.giveEventPlayersExp(1000);
 
-        verify(chr).gainExp(26_000, true, true);
+        verify(chr).gainExp(6_500, true, true);
     }
 }

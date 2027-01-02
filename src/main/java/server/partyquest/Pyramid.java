@@ -262,8 +262,8 @@ public class Pyramid extends PartyQuest {
 
             exp += ((kill * 2) + (cool * 10));
         }
-        chr.sendPacket(PacketCreator.pyramidScore(rank, exp * chr.getQuestExpRate()));
-        chr.gainExp(exp * chr.getQuestExpRate(), true, true);
+        chr.sendPacket(PacketCreator.pyramidScore(rank, exp));
+        chr.gainExp(exp, true, true);
     }
 }
 

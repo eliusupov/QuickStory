@@ -64,22 +64,22 @@ function action(mode, type, selection) {
                 switch (rnk) {
                     case 10:
                         cm.warp(980030000, 0);
-                        cm.gainExp(35000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(35000);
                         cm.dispose();
                         break;
                     case 20:
                         cm.warp(980030000, 0);
-                        cm.gainExp(25000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(25000);
                         cm.dispose();
                         break;
                     case 30:
                         cm.warp(980030000, 0);
-                        cm.gainExp(12500 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(12500);
                         cm.dispose();
                         break;
                     case 40:
                         cm.warp(980030000, 0);
-                        cm.gainExp(3500 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(3500);
                         cm.dispose();
                         break;
                     default:
@@ -117,22 +117,22 @@ function action(mode, type, selection) {
                 switch (rnk) {
                     case 1:
                         cm.warp(980030000, 0);
-                        cm.gainExp(875000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(875000);
                         cm.dispose();
                         break;
                     case 2:
                         cm.warp(980030000, 0);
-                        cm.gainExp(700000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(700000);
                         cm.dispose();
                         break;
                     case 3:
                         cm.warp(980030000, 0);
-                        cm.gainExp(555000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(555000);
                         cm.dispose();
                         break;
                     case 4:
                         cm.warp(980030000, 0);
-                        cm.gainExp(100000 * cm.getPlayer().getQuestExpRate());
+                        cm.gainExp(100000);
                         cm.dispose();
                         break;
                     default:

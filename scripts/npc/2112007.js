@@ -37,7 +37,7 @@ function start() {
             cm.sendNext("Earned " + mgain + " mesos!");
             cm.gainMeso(mgain);
         } else if (res == 1) {  // exp
-            var egain = Math.round(500 * cm.getPlayer().getExpRate() * cm.getPlayer().getQuestExpRate());
+            var egain = 500 * cm.getPlayer().getExpRate();
             cm.sendNext("Earned " + egain + " exp!");
             cm.gainExp(egain);
         } else if (res == 2) {  // letter

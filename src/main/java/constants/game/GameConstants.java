@@ -790,11 +790,6 @@ public class GameConstants {
         return level <= 10 ? 1 : level <= 20 ? 2 : 3;
     }
 
-    /** Party quest EXP multiplier: 1x up to level 20, 3x above. */
-    public static int getPartyQuestExpRateForLevel(int level) {
-        return level <= 20 ? 1 : 3;
-    }
-
     private static int getMaxObstacleMobDamageFromWz() {
         DataProvider mapSource = DataProviderFactory.getDataProvider(WZFiles.MAP);
         int maxMobDmg = 0;

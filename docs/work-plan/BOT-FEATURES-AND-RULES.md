@@ -31,7 +31,7 @@ One line per decided rule, with the number and the file that owns it. Paths are 
 
 ## Rates
 - Mob exp share 1.25 (every kill at x1.5 the base rate, as it was before Dec 10; never under 1x; quest and PQ rewards untouched): `MOB_EXP_SHARE`, `server/life/Monster.java`.
-- Quest exp (owner): 1x up to level 10, 2x up to 20, 3x above, whatever the job: `GameConstants.getQuestExpRateForLevel`. Party quest exp: 1x up to level 20 (Henesys PQ), 3x above (`getPartyQuestExpRateForLevel`), on top of what it paid (`EventInstanceManager`, `Pyramid`, the Carnival, Ariant, Amoria, Magatia and Ellin scripts).
+- Quest exp (owner): 1x up to level 10, 2x up to 20, 3x above, whatever the job: `GameConstants.getQuestExpRateForLevel`. Party quest exp does not take it: every PQ pays its own exp at every level.
 - Drops (`MapleMap.dropMultiplier`, normal / boss): equips 1.5 / 0.15, scrolls 2.5 / 0.25 (Chaos 60% unchanged), stars and bullets 2 / 0.2, mastery books 2 / 0.5, cards 4 / 1, ETC 1.5 (0.015 with !toggleetc off, never in an event), mesos 1 / 1, arrows 0. World rates (`config.yaml`): mesos 2, drops 1, boss drops 10.
 - Player-cast buffs last 5 times their WZ time, Nimble Feet 10 minutes; cooldowns, mounts, chairs, summons, doors, mists and monster debuffs keep theirs: `StatEffect.isTimedPlayerBuff`.
 

@@ -55,10 +55,6 @@ class ExpActionTest {
         }
         for (int level : new int[]{21, 40, 70, 200}) {
             assertEquals(3, GameConstants.getQuestExpRateForLevel(level));
-            assertEquals(3, GameConstants.getPartyQuestExpRateForLevel(level));
-        }
-        for (int level : new int[]{1, 10, 11, 20}) {
-            assertEquals(1, GameConstants.getPartyQuestExpRateForLevel(level), "a party quest pays 1x up to level 20");
         }
     }
 
