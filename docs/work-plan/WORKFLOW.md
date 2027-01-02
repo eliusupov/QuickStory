@@ -87,7 +87,7 @@ Dispatched with the **`/implement`** skill, pointed at the owner's named task or
 requested ticket file. No ticket waiver is needed for direct tasks.
 
 - It reads the task brief or ticket, does the work, runs appropriate checks.
-- **It commits its own work.** The orchestrator does not commit normal-work implementation.
+- **It commits and pushes its own work** (every commit is pushed, without asking). The orchestrator does not commit normal-work implementation.
 - It reports in **at most 15 lines**: verdict, files changed, test counts, and anything that
   contradicts the ticket.
 

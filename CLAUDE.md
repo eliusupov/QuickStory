@@ -96,7 +96,7 @@ disagreeing status files were consolidated once already.
   worktree is historical; do not use it for new work.
 - **No worktrees, no repo copies, ever** (owner, 2026-12-17), unless he asks. One checkout, one branch per feature at most
   (default `master`). Parallel agents share the checkout and use `-Dbuild.dir=target-<name>`.
-- **Work on `master`.** Never merge, rebase, push, or reset it without the owner asking in those words.
+- **Work on `master`, and always push after committing** (`git push`, never `--force`); do not ask. Never merge, rebase or reset it without the owner asking in those words.
 - **Never launch a game client** — it rewrites a shared registry key.
 - **Paid LLM (Muse Ember, Meta Model API): no money is spent without the owner's yes.** Every LLM feature has a
   minimal daily budget in `docs/work-plan/BOT-LLM-PLAYER-INTERACTION.md` section 9. A feature needs more, a new
