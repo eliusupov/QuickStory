@@ -125,9 +125,9 @@ public final class BotMove {
         }
         broadcastMove(move);
         followers(at, now);
-        if (b.body.phys.fellOut()) { // like the client: back to the map's return point
+        if (b.body.phys.fellOut()) { // like the client: back to the map's return point; owner: in a party quest that is its exit, so back to the stage's start
             b.via = BotEvents.Via.WARP.ordinal();
-            b.bot.changeMap(map.getReturnMap());
+            b.bot.changeMap(b.bot.getEventInstance() != null ? map : map.getReturnMap());
             b.bot.setMapTransitionComplete();
             Character lead = b.leader();
             if (lead != null) {

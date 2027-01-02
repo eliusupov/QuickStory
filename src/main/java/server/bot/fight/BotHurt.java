@@ -15,6 +15,7 @@ import server.bot.BotClock;
 import server.bot.BotEvents;
 import server.bot.BotPackets;
 import server.bot.BotStats;
+import server.bot.life.BotLook;
 import server.bot.life.BotWorld;
 import server.life.Monster;
 import server.maps.MapleMap;
@@ -73,7 +74,7 @@ public final class BotHurt {
         o.writeInt(b.bot.getMap().getReturnMapId());
         o.writeString("");
         o.writeByte(0);
-        o.writeByte(0);
+        o.writeByte(b.bot.getEventInstance() != null && BotLook.wheel(b.bot) ? 1 : 0); // owner: he never leaves a party quest, and a death's OK does; the Wheel of Fortune revives him where he lies
         o.writeByte(0);
         b.via = BotEvents.Via.DEATH.ordinal();
         CHANGE_MAP.handlePacket(BotPackets.in(o), b.bot.getClient());

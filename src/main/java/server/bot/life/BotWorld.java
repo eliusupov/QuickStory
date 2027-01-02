@@ -794,10 +794,16 @@ public final class BotWorld {
         }
     }
 
-    /** Leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
+    /** He stands in a party quest's lobby town for a party. */
+    public static boolean waitsForPq(Bot b) {
+        Res r = b.bot == null ? null : RES.get(b.bot.getId());
+        return r != null && r.on && r.lobby != null && r.lobby.town() == b.bot.getMapId();
+    }
+
+    /** In a party quest, leader, order, a party with a real player, or leading a bot Kerning PQ: his life is not the director's. */
     static boolean leashed(Bot b) {
         Character c = b.bot;
-        if (c == null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b) || server.bot.party.BotLpqLead.RUN.leads(b) || server.bot.party.BotOpq.RUN.leads(b)) {
+        if (c == null || c.getEventInstance() != null || b.leader() != null || b.stay || b.farmSpot != null || server.bot.party.BotKpqLead.leads(b) || server.bot.party.BotHpqLead.leads(b) || server.bot.party.BotLpqLead.RUN.leads(b) || server.bot.party.BotOpq.RUN.leads(b)) {
             return true;
         }
         Party party = c.getParty();

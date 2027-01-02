@@ -300,10 +300,14 @@ public final class BotBrain {
             }
             case "go", "go_platform" -> say = goTo(bot, a, say);
             case "go_to_map" -> {
+                if (bot.getEventInstance() != null) { // owner: never out of a party quest
+                    say = "after the pq";
+                    break;
+                }
                 synchronized (Bot.class) {
                     self.stay = false;
                     self.farmSpot = null;
-                    self.travel.to(Integer.parseInt(a.arg().trim())); // askValid made it an id; he walks or uses @goto
+                    self.party.send(Integer.parseInt(a.arg().trim())); // askValid made it an id; he walks or uses @goto
                 }
             }
             case "leave" -> self.strangers.leave(speaker);

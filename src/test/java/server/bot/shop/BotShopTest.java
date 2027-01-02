@@ -123,8 +123,11 @@ class BotShopTest {
 
     @Test
     void aPartyQuestMemberNeverLeavesForAShop() {
-        BotShop shop = new BotShop(null);
         Character bot = Mockito.mock(Character.class);
+        server.bot.Bot b = new server.bot.Bot();
+        b.bot = bot;
+        b.stay = true; // he shops where he stands: no shop map to look up
+        BotShop shop = b.shopper;
         assertTrue(shop.start(bot, null, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
         Mockito.when(bot.getEventInstance()).thenReturn(Mockito.mock(scripting.event.EventInstanceManager.class));
         assertEquals(null, shop.tick(bot, null, 0));
@@ -133,11 +136,14 @@ class BotShopTest {
 
     @Test
     void inAPlayersPartyInAPqLobbyTownHeNeverLeavesForAShop() {
-        BotShop shop = new BotShop(null);
         Character bot = Mockito.mock(Character.class), player = Mockito.mock(Character.class);
+        server.bot.Bot b = new server.bot.Bot();
+        b.bot = bot;
+        b.lead(player);
+        BotShop shop = b.shopper;
         Mockito.when(player.getClient()).thenReturn(Mockito.mock(client.Client.class));
         assertTrue(shop.start(bot, player, 0, Mockito.mock(Shop.class), new Point(1, 2), false));
-        for (int town : new int[]{server.bot.party.BotKpq.kerning(), server.bot.party.BotHpq.LOBBY.town(), server.bot.party.BotLpq.LOBBY.town()}) {
+        for (int town : new int[]{server.bot.party.BotKpq.kerning(), server.bot.party.BotHpq.LOBBY.town(), server.bot.party.BotLpq.LOBBY.town(), server.bot.party.BotOpq.LOBBY.town()}) {
             Mockito.when(bot.getMapId()).thenReturn(town);
             assertEquals(null, shop.tick(bot, player, 0), "owner: the party waits for nobody's potion run, map " + town);
             assertFalse(shop.running());

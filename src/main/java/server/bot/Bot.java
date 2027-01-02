@@ -170,7 +170,7 @@ public final class Bot {
     /** A player's channel change (Client.changeChannel, then PlayerLoggedinHandler on the other side) with no socket between; he stays where he stands. */
     public void changeChannel(int channel) {
         Character now = bot;
-        if (now == null || channel == now.getClient().getChannel()) { // nothing to do: no wait for the roster lock
+        if (now == null || channel == now.getClient().getChannel() || now.getEventInstance() != null) { // nothing to do (no wait for the roster lock), or in a party quest: a channel change leaves it
             return;
         }
         synchronized (Bot.class) {
@@ -225,6 +225,30 @@ public final class Bot {
         leader = c;
         if (c != null) {
             BotRoster.led(c.getId()).add(this);
+        }
+    }
+
+    /** Owner's hard stop: in a party quest, waiting or partied in its lobby town, or fallen out of his player's run while it goes on, he goes nowhere but where the quest or his leader takes him. */
+    public boolean inPq() {
+        Character c = bot;
+        if (c == null) {
+            return false;
+        }
+        if (c.getEventInstance() != null) {
+            return true;
+        }
+        Character lead = leader();
+        return BotKpq.lobbyTown(c.getMapId()) && (lead != null || BotWorld.waitsForPq(this)) || lead != null && !(lead.getClient() instanceof BotClient) && lead.getEventInstance() != null;
+    }
+
+    /** Ends a trip that would take him out of a party quest or its lobby. From the lobby the way to a leader who is not in a run himself, and where a player sent him, stay open. */
+    private void holdInPq() {
+        if (travel.active() && inPq()) {
+            Character lead = bot.getEventInstance() != null ? null : leader();
+            boolean toLead = lead != null && lead.getEventInstance() == null && (lead.getMapId() == travel.dest() || follow.after(travel.dest()));
+            if (!toLead && (bot.getEventInstance() != null || !party.sentTo(travel.dest()))) {
+                travel.cancel();
+            }
         }
     }
 
@@ -373,6 +397,7 @@ public final class Bot {
     private void think(MapleMap map, Point pos, long now) {
         brain.expire(now);
         party.tick(now);
+        holdInPq();
         heal.drink(map, pos, now);
         rest.judge(now);
         hurt.touch(map, pos, now);
@@ -443,7 +468,7 @@ public final class Bot {
         if (solo.tick(now)) {
             return;
         }
-        if (BotKpq.handOver(this, pos, now) || server.bot.party.BotLpq.tick(this, pos, now) || server.bot.party.BotOpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now)) {
+        if (BotKpq.handOver(this, pos, now) || server.bot.party.BotLpq.tick(this, pos, now) || server.bot.party.BotOpq.tick(this, pos, now) || follow.followMap(lead, now) || BotKpq.tick(this, pos, now) || server.bot.party.BotHpq.tick(this, pos, now) || kpq.waits) {
             return;
         }
         boolean sameMap = lead != null && lead.getMap() == map;

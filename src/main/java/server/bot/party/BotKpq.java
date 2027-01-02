@@ -140,6 +140,16 @@ public final class BotKpq {
         return p;
     }
 
+    /** A town whose sign starts a party quest. */
+    public static boolean lobbyTown(int mapId) {
+        return mapId == kerning() || mapId == BotHpq.LOBBY.town() || mapId == BotLpq.LOBBY.town() || mapId == BotOpq.LOBBY.town();
+    }
+
+    /** The stages whose event script brings the mobs back every RESPAWN_MS: on any other, an empty platform stays empty. */
+    private static boolean respawns(int mapId) {
+        return mapId == script().firstMap() || mapId == script().bonusMap() || mapId == BotHpq.STAGE || mapId == BotHpq.BONUS;
+    }
+
     public static int kerning() {
         return script().recruitMap();
     }
@@ -342,6 +352,7 @@ public final class BotKpq {
 
     /** The bot's own state in the quest. */
     public static final class Run {
+        public boolean waits; // set while he stands on his platform for its respawn: the fight does not pull him off to another
         public boolean hunt; // set while he hunts: BotKpq's targets are fair game whoever hit them first
         public boolean snipe; // Ludi PQ: a shot at a mob on a ledge no walk reaches, at the weapon's whole range (BotLpq)
         int map;
@@ -362,7 +373,7 @@ public final class BotKpq {
     /** True when he is busy with the quest this tick; false: he plays on as a party member who follows the leader. */
     public static boolean tick(Bot b, Point pos, long now) {
         Run run = b.kpq;
-        run.hunt = false;
+        run.hunt = run.waits = false;
         Character c = b.bot;
         MapleMap map = c.getMap();
         EventInstanceManager eim = c.getEventInstance();
@@ -694,6 +705,7 @@ public final class BotKpq {
         Monster mob = mob(b, run, map, pos, nav, here, reach, now);
         MapItem loot = loot(b, run, map, pos, want, nav, reachable, here, reach, collect || mob == null);
         if (mob == null && loot == null) {
+            run.waits = run.home >= 0 && run.home == here;
             return run.home >= 0 && run.home != here && nav.plats.containsKey(run.home) && b.move.go(map, pos, nav.plats.get(run.home).centre(), TALK_STOP_X); // back to his platform for the respawn
         }
         b.engage.fight(map, pos, now, mob, loot, loot != null && loot.getMeso() == 0); // a wanted drop (coupon, pass) before walking to the next mob: it may lie far off, from someone else's kill
@@ -749,7 +761,7 @@ public final class BotKpq {
         Monster best = home;
         if (home != null) {
             run.homeEmptyAt = now;
-        } else if (run.home < 0 || now - run.homeEmptyAt >= RESPAWN_MS) {
+        } else if (run.home < 0 || !respawns(map.getId()) || now - run.homeEmptyAt >= RESPAWN_MS) {
             best = free != null && (near == null || freeD <= nearD + DETOUR_PX) ? free : near != null ? near : any;
             run.home = best == null || nav == null ? -1 : nav.platformAt(best.getPosition());
             run.homeEmptyAt = now;

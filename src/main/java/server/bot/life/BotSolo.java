@@ -104,7 +104,7 @@ public final class BotSolo {
         int was = lastMap;
         lastMap = map;
         BotTravel t = b.travel;
-        if (b.leader() != null || b.stay || b.farmSpot != null || off) {
+        if (b.leader() != null || b.stay || b.farmSpot != null || off || c.getEventInstance() != null) {
             lastMap = -1;
             meter.map = -1;
             return false;

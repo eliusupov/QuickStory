@@ -59,7 +59,7 @@ final class BotToolHands implements BotTools.Hands {
     }
 
     public boolean leaveParty() {
-        return bot.leaveParty();
+        return bot.getEventInstance() == null && bot.leaveParty(); // owner: never out of a party quest
     }
 
     public boolean addBuddy() {

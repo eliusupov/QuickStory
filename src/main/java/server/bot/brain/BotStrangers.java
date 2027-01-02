@@ -75,7 +75,7 @@ public final class BotStrangers {
     /** "Go away": this map is off limits for a while, the speaker's party and lead are given up, and he walks to the return town. */
     void leave(Character speaker) {
         synchronized (Bot.class) {
-            if (b.bot == null) {
+            if (b.bot == null || b.bot.getEventInstance() != null) { // owner: never out of a party quest
                 return;
             }
             MapleMap map = b.bot.getMap();

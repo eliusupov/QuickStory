@@ -78,7 +78,8 @@ public final class BotWorldTown {
     private static final long FM_CHECK_MS = 15_000, WANT_CHECK_MS = 60_000, WANT_SPREAD_MS = 15_000, WANT_FM_MS = 2_000;
 
     static boolean town(Bot b, BotWorld.Res r, Character c, MapleMap map, Point pos, long now) {
-        if (r.stall == null && r.visit == null && fm(map.getId()) && now >= r.fmAt) { // a promised shop visit walks into the room
+        boolean led = b.leader() != null; // he keeps to his leader: no trip of his own
+        if (!led && r.stall == null && r.visit == null && fm(map.getId()) && now >= r.fmAt) { // a promised shop visit walks into the room
             r.fmAt = now + FM_CHECK_MS;
             var ch1 = c.getClient().getWorldServer().getChannel(BotWorld.FM_CHANNEL).getMapFactory();
             int to = fmTarget(map.getId(), c.getClient().getChannel(), id -> ch1.getMap(id).getCharacters().size());
@@ -110,7 +111,7 @@ public final class BotWorldTown {
         if (r.lobby != null && map.getId() == r.lobby.town()) {
             return lobby(b, r, c, map, pos, now);
         }
-        if (wanted(b, r, c, map, now)) {
+        if (!led && wanted(b, r, c, map, now)) {
             return true;
         }
         if (r.hangRoll != map.getId()) {
@@ -132,6 +133,9 @@ public final class BotWorldTown {
                 case CHAIR -> BotChair.sit(c);
                 case STAND_UP -> BotChair.stand(c);
                 case ERRAND -> {
+                    if (led) {
+                        break;
+                    }
                     r.errandHome = map.getId();
                     leave(b, r, c, a.arg());
                     return true;
@@ -292,7 +296,7 @@ public final class BotWorldTown {
         }
         if (r.fmRoll != map.getId()) {
             r.fmRoll = map.getId();
-            if (map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT && !fmFull(c)) {
+            if (b.leader() == null && map.getId() != MapId.FM_ENTRANCE && Bot.rng().nextInt(100) < IDLE_FM_PCT && !fmFull(c)) {
                 b.solo.toTown(MapId.FM_ENTRANCE);
                 return false;
             }

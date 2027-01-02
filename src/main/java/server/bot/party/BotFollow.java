@@ -3,7 +3,9 @@ package server.bot.party;
 import client.Character;
 import io.netty.buffer.Unpooled;
 import net.packet.ByteBufInPacket;
+import scripting.event.EventInstanceManager;
 import server.bot.Bot;
+import server.bot.BotClient;
 import server.bot.life.BotChair;
 import server.bot.life.BotTravelMap;
 import server.bot.BotClock;
@@ -59,6 +61,11 @@ public final class BotFollow {
         }
     }
 
+    /** He is on his way to that map after his leader. */
+    public boolean after(int map) {
+        return chase == map;
+    }
+
     /** The newest owner map change that is due, dropping it and every older move; null when none. */
     public static Move dueMapChange(Queue<Move> q, long now) {
         Move last = null;
@@ -104,12 +111,16 @@ public final class BotFollow {
         }
         int to = chase;
         chase = -1;
-        if (b.bot.getEventInstance() != null && (BotLpq.room(to) || BotOpq.room(to))) { // a side room of Ludi or Orbis PQ is his to walk into, never a warp after the leader
+        EventInstanceManager run = b.bot.getEventInstance();
+        if (run != null && (BotLpq.room(to) || BotOpq.room(to) || lead != null && lead.getMapId() != to)) { // a side room of Ludi or Orbis PQ is his to walk into, never a warp after the leader; a map the leader has left since would take him back a stage
             return false;
         }
         MapleMap dest = lead != null && lead.getMap().getId() == to ? lead.getMap()
                 : b.bot.getClient().getChannelServer().getMapFactory().getMap(to);
         if (dest.getEventInstance() != null && dest.getEventInstance() != b.bot.getEventInstance()) { // a run he is not in (he left it, or a leader's old warp replayed late): no way in
+            return false;
+        }
+        if (run != null && dest.getEventInstance() != run && !run.isEventCleared() && run.getPlayers().stream().anyMatch(p -> p != lead && !(p.getClient() instanceof BotClient))) { // owner: he never leaves a run a player is still in
             return false;
         }
         b.via = BotEvents.Via.FOLLOW.ordinal();

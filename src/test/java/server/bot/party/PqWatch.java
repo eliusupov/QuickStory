@@ -19,7 +19,10 @@ final class PqWatch {
     final long start = BotClock.now();
     final Point[] last;
     final int[] map;
-    final long[] still, stillFrom, longest, active, swing;
+    final long[] still, stillFrom, longest, active, swing, hopAt;
+    final Point[] hopFrom;
+    final int[] bounces; // portal hops straight back to where the last one came from
+    static final int HOP_PX = 300, BACK_PX = 40, BACK_MS = 2000;
     private static PqWatch latest;
     final String[] longestAt, stillAt;
     final StringBuilder spells = new StringBuilder();
@@ -36,6 +39,9 @@ final class PqWatch {
         longest = new long[n];
         active = new long[n];
         swing = new long[n];
+        hopAt = new long[n];
+        hopFrom = new Point[n];
+        bounces = new int[n];
         longestAt = new String[n];
         stillAt = new String[n];
         for (int i = 0; i < n; i++) {
@@ -56,6 +62,11 @@ final class PqWatch {
                 Point p = b.bot.getPosition();
                 boolean busy = !p.equals(last[i]) || b.bot.getMapId() != map[i] || b.swingUntil > now;
                 swing[i] += b.swingUntil > now ? dt : 0;
+                if (b.bot.getMapId() == map[i] && p.distance(last[i]) > HOP_PX) {
+                    bounces[i] += hopFrom[i] != null && now - hopAt[i] < BACK_MS && p.distance(hopFrom[i]) < BACK_PX ? 1 : 0;
+                    hopFrom[i] = last[i];
+                    hopAt[i] = now;
+                }
                 last[i] = new Point(p);
                 map[i] = b.bot.getMapId();
                 if (busy) {
@@ -88,6 +99,11 @@ final class PqWatch {
         boolean ok = s.run(maxMs, w.until(done));
         w.report(ok);
         return ok;
+    }
+
+    /** Nobody is caught in a portal, up and down it. */
+    static void nobodyBounced() {
+        org.junit.jupiter.api.Assertions.assertEquals(0, java.util.Arrays.stream(latest.bounces).sum(), latest.name + ": portal hops straight back, per bot " + java.util.Arrays.toString(latest.bounces));
     }
 
     /** Seconds this bot swung or cast in the last run, and the most any other bot did. */
@@ -127,7 +143,7 @@ final class PqWatch {
         StringBuilder r = new StringBuilder(String.format("%s %s in %.1f s%n", name, done ? "done" : "NOT DONE", t / 1000.0));
         for (int i = 0; i < bots.size(); i++) {
             Bot b = bots.get(i);
-            r.append(String.format("  %-10s %-12s active %3d%% swing %4d s  longest still %5.1f s%s%n", b.bot.getName(), b.bot.getJob(), 100 * active[i] / t, swing[i] / 1000, longest[i] / 1000.0,
+            r.append(String.format("  %-10s %-12s active %3d%% swing %4d s  bounces %d  longest still %5.1f s%s%n", b.bot.getName(), b.bot.getJob(), 100 * active[i] / t, swing[i] / 1000, bounces[i], longest[i] / 1000.0,
                     longestAt[i] == null ? "" : " at " + longestAt[i]));
         }
         for (int i = 0; i < bots.size(); i++) {

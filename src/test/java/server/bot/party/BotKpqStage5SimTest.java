@@ -78,6 +78,7 @@ class BotKpqStage5SimTest {
             boolean waiting = PqWatch.run(s, "KPQ stage 5 members", bots, 20 * 60_000, () -> bots.stream().mapToInt(b -> b.bot.getItemQuantity(BotKpq.PASS, false)).sum() >= need
                     && bots.stream().allMatch(b -> b.bot.getItemQuantity(BotKpq.PASS, false) == 0 || b.bot.getPosition().distance(lead.getPosition()) < 450 && b.body != null && b.body.phys.onGround()));
             System.out.println("KPQ stage 5 waiting by the ledge: " + waiting + " after " + (BotClock.now() - start) / 1000 + " s sim");
+            PqWatch.nobodyBounced();
             if (waiting) {
                 lead.setPosition(new Point(200, -2715));
             }

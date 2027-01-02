@@ -2,6 +2,7 @@ package server.bot.life;
 
 import client.Character;
 import client.inventory.Item;
+import constants.id.ItemId;
 import constants.inventory.ItemConstants;
 import provider.Data;
 import provider.DataProviderFactory;
@@ -34,7 +35,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** What a bot buys with the NX it picked up: pet gear, the store permit and a themed look, in the order of his taste. Instant cash shop purchase, no packets. */
-final class BotLook {
+public final class BotLook {
     // behaviour, not game data: the spending order and which clothing slots a bot buys
     private static final int MAGNET = 1812000;
     private static final int POUCH = 1812001;
@@ -232,6 +233,11 @@ final class BotLook {
         return o == null ? -1 : pay(o, nx);
     }
 
+    /** He has a Wheel of Fortune, which revives him where he died; without one he buys it with his NX. */
+    public static boolean wheel(Character c) {
+        return c.haveItemWithId(ItemId.WHEEL_OF_FORTUNE, false) || c.getCashShop() != null && buy(c, snFor(ItemId.WHEEL_OF_FORTUNE, c.getCashShop().getCash(CashShop.NX_CREDIT))) != null;
+    }
+
     /** The cheapest cash pet food (524xxxx) his pet eats that he can pay with his NX, or -1. */
     static int food(int nx, IntPredicate eats) {
         Offer o = cheapest(catalog(), x -> x.itemId() / 10000 == 524 && eats.test(x.itemId()));
@@ -329,7 +335,7 @@ final class BotLook {
     }
 
     private static boolean wanted(int id) {
-        if (ItemConstants.isPet(id) || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || ItemConstants.isPlayerShop(id) || id == TICKET || BotCashUse.sells(id) || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515 || BotMegaphone.sells(id)) {
+        if (ItemConstants.isPet(id) || id == ItemId.WHEEL_OF_FORTUNE || id == MAGNET || id == POUCH || id == BotPet.WING_BOOTS || ItemConstants.isPlayerShop(id) || id == TICKET || BotCashUse.sells(id) || id / 1000 == 1802 || id / 10000 == 524 || id / 10000 == 515 || BotMegaphone.sells(id)) {
             return true;
         }
         return CORE.contains(id / 10000) || REST_ALL.contains(id / 10000) || id / 10000 == TOP || id / 10000 == BOTTOM;

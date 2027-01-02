@@ -218,6 +218,10 @@ public final class BotParty {
                 }
                 case ERRAND -> errand(by, chat);
                 case LEAVE -> {
+                    if (me.getEventInstance() != null) { // owner: never out of a party quest
+                        say(by, chat, "after the pq", o, 0, "in a pq");
+                        return;
+                    }
                     say(by, chat, "cya", o, 0, "left party");
                     Party p = me.getParty();
                     if (p != null) {
@@ -258,7 +262,7 @@ public final class BotParty {
         b.farm = true;
         errandEnd = 0;
         if (by.getMap() != b.bot.getMap()) {
-            b.travel.to(by.getMapId());
+            send(by.getMapId());
             b.follow.queue.clear();
             pend(Order.FARM, by, chat);
             return;
@@ -306,6 +310,10 @@ public final class BotParty {
             say(by, chat, "which map?", Order.GO, -1, "no map");
             return;
         }
+        if (b.bot.getEventInstance() != null && map != b.bot.getMapId()) {
+            say(by, chat, "after the pq", Order.GO, map, "in a pq");
+            return;
+        }
         b.stay = false;
         b.farmSpot = null;
         errandEnd = 0;
@@ -317,6 +325,11 @@ public final class BotParty {
     }
 
     private void errand(Character by, BotBrain.Chat chat) {
+        if (b.inPq()) { // owner: no shop run from there, the potion shop command serves him where he stands
+            b.shopper.restock(b.bot);
+            say(by, chat, "k", Order.ERRAND, b.bot.getMapId(), "buys in place");
+            return;
+        }
         int town = b.bot.getMap().isTown() ? b.bot.getMapId() : b.bot.getMap().getReturnMapId();
         if (town != b.bot.getMapId() && !trip(town)) {
             say(by, chat, "cant get to town", Order.ERRAND, town, "no route");
@@ -331,8 +344,19 @@ public final class BotParty {
         if (BotTravelMap.route(b.bot.getMapId(), map, true) == null) {
             return false;
         }
-        b.travel.to(map);
+        send(map);
         return true;
+    }
+
+    private int sent = -1; // the map a player last sent him to
+
+    public void send(int map) {
+        sent = map;
+        b.travel.to(map);
+    }
+
+    public boolean sentTo(int map) {
+        return sent == map;
     }
 
     private void pend(Order o, Character by, BotBrain.Chat chat) {

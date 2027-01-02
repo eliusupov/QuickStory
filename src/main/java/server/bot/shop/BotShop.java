@@ -200,11 +200,8 @@ public final class BotShop {
             errand = null;
             acts.clear();
         }
-        int at = bot.getMapId();
-        boolean lobbyParty = leader != null && !(leader.getClient() instanceof server.bot.BotClient)
-                && (at == server.bot.party.BotKpq.kerning() || at == server.bot.party.BotHpq.LOBBY.town() || at == server.bot.party.BotLpq.LOBBY.town() || at == server.bot.party.BotOpq.LOBBY.town());
-        boolean fallen = leader != null && !(leader.getClient() instanceof server.bot.BotClient) && leader.getEventInstance() != null; // died out of the player's run: he waits at the exit for the party
-        if (bot.getEventInstance() != null || lobbyParty || fallen) { // owner: in a party quest, or in its lobby in a player's party, he never leaves for a shop; out of potions he buys from the potion shop command where he stands
+        if (b != null && b.inPq()) { // owner: in a party quest or its lobby he never leaves for a shop; out of potions he buys from the potion shop command where he stands
+            boolean ask = asked;
             asked = false;
             visit = false;
             if (phase != 0 && !inPlace) {
@@ -212,9 +209,9 @@ public final class BotShop {
             }
             if (phase == 0) {
                 inPlace = false;
-                Shop potions = now < cooldownUntil || bot.getMeso() <= 0 ? null : ShopFactory.getInstance().getShop(POTION_SHOP);
+                Shop potions = !ask && now < cooldownUntil || bot.getMeso() <= 0 ? null : ShopFactory.getInstance().getShop(POTION_SHOP);
                 List<Use> held = potions == null ? null : uses(bot);
-                if (potions == null || !affordable(hpHeld(bot), reserve(), count(held, Kind.MP), bot.getMeso(), BotShopData.best(bot, potions, Kind.HP), BotShopData.best(bot, potions, Kind.MP))) {
+                if (potions == null || !(ask && worth(bot, potions)) && !affordable(hpHeld(bot), reserve(), count(held, Kind.MP), bot.getMeso(), BotShopData.best(bot, potions, Kind.HP), BotShopData.best(bot, potions, Kind.MP))) {
                     return null;
                 }
                 cooldownUntil = now + COOLDOWN_MS;
@@ -489,7 +486,10 @@ public final class BotShop {
 
     /** True when he holds less than a full stack of his best shop HP potion, or of his best shop MP potion. */
     public static boolean worth(Character bot) {
-        Shop s = townShop(bot);
+        return worth(bot, townShop(bot));
+    }
+
+    private static boolean worth(Character bot, Shop s) {
         if (s == null) {
             return false;
         }
