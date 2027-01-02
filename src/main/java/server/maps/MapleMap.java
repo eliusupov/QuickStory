@@ -732,9 +732,9 @@ public class MapleMap {
 
         // equips drop rate
         if (ItemConstants.getInventoryType(itemId) == InventoryType.EQUIP) {
-            adjustedChanceMultiplier = 1.0f; // owner, 2027-01-01: 1.5 before
+            adjustedChanceMultiplier = 1.5f;
             if (boss) {
-                adjustedChanceMultiplier = 0.1f; // x boss_drop_rate 10: the same 1
+                adjustedChanceMultiplier = 0.15f; // x boss_drop_rate 10: the same 1.5
             }
         }
 
@@ -781,7 +781,7 @@ public class MapleMap {
 
         // monster card drop rate
         if (ItemConstants.isMonsterCard(itemId)) {
-            adjustedChanceMultiplier = 5.0f;
+            adjustedChanceMultiplier = 1.0f;
 
             if (boss) {
                 adjustedChanceMultiplier = 1.0f;
