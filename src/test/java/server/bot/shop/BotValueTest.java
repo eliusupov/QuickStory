@@ -32,6 +32,11 @@ class BotValueTest {
 
     @Test
     void dropMultiplierPinsEachClass() {
+        try (MockedStatic<DatabaseConnection> db = Mockito.mockStatic(DatabaseConnection.class, Mockito.RETURNS_DEEP_STUBS)) {
+            ItemInformationProvider.getInstance(); // its constructor reads the DB
+        }
+        assertEquals(0.75f, MapleMap.dropMultiplier(1472030, false, true), "Maple Claw");
+        assertEquals(0.075f, MapleMap.dropMultiplier(1472030, true, true));
         assertEquals(1.5f, MapleMap.dropMultiplier(1472001, false, true));
         assertEquals(0.15f, MapleMap.dropMultiplier(1472001, true, true));
         assertEquals(1.5f, MapleMap.dropMultiplier(4000000, false, true));
