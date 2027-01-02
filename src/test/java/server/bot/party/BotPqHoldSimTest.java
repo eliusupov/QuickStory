@@ -2,8 +2,6 @@ package server.bot.party;
 
 import client.Character;
 import client.Job;
-import client.inventory.InventoryType;
-import client.inventory.Item;
 import constants.id.ItemId;
 import constants.id.MapId;
 import net.server.Server;
@@ -14,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import scripting.event.EventInstanceManager;
+import server.CashShop;
 import server.bot.Bot;
 import server.bot.BotClock;
 import server.bot.BotSim;
@@ -92,7 +91,7 @@ class BotPqHoldSimTest {
         }
     }
 
-    /** A death's OK takes a player out of the run: he uses the Wheel of Fortune and stands up where he fell. */
+    /** A death's OK takes a player out of the run: he buys a Wheel of Fortune with his NX and stands up where he fell. */
     @Test
     void heRevivesInsideTheRun() throws Exception {
         try (BotSim s = new BotSim(true, STAGE1, new Point(100, -341), new Point(100, -341), Job.ASSASSIN, 30)) {
@@ -100,14 +99,18 @@ class BotPqHoldSimTest {
             EventInstanceManager eim = BotKpqTest.event(lead, Map.of(), List.of(s.bot));
             lead.setEventInstance(eim);
             s.bot.setEventInstance(eim);
-            s.bot.getInventory(InventoryType.CASH).addItem(new Item(ItemId.WHEEL_OF_FORTUNE, (short) 0, (short) 1));
+            CashShop.CashItemFactory.loadAllCashItems();
+            CashShop cs = new CashShop(1, s.bot.getId(), 0);
+            BotSim.setField(s.bot, "cashshop", cs);
+            cs.gainCash(CashShop.NX_CREDIT, 1000);
             s.run(200, () -> false);
             s.bot.updateHp(0);
             assertFalse(s.bot.isAlive());
             assertTrue(s.run(5_000, s.bot::isAlive), "he is up again " + s.tickErrors);
             assertEquals(STAGE1, s.bot.getMapId());
             assertSame(eim, s.bot.getEventInstance());
-            assertFalse(s.bot.haveItemWithId(ItemId.WHEEL_OF_FORTUNE, false), "one wheel used");
+            assertEquals(500, cs.getCash(CashShop.NX_CREDIT), "one wheel bought, at the shop's price");
+            assertFalse(s.bot.haveItemWithId(ItemId.WHEEL_OF_FORTUNE, false), "and used");
         }
     }
 }
