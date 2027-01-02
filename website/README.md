@@ -10,6 +10,7 @@ Everything comes from this server's own `wz/`, MySQL and `config.yaml`; sprites 
 |---|---|
 | `extract/` | C# (MapleLib): client `.wz` -> `static/img/**.png`. Run once, and again after a client art change |
 | `build.py` | `wz/` + MySQL + `config.yaml` -> `data/*.json` |
+| `avatar.py` | draws a character from its look with the sprites in `static/img/char/` (Pillow) |
 | `serve.py` | serves `static/`, `data/`, and the live rankings API |
 
 **Freshness.** Rankings: read from MySQL, cached 60 s. Game data: every 10 min `serve.py` compares a signature of the
@@ -62,10 +63,12 @@ script gives (Act.img does not run); `reward.scripted` = it also gives something
 
 `/data/sources.json` `{gachapon:{itemId:[townName]}, maker:{itemId:{level,makerLevel,mesos,count,items:[[itemId,count]]}}}`
 
-`/api/rankings?kind=player|bot&job=<group>&q=<name>&sort=level|fame&page=1`
-`{updated,total,pages,page,rows:[{rank,id,name,level,job,jobName,expPct,fame,guild}]}`, 50 rows a page. Bot = account name starts with `bot`.
+`/api/rankings?kind=all|player|bot&job=<group>&q=<name>&sort=level|fame&page=1`
+`{updated,total,pages,page,rows:[{rank,id,name,level,job,jobName,expPct,fame,guild,bot,look,pets}]}`, 50 rows a page. Bot = account name starts with `bot`.
 Job groups: beginner warrior magician bowman thief pirate cygnus aran evan.
 
-`/api/char/<id>` `{id,name,level,job,jobName,expPct,fame,guild,bot,str,dex,int,luk,maxhp,maxmp,map,
+`/api/char/<id>` `{id,name,level,job,jobName,expPct,fame,guild,look,pets,bot,str,dex,int,luk,maxhp,maxmp,map,
 equips:[{slot,itemId,cash,slots,scrolled,stats:{same keys as items.stats}}]}`; `slot` is the positive equip position, cash slots minus 100 with `cash:true`.
+`look` is `skin-face-hair-item-item...` (what is visibly worn) and `/avatar/<look>.png` draws it (`avatar.py`), 200x180 with the
+feet at 100,150. `pets` is `[{id,name,level,out}]`, `out` = summoned; sprites are `/img/pet/<itemId>.png`.
 Nothing else about a character is ever returned (no account, mesos, IP, GM level or inventory).

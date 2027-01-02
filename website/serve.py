@@ -1,4 +1,5 @@
 """QuickStory Library web server: static/, data/ and the rankings API (contract: README.md)."""
+import functools
 import gzip
 import importlib
 import json
@@ -13,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import avatar
 import build
 
 HOST, PORT = "0.0.0.0", 8090
@@ -73,15 +75,15 @@ class Cached:
 
 def load_rankings():
     rows = {}
-    for cid, name, level, job, exp, fame, guild, bot in build.query(
-            "SELECT c.id,c.name,c.level,c.job,c.exp,c.fame,COALESCE(g.name,''),a.name LIKE 'bot%' "
+    for cid, name, level, job, exp, fame, guild, bot, *face in build.query(
+            "SELECT c.id,c.name,c.level,c.job,c.exp,c.fame,COALESCE(g.name,''),a.name LIKE 'bot%',c.skincolor,c.face,c.hair "
             "FROM characters c JOIN accounts a ON a.id=c.accountid LEFT JOIN guilds g ON g.guildid=c.guildid",
             timeout=20):
         cid, level, job, exp = int(cid), int(level), int(job), int(exp)
         need = EXP[level] if level < min(200, len(EXP)) else 0
         rows[cid] = {"id": cid, "name": name, "level": level, "job": job, "jobName": JOBS.get(job, f"Job {job}"),
                      "expPct": round(min(100, max(0, exp * 100 / need)), 2) if need else 0, "fame": int(fame),
-                     "guild": guild, "bot": bot == "1", "exp": exp}
+                     "guild": guild, "bot": bot == "1", "exp": exp, "face": face}
     return {
         "updated": int(time.time() * 1000),
         "ranked": {},
@@ -92,15 +94,61 @@ def load_rankings():
 
 
 RANKINGS = Cached(load_rankings)
-PUBLIC = ("id", "name", "level", "job", "jobName", "expPct", "fame", "guild")
+PUBLIC = ("id", "name", "level", "job", "jobName", "expPct", "fame", "guild", "bot")
+
+
+LOOKS = {}
+
+
+def looks(rows):
+    """{id: {look, pets}}, empty if unknown; one query for all the characters that aren't fresh in the cache."""
+    now = time.monotonic()
+    stale = [r["id"] for r in rows if LOOKS.get(r["id"], (0,))[0] < now]
+    if stale:
+        ids = ",".join(map(str, stale))
+        try:
+            found = build.query(
+                f"SELECT 'e',characterid,position,itemid,'',0,0 FROM inventoryitems WHERE characterid IN ({ids}) AND inventorytype=-1;"
+                f"SELECT 'p',i.characterid,i.position,i.itemid,COALESCE(p.name,''),p.level,p.summoned FROM inventoryitems i "
+                f"JOIN pets p ON p.petid=i.petid WHERE i.characterid IN ({ids}) AND i.inventorytype=5 ORDER BY 7 DESC,3", timeout=20)
+        except Exception as e:
+            print(f"looks failed: {e}", flush=True)
+            found = None
+        if found is not None:
+            worn, pets = {i: {} for i in stale}, {i: [] for i in stale}
+            for kind, cid, position, item, name, level, out in found:
+                if kind == "e":
+                    worn[int(cid)][-int(position)] = int(item)
+                else:
+                    pets[int(cid)].append({"id": int(item), "name": name, "level": int(level), "out": out == "1"})
+            for i in stale:
+                w = worn[i]
+                items = [w.get(100 + s) or w.get(s) for s in range(1, 12)]
+                if 111 in w and 11 in w:
+                    items.append(w[11])  # a cash weapon is drawn in the real weapon's pose
+                LOOKS[i] = (now + TTL, [x for x in items if x], pets[i])
+    return {r["id"]: {"look": "-".join(map(str, [*r["face"], *LOOKS[r["id"]][1]])), "pets": LOOKS[r["id"]][2]}
+            if r["id"] in LOOKS else {} for r in rows}
+
+
+@functools.lru_cache(4096)
+def portrait(look):
+    skin, face, hair, *items = map(int, look.split("-"))
+    kinds, female = {i // 10000 for i in items}, face // 1000 % 10 == 1
+    if 105 not in kinds:  # no overall: the game's own undershirt and boxers fill an empty top or bottom
+        if 104 not in kinds:
+            items.append(1041046 if female else 1040036)
+        if 106 not in kinds:
+            items.append(1061039 if female else 1060026)
+    return avatar.render(skin, face, hair, tuple(items))
 
 
 def rankings(params):
     data = RANKINGS.get()
     if data is None:
         return 503, {"error": "database unavailable"}
-    kind, job, sort = params.get("kind", "player"), params.get("job", ""), params.get("sort", "level")
-    if kind not in ("player", "bot") or sort not in ("level", "fame") or (job and job not in GROUPS):
+    kind, job, sort = params.get("kind", "all"), params.get("job", ""), params.get("sort", "level")
+    if kind not in ("all", "player", "bot") or sort not in ("level", "fame") or (job and job not in GROUPS):
         return 400, {"error": "bad parameter"}
     try:
         page = int(params.get("page", 1))
@@ -109,13 +157,15 @@ def rankings(params):
     ranked = data["ranked"].get((sort, kind, job))
     if ranked is None:
         ranked = data["ranked"][sort, kind, job] = [
-            r for r in data[sort] if r["bot"] == (kind == "bot") and (not job or GROUPS[job](r["job"]))]
+            r for r in data[sort] if kind in ("all", "bot" if r["bot"] else "player") and (not job or GROUPS[job](r["job"]))]
     q = params.get("q", "").casefold()
     found = [(rank, r) for rank, r in enumerate(ranked, 1) if q in r["name"].casefold()]
     pages = max(1, -(-len(found) // PAGE))
     page = min(max(page, 1), pages)
+    shown = found[(page - 1) * PAGE:page * PAGE]
+    look = looks([r for _, r in shown])
     return 200, {"updated": data["updated"], "total": len(found), "pages": pages, "page": page,
-                 "rows": [{"rank": rank, **{k: r[k] for k in PUBLIC}} for rank, r in found[(page - 1) * PAGE:page * PAGE]]}
+                 "rows": [{"rank": rank, **{k: r[k] for k in PUBLIC}, **look[r["id"]]} for rank, r in shown]}
 
 
 def load_char(cid):
@@ -156,7 +206,7 @@ def character(cid):
     detail = CHARS.setdefault(cid, Cached(lambda: load_char(cid))).get()
     if detail is None:
         return 503, {"error": "database unavailable"}
-    return 200, {**{k: row[k] for k in PUBLIC}, "bot": row["bot"], **detail}
+    return 200, {**{k: row[k] for k in PUBLIC}, **looks([row])[cid], **detail}
 
 
 def safe_path(base, relative):
@@ -231,6 +281,10 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(url.path)
         if path == "/api/rankings":
             return self.json(*rankings({k: v[0] for k, v in parse_qs(url.query).items()}))
+        if path.startswith("/avatar/"):
+            if not re.fullmatch(r"/avatar/\d{1,2}(-\d{1,7}){2,14}\.png", path):
+                return self.send(404, b"Not found", "text/plain")
+            return self.send(200, portrait(path[8:-4]), "image/png", [("Cache-Control", "max-age=86400")])
         if path.startswith("/api/char/"):
             return self.json(*character(path[len("/api/char/"):]))
         if path.startswith("/api/"):

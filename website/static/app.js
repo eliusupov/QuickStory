@@ -586,24 +586,24 @@ const ago = t => {
   const s = Math.max(0, Math.round((Date.now() - when) / 1000));
   return Number.isNaN(s) ? '' : `updated ${s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`} ago`;
 };
+const petName = p => p.name || nameOf('items', p.id);
+const figure = (c, cls = '') => c.look && h`<span class="figure ${cls}"><img class="body" src="/avatar/${c.look}.png" alt="" loading="lazy">${(c.pets || []).filter(p => p.out).slice(0, 3).map(p => h`<img class="pet" src="/img/pet/${p.id}.png" alt="" title="${petName(p)}" loading="lazy">`)}</span>`;
 const rankRow = r => row({
-  href: `/rankings/${r.id}`, icon: h`<span class="ic rank">${r.rank}</span>`, name: r.name, sub: [r.jobName, r.guild].filter(Boolean).join(' · '),
+  href: `/rankings/${r.id}`, icon: h`<span class="ic rank">${r.rank}</span>${figure(r)}`, name: r.name, badges: r.bot && badge('BOT', 'bot'), sub: [r.jobName, r.guild].filter(Boolean).join(' · '),
   cells: [['Level', r.level], ['EXP', `${(+r.expPct || 0).toFixed(1)}%`], ['Fame', num(r.fame)]],
 });
 
 async function rankings(query) {
   await need();
-  const tab = query.tab === 'bots' ? 'bots' : 'players';
-  const url = q => '/api/rankings?' + new URLSearchParams({ kind: tab === 'bots' ? 'bot' : 'player', job: q.job || '', q: q.q || '', sort: q.sort || 'level', page: q.page || 1 });
+  const url = q => '/api/rankings?' + new URLSearchParams({ kind: q.kind || 'all', job: q.job || '', q: q.q || '', sort: q.sort || 'level', page: q.page || 1 });
   let current = query, data = await api(url(current)), fetched = Date.now();
   const results = () => h`<p class="note" id="ago">${ago(data.updated)}</p>${data.rows.length ? rows(data.rows.map(rankRow)) : empty('No characters match.')}
     <p class="count">${plural(data.total, 'character')}</p>${pager(data.page, data.pages, current)}`;
   return {
     title: 'Rankings',
     html: h`<h1 class="page">Rankings</h1>
-      <nav class="tabs" aria-label="Leaderboard">${['players', 'bots'].map(t => h`<a href="/rankings?tab=${t}" aria-current="${t === tab ? 'page' : 'false'}">${title(t)}</a>`)}</nav>
-      <form class="filters" role="search"><input type="hidden" name="tab" value="${tab}">${text('q', 'Search character name', query)}
-        ${select('job', 'Job', [['', 'All jobs'], ...GROUPS.map(g => [g, title(g)])], query)}${select('sort', 'Sort', [['level', 'Sort: Level'], ['fame', 'Sort: Fame']], query)}</form>
+      <form class="filters" role="search">${text('q', 'Search character name', query)}
+        ${select('kind', 'Show', [['', 'Everyone'], ['player', 'Players only'], ['bot', 'Bots only']], query)}${select('job', 'Job', [['', 'All jobs'], ...GROUPS.map(g => [g, title(g)])], query)}${select('sort', 'Sort', [['level', 'Sort: Level'], ['fame', 'Sort: Fame']], query)}</form>
       <div id="list">${results()}</div><p class="note">Characters are shown as of their last save.</p>`,
     after(main) {
       const form = $('.filters', main), out = $('#list', main);
@@ -654,7 +654,6 @@ function slotCell(e, name) {
 async function character(query, id) {
   const [c] = await Promise.all([api(`/api/char/${id}`), need('items', 'maps')]);
   if (!c) return null;
-  const tab = c.bot ? 'bots' : 'players';
   const worn = cash => new Map((c.equips || []).filter(e => !!e.cash === cash).map(e => [e.slot, e]));
   const normal = worn(false), cash = worn(true);
   const other = [...normal.values()].filter(e => !SLOTS.some(s => s[0] === e.slot));
@@ -662,12 +661,13 @@ async function character(query, id) {
   const exp = Math.min(100, Math.max(0, +c.expPct || 0));
   return {
     title: c.name,
-    html: h`${crumbs(['Rankings', `/rankings?tab=${tab}`], [title(tab), `/rankings?tab=${tab}`], [c.name])}
-    ${hero({ eyebrow: c.bot ? 'Bot character' : 'Player character', name: c.name, badges: [badge(`Lv. ${c.level}`, 'hot'), badge(c.jobName || `Job ${c.job}`), c.guild && badge(`Guild: ${c.guild}`)] })}
+    html: h`${crumbs(['Rankings', '/rankings'], [c.name])}
+    ${hero({ eyebrow: 'Character', name: c.name, badges: [c.bot && badge('BOT', 'bot'), badge(`Lv. ${c.level}`, 'hot'), badge(c.jobName || `Job ${c.job}`), c.guild && badge(`Guild: ${c.guild}`)], art: figure(c, 'big') })}
     <div class="cols"><div>
       ${card('Character', h`<p class="note">EXP ${exp.toFixed(2)}%</p><div class="bar" role="progressbar" aria-label="Experience" aria-valuenow="${exp}" aria-valuemin="0" aria-valuemax="100"><span style="width:${exp}%"></span></div>
         ${facts([['STR', c.str], ['DEX', c.dex], ['INT', c.int], ['LUK', c.luk], ['Max HP', num(c.maxhp)], ['Max MP', num(c.maxmp)], ['Fame', num(c.fame)], ['Last map', D.maps[c.map] && link('maps', c.map)]])}
         <p class="note">Data is as of the character's last save.</p>`)}
+      ${c.pets?.length > 0 && card('Pets', rows(c.pets.map(p => row({ href: hrefOf('items', p.id), icon: img('pet', p.id), name: petName(p), sub: nameOf('items', p.id), badges: p.out && badge('Out now', 'hot'), cells: [['Level', p.level]] }))))}
     </div><div>
       ${card('Equipment', h`<div class="equips">${SLOTS.map(([pos, name]) => slotCell(normal.get(pos), name))}</div>
         ${other.length > 0 && h`<h3>Other</h3><div class="equips">${other.map(e => slotCell(e, slotName(e)))}</div>`}`)}
@@ -701,9 +701,7 @@ const SECTIONS = [['Monsters', '/monsters', ['mob', 100100], 'Stats, drops and s
   ['Quests', '/quests', ['item', 4161001], 'What you need and where to get it'], ['Rankings', '/rankings', ['item', 1142000], 'Players, bots and their gear']];
 
 async function home() {
-  const top = kind => api(`/api/rankings?kind=${kind}&job=&q=&sort=level&page=1`).catch(() => null);
-  const [, players, bots] = await Promise.all([need(), top('player'), top('bot')]);
-  const board = (name, tab, data) => card(`Top ${name}`, h`${data?.rows.length ? rows(data.rows.slice(0, 5).map(rankRow)) : empty(data ? 'Nobody yet.' : 'Rankings are unavailable right now.')}<p><a href="/rankings?tab=${tab}">Full leaderboard ›</a></p>`);
+  const [, top] = await Promise.all([need(), api('/api/rankings').catch(() => null)]);
   const rates = D.meta.rates || {}, exp = rates.expByLevel;
   return {
     title: '',
@@ -711,7 +709,7 @@ async function home() {
       <form class="search" role="search" id="hsearch"><label class="sr" for="hq">Search the library</label><input id="hq" type="search" placeholder="Monster, item, map, NPC, quest…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hresults"><div class="results" id="hresults" role="listbox" aria-label="Search results" hidden></div></form></div></div>
     <div class="tiles big">${SECTIONS.map(([name, href, icon, about]) => h`<a class="tile" href="${href}">${img(...icon)}<span>${name}<small>${about}</small></span></a>`)}</div>
     ${card('Server rates', h`<div class="rates">${[['EXP, rising with level', exp && `${exp[0][1]}–${exp.at(-1)[1]}`], ['Meso', rates.meso], ['Drop', rates.drop], ['Boss drop', rates.boss], ['Quest', rates.quest]].map(([k, v]) => v && h`<div><b>${v}×</b><span>${k}</span></div>`)}</div>`)}
-    <div class="cols even">${board('players', 'players', players)}${board('bots', 'bots', bots)}</div>`,
+    ${card('Top characters', h`${top?.rows.length ? rows(top.rows.slice(0, 10).map(rankRow)) : empty(top ? 'Nobody yet.' : 'Rankings are unavailable right now.')}<p><a href="/rankings">Full leaderboard ›</a></p>`)}`,
     after: main => searchBox($('#hsearch', main)),
   };
 }
@@ -869,7 +867,7 @@ document.addEventListener('error', e => {
 }, true);
 document.addEventListener('load', e => {
   const i = e.target;
-  if (i.tagName === 'IMG' && i.closest('.art, .zoom') && !i.classList.contains('missing')) {
+  if (i.tagName === 'IMG' && i.closest('.art, .zoom') && !i.closest('.figure') && !i.classList.contains('missing')) {
     const box = i.closest('.zoom') ? 72 : 170;
     if (i.naturalWidth * 2 <= box && i.naturalHeight * 2 <= box) i.classList.add('x2');
   }
